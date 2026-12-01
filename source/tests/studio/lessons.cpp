@@ -710,7 +710,7 @@ int main(int argc, char** argv) {
         r.hold_tap(Button::R_SHIFT, Button::DPAD_RIGHT);
         assert(r.state.currentScreen == ScreenType::INSTRUMENT);
         const int bass = r.state.currentInstrument;
-        auto& ins = [&]() -> const songcore::Instrument& { return r.p().instruments[static_cast<size_t>(bass)]; };
+        const auto ins = [&]() -> const songcore::Instrument& { return r.p().instruments[static_cast<size_t>(bass)]; };
         r.line = __LINE__; r.inst_cursor(7, 3);   // FILTER: LP
         for (int i = 0; i < 4 && ins().filterType != "lp"; ++i) r.a_with(Button::DPAD_RIGHT);
         r.line = __LINE__; r.inst_dial(9, 3, 0x60, [&] { return ins().filterRes; });
@@ -749,75 +749,81 @@ int main(int argc, char** argv) {
     r.list_to(8);
     r.tap(Button::A);
     assert(r.state.firstBeat.lesson == 8 && r.step() == 0 && r.p().name == "FLIP");
+    int k8 = 0;
     r.hold_tap(Button::R_SHIFT, Button::DPAD_UP);
     r.project_row(ProjectRow::TEMPO);
     r.dial(88, [&] { return r.p().tempo; });
-    assert(r.step() == 1);
+    assert(r.step() == ++k8);
     r.hold_tap(Button::R_SHIFT, Button::DPAD_DOWN);
-    // The record on track 6: a note, its INSTRUMENT, LOAD from TrackWerk Lessons.
+    // A track for the record; a note; its INSTRUMENT; LOAD; the piano.
     r.line = __LINE__; r.new_track_phrase(5);
+    assert(r.step() == ++k8);
     r.column(1);
     r.row(0);
     r.tap(Button::A);
+    assert(r.step() == ++k8);
     r.hold_tap(Button::R_SHIFT, Button::DPAD_RIGHT);
     const int piano = r.state.currentInstrument;
+    r.line = __LINE__; r.inst_cursor(0, 2);
+    r.tap(Button::A);
+    assert(r.state.currentScreen == ScreenType::FILE_BROWSER && r.step() == ++k8);
+    r.tap(Button::B);   // the helper opens it again
     r.line = __LINE__; r.load_lesson_sample("piano-gymnopedie-chops");
-    assert(r.step() == 2);
-    // Chop it: EDIT >, MODE TRANSIENT, FIND HITS, A, OVERWRITE.
+    assert(r.step() == ++k8);
+    // The sample editor: MODE TRANSIENT, FIND HITS, A keeps them, OVERWRITE.
     r.line = __LINE__; r.inst_cursor(0, 3);
     r.tap(Button::A);
-    assert(r.state.currentScreen == ScreenType::SAMPLE_EDITOR);
+    assert(r.state.currentScreen == ScreenType::SAMPLE_EDITOR && r.step() == ++k8);
     auto& se = r.state.sampleEditor;
     r.line = __LINE__; r.editor_cursor(10, 0);
     for (int i = 0; i < 4 && se.sliceMethod != 0; ++i) r.a_with(Button::DPAD_RIGHT);
     assert(se.sliceMethod == 0);
     r.line = __LINE__; r.editor_cursor(12, 5);
     r.tap(Button::A);   // FIND HITS
-    assert(se.hitReview.open && se.hitReview.hits.size() >= 6);
-    r.tap(Button::A);   // apply
+    assert(se.hitReview.open && se.hitReview.hits.size() >= 6 && r.step() == ++k8);
+    r.tap(Button::A);   // keep them
     assert(!se.hitReview.open);
     r.line = __LINE__; r.editor_cursor(19, 2);
     r.tap(Button::A);   // OVERWRITE
     if (r.state.confirm.is_open()) r.tap(Button::A);
     for (int i = 0; i < 4 && r.state.currentScreen == ScreenType::SAMPLE_EDITOR; ++i) r.tap(Button::B);
-    assert(r.state.currentScreen == ScreenType::INSTRUMENT);
-    assert(r.step() == 3);
+    assert(r.state.currentScreen == ScreenType::INSTRUMENT && r.step() == ++k8);
     const auto& pianoIns = [&]() -> const songcore::Instrument& { return r.p().instruments[static_cast<size_t>(piano)]; };
     r.line = __LINE__; r.inst_dial(12, 3, 1, [&] { return pianoIns().slicingMode; });
-    assert(r.step() == 4);
+    assert(r.step() == ++k8);
     r.line = __LINE__; r.inst_dial(2, 1, 10 + 3 * 12, [&] { return pianoIns().root.octave * 12 + pianoIns().root.pitch; });
-    assert(r.step() == 5);
+    assert(r.step() == ++k8);
     r.hold_tap(Button::R_SHIFT, Button::DPAD_LEFT);
     assert(r.state.currentScreen == ScreenType::PHRASE);
     r.line = __LINE__; r.set_note(3, songcore::Note{1, 4});
     r.line = __LINE__; r.set_note(10, songcore::Note{2, 4});
-    assert(r.step() == 6);
-    // A sampled beat: kick, snare, hats, each a new instrument loaded from the lessons' samples.
+    assert(r.step() == ++k8);
+    // A sampled beat: each sound a new instrument (A, A), loaded from the lessons' samples, then its rows.
     const struct { int track, row; const char* file; std::vector<int> rows; } kit[] = {
         {0, 0, "kick-bassdrum", {7, 10}}, {1, 4, "snare", {12}}, {2, 0, "hat-closed", {}}};
-    int expect8 = 7;
-    for (const auto& k : kit) {
-        r.line = __LINE__; r.new_track_phrase(k.track);
+    for (const auto& kt : kit) {
+        r.line = __LINE__; r.new_track_phrase(kt.track);
         r.column(1);
-        r.row(k.row);
+        r.row(kt.row);
         r.double_a();
         r.hold_tap(Button::R_SHIFT, Button::DPAD_RIGHT);
-        r.line = __LINE__; r.load_lesson_sample(k.file);
+        r.line = __LINE__; r.load_lesson_sample(kt.file);
+        assert(r.step() == ++k8);
         r.hold_tap(Button::R_SHIFT, Button::DPAD_LEFT);
         r.column(1);
-        for (const int row : k.rows) { r.row(row); r.tap(Button::A); }
-        if (k.track == 2) { r.row(0); r.line = __LINE__; r.fill(5); }
-        if (k.track == 1) {
-            assert(r.step() == expect8++);
+        for (const int row : kt.rows) { r.row(row); r.tap(Button::A); }
+        if (kt.track == 2) { r.row(0); r.line = __LINE__; r.fill(5); }
+        assert(r.step() == ++k8);
+        if (kt.track == 1) {
             for (const int row : {4, 12}) { r.row(row); r.fxv(1, songcore::FX_LAT, 0x01); }
+            assert(r.step() == ++k8);
         }
-        assert(r.step() == expect8++);
     }
     r.to_song();
     r.hold_tap(Button::R_SHIFT, Button::DPAD_UP);
     r.project_row(ProjectRow::SWING);
     r.dial(58, [&] { return r.p().swing; });
-    assert(r.step() == 11);
+    assert(r.step() == ++k8);
     // Resample: SONG, mark row 00 from track 1 to 3, A,A, START names it.
     r.hold_tap(Button::R_SHIFT, Button::DPAD_DOWN);
     assert(r.state.currentScreen == ScreenType::SONG);
@@ -828,10 +834,10 @@ int main(int argc, char** argv) {
     r.tap(Button::DPAD_RIGHT);
     r.double_a();
     r.tap(Button::START);
-    assert(r.step() == 12);
+    assert(r.step() == ++k8);
     for (int i = 0; i < 4 && r.state.selection.active; ++i) r.hold_tap(Button::L_SHIFT, Button::R_SHIFT);
     r.line = __LINE__; r.save();
-    assert(r.step() == lesson_step_count(8) && lesson_done(r.state, 8));
+    assert(++k8 == lesson_step_count(8) && r.step() == k8 && lesson_done(r.state, 8));
     assert(r.hears(300));   // the flip plays
 
     // ── Lesson 9 from FLIP: not its song, so a fresh LESSONS song from its starting point ──────

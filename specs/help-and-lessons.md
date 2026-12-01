@@ -252,6 +252,12 @@ Late Train (jazz). The next release bundles them with Gymno Flip's samples.
   60, the conga's A0; the reverb return's WET A0.
 - **Lesson 10, finishing**: MIXER LIM 50, SAVE, EXPORT MIX, EXPORT STEMS, COLLECT (`AppState::exportsDone`, a
   session's exports). The CLEAN limiter and INTERP are a new song's defaults, so they are in the guide, not steps.
+- After the user's first try, lesson 8 was split into small steps that each name the screen, the row and the
+  button (21 in all): a track and a phrase for the record, a note, its INSTRUMENT and LOAD, the file, EDIT >,
+  FIND HITS, keeping the hits and OVERWRITE, then each drum as "its sound" and "its pattern".
+- **The card keeps clear of the cursor:** when this frame's cursor (`Canvas::mark_cursor`, or the file browser's row
+  through `Canvas::mark_focus`) would be under the card, the card moves to the other end of the screen. It moves
+  whole, never shrinks, so nothing keeps changing size.
 - The LESSONS list has ten rows. Lesson 9 follows lesson 7 on the LESSONS song; opened on FLIP it builds its own.
 - Check: `ptlessons-check` plays lessons 2-10 with real buttons (the file browser, the sample editor's transient
   search, resampling and the exports included) and tests the bundled content's copy.

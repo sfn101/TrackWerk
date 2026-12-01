@@ -356,7 +356,8 @@ bool l6_done(const AppState& s, int step) {
 // ── Lesson 7: shaping sounds ────────────────────────────────────────────────────────────────────
 enum L7 { RESONANCE, FILTER_ENV, DRIVE, SWELL, SAVE7, L7_COUNT };
 // ── Lesson 8: sampling (its own song, FLIP) ─────────────────────────────────────────────────────
-enum L8 { TEMPO88, PIANO, CHOPS, CUT, PITCH_DOWN, FLIP, KICK8, SNARE8, LATE, HATS8, SWING8, RESAMPLE, SAVE8, L8_COUNT };
+enum L8 { TEMPO88, TRACK6, NOTE6, OPEN_LOAD, PIANO, OPEN_EDITOR, FIND, KEEP, CUT, PITCH_DOWN, FLIP,
+          KICK8_SND, KICK8_ROWS, SNARE8_SND, SNARE8_ROWS, LATE, HAT8_SND, HAT8_ROWS, SWING8, RESAMPLE, SAVE8, L8_COUNT };
 // ── Lesson 9: mixing ────────────────────────────────────────────────────────────────────────────
 enum L9 { HATS_DOWN, CONGA_DOWN, STRINGS_DOWN, PAN_HAT, PAN_CONGA, ROOM_WET, SAVE9, L9_COUNT };
 // ── Lesson 10: finishing ────────────────────────────────────────────────────────────────────────
@@ -398,10 +399,17 @@ bool l8_done(const AppState& s, int step) {
     const Project& p = *s.project;
     const auto* piano = inst_on(p, CHOPS_TRACK);
     const bool isPiano = path_has(piano, "piano-gymnopedie");
+    const bool chopped = isPiano && piano->sliceMarkers.size() >= 6;
+    const bool editing = s.currentScreen == ScreenType::SAMPLE_EDITOR;
     switch (step) {
         case TEMPO88: return p.tempo == 88;
+        case TRACK6: return !song_phrases(p, CHOPS_TRACK).empty();
+        case NOTE6: return any_step(p, CHOPS_TRACK, [](const PhraseStep& st) { return songcore::note_is_pitch(st.note); });
+        case OPEN_LOAD: return s.currentScreen == ScreenType::FILE_BROWSER || isPiano;
         case PIANO: return isPiano;
-        case CHOPS: return isPiano && piano->sliceMarkers.size() >= 6;
+        case OPEN_EDITOR: return (editing && isPiano) || chopped;
+        case FIND: return (editing && s.sampleEditor.hitReview.open) || chopped;
+        case KEEP: return chopped;
         case CUT: return isPiano && piano->slicingMode == 1;
         case PITCH_DOWN: return isPiano && piano->root == Note{10, 3};
         case FLIP:   // three notes or more, so three chops, in one phrase
@@ -412,10 +420,13 @@ bool l8_done(const AppState& s, int step) {
                 if (notes.size() >= 3) return true;
             }
             return false;
-        case KICK8: return path_has(inst_on(p, KICK), "kick-bassdrum") && track_rows(p, KICK, {0, 7, 10}, false);
-        case SNARE8: return path_has(inst_on(p, CLAP), "snare") && track_rows(p, CLAP, {4, 12}, false);
+        case KICK8_SND: return path_has(inst_on(p, KICK), "kick-bassdrum");
+        case KICK8_ROWS: return track_rows(p, KICK, {0, 7, 10}, false);
+        case SNARE8_SND: return path_has(inst_on(p, CLAP), "snare");
+        case SNARE8_ROWS: return track_rows(p, CLAP, {4, 12}, false);
         case LATE: return track_fx(p, CLAP, songcore::FX_LAT);
-        case HATS8: return path_has(inst_on(p, HAT), "hat-closed") && track_rows(p, HAT, {0, 2, 4, 6, 8, 10, 12, 14}, false);
+        case HAT8_SND: return path_has(inst_on(p, HAT), "hat-closed");
+        case HAT8_ROWS: return track_rows(p, HAT, {0, 2, 4, 6, 8, 10, 12, 14}, false);
         case SWING8: return p.swing >= 56 && p.swing <= 60;
         case RESAMPLE:
             for (const auto& ins : p.instruments)
@@ -527,17 +538,25 @@ const FirstBeatText L7_TEXT[L7_COUNT + 1] = {
 };
 const FirstBeatText L8_TEXT[L8_COUNT + 1] = {
     {"Tempo 88", "Hip hop sits lower: TEMPO 88.", "Hold R, press Up. On TEMPO hold A + arrows"},
-    {"Load the record", "Track 6, a note. LOAD: TrackWerk Lessons.", "R+Right: A on LOAD. The piano WAV"},
-    {"Chop it", "EDIT >: MODE TRANSIENT, FIND HITS, A.", "Then OVERWRITE on the last row"},
+    {"A track for the record", "SONG: a chain on track 6, a phrase in it.", "A, A on track 6. R+Right, A, A. R+Right"},
+    {"A note to play it", "PHRASE row 00: press A. A note appears.", "It will play the sample you load next"},
+    {"Its instrument", "R+Right: INSTRUMENT. A on LOAD (top row).", "LOAD opens the file browser"},
+    {"Load the piano", "TrackWerk Lessons: piano-gymnopedie-chops", "A opens a folder, A on a file loads it"},
+    {"Open the sample editor", "INSTRUMENT top row: A on EDIT >.", "It shows the recording's waveform"},
+    {"Find the notes", "MODE TRANSIENT, then A on FIND HITS.", "MODE: hold A + Right. FIND HITS: row 12"},
+    {"Keep the chops", "A keeps the hits. Then A on OVERWRITE.", "OVERWRITE: last row. B: INSTRUMENT"},
     {"Chops that stop", "INSTRUMENT: SLICE CUT.", "SLICE: row 12, right column. A + Right"},
-    {"Pitch it down", "ROOT A#3: every chop two notes lower.", "ROOT: row 2. Hold A + Left"},
-    {"The flip", "C-4 on 00, C#4 on 03, D-4 on 0A.", "C-4 plays chop 0, C#4 chop 1, and on"},
-    {"A sampled kick", "Track 1: kick-bassdrum on 00 07 0A.", "A,A, LOAD the kick, A on each row"},
-    {"A sampled snare", "Track 2: snare on rows 04 and 0C.", "A,A, LOAD the snare, A on row 0C"},
+    {"Pitch it down", "INSTRUMENT: ROOT A#3, two notes lower.", "ROOT: row 2, left. Hold A, Left twice"},
+    {"The flip", "PHRASE: C-4 on 00, C#4 on 03, D-4 on 0A.", "R+Left: PHRASE. C-4 plays chop 0, and on"},
+    {"A sampled kick", "Track 1: chain, phrase, A, A on row 00.", "R+Right: LOAD kick-bassdrum"},
+    {"The kick pattern", "Kick on rows 00 07 0A.", "R+Left: PHRASE. A on rows 07 and 0A"},
+    {"A sampled snare", "Track 2: chain, phrase, A, A on row 04.", "R+Right: LOAD snare"},
+    {"Snare on 2 and 4", "Snare on rows 04 and 0C.", "R+Left: PHRASE. A on row 0C"},
     {"A lazy snare", "LAT 01 on both snares: a hair late.", "FX column: LAT, then the value 01"},
-    {"Hats", "Track 3: hat-closed on every 2nd row.", "A,A, LOAD the hat. L+Right x5 fills"},
+    {"A sampled hat", "Track 3: chain, phrase, A, A on row 00.", "R+Right: LOAD hat-closed"},
+    {"Hats on the eighths", "A hat on every 2nd row.", "R+Left: PHRASE. Row 00: L+Right x5"},
     {"Swing", "PROJECT: SWING 58. Hip hop swings hard.", "Hold R, press Up. On SWING hold A + Right"},
-    {"Resample the beat", "SONG: mark row 00 of tracks 1-3, A,A.", "L+B marks, D-pad grows it. START names"},
+    {"Resample the beat", "SONG row 00: mark tracks 1 to 3, A, A.", "L+B marks, Right grows it. START: name"},
     {"Save the song", "PROJECT: SAVE. It keeps its FLIP name.", "Hold R: Left to SONG, Up. A on SAVE"},
     {"Done: a flip", "A record chopped, pitched and flipped.", "GUIDE: LESSON 8   SELECT, START: close"},
 };

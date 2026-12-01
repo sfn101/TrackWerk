@@ -223,8 +223,18 @@ void draw_first_beat(Canvas& c, const AppState& s) {
     const int barH = key_bar_shown(s) ? KEY_BAR_H : 0;   // the strip is shorter above the key bar
     const int w = OscilloscopeModule::WIDTH, h = OscilloscopeModule::HEIGHT - barH;
     const int x = SIDE_SPACER;
-    const int y = s.studioOpen ? DESIGN_H - OscilloscopeModule::HEIGHT - 4
-                : scene.scopeBottom ? DESIGN_H - barH - SCREEN_SPACER - h : SCREEN_SPACER;
+    int y = s.studioOpen ? DESIGN_H - OscilloscopeModule::HEIGHT - 4
+          : scene.scopeBottom ? DESIGN_H - barH - SCREEN_SPACER - h : SCREEN_SPACER;
+    // Never over the cursor: when this frame's cursor (Canvas::mark_cursor) is under the card, it moves to the
+    // other end of the screen. It jumps rather than shrinks, so nothing on screen keeps changing size.
+    if (!s.studioOpen) {
+        const Canvas::Rect cur = c.focus_mark();
+        const auto covers = [&](int top) {
+            return cur.w > 0 && cur.h > 0 && cur.y < top + h && cur.y + cur.h > top && cur.x < x + w && cur.x + cur.w > x;
+        };
+        const int other = y == SCREEN_SPACER ? DESIGN_H - barH - SCREEN_SPACER - h : SCREEN_SPACER;
+        if (covers(y) && !covers(other)) y = other;
+    }
     const auto& fb = s.firstBeat;
     const bool course = fb.lesson >= 2;
     const FirstBeatText text = course ? lesson_text(fb.lesson, fb.lessonStep) : first_beat_text(fb.step);

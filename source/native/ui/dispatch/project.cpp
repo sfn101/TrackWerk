@@ -93,7 +93,7 @@ void InputDispatcher::start_new_project() {
 
 // A project name no saved project has, or "" when BASE … BASE9999 are all taken: SAVE writes
 // Projects/<name>.ptp and would replace an existing file silently.
-static std::string free_project_name(FileSystem& fs, const std::string& base) {
+static std::string free_numbered_name(FileSystem& fs, const std::string& base) {
     const auto taken = [&fs](const std::string& n) {
         return fs.file_exists(fs.projects_directory() + "/" + songcore::project_file_name(n) + ".ptp");
     };
@@ -102,7 +102,7 @@ static std::string free_project_name(FileSystem& fs, const std::string& base) {
         if (!taken(base + std::to_string(n))) return base + std::to_string(n);
     return "";
 }
-static std::string free_first_beat_name(FileSystem& fs) { return free_project_name(fs, "FIRSTBEAT"); }
+static std::string free_first_beat_name(FileSystem& fs) { return free_numbered_name(fs, "FIRSTBEAT"); }
 
 void InputDispatcher::open_lesson(int lesson, bool fresh) {
     if (lesson <= 1) {
@@ -125,7 +125,7 @@ void InputDispatcher::open_lesson(int lesson, bool fresh) {
         set_status(s_, "LESSON " + std::to_string(lesson) + ": " + lesson_name(lesson), true);
         return;
     }
-    if (free_project_name(fs_, "LESSONS").empty()) {
+    if (free_numbered_name(fs_, "LESSONS").empty()) {
         on_help_dismiss();
         set_status(s_, "LESSONS: NO FREE PROJECT NAME", false);
         return;
@@ -145,7 +145,7 @@ void InputDispatcher::begin_lesson() {
         first_beat_tell_blocked(s_, why);
         return;
     }
-    const std::string name = free_project_name(fs_, "LESSONS");
+    const std::string name = free_numbered_name(fs_, "LESSONS");
     if (name.empty() || lesson < 2) return;
     start_new_project();
     host_.edit_project().name = name;

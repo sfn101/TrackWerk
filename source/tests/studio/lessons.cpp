@@ -64,12 +64,13 @@ struct Rig {
         }
     }
     int sends = 0;
+    int line = 0;
     void send(Button b, ButtonAction a) {
         // A loop waiting on something that never comes stops here, saying where it was.
         if (++sends > 60000) {
-            std::cerr << "too many presses: lesson " << state.firstBeat.lesson << " step " << state.firstBeat.lessonStep
+            std::cerr << "too many presses at line " << line << ": lesson " << state.firstBeat.lesson << " step " << state.firstBeat.lessonStep
                       << " screen " << static_cast<int>(state.currentScreen) << " row " << state.cursorRow << " col "
-                      << state.cursorColumn << " studio " << state.studioOpen << " row " << state.studioRow << std::endl;
+                      << state.cursorColumn << " studio " << state.studioOpen << " row " << state.studioRow << " list " << state.lessonsOpen << " cur " << state.lessonsCursor << " help " << state.helpOpen << state.helpFull << std::endl;
             std::abort();
         }
         now += 40;
@@ -171,6 +172,103 @@ struct Rig {
         for (int i = 0; i < 120 && st().fx1Type != code; ++i) a_with(Button::DPAD_RIGHT);
         assert(st().fx1Type == code);
     }
+    const songcore::PhraseStep& cell() const {
+        return p().phrases[static_cast<size_t>(state.currentPhrase)].steps[static_cast<size_t>(state.cursorRow)];
+    }
+    static int slot_type(const songcore::PhraseStep& st, int slot) { return slot == 1 ? st.fx1Type : slot == 2 ? st.fx2Type : st.fx3Type; }
+    static int slot_value(const songcore::PhraseStep& st, int slot) { return slot == 1 ? st.fx1Value : slot == 2 ? st.fx2Value : st.fx3Value; }
+    // A + arrows on the cell under the cursor until `get()` reads `want`: Up/Down for big moves,
+    // Left/Right for the rest.
+    template <class Get>
+    void dial(int want, Get get) {
+        for (int i = 0; i < 400 && get() != want; ++i) {
+            const int diff = want - get();
+            const int before = get();
+            if (std::abs(diff) >= 16) a_with(diff > 0 ? Button::DPAD_UP : Button::DPAD_DOWN);
+            if (get() == before) a_with(diff > 0 ? Button::DPAD_RIGHT : Button::DPAD_LEFT);
+        }
+        assert(get() == want);
+    }
+    // FX `slot` (1-3) of this row: the command `code`, then its value.
+    void fxv(int slot, int code, int value) {
+        column(2 + 2 * slot);
+        for (int i = 0; i < 120 && slot_type(cell(), slot) != code; ++i) a_with(Button::DPAD_RIGHT);
+        assert(slot_type(cell(), slot) == code);
+        column(3 + 2 * slot);
+        dial(value, [&] { return slot_value(cell(), slot); });
+    }
+    void to_song() { while (state.currentScreen != ScreenType::SONG) hold_tap(Button::R_SHIFT, Button::DPAD_LEFT); }
+    // The phrase on `track`'s SONG row `songRow`, chain row `chainRow`.
+    void open_phrase(int track, int songRow = 0, int chainRow = 0) {
+        to_song();
+        row(songRow);
+        column(track + 1);
+        hold_tap(Button::R_SHIFT, Button::DPAD_RIGHT);
+        assert(state.currentScreen == ScreenType::CHAIN);
+        row(chainRow);
+        column(1);
+        hold_tap(Button::R_SHIFT, Button::DPAD_RIGHT);
+        assert(state.currentScreen == ScreenType::PHRASE);
+    }
+    // Copy the row under the cursor (L+B twice, B), paste it on each of `rows` (L+A).
+    void copy_row_to(std::initializer_list<int> rows) {
+        hold_tap(Button::L_SHIFT, Button::B);
+        hold_tap(Button::L_SHIFT, Button::B);
+        tap(Button::B);
+        for (const int r : rows) { row(r); hold_tap(Button::L_SHIFT, Button::A); }
+    }
+    void a_b() { now += 400; press(Button::A); tap(Button::B); release(Button::A); }
+    // L+Right `n` times on the cell under the cursor: the fill walks every 8, 6, 4, 3, 2, 1 rows.
+    void fill(int n) { for (int i = 0; i < n; ++i) hold_tap(Button::L_SHIFT, Button::DPAD_RIGHT); }
+    // The note on `r` becomes `want`: A puts one on an empty row, then A + Up/Down by octaves and
+    // A + Left/Right by the scale's steps.
+    void set_note(int r, songcore::Note want) {
+        column(1);
+        row(r);
+        if (!songcore::note_is_pitch(cell().note)) tap(Button::A);
+        const int target = want.octave * 12 + want.pitch;
+        auto at = [&] { return cell().note.octave * 12 + cell().note.pitch; };
+        for (int i = 0; i < 60 && at() != target; ++i) {
+            const int d = target - at();
+            a_with(std::abs(d) >= 12 ? (d > 0 ? Button::DPAD_UP : Button::DPAD_DOWN) : (d > 0 ? Button::DPAD_RIGHT : Button::DPAD_LEFT));
+        }
+        assert(at() == target);
+    }
+    // L+B+A: the phrase under the CHAIN cursor copied to a new one.
+    void clone() {
+        now += 400;
+        press(Button::L_SHIFT);
+        press(Button::B);
+        tap(Button::A);
+        release(Button::B);
+        release(Button::L_SHIFT);
+    }
+    // R+Right from PHRASE to the note's INSTRUMENT; the cell on `row`, `col` dialled to `want`; back.
+    void instrument_cell(int row, int col, int want, bool reverb) {
+        hold_tap(Button::R_SHIFT, Button::DPAD_RIGHT);
+        assert(state.currentScreen == ScreenType::INSTRUMENT);
+        for (int i = 0; i < 40 && state.instrumentCursorRow != row; ++i)
+            tap(state.instrumentCursorRow < row ? Button::DPAD_DOWN : Button::DPAD_UP);
+        for (int i = 0; i < 8 && state.instrumentCursorColumn != col; ++i)
+            tap(state.instrumentCursorColumn < col ? Button::DPAD_RIGHT : Button::DPAD_LEFT);
+        assert(state.instrumentCursorRow == row && state.instrumentCursorColumn == col);
+        const auto& ins = p().instruments[static_cast<size_t>(state.currentInstrument)];
+        dial(want, [&] { return reverb ? ins.reverbSend : ins.delaySend; });
+        hold_tap(Button::R_SHIFT, Button::DPAD_LEFT);
+    }
+    // The song plays for `blocks` × 512 frames and is heard.
+    bool hears(int blocks) {
+        host.play_song(0);
+        float audio[1024]{};
+        double energy = 0;
+        for (int b = 0; b < blocks; ++b) {
+            host.poll();
+            engine->processLiveBlock(audio, 512, 2, 48000);
+            for (const float x : audio) { if (!std::isfinite(x)) return false; energy += double(x) * x; }
+        }
+        host.stop();
+        return energy > 1e-3;
+    }
     void save() {
         while (state.currentScreen != ScreenType::SONG) hold_tap(Button::R_SHIFT, Button::DPAD_LEFT);
         hold_tap(Button::R_SHIFT, Button::DPAD_UP);
@@ -208,74 +306,77 @@ int main(int argc, char** argv) {
     r.tap(Button::A);
     assert(r.state.firstBeat.active && r.state.firstBeat.lesson == 2 && r.step() == 0);
     assert(r.p().name == "LESSONS" && r.state.currentScreen == ScreenType::SONG && !r.state.lessonsOpen);
-
-    // Tempo 122: R + Up to PROJECT, TEMPO, A + Left six times.
+    // Tempo 120.
     r.hold_tap(Button::R_SHIFT, Button::DPAD_UP);
     r.project_row(ProjectRow::TEMPO);
-    while (r.p().tempo > 122) r.a_with(Button::DPAD_LEFT);
+    r.dial(120, [&] { return r.p().tempo; });
     assert(r.step() == 1);
-    // Track 1: a chain, a phrase, into it.
     r.hold_tap(Button::R_SHIFT, Button::DPAD_DOWN);
-    assert(r.state.currentScreen == ScreenType::SONG);
-    r.new_track_phrase(0);
+    r.line = __LINE__; r.new_track_phrase(0);
     assert(r.step() == 2);
-    // A kick: a note, then INSTRUMENT, STUDIO >, PRESET, tab DRUM.
+    // A kick: A on row 00, then the Studio's DRUM tab.
     r.column(1);
     r.row(0);
     r.tap(Button::A);
-    r.sound(SoundTab::DRUM, "Kick");
+    r.line = __LINE__; r.sound(SoundTab::DRUM, "Kick");
     assert(r.step() == 3);
-    // Four on the floor at C-1: the first note three octaves down, the rest A on --- (the last note).
+    // C-1, then L+Right three times: every 4th row.
     r.column(1);
     r.row(0);
     r.octave(-3);
-    for (int row : {4, 8, 12}) { r.row(row); r.tap(Button::A); }
+    r.line = __LINE__; r.fill(3);
     assert(r.step() == 4);
-    // A clap on track 2: a note on row 04, A, A, the Studio; then row 0C.
-    r.new_track_phrase(1);
+    // A clap on track 2, rows 04 and 0C.
+    r.line = __LINE__; r.new_track_phrase(1);
     r.column(1);
     r.row(4);
-    r.double_a();   // fast A, A on an empty row: a note on a new instrument
-    r.sound(SoundTab::DRUM, "Clap");
+    r.double_a();
+    r.line = __LINE__; r.sound(SoundTab::DRUM, "Clap");
     assert(r.step() == 5);
     r.column(1);
     r.row(4);
-    r.octave(3);    // C-1 → C-4
+    r.octave(3);    // A, A repeats the kick's C-1: C-4 is the clap's own note
     r.row(12);
     r.tap(Button::A);
     assert(r.step() == 6);
-    // Hats on track 3: row 02, A, A, a hat; C-5 on 02 06 0A 0E.
-    r.new_track_phrase(2);
+    // A closed hat on track 3: C-5, VOL 50, filled on every row; the off-beats VOL 7F.
+    r.line = __LINE__; r.new_track_phrase(2);
     r.column(1);
-    r.row(2);
+    r.row(0);
     r.double_a();
-    r.sound(SoundTab::DRUM, "Hat");
+    r.line = __LINE__; r.sound(SoundTab::DRUM, "Closed");
     assert(r.step() == 7);
     r.column(1);
-    r.row(2);
-    r.octave(1);    // C-4 → C-5
-    for (int row : {6, 10, 14}) { r.row(row); r.tap(Button::A); }
-    assert(r.step() == 8);
-    // Accents: VOL on row 06, A + Down.
-    r.row(6);
+    r.row(0);
+    r.octave(1);
     r.column(2);
-    r.a_with(Button::DPAD_DOWN);
+    r.dial(0x50, [&] { return r.cell().volume; });
+    r.column(1);
+    r.line = __LINE__; r.fill(6);
+    assert(r.step() == 8);
+    r.column(2);
+    for (int row : {2, 6, 10, 14}) { r.row(row); r.dial(0x7F, [&] { return r.cell().volume; }); }
     assert(r.step() == 9);
-    // The roll: RPT on the last hat.
-    r.row(14);
-    r.fx(songcore::FX_REPEAT);
+    // A conga on track 4: rows 03 06 0A 0B 0E.
+    r.line = __LINE__; r.new_track_phrase(3);
+    r.column(1);
+    r.row(3);
+    r.double_a();
+    r.line = __LINE__; r.sound(SoundTab::DRUM, "Conga");
     assert(r.step() == 10);
-    // Swing 57.
-    r.hold_tap(Button::R_SHIFT, Button::DPAD_LEFT);
-    r.hold_tap(Button::R_SHIFT, Button::DPAD_LEFT);
-    r.hold_tap(Button::R_SHIFT, Button::DPAD_UP);
-    assert(r.state.currentScreen == ScreenType::PROJECT);
-    r.project_row(ProjectRow::SWING);
-    while (r.p().swing < 57) r.a_with(Button::DPAD_RIGHT);
+    r.column(1);
+    r.row(3);
+    r.octave(-2);   // the hat's C-5 down to C-3
+    for (int row : {6, 10, 11, 14}) { r.row(row); r.tap(Button::A); }
     assert(r.step() == 11);
-    // Save: it keeps its LESSONS name; the lesson is done and ticked in the settings.
+    // Swing 53.
+    r.to_song();
+    r.hold_tap(Button::R_SHIFT, Button::DPAD_UP);
+    r.project_row(ProjectRow::SWING);
+    r.dial(53, [&] { return r.p().swing; });
+    assert(r.step() == 12);
     r.project_row(ProjectRow::PROJECT);
-    r.tap(Button::A);
+    r.tap(Button::A);   // SAVE
     assert(r.step() == lesson_step_count(2) && lesson_done(r.state, 2));
     assert(fsys::exists(fsys::path(r.fs.projects_directory()) / "LESSONS.ptp"));
     r.tap(Button::SELECT);
@@ -288,20 +389,9 @@ int main(int argc, char** argv) {
     r.list_to(3);
     r.tap(Button::START);
     assert(r.state.firstBeat.active && r.state.firstBeat.lesson == 3 && r.step() == 0);
-    assert(r.p().name == "LESSONS2" && r.p().tempo == 122 && r.p().swing == 57);
-    for (int i = 0; i < 3; ++i) assert(!songcore::instrument_is_free(r.p().instruments[static_cast<size_t>(i)]));
-    {   // It plays: kick, clap and hat sound from the factory pack.
-        r.host.play_song(0);
-        float audio[1024]{};
-        double energy = 0;
-        for (int b = 0; b < 200; ++b) {
-            r.host.poll();   // the shell's per-frame scheduling
-            r.engine->processLiveBlock(audio, 512, 2, 48000);
-            for (const float x : audio) { assert(std::isfinite(x)); energy += double(x) * x; }
-        }
-        r.host.stop();
-        assert(energy > 1e-3);
-    }
+    assert(r.p().name == "LESSONS2" && r.p().tempo == 120 && r.p().swing == 53);
+    for (int i = 0; i < 4; ++i) assert(!songcore::instrument_is_free(r.p().instruments[static_cast<size_t>(i)]));
+    assert(r.hears(200));
     // Key A minor: PHRASE, R + Up twice to SCALE; NAME A + Right to Minor, KEY A + Left to A.
     r.hold_tap(Button::R_SHIFT, Button::DPAD_RIGHT);
     r.hold_tap(Button::R_SHIFT, Button::DPAD_RIGHT);
@@ -317,49 +407,42 @@ int main(int argc, char** argv) {
     assert(r.state.scaleCursorRow == SCALE_KEY_ROW);
     for (int i = 0; i < 12 && r.p().scaleKey != 9; ++i) r.a_with(Button::DPAD_LEFT);
     assert(r.step() == 1);
-    // A bass on track 5: a note on row 02, A, A, tab BASS.
-    r.new_track_phrase(4);
+    // A bass on track 5.
+    r.line = __LINE__; r.new_track_phrase(4);
     r.column(1);
-    r.row(2);
+    r.row(0);
     r.double_a();
-    r.sound(SoundTab::BASS, "Bass");
+    r.line = __LINE__; r.sound(SoundTab::BASS, "Bass");
     assert(r.step() == 2);
-    // The line: A on 02 (A-2), C, E, G on 06 0A 0E.
-    r.column(1);
-    r.row(2);
-    r.octave(-2);                                   // C-4 → C-2
-    for (int i = 0; i < 3; ++i) r.a_with(Button::DPAD_LEFT);   // C-2 → A-1 (the scale keeps it in A minor)
-    for (int row : {6, 10, 14}) { r.row(row); r.tap(Button::A); r.a_with(Button::DPAD_RIGHT); }
+    // A-1, filled every 2nd row, 02 06 0A 0E an octave up.
+    r.line = __LINE__; r.set_note(0, songcore::Note{9, 1});
     assert(r.step() == 3);
-    // A second phrase: CHAIN row 01, A, A, into it, three notes.
+    r.column(1);
+    r.row(0);
+    r.line = __LINE__; r.fill(5);
+    for (int row : {2, 6, 10, 14}) { r.row(row); r.octave(1); }
+    assert(r.step() == 4);
+    // Four bars, then TSP 05 08 07: A D F E.
     r.hold_tap(Button::R_SHIFT, Button::DPAD_LEFT);
     assert(r.state.currentScreen == ScreenType::CHAIN);
-    r.row(1);
+    const int bassChain = r.state.currentChain;
     r.column(1);
-    r.double_a();
-    r.hold_tap(Button::R_SHIFT, Button::DPAD_RIGHT);
-    assert(r.state.currentScreen == ScreenType::PHRASE);
-    r.column(1);
-    for (int row : {2, 6, 10}) { r.row(row); r.tap(Button::A); }
-    assert(r.step() == 4);
-    // An octave jump: the note on 0A an octave up.
-    r.row(10);
-    r.octave(1);
+    for (int row : {1, 2, 3}) { r.row(row); r.tap(Button::A); }
     assert(r.step() == 5);
-    // PSL on it, KIL on row 06.
-    r.fx(songcore::FX_PSL);
+    r.column(2);
+    const int tsp[] = {0, 5, 8, 7};
+    for (int row : {1, 2, 3}) {
+        r.row(row);
+        r.dial(tsp[row], [&] { return r.p().chains[static_cast<size_t>(bassChain)].transposeValues[static_cast<size_t>(row)]; });
+    }
     assert(r.step() == 6);
-    r.row(6);
-    r.fx(songcore::FX_KILL);
-    assert(r.step() == 7);
-    // Save as LESSONS2, then load it back: the song is as the lesson left it.
-    r.save();
+    r.line = __LINE__; r.save();
     assert(r.step() == lesson_step_count(3) && lesson_done(r.state, 3));
     {
         std::string bytes;
         assert(r.fs.read_file(r.fs.projects_directory() + "/LESSONS2.ptp", bytes));
         const songcore::Project back = songcore::parse_project(songcore::json::parse(bytes));
-        assert(back.name == "LESSONS2" && back.tempo == 122 && back.scaleKey == 9);
+        assert(back.name == "LESSONS2" && back.tempo == 120 && back.scaleKey == 9);
     }
 
     // ── On a course song, A carries on there: the steps done already tick off at once ───────────
@@ -370,13 +453,198 @@ int main(int argc, char** argv) {
     r.tap(Button::A);
     assert(r.state.firstBeat.active && r.p().name == "LESSONS2" && r.step() == lesson_step_count(3));
 
+    // ── Lesson 4 on the same song: organ stabs on track 6, the lead on track 8 ──────────────────
+    r.tap(Button::SELECT);
+    r.tap(Button::START);
+    r.open_list();
+    r.list_to(4);
+    r.tap(Button::A);
+    assert(r.state.firstBeat.lesson == 4 && r.step() == 0 && r.p().name == "LESSONS2");
+    r.line = __LINE__; r.new_track_phrase(5);
+    r.column(1);
+    r.row(2);
+    r.double_a();
+    r.line = __LINE__; r.sound(SoundTab::CHORD, "Drawbar");
+    assert(r.step() == 1);
+    r.line = __LINE__; r.set_note(2, songcore::Note{9, 3});
+    r.fxv(1, songcore::FX_CHD, 0x70);
+    assert(r.step() == 2);
+    r.fxv(2, songcore::FX_KILL, 0x05);
+    assert(r.step() == 3);
+    r.row(2);
+    for (int col : {1, 4, 6}) { r.column(col); r.line = __LINE__; r.fill(3); }   // the note, CHD, KIL
+    assert(r.step() == 4);
+    // D7, Fmaj7, E7: chain row, A, L+B+A copies, then the root, the chord, refill.
+    const struct { int row; songcore::Note root; int chd; } next[] = {{1, {2, 3}, 0x80}, {2, {5, 3}, 0x60}, {3, {4, 3}, 0x80}};
+    for (const auto& n : next) {
+        r.hold_tap(Button::R_SHIFT, Button::DPAD_LEFT);
+        assert(r.state.currentScreen == ScreenType::CHAIN);
+        r.column(1);
+        r.row(n.row);
+        r.tap(Button::A);
+        const int before = r.p().chains[static_cast<size_t>(r.state.currentChain)].phraseRefs[static_cast<size_t>(n.row)];
+        r.line = __LINE__; r.clone();
+        assert(r.p().chains[static_cast<size_t>(r.state.currentChain)].phraseRefs[static_cast<size_t>(n.row)] != before);
+        r.hold_tap(Button::R_SHIFT, Button::DPAD_RIGHT);
+        assert(r.state.currentScreen == ScreenType::PHRASE);
+        r.line = __LINE__; r.set_note(2, n.root);
+        r.fxv(1, songcore::FX_CHD, n.chd);
+        r.row(2);
+        for (int col : {1, 4}) { r.column(col); r.line = __LINE__; r.fill(3); }   // the new root, the new chord
+        assert(r.step() == 4 + n.row);
+    }
+    // The lead on track 8: the hook E G A G E, then an answer and an ending in new phrases.
+    r.line = __LINE__; r.new_track_phrase(7);
+    r.column(1);
+    r.row(0);
+    r.double_a();
+    r.line = __LINE__; r.sound(SoundTab::LEAD, "Leads");
+    assert(r.step() == 8);
+    const struct { int row; songcore::Note n; } hook[] = {{0, {4, 5}}, {2, {7, 5}}, {4, {9, 5}}, {7, {7, 5}}, {10, {4, 5}}};
+    for (const auto& h : hook) { r.line = __LINE__; r.set_note(h.row, h.n); }
+    assert(r.step() == 9);
+    r.hold_tap(Button::R_SHIFT, Button::DPAD_LEFT);
+    r.column(1);
+    r.row(0);
+    r.copy_row_to({2});   // the hook again on chain row 02
+    const struct { int chainRow; std::vector<std::pair<int, songcore::Note>> notes; } parts[] = {
+        {1, {{0, {2, 5}}, {3, {4, 5}}, {6, {0, 5}}, {10, {9, 4}}}},
+        {3, {{0, {2, 5}}, {3, {11, 4}}, {6, {4, 5}}}},
+    };
+    for (const auto& part : parts) {
+        while (r.state.currentScreen != ScreenType::CHAIN) r.hold_tap(Button::R_SHIFT, Button::DPAD_LEFT);
+        r.column(1);
+        r.row(part.chainRow);
+        r.double_a();
+        r.hold_tap(Button::R_SHIFT, Button::DPAD_RIGHT);
+        assert(r.state.currentScreen == ScreenType::PHRASE);
+        for (const auto& n : part.notes) { r.line = __LINE__; r.set_note(n.first, n.second); }
+    }
+    assert(r.step() == 10);
+    r.line = __LINE__; r.save();
+    assert(r.step() == lesson_step_count(4) && lesson_done(r.state, 4));
+
+    // ── Lesson 5: strings, four-bar drums, the song rows ────────────────────────────────────────
+    r.tap(Button::SELECT);
+    r.tap(Button::START);
+    r.open_list();
+    r.list_to(5);
+    r.tap(Button::A);
+    assert(r.state.firstBeat.lesson == 5 && r.step() == 0);
+    r.line = __LINE__; r.new_track_phrase(6);
+    r.column(1);
+    r.row(0);
+    r.double_a();
+    r.line = __LINE__; r.sound(SoundTab::PAD, "Ensemble");
+    assert(r.step() == 1);
+    r.line = __LINE__; r.set_note(0, songcore::Note{4, 4});
+    assert(r.step() == 2);
+    r.hold_tap(Button::R_SHIFT, Button::DPAD_LEFT);
+    const int stringsChain = r.state.currentChain;
+    r.column(1);
+    for (int row : {1, 2, 3}) { r.row(row); r.tap(Button::A); }
+    assert(r.step() == 3);
+    r.column(2);
+    const int guide[] = {0, 2, 0, 4};
+    for (int row = 0; row < 4; ++row) {
+        r.row(row);
+        r.dial(guide[row], [&] { return r.p().chains[static_cast<size_t>(stringsChain)].transposeValues[static_cast<size_t>(row)]; });
+    }
+    assert(r.step() == 4);
+    for (int t : {0, 1, 2, 3}) {   // each drum chain: row 00 copied to 01-03
+        r.to_song();
+        r.row(0);
+        r.column(t + 1);
+        r.hold_tap(Button::R_SHIFT, Button::DPAD_RIGHT);
+        r.column(1);
+        r.row(0);
+        r.line = __LINE__; r.copy_row_to({1, 2, 3});
+    }
+    assert(r.step() == 5);
+    r.to_song();
+    r.row(0);
+    r.column(1);
+    r.line = __LINE__; r.copy_row_to({1, 2, 3, 4, 5, 6});
+    assert(r.step() == 6);
+    // A silent chain on row 00, track 2.
+    r.row(0);
+    r.column(2);
+    r.a_b();
+    r.double_a();
+    r.hold_tap(Button::R_SHIFT, Button::DPAD_RIGHT);
+    assert(r.state.currentScreen == ScreenType::CHAIN);
+    r.column(1);
+    r.row(0);
+    r.double_a();
+    for (int row : {1, 2, 3}) { r.row(row); r.tap(Button::A); }
+    r.hold_tap(Button::R_SHIFT, Button::DPAD_RIGHT);
+    r.column(1);
+    r.row(0);
+    r.a_b();   // OFF
+    assert(r.step() == 7);
+    // The intro, the verse and the break: the silent chain in their cells.
+    r.to_song();
+    const struct { int row; std::vector<int> cols; } rests[] = {{0, {4, 5, 6, 7, 8}}, {1, {7, 8}}, {4, {1, 2, 5, 8}}};
+    int expect = 8;
+    for (const auto& rest : rests) {
+        for (const int col : rest.cols) { r.row(rest.row); r.column(col); r.a_b(); r.tap(Button::A); }
+        assert(r.step() == expect++);
+    }
+    r.line = __LINE__; r.save();
+    assert(r.step() == lesson_step_count(5) && lesson_done(r.state, 5));
+
+    // ── Lesson 6: the strings open, echoes, room, vibrato ───────────────────────────────────────
+    r.tap(Button::SELECT);
+    r.tap(Button::START);
+    r.open_list();
+    r.list_to(6);
+    r.tap(Button::A);
+    assert(r.state.firstBeat.lesson == 6 && r.step() == 0);
+    r.line = __LINE__; r.open_phrase(6, 2);
+    r.row(0);
+    r.fxv(1, songcore::FX_LPF, 0x30);
+    assert(r.step() == 1);
+    r.fxv(2, songcore::FX_AUS, 0x80);
+    r.row(15);
+    r.fxv(1, songcore::FX_AUF, 0xFF);
+    assert(r.step() == 2);
+    r.line = __LINE__; r.open_phrase(7, 2);
+    r.column(1);
+    r.row(0);
+    r.line = __LINE__; r.instrument_cell(11, 3, 0x50, false);
+    assert(r.step() == 3);
+    r.line = __LINE__; r.open_phrase(1, 2);
+    r.column(1);
+    r.row(4);
+    r.line = __LINE__; r.instrument_cell(11, 1, 0x40, true);
+    assert(r.step() == 4);
+    r.line = __LINE__; r.open_phrase(7, 2, 3);
+    r.row(6);
+    r.fxv(1, songcore::FX_PVB, 0x44);
+    assert(r.step() == 5);
+    r.line = __LINE__; r.save();
+    assert(r.step() == lesson_step_count(6) && lesson_done(r.state, 6));
+    assert(r.hears(600));   // the arranged song plays
+
+    // ── Every starting point holds what the lesson before it asks: lesson n's start passes n-1 ──
+    for (int lesson = 3; lesson <= LESSON_COUNT + 1; ++lesson) {   // 7: the finished song passes lesson 6
+        Rig f(dir / ("start" + std::to_string(lesson)));
+        assert(lesson_build_start(lesson, f.host, f.fs));
+        f.state.project = &f.host.edit_project();
+        for (int s = 0; s + 1 < lesson_step_count(lesson - 1); ++s) {   // all but SAVE
+            if (!lesson_step_done(f.state, lesson - 1, s, false))
+                std::cerr << "starting point of lesson " << lesson << " misses step " << s << " of lesson " << lesson - 1 << std::endl;
+            assert(lesson_step_done(f.state, lesson - 1, s, false));
+        }
+    }
+
     // ── Progress survives a settings save → load ────────────────────────────────────────────────
     {
         assert(save_settings(r.fs, r.state.settings, r.state.theme));
         SettingsValues back;
         Theme theme;
         assert(load_settings(r.fs, back, theme));
-        assert(back.lessonsDone == r.state.settings.lessonsDone && (back.lessonsDone & 0x0C) == 0x0C);
+        assert(back.lessonsDone == r.state.settings.lessonsDone && (back.lessonsDone & 0x7C) == 0x7C);
         // None done: no key, so an older settings.json stays byte for byte.
         StdFileSystem fresh((dir / "fresh").string());
         assert(save_settings(fresh, SettingsValues{}, theme));
@@ -392,7 +660,7 @@ int main(int argc, char** argv) {
                    std::string(t.keys).size() <= 44);
         }
 
-    std::cout << "lessons check passed: lessons 2 and 3 played with real buttons, a fresh starting point "
+    std::cout << "lessons check passed: lessons 2 to 6 played with real buttons, every starting point "
                  "built and heard, progress kept\n";
     return 0;
 }

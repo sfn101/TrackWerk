@@ -1,0 +1,14 @@
+TrackWerk Lessons samples: sources and licences
+
+All files here are public domain and may be used, changed and shared freely.
+
+piano-gymnopedie-chops.wav
+  Erik Satie, Gymnopedie No. 1, performed by Robin Alciatore for Musopen (musopen.org),
+  from Wikimedia Commons ("Erik Satie - gymnopedies - la 1 ere. lent et douloureux.ogg").
+  Released into the public domain. Musopen asks for a credit: thank you, Musopen.
+  The first 20 seconds, mono, 22.05 kHz, normalised.
+
+kick-bassdrum.wav, cajon-low.wav, snare.wav, snare-ghost.wav, rim.wav, clap.wav,
+hat-closed.wav, shaker.wav
+  Versilian Community Sample Library (VCSL), https://github.com/sgossner/VCSL, CC0 1.0.
+  Trimmed, mono, normalised.

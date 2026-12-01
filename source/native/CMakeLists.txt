@@ -503,6 +503,7 @@ add_library(pt-ui STATIC
         ui/demo_fx_styles.cpp
         ui/first_beat.cpp
         ui/lessons.cpp
+        ui/bundled_content.cpp
         ui/key_bar.cpp
         ui/canvas.cpp
         ui/clipboard.cpp

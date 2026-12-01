@@ -243,6 +243,12 @@ if(WIN32)
             COMMAND ${CMAKE_COMMAND} -E copy_directory "${PT_WIN_HELPERS}" "$<TARGET_FILE_DIR:pockettracker-sdl>/tools")
 endif()
 
+# The bundled demo songs and lesson samples (ui/bundled_content.h) beside every build, as a release ships
+# them: the app copies them into the data folders at first start.
+add_custom_command(TARGET pockettracker-sdl POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/../content"
+                "$<TARGET_FILE_DIR:pockettracker-sdl>/content")
+
 # app.cpp's boot banner. A bug report arrives as a log file and a sentence, and without this the
 # version is only in the download's filename — which a reporter has usually thrown away.
 target_compile_definitions(pockettracker-sdl PRIVATE "PT_VERSION_STRING=\"${PT_VERSION}\"")

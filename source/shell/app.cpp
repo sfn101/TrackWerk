@@ -26,6 +26,7 @@
 #include "ui/scale_io.h"              // seed_scale_bank
 #include "ui/groove_io.h"             // seed_groove_bank
 #include "ui/settings_store.h"
+#include "ui/bundled_content.h"   // the demo songs and the lessons' samples
 #include "ui/demo_fx.h"
 #include "ui/scene_animation.h"
 
@@ -312,6 +313,32 @@ void load_settings_and_config(ui::FileSystem& filesystem, ui::AppState& state, S
                      "warning: %s exists but could not be read or parsed - starting on the factory "
                      "settings, and they will be saved over it at quit\n",
                      filesystem.settings_path().c_str());
+    }
+
+    // The release's demo songs and lesson samples, into Projects/ and Samples/ once per content version:
+    // content/ beside the program, or assets/content/ in the APK (SDL reads both through SDL_RWFromFile).
+    {
+#ifdef __ANDROID__
+        const std::string base = "content/";
+#else
+        char* exeDir = SDL_GetBasePath();
+        const std::string base = std::string(exeDir ? exeDir : "") + "content/";
+        SDL_free(exeDir);
+#endif
+        const int added = ui::seed_bundled_content(filesystem, state.settings.bundledContent,
+                                                   [&](const std::string& rel, std::string& out) {
+            SDL_RWops* rw = SDL_RWFromFile((base + rel).c_str(), "rb");
+            if (!rw) return false;
+            const Sint64 n = SDL_RWsize(rw);
+            bool ok = n >= 0 && n <= (Sint64{64} << 20);
+            if (ok) {
+                out.resize(static_cast<size_t>(n));
+                ok = n == 0 || SDL_RWread(rw, out.data(), 1, static_cast<size_t>(n)) == static_cast<size_t>(n);
+            }
+            SDL_RWclose(rw);
+            return ok;
+        });
+        if (added) std::printf("content:  added %d bundled files (demo songs, lesson samples)\n", added);
     }
 
     // config.json: seeded only when absent (the template states every current value). The binding

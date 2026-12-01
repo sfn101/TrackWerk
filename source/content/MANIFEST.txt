@@ -1,0 +1,17 @@
+version 1
+Projects/Demos/GYMNO-FLIP.ptp
+Projects/Demos/LATE-TRAIN.ptp
+Projects/Demos/NEON-HARBOR.ptp
+Projects/Demos/NIGHTBUS.ptp
+Projects/Demos/RAINY-WINDOW.ptp
+Projects/Demos/SUNSET-DRIVE.ptp
+Samples/TrackWerk Lessons/SOURCES.txt
+Samples/TrackWerk Lessons/cajon-low.wav
+Samples/TrackWerk Lessons/clap.wav
+Samples/TrackWerk Lessons/hat-closed.wav
+Samples/TrackWerk Lessons/kick-bassdrum.wav
+Samples/TrackWerk Lessons/piano-gymnopedie-chops.wav
+Samples/TrackWerk Lessons/rim.wav
+Samples/TrackWerk Lessons/shaker.wav
+Samples/TrackWerk Lessons/snare-ghost.wav
+Samples/TrackWerk Lessons/snare.wav

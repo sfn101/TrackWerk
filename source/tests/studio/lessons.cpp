@@ -14,6 +14,8 @@
 #include "ui/input_dispatcher.h"
 #include "ui/layout.h"
 #include "ui/lessons.h"
+#include "ui/bundled_content.h"
+#include "songcore/media_path.h"
 #include "ui/modules/project_editor.h"
 #include "ui/modules/scale_editor.h"
 #include "ui/settings_row_layout.h"
@@ -22,6 +24,7 @@
 #include "ui/std_filesystem.h"
 #include "ui/studio.h"
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <filesystem>
@@ -650,6 +653,46 @@ int main(int argc, char** argv) {
         assert(save_settings(fresh, SettingsValues{}, theme));
         std::string text;
         assert(fresh.read_file(fresh.settings_path(), text) && text.find("lessonsDone") == std::string::npos);
+    }
+
+    // ── The bundled content: the demo songs and the lessons' samples land once, never over a user's file ──
+    {
+        StdFileSystem data((dir / "content-home").string());
+        const fsys::path content = fsys::path(PT_TREE) / "content";
+        auto read = [&](const std::string& rel, std::string& out) { return data.read_file((content / rel).string(), out); };
+        std::string manifest;
+        assert(read("MANIFEST.txt", manifest));
+        const int files = static_cast<int>(std::count(manifest.begin(), manifest.end(), '\n')) - 1;
+        int seen = 0;
+        assert(seed_bundled_content(data, seen, read) == files && seen == 1);
+        assert(seed_bundled_content(data, seen, read) == 0);   // once per version
+        const std::string demo = data.projects_directory() + "/Demos/SUNSET-DRIVE.ptp";
+        assert(data.write_file(demo, "mine"));
+        seen = 0;
+        assert(seed_bundled_content(data, seen, read) == 0);   // all there: nothing written
+        std::string kept;
+        assert(data.read_file(demo, kept) && kept == "mine");   // never over the user's file
+        // Every sample Gymno Flip names is found on this device after the copy.
+        std::string song;
+        assert(data.read_file(data.projects_directory() + "/Demos/GYMNO-FLIP.ptp", song));
+        const songcore::Project gymno = songcore::parse_project(songcore::json::parse(song));
+        int samples = 0;
+        for (const auto& ins : gymno.instruments) {
+            if (!ins.sampleFilePath || ins.sampleFilePath->rfind("/@mutable/", 0) == 0) continue;
+            const std::string tail = songcore::app_root_relative_tail(*ins.sampleFilePath);
+            assert(!tail.empty() && fsys::exists(fsys::path(dir / "content-home") / tail));
+            ++samples;
+        }
+        assert(samples >= 9);
+        // A damaged manifest cannot write outside Projects/ and Samples/.
+        StdFileSystem other((dir / "content-evil").string());
+        auto evil = [&](const std::string& rel, std::string& out) {
+            out = rel == "MANIFEST.txt" ? "version 5\nProjects/../escape.txt\nRenders/x/y.txt\nSamples/a/b/c.wav\nProjects/ok/fine.txt\n" : "x";
+            return true;
+        };
+        seen = 0;
+        assert(seed_bundled_content(other, seen, evil) == 1 && seen == 5);
+        assert(!fsys::exists(dir / "escape.txt") && !fsys::exists(dir / "content-evil" / "escape.txt"));
     }
 
     // ── Card texts: titles ≤ 32, the two lines ≤ 44 characters ─────────────────────────────────

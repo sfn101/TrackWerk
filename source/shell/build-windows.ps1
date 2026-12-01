@@ -115,6 +115,10 @@ $docs = Join-Path $app 'docs'
 New-Item -ItemType Directory -Force -Path $docs | Out-Null
 foreach ($d in 'manual-en.md', 'lessons-en.md') { Copy-Item (Join-Path $repo "docs\$d") (Join-Path $docs $d) }
 
+# The demo songs and the lessons' samples (content/MANIFEST.txt): the app copies them into Projects/ and
+# Samples/ at first start (native/ui/bundled_content.h). All public domain; credits in SOURCES.txt.
+Copy-Item -Recurse (Join-Path $repo 'content') (Join-Path $app 'content')
+
 # TrackWerk is GPL-3.0 and statically links its decoders, so their notices ship with the binary
 # that contains them rather than only with the source tree that built it. A missing one is a licence
 # breach in the artifact, which is the only thing a user ever receives.
@@ -310,6 +314,10 @@ try {
                           'TrackWerk/README.txt',
                           'TrackWerk/docs/manual-en.md',
                           'TrackWerk/docs/lessons-en.md',
+                          'TrackWerk/content/MANIFEST.txt',
+                          'TrackWerk/content/Projects/Demos/SUNSET-DRIVE.ptp',
+                          'TrackWerk/content/Samples/TrackWerk Lessons/piano-gymnopedie-chops.wav',
+                          'TrackWerk/content/Samples/TrackWerk Lessons/SOURCES.txt',
                           'TrackWerk/licenses/LICENSE',
                           'TrackWerk/licenses/THIRD-PARTY-NOTICES.md',
                           'TrackWerk/licenses/CREDITS.md',

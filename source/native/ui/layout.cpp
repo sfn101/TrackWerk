@@ -766,7 +766,7 @@ void TrackerLayout::draw_status_line(Canvas& c, const AppState& s, int scopeY) c
             // A newcomer on an empty song learns that a guided start exists, until it was finished
             // once (firstBeatDone). Never while it runs, never with help switched OFF.
             if (first_beat_invite(s))
-                shaded_label(c, "NEW HERE?  SELECT, THEN START: FIRST BEAT",
+                shaded_label(c, "NEW HERE?  SELECT, THEN START: LESSONS",
                              SIDE_SPACER + 10 + Canvas::label_width("SELECT HELP", 12) + 18, scopeY + 10,
                              s.theme.rowCursor, s.theme.background, 12);
         }

@@ -258,8 +258,17 @@ void draw_first_beat_help_strip(Canvas& c, const AppState& s) {
     c.fill_rect(0, y, DESIGN_W, 1, t.rowCursor);
     const auto& fb = s.firstBeat;
     const bool atEnd = fb.lesson >= 2 ? fb.lessonStep >= lesson_step_count(fb.lesson) : fb.step == FirstBeatStep::DONE;
+    if (!fb.active && !s.lessonsOpen) {
+        // The way into the lessons, made to be seen on a first visit: a lit START key and a large title.
+        const int x = SIDE_SPACER + 4, capW = Canvas::label_width("START", 12) + 14;
+        c.fill_rect(x, y + 5, capW, 18, t.rowCursor);
+        c.draw_label("START", x + 7, y + 8, t.background, 12);
+        c.draw_label("LESSONS", x + capW + 10, y + 5, t.textTitle, 15);
+        c.draw_label("learn TrackWerk step by step", x + capW + 20 + Canvas::label_width("LESSONS", 15), y + 8,
+                     t.textValue, 12);
+        return;
+    }
     const char* text = s.lessonsOpen   ? "LESSONS   A: open   B: back"
-                     : !fb.active      ? "LESSONS   START: learn step by step"
                      : atEnd           ? "LESSON   START: close the card"
                                        : "LESSON   START: end    L: step back";
     c.draw_label(text, SIDE_SPACER + 4, y + 6, t.rowCursor, 12);

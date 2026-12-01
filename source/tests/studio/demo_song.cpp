@@ -1,6 +1,6 @@
-// ptdemo-song: the lessons course's finished song, built in code and rendered to a WAV to listen to.
-//   ptdemo-song audition <pack folder> <note, e.g. A-1 or root>   measure every sound in a folder
-//   ptdemo-song song <new output directory>                       build, save .ptp, render mix + stems
+// demo-song: the lessons course's finished song, built in code and rendered to a WAV to listen to.
+//   demo-song audition <pack folder> <note, e.g. A-1 or root>   measure every sound in a folder
+//   demo-song song <new output directory>                       build, save .ptp, render mix + stems
 // The song is the one lesson 10 ends on (specs/help-and-lessons.md). Sounds come from the factory pack.
 #include "audio-engine.h"
 #include "songcore/effects.h"
@@ -898,6 +898,6 @@ int main(int argc, char** argv) {
     if (mode == "garage-novox" && argc == 3 && !fsys::exists(argv[2])) return garage(argv[2], false);
     if (mode == "audition" && argc == 4) return audition(argv[2], argv[3]);
     if (mode == "song" && argc == 3 && !fsys::exists(argv[2])) return song(argv[2]);
-    std::cerr << "usage: ptdemo-song audition <pack folder> <note|root>\n       ptdemo-song song <new directory>\n";
+    std::cerr << "usage: demo-song audition <pack folder> <note|root>\n       demo-song song <new directory>\n";
     return 2;
 }

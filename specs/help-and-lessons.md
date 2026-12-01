@@ -179,7 +179,7 @@ as the app names them (`ui/fx_helper.h`).
 ### The course song changed: Sunset Drive (decided 2026-12-01)
 
 The deep-house song of phase C1 sounded wrong together: the bass ignored the chord changes, the parts crowded
-one register and nothing was mixed. The user listened to five sketches made with `ptdemo-song`
+one register and nothing was mixed. The user listened to five sketches made with `demo-song`
 (`tests/studio/demo_song.cpp`) and chose **Sunset Drive**: nu-disco, A minor, 120 BPM, SWING 53,
 Am7 – D7 – Fmaj7 – E7. The other four (Night Bus, Rainy Window, Neon Harbor, Late Train) are kept as demos for
 later lessons. Lessons 2-6 were rebuilt on Sunset Drive; this replaces the plan's lesson list above for them.
@@ -200,7 +200,7 @@ later lessons. Lessons 2-6 were rebuilt on Sunset Drive; this replaces the plan'
 - The fill copies only the column under the cursor, so the organ's stabs fill NOTE, FX and FX2 separately.
 - **A** on an empty row repeats the last note typed: the cards name the note wherever that would be wrong.
 - Steps are judged by each track's first playing chain, since the intro puts a silent chain on row 00.
-- `ptdemo-song upbeat` builds Sunset Drive with the lessons' own starting point after lesson 6, then sets the
+- `demo-song upbeat` builds Sunset Drive with the lessons' own starting point after lesson 6, then sets the
   mix by measurement (each track rendered alone to a level for its role, the limiter's gain to a −2 dB peak).
   The mixing lesson (9) will teach those levels.
 - Help: the bottom of help shows a lit **START** key and a large **LESSONS** title; the newcomer hint on an

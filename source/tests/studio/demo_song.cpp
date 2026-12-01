@@ -3,6 +3,7 @@
 //   demo-song song <new output directory>                       build, save .ptp, render mix + stems
 // The song is the one lesson 10 ends on (specs/help-and-lessons.md). Sounds come from the factory pack.
 #include "audio-engine.h"
+#include "audio-decoders.h"
 #include "songcore/effects.h"
 #include "songcore/host.h"
 #include "songcore/project_io.h"
@@ -884,15 +885,289 @@ int jazz(const fsys::path& out) {
     return s.finish(parts, out, "LATE-TRAIN");
 }
 
+
+
+// ── Sampling: a boom-bap flip of Satie's Gymnopédie No. 1 (Musopen, public domain) over a CC0 kit (VCSL).
+// 88 BPM, swing 58. The piano is chopped on its own attacks (CUT slices: C-4 picks chop 0) and played two
+// semitones down with ROOT A#3, so G maj7 / D maj7 become F maj7 / C maj7. ─────────────────────────────
+int sampling(const fsys::path& out, const std::string& kit) {
+    Sketch s;
+    s.r.host.new_project();
+    Project& p = s.p();
+    p.name = "GYMNO FLIP";
+    p.tempo = 88;
+    p.swing = 58;
+    p.reverbSize = 0x70;
+    p.reverbFeedback = 0x70;
+    p.delaySync = true;
+    p.delayTime = 10;   // a dotted eighth
+    p.delayFeedback = 0x40;
+    // Slots: one per track, the extra drum sounds after them.
+    enum { KICK, SNARE, HAT, CLAP, SUB, CHORDS, MELODY, THUMP, GHOST, RIM, SHAKER, CAJON };
+    const struct { int slot; const char* file; } samples[] = {
+        {KICK, "kick-bassdrum.wav"}, {SNARE, "snare.wav"}, {HAT, "hat-closed.wav"}, {CLAP, "clap.wav"},
+        {CHORDS, "piano-gymnopedie-chops.wav"}, {MELODY, "piano-gymnopedie-chops.wav"},
+        {GHOST, "snare-ghost.wav"}, {RIM, "rim.wav"}, {SHAKER, "shaker.wav"}, {CAJON, "cajon-low.wav"},
+    };
+    for (const auto& smp : samples)
+        if (!s.r.host.load_sample(smp.slot, kit + "/" + smp.file)) { std::cerr << "missing " << smp.file << "\n"; return 1; }
+    if (!s.r.host.load_instrument_preset(SUB, PACK + "Synths/01_Bass/Sub_Foundation/Sub_Foundation_Velvet_Tight.pti") ||
+        !s.r.host.load_instrument_preset(THUMP, PACK + "Drums/01_Kicks-Sub/Punch_Kick/Punch_Kick_Deep.pti"))
+        return 1;
+    // The chops: where each bass note, chord and melody note of the opening starts (seconds, 22.05 kHz).
+    const double cuts[] = {0.81, 2.39, 3.19, 4.90, 5.72, 7.39, 8.21, 9.87, 10.61, 11.28, 11.99,
+                           12.77, 13.45, 14.13, 14.82, 15.56, 16.29, 17.10};
+    for (const int slot : {CHORDS, MELODY}) {
+        auto& ins = p.instruments[static_cast<size_t>(slot)];
+        ins.sliceMarkers.clear();
+        for (const double t : cuts) ins.sliceMarkers.push_back(static_cast<int64_t>((t - 0.01) * 22050));
+        ins.slicingMode = 1;        // CUT: a chop ends where the next begins
+        ins.root = Note{10, 3};     // A#3: everything two semitones down
+        ins.transposeEnabled = false;
+    }
+    p.instruments[MELODY].delaySend = 0x40;
+    p.instruments[MELODY].reverbSend = 0x40;
+    p.instruments[CHORDS].reverbSend = 0x28;
+    p.instruments[CLAP].reverbSend = 0x50;
+    p.instruments[RIM].reverbSend = 0x40;
+    p.instruments[SNARE].reverbSend = 0x20;
+
+    Builder& b = s.b;
+    const Note C4{0, 4};
+    auto chop = [](int k) { return Note{k % 12, 4 + k / 12}; };   // C-4 + k picks chop k
+    const int rest = b.phrase();
+    p.phrases[static_cast<size_t>(rest)].steps[0].note = Note::OFF();
+
+    // ── Drums, two bars: boom-bap. Kick on 1, the "a" of 2 and the "and" of 3; snare on 2 and 4, a hair late. ──
+    int kick[2], thump[2], snare[2], hats[2], shaker[2], clap[2], brk[2], perc[2];
+    const std::vector<std::vector<int>> kicks = {{0, 7, 10}, {0, 10, 13}};
+    for (int bar = 0; bar < 2; ++bar) {
+        kick[bar] = b.phrase();
+        thump[bar] = b.phrase();
+        for (const int r : kicks[static_cast<size_t>(bar)]) {
+            b.put(kick[bar], r, KICK, C4, r ? 0x68 : 0x7F);
+            b.put(thump[bar], r, THUMP, s.root(THUMP), r ? 0x60 : 0x78);
+        }
+        snare[bar] = b.phrase();
+        for (const int r : {4, 12}) {
+            b.put(snare[bar], r, SNARE, C4);
+            b.fx(snare[bar], r, 1, songcore::FX_LAT, 0x01);
+        }
+        b.put(snare[bar], bar ? 11 : 15, GHOST, C4, 0x38);   // ghost notes lead into the next hit
+        hats[bar] = b.phrase();
+        shaker[bar] = b.phrase();
+        for (int r = 0; r < 16; r += 2) {
+            b.put(hats[bar], r, HAT, C4, r % 4 == 2 ? 0x68 : 0x48);
+            b.put(shaker[bar], r, HAT, C4, r % 4 == 2 ? 0x68 : 0x48);
+            b.put(shaker[bar], r + 1, SHAKER, C4, 0x40);
+            b.fx(shaker[bar], r + 1, 1, songcore::FX_CHA, 0xA0);
+        }
+        if (bar) b.put(hats[bar], 15, HAT, C4, 0x30);
+        clap[bar] = b.phrase();
+        b.put(clap[bar], 4, CLAP, C4, 0x60);
+        b.put(clap[bar], 12, CLAP, C4, 0x60);
+        brk[bar] = b.phrase();   // the break: rims instead of the snare
+        b.put(brk[bar], 4, RIM, C4, 0x60);
+        b.put(brk[bar], 12, RIM, C4, 0x60);
+        perc[bar] = b.phrase();  // and a cajon in place of the kick
+        for (const int r : kicks[static_cast<size_t>(bar)]) b.put(perc[bar], r, CAJON, C4, 0x60);
+    }
+    // ── The flip, two bars: F (chops 0, 1) then C (chops 2, 3); bass note on 1, the chord pushed to row 03 and again. ──
+    int chords[2];
+    chords[0] = b.phrase();
+    b.put(chords[0], 0, CHORDS, chop(0), 0x70);
+    b.put(chords[0], 3, CHORDS, chop(1), 0x78);
+    b.put(chords[0], 10, CHORDS, chop(1), 0x58);
+    chords[1] = b.phrase();
+    b.put(chords[1], 0, CHORDS, chop(2), 0x70);
+    b.put(chords[1], 3, CHORDS, chop(3), 0x78);
+    b.put(chords[1], 10, CHORDS, chop(3), 0x58);
+    b.put(chords[1], 14, CHORDS, chop(1), 0x48);   // a pickup back into F
+    // ── The hook, two bars: the melody's notes re-sequenced on the grid (E G F E, then B A B C). ──
+    int hook[2];
+    hook[0] = b.phrase();
+    const int h0[][2] = {{0, 8}, {3, 9}, {6, 10}, {10, 11}};
+    for (const auto& h : h0) b.put(hook[0], h[0], MELODY, chop(h[1]), 0x78);
+    hook[1] = b.phrase();
+    const int h1[][2] = {{0, 12}, {3, 13}, {6, 14}, {10, 15}, {14, 16}};
+    for (const auto& h : h1) b.put(hook[1], h[0], MELODY, chop(h[1]), 0x70);
+    // ── Sub bass on the roots, with a pickup into each chord. ──
+    int sub[2];
+    sub[0] = b.phrase();
+    b.put(sub[0], 0, SUB, Note{5, 1});
+    b.put(sub[0], 10, SUB, Note{5, 1}, 0x60);
+    b.put(sub[0], 14, SUB, Note{7, 1}, 0x58);
+    sub[1] = b.phrase();
+    b.put(sub[1], 0, SUB, Note{0, 2});
+    b.fx(sub[1], 0, 1, songcore::FX_PSL, 0x06);
+    b.put(sub[1], 7, SUB, Note{0, 2}, 0x58);
+    b.put(sub[1], 10, SUB, Note{0, 2}, 0x68);
+    b.put(sub[1], 14, SUB, Note{4, 1}, 0x58);   // E leads back to F
+
+    auto pair = [&](const int (&ph)[2]) { return b.chain({ph[0], ph[1], ph[0], ph[1]}); };
+    const int cRest = b.chain({rest, rest, rest, rest});
+    const int cKick = pair(kick), cThump = pair(thump), cSnare = pair(snare), cHats = pair(hats),
+              cShaker = pair(shaker), cClap = pair(clap), cRims = pair(brk), cCajon = pair(perc),
+              cChords = pair(chords), cHook = pair(hook), cSub = pair(sub);
+    //            kick    snare   hats     clap    sub    chords   melody  thump
+    s.arrange({
+        {cRest, cRest, cRest, cRest, cRest, cChords, cRest, cRest},       // intro: the record alone
+        {cKick, cSnare, cHats, cRest, cSub, cChords, cRest, cThump},       // verse: the beat drops
+        {cKick, cSnare, cShaker, cRest, cSub, cChords, cRest, cThump},
+        {cKick, cSnare, cShaker, cClap, cSub, cChords, cHook, cThump},     // hook
+        {cKick, cSnare, cShaker, cClap, cSub, cChords, cHook, cThump},
+        {cRest, cRims, cHats, cCajon, cRest, cChords, cHook, cRest},       // break: hands and rims
+        {cKick, cSnare, cShaker, cClap, cSub, cChords, cHook, cThump},     // hook
+        {cKick, cSnare, cShaker, cClap, cSub, cChords, cHook, cThump},
+        {cRest, cRest, cHats, cRest, cRest, cChords, cRest, cRest},        // outro
+    });
+    //                    kick  snare  hats   clap   sub   chords melody thump
+    const Part parts[8] = {{"k", -18}, {"s", -21}, {"h", -31}, {"c", -27}, {"b", -20}, {"p", -23}, {"m", -24}, {"t", -24}};
+    return s.finish(parts, out, "GYMNO-FLIP");
+}
+
+// ── Digging: decode a recording (any format the engine reads), find its onsets, crop a part ──────
+std::vector<float> decode_mono(const std::string& path, int& rate) {
+    ptdec::PcmSink sink;
+    rate = 0;
+    const bool ok = path.size() > 4 && path.substr(path.size() - 4) == ".ogg" ? ptdec::decodeOggFile(path.c_str(), sink, rate)
+                                                                               : ptdec::decodeFlacFile(path.c_str(), sink, rate);
+    std::vector<float> m;
+    if (!ok) {   // a PCM WAV: 16 or 24 bit, any channel count, mixed to mono
+        std::ifstream in(path, std::ios::binary);
+        std::vector<char> b((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        int ch = 0, bits = 0;
+        for (size_t at = 12; at + 8 <= b.size();) {
+            const std::string id(b.data() + at, 4);
+            uint32_t len;
+            std::memcpy(&len, b.data() + at + 4, 4);
+            if (id == "fmt " && at + 24 <= b.size()) {
+                ch = static_cast<uint8_t>(b[at + 10]);
+                std::memcpy(&rate, b.data() + at + 12, 4);
+                bits = static_cast<uint8_t>(b[at + 22]);
+            } else if (id == "data" && ch > 0 && (bits == 16 || bits == 24)) {
+                const size_t bps = static_cast<size_t>(bits / 8), frames = std::min<size_t>(len, b.size() - at - 8) / (bps * ch);
+                const unsigned char* d = reinterpret_cast<const unsigned char*>(b.data() + at + 8);
+                for (size_t f = 0; f < frames; ++f) {
+                    double sum = 0;
+                    for (int c = 0; c < ch; ++c) {
+                        const unsigned char* x = d + (f * ch + c) * bps;
+                        const int32_t v = bits == 16 ? static_cast<int16_t>(x[0] | x[1] << 8)
+                                                     : (static_cast<int32_t>(x[0] << 8 | x[1] << 16 | x[2] << 24) >> 8);
+                        sum += v / (bits == 16 ? 32768.0 : 8388608.0);
+                    }
+                    m.push_back(static_cast<float>(sum / ch));
+                }
+                return m;
+            }
+            at += 8 + len + (len & 1);
+        }
+        return m;
+    }
+    m.resize(static_cast<size_t>(sink.frames()));
+    for (int64_t i = 0; i < sink.frames(); ++i)
+        m[static_cast<size_t>(i)] = sink.stereo() ? 0.5f * (sink.left()[i] + sink.right()[i]) : sink.left()[i];
+    return m;
+}
+
+// The lowest strong period between 55 and 1000 Hz, by autocorrelation: a rough bass note.
+double pitch_hz(const std::vector<float>& m, size_t at, int rate) {
+    const size_t n = 4096;
+    if (at + n + rate / 55 >= m.size()) return 0;
+    double best = 0;
+    int bestLag = 0;
+    for (int lag = rate / 1000; lag <= rate / 55; ++lag) {
+        double c = 0, e = 0;
+        for (size_t i = 0; i < n; ++i) { c += m[at + i] * m[at + i + lag]; e += m[at + i] * m[at + i]; }
+        const double r = e > 0 ? c / e : 0;
+        if (r > best * 1.02) { best = r; bestLag = lag; }   // the longest lag that is clearly as good wins
+    }
+    return bestLag ? double(rate) / bestLag : 0;
+}
+
+std::string note_name(double hz) {
+    if (hz <= 0) return "---";
+    static const char* names[] = {"C-", "C#", "D-", "D#", "E-", "F-", "F#", "G-", "G#", "A-", "A#", "B-"};
+    const int midi = static_cast<int>(std::lround(69 + 12 * std::log2(hz / 440.0)));
+    return std::string(names[midi % 12]) + std::to_string(midi / 12 - 1);
+}
+
+int onsets(const std::string& path, double until) {
+    int rate;
+    const std::vector<float> m = decode_mono(path, rate);
+    if (m.empty()) { std::cerr << "cannot decode " << path << "\n"; return 1; }
+    const size_t hop = static_cast<size_t>(rate / 100);   // 10 ms
+    std::vector<double> env;
+    for (size_t i = 0; i + hop <= m.size() && i < until * rate; i += hop) {
+        double e = 0;
+        for (size_t k = 0; k < hop; ++k) e += double(m[i + k]) * m[i + k];
+        env.push_back(std::sqrt(e / hop));
+    }
+    std::printf("%s: %.1f s at %d Hz\n", path.c_str(), m.size() / double(rate), rate);
+    size_t last = 0;
+    for (size_t i = 5; i < env.size(); ++i) {
+        double before = 0;
+        for (size_t k = i - 5; k < i; ++k) before += env[k];
+        before /= 5;
+        if (env[i] > 0.01 && env[i] > before * 1.6 && i - last > 15) {
+            last = i;
+            const size_t at = i * hop;
+            std::printf("%7.2f s  level %.3f  low note %s\n", at / double(rate), env[i], note_name(pitch_hz(m, at + rate / 20, rate)).c_str());
+        }
+    }
+    return 0;
+}
+
+int crop(const std::string& path, double from, double to, const std::string& out, int outRate = 0, double fadeOut = 0.005) {
+    int rate;
+    std::vector<float> m = decode_mono(path, rate);
+    if (outRate > 0 && rate == 2 * outRate) {   // halve the rate: average pairs, a gentle low-pass
+        std::vector<float> h(m.size() / 2);
+        for (size_t i = 0; i < h.size(); ++i) h[i] = 0.5f * (m[2 * i] + m[2 * i + 1]);
+        m.swap(h);
+        rate = outRate;
+    }
+    const size_t a = static_cast<size_t>(from * rate), b = std::min(m.size(), static_cast<size_t>(to * rate));
+    if (m.empty() || a >= b) { std::cerr << "nothing to crop\n"; return 1; }
+    float peak = 0;   // normalised: the loudest point at -1 dBFS, as a sampler's NORMALIZE does
+    for (size_t i = a; i < b; ++i) peak = std::max(peak, std::fabs(m[i]));
+    const double norm = peak > 0 ? 0.891 / peak : 1;
+    std::vector<int16_t> pcm;
+    const size_t fade = static_cast<size_t>(rate / 200);   // 5 ms in and out, no clicks
+    for (size_t i = a; i < b; ++i) {
+        double g = 1;
+        if (i - a < fade) g = double(i - a) / fade;
+        const size_t tail = static_cast<size_t>(fadeOut * rate);
+        if (b - i < tail) g = std::min(g, double(b - i) / tail);
+        pcm.push_back(static_cast<int16_t>(std::clamp(m[i] * g * norm, -1.0, 1.0) * 32767));
+    }
+    std::ofstream f(out, std::ios::binary);
+    auto u32 = [&](uint32_t v) { f.write(reinterpret_cast<const char*>(&v), 4); };
+    auto u16 = [&](uint16_t v) { f.write(reinterpret_cast<const char*>(&v), 2); };
+    const uint32_t bytes = static_cast<uint32_t>(pcm.size() * 2);
+    f.write("RIFF", 4); u32(36 + bytes); f.write("WAVEfmt ", 8); u32(16); u16(1); u16(1);
+    u32(static_cast<uint32_t>(rate)); u32(static_cast<uint32_t>(rate * 2)); u16(2); u16(16);
+    f.write("data", 4); u32(bytes);
+    f.write(reinterpret_cast<const char*>(pcm.data()), bytes);
+    std::printf("%s: %.2f s\n", out.c_str(), pcm.size() / double(rate));
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
     const std::string mode = argc > 1 ? argv[1] : "";
+    if (mode == "onsets" && argc >= 3) return onsets(argv[2], argc > 3 ? std::atof(argv[3]) : 60);
+    if (mode == "crop" && argc >= 6)
+        return crop(argv[2], std::atof(argv[3]), std::atof(argv[4]), argv[5], argc > 6 ? std::atoi(argv[6]) : 0, argc > 7 ? std::atof(argv[7]) : 0.005);
     if (argc == 3 && !fsys::exists(argv[2])) {
         if (mode == "upbeat") return upbeat(argv[2]);
         if (mode == "lofi") return lofi(argv[2]);
         if (mode == "citypop") return citypop(argv[2]);
         if (mode == "jazz") return jazz(argv[2]);
+    }
+    if (mode == "sampling" && argc == 4 && !fsys::exists(argv[2])) return sampling(argv[2], argv[3]);
+    {
     }
     if (mode == "garage" && argc == 3 && !fsys::exists(argv[2])) return garage(argv[2], true);
     if (mode == "garage-novox" && argc == 3 && !fsys::exists(argv[2])) return garage(argv[2], false);

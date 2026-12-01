@@ -1,6 +1,6 @@
 # TrackWerk lessons: the guide
 
-The lessons build one deep-house song in A minor at 122 BPM. In the app, each lesson card shows only what to do. This guide explains why: the musical idea behind each lesson, what to listen for, the finished phrases to compare with, and ideas to try next.
+The lessons build one song, **Sunset Drive**: upbeat nu-disco in A minor at 120 BPM, with the chords Am7, D7, Fmaj7 and E7. In the app, each lesson card shows only what to do. This guide explains why: the musical idea behind each lesson, what to listen for, the finished phrases to compare with, and ideas to try next.
 
 **Opening a lesson.** Press **SELECT** for help, then **START**: the **LESSONS** list opens. **UP/DOWN** chooses a lesson and **A** opens it. Finished lessons show **DONE**.
 
@@ -27,228 +27,157 @@ While a lesson runs, **L** in help goes back one step and **START** in help ends
 
 ---
 
-## Lesson 2: Drums that groove
+## Lesson 2: Drums
 
-**The idea.** House is built on **four on the floor**: a kick on every beat. A clap on beats 2 and 4 answers it (the **backbeat**). Hats on the **off-beats**, between the kicks, give the "tss" that makes it move. Each drum gets its own track, so each can be changed and mixed on its own.
+**The idea.** Disco and house stand on **four on the floor**: a kick on every beat. A clap on beats 2 and 4 answers it (the **backbeat**). Hats on every sixteenth keep the motion going, and a conga plays across the beat, so the groove never sits still. Each drum gets its own track, so each can be changed and mixed on its own.
 
-A beat feels human when it is not perfectly even:
+**The fill.** On a note, **L+Right** repeats it further down the phrase: every 8 rows, then 6, 4, 3, 2 and 1 row as you press again. Three presses from row 00 give a note every 4 rows, the four kicks of a bar. The fill copies only the column the cursor is on, which is why a note's FX need a fill of their own later.
 
-- **Accents.** Not every hit is equally loud. A few quieter hats make the loud ones stand out.
-- **A roll.** `RPT` (retrigger) repeats the last hat very fast. Used once at the end of a bar, it leads the ear into the next one.
-- **Swing.** `SWING` delays every second sixteenth a little. At 50 the beat is straight; around 56 to 58 it starts to shuffle. That is the feel of most deep house.
+**Accents.** A beat feels alive when not every hit is equally loud. Here every hat is quiet (`VOL 50`) except the off-beats between the kicks (`VOL 7F`): that "tss" between the kicks is the disco sound.
 
-**Why these notes.** Each factory drum sound plays its natural pitch at its own root note: about `C-1` for a kick, `C-4` for a clap, `C-5` for a hat. Any other note plays it higher or lower, which is useful later for tuning drums.
+**Swing.** `SWING` delays every second sixteenth a little. At 50 the beat is straight; 53 gives a light bounce without losing the drive.
 
-**Why A, A.** Tapping A twice fast on an empty row puts a note in and gives it the next free instrument. That is the quickest way to give a new track its own sound.
+**Why these notes.** Each factory drum plays its natural pitch at its own root note: `C-1` for a kick, `C-4` for a clap, `C-3` for this conga. **A** on an empty row repeats the last note you typed, which is why the clap and conga cards name their note.
 
 **Listen for**
 
-- The kick and clap locking together: boom, clap, boom, clap.
-- The hats sitting between the kicks, not on top of them.
-- The swing: play the song, change `SWING` between 50 and 57, and hear the hats start to bounce.
+- Kick and clap locking together: boom, clap, boom, clap.
+- The loud off-beat hats between the kicks.
+- The conga answering the kick: it never lands on the same row.
 
 **The finished phrases**
 
-Track 1, kick:
+| Track | Sound | Rows | Note |
+|---|---|---|---|
+| 1 | kick | 00 04 08 0C | C-1 |
+| 2 | clap | 04 0C | C-4 |
+| 3 | closed hat | every row; 02 06 0A 0E at VOL 7F, the rest VOL 50 | C-5 |
+| 4 | conga | 03 06 0A 0B 0E | C-3 |
 
-| Row | Note | Inst |
-|---|---|---|
-| 00 | C-1 | 00 |
-| 04 | C-1 | 00 |
-| 08 | C-1 | 00 |
-| 0C | C-1 | 00 |
-
-Track 2, clap:
-
-| Row | Note | Inst |
-|---|---|---|
-| 04 | C-4 | 01 |
-| 0C | C-4 | 01 |
-
-Track 3, hats:
-
-| Row | Note | Vol | Inst | FX |
-|---|---|---|---|---|
-| 02 | C-5 | 7F | 02 | |
-| 06 | C-5 | 60 | 02 | |
-| 0A | C-5 | 7F | 02 | |
-| 0E | C-5 | 60 | 02 | |
-| 0F | C-5 | 50 | 02 | RPT 30 |
-
-PROJECT: TEMPO 122, SWING 57.
+PROJECT: TEMPO 120, SWING 53.
 
 **Try next**
 
-- **Drumlab** in Studio makes whole patterns for you. Make one, compare it with yours, and keep the one you like.
-- Add a closed hat on every row on a fourth track, quiet, for a busier feel.
-- Move the clap a row late on one beat and hear how it drags.
+- Move one conga note a row later and hear the groove change.
+- **Drumlab** in Studio makes whole patterns for you. Make one and compare it with yours.
 
 ---
 
 ## Lesson 3: Bassline
 
-**The idea.** The bass and the kick share the low end. If both hit at the same moment, they fight and the mix gets muddy. A house bassline usually plays **between** the kicks, on the off-beats, so each has its own moment. This is the "rolling" bass that pushes the beat forward.
+**The key.** The song is in **A minor**. With SCALE set to Minor and KEY A, every note you type lands on a note of that scale.
 
-**The key.** The song is in **A minor**. Setting the SCALE to Minor with the key A means every note you type lands on a note of that scale, so nothing sounds wrong. The bassline uses the notes of the A minor chord and its seventh: **A, C, E, G** (Am7). Those four notes will fit every chord in lesson 4.
+**The chords.** The song moves through four chords, one bar each: **Am7 – D7 – Fmaj7 – E7**.
 
-**Movement**
+- **Am7** is home (the "i" chord).
+- **D7** is the bright surprise: in plain A minor the chord on D is minor, but a D *major* with a 7th gives the "dorian" colour that disco and funk love.
+- **Fmaj7** is soft and wide.
+- **E7** is the tension: its G# pulls hard back to A, so the loop always wants to start again.
 
-- **A second phrase** with other notes keeps a repeating line from getting boring. A chain plays its phrases one after the other.
-- **An octave jump.** The same note an octave up adds bounce without leaving the chord.
-- **A slide.** `PSL` (pitch slide) glides from the previous note into this one, the classic synth-bass move.
-- **Short notes.** `KIL` stops a note after a few ticks. Short bass notes leave space for the kick and make the groove tighter.
+**The octave bounce.** The classic disco bass plays the root on every eighth note and jumps an octave up on the off-beats. One phrase is enough for all four chords: the chain plays it four times with **TSP** (transpose) `00`, `05`, `08`, `07`, which moves it from A to D, F and E. Write a pattern once, move it with the harmony.
 
 **Listen for**
 
-- The bass filling the gaps between the kicks.
-- The slide: a smooth bend rather than a jump.
-- The short note: more space and punch. Remove `KIL` and hear the difference.
+- The bass bouncing between the low and high A.
+- The bass changing chord each bar while the drums stay the same.
 
-**The finished phrases**
+**The finished phrase**
 
-Track 5, bass, phrase 1:
+Track 5, bass: A-1 on rows 00 04 08 0C, A-2 on rows 02 06 0A 0E.
 
-| Row | Note | Inst |
-|---|---|---|
-| 02 | A-2 | 03 |
-| 06 | C-3 | 03 |
-| 0A | E-3 | 03 |
-| 0E | G-3 | 03 |
-
-Track 5, bass, phrase 2 (chain row 01):
-
-| Row | Note | Inst | FX |
+| Chain row | Phrase | TSP | Root |
 |---|---|---|---|
-| 02 | A-2 | 03 | |
-| 06 | A-2 | 03 | KIL 03 |
-| 0A | A-3 | 03 | PSL 08 |
+| 00 | the bass phrase | 00 | A |
+| 01 | the same | 05 | D |
+| 02 | the same | 08 | F |
+| 03 | the same | 07 | E |
 
 SCALE: NAME Minor, KEY A.
 
 **Try next**
 
-- Change the bass sound: the BASS tab has many. A round sound sits under the mix; a bright one cuts through.
-- Play the bass on the beat instead of between, and hear it fight the kick.
-- Try `PSL` with a larger value for a slower slide.
+- Change the bass sound: the BASS tab has many. A round sound sits under the mix, a bright one cuts through.
+- Put a short note (`KIL 03`) on the high octaves for a tighter bounce.
 
 ---
 
 ## Lesson 4: Chords and a hook
 
-**The idea.** Chords give a song its mood. Deep house loves **minor 7** chords: soft, warm, a little unresolved. Instead of writing every chord by hand, you write **one** chord and move it. `CHD 70` turns a single note into a minor 7 chord (A becomes A C E G). The chain's **TSP** column then plays that same phrase higher: `05` moves it up five semitones to **Dm7**, `07` up seven to **Em7**. Moving one chord shape around like this is a classic house sound, and every chord stays inside A minor.
+**Chords with one note.** `CHD` turns one note into a chord: `CHD 70` is a minor 7th, `80` a dominant 7th, `60` a major 7th. On an organ, short chord **stabs** on the off-beats (rows 02 06 0A 0E) answer the kick, and `KIL 05` cuts each stab short so it punches instead of droning.
 
-The progression over four bars: **Am7 – Dm7 – Em7 – Am7**.
+**Why separate phrases here.** TSP moves a chord but keeps its kind: transposing Am7 can only give other minor 7ths. Our four chords are three different kinds, so each gets its own phrase. **L+B+A** in CHAIN copies a phrase to a new one, so you change only the root and the `CHD` value, then fill again.
 
-**The hook.** A hook is a short tune the ear remembers. Short and repeated beats long and clever: four notes from the chord (A, C, E, G) are enough. `ARP` (arpeggio) on one note plays it as a fast ripple of notes, a bit of sparkle without writing more notes.
+| Chain row | Root | CHD | Chord | Notes |
+|---|---|---|---|---|
+| 00 | A-3 | 70 | Am7 | A C E G |
+| 01 | D-3 | 80 | D7 | D F# A C |
+| 02 | F-3 | 60 | Fmaj7 | F A C E |
+| 03 | E-3 | 80 | E7 | E G# B D |
+
+**The hook.** A hook is a short tune the ear remembers. This one, **E G A G E**, uses the A minor pentatonic scale, which fits Am7 and Fmaj7. The chain answers it in a call-and-response:
+
+| Chain row | Phrase | Notes |
+|---|---|---|
+| 00 | hook | E-5 G-5 A-5 G-5 E-5 on rows 00 02 04 07 0A |
+| 01 | answer | D-5 E-5 C-5 A-4 on rows 00 03 06 0A (over D7: its own C, D and A) |
+| 02 | hook | the same as row 00 |
+| 03 | ending | D-5 B-4 E-5 on rows 00 03 06 (over E7: its 7th, 5th and root) |
 
 **Listen for**
 
-- The chords changing every bar while the bass keeps rolling.
-- The hook answering the chords: notes that are already in the chord sound "right" over it.
-- The ripple on the ARP note.
-
-**The finished phrases**
-
-Track 6, chords (one phrase, played four times by the chain):
-
-| Row | Note | Inst | FX |
-|---|---|---|---|
-| 00 | A-3 | 04 | CHD 70 |
-
-Track 6's chain:
-
-| Row | Phrase | TSP | Chord |
-|---|---|---|---|
-| 00 | the chord phrase | 00 | Am7 |
-| 01 | the same | 05 | Dm7 |
-| 02 | the same | 07 | Em7 |
-| 03 | the same | 00 | Am7 |
-
-Track 7, hook:
-
-| Row | Note | Inst | FX |
-|---|---|---|---|
-| 00 | E-4 | 05 | |
-| 03 | G-4 | 05 | |
-| 06 | A-4 | 05 | ARP 37 |
-| 0A | C-5 | 05 | |
+- The stabs bouncing between the kicks.
+- The hook coming back in bar 3, and the ending leading back to the start.
 
 **Try next**
 
-- Try other chords with `CHD`: `E0` is minor 9, `F0` minor 11. The help for CHD lists them all.
-- The second digit of `CHD` changes the voicing (inversion, drop-2): the same chord, a different colour.
-- Move the hook one row later and hear how the rhythm changes the tune.
+- `CHD 74` plays the Am7 in a wider voicing (drop-2). Try the other voicings.
+- Leave the stabs long (no `KIL`) and hear how they blur.
 
 ---
 
 ## Lesson 5: Arrangement
 
-**The idea.** A loop becomes a song when it **changes over time**. Most dance music changes something every 8 or 16 bars: a part drops out, then comes back. Taking the drums away (the **break**) builds tension; bringing them back (the **drop**) releases it.
+**A guide-tone line.** The strings play a single long note per chord, a note of each chord, chosen so the line barely moves: **E** over Am7, **F#** over D7, **E** over Fmaj7, **G#** over E7. A line that moves this little between chords is called **voice leading**. One phrase with E-4, moved by TSP `00 02 00 04`, plays it.
 
-**How TrackWerk plays a song.** Each track walks down its own column on SONG. So that tracks stay together, every chain on a song row should last the same time. Here, every chain is four bars long. A track with an **empty** cell stops until you press STOP, so the break gives kick, clap and bass a **silent chain** instead: four bars of a phrase that only holds an `OFF`.
+**How TrackWerk plays a song.** Each track walks down its own column on SONG. So that the tracks stay together, every chain on a song row lasts the same time: here, four bars. That is why the drum chains get four rows too. A track with an **empty** cell stops until STOP, so a part that rests gets a **silent chain**: four bars of a phrase holding only an `OFF`.
 
-The song: row 00 is the **groove**, row 01 the **break** (chords, hook and hats only), row 02 the **drop** (the groove again). Then it loops.
+**The song**
 
-**Variation without copies.**
-
-- `NTH 44` on the hat roll: the row plays only on the 4th pass of every 4, so the roll comes once every four bars, leading into the next part.
-- `CHA 80` on one hat: it plays about half the time. The pattern never quite repeats, and that keeps it alive.
+| Song row | Part | What plays |
+|---|---|---|
+| 00 | intro | kick and hats |
+| 01 | verse | drums, bass and organ |
+| 02 03 | chorus | everything |
+| 04 | break | hats, conga, organ and strings |
+| 05 06 | chorus | everything |
 
 **Listen for**
 
-- The break: the room the chords get when the kick goes.
-- The drop: how much harder the beat hits after four bars without it.
-- The roll only every 4th bar.
-
-**The finished song**
-
-| Song row | Tracks 1, 2, 5 | Tracks 3, 6, 7 |
-|---|---|---|
-| 00 | the groove chains | the groove chains |
-| 01 | the silent chain | the groove chains |
-| 02 | the groove chains | the groove chains |
+- The intro: the beat alone, waiting for the harmony.
+- The break: the room the chords get without kick and bass, and how hard the chorus hits after it.
 
 **Try next**
 
-- Add an intro: kick and hats only, before the groove.
-- Make the break eight bars instead of four, and hear the tension grow.
-- `HOP` ends a phrase early. Use it in a separate fill phrase for the last bar before the drop.
+- Add an outro: copy the intro to the end.
+- Make a second hat phrase with a roll (`RPT`) in its last bar for the row before the chorus.
 
 ---
 
 ## Lesson 6: Movement
 
-**The idea.** A loop stays interesting when something in it keeps moving, even slowly. Phrase commands move a sound while it plays, without new notes.
+**The idea.** A loop stays alive when something keeps moving.
 
-- **A filter sweep.** `LPF` (low-pass filter) makes the chords darker. `AUS` beside it starts a ramp, and `AUF FF` a few rows later says where it ends. The filter opens over the bar, every bar.
-- **Echoes and room.** `DEL` sends a note to the delay, `REV` sends it to the reverb. Use them on a few notes, not all: the dry notes keep the mix clear.
-- **Vibrato.** `PVB` makes a note wobble in pitch, like a singer.
-- **Late notes.** `LAT` makes a note land a few ticks late. A slightly late hat feels lazy and human.
+- **A filter that opens.** `LPF 30` makes the strings dark. `AUS` beside it starts a ramp, and `AUF FF` on row 0F says where it ends: the strings open up over every bar.
+- **Echoes.** The lead's INSTRUMENT sends to the delay (`DEL 50`). The delay's default time is half a second, a quarter note at 120 BPM, so the echoes land on the beat.
+- **Room.** The clap's INSTRUMENT sends to the reverb (`REV 40`), so it sounds like a room instead of a dry click.
+- **Vibrato.** `PVB 44` on the last note of the ending makes it sing.
 
 **Listen for**
 
-- The chords opening up from dull to bright in each bar.
-- The echo trailing after the last hook note.
-- The clap sounding bigger with a bit of room.
-- The late hat: not wrong, just relaxed.
-
-**The finished phrases**
-
-Track 6, chords:
-
-| Row | Note | Inst | FX1 | FX2 | FX3 |
-|---|---|---|---|---|---|
-| 00 | A-3 | 04 | CHD 70 | LPF 20 | AUS 80 |
-| 0C | | | AUF FF | | |
-
-Elsewhere:
-
-- Track 7, row 0A: `DEL 60`. Row 03: `PVB 46`.
-- Track 2, row 04: `REV 40`.
-- Track 3, row 02: `LAT 02` (in FX2).
+- The strings swelling from dull to bright in each bar.
+- The echoes trailing the hook.
 
 **Try next**
 
-- `PBN` bends a note's pitch up or down while it plays: try it on the last hook note.
 - The AUS value sets the curve: `00` eases in, `FF` eases out.
-- A TABLE repeats a movement on every note of an instrument (lesson 7 shapes sounds).
+- `PBN` bends a note's pitch while it plays: try it on the last hook note.

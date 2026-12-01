@@ -176,24 +176,37 @@ as the app names them (`ui/fx_helper.h`).
 - Check: `ptlessons-check` (Windows CI) plays lessons 2 and 3 with real buttons, builds lesson 3's
   starting point, hears it, saves and reloads it.
 
-### As built (phase C2)
+### The course song changed: Sunset Drive (decided 2026-12-01)
 
-- Lessons 4–6 are judged by track as well: chords on track 6, the hook on track 7.
-- **Lesson 4** plays one `CHD 70` (minor 7) on A and moves it with the chain's TSP: **Am7 – Dm7 – Em7 – Am7**.
-  Transposing one chord can't make Fmaj7 or Cmaj7 from Am7, and parallel minor 7 chords are a deep-house
-  staple, so the progression changed from the plan.
-- **Lesson 5:** four-bar chains on every track; SONG rows 00 groove, 01 break, 02 drop (row 00 copied). Each
-  track walks its own column and an empty cell stops it until STOP, so the break gives kick, clap and bass a
-  silent chain (a phrase holding only `OFF`). `NTH 44` on the hat roll, `CHA 80` on a hat. `HOP` and the TSP
-  chain move went to the guide's "try next": a shorter phrase would pull the tracks apart, and TSP is in lesson 4.
-- **Lesson 6:** `LPF` with `AUS` beside it and `AUF FF` on row 0C (the chords open every bar), `DEL`, `REV`,
-  `PVB`, `LAT`. `PBN` is in "try next". The TABLE volume pump moved to lesson 7 (shaping sounds).
-- Copying in CHAIN (L+B twice, B, L+A) keeps each row's TSP; A on an empty row would reuse the last TSP edited
-  (07 after lesson 4), so lesson 5's cards copy rows.
-- Help: the bottom of help shows a lit **START** key and a large **LESSONS** title, and the newcomer hint on
-  an empty song says `NEW HERE?  SELECT, THEN START: LESSONS`.
-- Check: `ptlessons-check` plays lessons 2–6 with real buttons, hears the arranged song, and checks that
-  each lesson's starting point passes every step of the lesson before it.
+The deep-house song of phase C1 sounded wrong together: the bass ignored the chord changes, the parts crowded
+one register and nothing was mixed. The user listened to five sketches made with `ptdemo-song`
+(`tests/studio/demo_song.cpp`) and chose **Sunset Drive**: nu-disco, A minor, 120 BPM, SWING 53,
+Am7 – D7 – Fmaj7 – E7. The other four (Night Bus, Rainy Window, Neon Harbor, Late Train) are kept as demos for
+later lessons. Lessons 2-6 were rebuilt on Sunset Drive; this replaces the plan's lesson list above for them.
+
+- Tracks: 1 kick, 2 clap, 3 closed hat, 4 conga, 5 bass, 6 organ, 7 strings, 8 lead. Instruments 00-07 in the
+  order the lessons add them (the lead, 06, comes before the strings, 07).
+- **Lesson 2, drums:** TEMPO 120; kick C-1 every 4 rows by the fill (L+Right); clap C-4 on 04 0C; hats on every
+  row, VOL 50, the off-beats VOL 7F; conga C-3 on 03 06 0A 0B 0E; SWING 53.
+- **Lesson 3, bassline:** SCALE A minor; one phrase, A-1 on the beats and A-2 on the off-beats, played by the
+  chain with TSP 00 05 08 07 (A D F E).
+- **Lesson 4, chords and a hook:** organ stabs on 02 06 0A 0E, `CHD` 70/80/60/80 with `KIL 05`, one phrase per
+  chord (TSP can't change a chord's kind), copied with L+B+A; the lead's hook, answer, hook, ending.
+- **Lesson 5, arrangement:** a strings guide-tone line (E-4, TSP 00 02 00 04: E F# E G#); four-bar drum chains;
+  SONG rows 00 intro, 01 verse, 02-03 chorus, 04 break, 05-06 chorus, rests as a silent chain (an `OFF`).
+- **Lesson 6, movement:** `LPF 30` + `AUS` and `AUF FF` on the strings, the lead's DEL 50, the clap's REV 40,
+  `PVB 44` on the ending's last note. The delay keeps its default time (a quarter note at 120 BPM).
+- Not in the course yet: a hat roll before the chorus and an outro ("try next" in the guide).
+- The fill copies only the column under the cursor, so the organ's stabs fill NOTE, FX and FX2 separately.
+- **A** on an empty row repeats the last note typed: the cards name the note wherever that would be wrong.
+- Steps are judged by each track's first playing chain, since the intro puts a silent chain on row 00.
+- `ptdemo-song upbeat` builds Sunset Drive with the lessons' own starting point after lesson 6, then sets the
+  mix by measurement (each track rendered alone to a level for its role, the limiter's gain to a −2 dB peak).
+  The mixing lesson (9) will teach those levels.
+- Help: the bottom of help shows a lit **START** key and a large **LESSONS** title; the newcomer hint on an
+  empty song reads `NEW HERE?  SELECT, THEN START: LESSONS`.
+- Check: `ptlessons-check` plays lessons 2-6 with real buttons, hears the arranged song, and checks that each
+  lesson's starting point (and the finished song) passes every step of the lesson before it.
 
 ### Accuracy
 

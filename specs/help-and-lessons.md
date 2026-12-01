@@ -208,6 +208,31 @@ later lessons. Lessons 2-6 were rebuilt on Sunset Drive; this replaces the plan'
 - Check: `ptlessons-check` plays lessons 2-6 with real buttons, hears the arranged song, and checks that each
   lesson's starting point (and the finished song) passes every step of the lesson before it.
 
+### Lesson 8 (sampling) uses its own song: Gymno Flip (decided 2026-12-01)
+
+Sampling is taught on a second song, **Gymno Flip**, not on Sunset Drive: a boom-bap flip of Satie's Gymnopédie
+No. 1, 88 BPM, SWING 58, built by `demo-song sampling` (`tests/studio/demo_song.cpp`).
+
+- **Dig:** the first 20 s of the Musopen recording, mono, 22.05 kHz, normalised.
+- **Chop:** 18 slice markers on the recording's own attacks (bass notes, chords, melody notes); SLICE CUT, so a
+  note picks a chop (C-4 = chop 0) and each chop ends at the next marker.
+- **Flip:** ROOT A#3 plays every chop two semitones down (G maj7 / D maj7 become F maj7 / C maj7). A chords track
+  replays bass and chord chops in a new rhythm; a hook track re-sequences the melody's chops (E G F E, B A B C).
+- **Beat:** a CC0 kit (VCSL): a bass-drum kick layered with a factory synth kick, snare on 2 and 4 with `LAT 01`
+  and ghost notes, hats and a `CHA` shaker, a clap layer in the hook, rims and cajon in the break; a sub bass on
+  the roots.
+- **Arrangement:** intro (the record alone), verse, hook, break, hook, outro; about 100 s.
+- **Samples:** every file is public domain, so it may ship with the app. Sources and licences:
+  `drafts/samples/SOURCES.md` until the files are bundled; nine files from VCSL (CC0 1.0,
+  https://github.com/sgossner/VCSL) and the Musopen recording (public domain; Musopen asks for a credit). The kit is
+  1.2 MB. Upstream's TrackWerk Sample Pack 1.3 is not used: its licence forbids redistribution.
+
+### The demo songs
+
+Six songs made with `demo-song`, kept for the next release and for later lessons: Sunset Drive (the course
+song), Gymno Flip (sampling), Night Bus (future garage), Rainy Window (lo-fi hip hop), Neon Harbor (city pop),
+Late Train (jazz). The next release bundles them with Gymno Flip's samples.
+
 ### Accuracy
 
 - Every step is written against the app as built, not against the manual: each names the real screen, row and button.

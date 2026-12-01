@@ -20,7 +20,7 @@ class FileSystem;
 struct AppState;
 struct FirstBeatText;
 
-inline constexpr int LESSON_COUNT = 6;   // 1 is First Beat; the course grows to 10
+inline constexpr int LESSON_COUNT = 10;   // 1 is First Beat; the course grows to 10
 
 // The lesson's name in the list, and what the player made, for its done card.
 const char* lesson_name(int lesson);
@@ -34,8 +34,10 @@ bool lesson_step_done(const AppState& s, int lesson, int step, bool playing);
 
 // Is lesson `lesson` ticked as done in the settings?
 bool lesson_done(const AppState& s, int lesson);
-// A course song: its name is LESSONS, LESSONS2 …
-bool lesson_song(const std::string& name);
+// The song a lesson works on: "FLIP" for lesson 8 (sampling has its own song), "LESSONS" for the others.
+const char* lesson_song_base(int lesson);
+// `name` is that lesson's song: its base name, then digits (LESSONS, LESSONS2 …).
+bool lesson_song(int lesson, const std::string& name);
 
 // The starting point of `lesson` (2 and on): what the lessons before it leave, put into the open
 // (new, empty) project. Sounds come from the factory pack; a missing one leaves its slot empty and

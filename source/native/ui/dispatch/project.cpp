@@ -116,7 +116,7 @@ void InputDispatcher::open_lesson(int lesson, bool fresh) {
         return;
     }
     // On a course song it carries on there: the steps already done tick off at once.
-    if (!fresh && s_.project && lesson_song(s_.project->name)) {
+    if (!fresh && s_.project && lesson_song(lesson, s_.project->name)) {
         on_help_dismiss();
         s_.firstBeat = FirstBeat{};
         s_.firstBeat.active = true;
@@ -125,9 +125,9 @@ void InputDispatcher::open_lesson(int lesson, bool fresh) {
         set_status(s_, "LESSON " + std::to_string(lesson) + ": " + lesson_name(lesson), true);
         return;
     }
-    if (free_numbered_name(fs_, "LESSONS").empty()) {
+    if (free_numbered_name(fs_, lesson_song_base(lesson)).empty()) {
         on_help_dismiss();
-        set_status(s_, "LESSONS: NO FREE PROJECT NAME", false);
+        set_status(s_, std::string(lesson_song_base(lesson)) + ": NO FREE PROJECT NAME", false);
         return;
     }
     s_.pendingLesson = lesson;
@@ -145,7 +145,7 @@ void InputDispatcher::begin_lesson() {
         first_beat_tell_blocked(s_, why);
         return;
     }
-    const std::string name = free_numbered_name(fs_, "LESSONS");
+    const std::string name = free_numbered_name(fs_, lesson_song_base(lesson));
     if (name.empty() || lesson < 2) return;
     start_new_project();
     host_.edit_project().name = name;
@@ -292,6 +292,7 @@ void InputDispatcher::export_song(bool stems) {
 
     s_.isRendering    = false;
     s_.renderProgress = 0.0f;
+    if (r.ok) s_.exportsDone |= stems ? 2 : 1;   // lesson 10 ticks off
     set_status(s_, r.message, r.ok);
 
     if (render_.suspend_audio) render_.suspend_audio(false);
@@ -315,6 +316,7 @@ void InputDispatcher::collect_song(const std::string& folder) {
 
     s_.isCollecting    = false;
     s_.collectProgress = 0.0f;
+    if (r.ok) s_.exportsDone |= 4;
     set_status(s_, r.message, r.ok);
 }
 

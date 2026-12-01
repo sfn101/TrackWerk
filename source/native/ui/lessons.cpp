@@ -353,6 +353,106 @@ bool l6_done(const AppState& s, int step) {
     return false;
 }
 
+// ── Lesson 7: shaping sounds ────────────────────────────────────────────────────────────────────
+enum L7 { RESONANCE, FILTER_ENV, DRIVE, SWELL, SAVE7, L7_COUNT };
+// ── Lesson 8: sampling (its own song, FLIP) ─────────────────────────────────────────────────────
+enum L8 { TEMPO88, PIANO, CHOPS, CUT, PITCH_DOWN, FLIP, KICK8, SNARE8, LATE, HATS8, SWING8, RESAMPLE, SAVE8, L8_COUNT };
+// ── Lesson 9: mixing ────────────────────────────────────────────────────────────────────────────
+enum L9 { HATS_DOWN, CONGA_DOWN, STRINGS_DOWN, PAN_HAT, PAN_CONGA, ROOM_WET, SAVE9, L9_COUNT };
+// ── Lesson 10: finishing ────────────────────────────────────────────────────────────────────────
+enum L10 { LOUDER, SAVE10, MIX, STEMS, COLLECT, L10_COUNT };
+
+const songcore::Instrument* inst_on(const Project& p, int track) {
+    const int i = track_instrument(p, track);
+    return i < 0 ? nullptr : &p.instruments[static_cast<size_t>(i)];
+}
+// An envelope (AHD or ADSR) on `dest` whose amount, or attack, is at least `atLeast`.
+bool has_env(const songcore::Instrument* ins, songcore::ModDest dest, int atLeast, bool attack) {
+    if (!ins) return false;
+    for (const auto& m : ins->modSlots) {
+        const bool env = m.type == songcore::ModType::AHD || m.type == songcore::ModType::ADSR;
+        if (env && m.dest == dest && (attack ? m.attack : m.amount) >= atLeast) return true;
+    }
+    return false;
+}
+bool path_has(const songcore::Instrument* ins, const char* part) {
+    return ins && ins->sampleFilePath && ins->sampleFilePath->find(part) != std::string::npos;
+}
+
+bool l7_done(const AppState& s, int step) {
+    const Project& p = *s.project;
+    const auto* bass = inst_on(p, BASS);
+    switch (step) {
+        case RESONANCE: return bass && bass->filterType != "off" && bass->filterRes >= 0x50;
+        case FILTER_ENV: return has_env(bass, songcore::ModDest::FILTER_CUTOFF, 0x60, false);
+        case DRIVE: return bass && bass->drive >= 0x40;
+        case SWELL: return has_env(inst_on(p, STRINGS), songcore::ModDest::VOLUME, 0x40, true);
+        case SAVE7: return saved_as_lesson(s);
+    }
+    return false;
+}
+
+// Lesson 8's tracks: kick 1, snare 2, hats 3, the piano's chops on 6.
+constexpr int CHOPS_TRACK = 5;
+bool l8_done(const AppState& s, int step) {
+    const Project& p = *s.project;
+    const auto* piano = inst_on(p, CHOPS_TRACK);
+    const bool isPiano = path_has(piano, "piano-gymnopedie");
+    switch (step) {
+        case TEMPO88: return p.tempo == 88;
+        case PIANO: return isPiano;
+        case CHOPS: return isPiano && piano->sliceMarkers.size() >= 6;
+        case CUT: return isPiano && piano->slicingMode == 1;
+        case PITCH_DOWN: return isPiano && piano->root == Note{10, 3};
+        case FLIP:   // three notes or more, so three chops, in one phrase
+            for (const int ph : song_phrases(p, CHOPS_TRACK)) {
+                std::set<int> notes;
+                for (const auto& st : p.phrases[static_cast<size_t>(ph)].steps)
+                    if (plays(p, st, CHOPS_TRACK)) notes.insert(midi(st.note));
+                if (notes.size() >= 3) return true;
+            }
+            return false;
+        case KICK8: return path_has(inst_on(p, KICK), "kick-bassdrum") && track_rows(p, KICK, {0, 7, 10}, false);
+        case SNARE8: return path_has(inst_on(p, CLAP), "snare") && track_rows(p, CLAP, {4, 12}, false);
+        case LATE: return track_fx(p, CLAP, songcore::FX_LAT);
+        case HATS8: return path_has(inst_on(p, HAT), "hat-closed") && track_rows(p, HAT, {0, 2, 4, 6, 8, 10, 12, 14}, false);
+        case SWING8: return p.swing >= 56 && p.swing <= 60;
+        case RESAMPLE:
+            for (const auto& ins : p.instruments)
+                if (path_has(&ins, "Resampled")) return true;
+            return false;
+        case SAVE8: return saved_as_lesson(s);
+    }
+    return false;
+}
+
+bool l9_done(const AppState& s, int step) {
+    const Project& p = *s.project;
+    auto fader = [&](int t) { return t < static_cast<int>(p.tracks.size()) ? p.tracks[static_cast<size_t>(t)].volume : 0xFF; };
+    switch (step) {
+        case HATS_DOWN: return fader(HAT) <= 0x60;
+        case CONGA_DOWN: return fader(CONGA) <= 0x60;
+        case STRINGS_DOWN: return fader(STRINGS) <= 0x70;
+        case PAN_HAT: { const auto* i = inst_on(p, HAT); return i && i->pan <= 0x60; }
+        case PAN_CONGA: { const auto* i = inst_on(p, CONGA); return i && i->pan >= 0xA0; }
+        case ROOM_WET: return p.reverbWet >= 0xA0;
+        case SAVE9: return saved_as_lesson(s);
+    }
+    return false;
+}
+
+bool l10_done(const AppState& s, int step) {
+    const Project& p = *s.project;
+    switch (step) {
+        case LOUDER: return p.limiterPreGain >= 0x40;
+        case SAVE10: return saved_as_lesson(s);
+        case MIX: return (s.exportsDone & 1) != 0;
+        case STEMS: return (s.exportsDone & 2) != 0;
+        case COLLECT: return (s.exportsDone & 4) != 0;
+    }
+    return false;
+}
+
 // Card texts: title ≤ 32, what to do and the keys ≤ 44 characters each (as First Beat's).
 const FirstBeatText L2_TEXT[L2_COUNT + 1] = {
     {"Tempo 120", "Dance music sits near 120 BPM: TEMPO 120.", "Hold R, press Up. On TEMPO hold A + arrows"},
@@ -417,6 +517,48 @@ const FirstBeatText L6_TEXT[L6_COUNT + 1] = {
     {"Save the song", "PROJECT: SAVE.", "Hold R: Left to SONG, Up. A on SAVE"},
     {"Done: Sunset Drive", "A sweep, echoes, room and vibrato.", "GUIDE: LESSON 6   SELECT, START: close"},
 };
+const FirstBeatText L7_TEXT[L7_COUNT + 1] = {
+    {"A squelchy bass", "Bass INSTRUMENT: FILTER LP, RES 60.", "On a bass note: R+Right. Hold A + arrows"},
+    {"A filter envelope", "Bass MODS slot 2: AHD, DEST CUT, AMT 80.", "INSTRUMENT: R+Up to MODS. Right: slot 2"},
+    {"Drive", "Bass INSTRUMENT: DRIVE 50. Warm grit.", "DRIVE: row 7, left column. Hold A + Up"},
+    {"A slow swell", "Strings MODS: the ADSR's ATK 50.", "MODS slot 1, ATK: hold A + Up"},
+    {"Save the song", "PROJECT: SAVE.", "Hold R: Left to SONG, Up. A on SAVE"},
+    {"Done: sounds that fit", "A squelchy bass, strings that swell.", "GUIDE: LESSON 7   SELECT, START: close"},
+};
+const FirstBeatText L8_TEXT[L8_COUNT + 1] = {
+    {"Tempo 88", "Hip hop sits lower: TEMPO 88.", "Hold R, press Up. On TEMPO hold A + arrows"},
+    {"Load the record", "Track 6, a note. LOAD: TrackWerk Lessons.", "R+Right: A on LOAD. The piano WAV"},
+    {"Chop it", "EDIT >: MODE TRANSIENT, FIND HITS, A.", "Then OVERWRITE on the last row"},
+    {"Chops that stop", "INSTRUMENT: SLICE CUT.", "SLICE: row 12, right column. A + Right"},
+    {"Pitch it down", "ROOT A#3: every chop two notes lower.", "ROOT: row 2. Hold A + Left"},
+    {"The flip", "C-4 on 00, C#4 on 03, D-4 on 0A.", "C-4 plays chop 0, C#4 chop 1, and on"},
+    {"A sampled kick", "Track 1: kick-bassdrum on 00 07 0A.", "A,A, LOAD the kick, A on each row"},
+    {"A sampled snare", "Track 2: snare on rows 04 and 0C.", "A,A, LOAD the snare, A on row 0C"},
+    {"A lazy snare", "LAT 01 on both snares: a hair late.", "FX column: LAT, then the value 01"},
+    {"Hats", "Track 3: hat-closed on every 2nd row.", "A,A, LOAD the hat. L+Right x5 fills"},
+    {"Swing", "PROJECT: SWING 58. Hip hop swings hard.", "Hold R, press Up. On SWING hold A + Right"},
+    {"Resample the beat", "SONG: mark row 00 of tracks 1-3, A,A.", "L+B marks, D-pad grows it. START names"},
+    {"Save the song", "PROJECT: SAVE. It keeps its FLIP name.", "Hold R: Left to SONG, Up. A on SAVE"},
+    {"Done: a flip", "A record chopped, pitched and flipped.", "GUIDE: LESSON 8   SELECT, START: close"},
+};
+const FirstBeatText L9_TEXT[L9_COUNT + 1] = {
+    {"Hats under the beat", "MIXER: track 3 fader from 80 down to 60.", "R+Down to MIXER. Hold A + Down/Left"},
+    {"Conga under the beat", "MIXER: track 4 fader from 80 down to 60.", "Right to track 4. Hold A + Down/Left"},
+    {"Strings behind", "MIXER: track 7 fader from 80 down to 70.", "Right to track 7. Hold A + Down/Left"},
+    {"Hats a little left", "Hat INSTRUMENT: PAN 60.", "PAN: row 3, right column. A + Left"},
+    {"Conga a little right", "Conga INSTRUMENT: PAN A0.", "PAN: row 3, right column. A + Right"},
+    {"More room", "MIXER: REV return WET A0.", "Down from a track: REV. Hold A + Up"},
+    {"Save the song", "PROJECT: SAVE.", "Hold R: Left to SONG, Up. A on SAVE"},
+    {"Done: a mix with space", "Levels, panning and room.", "GUIDE: LESSON 9   SELECT, START: close"},
+};
+const FirstBeatText L10_TEXT[L10_COUNT + 1] = {
+    {"Louder", "MIXER: LIM 50 pushes the mix up.", "MIXER: master column, Down x3. A + Up"},
+    {"Save the song", "PROJECT: SAVE.", "Hold R: Left to SONG, Up. A on SAVE"},
+    {"Export the mix", "PROJECT: EXPORT MIX, then RENDER.", "The WAV goes to Renders/"},
+    {"Export the stems", "EXPORT STEMS, then RENDER.", "One WAV for each track, in Renders/"},
+    {"Collect", "PROJECT: COLLECT.", "The song and its samples, in Songs/"},
+    {"Done: a finished song", "Mixed, rendered, stemmed and collected.", "GUIDE: LESSON 10   SELECT, START: close"},
+};
 
 }  // namespace
 
@@ -428,6 +570,10 @@ const char* lesson_name(int lesson) {
         case 4: return "CHORDS AND A HOOK";
         case 5: return "ARRANGEMENT";
         case 6: return "MOVEMENT";
+        case 7: return "SHAPING SOUNDS";
+        case 8: return "SAMPLING";
+        case 9: return "MIXING";
+        case 10: return "FINISHING";
     }
     return "";
 }
@@ -440,6 +586,10 @@ const char* lesson_made(int lesson) {
         case 4: return "chords and a hook";
         case 5: return "an arranged song";
         case 6: return "Sunset Drive";
+        case 7: return "sounds that fit together";
+        case 8: return "a sample flip";
+        case 9: return "a mix with space";
+        case 10: return "a finished, exported song";
     }
     return "";
 }
@@ -451,6 +601,10 @@ int lesson_step_count(int lesson) {
         case 4: return L4_COUNT;
         case 5: return L5_COUNT;
         case 6: return L6_COUNT;
+        case 7: return L7_COUNT;
+        case 8: return L8_COUNT;
+        case 9: return L9_COUNT;
+        case 10: return L10_COUNT;
     }
     return 0;
 }
@@ -463,7 +617,11 @@ FirstBeatText lesson_text(int lesson, int step) {
         case 3: return L3_TEXT[step];
         case 4: return L4_TEXT[step];
         case 5: return L5_TEXT[step];
-        default: return L6_TEXT[step];
+        case 6: return L6_TEXT[step];
+        case 7: return L7_TEXT[step];
+        case 8: return L8_TEXT[step];
+        case 9: return L9_TEXT[step];
+        default: return L10_TEXT[step];
     }
 }
 
@@ -475,6 +633,10 @@ bool lesson_step_done(const AppState& s, int lesson, int step, bool) {
         case 4: return l4_done(s, step);
         case 5: return l5_done(s, step);
         case 6: return l6_done(s, step);
+        case 7: return l7_done(s, step);
+        case 8: return l8_done(s, step);
+        case 9: return l9_done(s, step);
+        case 10: return l10_done(s, step);
     }
     return false;
 }
@@ -484,9 +646,12 @@ bool lesson_done(const AppState& s, int lesson) {
     return lesson > 1 && lesson < 31 && (s.settings.lessonsDone >> lesson & 1) != 0;
 }
 
-bool lesson_song(const std::string& name) {
-    if (name.rfind("LESSONS", 0) != 0) return false;
-    return std::all_of(name.begin() + 7, name.end(), [](unsigned char ch) { return std::isdigit(ch); });
+const char* lesson_song_base(int lesson) { return lesson == 8 ? "FLIP" : "LESSONS"; }
+
+bool lesson_song(int lesson, const std::string& name) {
+    const std::string base = lesson_song_base(lesson);
+    if (name.rfind(base, 0) != 0) return false;
+    return std::all_of(name.begin() + static_cast<long>(base.size()), name.end(), [](unsigned char ch) { return std::isdigit(ch); });
 }
 
 // ── Starting points: Sunset Drive as the lessons before `lesson` leave it ──────────────────────────
@@ -540,6 +705,7 @@ void organ_bar(Project& p, int phrase, Note root, int chd) {
 bool lesson_build_start(int lesson, songcore::SongcoreHost& host, FileSystem& fs) {
     Project& p = host.edit_project();
     bool ok = true;
+    if (lesson == 8) return true;   // sampling starts its own song, FLIP, from nothing
     const std::string pack = sound_pack_root(fs) + "/";
     auto root = [&](int inst) { return p.instruments[static_cast<size_t>(inst)].root; };
     // Instruments are numbered as A, A hands them out: in the order the lessons add the sounds.
@@ -626,6 +792,26 @@ bool lesson_build_start(int lesson, songcore::SongcoreHost& host, FileSystem& fs
         p.instruments[I_CLAP].reverbSend = 0x40;
         fx(p, END_PHRASE, 6, 1, songcore::FX_PVB, 0x44);
     }
+    if (lesson >= 9) {   // lesson 7: a squelchy, driven bass with a filter envelope; strings that swell
+        auto& bass = p.instruments[I_BASS];
+        bass.filterRes = std::max(bass.filterRes, 0x60);
+        bass.drive = std::max(bass.drive, 0x50);
+        for (auto& m : bass.modSlots)
+            if (m.dest == songcore::ModDest::FILTER_CUTOFF) m.amount = std::max(m.amount, 0x80);
+        for (auto& m : p.instruments[I_STRINGS].modSlots)
+            if (m.dest == songcore::ModDest::VOLUME && m.type == songcore::ModType::ADSR) m.attack = std::max(m.attack, 0x50);
+    }
+    if (lesson >= 10) {   // lesson 9: the mix
+        p.tracks[HAT].volume = 0x60;
+        p.tracks[CONGA].volume = 0x60;
+        p.tracks[STRINGS].volume = 0x70;
+        p.instruments[I_HAT].pan = 0x60;
+        p.instruments[I_CONGA].pan = 0xA0;
+        p.reverbWet = 0xA0;
+    }
+    if (lesson >= 11) {   // lesson 10: finishing
+        p.limiterPreGain = 0x50;
+    }
     return ok;
 }
 
@@ -647,7 +833,7 @@ void draw_lessons_list(Canvas& c, const AppState& s) {
         c.draw_label(line, x + 14, ry, cur ? t.textCursor : t.textValue, 12);
         if (lesson_done(s, n)) c.draw_label("DONE", x + w - 60, ry, t.textSelection, 12);
     }
-    const bool onCourse = s.project && lesson_song(s.project->name);
+    const bool onCourse = s.project && lesson_song(s.lessonsCursor + 1, s.project->name);
     c.draw_label(onCourse ? "A: open on this song   START: fresh copy   B: back" : "A: open   B: back",
                  x + 14, y + h - 22, t.textParam, 12);
 }

@@ -466,6 +466,7 @@ struct AppState {
     bool lessonsOpen = false;
     int lessonsCursor = 0;
     int pendingLesson = 0;
+    int exportsDone = 0;   // this session: 1 a mix rendered, 2 stems, 4 a COLLECT (lesson 10)
     bool pendingLessonFresh = false;
 
     // Set by EXIT; the shell's frame loop leaves.

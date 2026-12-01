@@ -14,6 +14,7 @@
 #include "ui/input_dispatcher.h"
 #include "ui/layout.h"
 #include "ui/lessons.h"
+#include "ui/modules/file_browser.h"
 #include "ui/bundled_content.h"
 #include "songcore/media_path.h"
 #include "ui/modules/project_editor.h"
@@ -55,6 +56,8 @@ struct Rig {
         state.currentScreen = ScreenType::SONG;
         const fsys::path from = fsys::path(PT_TREE) / "factory/Presets/Instruments" / kSoundPackFolder;
         fsys::copy(from, fsys::path(fs.instruments_directory()) / kSoundPackFolder, fsys::copy_options::recursive);
+        fsys::copy(fsys::path(PT_TREE) / "content/Samples/TrackWerk Lessons", fsys::path(fs.samples_directory()) / "TrackWerk Lessons",
+                   fsys::copy_options::recursive);
     }
     void set(Button b, bool down) {
         switch (b) {
@@ -271,6 +274,70 @@ struct Rig {
         }
         host.stop();
         return energy > 1e-3;
+    }
+    // INSTRUMENT: the cursor to `row`, `col` (instrument_row_layout.h).
+    void inst_cursor(int row, int col) {
+        assert(state.currentScreen == ScreenType::INSTRUMENT);
+        for (int i = 0; i < 40 && state.instrumentCursorRow != row; ++i)
+            tap(state.instrumentCursorRow < row ? Button::DPAD_DOWN : Button::DPAD_UP);
+        for (int i = 0; i < 8 && state.instrumentCursorColumn != col; ++i)
+            tap(state.instrumentCursorColumn < col ? Button::DPAD_RIGHT : Button::DPAD_LEFT);
+        assert(state.instrumentCursorRow == row && state.instrumentCursorColumn == col);
+    }
+    template <class Get>
+    void inst_dial(int row, int col, int want, Get get) { inst_cursor(row, col); dial(want, get); }
+    // MODS: slot `slot` (0-3), its row `row`, dialled to `want`.
+    template <class Get>
+    void mod_dial(int slot, int row, int want, Get get) {
+        assert(state.currentScreen == ScreenType::MODS);
+        for (int i = 0; i < 40 && (state.modCursorPair != slot / 2 || state.modCursorRow != row); ++i)
+            tap(state.modCursorPair * 16 + state.modCursorRow < (slot / 2) * 16 + row ? Button::DPAD_DOWN : Button::DPAD_UP);
+        for (int i = 0; i < 4 && state.modCursorSide != slot % 2; ++i)
+            tap(state.modCursorSide < slot % 2 ? Button::DPAD_RIGHT : Button::DPAD_LEFT);
+        assert(state.modCursorPair == slot / 2 && state.modCursorSide == slot % 2 && state.modCursorRow == row);
+        dial(want, get);
+    }
+    // SAMPLE EDITOR: the cursor to `row`, `col`.
+    void editor_cursor(int row, int col) {
+        auto& se = state.sampleEditor;
+        for (int i = 0; i < 40 && se.cursorRow != row; ++i) tap(Button::DPAD_DOWN);
+        for (int i = 0; i < 8 && se.cursorCol != col; ++i) tap(se.cursorCol < col ? Button::DPAD_RIGHT : Button::DPAD_LEFT);
+        assert(se.cursorRow == row && se.cursorCol == col);
+    }
+    // MIXER: column `col` (tracks 0-7, master 8), row `row`, dialled to `want`.
+    template <class Get>
+    void mixer_dial(int col, int row, int want, Get get) {
+        assert(state.currentScreen == ScreenType::MIXER);
+        for (int i = 0; i < 8 && state.mixerMasterRow > 0; ++i) tap(Button::DPAD_UP);
+        for (int i = 0; i < 12 && state.mixerCursorColumn != col; ++i)
+            tap(state.mixerCursorColumn < col ? Button::DPAD_RIGHT : Button::DPAD_LEFT);
+        for (int i = 0; i < 8 && state.mixerMasterRow < row; ++i) tap(Button::DPAD_DOWN);
+        assert(state.mixerMasterRow == row);
+        dial(want, get);
+    }
+    // INSTRUMENT: LOAD, into Samples/TrackWerk Lessons, A on the file named `stem`.
+    void load_lesson_sample(const std::string& stem) {
+        inst_cursor(0, 2);
+        tap(Button::A);
+        assert(state.currentScreen == ScreenType::FILE_BROWSER);
+        auto& fb = state.fileBrowser;
+        auto seek = [&](auto match) {
+            for (int i = 0; i < 400; ++i) {
+                if (fb.cursor >= 0 && fb.cursor < static_cast<int>(fb.items.size()) && match(fb.items[static_cast<size_t>(fb.cursor)])) return;
+                tap(Button::DPAD_DOWN);
+            }
+            std::cerr << "browser at " << fb.currentDirectory << ":";
+            for (const auto& it : fb.items) std::cerr << " [" << static_cast<int>(it.kind) << " " << it.displayName << "]";
+            std::cerr << std::endl;
+            assert(false);
+        };
+        if (fb.currentDirectory.find("TrackWerk Lessons") == std::string::npos) {   // it reopens the last folder
+            seek([](const BrowserItem& it) { return it.kind == BrowserItem::Kind::FOLDER && it.path.find("TrackWerk Lessons") != std::string::npos; });
+            tap(Button::A);
+        }
+        seek([&](const BrowserItem& it) { return it.kind == BrowserItem::Kind::FILE && it.displayName == stem; });
+        tap(Button::A);
+        assert(state.currentScreen == ScreenType::INSTRUMENT);
     }
     void save() {
         while (state.currentScreen != ScreenType::SONG) hold_tap(Button::R_SHIFT, Button::DPAD_LEFT);
@@ -629,15 +696,220 @@ int main(int argc, char** argv) {
     assert(r.step() == lesson_step_count(6) && lesson_done(r.state, 6));
     assert(r.hears(600));   // the arranged song plays
 
+    // ── Lesson 7 on the same song: the bass's resonance, filter envelope and drive; strings that swell ──
+    r.tap(Button::SELECT);
+    r.tap(Button::START);
+    r.open_list();
+    r.list_to(7);
+    r.tap(Button::A);
+    assert(r.state.firstBeat.lesson == 7 && r.step() == 0 && r.p().name == "LESSONS2");
+    {
+        r.line = __LINE__; r.open_phrase(4, 2);
+        r.column(1);
+        r.row(0);
+        r.hold_tap(Button::R_SHIFT, Button::DPAD_RIGHT);
+        assert(r.state.currentScreen == ScreenType::INSTRUMENT);
+        const int bass = r.state.currentInstrument;
+        auto& ins = [&]() -> const songcore::Instrument& { return r.p().instruments[static_cast<size_t>(bass)]; };
+        r.line = __LINE__; r.inst_cursor(7, 3);   // FILTER: LP
+        for (int i = 0; i < 4 && ins().filterType != "lp"; ++i) r.a_with(Button::DPAD_RIGHT);
+        r.line = __LINE__; r.inst_dial(9, 3, 0x60, [&] { return ins().filterRes; });
+        assert(r.step() == 1);
+        // MODS slot 2 (the right side): TYPE AHD, DEST CUT, AMT 80.
+        r.hold_tap(Button::R_SHIFT, Button::DPAD_UP);
+        assert(r.state.currentScreen == ScreenType::MODS);
+        const auto& m = [&]() -> const songcore::ModSlot& { return ins().modSlots[1]; };
+        r.line = __LINE__; r.mod_dial(1, 0, static_cast<int>(songcore::ModType::AHD), [&] { return static_cast<int>(m().type); });
+        r.line = __LINE__; r.mod_dial(1, 1, static_cast<int>(songcore::ModDest::FILTER_CUTOFF), [&] { return static_cast<int>(m().dest); });
+        r.line = __LINE__; r.mod_dial(1, 2, 0x80, [&] { return m().amount; });
+        assert(r.step() == 2);
+        r.hold_tap(Button::R_SHIFT, Button::DPAD_DOWN);
+        assert(r.state.currentScreen == ScreenType::INSTRUMENT);
+        r.line = __LINE__; r.inst_dial(7, 1, 0x50, [&] { return ins().drive; });
+        assert(r.step() == 3);
+    }
+    {
+        r.line = __LINE__; r.open_phrase(6, 2);
+        r.column(1);
+        r.row(0);
+        r.hold_tap(Button::R_SHIFT, Button::DPAD_RIGHT);
+        const int strings = r.state.currentInstrument;
+        r.hold_tap(Button::R_SHIFT, Button::DPAD_UP);
+        assert(r.state.currentScreen == ScreenType::MODS);
+        r.line = __LINE__; r.mod_dial(0, 3, 0x50, [&] { return r.p().instruments[static_cast<size_t>(strings)].modSlots[0].attack; });
+        assert(r.step() == 4);
+    }
+    r.line = __LINE__; r.save();
+    assert(r.step() == lesson_step_count(7) && lesson_done(r.state, 7));
+
+    // ── Lesson 8: its own song, FLIP. Load the record, chop it, flip it, sample a beat, resample it ──
+    r.tap(Button::SELECT);
+    r.tap(Button::START);
+    r.open_list();
+    r.list_to(8);
+    r.tap(Button::A);
+    assert(r.state.firstBeat.lesson == 8 && r.step() == 0 && r.p().name == "FLIP");
+    r.hold_tap(Button::R_SHIFT, Button::DPAD_UP);
+    r.project_row(ProjectRow::TEMPO);
+    r.dial(88, [&] { return r.p().tempo; });
+    assert(r.step() == 1);
+    r.hold_tap(Button::R_SHIFT, Button::DPAD_DOWN);
+    // The record on track 6: a note, its INSTRUMENT, LOAD from TrackWerk Lessons.
+    r.line = __LINE__; r.new_track_phrase(5);
+    r.column(1);
+    r.row(0);
+    r.tap(Button::A);
+    r.hold_tap(Button::R_SHIFT, Button::DPAD_RIGHT);
+    const int piano = r.state.currentInstrument;
+    r.line = __LINE__; r.load_lesson_sample("piano-gymnopedie-chops");
+    assert(r.step() == 2);
+    // Chop it: EDIT >, MODE TRANSIENT, FIND HITS, A, OVERWRITE.
+    r.line = __LINE__; r.inst_cursor(0, 3);
+    r.tap(Button::A);
+    assert(r.state.currentScreen == ScreenType::SAMPLE_EDITOR);
+    auto& se = r.state.sampleEditor;
+    r.line = __LINE__; r.editor_cursor(10, 0);
+    for (int i = 0; i < 4 && se.sliceMethod != 0; ++i) r.a_with(Button::DPAD_RIGHT);
+    assert(se.sliceMethod == 0);
+    r.line = __LINE__; r.editor_cursor(12, 5);
+    r.tap(Button::A);   // FIND HITS
+    assert(se.hitReview.open && se.hitReview.hits.size() >= 6);
+    r.tap(Button::A);   // apply
+    assert(!se.hitReview.open);
+    r.line = __LINE__; r.editor_cursor(19, 2);
+    r.tap(Button::A);   // OVERWRITE
+    if (r.state.confirm.is_open()) r.tap(Button::A);
+    for (int i = 0; i < 4 && r.state.currentScreen == ScreenType::SAMPLE_EDITOR; ++i) r.tap(Button::B);
+    assert(r.state.currentScreen == ScreenType::INSTRUMENT);
+    assert(r.step() == 3);
+    const auto& pianoIns = [&]() -> const songcore::Instrument& { return r.p().instruments[static_cast<size_t>(piano)]; };
+    r.line = __LINE__; r.inst_dial(12, 3, 1, [&] { return pianoIns().slicingMode; });
+    assert(r.step() == 4);
+    r.line = __LINE__; r.inst_dial(2, 1, 10 + 3 * 12, [&] { return pianoIns().root.octave * 12 + pianoIns().root.pitch; });
+    assert(r.step() == 5);
+    r.hold_tap(Button::R_SHIFT, Button::DPAD_LEFT);
+    assert(r.state.currentScreen == ScreenType::PHRASE);
+    r.line = __LINE__; r.set_note(3, songcore::Note{1, 4});
+    r.line = __LINE__; r.set_note(10, songcore::Note{2, 4});
+    assert(r.step() == 6);
+    // A sampled beat: kick, snare, hats, each a new instrument loaded from the lessons' samples.
+    const struct { int track, row; const char* file; std::vector<int> rows; } kit[] = {
+        {0, 0, "kick-bassdrum", {7, 10}}, {1, 4, "snare", {12}}, {2, 0, "hat-closed", {}}};
+    int expect8 = 7;
+    for (const auto& k : kit) {
+        r.line = __LINE__; r.new_track_phrase(k.track);
+        r.column(1);
+        r.row(k.row);
+        r.double_a();
+        r.hold_tap(Button::R_SHIFT, Button::DPAD_RIGHT);
+        r.line = __LINE__; r.load_lesson_sample(k.file);
+        r.hold_tap(Button::R_SHIFT, Button::DPAD_LEFT);
+        r.column(1);
+        for (const int row : k.rows) { r.row(row); r.tap(Button::A); }
+        if (k.track == 2) { r.row(0); r.line = __LINE__; r.fill(5); }
+        if (k.track == 1) {
+            assert(r.step() == expect8++);
+            for (const int row : {4, 12}) { r.row(row); r.fxv(1, songcore::FX_LAT, 0x01); }
+        }
+        assert(r.step() == expect8++);
+    }
+    r.to_song();
+    r.hold_tap(Button::R_SHIFT, Button::DPAD_UP);
+    r.project_row(ProjectRow::SWING);
+    r.dial(58, [&] { return r.p().swing; });
+    assert(r.step() == 11);
+    // Resample: SONG, mark row 00 from track 1 to 3, A,A, START names it.
+    r.hold_tap(Button::R_SHIFT, Button::DPAD_DOWN);
+    assert(r.state.currentScreen == ScreenType::SONG);
+    r.row(0);
+    r.column(1);
+    r.hold_tap(Button::L_SHIFT, Button::B);
+    r.tap(Button::DPAD_RIGHT);
+    r.tap(Button::DPAD_RIGHT);
+    r.double_a();
+    r.tap(Button::START);
+    assert(r.step() == 12);
+    for (int i = 0; i < 4 && r.state.selection.active; ++i) r.hold_tap(Button::L_SHIFT, Button::R_SHIFT);
+    r.line = __LINE__; r.save();
+    assert(r.step() == lesson_step_count(8) && lesson_done(r.state, 8));
+    assert(r.hears(300));   // the flip plays
+
+    // ── Lesson 9 from FLIP: not its song, so a fresh LESSONS song from its starting point ──────
+    r.tap(Button::SELECT);
+    r.tap(Button::START);
+    r.open_list();
+    r.list_to(9);
+    r.tap(Button::A);
+    assert(r.state.firstBeat.lesson == 9 && r.step() == 0 && lesson_song(9, r.p().name) && r.p().name != "LESSONS2");
+    r.to_song();
+    r.hold_tap(Button::R_SHIFT, Button::DPAD_DOWN);
+    assert(r.state.currentScreen == ScreenType::MIXER);
+    const struct { int track, want; } faders[] = {{2, 0x60}, {3, 0x60}, {6, 0x70}};
+    for (int i = 0; i < 3; ++i) {
+        const int t = faders[i].track;
+        r.line = __LINE__; r.mixer_dial(t, 0, faders[i].want, [&] { return r.p().tracks[static_cast<size_t>(t)].volume; });
+        assert(r.step() == i + 1);
+    }
+    const struct { int track, songRow, row, pan; } pans[] = {{2, 0, 0, 0x60}, {3, 1, 3, 0xA0}};
+    for (int i = 0; i < 2; ++i) {
+        r.line = __LINE__; r.open_phrase(pans[i].track, pans[i].songRow);
+        r.column(1);
+        r.row(pans[i].row);
+        r.hold_tap(Button::R_SHIFT, Button::DPAD_RIGHT);
+        const int inst = r.state.currentInstrument;
+        r.line = __LINE__; r.inst_dial(3, 5, pans[i].pan, [&] { return r.p().instruments[static_cast<size_t>(inst)].pan; });
+        assert(r.step() == 4 + i);
+    }
+    r.to_song();
+    r.hold_tap(Button::R_SHIFT, Button::DPAD_DOWN);
+    r.line = __LINE__; r.mixer_dial(0, 1, 0xA0, [&] { return r.p().reverbWet; });
+    assert(r.step() == 6);
+    r.line = __LINE__; r.save();
+    assert(r.step() == lesson_step_count(9) && lesson_done(r.state, 9));
+
+    // ── Lesson 10 on that song: INTERP, the limiter, louder, save, export the mix and stems, COLLECT ──
+    r.tap(Button::SELECT);
+    r.tap(Button::START);
+    r.open_list();
+    r.list_to(10);
+    r.tap(Button::A);
+    assert(r.state.firstBeat.lesson == 10 && r.step() == 0);
+    assert(r.p().limiterMode == 1);   // a new song starts on the CLEAN limiter (the guide says why)
+    r.to_song();
+    r.hold_tap(Button::R_SHIFT, Button::DPAD_DOWN);
+    assert(r.state.currentScreen == ScreenType::MIXER);
+    r.line = __LINE__; r.mixer_dial(8, 3, 0x50, [&] { return r.p().limiterPreGain; });
+    assert(r.step() == 1);
+    r.line = __LINE__; r.save();
+    assert(r.step() == 2);
+    // EXPORT MIX and STEMS: the RENDER row of the dialog; COLLECT.
+    for (const int col : {1, 2}) {
+        r.project_row(ProjectRow::EXPORT);
+        for (int i = 0; i < 8 && r.state.projectCursorColumn != col; ++i)
+            r.tap(r.state.projectCursorColumn < col ? Button::DPAD_RIGHT : Button::DPAD_LEFT);
+        r.tap(Button::A);
+        for (int i = 0; i < 3; ++i) r.tap(Button::DPAD_DOWN);
+        r.tap(Button::A);
+        assert(r.step() == 2 + col);
+    }
+    r.project_row(ProjectRow::COLLECT);
+    r.tap(Button::A);
+    assert(r.step() == lesson_step_count(10) && lesson_done(r.state, 10));
+    assert(fsys::exists(fsys::path(r.fs.renders_directory())) && !fsys::is_empty(fsys::path(r.fs.renders_directory())));
+
     // ── Every starting point holds what the lesson before it asks: lesson n's start passes n-1 ──
-    for (int lesson = 3; lesson <= LESSON_COUNT + 1; ++lesson) {   // 7: the finished song passes lesson 6
+    for (int lesson = 3; lesson <= LESSON_COUNT + 1; ++lesson) {   // 11: the finished song passes lesson 10
+        if (lesson == 8) continue;   // sampling starts its own song from nothing
+        const int before = lesson == 9 ? 7 : lesson - 1;
         Rig f(dir / ("start" + std::to_string(lesson)));
         assert(lesson_build_start(lesson, f.host, f.fs));
         f.state.project = &f.host.edit_project();
-        for (int s = 0; s + 1 < lesson_step_count(lesson - 1); ++s) {   // all but SAVE
-            if (!lesson_step_done(f.state, lesson - 1, s, false))
-                std::cerr << "starting point of lesson " << lesson << " misses step " << s << " of lesson " << lesson - 1 << std::endl;
-            assert(lesson_step_done(f.state, lesson - 1, s, false));
+        // All but SAVE; lesson 10's exports are things done in a session, not in the song.
+        const int steps = before == 10 ? 1 : lesson_step_count(before) - 1;
+        for (int s = 0; s < steps; ++s) {
+            if (!lesson_step_done(f.state, before, s, false))
+                std::cerr << "starting point of lesson " << lesson << " misses step " << s << " of lesson " << before << std::endl;
+            assert(lesson_step_done(f.state, before, s, false));
         }
     }
 
@@ -647,7 +919,7 @@ int main(int argc, char** argv) {
         SettingsValues back;
         Theme theme;
         assert(load_settings(r.fs, back, theme));
-        assert(back.lessonsDone == r.state.settings.lessonsDone && (back.lessonsDone & 0x7C) == 0x7C);
+        assert(back.lessonsDone == r.state.settings.lessonsDone && (back.lessonsDone & 0x7FC) == 0x7FC);
         // None done: no key, so an older settings.json stays byte for byte.
         StdFileSystem fresh((dir / "fresh").string());
         assert(save_settings(fresh, SettingsValues{}, theme));
@@ -703,7 +975,7 @@ int main(int argc, char** argv) {
                    std::string(t.keys).size() <= 44);
         }
 
-    std::cout << "lessons check passed: lessons 2 to 6 played with real buttons, every starting point "
+    std::cout << "lessons check passed: lessons 2 to 10 played with real buttons, every starting point "
                  "built and heard, progress kept\n";
     return 0;
 }

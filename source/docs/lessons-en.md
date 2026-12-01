@@ -181,3 +181,87 @@ SCALE: NAME Minor, KEY A.
 
 - The AUS value sets the curve: `00` eases in, `FF` eases out.
 - `PBN` bends a note's pitch while it plays: try it on the last hook note.
+
+---
+
+## Lesson 7: Shaping sounds
+
+**The idea.** A preset is a starting point. A sound fits a song when it is shaped for it: the bass needs to bounce, and the strings shouldn't jump in front of the hook.
+
+- **Resonance.** `RES` boosts the frequencies right at the filter's cutoff. With the low-pass filter (`FILTER LP`) and `RES 60`, the bass gets a vocal "squelch".
+- **A filter envelope.** On the MODS screen (INSTRUMENT, then R+Up), slot 2 becomes an `AHD` envelope on `CUT`, amount `80`. Every note now opens the filter and closes it again: the bass "talks" on each note, which is the sound of disco and house bass.
+- **Drive.** `DRIVE 50` adds warm distortion, so the bass is heard on small speakers too. Drive sounds cleanest with PROJECT `INTERP` on CUBIC or better.
+- **A slow attack.** The strings' volume envelope (`ADSR` in MODS slot 1) gets `ATK 50`: each note swells in instead of starting at once, so it sits behind the beat.
+
+**Listen for**
+
+- The bass opening on every note.
+- The strings fading in rather than cutting in.
+
+**Try next**
+
+- An `LFO` in a free MODS slot on `PAN` moves a sound slowly from side to side.
+- In INSTRUMENT, `STUDIO` opens the synth itself: change its macros and press APPLY.
+
+---
+
+## Lesson 8: Sampling
+
+**The idea.** Sampling turns a recording into an instrument. Hip-hop producers "dig" a record, cut it into **chops**, play the chops in a new order and put drums under it: a **flip**. This lesson flips a public-domain recording of Erik Satie's Gymnopédie No. 1 into a new song, `FLIP`. The finished version, **Gymno Flip**, is in `Projects/Demos` to compare with.
+
+**The samples.** The app puts them in `Samples/TrackWerk Lessons` at first start: the piano, and drums from the Versilian Community Sample Library. All are public domain; `SOURCES.txt` there says where each comes from.
+
+**Chopping.** In the SAMPLE EDITOR, `MODE TRANSIENT` looks for the attacks of the notes, and `FIND HITS` shows them for you to check: **A** keeps them. `OVERWRITE` saves the chop points into the sample file. Then:
+
+- `SLICE CUT`: each note plays one chop and stops where the next one begins. `C-4` plays chop 0, `C#4` chop 1, and so on.
+- `ROOT A#3`: every chop plays two semitones lower and a little slower. Pitching a record down is the classic hip-hop sound: heavier and warmer. The chords G major 7 and D major 7 become F major 7 and C major 7.
+
+**The beat.** Hip hop sits around 85 to 95 BPM. The kick plays on 1, just before beat 2 and on the "and" of 3; the snare on 2 and 4, a hair late (`LAT 01`), which gives the lazy feel; hats on the eighth notes with `SWING 58`.
+
+**Resampling.** Marking the drums on SONG and pressing **A, A** records them into a new sample, `Samples/Resampled/…`, in a free instrument. Now the whole beat is one sound you can chop, pitch and reverse, and three tracks are free again.
+
+**Listen for**
+
+- How the same piano sounds new in another order and pitch.
+- The late snare against the straight kick.
+
+**Try next**
+
+- Play the chops from the melody part of the recording on another track as a hook.
+- Chop your resampled beat and play its chops in a new order.
+
+---
+
+## Lesson 9: Mixing
+
+**The idea.** A mix is clear when every sound has its own place. Space comes from turning things **down**, not up: a new song starts every fader at `80`, which leaves room.
+
+- **Levels.** The kick and bass carry the song, so they stay loudest. The hats and conga (`60`) and the strings (`70`) go under them.
+- **Panning.** The instrument's `PAN` places a sound left or right: the hats a little left (`60`), the conga a little right (`A0`). They stop masking each other, and the mix gets wider. Kick, bass and lead stay in the middle.
+- **Room.** The MIXER's reverb return (`REV`, `WET A0`) sets how much of the reverb you hear in total.
+
+**Listen for**
+
+- The hats and conga answering from two sides.
+- The kick and bass coming through clearly.
+
+**Try next**
+
+- Mute a track (R+B on its SONG column) and hear what it adds.
+- Try the master EQ on the MIXER's last column.
+
+---
+
+## Lesson 10: Finishing
+
+**The idea.** A finished song sounds the same everywhere and can travel.
+
+- **The limiter.** A new song uses the `CLEAN` limiter: it keeps peaks under 0 dB without colouring the sound. On the MIXER, `LIM 50` pushes the whole mix into it, so the song is as loud as other music without clipping.
+- **INTERP.** PROJECT `INTERP` sets how carefully samples are repitched. A new song starts on the best your device handles; `CUBIC` and the SINC modes keep pitched samples and drive clean.
+- **Export.** `EXPORT MIX` renders the song to `Renders/<song>_0001.wav`. `EXPORT STEMS` renders each track on its own (`Renders/<song>/`), for mixing in another program.
+- **Collect.** `COLLECT` copies the song and every sample it uses into `Songs/<song>/`, so it opens on any device.
+
+**Try next**
+
+- Export only part of the song: set SONG START and END in the render dialog.
+- Share the collected folder: it is all someone needs to open your song.

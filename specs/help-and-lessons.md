@@ -233,6 +233,29 @@ Six songs made with `demo-song`, kept for the next release and for later lessons
 song), Gymno Flip (sampling), Night Bus (future garage), Rainy Window (lo-fi hip hop), Neon Harbor (city pop),
 Late Train (jazz). The next release bundles them with Gymno Flip's samples.
 
+### As built (phase C3): lessons 7-10 and the bundled content
+
+- **Bundled content** (`native/ui/bundled_content.h`): `source/content/` holds the six demo songs (`Projects/Demos/`)
+  and Gymno Flip's samples (`Samples/TrackWerk Lessons/`, with `SOURCES.txt`), named in `content/MANIFEST.txt`. It ships
+  beside the exe (Windows ZIP, every dev build) and as `assets/content/` in the APK; the app copies it into the data
+  folders at start, once per manifest version (`settings.json` `bundledContent`), never over an existing file, and
+  only into `Projects/<folder>/` or `Samples/<folder>/`. Demo songs name their samples as
+  `/TrackWerk/Samples/TrackWerk Lessons/...`, which re-roots on every device. About 1.7 MB.
+- **Lesson 7, shaping sounds** (Sunset Drive): the bass's FILTER LP and RES 60, MODS slot 2 set to AHD on CUT with
+  AMT 80, DRIVE 50; the strings' ADSR ATK 50. The bass is whatever the user picked in lesson 3, so the lesson sets
+  the filter and the envelope up rather than assuming a preset's.
+- **Lesson 8, sampling**: its own song, `FLIP` (`lesson_song_base`), from an empty project: TEMPO 88; LOAD the piano
+  from `TrackWerk Lessons`; SAMPLE EDITOR MODE TRANSIENT, FIND HITS, A, OVERWRITE (six chops or more); SLICE CUT; ROOT
+  A#3; three chop notes; kick, snare (LAT) and hats loaded from the same folder; SWING 58; resample the beat (SONG
+  mark, A,A). The user's chops come from the transient search, so their flip differs a little from Gymno Flip.
+- **Lesson 9, mixing**: a new song's faders start at 80: hats and conga down to 60, strings to 70; the hat's PAN
+  60, the conga's A0; the reverb return's WET A0.
+- **Lesson 10, finishing**: MIXER LIM 50, SAVE, EXPORT MIX, EXPORT STEMS, COLLECT (`AppState::exportsDone`, a
+  session's exports). The CLEAN limiter and INTERP are a new song's defaults, so they are in the guide, not steps.
+- The LESSONS list has ten rows. Lesson 9 follows lesson 7 on the LESSONS song; opened on FLIP it builds its own.
+- Check: `ptlessons-check` plays lessons 2-10 with real buttons (the file browser, the sample editor's transient
+  search, resampling and the exports included) and tests the bundled content's copy.
+
 ### Accuracy
 
 - Every step is written against the app as built, not against the manual: each names the real screen, row and button.

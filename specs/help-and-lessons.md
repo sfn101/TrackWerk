@@ -173,8 +173,27 @@ as the app names them (`ui/fx_helper.h`).
   lesson not done. The help strip under help names these keys; the list has no separate help page.
 - Progress: `firstBeatDone` (lesson 1) and `lessonsDone` (bit n for lesson n) in `settings.json`, written only
   when set.
-- Check: `ptlessons-check` (Windows and Linux CI) plays lessons 2 and 3 with real buttons, builds lesson 3's
+- Check: `ptlessons-check` (Windows CI) plays lessons 2 and 3 with real buttons, builds lesson 3's
   starting point, hears it, saves and reloads it.
+
+### As built (phase C2)
+
+- Lessons 4–6 are judged by track as well: chords on track 6, the hook on track 7.
+- **Lesson 4** plays one `CHD 70` (minor 7) on A and moves it with the chain's TSP: **Am7 – Dm7 – Em7 – Am7**.
+  Transposing one chord can't make Fmaj7 or Cmaj7 from Am7, and parallel minor 7 chords are a deep-house
+  staple, so the progression changed from the plan.
+- **Lesson 5:** four-bar chains on every track; SONG rows 00 groove, 01 break, 02 drop (row 00 copied). Each
+  track walks its own column and an empty cell stops it until STOP, so the break gives kick, clap and bass a
+  silent chain (a phrase holding only `OFF`). `NTH 44` on the hat roll, `CHA 80` on a hat. `HOP` and the TSP
+  chain move went to the guide's "try next": a shorter phrase would pull the tracks apart, and TSP is in lesson 4.
+- **Lesson 6:** `LPF` with `AUS` beside it and `AUF FF` on row 0C (the chords open every bar), `DEL`, `REV`,
+  `PVB`, `LAT`. `PBN` is in "try next". The TABLE volume pump moved to lesson 7 (shaping sounds).
+- Copying in CHAIN (L+B twice, B, L+A) keeps each row's TSP; A on an empty row would reuse the last TSP edited
+  (07 after lesson 4), so lesson 5's cards copy rows.
+- Help: the bottom of help shows a lit **START** key and a large **LESSONS** title, and the newcomer hint on
+  an empty song says `NEW HERE?  SELECT, THEN START: LESSONS`.
+- Check: `ptlessons-check` plays lessons 2–6 with real buttons, hears the arranged song, and checks that
+  each lesson's starting point passes every step of the lesson before it.
 
 ### Accuracy
 

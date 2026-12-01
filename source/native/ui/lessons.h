@@ -20,7 +20,7 @@ class FileSystem;
 struct AppState;
 struct FirstBeatText;
 
-inline constexpr int LESSON_COUNT = 3;   // 1 is First Beat; the course grows to 10
+inline constexpr int LESSON_COUNT = 6;   // 1 is First Beat; the course grows to 10
 
 // The lesson's name in the list, and what the player made, for its done card.
 const char* lesson_name(int lesson);

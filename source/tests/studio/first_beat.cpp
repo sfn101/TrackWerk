@@ -11,6 +11,7 @@
 #include "ui/button_mapper.h"
 #include "ui/first_beat.h"
 #include "ui/input_dispatcher.h"
+#include "ui/lessons.h"
 #include "ui/layout.h"
 #include "ui/settings_row_layout.h"
 #include "ui/settings_store.h"
@@ -73,7 +74,17 @@ struct Rig {
     // A human pause before each A: two A presses within 300 ms are the A,A double-tap.
     void tap(Button b) { if (b == Button::A) now += 400; press(b); release(b); }
     void hold_tap(Button mod, Button b) { press(mod); tap(b); release(mod); }
-    void help_start() { tap(Button::SELECT); assert(state.helpOpen || state.helpFull); tap(Button::START); }
+    // Help → START: ends a running tutorial; else the LESSONS list opens and A on its first row,
+    // FIRST BEAT, starts it.
+    void help_start() {
+        tap(Button::SELECT);
+        assert(state.helpOpen || state.helpFull);
+        tap(Button::START);
+        if (!state.lessonsOpen) return;
+        for (int i = 0; i < 12 && state.lessonsCursor > 0; ++i) tap(Button::DPAD_UP);
+        assert(state.lessonsCursor == 0);
+        tap(Button::A);
+    }
     FirstBeatStep step() const { return state.firstBeat.step; }
 };
 

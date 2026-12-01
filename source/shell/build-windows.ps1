@@ -110,6 +110,11 @@ if ($ytSha -ne 'f5389d3698ecde4ef06f4e6b1ce0294fe9ac1396228c8990b8d3416d6d177a7d
 New-Item -ItemType Directory -Force -Path (Join-Path $app 'tools') | Out-Null
 foreach ($h in 'yt-dlp.exe', 'qjs.exe', 'ffmpeg.exe') { Copy-Item (Join-Path $helpers $h) (Join-Path $app "tools\$h") }
 
+# The manual and the lessons guide: the lesson cards name the guide's chapters (docs/lessons-en.md).
+$docs = Join-Path $app 'docs'
+New-Item -ItemType Directory -Force -Path $docs | Out-Null
+foreach ($d in 'manual-en.md', 'lessons-en.md') { Copy-Item (Join-Path $repo "docs\$d") (Join-Path $docs $d) }
+
 # TrackWerk is GPL-3.0 and statically links its decoders, so their notices ship with the binary
 # that contains them rather than only with the source tree that built it. A missing one is a licence
 # breach in the artifact, which is the only thing a user ever receives.
@@ -303,6 +308,8 @@ try {
     }
     foreach ($needed in @('TrackWerk/TrackWerk.exe',
                           'TrackWerk/README.txt',
+                          'TrackWerk/docs/manual-en.md',
+                          'TrackWerk/docs/lessons-en.md',
                           'TrackWerk/licenses/LICENSE',
                           'TrackWerk/licenses/THIRD-PARTY-NOTICES.md',
                           'TrackWerk/licenses/CREDITS.md',

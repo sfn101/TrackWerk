@@ -108,23 +108,25 @@ as the app names them (`ui/fx_helper.h`).
 1. **First beat** (today's First Beat, 10 steps, unchanged): a chain, a phrase, a Studio sound, four notes, play,
    change, delete, save, load.
 2. **Drums that groove**
-   - Load a kick, snare, closed hat and open hat from the factory presets into instruments 01–04 (INSTRUMENT, LOAD).
-   - Kick on every 4th step (four on the floor), snare on steps 5 and 13, hats on the off-beats, each its own track.
+   - Tempo 122. Kick on track 1, clap on track 2, hat on track 3, each with its own factory sound from the
+     Studio PRESET picker's DRUM tab (fast A, A on an empty row gives a note the next free instrument).
+   - Kick on every 4th step (four on the floor) at C-1, clap on steps 5 and 13 at C-4, hats on the off-beats at C-5:
+     each factory drum plays its natural pitch at its root note.
    - Accents: lower some hats with the VOL column.
    - A hat roll with `RPT` (retrigger) on the last step.
    - Swing: PROJECT `SWING` to 56–58 and hear the shuffle.
-   - Drumlab as the fast way: generate a pattern, compare, keep the one you like.
+   - Save. (Drumlab is in the guide's "try next", not a step.)
    - WHY: what makes a beat feel human (accents, swing, space).
 3. **Bassline**
-   - A bass preset on instrument 05; track 5.
-   - SCALE: A minor on track 5, so every note fits.
+   - SCALE: NAME Minor, KEY A (scale 00, every track's), so every note fits.
+   - A bass on track 5 from the Studio's BASS tab.
    - An off-beat bassline over two phrases (A, C, E, G), octave jumps for movement.
-   - `PSL` (pitch slide) into one note; note length with `KIL`.
+   - `PSL` (pitch slide) into one note; note length with `KIL`. Save.
    - WHY: bass and kick share the low end; the off-beat leaves the kick room.
 4. **Chords and a hook**
-   - A pad or keys preset on instrument 06; chords Am7 – Fmaj7 – Cmaj7 – G with `CHD` (chord on this note).
+   - A pad or keys sound on track 6; chords Am7 – Fmaj7 – Cmaj7 – G with `CHD` (chord on this note).
    - Voicing: move a chord's root with the chain's transpose, not new phrases.
-   - A four-note lead hook on instrument 07, `ARP` on one note for sparkle.
+   - A four-note lead hook on track 7, `ARP` on one note for sparkle.
    - WHY: a progression, voice leading, why repetition makes a hook.
 5. **Arrangement**
    - Chains for intro, groove, break, drop, outro; song rows that build them up.
@@ -160,6 +162,19 @@ as the app names them (`ui/fx_helper.h`).
     - EXPORT MIX, then STEMS; find the files in `Renders/`.
     - COLLECT, so the song and its samples travel together.
     - WHY: what "finished" means: a song that plays the same anywhere.
+
+### As built (phase C1)
+
+- Phase C is built in three parts, each merged on its own: **C1** the runner, the LESSONS list and lessons 1–3
+  with guide chapters 1–3; **C2** lessons 4–6; **C3** lessons 7–10.
+- Each part is judged **by its track** (kick 1, clap 2, hats 3, bass 5) and its own sound there, never by the
+  sound's name or slot: any factory kick, snap or hat counts.
+- The list: help, START. UP/DOWN, A opens, START a fresh starting point, B back. The cursor starts on the first
+  lesson not done. The help strip under help names these keys; the list has no separate help page.
+- Progress: `firstBeatDone` (lesson 1) and `lessonsDone` (bit n for lesson n) in `settings.json`, written only
+  when set.
+- Check: `ptlessons-check` (Windows and Linux CI) plays lessons 2 and 3 with real buttons, builds lesson 3's
+  starting point, hears it, saves and reloads it.
 
 ### Accuracy
 

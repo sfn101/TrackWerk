@@ -1,5 +1,6 @@
 // NEW and LOAD, export and resample.
 
+#include "ui/lessons.h"
 #include "ui/dispatch/dispatch_common.h"
 
 #include "ui/lifecycle.h"        // the crash-recovery autosave — write / clear / load
@@ -90,20 +91,79 @@ void InputDispatcher::start_new_project() {
     set_status(s_, "NEW PROJECT", true);
 }
 
-// A project name no saved project has, or "" when FIRSTBEAT … FIRSTBEAT9999 are all taken: SAVE writes
+// A project name no saved project has, or "" when BASE … BASE9999 are all taken: SAVE writes
 // Projects/<name>.ptp and would replace an existing file silently.
-static std::string free_first_beat_name(FileSystem& fs) {
+static std::string free_project_name(FileSystem& fs, const std::string& base) {
     const auto taken = [&fs](const std::string& n) {
         return fs.file_exists(fs.projects_directory() + "/" + songcore::project_file_name(n) + ".ptp");
     };
-    if (!taken("FIRSTBEAT")) return "FIRSTBEAT";
+    if (!taken(base)) return base;
     for (int n = 2; n <= 9999; ++n)
-        if (!taken("FIRSTBEAT" + std::to_string(n))) return "FIRSTBEAT" + std::to_string(n);
+        if (!taken(base + std::to_string(n))) return base + std::to_string(n);
     return "";
+}
+static std::string free_first_beat_name(FileSystem& fs) { return free_project_name(fs, "FIRSTBEAT"); }
+
+void InputDispatcher::open_lesson(int lesson, bool fresh) {
+    if (lesson <= 1) {
+        toggle_first_beat();
+        return;
+    }
+    if (const char* why = first_beat_blocked(s_)) {
+        on_help_dismiss();
+        set_status(s_, why, false);
+        first_beat_tell_blocked(s_, why);
+        return;
+    }
+    // On a course song it carries on there: the steps already done tick off at once.
+    if (!fresh && s_.project && lesson_song(s_.project->name)) {
+        on_help_dismiss();
+        s_.firstBeat = FirstBeat{};
+        s_.firstBeat.active = true;
+        s_.firstBeat.lesson = lesson;
+        s_.firstBeat.projectName = s_.project->name;
+        set_status(s_, "LESSON " + std::to_string(lesson) + ": " + lesson_name(lesson), true);
+        return;
+    }
+    if (free_project_name(fs_, "LESSONS").empty()) {
+        on_help_dismiss();
+        set_status(s_, "LESSONS: NO FREE PROJECT NAME", false);
+        return;
+    }
+    s_.pendingLesson = lesson;
+    on_help_dismiss();
+    if (s_.project_dirty()) s_.confirm.open(ConfirmDialogState::Kind::FIRST_BEAT);
+    else begin_lesson();
+}
+
+// A lesson's own starting point in a new project, under a free LESSONS name (s_.pendingLesson).
+void InputDispatcher::begin_lesson() {
+    const int lesson = s_.pendingLesson;
+    s_.pendingLesson = 0;
+    if (const char* why = first_beat_blocked(s_)) {
+        set_status(s_, why, false);
+        first_beat_tell_blocked(s_, why);
+        return;
+    }
+    const std::string name = free_project_name(fs_, "LESSONS");
+    if (name.empty() || lesson < 2) return;
+    start_new_project();
+    host_.edit_project().name = name;
+    const bool sounds = lesson_build_start(lesson, host_, fs_);
+    s_.studioOpen = false;
+    s_.studioHelp = false;
+    on_help_dismiss();
+    go_to_screen(s_, {ScreenType::SONG, 0});
+    s_.firstBeat = FirstBeat{};
+    s_.firstBeat.active = true;
+    s_.firstBeat.lesson = lesson;
+    s_.firstBeat.projectName = name;
+    set_status(s_, sounds ? "LESSON " + std::to_string(lesson) + ": " + name : "LESSON: A FACTORY SOUND IS MISSING", sounds);
 }
 
 void InputDispatcher::toggle_first_beat() {
     on_help_dismiss();
+    s_.pendingLesson = 0;   // the confirm below starts First Beat, not a lesson
     if (s_.firstBeat.active) {
         s_.firstBeat = FirstBeat{};
         set_status(s_, "FIRST BEAT CLOSED", true);

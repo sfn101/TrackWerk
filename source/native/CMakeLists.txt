@@ -502,6 +502,7 @@ add_library(pt-ui STATIC
         ui/demo_fx.cpp
         ui/demo_fx_styles.cpp
         ui/first_beat.cpp
+        ui/lessons.cpp
         ui/key_bar.cpp
         ui/canvas.cpp
         ui/clipboard.cpp
@@ -1068,6 +1069,11 @@ if(PT_STUDIO_CHECK OR PT_SAFETY_CHECK)
  target_link_libraries(ptkey-bar-check PRIVATE pt-ui)
  add_executable(ptshortcut-fixes-check ../tests/studio/shortcut_fixes.cpp)
  target_link_libraries(ptshortcut-fixes-check PRIVATE pt-ui)
+ # The lessons course played with real buttons (ui/lessons.h); reads the factory sounds from the tree.
+ add_executable(ptlessons-check ../tests/studio/lessons.cpp)
+ target_link_libraries(ptlessons-check PRIVATE pt-ui)
+ target_compile_definitions(ptlessons-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
+ target_compile_options(ptlessons-check PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
  if(NOT PT_STUDIO_CHECK)   # upstream's file-validation check; the Linux build adds it in its own block
   add_executable(ptfile-validation-check ../tests/studio/file_validation.cpp)
   target_link_libraries(ptfile-validation-check PRIVATE songcore)

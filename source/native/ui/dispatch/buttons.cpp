@@ -2,6 +2,7 @@
 
 #include "ui/dispatch/dispatch_common.h"
 #include "ui/modules/help_overlay.h"
+#include "ui/lessons.h"
 
 #include <algorithm>
 
@@ -28,6 +29,16 @@ void InputDispatcher::on_select() {
 }
 
 void InputDispatcher::on_help_button(Button button) {
+    if (s_.lessonsOpen) {
+        // The LESSONS list: Up / Down choose, A opens, START a fresh copy (on a course song), B back.
+        if (button == Button::DPAD_UP || button == Button::DPAD_DOWN)
+            s_.lessonsCursor = std::clamp(s_.lessonsCursor + (button == Button::DPAD_DOWN ? 1 : -1), 0, LESSON_COUNT - 1);
+        else if (button == Button::A || button == Button::START)
+            open_lesson(s_.lessonsCursor + 1, button == Button::START);
+        else if (button == Button::B || button == Button::SELECT)
+            on_help_dismiss();
+        return;
+    }
     if (button == Button::A) {
         s_.helpFull = !s_.helpFull;
         s_.helpOpen = !s_.helpFull;
@@ -41,7 +52,14 @@ void InputDispatcher::on_help_button(Button button) {
     } else if (button == Button::B || button == Button::SELECT) {
         on_help_dismiss();
     } else if (button == Button::START) {
-        toggle_first_beat();   // help's foot says so (draw_first_beat_help_strip)
+        // help's foot says so (draw_first_beat_help_strip): a running lesson ends, else the list opens
+        if (s_.firstBeat.active) {
+            toggle_first_beat();
+        } else {
+            s_.lessonsOpen = true;
+            s_.lessonsCursor = 0;
+            while (s_.lessonsCursor < LESSON_COUNT - 1 && lesson_done(s_, s_.lessonsCursor + 1)) ++s_.lessonsCursor;
+        }
     } else if (button == Button::L_SHIFT && s_.firstBeat.active) {
         first_beat_step_back(s_);
         on_help_dismiss();
@@ -49,6 +67,7 @@ void InputDispatcher::on_help_button(Button button) {
 }
 
 void InputDispatcher::on_help_dismiss() {
+    s_.lessonsOpen = false;
     s_.helpOpen = false;
     s_.helpFull = false;
 }

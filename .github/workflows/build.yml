@@ -123,5 +123,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           build/windows/native/Release/ptshortcut-fixes-check.exe "$env:RUNNER_TEMP/ptshortcut-fixes-check"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          build/windows/native/Release/ptlessons-check.exe "$env:RUNNER_TEMP/ptlessons-check"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           build/windows/native/Release/ptfile-validation-check.exe "$env:RUNNER_TEMP/ptfile-validation-check"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

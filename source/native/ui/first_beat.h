@@ -40,6 +40,9 @@ inline constexpr int FIRST_BEAT_STEPS = static_cast<int>(FirstBeatStep::DONE);  
 
 struct FirstBeat {
     bool active = false;
+    // Which lesson runs (ui/lessons.h): 1 is First Beat (`step`), 2 and on count `lessonStep`.
+    int lesson = 1;
+    int lessonStep = 0;
     FirstBeatStep step = FirstBeatStep::SONG_CHAIN;
     std::string projectName;              // the tutorial project's own name (FIRSTBEAT, FIRSTBEAT2 …)
     // Taken when a step begins, so "change" and "delete" compare with how the phrase was then.

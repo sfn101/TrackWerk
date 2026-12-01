@@ -1074,6 +1074,10 @@ if(PT_STUDIO_CHECK OR PT_SAFETY_CHECK)
  target_link_libraries(ptlessons-check PRIVATE pt-ui)
  target_compile_definitions(ptlessons-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
  target_compile_options(ptlessons-check PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+ # The lessons' finished song, rendered to a WAV to listen to (a tool, not a check).
+ add_executable(ptdemo-song ../tests/studio/demo_song.cpp)
+ target_link_libraries(ptdemo-song PRIVATE pt-ui)
+ target_compile_definitions(ptdemo-song PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
  if(NOT PT_STUDIO_CHECK)   # upstream's file-validation check; the Linux build adds it in its own block
   add_executable(ptfile-validation-check ../tests/studio/file_validation.cpp)
   target_link_libraries(ptfile-validation-check PRIVATE songcore)

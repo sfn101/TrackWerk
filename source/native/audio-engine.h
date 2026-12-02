@@ -312,6 +312,7 @@ public:
     struct TransientScan {
         int first = 0, end = -1, sourceMode = 2;
         bool snap = false, cancellable = false;
+        int type = 0, count = 0;   // pt::OnsetType; COUNT 0 = as many as stand out, else the N strongest
     };
     // UI-thread scan of the selected PCM signal. Higher sensitivity admits weaker attacks.
     int detectTransients(int id, int sensitivity, int sourceRate, const TransientScan& scan,

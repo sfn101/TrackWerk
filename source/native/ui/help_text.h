@@ -302,6 +302,8 @@ enum class HelpTopic {
     SE_SEL_END,
     SE_SLICE_METHOD,
     SE_SLICE_SENS,
+    SE_SLICE_TYPE,
+    SE_SLICE_COUNT,
     SE_SLICE_BY,
     SE_SLICE_INDEX,
     SE_SLICE_POS,
@@ -2499,8 +2501,28 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
     {"SENS: how many hits to find", "Higher finds more of them,", "quiet ones included.",
      {"Sets detection sensitivity for",
       "TRANSIENT and FIND HITS.",
-      "Higher can pick up quiet hits."},
+      "Higher can pick up quiet hits",
+      "and hits closer together. At 00",
+      "only the strongest hits count."},
      {"A+←/→ changes by 1, A+↑/↓ by 16"}},
+    /* SE_SLICE_TYPE */
+    {"TYPE: what kind of sound", "DRUMS for sharp hits, TONAL", "for piano, pads and voices.",
+     {"DRUMS finds sharp attacks, one",
+      "cut per hit. TONAL finds soft",
+      "notes that ring on (piano,",
+      "guitar, pads, vocals) and cuts",
+      "just before each note starts.",
+      "Used by TRANSIENT and FIND HITS."},
+     {"A+D-PAD picks the type"}},
+    /* SE_SLICE_COUNT */
+    {"COUNT: how many hits to keep", "-- keeps every hit found.", "A number keeps the strongest.",
+     {"-- keeps every hit that stands",
+      "out. A number keeps exactly that",
+      "many hits, the strongest ones,",
+      "whatever SENS says. Used by",
+      "TRANSIENT and FIND HITS."},
+     {"A+←/→ changes by 1, A+↑/↓ by 16",
+      "A+B goes back to --"}},
     /* SE_SLICE_BY */
     {"BY: how many equal parts", "The sample is cut into this", "many, end to end.",
      {"The sample is cut into this many",
@@ -3025,7 +3047,8 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
     /* SE_FIND_HITS */
     {"FIND HITS: preview cuts", "Looks for hits between S and E.", "Amber lines are suggestions.",
      {"Analyze the selected audio.",
-      "SOURCE and SENS set detection.",
+      "SOURCE, SENS, TYPE and COUNT",
+      "set detection.",
       "Solid lines are existing cuts.",
       "A applies cuts inside S and E.",
       "Outside cuts and audio stay.",
@@ -3618,7 +3641,7 @@ inline HelpTopic theme_cell_topic(int row, int channel) {
 }
 
 
-// The sample editor. Row 10 column 1 is SENS or BY by slice method; row 19 column 3 (CHOP) exists only
+// The sample editor. Row 10 is MODE, SENS, TYPE, COUNT, or MODE, BY under DIVIDE; row 19 column 3 (CHOP) exists only
 // with slices.
 // ⚠️ OPS_1/OPS_2 are indexed by column: keep them in `ops_row1()`/`ops_row2()` order (sample_editor.cpp).
 inline HelpTopic sample_editor_cell_topic(int row, int column, int slice_method) {
@@ -3650,9 +3673,11 @@ inline HelpTopic sample_editor_cell_topic(int row, int column, int slice_method)
 
         case 10:
             if (column == 0) return HelpTopic::SE_SLICE_METHOD;
-            if (column != 1) return HelpTopic::NONE;
-            if (slice_method == SampleEditorModule::SLICE_DIVIDE)    return HelpTopic::SE_SLICE_BY;
-            return HelpTopic::SE_SLICE_SENS;
+            if (slice_method == SampleEditorModule::SLICE_DIVIDE)
+                return column == 1 ? HelpTopic::SE_SLICE_BY : HelpTopic::NONE;
+            if (column == 1) return HelpTopic::SE_SLICE_SENS;
+            if (column == 2) return HelpTopic::SE_SLICE_TYPE;
+            return column == 3 ? HelpTopic::SE_SLICE_COUNT : HelpTopic::NONE;
         case 11:
             return (column == 1) ? HelpTopic::SE_SLICE_POS : HelpTopic::SE_SLICE_INDEX;
         case SampleEditorModule::TO_INST_ROW:

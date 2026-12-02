@@ -237,6 +237,7 @@ set(ENGINE_CORE_SOURCES
         engine-tables.cpp
         engine-mix.cpp
         transient-detector.cpp
+        onset-detector.cpp
         # Native compressed-audio decoders. dr_mp3/dr_flac impl live inside audio-decoders.cpp;
         # stb_vorbis and minimp4 each ship as a .c that must be its own translation unit (compiled as
         # C) — minimp4's implementation defines short macros (ERROR/MALLOC/FREE) kept out of the
@@ -1074,6 +1075,10 @@ if(PT_STUDIO_CHECK OR PT_SAFETY_CHECK)
  target_link_libraries(ptlessons-check PRIVATE pt-ui)
  target_compile_definitions(ptlessons-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
  target_compile_options(ptlessons-check PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+ # The sample editor's hit finder on a real piano and a drum loop (specs/slicer-enhancements.md).
+ add_executable(ptslicer-check ../tests/studio/slicer.cpp)
+ target_link_libraries(ptslicer-check PRIVATE pt-ui)
+ target_compile_definitions(ptslicer-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
  # The lessons' finished song, rendered to a WAV to listen to (a tool, not a check).
  add_executable(demo-song ../tests/studio/demo_song.cpp)
  target_link_libraries(demo-song PRIVATE pt-ui)

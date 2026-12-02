@@ -81,6 +81,8 @@ struct SampleEditorState {
     // ── Slicing ──────────────────────────────────────────────────────────────────────────────────
     int sliceMethod      = 2;   // 0 = TRANSIENT, 1 = DIVIDE, 2 = OFF, 3 = MANUAL
     int sliceSensitivity = 64;  // TRANSIENT: the detector's threshold
+    int sliceType        = 0;   // TRANSIENT / FIND HITS: 0 = DRUMS, 1 = TONAL (pt::OnsetType)
+    int sliceCount       = 0;   // TRANSIENT / FIND HITS: 0 = "--" (as many as stand out), else the N strongest
     int sliceDivisions   = 8;   // DIVIDE: cut into N equal parts
     // Row 11: which slice, under every method. ⚠️ Slice 00's left edge is the sample start, not a
     // marker (`slice_marker_index()`). Under MANUAL it reaches one past the last slice: the next one.
@@ -100,6 +102,7 @@ struct SampleEditorState {
     struct HitReview {
         bool open = false;
         int instrument = -1, first = 0, end = 0, sourceMode = 0, sensitivity = 0, auditionSlice = 0;
+        int type = 0, count = 0;
         bool snap = false;
         uint32_t generation = 0;
         std::vector<int> hits, originalCuts;
@@ -284,6 +287,7 @@ public:
     static const std::vector<std::string>& fx_types();         // OTT / DUST / DRIVE / EQ / SYNC
     static const std::vector<std::string>& sync_types();       // RPITCH / TSTRETCH
     static const std::vector<std::string>& slice_methods();    // TRANSIENT / DIVIDE / OFF / MANUAL
+    static const std::vector<std::string>& slice_types();      // DRUMS / TONAL
     static const std::vector<std::string>& ops_row1();         // CROP COPY CUT DUPL PASTE DEL
     static const std::vector<std::string>& ops_row2();         // NORM FADE+ FADE- SLNC REV UNDO
     static const std::vector<std::string>& ops_row3();         // DC FIX / INVERT / DECLICK / GAIN dB

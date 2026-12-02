@@ -84,13 +84,18 @@ median; a 20 s scan stays a fraction of a second on the handhelds. It runs only 
 never in the audio callback. Measured before and after on Windows; on the RG505 when it is next tested.
 
 Checks (a new `ptslicer-check`, Windows and Linux CI):
-- The lesson piano with TYPE TONAL at the default SENS: 16-20 hits, each within 30 ms of one of Gymno Flip's 18
-  chop points.
+- The lesson piano with TYPE TONAL at the default SENS: all 18 of Gymno Flip's chop points found within 30 ms,
+  no other hit inside the opening, 16-22 hits on the whole 20 s (the piece goes on after the 18 chops).
 - A drum loop with known hit times, TYPE DRUMS: every hit found within 10 ms, no doubles.
 - COUNT 8 on the piano: exactly 8, the strongest.
 - Silence and a sustained sine: no hits. A 20 s scan under a set time on Windows.
 
 Format: no song-format change (hits become the same slice markers as today).
+
+Built 2026-12-02 (`native/onset-detector.cpp`, `ptslicer-check`). Measured on the lesson piano: TONAL at SENS 40
+finds 21 hits (the 18 chops, the sound starting at 0.02 s, two later notes) in about 0.1 s on Windows; DRUMS at
+SENS 40 finds 19 (was 93). Both TYPEs now place each cut on the last quiet moment before the rise, which also
+fixes an old DRUMS fault: a kick and a hi-hat starting together were cut on the hat, about 20 ms late.
 
 ### Phase 2: quick wins
 

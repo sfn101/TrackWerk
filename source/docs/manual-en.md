@@ -983,9 +983,26 @@ The SLICE row controls how slice markers are managed:
 | Mode | Behaviour |
 |---|---|
 | OFF | Show existing WAV cue markers (read-only). No detection. |
-| TRANSIENT | Run spectral-flux transient detection. SENS (`00`–`FF`) controls threshold. |
-| DIVIDE | Divide the sample into equal slices. |
+| TRANSIENT | Find the hits in the sound and cut on each. SENS, TYPE and COUNT set how (below). |
+| DIVIDE | Divide the sample into equal slices. The second cell is BY: how many. |
 | MANUAL | Place the boundaries yourself. Opens on the sample's existing markers, or empty if it has none. No SENS/BY parameter. |
+
+Beside MODE, three cells set how hits are found, for TRANSIENT and for **FIND HITS**:
+
+| Cell | What it does |
+|---|---|
+| SENS | `00`–`FF`, default `40`. Higher finds quieter hits and hits closer together; at `00` only hits at least half as strong as the strongest count. |
+| TYPE | **DRUMS** (default) for sharp attacks: drums, percussion, plucks. **TONAL** for sounds that start softly or ring on: piano, guitar, pads, vocals. TONAL also hears a new note that hardly gets louder, and cuts just before each note so its start is never clipped. |
+| COUNT | `--` (default) keeps every hit that stands out. A number (`01`–`40`) keeps exactly that many, the strongest, whatever SENS says. A+B goes back to `--`. |
+
+Each hit must stand out from the half second around it, so a quiet intro and a loud drop are judged
+fairly. When hits crowd together the strongest wins and the weaker ones join its slice: no two hits are
+closer than 30–60 ms with DRUMS or 100–250 ms with TONAL (the lower SENS, the wider). Very quiet sound
+(about 50–60 dB below the loudest moment) never counts as a hit, so room tails and hiss stay in their slice.
+
+> [!TIP]
+> Chopping a piano, a guitar or a vocal? Set TYPE to TONAL first. If it still finds too many, lower SENS,
+> or set COUNT to the number of notes you want.
 
 Slice markers are stored in the WAV `cue ` chunk — compatible with M8, Blackbox, Reaper, Logic, and Adobe Audition.
 
@@ -2980,7 +2997,7 @@ Swap `VTR` for `VMV` to fade the whole mix instead, or for `REV` to open a rever
 
 1. Load a drum loop WAV on an instrument.
 2. On the TYPE row, move the cursor to **EDIT >** and press **A** to open the SAMPLE EDITOR.
-3. Set SLICE mode to TRANSIENT, adjust SENS until markers land on drum hits.
+3. Set SLICE mode to TRANSIENT and TYPE to DRUMS, adjust SENS until markers land on drum hits.
 4. Press SAVE / OVERWRITE to embed the cue chunk in the WAV file.
 5. Back on INSTRUMENT screen, set SLICE = CUT.
 6. Now each note in a phrase selects a different slice — C-4 = hit 0, C#4 = hit 1, etc.

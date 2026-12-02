@@ -1545,10 +1545,13 @@ void InputDispatcher::sample_editor_find_hits() {
     review.end = static_cast<int>(se.selectionEnd);
     review.sourceMode = se.sourceMode;
     review.sensitivity = se.sliceSensitivity;
+    review.type = se.sliceType;
+    review.count = se.sliceCount;
     review.snap = se.snapEnabled;
     review.generation = host_.sample_generation(source);
     review.originalCuts = compute_slice_cue_points();
-    const AudioEngine::TransientScan scan{review.first, review.end, review.sourceMode, review.snap, true};
+    const AudioEngine::TransientScan scan{review.first, review.end, review.sourceMode, review.snap, true,
+                                          review.type, review.count};
     review.hits = host_.detect_transients(source, review.sensitivity, scan);
     if (pt::load_cancelled()) {
         se.toolMessage = "HIT SCAN CANCELLED";
@@ -1723,7 +1726,8 @@ GestureResult InputDispatcher::sample_hit_review_layer(Gesture gesture) {
     auto& review = se.hitReview;
     if (review.instrument != se.instrumentId || review.first != se.selectionStart ||
         review.end != se.selectionEnd || review.sourceMode != se.sourceMode ||
-        review.sensitivity != se.sliceSensitivity || review.snap != se.snapEnabled ||
+        review.sensitivity != se.sliceSensitivity || review.type != se.sliceType ||
+        review.count != se.sliceCount || review.snap != se.snapEnabled ||
         review.generation != host_.sample_generation(se.instrumentId)) {
         stop_sample_editor_preview();
         se.hitReview = {};

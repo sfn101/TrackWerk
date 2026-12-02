@@ -67,6 +67,10 @@ const std::vector<std::string>& SampleEditorModule::slice_methods() {
     static const std::vector<std::string> v{"TRANSIENT", "DIVIDE", "OFF", "MANUAL"};
     return v;
 }
+const std::vector<std::string>& SampleEditorModule::slice_types() {
+    static const std::vector<std::string> v{"DRUMS", "TONAL"};
+    return v;
+}
 const std::vector<std::string>& SampleEditorModule::ops_row1() {
     static const std::vector<std::string> v{"CROP", "COPY", "CUT", "DUPL", "PASTE", "DEL"};
     return v;
@@ -129,7 +133,7 @@ int SampleEditorModule::max_col_for_row(int row, int slice_method) {
     if (row == 1 || row == 2) return 2;
     if (row >= 3 && row <= 8) return 1;          // the selection's two edges (START / END)
     if (row == 9) return 4;                     // FIT SEL / FIT SLICE / ALL / SNAP / GAIN
-    if (row == 10) return 1;
+    if (row == 10) return slice_method == SLICE_DIVIDE ? 1 : 3;   // MODE, SENS, TYPE, COUNT (DIVIDE: MODE, BY)
     if (row == 11) return 1;
     if (row == TO_INST_ROW) return FIND_HITS_COL;
     if (row == 13 || row == 14) return 5;        // six ops per row
@@ -143,7 +147,7 @@ int SampleEditorModule::max_col_for_row(int row, int slice_method) {
 // ─── SampleEditorState: the derived values ───────────────────────────────────────────────────────
 
 int SampleEditorState::manual_key_param() const {
-    if (sliceMethod == SampleEditorModule::SLICE_TRANSIENT) return sliceSensitivity;
+    if (sliceMethod == SampleEditorModule::SLICE_TRANSIENT) return sliceSensitivity | sliceType << 8 | sliceCount << 9;
     if (sliceMethod == SampleEditorModule::SLICE_DIVIDE)    return sliceDivisions;
     return 0;   // MANUAL and OFF have no parameter for the markers to be keyed to
 }
@@ -531,11 +535,23 @@ void SampleEditorModule::draw(Canvas& c, int x, int y, const SampleEditorState& 
                       s.cursorRow == 9 && s.cursorCol == i, t, 2);
 
     sample_group(c, x, y + content_y(10), 65, "SLICE", s.cursorRow >= 10 && s.cursorRow <= 12, t);
-    sample_field(c, x + 85, y + content_y(10), 319, "MODE", at(slice_methods(), s.sliceMethod),
-                 s.cursorRow == 10 && s.cursorCol == 0, t);
     const bool divide = s.sliceMethod == SLICE_DIVIDE;
-    sample_field(c, x + 408, y + content_y(10), 213, divide ? "BY" : "SENS",
-                 hex2(divide ? s.sliceDivisions : s.sliceSensitivity), s.cursorRow == 10 && s.cursorCol == 1, t);
+    if (divide) {
+        sample_field(c, x + 85, y + content_y(10), 319, "MODE", at(slice_methods(), s.sliceMethod),
+                     s.cursorRow == 10 && s.cursorCol == 0, t);
+        sample_field(c, x + 408, y + content_y(10), 213, "BY", hex2(s.sliceDivisions),
+                     s.cursorRow == 10 && s.cursorCol == 1, t);
+    } else {
+        // Four cells in the same width: the smaller value font fits TRANSIENT and TONAL.
+        sample_field(c, x + 85, y + content_y(10), 180, "MODE", at(slice_methods(), s.sliceMethod),
+                     s.cursorRow == 10 && s.cursorCol == 0, t, 2);
+        sample_field(c, x + 269, y + content_y(10), 104, "SENS", hex2(s.sliceSensitivity),
+                     s.cursorRow == 10 && s.cursorCol == 1, t, 2);
+        sample_field(c, x + 377, y + content_y(10), 130, "TYPE", at(slice_types(), s.sliceType),
+                     s.cursorRow == 10 && s.cursorCol == 2, t, 2);
+        sample_field(c, x + 511, y + content_y(10), 110, "COUNT", s.sliceCount > 0 ? hex2(s.sliceCount) : "--",
+                     s.cursorRow == 10 && s.cursorCol == 3, t, 2);
+    }
     if (s.chopReview.open()) {
         const auto& review = s.chopReview;
         const auto slice = std::to_string(review.selected + 1) + " / " + std::to_string(review.slices.size());
@@ -881,6 +897,9 @@ CursorContext SampleEditorModule::cursor_context(const SampleEditorState& s) con
                 case 1:
                     if (s.sliceMethod == SLICE_DIVIDE)    return cc::hex_byte(s.sliceDivisions, 0, 255);
                     return cc::hex_byte(s.sliceSensitivity, 0, 255);
+                case 2: return cc::toggle_ternary(at(slice_types(), s.sliceType), slice_types());
+                // 00 is drawn "--": as many as stand out. A+B goes back to it.
+                case 3: return cc::hex_byte(s.sliceCount, 0, 0x40, -1, false, false, false, /*def=*/0);
                 default: return cc::none();
             }
 
@@ -984,6 +1003,12 @@ SampleEditorInputResult SampleEditorModule::handle_input(SampleEditorState& s,
                     } else {
                         s.sliceDivisions = v;
                     }
+                    r.modified = true;
+                    break;
+                case 2: case 3:
+                    (s.cursorCol == 2 ? s.sliceType : s.sliceCount) = v;
+                    s.transientMarkers.clear();
+                    s.transientScanReady = false;
                     r.modified = true;
                     break;
                 default: break;

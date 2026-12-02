@@ -1104,12 +1104,16 @@ class InputDispatcher {
 
     void nudge_slice_marker(int64_t delta);
 
-    // Row 11 under MANUAL: a plain A is the chop tap, held by the mapper until release.
+    // Row 11 under any slice method: a plain A is the chop tap, held by the mapper until release.
     // ⚠️ Every other gesture here starts with A held; a tap on the press would add an unasked boundary.
     bool on_slice_tap_cell() const {
         return on_sample_editor() && s_.sampleEditor.cursorRow == 11 &&
-               s_.sampleEditor.sliceMethod == SampleEditorModule::SLICE_MANUAL;
+               s_.sampleEditor.sliceMethod != SampleEditorModule::SLICE_OFF;
     }
+
+    // An added or deleted cut makes the cuts the user's own: MODE becomes MANUAL, every cut deletable
+    // with A+B, and SENS / TYPE / COUNT no longer redo them. Says so on the status line when it changes.
+    void take_cuts_as_own();
 
     // Put the selection on the slice row 11's cursor points at; every boundary gesture ends here.
     void select_current_slice();

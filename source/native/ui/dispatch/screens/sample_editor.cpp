@@ -201,7 +201,7 @@ GestureResult InputDispatcher::sample_editor_screen(Gesture g) {
                 else if (se.cursorCol == 1) se.selectionEnd   = se.totalFrames;
                 return GestureResult::TAKEN;
             }
-            // The SLICE DETAIL row: the boundary back where its method would put it; under MANUAL, gone.
+            // The SLICE DETAIL row: a moved boundary back where its method put it; otherwise, gone.
             if (se.cursorRow == 11) {
                 reset_slice_marker();
                 return GestureResult::TAKEN;
@@ -567,10 +567,12 @@ void InputDispatcher::reset_slice_marker() {
     // Its own origin, never its index (after a crossing, another cut's).
     const int origin = m[static_cast<size_t>(k)].originFrame;
 
-    if (origin < 0) {
-        // Placed by hand or from the file: A+B removes it. ⚠️ An empty list keeps its stamp, or the read
-        // falls back to the file's cue points and undoes every delete.
+    if (origin < 0 || origin == m[static_cast<size_t>(k)].frame) {
+        // Placed by hand, from the file, or still where it was found: A+B removes it, and the cuts are
+        // the user's from here. ⚠️ An empty list keeps its stamp, or the read falls back to the file's
+        // cue points and undoes every delete.
         m.erase(m.begin() + k);
+        take_cuts_as_own();
     } else {
         // ⚠️ Through `place_slice_marker`: a neighbour may have been dragged across that position since.
         const int landed = place_slice_marker(m, k, origin, +1, se.totalFrames);
@@ -581,9 +583,21 @@ void InputDispatcher::reset_slice_marker() {
     select_current_slice();
 }
 
+void InputDispatcher::take_cuts_as_own() {
+    SampleEditorState& se = s_.sampleEditor;
+    for (auto& m : se.manualMarkers) m.originFrame = -1;   // A+B now deletes any of them
+    se.isModified = true;
+    if (se.sliceMethod == SampleEditorModule::SLICE_MANUAL) return;
+    se.sliceMethod     = SampleEditorModule::SLICE_MANUAL;
+    se.manualKeyMethod = se.sliceMethod;
+    se.manualKeyParam  = 0;
+    se.toolMessage     = "YOUR CUTS NOW / MODE MANUAL";
+}
+
 /**
- * Cut a boundary at the playhead — MANUAL only, while the sample sounds. The frame is the playhead as A
- * went down (the line the user tapped to); SNAP searches backward, since a tap is always late.
+ * Cut a boundary at the playhead, while the sample sounds, under any method (the cuts become the
+ * user's). The frame is the playhead as A went down (the line the user tapped to); SNAP searches
+ * backward, since a tap is always late.
  */
 void InputDispatcher::tap_slice_marker() {
     SampleEditorState& se = s_.sampleEditor;
@@ -592,7 +606,7 @@ void InputDispatcher::tap_slice_marker() {
     const float at                  = samplePending_.sliceTapPlayhead;
     samplePending_.sliceTapPlayhead = -1.0f;
 
-    if (se.sliceMethod != SampleEditorModule::SLICE_MANUAL) return;
+    if (se.sliceMethod == SampleEditorModule::SLICE_OFF) return;
     if (se.totalFrames <= 0 || at < 0.0f) return;
 
     const int64_t last = static_cast<int64_t>(se.totalFrames) - 1;
@@ -608,6 +622,7 @@ void InputDispatcher::tap_slice_marker() {
     const int landed = place_slice_marker(m, static_cast<int>(m.size()), want, +1, se.totalFrames);
     if (landed < 0) return;
 
+    take_cuts_as_own();
     se.sliceIndex = landed + 1;   // the cursor follows the cut onto the slice it opens
     select_current_slice();
 }
@@ -830,17 +845,15 @@ void InputDispatcher::sample_editor_confirm() {
                     }
                     markers.insert(it,{static_cast<int>(at),-1});
                 }
-                se.sliceMethod=SampleEditorModule::SLICE_MANUAL;
-                se.manualKeyMethod=se.sliceMethod;se.manualKeyParam=0;
-                se.sliceIndex=index+1;se.isModified=true;select_current_slice();
+                take_cuts_as_own();
+                se.sliceIndex=index+1;select_current_slice();
             } else if (se.cursorCol == 1 && se.sliceMethod!=SampleEditorModule::SLICE_OFF) {
                 materialise_manual_markers();
                 const int index=se.slice_marker_index();
                 if(index>=0&&index<static_cast<int>(se.manualMarkers.size())){
                     se.manualMarkers.erase(se.manualMarkers.begin()+index);
-                    se.sliceMethod=SampleEditorModule::SLICE_MANUAL;
-                    se.manualKeyMethod=se.sliceMethod;se.manualKeyParam=0;
-                    se.sliceIndex=std::max(0,se.sliceIndex-1);se.isModified=true;select_current_slice();
+                    take_cuts_as_own();
+                    se.sliceIndex=std::max(0,se.sliceIndex-1);select_current_slice();
                 }
             }
             break;

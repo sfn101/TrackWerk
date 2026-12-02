@@ -898,8 +898,8 @@ CursorContext SampleEditorModule::cursor_context(const SampleEditorState& s) con
                     if (s.sliceMethod == SLICE_DIVIDE)    return cc::hex_byte(s.sliceDivisions, 0, 255);
                     return cc::hex_byte(s.sliceSensitivity, 0, 255);
                 case 2: return cc::toggle_ternary(at(slice_types(), s.sliceType), slice_types());
-                // 00 is drawn "--": as many as stand out. A+B goes back to it.
-                case 3: return cc::hex_byte(s.sliceCount, 0, 0x40, -1, false, false, false, /*def=*/0);
+                // 00 is drawn "--": as many as stand out. A+B goes back to it. Up to the engine's 128.
+                case 3: return cc::hex_byte(s.sliceCount, 0, 0x80, -1, false, false, false, /*def=*/0);
                 default: return cc::none();
             }
 
@@ -1006,7 +1006,9 @@ SampleEditorInputResult SampleEditorModule::handle_input(SampleEditorState& s,
                     r.modified = true;
                     break;
                 case 2: case 3:
-                    (s.cursorCol == 2 ? s.sliceType : s.sliceCount) = v;
+                    // Leaving "--" upward starts from the hits found now: one step adds the next strongest.
+                    (s.cursorCol == 2 ? s.sliceType : s.sliceCount) =
+                        s.cursorCol == 3 && s.sliceCount == 0 && v > 0 ? std::min(0x80, s.marker_count() + v) : v;
                     s.transientMarkers.clear();
                     s.transientScanReady = false;
                     r.modified = true;

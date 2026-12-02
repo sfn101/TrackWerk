@@ -2,6 +2,13 @@
 // piano, four made-up recordings with known hits (drums, piano, pads, voice), COUNT, silence, a held tone, the time.
 #include "onset-detector.h"
 #include "slicer_sounds.h"
+#include "audio-engine.h"
+#include "songcore/project_io.h"
+#include "ui/input_dispatcher.h"
+#include "ui/modules/sample_editor.h"
+#include "ui/std_filesystem.h"
+
+#include <filesystem>
 
 #include <algorithm>
 #include <chrono>
@@ -64,7 +71,7 @@ double nearest(const std::vector<int>& hits, int rate, double t) {
 }
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
     // ── The lesson piano: Gymno Flip's 18 chops, where each note of the opening starts (demo_song.cpp). ──
     int rate = 0;
     const auto piano = read_wav(PT_TREE "/tests/studio/fixtures/piano-gymnopedie-chops.wav", rate);
@@ -96,7 +103,6 @@ int main() {
             if (std::fabs(h / double(rate) - c) < .03) { ++eightNear; break; }
     check(eight.size() == 8, "COUNT 08: exactly 8 hits");
     check(eightNear == 8, "COUNT 08: all 8 on note starts");
-    check(find(piano, rate, pt::ONSET_TONAL, 0).size() < hits.size(), "SENS 00 finds fewer than SENS 40");
     check(ms < 2000, "a 20 s scan takes under 2 s");
 
     // ── Four made-up recordings with every hit placed by hand (slicer_sounds.h): the score at each SENS. ──
@@ -122,8 +128,10 @@ int main() {
     }
     check(at40[0][0].found == 22 && at40[0][0].extra == 0, "DRUMS on drums at SENS 40: all 22 hits, none wrong");
     check(at40[0][1].found >= 20 && at40[0][1].extra == 0, "TONAL on drums at SENS 40: no wrong cuts (the roll merges)");
-    check(at40[1][1].found >= 13 && at40[1][1].extra == 0, "TONAL on piano at SENS 40: 13+ of 14 notes, none wrong");
-    check(at40[2][1].found >= 1 && at40[2][1].extra == 0, "TONAL on pads at SENS 40: the first chord, no false cuts");
+    check(at40[1][1].found == 14 && at40[1][1].extra == 0, "TONAL on piano at SENS 40: all 14 notes, none wrong");
+    check(score(sounds[1], find(sounds[1].pcm, kRate, pt::ONSET_TONAL, 0)).found < 14,
+          "SENS 00 keeps only the clearest piano notes");
+    check(at40[2][1].found >= 3 && at40[2][1].extra == 0, "TONAL on pads at SENS 40: 3+ of 4 chord changes, none wrong");
     check(at40[3][1].found == 7 && at40[3][1].extra == 0, "TONAL on voice at SENS 40: all 7 notes, none wrong");
 
     // ── Nothing to find: silence and a held tone. ──
@@ -133,6 +141,47 @@ int main() {
     for (const int type : {pt::ONSET_DRUMS, pt::ONSET_TONAL}) {
         check(find(silence, kRate, type, 255).empty(), type ? "TONAL: no hits in silence" : "DRUMS: no hits in silence");
         check(find(tone, kRate, type, 255).empty(), type ? "TONAL: no hits in a held tone" : "DRUMS: no hits in a held tone");
+    }
+
+    // ── Fixing the found cuts by hand, through the real dispatcher. ──
+    {
+        using namespace pt::ui;
+        const auto dir = std::filesystem::path(argc > 1 ? std::string(argv[1])
+                                                        : std::filesystem::temp_directory_path().string()) /
+                         "ptslicer-edit";
+        std::filesystem::create_directories(dir);
+        auto engine = std::make_unique<AudioEngine>();
+        songcore::SongcoreHost host(engine.get(), 48000);
+        host.push_project(songcore::serialize_project(songcore::make_default_project()));
+        AppState app;
+        app.project = &host.edit_project();
+        app.currentScreen = ScreenType::SAMPLE_EDITOR;
+        StdFileSystem fs(dir.string());
+        InputDispatcher dispatch(app, host, fs);
+        auto& e = app.sampleEditor;
+        e.totalFrames = 192000;
+        e.sampleRate = 48000;
+        e.sliceMethod = SampleEditorModule::SLICE_TRANSIENT;
+        e.transientMarkers = {24000, 48000, 96000};
+        e.transientScanReady = true;
+        SampleEditorModule module;
+        e.cursorRow = 10;
+        e.cursorCol = 3;
+        module.handle_input(e, {ActionType::SET_VALUE, 1});
+        check(e.sliceCount == 4, "COUNT: one step up from -- is the hits found plus one");
+        e.sliceCount = 0;
+        e.transientMarkers = {24000, 48000, 96000};   // a COUNT change asks for a new scan; this stands in for it
+        e.transientScanReady = true;
+        e.cursorRow = 11;
+        e.cursorCol = 1;
+        e.sliceIndex = 2;   // the slice that starts on the found cut at 48000
+        dispatch.on_a_b();
+        check(e.marker_count() == 2 && e.marker_position(1) == 96000, "TRANSIENT: A+B on a found cut deletes it");
+        check(e.sliceMethod == SampleEditorModule::SLICE_MANUAL && e.toolMessage == "YOUR CUTS NOW / MODE MANUAL",
+              "deleting hands the cuts over: MODE turns MANUAL and says so");
+        e.sliceIndex = 1;
+        dispatch.on_a_b();
+        check(e.marker_count() == 1 && e.marker_position(0) == 96000, "MANUAL: A+B on a found cut still deletes it");
     }
 
     std::printf("%s\n", failures ? "ptslicer-check FAILED" : "ptslicer-check passed");

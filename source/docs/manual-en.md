@@ -992,8 +992,8 @@ Beside MODE, three cells set how hits are found, for TRANSIENT and for **FIND HI
 | Cell | What it does |
 |---|---|
 | SENS | `00`–`FF`, default `40`. Higher finds quieter hits and hits closer together; at `00` only the clearest hits count. `40` is the tested default for drums, piano and voice; above `80` expect extra cuts. |
-| TYPE | **DRUMS** (default) keeps hits that are close together apart: flams, ghost notes, 32nd-note rolls. **TONAL** keeps one cut per note for sounds that ring on: piano, guitar, vocals. Both hear a new note that hardly gets louder (a sung note sliding to the next), and both cut on the quiet moment just before each hit, so no start is clipped. |
-| COUNT | `--` (default) keeps every hit that stands out. A number (`01`–`40`) keeps exactly that many, the strongest, whatever SENS says. A+B goes back to `--`. |
+| TYPE | **DRUMS** (default) keeps hits that are close together apart: flams, ghost notes, 32nd-note rolls. **TONAL** keeps one cut per note for sounds that ring on: piano, guitar, pads, vocals. TONAL also listens for new pitches, so it finds a soft note under a ringing chord and most chord changes in a pad, even when nothing gets louder. Both cut on the quiet moment just before each hit, so no start is clipped. |
+| COUNT | `--` (default) keeps every hit that stands out. A number (`01`–`80`) keeps exactly that many, the strongest, whatever SENS says. From `--`, A+RIGHT starts at the hits found plus one: one press adds the next strongest hit. A+B goes back to `--`. |
 
 Each hit must stand out from the half second around it, so a quiet intro and a loud drop are judged
 fairly, and one loud crash or consonant does not hide the hits around it. When hits crowd together the
@@ -1006,9 +1006,9 @@ moment) never counts as a hit, so room tails and hiss stay in their slice.
 > or set COUNT to the number of notes you want.
 
 > [!NOTE]
-> Pads and strings that fade from one chord into the next have no attack to find: hit finding (here and
-> in other samplers) catches the first chord only. Cut those with DIVIDE (equal parts, for example one per
-> bar) or place the cuts with MANUAL.
+> Pads and strings that fade from one chord into the next are the hardest case for any sampler: TONAL finds
+> most of those chord changes, not always all. For a pad played in time, DIVIDE (one part per bar) is often
+> quicker; fix the rest by hand (below).
 
 Slice markers are stored in the WAV `cue ` chunk — compatible with M8, Blackbox, Reaper, Logic, and Adobe Audition.
 
@@ -1017,16 +1017,21 @@ can dial through them and hear each one with START.
 
 ### Moving and making slice boundaries
 
-The **position** cell on that row is editable under every mode but OFF, so a detected transient or an
-equal division can be nudged. **MANUAL** is the mode with no computed set of its own, and the only one
-where a plain A makes a new boundary.
+The **position** cell on that row is editable under every mode but OFF, so a found hit or an equal
+division can be nudged, and cuts can be added and deleted in every mode, as in other samplers: detect
+first, then fix by ear.
 
 | Input | Action |
 |---|---|
 | A + LEFT/RIGHT | Move the boundary by a fine step |
 | A + UP/DOWN | Move it by a coarse step |
-| A + B | MANUAL: delete it. TRANSIENT / DIVIDE: put it back where the mode had placed it |
-| A *(while the sample plays)* | MANUAL: cut a boundary at the playhead |
+| A + B | A moved boundary goes back where it was found; any other is deleted |
+| A *(while the sample plays)* | Cut a boundary at the playhead |
+| ADD @S / REMOVE *(slice tools row)* | Cut at the selection start / delete the slice's boundary |
+
+Adding or deleting a cut makes the cuts **yours**: MODE turns to MANUAL (the status line says so), and
+SENS, TYPE and COUNT no longer redo them. To detect again from scratch, set MODE back to TRANSIENT; your
+edits are then replaced by a fresh detection.
 
 Both steps scale with the zoom, as the selection edges do, and a boundary lands on a zero crossing the same way.
 

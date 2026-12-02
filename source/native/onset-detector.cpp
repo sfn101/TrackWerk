@@ -90,6 +90,96 @@ struct Candidate {
     int hop;
     float strength;
 };
+
+// TONAL's second ear: a new pitch. A soft note under a ringing chord, or a chord fading in under the
+// last one, hardly changes the loudness in any band, but it puts energy on a semitone that was quiet.
+// A long FFT (about 190 ms at 22 kHz) every 20 ms, one band per semitone from E1 to C8, each compared
+// with how loud it was over the 300 ms before. A peak there, with no fast hit near it, becomes a hit
+// on the fast ear's strongest change nearby. Adds to `taken` (hops of the fast ear), up to `keep`.
+void add_new_pitches(const OnsetSource& signal, int first, int end, int rate, int planes, float knee,
+                     float ratio, float least, int gapHops, int hop, const std::vector<float>& odf,
+                     std::vector<int>& taken, int keep) {
+    // Quarter-tone bands, each compared with its neighbours (±50 cents): vibrato stays inside, a semitone step does not.
+    constexpr int kSize = 4096, kBins = kSize / 2 + 1, kLow = 28, kHigh = 108;   // MIDI E1..C8
+    constexpr int kSemis = 2 * (kHigh - kLow) + 1;
+    const int stride = std::max(1, rate / 22050);
+    const double binHz = double(rate) / stride / kSize;
+    std::vector<int> semiOf(kBins, -1);
+    for (int b = 1; b < kBins; ++b) {
+        const int q = int(std::lround(2 * (69 + 12 * std::log2(b * binHz / 440.0))));
+        if (q >= 2 * kLow && q <= 2 * kHigh) semiOf[b] = q - 2 * kLow;
+    }
+    const int pHop = std::max(hop, rate / 50);
+    const int pHops = 1 + (end - first) / pHop;
+    constexpr int kLag = 2, kReach = 15;   // compare with frames 40-340 ms back
+    if (pHops < kLag + 3) return;
+    std::vector<float> window(kSize), input(kSize), level(kSemis), novelty(pHops);
+    std::vector<float> past(size_t(kReach + 1) * kSemis);
+    std::vector<kiss_fft_cpx> spectrum(kBins);
+    for (int i = 0; i < kSize; ++i) window[i] = .5f - .5f * std::cos(6.28318530718f * i / kSize);
+    kiss_fftr_cfg fft = kiss_fftr_alloc(kSize, 0, nullptr, nullptr);
+    if (!fft) return;
+    const float norm = 2.f / kSize;
+    for (int h = 0; h < pHops; ++h) {
+        std::fill(level.begin(), level.end(), 0.f);
+        const int64_t offset = int64_t(first) + int64_t(h) * pHop - int64_t(kSize / 2) * stride;
+        for (int p = 0; p < planes; ++p) {
+            for (int i = 0; i < kSize; ++i) {
+                const int64_t at = offset + int64_t(i) * stride;
+                input[i] = at >= 0 && at < signal.length ? signal.sample(int(at), p) * window[i] : 0.f;
+            }
+            kiss_fftr(fft, input.data(), spectrum.data());
+            for (int b = 1; b < kBins; ++b)
+                if (semiOf[b] >= 0)
+                    level[semiOf[b]] = std::max(level[semiOf[b]], std::hypot(spectrum[b].r, spectrum[b].i) * norm);
+        }
+        float* now = past.data() + size_t(h % (kReach + 1)) * kSemis;
+        for (int s = 0; s < kSemis; ++s) now[s] = std::log1p(knee * level[s]);
+        if (h < kLag + 1) continue;
+        for (int s = 0; s < kSemis; ++s) {
+            float before = 0.f;
+            for (int j = kLag; j <= std::min(kReach, h); ++j) {
+                const float* then = past.data() + size_t((h - j) % (kReach + 1)) * kSemis;
+                before = std::max({before, then[s], then[std::max(0, s - 1)], then[std::min(kSemis - 1, s + 1)]});
+            }
+            novelty[h] += std::max(0.f, now[s] - before);
+        }
+    }
+    kiss_fftr_free(fft);
+
+    // Peaks judged like the fast ear's: against the median of the second around them, plus a least size.
+    const int span = std::max(1, rate / 10 / pHop), around = std::max(2, rate / 2 / pHop);
+    std::vector<float> scratch;
+    std::vector<Candidate> found;
+    // The last half window runs into the end of the selection: a sound cut off there is not a new pitch.
+    const int lastHop = std::min(pHops, (end - first - kSize / 2 * stride) / pHop);
+    for (int h = kLag + 1; h < lastHop; ++h) {
+        bool peak = novelty[h] > 0.f;
+        for (int k = std::max(0, h - span); peak && k <= std::min(pHops - 1, h + span); ++k)
+            if (k != h && (novelty[k] > novelty[h] || (k < h && novelty[k] == novelty[h]))) peak = false;
+        if (!peak) continue;
+        scratch.assign(novelty.begin() + std::max(0, h - around), novelty.begin() + std::min(pHops, h + around + 1));
+        const auto mid = scratch.begin() + scratch.size() / 2;
+        std::nth_element(scratch.begin(), mid, scratch.end());
+        const float strength = novelty[h] - *mid * ratio - least * (kHigh - kLow + 1) / 130.f;
+        if (strength > 0.f) found.push_back({h, strength});
+    }
+    std::stable_sort(found.begin(), found.end(), [](const Candidate& a, const Candidate& b) { return a.strength > b.strength; });
+    const int hops = int(odf.size());
+    for (const auto& c : found) {
+        if (int(taken.size()) >= keep) break;
+        // The new pitch peaks as the long window fills with it: the note began up to 150 ms before.
+        // Its hit goes on the fast ear's strongest change in that stretch.
+        const int centre = (c.hop * pHop) / hop;
+        const int lo = std::max(1, centre - rate * 150 / 1000 / hop), hi = std::min(hops - 1, centre + rate * 40 / 1000 / hop);
+        if (lo > hi) continue;
+        const int at = int(std::max_element(odf.begin() + lo, odf.begin() + hi + 1) - odf.begin());
+        bool clear = true;
+        for (const int t : taken)
+            if (std::abs(t - at) < gapHops) clear = false;
+        if (clear) taken.push_back(at);
+    }
+}
 } // namespace
 
 std::vector<int> find_onsets(const OnsetSource& signal, const OnsetRequest& rq, int maxHits, bool* cancelled) {
@@ -233,6 +323,8 @@ std::vector<int> find_onsets(const OnsetSource& signal, const OnsetRequest& rq, 
             if (std::abs(t - c.hop) < gapHops) clear = false;
         if (clear) taken.push_back(c.hop);
     }
+    if (tonal && int(taken.size()) < keep)
+        add_new_pitches(signal, first, end, rate, planes, knee, ratio, least, gapHops, hop, odf, taken, keep);
     std::sort(taken.begin(), taken.end());
 
     const int search = std::max(radius, hop * (lag + 1));

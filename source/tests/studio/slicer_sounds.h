@@ -102,7 +102,8 @@ inline Sound piano() {
             const double amp = vel * std::pow(double(k), -1.1) * (.4 + .6 * vel), tau = 2.6 / (1 + .35 * k);
             for (size_t i = 0; i < size_t(kRate * 3.5); ++i) {
                 const double x = double(i) / kRate;
-                add(s.pcm, t, i, float(amp * std::min(1.0, x / .003) * std::exp(-x / tau) * std::sin(kTwoPi * fk * x)) * .12f);
+                const double damper = std::min(1.0, (3.5 - x) / .15);   // the key comes up: a 150 ms release
+                add(s.pcm, t, i, float(amp * std::min(1.0, x / .003) * damper * std::exp(-x / tau) * std::sin(kTwoPi * fk * x)) * .12f);
             }
         }
         for (size_t i = 0; i < size_t(kRate * .02); ++i)   // the hammer's knock
@@ -111,7 +112,7 @@ inline Sound piano() {
     const struct { double t; std::vector<int> keys; float vel; } score[] = {
         {.50, {48, 60, 64, 67}, .80f},   // C major chord
         {1.00, {72}, .55f}, {1.50, {74}, .50f}, {2.00, {76}, .55f},
-        {2.50, {79}, .10f},              // very soft, -20 dB below the chord
+        {2.50, {81}, .10f},              // very soft, -20 dB below the chord (A5: not an overtone of the chord)
         {3.50, {53, 65, 69, 72}, .75f},  // F major chord
         {4.50, {76}, .55f}, {4.80, {76}, .50f},   // the same E struck again while it rings
         {5.50, {45}, .65f},              // a low A alone

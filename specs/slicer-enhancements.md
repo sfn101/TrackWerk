@@ -105,21 +105,29 @@ What changed from the plan above, after scoring it on made-up recordings with ha
   on the dB scale; both fall geometrically with SENS (00: 8x, 40: 2.75x, FF: 1.15x).
 - **Cut placement for both TYPEs**: the last 5 ms-quiet moment before the rise, only when the level jumps at least
   6 dB; otherwise the steepest rise nearby. Cuts within 10 ms of the end are dropped.
-- **Pads fading from chord to chord are not found** past the first chord, at any setting without many wrong
-  cuts. A slow-change detector was tried and removed: chorus beating hid the chord changes. This matches
-  professional slicers (Sound On Sound on Ableton: with tonal clips the chord changes are usually not
-  preserved). The help and manual send pads to DIVIDE or MANUAL. A pitch analyser (Melodyne-style) would be
-  its own item.
+- **TONAL's second ear, a new pitch** (added 2026-12-02 after the user asked for better piano and pads): a
+  4096-point FFT every 20 ms, quarter-tone bands from E1 to C8, each compared with its neighbours (±50 cents,
+  so vibrato stays inside) over the 300 ms before. A peak with no fast hit near it becomes a hit on the fast
+  ear's strongest change in the 150 ms before. It finds a soft note under a ringing chord and most chord
+  changes in a crossfading pad. A slow-change detector tried first was removed (chorus beating hid the chords).
+- **Editing found cuts, as in other samplers** (Ableton, Slicex, Polyend: detect, then fix by ear), with no new
+  button: tap A while it plays cuts at the playhead in every mode; A+B on a cut puts a moved one back and
+  deletes any other; ADD @S and REMOVE as before. Adding or deleting hands the cuts over: MODE turns MANUAL,
+  the message line says "YOUR CUTS NOW / MODE MANUAL", and SENS / TYPE / COUNT no longer redo them. Setting
+  MODE back to TRANSIENT detects afresh. COUNT goes to 128 (hex 80); one step up from `--` is the hits found
+  plus one, so a missed note is one press.
 
 Scores at the default SENS 40 (found / real, wrong cuts):
 
 | Sound (what makes it hard) | DRUMS | TONAL |
 |---|---|---|
 | Drums: ghosts at -14 dB, hats under a crash, open hats, a 32nd roll (22 hits, right within 10 ms) | 22/22, 0 | 20/22, 0 (roll merged) |
-| Piano: pedal, a note at -20 dB, a re-struck note, notes 200 ms apart (14, within 30 ms) | 13/14, 0 | 13/14, 0 |
-| Pads: 300 ms crossfades, chorus, a swell (4, within 80 ms) | 1/4, 0 | 1/4, 0 |
+| Piano: pedal, a note at -20 dB, a re-struck note, notes 200 ms apart (14, within 30 ms) | 14/14, 0 | 14/14, 0 |
+| Pads: 300 ms crossfades, chorus, a swell (4, within 80 ms) | 1/4, 0 | 3/4, 0 |
 | Voice: legato notes, vibrato, a "t" (7, within 40 ms) | 7/7, 1 (a breath) | 7/7, 0 |
 | Lesson piano, Gymno Flip's 18 chops (within 30 ms) | 18/18, +4 real later notes | 18/18, +3 |
 
-The missed piano note is the -20 dB one under a ringing chord; it is found from SENS C0 (with 12 wrong cuts).
-A 20 s scan takes about 0.06 s on Windows.
+The soft piano note is an A5, outside the chord's overtones. The same note an octave above a chord tone
+(G5 over G4, all of it on that tone's overtones, -24 dB) is not found: it is close to inaudible. The pad's
+last chord change loses to its own volume swell. A trained model (basic-pitch) was considered and set aside
+for now (2026-12-02). A 20 s scan takes about 0.1 s on Windows.

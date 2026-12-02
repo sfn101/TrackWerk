@@ -1,6 +1,7 @@
 // The sample editor's hit finder (onset-detector.h, specs/slicer-enhancements.md phase 1): the lesson
-// piano with TYPE TONAL, a drum loop with TYPE DRUMS, COUNT, silence, a held tone, and the time it takes.
+// piano, four made-up recordings with known hits (drums, piano, pads, voice), COUNT, silence, a held tone, the time.
 #include "onset-detector.h"
+#include "slicer_sounds.h"
 
 #include <algorithm>
 #include <chrono>
@@ -98,48 +99,40 @@ int main() {
     check(find(piano, rate, pt::ONSET_TONAL, 0).size() < hits.size(), "SENS 00 finds fewer than SENS 40");
     check(ms < 2000, "a 20 s scan takes under 2 s");
 
-    // ── A drum loop: 2 bars at 120 BPM, kick on 1 and 3, snare on 2 and 4, hats on every eighth. ──
-    const int r = 44100;
-    std::vector<float> loop(size_t(r) * 4 + r / 2, 0.f);
-    unsigned seed = 1;
-    const auto noise = [&] {
-        seed = seed * 1664525u + 1013904223u;
-        return int(seed >> 9) / 4194304.f - 1.f;
-    };
-    std::vector<double> times;
-    for (int k = 0; k < 16; ++k) {
-        const double t = .05 + k * .25;
-        times.push_back(t);
-        for (int what : {2, k % 4 == 0 ? 0 : k % 4 == 2 ? 1 : -1}) {
-            if (what < 0) continue;
-            const int len = what == 0 ? r / 4 : what == 1 ? r / 6 : r / 20;
-            const float gain = what == 0 ? .9f : what == 1 ? .7f : k % 2 ? .25f : .4f;
-            for (int i = 0; i < len; ++i) {
-                const float e = std::exp(-6.f * i / len);
-                float v = noise();
-                if (what == 0) v = std::sin(6.2831853f * (50.f + 80.f * std::exp(-30.f * i / r)) * i / r);
-                if (what == 1) v = .5f * v + .5f * std::sin(6.2831853f * 190.f * i / r);
-                loop[size_t(int(t * r) + i)] += gain * e * v;
+    // ── Four made-up recordings with every hit placed by hand (slicer_sounds.h): the score at each SENS. ──
+    using namespace slicer_sounds;
+    const Sound sounds[] = {slicer_sounds::drums(), slicer_sounds::piano(), slicer_sounds::pads(),
+                            slicer_sounds::voice()};
+    std::printf("      found / real, wrong cuts, mean and worst timing (- = cut before the hit)\n");
+    Score at40[4][2];
+    for (int i = 0; i < 4; ++i) {
+        const Sound& s = sounds[i];
+        std::printf("      %s: %zu hits, right within %.0f ms (%s)\n", s.name.c_str(), s.hits.size(),
+                    s.tolerance * 1000, s.notes.c_str());
+        for (const int type : {pt::ONSET_DRUMS, pt::ONSET_TONAL}) {
+            std::printf("        %s", type ? "TONAL" : "DRUMS");
+            for (const int sens : {0, 64, 128, 192, 255}) {
+                const Score sc = score(s, find(s.pcm, kRate, type, sens));
+                if (sens == 64) at40[i][type] = sc;
+                std::printf(" | %02X: %2d/%zu %2d wrong %+3.0f/%2.0f ms", sens, sc.found, s.hits.size(), sc.extra,
+                            sc.meanMs, sc.worstMs);
             }
+            std::printf("\n");
         }
     }
-    for (const int sens : {64, 255}) {
-        const auto drums = find(loop, r, pt::ONSET_DRUMS, sens);
-        bool all = drums.size() == 16;
-        for (const double t : times) all = all && nearest(drums, r, t) < .01;
-        if (!all) { for (int h : drums) std::printf(" %.4f", h / double(r)); std::printf("\n"); }
-        check(all, sens == 64 ? "DRUMS at SENS 40: 16 hits, each within 10 ms, no doubles"
-                              : "DRUMS at SENS FF: still 16, no doubles");
-    }
+    check(at40[0][0].found == 22 && at40[0][0].extra == 0, "DRUMS on drums at SENS 40: all 22 hits, none wrong");
+    check(at40[0][1].found >= 20 && at40[0][1].extra == 0, "TONAL on drums at SENS 40: no wrong cuts (the roll merges)");
+    check(at40[1][1].found >= 13 && at40[1][1].extra == 0, "TONAL on piano at SENS 40: 13+ of 14 notes, none wrong");
+    check(at40[2][1].found >= 1 && at40[2][1].extra == 0, "TONAL on pads at SENS 40: the first chord, no false cuts");
+    check(at40[3][1].found == 7 && at40[3][1].extra == 0, "TONAL on voice at SENS 40: all 7 notes, none wrong");
 
     // ── Nothing to find: silence and a held tone. ──
-    const std::vector<float> silence(size_t(r) * 3, 0.f);
-    std::vector<float> tone(size_t(r) * 3);
-    for (size_t i = 0; i < tone.size(); ++i) tone[i] = .5f * std::sin(6.2831853f * 440.f * i / r);
+    const std::vector<float> silence(size_t(kRate) * 3, 0.f);
+    std::vector<float> tone(size_t(kRate) * 3);
+    for (size_t i = 0; i < tone.size(); ++i) tone[i] = .5f * std::sin(6.2831853f * 440.f * i / kRate);
     for (const int type : {pt::ONSET_DRUMS, pt::ONSET_TONAL}) {
-        check(find(silence, r, type, 255).empty(), type ? "TONAL: no hits in silence" : "DRUMS: no hits in silence");
-        for (int h : find(tone, r, type, 255)) std::printf("      tone hit %.4f\n", h / double(r));
-        check(find(tone, r, type, 255).empty(), type ? "TONAL: no hits in a held tone" : "DRUMS: no hits in a held tone");
+        check(find(silence, kRate, type, 255).empty(), type ? "TONAL: no hits in silence" : "DRUMS: no hits in silence");
+        check(find(tone, kRate, type, 255).empty(), type ? "TONAL: no hits in a held tone" : "DRUMS: no hits in a held tone");
     }
 
     std::printf("%s\n", failures ? "ptslicer-check FAILED" : "ptslicer-check passed");

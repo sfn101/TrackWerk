@@ -991,18 +991,24 @@ Beside MODE, three cells set how hits are found, for TRANSIENT and for **FIND HI
 
 | Cell | What it does |
 |---|---|
-| SENS | `00`–`FF`, default `40`. Higher finds quieter hits and hits closer together; at `00` only hits at least half as strong as the strongest count. |
-| TYPE | **DRUMS** (default) for sharp attacks: drums, percussion, plucks. **TONAL** for sounds that start softly or ring on: piano, guitar, pads, vocals. TONAL also hears a new note that hardly gets louder, and cuts just before each note so its start is never clipped. |
+| SENS | `00`–`FF`, default `40`. Higher finds quieter hits and hits closer together; at `00` only the clearest hits count. `40` is the tested default for drums, piano and voice; above `80` expect extra cuts. |
+| TYPE | **DRUMS** (default) keeps hits that are close together apart: flams, ghost notes, 32nd-note rolls. **TONAL** keeps one cut per note for sounds that ring on: piano, guitar, vocals. Both hear a new note that hardly gets louder (a sung note sliding to the next), and both cut on the quiet moment just before each hit, so no start is clipped. |
 | COUNT | `--` (default) keeps every hit that stands out. A number (`01`–`40`) keeps exactly that many, the strongest, whatever SENS says. A+B goes back to `--`. |
 
 Each hit must stand out from the half second around it, so a quiet intro and a loud drop are judged
-fairly. When hits crowd together the strongest wins and the weaker ones join its slice: no two hits are
-closer than 30–60 ms with DRUMS or 100–250 ms with TONAL (the lower SENS, the wider). Very quiet sound
-(about 50–60 dB below the loudest moment) never counts as a hit, so room tails and hiss stay in their slice.
+fairly, and one loud crash or consonant does not hide the hits around it. When hits crowd together the
+strongest wins and the weaker ones join its slice: no two hits are closer than 30–60 ms with DRUMS or
+60–150 ms with TONAL (the lower SENS, the wider). Very quiet sound (about 50–60 dB below the loudest
+moment) never counts as a hit, so room tails and hiss stay in their slice.
 
 > [!TIP]
 > Chopping a piano, a guitar or a vocal? Set TYPE to TONAL first. If it still finds too many, lower SENS,
 > or set COUNT to the number of notes you want.
+
+> [!NOTE]
+> Pads and strings that fade from one chord into the next have no attack to find: hit finding (here and
+> in other samplers) catches the first chord only. Cut those with DIVIDE (equal parts, for example one per
+> bar) or place the cuts with MANUAL.
 
 Slice markers are stored in the WAV `cue ` chunk — compatible with M8, Blackbox, Reaper, Logic, and Adobe Audition.
 

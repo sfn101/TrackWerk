@@ -1,14 +1,14 @@
-/* The sample editor's hit finder. DRUMS: spectral flux on linear magnitudes, for sharp attacks.
-   TONAL: flux on log magnitudes plus the complex-domain change (pitch and phase), for soft and
-   sustained notes. Both then pick peaks against a local median, keep the strongest of each
-   cluster, and drop anything near silence. See specs/slicer-enhancements.md, phase 1. */
+/* The sample editor's hit finder: SuperFlux (log-compressed bands, each compared with the loudest
+   of its neighbours a moment ago), peaks judged against the half second around them, the strongest
+   of each cluster kept, near-silence dropped, each cut on the quiet moment before the rise. DRUMS
+   and TONAL differ in how close hits may be and how quiet a hit may be. Scored on made-up drums,
+   piano, pads and voice in ptslicer-check. See specs/slicer-enhancements.md, phase 1. */
 #include "onset-detector.h"
 #include "common/load_progress.h"
 #include "kissfft/kiss_fftr.h"
 
 #include <algorithm>
 #include <cmath>
-#include <complex>
 
 namespace pt {
 
@@ -71,16 +71,19 @@ int soft_start(const OnsetSource& signal, int center, int rate, int first, int e
         level.push_back(sum);
     }
     const int n = int(level.size());
-    const int top = int(std::max_element(level.begin() + std::max(0, n - 60), level.end()) - level.begin());
+    // The note's level: after the change was seen (the last 30 ms here), not a louder ringing one before it.
+    const int top = int(std::max_element(level.begin() + std::max(0, n - 30), level.end()) - level.begin());
     const float base = *std::min_element(level.begin(), level.begin() + top + 1);
-    const float quiet = base + .25f * (level[top] - base);
+    if (level[top] < 2.f * base) return -1;   // no jump of 6 dB (a legato note, a chord over a chord)
+    const float quiet = base + .5f * (level[top] - base);
     // Quiet for 5 ms in a row: a dip inside the attack (hammer, then strings) is not its start.
     int at = top, run = 0, lastQuiet = 0;
     while (at > 0 && run < 5) {
         if (level[--at] > quiet) run = 0;
         else if (run++ == 0) lastQuiet = at;
     }
-    return lo + (run ? lastQuiet : 0) * ms;
+    // Never quiet for 5 ms (a note over a ringing one): no clear start here, let the caller find the edge.
+    return run >= 5 ? lo + lastQuiet * ms : -1;
 }
 
 struct Candidate {
@@ -98,7 +101,7 @@ std::vector<int> find_onsets(const OnsetSource& signal, const OnsetRequest& rq, 
     const int end = std::clamp(rq.end, first, length);
     const int rate = std::clamp(rq.rate, 4000, 384000);
     const bool tonal = rq.type == ONSET_TONAL;
-    const int fftSize = tonal ? 1024 : 512;
+    const int fftSize = 1024;
     const int bins = fftSize / 2 + 1;
     const int stride = std::max(1, rate / 22050);
     const int radius = fftSize * stride / 2;
@@ -106,16 +109,33 @@ std::vector<int> find_onsets(const OnsetSource& signal, const OnsetRequest& rq, 
     const int hop = std::max(rate / 200, static_cast<int>((int64_t(end - first) + kMaxHops - 2) / (kMaxHops - 1)));
     const int hops = 1 + (end - first) / hop;
     if (hops < 3) return hits;
-    // TONAL compares each frame with the one 20 ms back: a soft attack rises over several hops.
-    const int lag = tonal ? std::max(1, (rate / 50 + hop / 2) / hop) : 1;
+    // Each frame is compared with the ones 20 ms back: a soft attack rises over several hops.
+    const int lag = std::max(1, (rate / 50 + hop / 2) / hop);
     const int planes = signal.mode == 2 ? 2 : 1;
 
     std::vector<float> window(fftSize), input(fftSize);
     std::vector<kiss_fft_cpx> spectrum(bins);
-    // Per plane, the last `2 * lag` frames of compressed spectra (TONAL) or magnitudes (DRUMS).
-    const int history = 2 * lag + 1;
-    std::vector<std::complex<float>> past(size_t(planes) * history * bins);
+    // Bins grouped into bands, 24 per octave (one bin each where bins are wider than that), as
+    // SuperFlux does: noise flicker averages out inside a band, a real hit still lifts every band.
+    std::vector<int> bandOf(bins, 0), bandSize;
+    for (int b = 1; b < bins; ++b) {
+        bandOf[b] = b < 34 ? b : 34 + int(24 * std::log2(b / 34.0));
+        if (bandOf[b] >= int(bandSize.size())) bandSize.resize(bandOf[b] + 1, 0);
+        ++bandSize[bandOf[b]];
+    }
+    const int bands = int(bandSize.size());
+    // Per plane, the last frames' bands, each spread over its neighbours (±1 band).
+    constexpr int kReach = 2;   // compare with the loudest of frames lag .. lag + kReach back
+    const int history = lag + kReach + 1;
+    std::vector<float> past(size_t(planes) * history * bands), level(bands);
     std::vector<float> odf(hops), energy(hops), content(hops);
+    // The compression knee sits 50 dB under the loudest possible band: background noise below it
+    // hardly counts, everything above it counts by its loudness in dB.
+    float peak = 0.f;
+    for (int at = first; at < end; ++at)
+        for (int p = 0; p < planes; ++p) peak = std::max(peak, std::abs(signal.sample(at, p)));
+    if (peak <= 0.f) return hits;
+    const float knee = 632.f / peak;
     for (int i = 0; i < fftSize; ++i)
         window[i] = .5f - .5f * std::cos(6.28318530718f * i / fftSize);
     kiss_fftr_cfg fft = kiss_fftr_alloc(fftSize, 0, nullptr, nullptr);
@@ -135,36 +155,30 @@ std::vector<int> find_onsets(const OnsetSource& signal, const OnsetRequest& rq, 
                 input[i] = frame >= 0 && frame < length ? signal.sample(static_cast<int>(frame), p) * window[i] : 0.f;
             }
             kiss_fftr(fft, input.data(), spectrum.data());
-            auto* ring = past.data() + size_t(p) * history * bins;
-            auto* now = ring + size_t(h % history) * bins;
-            const auto* back1 = ring + size_t((h + history - lag) % history) * bins;
-            const auto* back2 = ring + size_t((h + history - 2 * lag) % history) * bins;
+            std::fill(level.begin(), level.end(), 0.f);
             for (int b = 1; b < bins; ++b) {
-                const std::complex<float> x(spectrum[b].r * norm, spectrum[b].i * norm);
-                const float mag = std::abs(x);
+                const float mag = std::hypot(spectrum[b].r, spectrum[b].i) * norm;
                 energy[h] += mag * mag;
-                if (!tonal) {
-                    now[b] = mag;
-                    content[h] += mag;
-                    if (h >= 1) odf[h] += std::max(0.f, mag - back1[b].real());
-                    continue;
-                }
-                // Compressed like a dB scale, so a quiet note counts nearly as much as a loud one.
-                const float c = std::log1p(1000.f * mag);
-                content[h] += c;
-                now[b] = mag > 1e-12f ? x * (c / mag) : std::complex<float>(0.f, 0.f);
-                if (h < lag) continue;
-                const float c1 = std::abs(back1[b]);
-                const float rise = c - c1;
-                if (rise <= 0.f) continue;   // rectified: only what gets louder or starts
-                odf[h] += rise;
-                if (h < 2 * lag || c1 <= 0.f) continue;
-                // The steady tone predicted from the two frames before: same level, phase advancing
-                // at the same rate. What differs from it is a new note, even one that did not get louder.
-                const float c2 = std::abs(back2[b]);
-                if (c2 <= 0.f) continue;
-                const std::complex<float> u1 = back1[b] / c1, u2 = back2[b] / c2;
-                odf[h] += .5f * std::abs(now[b] - c1 * u1 * u1 * std::conj(u2));
+                level[bandOf[b]] += mag;
+            }
+            // Compressed like a dB scale, so a quiet note counts nearly as much as a loud one.
+            for (int k = 1; k < bands; ++k) {
+                level[k] = std::log1p(knee * level[k] / bandSize[k]);
+                content[h] += level[k];
+            }
+            // SuperFlux (Böck & Widmer 2013): a band counts only where it rises above the loudest of
+            // its neighbours a moment ago. Vibrato and noise flicker stay under that; a new note,
+            // even one that does not get louder, lands on bands that were quiet.
+            auto* ring = past.data() + size_t(p) * history * bands;
+            auto* now = ring + size_t(h % history) * bands;
+            for (int k = 1; k < bands; ++k)
+                now[k] = std::max({level[k], level[std::max(1, k - 1)], level[std::min(bands - 1, k + 1)]});
+            if (h < lag + kReach) continue;
+            for (int k = 1; k < bands; ++k) {
+                float before = 0.f;
+                for (int j = lag; j <= lag + kReach; ++j)
+                    before = std::max(before, ring[size_t((h + history - j) % history) * bands + k]);
+                odf[h] += std::max(0.f, level[k] - before);
             }
         }
     }
@@ -173,17 +187,24 @@ std::vector<int> find_onsets(const OnsetSource& signal, const OnsetRequest& rq, 
     const float loudest = *std::max_element(energy.begin(), energy.end());
     if (loudest < 1e-9f) return hits;
     const float sens = std::clamp(rq.sensitivity, 0, 255) / 255.f;
+    // A hit must be `ratio` times above the sound around it (one loud consonant or crash must not
+    // hide the notes, so nothing is measured against the strongest hit), and at least `least` on the
+    // dB-like scale (the flicker of a ringing tail over near silence never counts). Both fall
+    // geometrically with SENS: 00 strict, 40 the tested default, FF almost anything.
+    const auto along = [&](float at0, float at40, float atFF) {
+        return sens <= .25f ? at0 * std::pow(at40 / at0, sens / .25f) : at40 * std::pow(atFF / at40, (sens - .25f) / .75f);
+    };
+    const float ratio = along(8.f, 2.75f, 1.15f), least = along(24.f, 7.4f, 1.5f) * bands / 400.f;
     // The silence floor, below the loudest frame: room tails and hiss are never hits.
     const float silence = loudest * (tonal ? 1e-5f : 1e-6f);   // -50 / -60 dB
     // A hit must stand out from the half second around it, not from the whole selection.
     const int around = std::max(2, rate / 2 / hop);
-    const int peakSpan = tonal ? std::max(1, rate * 30 / 1000 / hop) : 1;
+    const int peakSpan = std::max(1, rate * 30 / 1000 / hop);
     std::vector<float> scratch;
     std::vector<Candidate> candidates;
-    float strongest = 0.f;
     for (int h = std::max(1, lag); h < hops; ++h) {
         // The change must be a real part of what sounds, not rounding in a held tone.
-        bool peak = odf[h] > content[h] * (.11f - .075f * sens);
+        bool peak = odf[h] > content[h] * (.02f - .015f * sens);
         for (int k = std::max(0, h - peakSpan); peak && k <= std::min(hops - 1, h + peakSpan); ++k)
             if (k != h && (odf[k] > odf[h] || (k < h && odf[k] == odf[h]))) peak = false;
         if (!peak) continue;
@@ -193,24 +214,20 @@ std::vector<int> find_onsets(const OnsetSource& signal, const OnsetRequest& rq, 
         scratch.assign(odf.begin() + std::max(0, h - around), odf.begin() + std::min(hops, h + around + 1));
         const auto mid = scratch.begin() + scratch.size() / 2;
         std::nth_element(scratch.begin(), mid, scratch.end());
-        const float strength = odf[h] - *mid * (1.5f - sens);
+        const float strength = odf[h] - *mid * ratio - least;
         if (strength <= 0.f) continue;
         candidates.push_back({h, strength});
-        strongest = std::max(strongest, strength);
     }
-    // The floor rises as SENS falls: at 00 only hits half as strong as the strongest, at FF nearly all.
-    // TONAL falls faster: soft notes stand out far less than a drum hit does.
-    const float floor = strongest * .5f * std::pow(tonal ? .005f : .03f, sens);
     std::stable_sort(candidates.begin(), candidates.end(),
                      [](const Candidate& a, const Candidate& b) { return a.strength > b.strength; });
     // Strongest first: the real attack wins its cluster and weaker neighbours merge into its slice.
-    const int gapMs = tonal ? 250 - int(150 * sens) : 60 - int(30 * sens);
+    // DRUMS keeps flams and 32nd-note rolls apart; TONAL merges a note's hammer and string, a consonant and vowel.
+    const int gapMs = tonal ? 150 - int(90 * sens) : 60 - int(30 * sens);
     const int gapHops = std::max(1, (rate / 1000 * gapMs) / hop);
     const int keep = std::min(maxHits, rq.count > 0 ? rq.count : maxHits);
     std::vector<int> taken;
     for (const auto& c : candidates) {
         if (int(taken.size()) >= keep) break;
-        if (rq.count <= 0 && c.strength < floor) break;
         bool clear = true;
         for (const int t : taken)
             if (std::abs(t - c.hop) < gapHops) clear = false;
@@ -224,7 +241,7 @@ std::vector<int> find_onsets(const OnsetSource& signal, const OnsetRequest& rq, 
         int frame = soft_start(signal, center, rate, first, end);
         if (frame < 0) frame = refine_onset(signal, center, search, rate, first, end);
         if (frame < 0) frame = center;
-        if (frame <= first || frame >= end) continue;
+        if (frame <= first || frame >= end - rate / 100) continue;   // a sliver at the very end is no slice
         // Zero padding can spread a sustained tone across the FFT bins as the
         // file ends. In that last window require a real rise in the PCM too.
         if (center >= length - radius) {

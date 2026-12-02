@@ -23,40 +23,6 @@ float OnsetSource::activity(int frame) const {
 namespace {
 constexpr int kMaxHops = 8192;
 
-// A Hann-window peak can precede the actual attack. Find the sharpest rise in
-// 1 ms bins nearby, then locate the leading edge in that bin at source resolution.
-int refine_onset(const OnsetSource& signal, int center, int radius, int rate, int first, int end) {
-    const int step = std::max(1, rate / 1000);
-    const int lo = std::max(first, center - radius);
-    const int hi = static_cast<int>(std::min<int64_t>(end, int64_t(center) + radius));
-    int bestStart = lo, bestEnd = lo;
-    float strongest = 0.f, bestBefore = 0.f;
-    const auto average = [&](int a, int b) {
-        float sum = 0.f;
-        for (int at = a; at < b; ++at) sum += signal.activity(at);
-        return sum / (b - a);
-    };
-    float previous = average(lo - step, lo);
-    for (int a = lo; a < hi;) {
-        const int b = a + std::min(step, hi - a);
-        const float level = average(a, b);
-        const float rise = level - previous;
-        if (rise > strongest) {
-            strongest = rise;
-            bestBefore = previous;
-            bestStart = a;
-            bestEnd = b;
-        }
-        previous = level;
-        a = b;
-    }
-    if (strongest < .00005f || bestEnd <= bestStart) return -1;
-    const float threshold = bestBefore + .20f * strongest;
-    for (int at = bestStart; at < bestEnd; ++at)
-        if (signal.activity(at) > threshold) return at;
-    return bestStart;
-}
-
 // A soft attack rises over tens of milliseconds, so its spectral peak comes late. Find the level the
 // note reaches near `center`, then walk back to the last moment it was still quiet: the cut lands
 // just before the note and never clips its start (librosa's backtracking, on the level itself).
@@ -73,9 +39,15 @@ int soft_start(const OnsetSource& signal, int center, int rate, int first, int e
     const int n = int(level.size());
     // The note's level: after the change was seen (the last 30 ms here), not a louder ringing one before it.
     const int top = int(std::max_element(level.begin() + std::max(0, n - 30), level.end()) - level.begin());
-    const float base = *std::min_element(level.begin(), level.begin() + top + 1);
+    // The level before: the median of what sounded until 30 ms before the change. Not the deepest dip:
+    // a ringing chord beats, and its dips would pass for a jump.
+    if (n < 70) return -1;
+    std::vector<float> before(level.begin(), level.end() - 60);
+    std::nth_element(before.begin(), before.begin() + before.size() / 2, before.end());
+    const float base = before[before.size() / 2];
     if (level[top] < 2.f * base) return -1;   // no jump of 6 dB (a legato note, a chord over a chord)
-    const float quiet = base + .5f * (level[top] - base);
+    // Near the level before: the very start of a fade-in, not its middle.
+    const float quiet = base + .1f * (level[top] - base);
     // Quiet for 5 ms in a row: a dip inside the attack (hammer, then strings) is not its start.
     int at = top, run = 0, lastQuiet = 0;
     while (at > 0 && run < 5) {
@@ -327,12 +299,17 @@ std::vector<int> find_onsets(const OnsetSource& signal, const OnsetRequest& rq, 
         add_new_pitches(signal, first, end, rate, planes, knee, ratio, least, gapHops, hop, odf, taken, keep);
     std::sort(taken.begin(), taken.end());
 
-    const int search = std::max(radius, hop * (lag + 1));
     for (const int h : taken) {
         const int center = first + h * hop;
         int frame = soft_start(signal, center, rate, first, end);
-        if (frame < 0) frame = refine_onset(signal, center, search, rate, first, end);
-        if (frame < 0) frame = center;
+        if (frame < 0) {
+            // No clear jump in loudness (a note over a ringing one, a chord fading in): only the spectrum
+            // shows when it began. The change peaks well after that, so the cut goes where the change
+            // curve starts to climb: back from the peak to half its height.
+            int edge = h;
+            while (edge > 0 && odf[edge - 1] >= .5f * odf[h]) --edge;
+            frame = first + edge * hop;
+        }
         if (frame <= first || frame >= end - rate / 100) continue;   // a sliver at the very end is no slice
         // Zero padding can spread a sustained tone across the FFT bins as the
         // file ends. In that last window require a real rise in the PCM too.

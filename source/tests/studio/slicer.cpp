@@ -54,6 +54,26 @@ std::vector<float> read_wav(const char* path, int& rate) {
     return out;
 }
 
+// 16-bit PCM mono at 44.1 kHz, peak at 90 % (as the test WAVs on disk).
+void write_wav(const std::string& path, const std::vector<float>& pcm) {
+    float peak = 0.f;
+    for (const float v : pcm) peak = std::max(peak, std::fabs(v));
+    const float gain = peak > 0.f ? .9f / peak : 1.f;
+    FILE* f = std::fopen(path.c_str(), "wb");
+    if (!f) return;
+    const uint32_t bytes = uint32_t(pcm.size() * 2), riff = 36 + bytes, fmtSize = 16, rate = 44100, rateBytes = 88200;
+    const uint16_t pcmTag = 1, channels = 1, align = 2, bits = 16;
+    std::fwrite("RIFF", 1, 4, f); std::fwrite(&riff, 4, 1, f); std::fwrite("WAVEfmt ", 1, 8, f);
+    std::fwrite(&fmtSize, 4, 1, f); std::fwrite(&pcmTag, 2, 1, f); std::fwrite(&channels, 2, 1, f);
+    std::fwrite(&rate, 4, 1, f); std::fwrite(&rateBytes, 4, 1, f); std::fwrite(&align, 2, 1, f);
+    std::fwrite(&bits, 2, 1, f); std::fwrite("data", 1, 4, f); std::fwrite(&bytes, 4, 1, f);
+    for (const float v : pcm) {
+        const int16_t q = int16_t(std::lround(std::clamp(v * gain, -1.f, 1.f) * 32767));
+        std::fwrite(&q, 2, 1, f);
+    }
+    std::fclose(f);
+}
+
 std::vector<int> find(const std::vector<float>& pcm, int rate, int type, int sens, int count = 0) {
     pt::OnsetRequest rq;
     rq.end = static_cast<int>(pcm.size());
@@ -141,6 +161,56 @@ int main(int argc, char** argv) {
     for (const int type : {pt::ONSET_DRUMS, pt::ONSET_TONAL}) {
         check(find(silence, kRate, type, 255).empty(), type ? "TONAL: no hits in silence" : "DRUMS: no hits in silence");
         check(find(tone, kRate, type, 255).empty(), type ? "TONAL: no hits in a held tone" : "DRUMS: no hits in a held tone");
+    }
+
+    // ── The app's own path: each sound saved as a 16-bit WAV, loaded into an instrument, FIND HITS through
+    //    the engine with SNAP on, as the SAMPLE EDITOR does. Every real hit and every cut is listed. ──
+    {
+        const auto dir = std::filesystem::path(argc > 1 ? std::string(argv[1])
+                                                        : std::filesystem::temp_directory_path().string()) /
+                         "ptslicer-wav";
+        std::filesystem::create_directories(dir);
+        auto engine = std::make_unique<AudioEngine>();
+        songcore::SongcoreHost host(engine.get(), 48000);
+        host.push_project(songcore::serialize_project(songcore::make_default_project()));
+        const int types[] = {pt::ONSET_DRUMS, pt::ONSET_TONAL, pt::ONSET_TONAL, pt::ONSET_TONAL};
+        for (int i = 0; i < 4; ++i) {
+            const Sound& s = sounds[i];
+            const auto path = (dir / (s.name + ".wav")).string();
+            write_wav(path, s.pcm);
+            check(host.load_sample(0, path), "the WAV loads into an instrument");
+            AudioEngine::TransientScan scan;
+            scan.first = 0;
+            scan.end = -1;
+            scan.sourceMode = 0;
+            scan.snap = true;
+            scan.type = types[i];
+            const auto cuts = host.detect_transients(0, 64, scan);
+            const Score sc = score(s, cuts);
+            std::printf("      in the app, %s at SENS 40: %d/%zu, %d wrong, timing %+.0f/%.0f ms\n",
+                        types[i] ? "TONAL" : "DRUMS", sc.found, s.hits.size(), sc.extra, sc.meanMs, sc.worstMs);
+            for (const double h : s.hits) {
+                double best = 1e9;
+                for (const int c : cuts) best = std::fabs(c / double(kRate) - h) < std::fabs(best) ? c / double(kRate) - h : best;
+                std::printf("        hit %6.3f s: %s\n", h,
+                            std::fabs(best) <= s.tolerance ? (std::to_string(int(std::lround(best * 1000))) + " ms").c_str() : "MISSED");
+            }
+            for (const int c : cuts) {
+                bool real = false;
+                for (const double h : s.hits) real = real || std::fabs(c / double(kRate) - h) <= s.tolerance;
+                if (!real) std::printf("        cut %6.3f s: WRONG (no hit there)\n", c / double(kRate));
+            }
+            check(sc.found == at40[i][types[i]].found && sc.extra == at40[i][types[i]].extra,
+                  "the app's path scores the same as the finder alone");
+            // Never into the note: 5 ms for drums and piano; a sung note and a pad chord fade in over 40
+            // and 300 ms, so a cut a little into that fade loses nothing you hear.
+            const double lateLimit = i == 2 ? 20 : i == 3 ? 10 : 5;
+            std::printf("        latest cut %.0f ms after its hit (limit %.0f), earliest %.0f ms before\n", sc.lateMs,
+                        lateLimit, sc.earlyMs);
+            check(sc.lateMs <= lateLimit, "no cut lands inside its note (beyond the limit for fade-ins)");
+            // Early keeps a little of the last note's tail; pads crossfade, so their limit is wider.
+            check(sc.earlyMs <= (i == 2 ? 60 : 15), "no cut lands far before its hit (15 ms, pads 60 ms)");
+        }
     }
 
     // ── Fixing the found cuts by hand, through the real dispatcher. ──

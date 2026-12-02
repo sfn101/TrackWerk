@@ -206,6 +206,8 @@ inline Sound voice() {
 struct Score {
     int found = 0, extra = 0;
     double meanMs = 0, worstMs = 0;   // signed mean: negative = cut before the hit
+    double lateMs = 0;                // the latest cut after its hit: the note's start lost to the slice before
+    double earlyMs = 0;               // the earliest cut before its hit: the last note's tail in this slice
 };
 
 // Each true hit is matched to the nearest unused cut within the tolerance.
@@ -225,6 +227,8 @@ inline Score score(const Sound& s, const std::vector<int>& cuts) {
         ++r.found;
         sum += err;
         r.worstMs = std::max(r.worstMs, std::fabs(err));
+        r.lateMs = std::max(r.lateMs, err);
+        r.earlyMs = std::max(r.earlyMs, -err);
     }
     for (const bool u : used) r.extra += !u;
     r.meanMs = r.found ? sum / r.found : 0;

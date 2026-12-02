@@ -17,6 +17,7 @@
 #include "ui/modules/file_browser.h"
 #include "ui/bundled_content.h"
 #include "songcore/media_path.h"
+#include "songcore/engine_setup.h"
 #include "ui/modules/project_editor.h"
 #include "ui/modules/scale_editor.h"
 #include "ui/settings_row_layout.h"
@@ -956,7 +957,7 @@ int main(int argc, char** argv) {
         assert(read("MANIFEST.txt", manifest));
         const int files = static_cast<int>(std::count(manifest.begin(), manifest.end(), '\n')) - 1;
         int seen = 0;
-        assert(seed_bundled_content(data, seen, read) == files && seen == 1);
+        assert(seed_bundled_content(data, seen, read) == files && seen >= 1);
         assert(seed_bundled_content(data, seen, read) == 0);   // once per version
         const std::string demo = data.projects_directory() + "/Demos/SUNSET-DRIVE.ptp";
         assert(data.write_file(demo, "mine"));
@@ -964,26 +965,33 @@ int main(int argc, char** argv) {
         assert(seed_bundled_content(data, seen, read) == 0);   // all there: nothing written
         std::string kept;
         assert(data.read_file(demo, kept) && kept == "mine");   // never over the user's file
-        // Every sample Gymno Flip names is found on this device after the copy.
+        // Gymno Flip ships in a folder of its own with its own samples beside it (never the lessons' copies), and
+        // its piano carries the song's chop points: a WAV's cue points replace a song's slice markers on load.
+        const std::string demoDir = data.projects_directory() + "/Demos/Gymno Flip";
         std::string song;
-        assert(data.read_file(data.projects_directory() + "/Demos/GYMNO-FLIP.ptp", song));
+        assert(data.read_file(demoDir + "/GYMNO-FLIP.ptp", song));
         const songcore::Project gymno = songcore::parse_project(songcore::json::parse(song));
-        int samples = 0;
+        int samples = 0, chopped = 0;
         for (const auto& ins : gymno.instruments) {
             if (!ins.sampleFilePath || ins.sampleFilePath->rfind("/@mutable/", 0) == 0) continue;
-            const std::string tail = songcore::app_root_relative_tail(*ins.sampleFilePath);
-            assert(!tail.empty() && fsys::exists(fsys::path(dir / "content-home") / tail));
+            assert(ins.sampleFilePath->find('/') == std::string::npos);   // a bare name: found beside the song
+            const std::string file = demoDir + "/" + *ins.sampleFilePath;
+            assert(fsys::exists(file));
+            if (!ins.sliceMarkers.empty()) {
+                assert(songcore::read_cue_markers(file) == ins.sliceMarkers);
+                ++chopped;
+            }
             ++samples;
         }
-        assert(samples >= 9);
+        assert(samples >= 9 && chopped == 2);   // the chords and the hook both play the chopped piano
         // A damaged manifest cannot write outside Projects/ and Samples/.
         StdFileSystem other((dir / "content-evil").string());
         auto evil = [&](const std::string& rel, std::string& out) {
-            out = rel == "MANIFEST.txt" ? "version 5\nProjects/../escape.txt\nRenders/x/y.txt\nSamples/a/b/c.wav\nProjects/ok/fine.txt\n" : "x";
+            out = rel == "MANIFEST.txt" ? "version 5\nProjects/../escape.txt\nRenders/x/y.txt\nSamples/a/b/c/d.wav\nSamples/a/b/c.wav\nProjects/ok/fine.txt\n" : "x";
             return true;
         };
         seen = 0;
-        assert(seed_bundled_content(other, seen, evil) == 1 && seen == 5);
+        assert(seed_bundled_content(other, seen, evil) == 2 && seen == 5);   // two folders deep at most
         assert(!fsys::exists(dir / "escape.txt") && !fsys::exists(dir / "content-evil" / "escape.txt"));
     }
 

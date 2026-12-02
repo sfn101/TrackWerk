@@ -1,10 +1,20 @@
-version 1
-Projects/Demos/GYMNO-FLIP.ptp
+version 2
 Projects/Demos/LATE-TRAIN.ptp
 Projects/Demos/NEON-HARBOR.ptp
 Projects/Demos/NIGHTBUS.ptp
 Projects/Demos/RAINY-WINDOW.ptp
 Projects/Demos/SUNSET-DRIVE.ptp
+Projects/Demos/Gymno Flip/GYMNO-FLIP.ptp
+Projects/Demos/Gymno Flip/SOURCES.txt
+Projects/Demos/Gymno Flip/cajon-low.wav
+Projects/Demos/Gymno Flip/clap.wav
+Projects/Demos/Gymno Flip/hat-closed.wav
+Projects/Demos/Gymno Flip/kick-bassdrum.wav
+Projects/Demos/Gymno Flip/piano-gymnopedie-chops.wav
+Projects/Demos/Gymno Flip/rim.wav
+Projects/Demos/Gymno Flip/shaker.wav
+Projects/Demos/Gymno Flip/snare-ghost.wav
+Projects/Demos/Gymno Flip/snare.wav
 Samples/TrackWerk Lessons/SOURCES.txt
 Samples/TrackWerk Lessons/cajon-low.wav
 Samples/TrackWerk Lessons/clap.wav

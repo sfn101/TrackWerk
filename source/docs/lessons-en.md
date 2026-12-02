@@ -209,7 +209,7 @@ SCALE: NAME Minor, KEY A.
 
 ## Lesson 8: Sampling
 
-**The idea.** Sampling turns a recording into an instrument. Hip-hop producers "dig" a record, cut it into **chops**, play the chops in a new order and put drums under it: a **flip**. This lesson flips a public-domain recording of Erik Satie's Gymnopédie No. 1 into a new song, `FLIP`. The finished version, **Gymno Flip**, is in `Projects/Demos` to compare with.
+**The idea.** Sampling turns a recording into an instrument. Hip-hop producers "dig" a record, cut it into **chops**, play the chops in a new order and put drums under it: a **flip**. This lesson flips a public-domain recording of Erik Satie's Gymnopédie No. 1 into a new song, `FLIP`. The finished version, **Gymno Flip**, is in `Projects/Demos/Gymno Flip` to compare with: a folder of its own with its own copy of every sample, so your chopping here never changes it.
 
 **Finding them.** In the file browser, **R+Right** always goes home to the TrackWerk folder; from there `Samples`, then `TrackWerk Lessons`.
 

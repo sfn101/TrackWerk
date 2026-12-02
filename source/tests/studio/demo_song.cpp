@@ -1023,7 +1023,30 @@ int sampling(const fsys::path& out, const std::string& kit) {
     });
     //                    kick  snare  hats   clap   sub   chords melody thump
     const Part parts[8] = {{"k", -18}, {"s", -21}, {"h", -31}, {"c", -27}, {"b", -20}, {"p", -23}, {"m", -24}, {"t", -24}};
-    return s.finish(parts, out, "GYMNO-FLIP");
+    if (const int rc = s.finish(parts, out, "GYMNO-FLIP")) return rc;
+
+    // The song as it ships: a folder of its own with its own copy of every sample beside it, so chopping the
+    // lessons' samples never changes the demo. The piano carries its chop points in its `cue ` chunk, since a
+    // WAV's cue points replace a song's slice markers when it loads. Paths are bare file names: a song finds
+    // files beside itself (songcore/media_path.h, as a COLLECTed song does).
+    const fsys::path bundle = out / "Gymno Flip";
+    fsys::create_directories(bundle);
+    std::vector<int> cues;
+    for (const auto m : p.instruments[CHORDS].sliceMarkers) cues.push_back(static_cast<int>(m));
+    for (const auto& smp : samples) {
+        const fsys::path to = bundle / smp.file;
+        if (smp.slot == CHORDS) {
+            if (!s.r.host.save_sample_wav(CHORDS, to.string(), cues, 0, false, 16)) { std::cerr << "piano not saved\n"; return 1; }
+        } else if (smp.slot != MELODY) {
+            fsys::copy_file(fsys::path(kit) / smp.file, to, fsys::copy_options::overwrite_existing);
+        }
+    }
+    for (auto& ins : p.instruments)
+        if (ins.sampleFilePath && ins.sampleFilePath->rfind("/@mutable/", 0) != 0)
+            ins.sampleFilePath = fsys::path(*ins.sampleFilePath).filename().string();
+    std::ofstream(bundle / "GYMNO-FLIP.ptp", std::ios::binary) << songcore::serialize_project(p);
+    std::printf("bundle: %s (%zu chop points in the piano)\n", bundle.string().c_str(), cues.size());
+    return 0;
 }
 
 // ── Digging: decode a recording (any format the engine reads), find its onsets, crop a part ──────

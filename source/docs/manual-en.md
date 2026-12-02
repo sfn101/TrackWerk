@@ -343,7 +343,7 @@ The strip uses the theme's **VIZ BG** and **VIZ WAVE** colours.
 - If the current song has unsaved changes, starting a lesson asks first.
 - Which lessons are done is kept in `settings.json`, not in a song.
 - The cards show only what to do. The why, what to listen for and the finished phrases are in the lessons guide, `docs/lessons-en.md`, one chapter per lesson.
-- **Demo songs and lesson samples.** At first start the app copies six demo songs into `Projects/Demos` (Sunset Drive, the lessons' song; Gymno Flip, the sampling lesson's; Night Bus, Rainy Window, Neon Harbor and Late Train) and the sampling lesson's public-domain samples into `Samples/TrackWerk Lessons`. A file already there is never replaced, and one you delete does not come back until a newer release brings new content.
+- **Demo songs and lesson samples.** At first start the app copies six demo songs into `Projects/Demos` (Sunset Drive, the lessons' song; Gymno Flip, the sampling lesson's, in a folder of its own with its own samples; Night Bus, Rainy Window, Neon Harbor and Late Train) and the sampling lesson's public-domain samples into `Samples/TrackWerk Lessons`. A file already there is never replaced, and one you delete does not come back until a newer release brings new content.
 
 ---
 

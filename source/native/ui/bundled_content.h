@@ -7,7 +7,9 @@
 //   Projects/Demos/SUNSET-DRIVE.ptp
 //   Samples/TrackWerk Lessons/snare.wav
 //
-// Each goes into the data folder of the same name (Projects or Samples), one sub-folder deep. A file already
+//   Projects/Demos/Gymno Flip/GYMNO-FLIP.ptp      (a song with its samples beside it)
+//
+// Each goes into the data folder of the same name (Projects or Samples), one or two sub-folders deep. A file already
 // there is never overwritten. The copy runs once per manifest version, so a demo the user deleted comes back
 // only with a newer release's content.
 

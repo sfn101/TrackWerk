@@ -268,6 +268,12 @@ Late Train (jazz). The next release bundles them with Gymno Flip's samples.
   - The card keeps clear of the cursor on every screen, the Studio and the sample editor included.
   - **R+Right in the file browser goes home** (the TrackWerk folder; the granted home folder on Android). Lesson 8
     teaches the path: home, `Samples`, `TrackWerk Lessons`.
+- **After the third hand test (2026-12-02):** the cards speak to a person in plain words and name only what the
+  screen shows ("SLICE is right of EQ", "ROOT is under NAME", "go down to SAVE"), never a hidden row number.
+  Gymno Flip ships in `Projects/Demos/Gymno Flip/` with its own copy of every sample (bare file names, found
+  beside the song), and its piano WAV carries the 18 chop points: a WAV's cue points replace a song's slice
+  markers when it loads, so chopping the lesson's copy had been changing the demo. Content manifest version 2;
+  folders may be two deep.
 - The LESSONS list has ten rows. Lesson 9 follows lesson 7 on the LESSONS song; opened on FLIP it builds its own.
 - Check: `ptlessons-check` plays lessons 2-10 with real buttons (the file browser, the sample editor's transient
   search, resampling and the exports included) and tests the bundled content's copy.

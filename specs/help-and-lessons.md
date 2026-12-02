@@ -278,6 +278,24 @@ Late Train (jazz). The next release bundles them with Gymno Flip's samples.
 - Check: `ptlessons-check` plays lessons 2-10 with real buttons (the file browser, the sample editor's transient
   search, resampling and the exports included) and tests the bundled content's copy.
 
+### Paused 2026-12-02: where to pick up
+
+Paused for item 23 (`slicer-enhancements.md`), because lesson 8 cannot work with today's hit finder.
+
+- **State:** branch `lessons-c3`, 9 commits ahead of `main`, pushed, CI green, not merged. Built and checked: lessons
+  7-10, bundled content (`source/content/`, `native/ui/bundled_content.*`, manifest version 2), the four-line cards in
+  plain words, the step judged afresh, the card moving off the cursor, R+Right home in the file browser, Gymno Flip in
+  its own folder with its chop points in its piano WAV.
+- **Blocked:** lesson 8, step 7 "Find the notes" (`L8_TEXT`, `FIND` in `lessons.cpp`): FIND HITS at the default SENS
+  finds 93 hits on `piano-gymnopedie-chops.wav`, 51 at SENS 0, instead of about 18. After item 23 phase 1: the card
+  says to set TYPE to TONAL; after phase 2 it mentions CLEAR; `ptlessons-check`'s lesson 8 walk sets TYPE TONAL and
+  asserts the hits fall near Gymno Flip's 18 chop points, so the flip plays notes, not 40 ms scraps.
+- **Still to do for item 17:** the user's hand test of lessons 7-10 (lesson 8 was tried up to step 9; 7, 9 and 10 not
+  yet); a listen to Gymno Flip loaded from `Projects/Demos/Gymno Flip/`; merge `lessons-c3` into `main` (merge `main`
+  into it first if the slicer work is there), CI, then mark item 17 Done in the roadmap.
+- **User feedback already applied, keep it:** no hidden row numbers in cards, name what the screen shows; talk to a
+  person ("go back to INSTRUMENT"); each card says what we are doing and why.
+
 ### Accuracy
 
 - Every step is written against the app as built, not against the manual: each names the real screen, row and button.

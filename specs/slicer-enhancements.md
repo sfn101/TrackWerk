@@ -1,0 +1,151 @@
+# Slicer and sample editor enhancements
+
+**Status:** planned 2026-12-02, high priority (before the rest of item 17). Phases 1 and 2 unblock the paused
+lessons course; phases 3-6 follow.
+
+## Why
+
+While building the sampling lesson (item 17, lesson 8) the SAMPLE EDITOR's hit finder found **93 hits** in a
+20-second piano recording at the default SENS 64, and still **51 at SENS 0**: it fires three or four times on every
+soft piano note, about 40 ms apart, and misses some soft bass notes. The demo song Gymno Flip needs 18 chops. So the
+lesson cannot work, and any soft or sustained sound (piano, pads, vocals, guitar) slices badly. Drums slice well.
+
+Measured with the app's own detector (`AudioEngine::detectTransients`, `native/transient-detector.cpp`) on
+`Samples/TrackWerk Lessons/piano-gymnopedie-chops.wav`:
+
+| SENS | 0 | 16 | 32 | 48 | 64 (default) | 96 | 128 |
+|---|---|---|---|---|---|---|---|
+| Hits | 51 | 57 | 66 | 76 | 93 | 121 | 128 (the cap) |
+
+The first hits at SENS 64 fall at 0.82, 0.86, 0.90, 0.93 s, then 2.41, 2.54, 2.60, 2.64 s: one note, four hits.
+
+### What the detector does today
+
+Spectral flux (the sum of rises in each frequency bin between short FFT frames), one threshold for the whole
+selection (the mean flux times a factor from SENS, and a floor of 0.5-2.5 % of the loudest frame), a local-maximum
+test against the two neighbouring frames, hits at least **35 ms** apart taken in time order, each moved to the
+steepest rise nearby (`refine_onset`, 1 ms steps). Good for drums: one sharp attack, then quiet. On a piano the
+attack is soft and the strings keep ringing, so the flux has several small peaks per note, each above a
+whole-file average.
+
+### What professional slicers do (checked 2026-12-02)
+
+- **Ableton Simpler:** slice by Transient (with sensitivity), Beat (beat divisions), Region (N equal parts) or
+  Manual. Lowering the sensitivity turns off the weaker markers and **merges** their slices.
+- **FL Studio (Slicex, Fruity Slicer):** presets **Dull / Medium / Sharp** (rough, normal, fine); snaps cuts to
+  zero crossings; uses slice data already in the WAV. Users report Dull suits one-shots, Medium "far too many".
+- **Akai MPC:** chop by Threshold, Regions (equal parts) or Manual, and re-chop.
+- **Polyend Tracker:** auto slice by loudness changes, plus manual. Its users ask for a slice count and a
+  sensitivity: it has neither.
+- **ChooChooTracker** (MIT, read 2026-12-02, `chipnomad_lib/synth/sample_transient.cpp`): spectral flux, a
+  threshold from the median flux with a floor up to **half the strongest flux** at low sensitivity, local maximum
+  over ±3 frames, **50 ms** minimum gap applied **strongest first**, and an optional **count** that keeps the N
+  strongest hits. Its editor is simpler than ours (crop, normalize, delete, silence, fades, one undo).
+- **aubio** (GPL-3, the onset detector behind Sonic Visualiser): several detection methods, **HFC** for percussive
+  hits and **complex domain** (magnitude and phase) for polyphonic and soft material; a **minimum time between
+  hits**; a **silence threshold** in dB; a peak-picking threshold.
+- **librosa** (ISC): a hit must be the local maximum **and** exceed the **local** average by a margin; a **wait**
+  between hits; **backtracking** each hit to the energy minimum just before it.
+
+Conclusion: keep our editor, which already does more than most (TRANSIENT / DIVIDE / MANUAL, a hit review, TO INST,
+CHOP, repair tools, rendered FX, SYNC), and bring its hit finder up to these standards.
+
+## The plan
+
+Each phase is built, tested on Windows by hand, green in CI and merged on its own branch before the next starts.
+
+### Phase 1: a hit finder for drums and for sustained sounds (fixes lesson 8)
+
+On the slicing row (MODE / SENS today) the editor gains **TYPE**, and the finder changes underneath:
+
+1. **TYPE: DRUMS / TONAL.** DRUMS is today's percussive detection. TONAL adds what soft and sustained sounds need:
+   the spectrum on a log (dB) scale, so quiet notes count as much as loud ones, and the complex-domain measure
+   (changes in pitch and phase, not only in level), which finds notes that hardly get louder. Default: DRUMS, as
+   today, so nothing changes for existing users; the lesson sets TONAL.
+2. **A minimum gap between hits** that depends on TYPE and SENS: DRUMS 30-60 ms, TONAL 100-250 ms; the lower the
+   SENS, the longer the gap. No extra cell: TYPE and SENS set it.
+3. **Strongest first.** Candidate hits are sorted by strength and the gap is enforced from the strongest down, so
+   the real attack wins its cluster and weaker neighbours merge into its slice (Ableton's behaviour).
+4. **A local threshold.** A hit must stand out from the sound around it (a moving median over about one second),
+   not from the whole selection's average, so a quiet intro and a loud drop are judged fairly.
+5. **A floor that rises as SENS falls:** at SENS 0 only hits at least about half as strong as the strongest survive
+   (as ChooChooTracker); at SENS FF almost everything above the noise.
+6. **A silence floor:** nothing quieter than about -60 dB (DRUMS) or -50 dB (TONAL) below the selection's peak can
+   be a hit, so room tails and hiss never count.
+7. **COUNT (optional):** a cell beside SENS, `--` = automatic, or 2-64: keep exactly the N strongest hits.
+8. **Clean starts:** keep `refine_onset`, and for TONAL also move each cut back to the quiet point just before the
+   attack (backtracking), so no chop clips its note's start.
+
+Controls: row 10 becomes MODE, SENS, TYPE, COUNT (each A + arrows, A+B resets). The help entry for each, and the
+manual's sample editor section, say what they do and when to use them. TYPE and COUNT are remembered like SENS.
+
+Performance: the same one small FFT per hop as today, plus a phase difference per bin for TONAL and a running
+median; a 20 s scan stays a fraction of a second on the handhelds. It runs only on FIND HITS / a MODE change,
+never in the audio callback. Measured before and after on Windows; on the RG505 when it is next tested.
+
+Checks (a new `ptslicer-check`, Windows and Linux CI):
+- The lesson piano with TYPE TONAL at the default SENS: 16-20 hits, each within 30 ms of one of Gymno Flip's 18
+  chop points.
+- A drum loop with known hit times, TYPE DRUMS: every hit found within 10 ms, no doubles.
+- COUNT 8 on the piano: exactly 8, the strongest.
+- Silence and a sustained sine: no hits. A 20 s scan under a set time on Windows.
+
+Format: no song-format change (hits become the same slice markers as today).
+
+### Phase 2: quick wins
+
+1. **CLEAR:** on the slice tools row, one press removes every slice point (UNDO brings them back). The audio is
+   never touched: chops are markers beside it.
+2. **TO PHRASE (chops to a phrase):** one press writes the chops into the next blank phrase, one note per chop,
+   each on the row nearest its time at the song's tempo (rhythm kept, like Ableton's slice to MIDI); more than 16
+   rows' worth continues in further phrases, chained in a new chain. The status line names the phrase and chain to
+   place on SONG. A chopped break plays at once and is then rearranged.
+
+### Phase 3: undo with steps, and redo, in the sample editor
+
+UNDO keeps several steps instead of one, with REDO beside it. Steps are limited by memory, not by count: a budget
+per platform (desktop and Android larger, handhelds small), oldest dropped first, the budget shown in the help.
+Decide with "Undo everywhere" (OZMA section of the roadmap) whether both share one design.
+
+### Phase 4: a way back after OVERWRITE
+
+OVERWRITE keeps the replaced file: the last 5 versions of a sample in `Backups/Samples/<name>/`, as SAVE keeps the
+last 5 versions of a song. A **REVERT** button in the editor puts the newest one back. Disk use stays small:
+a file is backed up once per editor session, and only when its audio changed (markers alone do not count, they
+are restored by CLEAR or UNDO).
+
+### Phase 5: beat slicing and tempo
+
+1. **MODE BEAT:** slice on the beat grid (1/4, 1/8, 1/16) at a tempo, for loops.
+2. **Tempo detection:** the loop's tempo from its onset pattern (autocorrelation of the onset strength), from its
+   file name ("90bpm", "90 BPM") or from its length in whole bars, shown before slicing and editable; a guess is
+   marked as a guess.
+Built together with "Smarter loop tempo" from the OZMA section of the roadmap.
+
+### Phase 6: loop crossfade
+
+An **XFADE** operation in the editor: blend the end of the loop into its start over a chosen length, so a
+sustained sound loops without a click. Rendered into the sample (no playback cost).
+
+## After phases 1 and 2: resume the lessons
+
+Item 17 is paused for this work (see the roadmap). Lesson 8's "Find the notes" card then says to set TYPE to TONAL
+before FIND HITS, and mentions CLEAR for starting over; `ptlessons-check` asserts the finder gives the demo's
+chops. Then the remaining lessons steps in `help-and-lessons.md` ("Paused 2026-12-02").
+
+## Platforms
+
+Shared code only (`native/transient-detector.cpp`, the editor module and its dispatch). No new dependency: aubio,
+librosa and ChooChooTracker are references for the method, not code we copy. If aubio code were ever copied it is
+GPL-3 and would need its notice.
+
+## Out of scope
+
+Pitch detection of each chop (naming its note), automatic chord detection, non-destructive time-stretch while
+playing, and touch or mouse editing of the waveform beyond what exists.
+
+## Help
+
+Each phase adds or corrects: the SELECT help of every new cell (`help_text.h`), the sample editor section of
+`docs/manual-en.md`, and the help of MODE and SENS where their behaviour changes. A phase is not done until its help
+is written.

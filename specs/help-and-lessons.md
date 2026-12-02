@@ -258,6 +258,16 @@ Late Train (jazz). The next release bundles them with Gymno Flip's samples.
 - **The card keeps clear of the cursor:** when this frame's cursor (`Canvas::mark_cursor`, or the file browser's row
   through `Canvas::mark_focus`) would be under the card, the card moves to the other end of the screen. It moves
   whole, never shrinks, so nothing keeps changing size.
+- **After the second hand test (2026-12-02):**
+  - Every card has a **why** line under its title (`FirstBeatText::why`): title = what we are doing, why, what to
+    do (screen, row), keys. The card is one line taller when it has one.
+  - The step is judged afresh whenever the song, screen, transport, saved state, the editor's hit review or the
+    exports change: the card is the first step not done, so out-of-order work counts and undoing a step brings
+    its card back. A finished lesson stays finished. Checks that a later step would break were made to hold
+    (lesson 5's COPY; lesson 8's FIND counts hits kept in the editor).
+  - The card keeps clear of the cursor on every screen, the Studio and the sample editor included.
+  - **R+Right in the file browser goes home** (the TrackWerk folder; the granted home folder on Android). Lesson 8
+    teaches the path: home, `Samples`, `TrackWerk Lessons`.
 - The LESSONS list has ten rows. Lesson 9 follows lesson 7 on the LESSONS song; opened on FLIP it builds its own.
 - Check: `ptlessons-check` plays lessons 2-10 with real buttons (the file browser, the sample editor's transient
   search, resampling and the exports included) and tests the bundled content's copy.

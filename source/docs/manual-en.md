@@ -854,6 +854,7 @@ own.
 | A | Load file or enter folder |
 | A on `..` | Go up one directory level (on Windows, `..` at a drive's root lists the drives) |
 | R + LEFT | Go up one directory level |
+| R + RIGHT | Go home: the TrackWerk folder, where `Projects`, `Samples` and the rest live (on Android, your home folder) |
 | B | Close the browser |
 | START | Preview highlighted audio (WAV / MP3 / FLAC / OGG / OPUS / M4A) or video file |
 

@@ -380,6 +380,7 @@ void sample_button(Canvas& c, int x, int y, int w, const std::string& text,
     (void)scale;
     const Argb base = active ? t.rowCursor : t.rowEvery4th;
     c.panel_rect(x, y, w, 19, base, active ? t.rowCursor : with_alpha(t.textParam, .15f), 3);
+    if (active) c.mark_focus(x, y, w, 19);   // the lesson card keeps clear of it
     const auto label = Canvas::clip_label(text,w-12,12);
     c.draw_label(label,x+(w-Canvas::label_width(label,12))/2,y+3,
                  active?cursor_cell_ink(t):t.textValue,12);
@@ -389,6 +390,7 @@ void sample_field(Canvas& c, int x, int y, int w, const std::string& label,
                   const std::string& value, bool active, const Theme& t, int scale = 3) {
     c.panel_rect(x, y, w, 19, active ? t.rowCursor : t.rowEvery4th,
                  active ? t.rowCursor : with_alpha(t.textParam, .12f), 3);
+    if (active) c.mark_focus(x, y, w, 19);
     const auto ink = active ? cursor_cell_ink(t) : t.textValue;
     c.draw_label(label, x + 7, y + 3, active ? ink : t.textParam,12);
     const int labelW = Canvas::label_width(label,12);
@@ -579,6 +581,7 @@ void SampleEditorModule::draw(Canvas& c, int x, int y, const SampleEditorState& 
     const auto filename = Canvas::clip_text(s.sampleName.empty() ? "UNTITLED" : s.sampleName, 45);
     c.panel_rect(x + 85, y + content_y(18), 536, 19, s.cursorRow == 18 ? t.rowCursor : t.rowEvery4th,
                  s.cursorRow == 18 ? t.rowCursor : with_alpha(t.textParam, .12f), 3);
+    if (s.cursorRow == 18) c.mark_focus(x + 85, y + content_y(18), 536, 19);
     c.draw_text(filename, x + 93, y + content_y(18) + 5,
                 s.cursorRow == 18 ? cursor_cell_ink(t) : t.textValue, 1, 2);
     if (s.isModified) c.draw_text("*", x + 607, y + content_y(18) + 3, s.cursorRow == 18 ? cursor_cell_ink(t) : t.rowCursor, 1, 2);

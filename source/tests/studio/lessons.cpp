@@ -332,8 +332,14 @@ struct Rig {
             assert(false);
         };
         if (fb.currentDirectory.find("TrackWerk Lessons") == std::string::npos) {   // it reopens the last folder
-            seek([](const BrowserItem& it) { return it.kind == BrowserItem::Kind::FOLDER && it.path.find("TrackWerk Lessons") != std::string::npos; });
-            tap(Button::A);
+            // As the card says: R+Right goes home, then Samples, then TrackWerk Lessons.
+            hold_tap(Button::R_SHIFT, Button::DPAD_RIGHT);
+            for (const char* folder : {"Samples", "TrackWerk Lessons"}) {
+                seek([&](const BrowserItem& it) {
+                    return it.kind == BrowserItem::Kind::FOLDER && fsys::path(it.path).filename().string() == folder;
+                });
+                tap(Button::A);
+            }
         }
         seek([&](const BrowserItem& it) { return it.kind == BrowserItem::Kind::FILE && it.displayName == stem; });
         tap(Button::A);
@@ -395,6 +401,12 @@ int main(int argc, char** argv) {
     r.row(0);
     r.octave(-3);
     r.line = __LINE__; r.fill(3);
+    assert(r.step() == 4);
+    // Undoing a step brings its card back; doing it again moves on (the card is the first step not done).
+    r.row(4);
+    r.a_b();
+    assert(!songcore::note_is_pitch(r.cell().note) && r.step() == 3);
+    r.tap(Button::A);
     assert(r.step() == 4);
     // A clap on track 2, rows 04 and 0C.
     r.line = __LINE__; r.new_track_phrase(1);
@@ -767,6 +779,8 @@ int main(int argc, char** argv) {
     r.line = __LINE__; r.inst_cursor(0, 2);
     r.tap(Button::A);
     assert(r.state.currentScreen == ScreenType::FILE_BROWSER && r.step() == ++k8);
+    r.hold_tap(Button::R_SHIFT, Button::DPAD_RIGHT);   // home: the TrackWerk folder, from anywhere
+    assert(r.state.fileBrowser.currentDirectory == r.fs.parent_path(r.fs.projects_directory()));
     r.tap(Button::B);   // the helper opens it again
     r.line = __LINE__; r.load_lesson_sample("piano-gymnopedie-chops");
     assert(r.step() == ++k8);
@@ -978,7 +992,8 @@ int main(int argc, char** argv) {
         for (int s = 0; s <= lesson_step_count(lesson); ++s) {
             const FirstBeatText t = lesson_text(lesson, s);
             assert(std::string(t.title).size() <= 32 && std::string(t.todo).size() <= 44 &&
-                   std::string(t.keys).size() <= 44);
+                   std::string(t.keys).size() <= 44 && (!t.why || std::string(t.why).size() <= 44));
+            assert(s == lesson_step_count(lesson) || (t.why && *t.why));   // every step says why
         }
 
     std::cout << "lessons check passed: lessons 2 to 10 played with real buttons, every starting point "

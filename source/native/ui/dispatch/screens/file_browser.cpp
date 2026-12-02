@@ -78,6 +78,13 @@ GestureResult InputDispatcher::file_browser_screen(Gesture g) {
         case Gesture::R_UP:   browser_cycle_sort(+1); break;
         case Gesture::R_DOWN: browser_cycle_sort(-1); break;
         case Gesture::R_LEFT: navigate_to_parent(fb, fs_); break;
+        // Home: the TrackWerk folder itself (Projects, Samples … live in it), from anywhere, on every platform.
+        // On Android it is the folder granted as home (SELECT+A on a granted folder).
+        case Gesture::R_RIGHT: {
+            const std::string home = fs_.parent_path(fs_.projects_directory());
+            if (!home.empty()) navigate_to_folder(fb, fs_, home);
+            break;
+        }
 
         case Gesture::L_B: browser_select(); break;
         case Gesture::L_A: browser_cut_or_paste(); break;

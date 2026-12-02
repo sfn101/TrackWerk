@@ -8,7 +8,9 @@ The lessons build one song, **Sunset Drive**: upbeat nu-disco in A minor at 120 
 - Lessons 2 and later all work on one song, `LESSONS`. If that song is open, a lesson carries on in it: the steps you have already done tick off at once.
 - With any other song open, or with **START** in the list, the lesson builds its own starting point: the song as the earlier lessons leave it, as a new project (`LESSONS`, `LESSONS2`, …). Your own songs are never changed.
 
-While a lesson runs, **L** in help goes back one step and **START** in help ends the lesson. Which lessons you have finished is kept in the settings, not in a song.
+Each card says what you are doing, why, what to do and which buttons to press. The card always shows the first step not done yet: steps you do early count once the ones before them are done, and if you undo one, its card comes back. The card moves to the other end of the screen when the cursor would be under it.
+
+While a lesson runs, **L** in help shows the step before and **START** in help ends the lesson. Which lessons you have finished is kept in the settings, not in a song.
 
 **How to read the tables.** A phrase has 16 rows, `00` to `0F`. Four rows make one beat, so rows `00`, `04`, `08` and `0C` are the four beats of a bar. Rows not listed in a table are empty.
 
@@ -208,6 +210,8 @@ SCALE: NAME Minor, KEY A.
 ## Lesson 8: Sampling
 
 **The idea.** Sampling turns a recording into an instrument. Hip-hop producers "dig" a record, cut it into **chops**, play the chops in a new order and put drums under it: a **flip**. This lesson flips a public-domain recording of Erik Satie's Gymnopédie No. 1 into a new song, `FLIP`. The finished version, **Gymno Flip**, is in `Projects/Demos` to compare with.
+
+**Finding them.** In the file browser, **R+Right** always goes home to the TrackWerk folder; from there `Samples`, then `TrackWerk Lessons`.
 
 **The samples.** The app puts them in `Samples/TrackWerk Lessons` at first start: the piano, and drums from the Versilian Community Sample Library. All are public domain; `SOURCES.txt` there says where each comes from.
 

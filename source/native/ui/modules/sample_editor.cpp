@@ -784,6 +784,18 @@ void SampleEditorModule::draw_waveform(Canvas& c, int x, int y, int width, int h
         }
     }
 
+    // ── ADD @S held: the cut it will make on A's release, in the cursor colour with a "+" tag. ─────
+    if (s.pendingCut >= 0) {
+        const float pXf = frame_x(static_cast<double>(s.pendingCut));
+        if (pXf >= static_cast<float>(wfLeft) && pXf <= static_cast<float>(wfRight)) {
+            const int pX = std::min(static_cast<int>(pXf), wfLast);
+            v_line(c, pX, waveTop, waveH, t.rowCursor);
+            const int labelX = std::min(pX + 2, wfLast - 15);
+            c.fill_rect(labelX, waveTop + 18, 14, 14, t.rowCursor);
+            c.draw_text("+", labelX + 2, waveTop + 20, t.vizBackground, 1, 2);
+        }
+    }
+
     // ── Slice numbers: a tracker's two hex digits at the foot of each slice wide enough to hold
     //    them; the slice under the cursor wears a filled tag, as S and E do. ─────────────────────
     if (s.sliceMethod != SLICE_OFF) {

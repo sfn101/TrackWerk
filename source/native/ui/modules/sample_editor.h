@@ -88,6 +88,9 @@ struct SampleEditorState {
     // marker (`slice_marker_index()`). Under MANUAL it reaches one past the last slice: the next one.
     int sliceIndex       = 0;
 
+    // ADD @S held: where the cut will land on A's release, drawn as its own line. −1 = none.
+    int64_t pendingCut = -1;
+
     // ⚠️ Kept for UNDO and the two SYNC ops; the slice rows read `effective_slice_position()`.
     int64_t slicePosition = 0;
 

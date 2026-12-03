@@ -252,6 +252,54 @@ int main(int argc, char** argv) {
         e.sliceIndex = 1;
         dispatch.on_a_b();
         check(e.marker_count() == 1 && e.marker_position(0) == 96000, "MANUAL: A+B on a found cut still deletes it");
+
+        // ADD @S, pressed as the controller mapper does: press (deferred), maybe A+arrows, release.
+        const auto fresh = [&] {
+            e = SampleEditorState{};
+            e.totalFrames = 192000;
+            e.sampleRate = 48000;
+            e.snapEnabled = false;
+            e.sliceMethod = SampleEditorModule::SLICE_TRANSIENT;
+            e.transientMarkers = {48000, 96000};
+            e.transientScanReady = true;
+            e.sliceIndex = 1;   // 48000..96000
+            e.selectionStart = 48000;
+            e.selectionEnd = 96000;
+            e.cursorRow = SampleEditorModule::TO_INST_ROW;
+            e.cursorCol = 0;
+        };
+        const auto click = [&] {
+            dispatch.on_a_deferred();
+            dispatch.on_button_a();
+            dispatch.on_a_released();
+        };
+        fresh();
+        click();
+        check(e.marker_count() == 3 && e.marker_position(1) == 72000 && e.sliceIndex == 2,
+              "ADD @S click: splits the slice in the middle, the cursor on the new cut");
+        check(e.sliceMethod == SampleEditorModule::SLICE_MANUAL, "ADD @S: the cuts become the user's");
+        e.cursorRow = SampleEditorModule::TO_INST_ROW;
+        e.cursorCol = 0;
+        click();
+        check(e.marker_count() == 4 && e.marker_position(2) == 84000, "ADD @S twice: splits the new slice again");
+        fresh();
+        dispatch.on_a_deferred();
+        check(e.pendingCut == 72000 && e.marker_count() == 2, "ADD @S held: a pending cut shows, nothing cut yet");
+        dispatch.on_a_right();
+        dispatch.on_a_up();
+        const int64_t moved = e.pendingCut;
+        check(moved > 72000 && e.marker_count() == 2, "ADD @S held: A+arrows move the pending cut");
+        dispatch.on_a_released();
+        check(e.marker_count() == 3 && e.marker_position(1) == moved && e.pendingCut < 0,
+              "ADD @S released: cuts where the pending cut was moved to");
+        fresh();
+        e.selectionStart = 60000;   // S moved inside the slice
+        click();
+        check(e.marker_count() == 3 && e.marker_position(1) == 60000, "ADD @S with S inside a slice: cuts at S");
+        fresh();
+        dispatch.on_a_deferred();
+        dispatch.on_a_released(true);
+        check(e.marker_count() == 2 && e.pendingCut < 0, "ADD @S hold taken by another button: no cut");
     }
 
     std::printf("%s\n", failures ? "ptslicer-check FAILED" : "ptslicer-check passed");

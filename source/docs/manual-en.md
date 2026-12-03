@@ -1027,7 +1027,8 @@ first, then fix by ear.
 | A + UP/DOWN | Move it by a coarse step |
 | A + B | A moved boundary goes back where it was found; any other is deleted |
 | A *(while the sample plays)* | Cut a boundary at the playhead |
-| ADD @S / REMOVE *(slice tools row)* | Cut at the selection start / delete the slice's boundary |
+| ADD @S *(slice tools row)* | Split the slice you are on in the middle (or cut at S, if you moved S inside a slice); the cursor goes to the new cut, so pressing again splits again. **Hold A** on ADD @S and a `+` line shows where it will cut: A + LEFT/RIGHT/UP/DOWN move it (fine / coarse, snapped like START f), and **releasing A** makes the cut. Another button pressed during the hold cancels it |
+| REMOVE *(slice tools row)* | Delete the boundary at the start of the slice you are on |
 
 Adding or deleting a cut makes the cuts **yours**: MODE turns to MANUAL (the status line says so), and
 SENS, TYPE and COUNT no longer redo them. To detect again from scratch, set MODE back to TRANSIENT; your

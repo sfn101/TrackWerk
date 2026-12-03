@@ -116,6 +116,11 @@ What changed from the plan above, after scoring it on made-up recordings with ha
   the message line says "YOUR CUTS NOW / MODE MANUAL", and SENS / TYPE / COUNT no longer redo them. Setting
   MODE back to TRANSIENT detects afresh. COUNT goes to 128 (hex 80); one step up from `--` is the hits found
   plus one, so a missed note is one press.
+- **ADD @S splits, and can be held** (asked by the user 2026-12-02, name kept): a press splits the slice on row
+  11 in the middle (or cuts at S when S was moved inside a slice) and moves the cursor to the new cut, so
+  pressing again splits again. Held, a `+` line shows the cut-to-be; A+D-pad moves it (START f's steps and
+  snap); releasing A cuts. Another button during the hold cancels. Before, ADD @S cut only at S, which
+  stepping slices puts on an existing cut, so it seemed to do nothing.
 
 Scores at the default SENS 40 (found / real, wrong cuts):
 

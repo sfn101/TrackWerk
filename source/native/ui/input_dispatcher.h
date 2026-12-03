@@ -1115,6 +1115,18 @@ class InputDispatcher {
     // with A+B, and SENS / TYPE / COUNT no longer redo them. Says so on the status line when it changes.
     void take_cuts_as_own();
 
+    // ADD @S: a cut at S, or in the middle of the slice on row 11. Held, it waits as a pending line
+    // that A+D-pad moves, and cuts on A's release.
+    bool on_add_cut_button() const {
+        return on_sample_editor() && s_.sampleEditor.cursorRow == SampleEditorModule::TO_INST_ROW &&
+               s_.sampleEditor.cursorCol == 0 && !s_.sampleEditor.hitReview.open;
+    }
+    int64_t split_point() const;
+    void add_cut_at(int64_t at);
+    void start_pending_cut();
+    void move_pending_cut(int64_t delta);
+    void finish_pending_cut(bool commit);
+
     // Put the selection on the slice row 11's cursor points at; every boundary gesture ends here.
     void select_current_slice();
 

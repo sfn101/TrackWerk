@@ -29,7 +29,7 @@ bool InputDispatcher::defer_a_to_release() const {
 
     // ⚠️ Opens nothing, but deferred too: row 11's A under MANUAL is held for the tap, the drag and the
     // delete.
-    if (on_slice_tap_cell()) return true;
+    if (on_slice_tap_cell() || on_add_cut_button()) return true;
     if (s_.currentScreen == ScreenType::FILE_BROWSER && s_.fileBrowser.mode == BrowserMode::DELETE) return true;
     if (s_.currentScreen == ScreenType::SAMPLE_EDITOR &&
         s_.sampleEditor.cursorRow == SampleEditorModule::TO_INST_ROW &&

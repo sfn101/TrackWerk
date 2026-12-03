@@ -167,7 +167,8 @@ GestureResult InputDispatcher::sample_editor_screen(Gesture g) {
     // A+DPAD drags the selection's active edge on rows 3..8, the slice boundary on row 11's POSITION
     // cell; elsewhere it edits the cell like any screen.
     auto nudge = [&](int64_t delta) {
-        if (on_sample_selection_row())        nudge_selection_edge(delta);
+        if (se.pendingCut >= 0)               move_pending_cut(delta);   // ADD @S held
+        else if (on_sample_selection_row())   nudge_selection_edge(delta);
         else if (on_sample_slice_marker_row()) nudge_slice_marker(delta);
         else return GestureResult::PASS;
         return GestureResult::TAKEN;
@@ -583,6 +584,77 @@ void InputDispatcher::reset_slice_marker() {
     select_current_slice();
 }
 
+/** Where ADD @S cuts: at S when S was moved inside a slice (not onto a cut), otherwise the middle of
+ *  the slice on row 11, so pressing again splits the new slice again. −1: nothing to split. */
+int64_t InputDispatcher::split_point() const {
+    const SampleEditorState& se = s_.sampleEditor;
+    if (se.totalFrames < 2) return -1;
+    const int64_t s = se.selectionStart;
+    bool onCut = s <= 0 || s >= se.totalFrames;
+    for (int k = 0; !onCut && k < se.marker_count(); ++k) onCut = se.marker_position(k) == s;
+    if (!onCut) return s;
+    int64_t a = 0, b = 0;
+    se.slice_bounds(se.sliceMethod == SampleEditorModule::SLICE_OFF ? 0 : se.sliceIndex, a, b);
+    if (b - a < 2) return -1;
+    int64_t mid = a + (b - a) / 2;
+    if (se.snapEnabled) {
+        const int64_t snapped = host_.find_zero_crossing(se.instrumentId, static_cast<int>(mid), 0, se.sourceMode);
+        if (snapped > a && snapped < b) mid = snapped;
+    }
+    return mid;
+}
+
+/** A cut at `at` (the cursor follows it), under any method; the cuts become the user's. */
+void InputDispatcher::add_cut_at(int64_t at) {
+    SampleEditorState& se = s_.sampleEditor;
+    if (at <= 0 || at >= se.totalFrames) {
+        se.toolMessage = "SLICE TOO SHORT TO SPLIT";
+        return;
+    }
+    if (se.sliceMethod == SampleEditorModule::SLICE_OFF) se.sliceMethod = SampleEditorModule::SLICE_MANUAL;
+    materialise_manual_markers();
+    auto& markers = se.manualMarkers;
+    const auto it = std::lower_bound(markers.begin(), markers.end(), at,
+                                     [](const SliceMarker& m, int64_t frame) { return m.frame < frame; });
+    const int index = static_cast<int>(it - markers.begin());
+    if (it == markers.end() || it->frame != at) {
+        if (markers.size() >= songcore::PROGRAM_SLICE_MARKERS) {
+            se.toolMessage = "SLICE LIMIT: 256 BOUNDARIES";
+            set_status(s_, se.toolMessage, false);
+            return;
+        }
+        markers.insert(it, {static_cast<int>(at), -1});
+    }
+    take_cuts_as_own();
+    se.sliceIndex = index + 1;
+    select_current_slice();
+}
+
+/** A on ADD @S went down: show where it will cut. A+D-pad moves it while A is held. */
+void InputDispatcher::start_pending_cut() {
+    SampleEditorState& se = s_.sampleEditor;
+    se.pendingCut = split_point();
+    if (se.pendingCut >= 0) se.toolMessage = "HOLD A + ARROWS: MOVE / RELEASE A: CUT";
+}
+
+void InputDispatcher::move_pending_cut(int64_t delta) {
+    SampleEditorState& se = s_.sampleEditor;
+    int64_t want = std::clamp<int64_t>(se.pendingCut + delta, 1, se.totalFrames - 1);
+    if (se.snapEnabled)
+        want = host_.find_zero_crossing(se.instrumentId, static_cast<int>(want), delta > 0 ? 1 : -1, se.sourceMode);
+    se.pendingCut = std::clamp<int64_t>(want, 1, se.totalFrames - 1);
+    se.viewCenter = -1;
+}
+
+/** A came up: cut where the pending line is, or (another button took the hold) drop it. */
+void InputDispatcher::finish_pending_cut(bool commit) {
+    SampleEditorState& se = s_.sampleEditor;
+    const int64_t at = se.pendingCut;
+    se.pendingCut = -1;
+    se.toolMessage.clear();
+    if (commit) add_cut_at(at);
+}
+
 void InputDispatcher::take_cuts_as_own() {
     SampleEditorState& se = s_.sampleEditor;
     for (auto& m : se.manualMarkers) m.originFrame = -1;   // A+B now deletes any of them
@@ -829,24 +901,9 @@ void InputDispatcher::sample_editor_confirm() {
             if (se.cursorCol == 3) { se.selectionStart=0;se.selectionEnd=se.totalFrames; break; }
             if (se.totalFrames < 2) break;
             if (se.cursorCol == 0) {
-                const int64_t at=se.selectionStart;
-                if(at<=0||at>=se.totalFrames)break;
-                if(se.sliceMethod==SampleEditorModule::SLICE_OFF)
-                    se.sliceMethod=SampleEditorModule::SLICE_MANUAL;
-                materialise_manual_markers();
-                auto& markers=se.manualMarkers;
-                const auto it=std::lower_bound(markers.begin(),markers.end(),at,
-                    [](const SliceMarker& m,int64_t frame){return m.frame<frame;});
-                const int index=static_cast<int>(it-markers.begin());
-                if(it==markers.end()||it->frame!=at){
-                    if(markers.size()>=songcore::PROGRAM_SLICE_MARKERS){
-                        se.toolMessage="SLICE LIMIT: 256 BOUNDARIES";
-                        set_status(s_,se.toolMessage,false);break;
-                    }
-                    markers.insert(it,{static_cast<int>(at),-1});
-                }
-                take_cuts_as_own();
-                se.sliceIndex=index+1;select_current_slice();
+                // ADD @S. Held, the cut waits for A's release (`finish_pending_cut`); this is the press
+                // that reaches here without a hold (no mapper deferral, as in the checks).
+                if (se.pendingCut < 0) add_cut_at(split_point());
             } else if (se.cursorCol == 1 && se.sliceMethod!=SampleEditorModule::SLICE_OFF) {
                 materialise_manual_markers();
                 const int index=se.slice_marker_index();

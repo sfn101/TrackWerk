@@ -54,7 +54,7 @@ CHOP, repair tools, rendered FX, SYNC), and bring its hit finder up to these sta
 
 Each phase is built, tested on Windows by hand, green in CI and merged on its own branch before the next starts.
 
-### Phase 1: a hit finder for drums and for sustained sounds (fixes lesson 8)
+### Phase 1: a hit finder for drums and for sustained sounds (fixes lesson 8) - Done 2026-12-03
 
 On the slicing row (MODE / SENS today) the editor gains **TYPE**, and the finder changes underneath:
 
@@ -136,3 +136,61 @@ The soft piano note is an A5, outside the chord's overtones. The same note an oc
 (G5 over G4, all of it on that tone's overtones, -24 dB) is not found: it is close to inaudible. The pad's
 last chord change loses to its own volume swell. A trained model (basic-pitch) was considered and set aside
 for now (2026-12-02). A 20 s scan takes about 0.1 s on Windows.
+
+### Phase 2: quick wins
+
+1. **CLEAR:** on the slice tools row, one press removes every slice point (UNDO brings them back). The audio is
+   never touched: chops are markers beside it.
+2. **TO PHRASE (chops to a phrase):** one press writes the chops into the next blank phrase, one note per chop,
+   each on the row nearest its time at the song's tempo (rhythm kept, like Ableton's slice to MIDI); more than 16
+   rows' worth continues in further phrases, chained in a new chain. The status line names the phrase and chain to
+   place on SONG. A chopped break plays at once and is then rearranged.
+
+### Phase 3: undo with steps, and redo, in the sample editor
+
+UNDO keeps several steps instead of one, with REDO beside it. Steps are limited by memory, not by count: a budget
+per platform (desktop and Android larger, handhelds small), oldest dropped first, the budget shown in the help.
+Decide with "Undo everywhere" (OZMA section of the roadmap) whether both share one design.
+
+### Phase 4: a way back after OVERWRITE
+
+OVERWRITE keeps the replaced file: the last 5 versions of a sample in `Backups/Samples/<name>/`, as SAVE keeps the
+last 5 versions of a song. A **REVERT** button in the editor puts the newest one back. Disk use stays small:
+a file is backed up once per editor session, and only when its audio changed (markers alone do not count, they
+are restored by CLEAR or UNDO).
+
+### Phase 5: beat slicing and tempo
+
+1. **MODE BEAT:** slice on the beat grid (1/4, 1/8, 1/16) at a tempo, for loops.
+2. **Tempo detection:** the loop's tempo from its onset pattern (autocorrelation of the onset strength), from its
+   file name ("90bpm", "90 BPM") or from its length in whole bars, shown before slicing and editable; a guess is
+   marked as a guess.
+Built together with "Smarter loop tempo" from the OZMA section of the roadmap.
+
+### Phase 6: loop crossfade
+
+An **XFADE** operation in the editor: blend the end of the loop into its start over a chosen length, so a
+sustained sound loops without a click. Rendered into the sample (no playback cost).
+
+## After phases 1 and 2: resume the lessons
+
+Item 17 is paused for this work (see the roadmap). Lesson 8's "Find the notes" card then says to set TYPE to TONAL
+before FIND HITS, and mentions CLEAR for starting over; `ptlessons-check` asserts the finder gives the demo's
+chops. Then the remaining lessons steps in `help-and-lessons.md` ("Paused 2026-12-02").
+
+## Platforms
+
+Shared code only (`native/transient-detector.cpp`, the editor module and its dispatch). No new dependency: aubio,
+librosa and ChooChooTracker are references for the method, not code we copy. If aubio code were ever copied it is
+GPL-3 and would need its notice.
+
+## Out of scope
+
+Pitch detection of each chop (naming its note), automatic chord detection, non-destructive time-stretch while
+playing, and touch or mouse editing of the waveform beyond what exists.
+
+## Help
+
+Each phase adds or corrects: the SELECT help of every new cell (`help_text.h`), the sample editor section of
+`docs/manual-en.md`, and the help of MODE and SENS where their behaviour changes. A phase is not done until its help
+is written.

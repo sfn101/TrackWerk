@@ -1107,7 +1107,7 @@ class InputDispatcher {
     // Row 11 under any slice method: a plain A is the chop tap, held by the mapper until release.
     // ⚠️ Every other gesture here starts with A held; a tap on the press would add an unasked boundary.
     bool on_slice_tap_cell() const {
-        return on_sample_editor() && s_.sampleEditor.cursorRow == 11 &&
+        return on_sample_editor() && s_.sampleEditor.cursorRow == 11 && s_.sampleEditor.cursorCol <= 1 &&
                s_.sampleEditor.sliceMethod != SampleEditorModule::SLICE_OFF;
     }
 
@@ -1181,6 +1181,11 @@ class InputDispatcher {
     void sample_editor_chop();
     void export_sample_chops();
     void sample_editor_to_instrument();
+    // Row 11's CLEAR: every cut gone, MODE MANUAL; UNDO brings them back until the next audio edit.
+    void clear_slice_cuts();
+    // Row 11's TO PHRASE: one note per chop in free phrases, on the row nearest its time at TEMPO,
+    // chained in a free chain that SONG's A places next. Lives in sequencer.cpp, beside the pool helpers.
+    void sample_editor_to_phrase();
     void sample_editor_find_hits();
 
     // The slice (start, end) pairs the current method defines.

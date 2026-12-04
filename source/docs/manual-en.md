@@ -1029,6 +1029,18 @@ first, then fix by ear.
 | A *(while the sample plays)* | Cut a boundary at the playhead |
 | ADD @S *(slice tools row)* | Split the slice you are on in the middle (or cut at S, if you moved S inside a slice); the cursor goes to the new cut, so pressing again splits again. **Hold A** on ADD @S and a `+` line shows where it will cut: A + LEFT/RIGHT/UP/DOWN move it (fine / coarse, snapped like START f), and **releasing A** makes the cut. Another button pressed during the hold cancels it |
 | REMOVE *(slice tools row)* | Delete the boundary at the start of the slice you are on |
+| CLEAR *(INDEX row)* | Remove every cut: MODE turns to MANUAL and the sample is one slice again. The audio is not touched. UNDO brings the cuts back, until the next audio edit |
+| TO PHRASE *(INDEX row)* | Write the chops into phrases, see below |
+
+**TO PHRASE** turns the chops into notes, so a chopped break plays at once and can then be rearranged.
+Each chop becomes one note (C-4 is the first chop, C#4 the second, and so on, up to 72 chops) on the row
+nearest its start at the song's TEMPO, one row being a sixteenth note: the rhythm of the recording is
+kept. Two chops that land on one row go on consecutive rows. More than 16 rows' worth continues in further
+phrases. The phrases are always put in a new chain, and the status line names it; **A on an empty SONG
+cell places that chain**. Only blank phrases and chains that are placed nowhere are used, and nothing is
+written unless there are enough of them. The instrument takes the current cuts (and SLICE CUT, if its
+SLICE was OFF), so the notes play these chops even before the sample is saved. At a slow TEMPO a long
+sample may need more than 16 phrases; raise TEMPO or CROP it first.
 
 Adding or deleting a cut makes the cuts **yours**: MODE turns to MANUAL (the status line says so), and
 SENS, TYPE and COUNT no longer redo them. To detect again from scratch, set MODE back to TRANSIENT; your

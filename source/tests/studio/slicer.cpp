@@ -300,6 +300,46 @@ int main(int argc, char** argv) {
         dispatch.on_a_deferred();
         dispatch.on_a_released(true);
         check(e.marker_count() == 2 && e.pendingCut < 0, "ADD @S hold taken by another button: no cut");
+
+        // ── Phase 2: CLEAR and its UNDO, then TO PHRASE, both on row 11. ──
+        fresh();
+        e.cursorRow = 11;
+        e.cursorCol = 2;
+        dispatch.on_button_a();
+        check(e.marker_count() == 0 && e.sliceMethod == SampleEditorModule::SLICE_MANUAL, "CLEAR: every cut gone, MODE MANUAL");
+        e.cursorRow = 14;
+        e.cursorCol = 5;
+        dispatch.on_button_a();
+        check(e.marker_count() == 2 && e.marker_position(0) == 48000 && e.sliceMethod == SampleEditorModule::SLICE_TRANSIENT,
+              "UNDO after CLEAR: the cuts and MODE come back");
+
+        fresh();
+        app.project->tempo = 120;   // a row is 6000 frames at 48 kHz
+        e.transientMarkers = {24000, 48000, 96000, 97000};   // rows 4, 8, 16 and 16 again (goes to 17)
+        app.lastEditedChain = 0;
+        app.lastEditedPhrase = 0;
+        e.cursorRow = 11;
+        e.cursorCol = 3;
+        dispatch.on_button_a();
+        const auto& proj = *app.project;
+        const auto& chain = proj.chains[size_t(app.lastEditedChain)];
+        check(chain.phraseRefs[0] >= 0 && chain.phraseRefs[1] >= 0 && chain.phraseRefs[2] == -1,
+              "TO PHRASE: 17 rows' worth fills two phrases, chained in a new chain");
+        bool placed = false;
+        for (const auto& t : proj.tracks) for (int ref : t.chainRefs) placed = placed || ref == app.lastEditedChain;
+        check(!placed && app.lastEditedChain != 0, "TO PHRASE: the chain is a free one, not chain 00");
+        if (chain.phraseRefs[0] >= 0 && chain.phraseRefs[1] >= 0) {
+            const auto& a = proj.phrases[size_t(chain.phraseRefs[0])].steps;
+            const auto& b = proj.phrases[size_t(chain.phraseRefs[1])].steps;
+            check(a[0].note == songcore::Note{0, 4} && a[4].note == songcore::Note{1, 4} && a[8].note == songcore::Note{2, 4},
+                  "TO PHRASE: C-4, C#4, D-4 on rows 0, 4, 8 (rhythm kept)");
+            check(b[0].note == songcore::Note{3, 4} && b[1].note == songcore::Note{4, 4},
+                  "TO PHRASE: a chop on a taken row goes on the next one");
+            check(songcore::step_is_empty(a[1]) && a[0].instrument == e.instrumentId, "TO PHRASE: only the chops are written");
+        }
+        const auto& ins = proj.instruments[size_t(e.instrumentId)];
+        check(ins.slicingMode == 1 && ins.sliceMarkers == std::vector<int64_t>({24000, 48000, 96000, 97000}),
+              "TO PHRASE: the instrument plays these cuts, SLICE CUT");
     }
 
     std::printf("%s\n", failures ? "ptslicer-check FAILED" : "ptslicer-check passed");

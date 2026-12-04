@@ -134,7 +134,7 @@ int SampleEditorModule::max_col_for_row(int row, int slice_method) {
     if (row >= 3 && row <= 8) return 1;          // the selection's two edges (START / END)
     if (row == 9) return 4;                     // FIT SEL / FIT SLICE / ALL / SNAP / GAIN
     if (row == 10) return slice_method == SLICE_DIVIDE ? 1 : 3;   // MODE, SENS, TYPE, COUNT (DIVIDE: MODE, BY)
-    if (row == 11) return 1;
+    if (row == 11) return 3;                     // INDEX, START f, CLEAR, TO PHRASE
     if (row == TO_INST_ROW) return FIND_HITS_COL;
     if (row == 13 || row == 14) return 5;        // six ops per row
     if (row == LEVEL_ROW) return LEVEL_COL;
@@ -566,10 +566,12 @@ void SampleEditorModule::draw(Canvas& c, int x, int y, const SampleEditorState& 
         std::string index = std::to_string(s.sliceIndex);
         if (s.sliceMethod == SLICE_TRANSIENT || s.sliceMethod == SLICE_MANUAL)
             index += " / " + std::to_string(s.slice_index_ceiling() + 1);
-        sample_field(c, x + 85, y + content_y(11), 263, "INDEX", index,
-                     s.cursorRow == 11 && s.cursorCol == 0, t);
-        sample_field(c, x + 352, y + content_y(11), 269, "START f", std::to_string(s.effective_slice_position()),
+        sample_field(c, x + 85, y + content_y(11), 150, "INDEX", index,
+                     s.cursorRow == 11 && s.cursorCol == 0, t, 2);
+        sample_field(c, x + 239, y + content_y(11), 178, "START f", std::to_string(s.effective_slice_position()),
                      s.cursorRow == 11 && s.cursorCol == 1, t, 2);
+        sample_button(c, x + 421, y + content_y(11), 96, "CLEAR", s.cursorRow == 11 && s.cursorCol == 2, t, 2);
+        sample_button(c, x + 521, y + content_y(11), 100, "TO PHRASE", s.cursorRow == 11 && s.cursorCol == 3, t, 2);
     } else {
         c.draw_text("FIND HITS scans the selection", x + 94, y + content_y(11) + 5, t.textEmpty, 1, 2);
     }

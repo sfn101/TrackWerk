@@ -146,6 +146,16 @@ for now (2026-12-02). A 20 s scan takes about 0.1 s on Windows.
    rows' worth continues in further phrases, chained in a new chain. The status line names the phrase and chain to
    place on SONG. A chopped break plays at once and is then rearranged.
 
+Decided while building (2026-12-04): CLEAR and TO PHRASE sit on the INDEX row (row 11), after INDEX and
+START f, because the slice tools row is full; eight buttons there clipped their names (rendered with the
+app's own drawing code). Row 11 shows only when slicing is on, which is the only time either does anything.
+TO PHRASE always makes a new chain, even for one phrase, so it can be placed on SONG with one A (it becomes
+the last edited chain). Free phrases and chains are those blank and placed nowhere; all are found before
+anything is written, else "NO FREE PHRASES / n NEEDED" or "NO FREE CHAINS". Two chops on one row go on
+consecutive rows. At most 72 chops (C-4 to B-9) and 16 phrases. The instrument takes the editor's cuts and
+SLICE CUT if it was OFF. CLEAR's UNDO restores the cuts and MODE, while no cut was added and no audio edit
+was made since; the multi-step undo of phase 3 replaces this.
+
 ### Phase 3: undo with steps, and redo, in the sample editor
 
 UNDO keeps several steps instead of one, with REDO beside it. Steps are limited by memory, not by count: a budget

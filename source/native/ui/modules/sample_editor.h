@@ -150,6 +150,9 @@ struct SampleEditorState {
         int manualKeyMethod = -1, manualKeyParam = -1;
     } undoMarkers;
     UndoMarkers heldUndoMarkers;   // the snapshot a new backup replaced, until it is settled
+    // What CLEAR removed, for UNDO while no cut was added since; any audio backup drops it.
+    UndoMarkers clearedCuts;
+    int clearedSliceMethod = -1;
 
     // ── Row 16: the FX row ───────────────────────────────────────────────────────────────────────
     int fxType   = 0;   // 0 = OTT, 1 = DUST, 2 = DRIVE, 3 = EQ, 4 = SYNC

@@ -307,6 +307,8 @@ enum class HelpTopic {
     SE_SLICE_BY,
     SE_SLICE_INDEX,
     SE_SLICE_POS,
+    SE_SLICE_CLEAR,
+    SE_TO_PHRASE,
     SE_OP_CROP,
     SE_OP_COPY,
     SE_OP_CUT,
@@ -952,6 +954,8 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "A on INDEX while playing: a cut",
       "A on ADD splits, hold A: move it",
       "A on FIND HITS proposes cuts",
+      "A on CLEAR removes every cut",
+      "A on TO PHRASE: chops to notes",
       "A on CHOP opens the preview",
       "",
       "EDIT:",
@@ -2551,6 +2555,25 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"A+←/→ drags it a little",
       "A+↑/↓ drags it a lot",
       "A+B puts it back, or deletes it"}},
+    /* SE_SLICE_CLEAR */
+    {"CLEAR: remove every cut", "The audio is not touched.", "UNDO brings the cuts back.",
+     {"Every cut goes and MODE turns",
+      "to MANUAL: the sample is one",
+      "slice again. The audio is not",
+      "touched. UNDO brings the cuts",
+      "back, until the next audio edit."},
+     {"A clears, UNDO brings them back"}},
+    /* SE_TO_PHRASE */
+    {"TO PHRASE: chops to a phrase", "One note per chop, in time,", "in a new chain.",
+     {"Each chop becomes a note (C-4 is",
+      "the first) on the row nearest",
+      "its time at the song TEMPO,",
+      "so the break plays as recorded.",
+      "Long samples fill more phrases.",
+      "They go in a new chain: A on an",
+      "empty SONG cell places it. The",
+      "instrument takes these cuts."},
+     {"A writes the phrase and chain"}},
     /* SE_OP_CROP */
     {"CROP: keep only the selection", "Everything outside it is", "thrown away.",
      {"The rest of the sample is thrown",
@@ -3685,6 +3708,8 @@ inline HelpTopic sample_editor_cell_topic(int row, int column, int slice_method)
             if (column == 2) return HelpTopic::SE_SLICE_TYPE;
             return column == 3 ? HelpTopic::SE_SLICE_COUNT : HelpTopic::NONE;
         case 11:
+            if (column == 2) return HelpTopic::SE_SLICE_CLEAR;
+            if (column == 3) return HelpTopic::SE_TO_PHRASE;
             return (column == 1) ? HelpTopic::SE_SLICE_POS : HelpTopic::SE_SLICE_INDEX;
         case SampleEditorModule::TO_INST_ROW:
             if (column == SampleEditorModule::FIND_HITS_COL) return HelpTopic::SE_FIND_HITS;

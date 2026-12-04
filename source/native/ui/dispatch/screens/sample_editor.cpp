@@ -203,7 +203,7 @@ GestureResult InputDispatcher::sample_editor_screen(Gesture g) {
                 return GestureResult::TAKEN;
             }
             // The SLICE DETAIL row: a moved boundary back where its method put it; otherwise, gone.
-            if (se.cursorRow == 11) {
+            if (se.cursorRow == 11 && se.cursorCol <= 1) {
                 reset_slice_marker();
                 return GestureResult::TAKEN;
             }
@@ -346,6 +346,7 @@ void InputDispatcher::init_sample_editor_state() {
     // ⚠️ SOURCE opens on STEREO for a stereo sample: any other mode saves one channel.
     se.sourceMode = se.hasStereoData ? 2 /*STEREO*/ : 0;
     se.undoMarkers = {};   // a fresh editor session: no backup's markers yet
+    se.clearedCuts = {};
     se.heldUndoMarkers = {};
 
     se.waveformData  = host_.sample_waveform(se.instrumentId, waveform_bins(), 0, 0,
@@ -655,6 +656,32 @@ void InputDispatcher::finish_pending_cut(bool commit) {
     if (commit) add_cut_at(at);
 }
 
+void InputDispatcher::clear_slice_cuts() {
+    SampleEditorState& se = s_.sampleEditor;
+    if (current_slices().size() <= 1) return;   // DIVIDE's own cuts count: they are not in a list
+    SampleEditorState::UndoMarkers kept;
+    try {
+        kept.length          = se.totalFrames;
+        kept.fileMarkers     = se.fileMarkers;
+        kept.manualMarkers   = se.manualMarkers;
+        kept.manualKeyMethod = se.manualKeyMethod;
+        kept.manualKeyParam  = se.manualKeyParam;
+    } catch (const std::bad_alloc&) {
+        se.toolMessage = "NOT ENOUGH MEMORY TO KEEP THE CUTS";
+        set_status(s_, se.toolMessage, false);
+        return;
+    }
+    se.clearedSliceMethod = se.sliceMethod;
+    se.clearedCuts = std::move(kept);
+    se.manualMarkers.clear();
+    se.sliceMethod = SampleEditorModule::SLICE_MANUAL;   // an empty MANUAL list: one slice, the whole sample
+    se.manualKeyMethod = se.sliceMethod;
+    se.manualKeyParam = 0;
+    se.isModified = true;
+    se.sliceIndex = 0;
+    se.toolMessage = "CUTS CLEARED / UNDO BRINGS THEM BACK";
+}
+
 void InputDispatcher::take_cuts_as_own() {
     SampleEditorState& se = s_.sampleEditor;
     for (auto& m : se.manualMarkers) m.originFrame = -1;   // A+B now deletes any of them
@@ -891,6 +918,8 @@ void InputDispatcher::sample_editor_confirm() {
         // ── Row 11: cut a boundary at the playhead, mid-audition ─────────────────────────────────
         // On A's release (defer_a_to_release), at the playhead of the press. Editor state: no backup.
         case 11:
+            if (se.cursorCol == 2) { clear_slice_cuts(); break; }
+            if (se.cursorCol == 3) { sample_editor_to_phrase(); break; }
             tap_slice_marker();
             break;
 
@@ -962,6 +991,18 @@ void InputDispatcher::sample_editor_confirm() {
                 case 4: in_place([&] { host_.reverse_sample(instId, startF, endF); }); break;
 
                 case 5: {   // UNDO — one level, and it may restore a DIFFERENT length
+                    // CLEAR's undo first: the cuts it removed, while none was added since.
+                    if (se.clearedCuts.length == se.totalFrames && se.marker_count() == 0) {
+                        se.fileMarkers     = std::move(se.clearedCuts.fileMarkers);
+                        se.manualMarkers   = std::move(se.clearedCuts.manualMarkers);
+                        se.manualKeyMethod = se.clearedCuts.manualKeyMethod;
+                        se.manualKeyParam  = se.clearedCuts.manualKeyParam;
+                        se.sliceMethod     = se.clearedSliceMethod;
+                        se.clearedCuts     = {};
+                        se.sliceIndex      = 0;
+                        se.toolMessage     = "CUTS BACK";
+                        break;
+                    }
                     const int lengthBefore = se.totalFrames;
                     const bool bufferBack = host_.undo_sample(instId);
                     {   // RATE and BIT show the step the restored buffer stands on.
@@ -1170,6 +1211,7 @@ bool InputDispatcher::begin_sample_backup(int instId, int64_t extraBytes, bool r
     }
     se.heldUndoMarkers = std::move(se.undoMarkers);
     se.undoMarkers = std::move(snapshot);
+    se.clearedCuts = {};   // UNDO now means this edit
     return true;
 }
 
@@ -1384,6 +1426,7 @@ void InputDispatcher::save_sample_to(const std::string& path, bool adopt_name) {
         host_.free_sample_undo(se.instrumentId);
         se.undoMarkers = {};
         se.heldUndoMarkers = {};
+        se.clearedCuts = {};
         // ⚠️ A mono save reloads the file: the buffer may still be stereo, and the slot must match.
         const bool wrote_mono = !(se.hasStereoData && se.sourceMode == 2);
         bool reloaded = true;

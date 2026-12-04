@@ -22,7 +22,7 @@ Work top to bottom. Each item has its own spec; finish (build, test on Windows, 
 | 14 | Sound: sample interpolation | [sample-interpolation.md](sample-interpolation.md) | Done |
 | 15 | Sound: oversampled drive | [oversampled-drive.md](oversampled-drive.md) | Done |
 | 16 | Recording on Windows | [recording-windows.md](recording-windows.md) | Done |
-| 23 | **Slicer and sample editor enhancements** (high priority since 2026-12-02: phases 1-2 unblock item 17) | [slicer-enhancements.md](slicer-enhancements.md) | **In progress:** phase 1 Done 2026-12-03 (branch `slicer-enhancements`); phase 2 in progress: CLEAR and TO PHRASE built (`76a895d`), the editor rebuilt in pages next ([sample-editor-pages.md](sample-editor-pages.md)) |
+| 23 | **Slicer and sample editor enhancements** (high priority since 2026-12-02: phases 1-2 unblock item 17) | [slicer-enhancements.md](slicer-enhancements.md) | Done 2026-12-04 (branch `slicer-enhancements`): phases 1-3, 5, 6; phase 4 dropped (OVERWRITE stays final and asks first) |
 | 17 | Help and lessons: A help pass, B easier-to-read help, C the lessons course | [help-and-lessons.md](help-and-lessons.md) | **Paused 2026-12-02** (see "Lessons paused" below) |
 | 19 | Chord editor | [chord-editor.md](chord-editor.md) | Spec ready |
 | 20 | More visualizers (14 styles) | [more-visualizers.md](more-visualizers.md) | Done |

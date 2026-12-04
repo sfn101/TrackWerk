@@ -1513,6 +1513,22 @@ void InputDispatcher::sample_editor_confirm() {
                     case 1: in_place([&](int a, int b) { host_.invert_polarity_sample(instId, a, b); }); break;
                     case 2: in_place([&](int a, int b) { host_.declick_sample(instId, a, b,
                                                       std::max(1, se.sampleRate / 500)); }); break;
+                    case SampleEditorModule::XFADE_COL: {
+                        // The selection is the loop: its end is blended into its start, then cut off.
+                        if (!one_range()) break;
+                        const int ms = SampleEditorModule::xfade_ms()[static_cast<size_t>(std::clamp(se.xfadeIndex, 0, 5))];
+                        const int frames = static_cast<int>(int64_t(se.sampleRate) * ms / 1000);
+                        if (frames < 1 || frames * 2 > endF - startF) { cancel("SELECT A LOOP TWICE AS LONG AS XFADE"); break; }
+                        if (resizing(se.totalFrames - frames, [&] {
+                                host_.crossfade_loop_head(instId, startF, endF, frames);
+                                return host_.delete_sample_region(instId, endF - frames, endF);
+                            })) {
+                            se.selectionStart = startF;
+                            se.selectionEnd = endF - frames;
+                            se.toolMessage = "LOOP CROSSFADED: " + std::to_string(ms) + " ms";
+                        }
+                        break;
+                    }
                     case SampleEditorModule::LEVEL_COL:
                         // shortcut: the level box measures and keeps one range; per-pick levels wait for multi-range undo (phase 3).
                         if (picks) { cancel("GAIN dB: ONE RANGE FOR NOW / CLEAR PICKS"); break; }

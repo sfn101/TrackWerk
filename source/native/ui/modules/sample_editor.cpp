@@ -20,6 +20,10 @@ const std::string& at(const std::vector<std::string>& v, int i) {
     return v[static_cast<size_t>(std::clamp(i, 0, static_cast<int>(v.size()) - 1))];
 }
 
+int at_int(const std::vector<int>& v, int i) {
+    return v.empty() ? 0 : v[static_cast<size_t>(std::clamp(i, 0, static_cast<int>(v.size()) - 1))];
+}
+
 /** A vertical 1px rule from (x, y0), `h` tall. */
 void v_line(Canvas& c, int x, int y0, int h, Argb color, int thickness = 1) {
     if (h <= 0) return;   // a zero-length butt-capped line draws nothing; neither does this
@@ -64,6 +68,10 @@ const std::vector<std::string>& SampleEditorModule::sync_types() {
 }
 const std::vector<std::string>& SampleEditorModule::slice_methods() {
     static const std::vector<std::string> v{"TRANSIENT", "DIVIDE", "OFF", "MANUAL", "BEAT"};
+    return v;
+}
+const std::vector<int>& SampleEditorModule::xfade_ms() {
+    static const std::vector<int> v{10, 25, 50, 100, 250, 500};
     return v;
 }
 const std::vector<std::string>& SampleEditorModule::beat_grids() {
@@ -117,7 +125,7 @@ std::vector<std::vector<SampleEditorModule::Cell>> SampleEditorModule::page_rows
             rows.push_back({{PICK_ROW, 0}, {PICK_ROW, 1}, {12, 2}, {12, 3}});           // PICK  CLEAR  SEL SLICE  SEL ALL
             rows.push_back({{13, 0}, {13, 2}, {13, 1}, {13, 4}, {13, 5}});            // CROP CUT COPY PASTE DEL
             rows.push_back({{14, 0}, {15, LEVEL_COL}, {14, 1}, {14, 2}, {14, 4}, {14, 3}});   // NORM GAIN FADES REVERSE SILENCE
-            rows.push_back({{13, 3}, {15, 0}, {15, 1}, {15, 2}, {12, TO_INST_COL}});  // DUPL DC FIX INVERT DECLICK TO INST
+            rows.push_back({{13, 3}, {15, 0}, {15, 1}, {15, 2}, {15, XFADE_COL}, {12, TO_INST_COL}});  // DUPL DC FIX INVERT DECLICK XFADE TO INST
             break;
         case PAGE_FX:
             rows.push_back({{16, 0}, {16, 1}, {1, 2}});   // EFFECT  AMOUNT  RATE
@@ -697,7 +705,10 @@ void SampleEditorModule::draw_cell(Canvas& c, int x, int y, int w, const Cell& c
         }
         case 13: button(at(ops_row1(), cell.col)); return;
         case 14: button(cell.col == REDO_COL ? "REDO" : at(ops_row2(), cell.col)); return;
-        case 15: button(at(ops_row3(), cell.col)); return;
+        case 15:
+            if (cell.col == XFADE_COL) field("XFADE", std::to_string(at_int(xfade_ms(), s.xfadeIndex)) + " ms");
+            else button(at(ops_row3(), cell.col));
+            return;
         case 16:
             if (cell.col == 0) field("EFFECT", at(fx_types(), s.fxType));
             else if (cell.col == 2) button("APPLY");
@@ -1089,7 +1100,14 @@ CursorContext SampleEditorModule::cursor_context(const SampleEditorState& s) con
             }
             return cc::none();
 
-        case 9: case 12: case 13: case 14: case 15:
+        case 15:
+            if (s.cursorCol == XFADE_COL) {   // A+LEFT/RIGHT picks the length; A applies it
+                std::vector<std::string> names;
+                for (const int ms : xfade_ms()) names.push_back(std::to_string(ms) + " ms");
+                return cc::toggle_ternary(names[static_cast<size_t>(std::clamp(s.xfadeIndex, 0, static_cast<int>(names.size()) - 1))], names);
+            }
+            return cc::none();
+        case 9: case 12: case 13: case 14:
             return cc::none();   // the op buttons: A fires them, there is nothing to step
 
         case 16:
@@ -1239,6 +1257,13 @@ SampleEditorInputResult SampleEditorModule::handle_input(SampleEditorState& s,
                 s.selectionStart  = start;
                 s.selectionEnd    = end;
                 r.modified        = true;
+            }
+            break;
+
+        case 15:
+            if (s.cursorCol == XFADE_COL) {
+                s.xfadeIndex = std::clamp(v, 0, static_cast<int>(xfade_ms().size()) - 1);
+                r.modified = true;
             }
             break;
 

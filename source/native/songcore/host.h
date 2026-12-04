@@ -424,6 +424,7 @@ class SongcoreHost {
     void remove_dc_offset_sample(int id, int start, int end) { if (engine_) engine_->removeDcOffsetSample(id, start, end); }
     void invert_polarity_sample(int id, int start, int end) { if (engine_) engine_->invertPolaritySample(id, start, end); }
     void declick_sample(int id, int start, int end, int edgeFrames) { if (engine_) engine_->declickSample(id, start, end, edgeFrames); }
+    void crossfade_loop_head(int id, int start, int end, int frames) { if (engine_) engine_->crossfadeLoopHead(id, start, end, frames); }
 
     // The FX row: START applies for real and plays, the next gesture restores this backup; only APPLY
     // keeps it. Separate from the undo slot.

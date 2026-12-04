@@ -493,6 +493,29 @@ int main(int argc, char** argv) {
             dispatch.on_button_a();
             check(host.sample_length(0) == 144000 && e.toolMessage == "NEEDS ONE RANGE: CLEAR PICKS FIRST",
                   "CROP with picks: refused, it needs one range");
+            // XFADE: the selection's end is blended into its start and cut off; UNDO puts it back.
+            e.picks.clear();
+            e.selectionStart = 0;
+            e.selectionEnd = 96000;
+            e.xfadeIndex = 2;   // 50 ms at the WAV's own rate
+            const int fade = e.sampleRate * 50 / 1000;
+            const float tailBefore = host.sample_level_peak(0, 96000 - fade, 96000);
+            e.cursorRow = 15;
+            e.cursorCol = SampleEditorModule::XFADE_COL;
+            dispatch.on_button_a();
+            check(host.sample_length(0) == 144000 - fade && e.selectionEnd == 96000 - fade && tailBefore > 0.f,
+                  "XFADE 50 ms: the loop is 50 ms shorter, its end blended into its start");
+            e.cursorRow = 14;
+            e.cursorCol = 5;
+            dispatch.on_button_a();
+            check(host.sample_length(0) == 144000, "UNDO puts the crossfaded loop back");
+            e.selectionStart = 0;
+            e.selectionEnd = 3000;   // too short for 50 ms both ways
+            e.cursorRow = 15;
+            e.cursorCol = SampleEditorModule::XFADE_COL;
+            dispatch.on_button_a();
+            check(host.sample_length(0) == 144000 && e.toolMessage == "SELECT A LOOP TWICE AS LONG AS XFADE",
+                  "XFADE on a selection shorter than twice its length is refused");
         }
 
         // AUDITION: A switches it; stepping SLICE still steps (and plays the slice when ON).

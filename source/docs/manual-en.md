@@ -883,7 +883,7 @@ opens on the page you used last.
 | Page | What is on it |
 |---|---|
 | SLICE | SLICE, START, LENGTH of the slice you are on · ADD MARK, REMOVE MARK, CLEAR MARKS, AUDITION · SLICE PITCH, SLICE PAN · MODE, SENS, TYPE, HITS (or MODE, PARTS) · FIND HITS, TO PHRASE, TO INST, CHOP TO FILES. With MODE OFF only MODE, ADD MARK and FIND HITS show. |
-| EDIT | START, END, LENGTH of the selection (or the picked slices) · PICK SLICES, CLEAR PICKS, SEL SLICE, SEL ALL · CROP, CUT, COPY, PASTE, DEL · NORM, GAIN dB, FADE IN, FADE OUT, REVERSE, SILENCE · DUPL, DC FIX, INVERT, DECLICK, TO INST · SEL SLICE, SEL ALL |
+| EDIT | START, END, LENGTH of the selection (or the picked slices) · PICK SLICES, CLEAR PICKS, SEL SLICE, SEL ALL · CROP, CUT, COPY, PASTE, DEL · (and XFADE on the last row) · NORM, GAIN dB, FADE IN, FADE OUT, REVERSE, SILENCE · DUPL, DC FIX, INVERT, DECLICK, TO INST · SEL SLICE, SEL ALL |
 | FX | EFFECT, AMOUNT, RATE · PITCH, FIT TO · APPLY |
 | FILE | NAME · SOURCE, BIT · LOAD, SAVE, OVERWRITE, RECORD |
 
@@ -996,6 +996,7 @@ These modify the waveform in memory (UNDO is available after each operation).
 | FADE OUT | Apply a linear fade-out over the selection. |
 | SILENCE | Zero out the selection. |
 | REVERSE | Reverse the selection. |
+| XFADE | For a sound that loops: select the loop, choose a length (10 to 500 ms) with A+LEFT/RIGHT, press A. The loop's last part is blended into its first part (equal power) and then cut off, so its end flows into its start without a click. The selection must be at least twice the length. One UNDO takes it back. |
 | UNDO / REDO | In the top row of every page. UNDO steps back one edit at a time (SELECT + UP), REDO steps forward again (SELECT + DOWN). |
 
 > [!WARNING]

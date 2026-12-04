@@ -173,6 +173,7 @@ struct SampleEditorState {
     std::vector<int> picks;
     // AUDITION (SLICE page): stepping to a slice, or moving the picking outline, plays it. Kept across opens.
     bool sliceAudition = true;
+    int  xfadeIndex = 2;   // XFADE length, an index into xfade_ms(): 50 ms to begin with
     // MODE BEAT: the loop's tempo and the grid. `beatBpmGuess`: what the file name or its length in whole
     // bars says (the editor fills it on open); TEMPO starts there, drawn "~" while it is still the guess.
     int  beatBpm = 0, beatBpmGuess = 120, beatGrid = 2;   // grid 0 = 1/4, 1 = 1/8, 2 = 1/16
@@ -327,6 +328,8 @@ public:
     static constexpr int AUDITION_COL = 4;   // on row 11, after SLICE, START, CLEAR MARKS, TO PHRASE
     static constexpr int SLICE_PITCH_COL = 5, SLICE_PAN_COL = 6;   // row 11 too
     static constexpr int REDO_COL = 6;   // on row 14, after UNDO
+    static constexpr int XFADE_COL = 4;  // on row 15, after GAIN dB
+    static const std::vector<int>& xfade_ms();   // 10 25 50 100 250 500
     static std::vector<std::vector<Cell>> page_rows(const SampleEditorState& s, int page);
     // The cursor moves on the page's grid; a cell the page no longer shows moves it to one it does.
     static void step_row(SampleEditorState& s, int delta);

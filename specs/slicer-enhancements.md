@@ -202,7 +202,11 @@ until set, A+B goes back to it. Left for later (marked `shortcut:` in the code):
    marked as a guess.
 Built together with "Smarter loop tempo" from the OZMA section of the roadmap.
 
-### Phase 6: loop crossfade
+### Phase 6: loop crossfade - Done 2026-12-04
+
+Built as XFADE on the EDIT page's last row: the selection is the loop; A+LEFT/RIGHT picks 10, 25, 50, 100, 250 or
+500 ms; A blends the loop's last part into its first (equal power) and deletes the last part, one UNDO step.
+Refused with picks and when the selection is shorter than twice the length.
 
 An **XFADE** operation in the editor: blend the end of the loop into its start over a chosen length, so a
 sustained sound loops without a click. Rendered into the sample (no playback cost).

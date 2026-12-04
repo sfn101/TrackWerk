@@ -380,6 +380,24 @@ void AudioEngine::declickSample(int id, int startFrame, int endFrame, int edgeFr
     }
 }
 
+void AudioEngine::crossfadeLoopHead(int id, int startFrame, int endFrame, int frames) {
+    if (id < 0 || id >= 256 || frames <= 0) return;
+    std::lock_guard<std::mutex> lock(sampleEditMutex);
+    if (!samples[id]) return;
+    const int len = sampleLengths[id].load();
+    startFrame = std::clamp(startFrame, 0, len);
+    endFrame = std::clamp(endFrame, 0, len);
+    if (frames * 2 > endFrame - startFrame) return;
+    dropRateBasis(id);
+    for (int i = 0; i < frames; ++i) {
+        const float t = (i + 0.5f) / static_cast<float>(frames);
+        const float in = std::sin(t * 1.57079632679f), out = std::cos(t * 1.57079632679f);
+        const int head = startFrame + i, tail = endFrame - frames + i;
+        samples[id][head] = samples[id][head] * in + samples[id][tail] * out;
+        if (samplesRight[id]) samplesRight[id][head] = samplesRight[id][head] * in + samplesRight[id][tail] * out;
+    }
+}
+
 bool AudioEngine::backupSample(int id, int64_t extraBytes) {
     if (id < 0 || id >= 256) return false;
     std::lock_guard<std::mutex> lock(sampleEditMutex);

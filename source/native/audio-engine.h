@@ -250,6 +250,9 @@ public:
     void removeDcOffsetSample(int id, int startFrame, int endFrame);
     void invertPolaritySample(int id, int startFrame, int endFrame);
     void declickSample(int id, int startFrame, int endFrame, int edgeFrames);
+    // XFADE's first half: the loop's first `frames` become its last `frames` fading out (equal power)
+    // over its first ones fading in. The caller then deletes the last `frames`, so the end flows into the start.
+    void crossfadeLoopHead(int id, int startFrame, int endFrame, int frames);
     // False leaves both the sample and previous Undo untouched; callers abort the edit then.
     // The backup takes the RATE basis along (the cached original, its rate, the RATE/BIT step), so an
     // Undo brings back the whole state: later RATE steps start from the same original as before.

@@ -317,6 +317,7 @@ enum class HelpTopic {
     SE_OP_REDO,
     SE_BEAT_TEMPO,
     SE_BEAT_GRID,
+    SE_XFADE,
     SE_OP_CROP,
     SE_OP_COPY,
     SE_OP_CUT,
@@ -2721,6 +2722,17 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "beat (1/8) or quarter beat",
       "(1/16), from the start."},
      {"A+LEFT/RIGHT picks the grid"}},
+    /* SE_XFADE */
+    {"XFADE: a loop with no click", "The end of the selection blends", "into its start, then is cut.",
+     {"Select the loop. A blends its",
+      "last 10 to 500 ms into its first",
+      "ones (equal power) and cuts them",
+      "off, so the end flows into the",
+      "start. The loop must be at least",
+      "twice the XFADE. UNDO takes it",
+      "back."},
+     {"A+LEFT/RIGHT picks the length",
+      "A crossfades the selection"}},
     /* SE_OP_REDO */
     {"REDO: undo the UNDO", "Brings back what UNDO took.", "SELECT+DOWN does it too.",
      {"Brings back the steps UNDO took,",
@@ -3806,6 +3818,7 @@ inline HelpTopic sample_editor_cell_topic(int row, int column, int slice_method)
             if (column == SampleEditorModule::REDO_COL) return HelpTopic::SE_OP_REDO;
             return op_col ? OPS_2[column] : HelpTopic::NONE;
         case SampleEditorModule::LEVEL_ROW:
+            if (column == SampleEditorModule::XFADE_COL) return HelpTopic::SE_XFADE;
             return column == SampleEditorModule::LEVEL_COL ? HelpTopic::SE_OP_GAIN : HelpTopic::NONE;
 
         case 16:

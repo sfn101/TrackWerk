@@ -57,15 +57,15 @@ int main(int argc,char** argv) {
     // The pages (specs/sample-editor-pages.md): the strip on top of every page, rows that wrap,
     // columns that keep their place across the screen, and each page its own cursor.
     s.sliceMethod=SampleEditorModule::SLICE_MANUAL;s.page=SampleEditorModule::PAGE_EDIT;s.cursorRow=8;s.cursorCol=0;
-    SampleEditorModule::step_row(s,-1);assert(s.cursorRow==1&&s.cursorCol==0);          // START -> ZOOM
+    SampleEditorModule::step_row(s,-1);assert(s.cursorRow==9&&s.cursorCol==0);          // START -> FIT, the same place
     SampleEditorModule::step_row(s,-1);assert(s.cursorRow==12&&s.cursorCol==2);         // ZOOM wraps to SEL SLICE
     SampleEditorModule::step_row(s,1);SampleEditorModule::step_row(s,1);
     SampleEditorModule::step_col(s,1);assert(s.cursorRow==8&&s.cursorCol==1);           // START -> END
     SampleEditorModule::step_col(s,1);assert(s.cursorRow==8&&s.cursorCol==1);           // LENGTH is never the cursor
-    SampleEditorModule::step_row(s,1);assert(s.cursorRow==13&&s.cursorCol==4);          // END -> PASTE, the same place
+    SampleEditorModule::step_row(s,1);assert(s.cursorRow==13&&s.cursorCol==1);          // END -> COPY, the same place
     SampleEditorModule::set_page(s,SampleEditorModule::PAGE_SLICE);assert(s.cursorRow==11&&s.cursorCol==0);
     SampleEditorModule::set_page(s,SampleEditorModule::PAGE_SLICE-1);assert(s.page==SampleEditorModule::PAGE_FILE);
-    SampleEditorModule::set_page(s,SampleEditorModule::PAGE_EDIT);assert(s.cursorRow==13&&s.cursorCol==4);   // kept
+    SampleEditorModule::set_page(s,SampleEditorModule::PAGE_EDIT);assert(s.cursorRow==13&&s.cursorCol==1);   // kept
     s.page=SampleEditorModule::PAGE_SLICE;s.sliceMethod=SampleEditorModule::SLICE_OFF;s.cursorRow=11;s.cursorCol=1;
     SampleEditorModule::snap_cursor(s);assert(s.cursorRow==10&&s.cursorCol==0);         // slicing OFF: MODE
     assert(SampleEditorModule::time_text(48000*62+17280,48000)=="1:02.360"&&SampleEditorModule::time_text(24000,48000)=="0.500 s");

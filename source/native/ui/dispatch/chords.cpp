@@ -44,7 +44,8 @@ void InputDispatcher::on_a_released(bool cancelled) {
         host_.stop_preview(/*cut=*/true);
     }
     insertHeld_ = false;
-    // ADD @S held: the cut lands now, where A+D-pad left it, unless another button took the hold.
+    s_.sampleEditor.markDragSlice = -1;   // a drag of a slice's mark ends with A: the next one is a new UNDO step
+    // ADD MARK: the mark goes where the line is (or the tapped line stays up), unless another button took the hold.
     if (s_.sampleEditor.pendingCut >= 0) finish_pending_cut(!cancelled);
     if (cancelled) {
         s_.fxHelper = {};

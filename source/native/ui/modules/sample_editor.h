@@ -94,8 +94,11 @@ struct SampleEditorState {
     // marker (`slice_marker_index()`). Under MANUAL it reaches one past the last slice: the next one.
     int sliceIndex       = 0;
 
-    // ADD @S held: where the cut will land on A's release, drawn as its own line. −1 = none.
+    // ADD MARK: where the mark will go, drawn as its own line. −1 = none. Held, A's release places it;
+    // tapped, it stays (`placingCut`): the D-pad moves it, START plays from it, A places, B cancels.
     int64_t pendingCut = -1;
+    bool    placingCut = false;
+    bool    pendingMoved = false;   // the held line was moved: the release places it rather than keeping it up
 
     // ⚠️ Kept for UNDO and the two SYNC ops; the slice rows read `effective_slice_position()`.
     int64_t slicePosition = 0;
@@ -156,9 +159,11 @@ struct SampleEditorState {
         int manualKeyMethod = -1, manualKeyParam = -1;
     } undoMarkers;
     UndoMarkers heldUndoMarkers;   // the snapshot a new backup replaced, until it is settled
-    // What CLEAR removed, for UNDO while no cut was added since; any audio backup drops it.
-    UndoMarkers clearedCuts;
-    int clearedSliceMethod = -1;
+    // The marks before the last mark edit (add, remove, move, CLEAR MARKS, applied hits), for UNDO.
+    // One step; any audio backup drops it, since UNDO then means that edit. `length` < 0 = none.
+    UndoMarkers markUndo;
+    int markUndoMethod = -1, markUndoSlice = 0;
+    int markDragSlice = -1;   // a drag of this slice's mark took the snapshot; −1 = the next one takes it
 
     // ── Row 16: the FX row ───────────────────────────────────────────────────────────────────────
     int fxType   = 0;   // 0 = OTT, 1 = DUST, 2 = DRIVE, 3 = EQ, 4 = SYNC

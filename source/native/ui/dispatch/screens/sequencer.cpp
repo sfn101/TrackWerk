@@ -290,6 +290,17 @@ void InputDispatcher::record_sequence_edit(const std::optional<SequenceHistory::
 }
 
 bool InputDispatcher::on_phrase_history(Button direction, bool reclaimArrow) {
+    // The sample editor: SELECT+UP is its UNDO (one step; no redo yet).
+    if (!reclaimArrow && s_.currentScreen == ScreenType::SAMPLE_EDITOR && !top_layer()) {
+        if (direction == Button::DPAD_DOWN) { set_status(s_, "NO REDO IN THE SAMPLE EDITOR YET", false); return true; }
+        const int row = s_.sampleEditor.cursorRow, col = s_.sampleEditor.cursorCol;
+        s_.sampleEditor.cursorRow = 14;
+        s_.sampleEditor.cursorCol = 5;
+        sample_editor_confirm();
+        s_.sampleEditor.cursorRow = row;
+        s_.sampleEditor.cursorCol = col;
+        return true;
+    }
     // SONG, CHAIN and TABLE: SELECT+UP undoes, SELECT+DOWN redoes, as on PHRASE.
     if (!reclaimArrow && sequence_history_context()) {
         const bool redo = direction == Button::DPAD_DOWN;

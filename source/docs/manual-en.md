@@ -883,13 +883,15 @@ opens on the page you used last.
 | Page | What is on it |
 |---|---|
 | SLICE | SLICE, START, LENGTH of the slice you are on · ADD MARK, REMOVE MARK, CLEAR MARKS · MODE, SENS, TYPE, HITS (or MODE, PARTS) · FIND HITS, TO PHRASE, TO INST, CHOP TO FILES. With MODE OFF only MODE, ADD MARK and FIND HITS show. |
-| EDIT | START, END, LENGTH of the selection · CROP, CUT, COPY, PASTE, DEL, UNDO · NORM, GAIN dB, FADE IN, FADE OUT, REVERSE, SILENCE · DUPL, DC FIX, INVERT, DECLICK, TO INST · SEL SLICE, SEL ALL |
-| FX | EFFECT, AMOUNT, RATE · PITCH, FIT TO · APPLY, UNDO |
+| EDIT | START, END, LENGTH of the selection · CROP, CUT, COPY, PASTE, DEL · NORM, GAIN dB, FADE IN, FADE OUT, REVERSE, SILENCE · DUPL, DC FIX, INVERT, DECLICK, TO INST · SEL SLICE, SEL ALL |
+| FX | EFFECT, AMOUNT, RATE · PITCH, FIT TO · APPLY |
 | FILE | NAME · SOURCE, BIT · LOAD, SAVE, OVERWRITE, RECORD |
 
 The row above the wave is the same on every page: **ZOOM**, **FIT** (zoom to the selection, which on the
-SLICE page is the slice), **ALL** (the whole sample), **SNAP** and **WAVE** (how tall the wave is drawn, 1X to
-8X; the sound does not change). UP from a page's top row reaches it, and UP from it goes to the page's last
+SLICE page is the slice), **ALL** (the whole sample), **SNAP**, **WAVE** (how tall the wave is drawn, 1X to
+8X; the sound does not change) and **UNDO**. **SELECT + UP** is UNDO too, from any cell. UNDO takes back
+the last edit: an audio edit, or a change to the marks (adding, removing, moving or clearing them, or
+applying FIND HITS). It is one step for now; SELECT + DOWN (redo) comes later. UP from a page's top row reaches it, and UP from it goes to the page's last
 row. The line at the foot of the screen says what the page's buttons act on.
 
 Times are shown in seconds to the millisecond (`0.500 s`, or `1:02.345` from a minute up). Frames appear
@@ -1049,7 +1051,7 @@ first slice's START is the sample's own start (`0.000 s`) and does not move.
 | A + UP/DOWN | Move it by a coarse step |
 | A + B | A moved mark goes back where it was found; any other is deleted |
 | A *(on SLICE or START, while the sample plays)* | Put a mark at the playhead |
-| ADD MARK | Split the slice you are on in the middle (or mark at S, if you moved S inside a slice); the cursor goes to the new mark, so pressing again splits again. **Hold A** on ADD MARK and a `+` line shows where it will go: A + LEFT/RIGHT/UP/DOWN move it (fine / coarse, snapped like START), and **releasing A** places it. Another button pressed during the hold cancels it |
+| ADD MARK | **Press A** and a `+` line appears in the middle of the slice you are on (or at S, if you moved S inside a slice). It stays: LEFT/RIGHT move it a little, UP/DOWN a lot (snapped like START), R + UP/DOWN zooms, **START plays from the line** to the next mark so you hear exactly where it sits, **A** places the mark and **B** drops it. For a quick one, **hold A** instead: A + LEFT/RIGHT/UP/DOWN move the line and **releasing A** places it; B while holding drops it. The cursor goes to the new mark |
 | REMOVE MARK | Delete the mark at the start of the slice you are on |
 | CLEAR MARKS | Remove every mark: MODE turns to MANUAL and the sample is one slice again. The audio is not touched. UNDO brings the marks back, until the next audio edit |
 | TO PHRASE | Write the chops into phrases, see below |

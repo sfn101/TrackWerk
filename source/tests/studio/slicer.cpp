@@ -275,31 +275,63 @@ int main(int argc, char** argv) {
         };
         fresh();
         click();
-        check(e.marker_count() == 3 && e.marker_position(1) == 72000 && e.sliceIndex == 2,
-              "ADD @S click: splits the slice in the middle, the cursor on the new cut");
-        check(e.sliceMethod == SampleEditorModule::SLICE_MANUAL, "ADD @S: the cuts become the user's");
-        e.cursorRow = SampleEditorModule::TO_INST_ROW;
-        e.cursorCol = 0;
+        check(e.placingCut && e.pendingCut == 72000 && e.marker_count() == 2,
+              "ADD MARK tapped: the line stays up in the middle of the slice, nothing marked yet");
+        dispatch.on_dpad_right();
+        check(e.pendingCut > 72000 && e.cursorRow == SampleEditorModule::TO_INST_ROW && e.cursorCol == 0,
+              "ADD MARK placing: the D-pad moves the line, not the cursor");
+        const int64_t placedAt = e.pendingCut;
         click();
-        check(e.marker_count() == 4 && e.marker_position(2) == 84000, "ADD @S twice: splits the new slice again");
+        check(e.marker_count() == 3 && e.marker_position(1) == placedAt && e.sliceIndex == 2 && !e.placingCut && e.pendingCut < 0,
+              "ADD MARK placing: A places the mark where the line is, the cursor on it");
+        check(e.sliceMethod == SampleEditorModule::SLICE_MANUAL, "ADD MARK: the marks become the user's");
+        e.cursorRow = 14;
+        e.cursorCol = 5;
+        dispatch.on_button_a();
+        check(e.marker_count() == 2 && e.sliceMethod == SampleEditorModule::SLICE_TRANSIENT,
+              "UNDO after ADD MARK: the mark goes and MODE comes back");
+        fresh();
+        click();
+        dispatch.on_button_b();
+        check(!e.placingCut && e.pendingCut < 0 && e.marker_count() == 2 && app.currentScreen == ScreenType::SAMPLE_EDITOR,
+              "ADD MARK placing: B drops the line and stays in the editor");
         fresh();
         dispatch.on_a_deferred();
-        check(e.pendingCut == 72000 && e.marker_count() == 2, "ADD @S held: a pending cut shows, nothing cut yet");
+        check(e.pendingCut == 72000 && e.marker_count() == 2, "ADD MARK held: a pending line shows, nothing marked yet");
         dispatch.on_a_right();
         dispatch.on_a_up();
         const int64_t moved = e.pendingCut;
-        check(moved > 72000 && e.marker_count() == 2, "ADD @S held: A+arrows move the pending cut");
+        check(moved > 72000 && e.marker_count() == 2, "ADD MARK held: A+arrows move the line");
         dispatch.on_a_released();
         check(e.marker_count() == 3 && e.marker_position(1) == moved && e.pendingCut < 0,
-              "ADD @S released: cuts where the pending cut was moved to");
+              "ADD MARK held and moved: the release places it");
+        fresh();
+        dispatch.on_a_deferred();
+        dispatch.on_a_b();
+        dispatch.on_a_released();
+        check(e.marker_count() == 2 && e.pendingCut < 0 && !e.placingCut, "ADD MARK held: B drops the line, no mark");
         fresh();
         e.selectionStart = 60000;   // S moved inside the slice
         click();
-        check(e.marker_count() == 3 && e.marker_position(1) == 60000, "ADD @S with S inside a slice: cuts at S");
+        click();
+        check(e.marker_count() == 3 && e.marker_position(1) == 60000, "ADD MARK with S inside a slice: the line starts at S");
         fresh();
         dispatch.on_a_deferred();
         dispatch.on_a_released(true);
-        check(e.marker_count() == 2 && e.pendingCut < 0, "ADD @S hold taken by another button: no cut");
+        check(e.marker_count() == 2 && e.pendingCut < 0, "ADD MARK hold taken by another button: no mark");
+        // Dragging a slice's start is one UNDO step, however many presses it took.
+        fresh();
+        e.cursorRow = 11;
+        e.cursorCol = 1;
+        e.sliceIndex = 1;
+        dispatch.on_a_right();
+        dispatch.on_a_right();
+        dispatch.on_a_released();
+        check(e.marker_position(0) != 48000, "START dragged");
+        e.cursorRow = 14;
+        e.cursorCol = 5;
+        dispatch.on_button_a();
+        check(e.marker_position(0) == 48000, "UNDO after a drag: the mark is back where the drag began");
 
         // ── Phase 2: CLEAR and its UNDO, then TO PHRASE, both on row 11. ──
         fresh();

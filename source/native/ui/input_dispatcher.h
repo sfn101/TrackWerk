@@ -1123,6 +1123,10 @@ class InputDispatcher {
     }
     int64_t split_point() const;
     void add_cut_at(int64_t at);
+    void cancel_pending_cut();
+    // The marks before a mark edit, and UNDO (its button, or SELECT+UP) that puts them back.
+    void remember_marks();
+    void sample_editor_undo();
     void start_pending_cut();
     void move_pending_cut(int64_t delta);
     void finish_pending_cut(bool commit);

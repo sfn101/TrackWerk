@@ -90,7 +90,7 @@ const std::vector<std::string>& SampleEditorModule::ops_row3() {
 std::vector<std::vector<SampleEditorModule::Cell>> SampleEditorModule::page_rows(const SampleEditorState& s,
                                                                                    int page) {
     std::vector<std::vector<Cell>> rows;
-    rows.push_back({{1, 0}, {9, 0}, {9, 2}, {9, 3}, {9, 4}});   // ZOOM  FIT  ALL  SNAP  WAVE
+    rows.push_back({{1, 0}, {9, 0}, {9, 2}, {9, 3}, {9, 4}, {14, 5}});   // ZOOM  FIT  ALL  SNAP  WAVE  UNDO
     const bool off = s.sliceMethod == SLICE_OFF;
     switch (page) {
         case PAGE_SLICE:
@@ -107,7 +107,7 @@ std::vector<std::vector<SampleEditorModule::Cell>> SampleEditorModule::page_rows
             break;
         case PAGE_EDIT:
             rows.push_back({{8, 0}, {8, 1}, {-1, SHOW_SELECTION_LENGTH}});            // START  END  LENGTH
-            rows.push_back({{13, 0}, {13, 2}, {13, 1}, {13, 4}, {13, 5}, {14, 5}});   // CROP CUT COPY PASTE DEL UNDO
+            rows.push_back({{13, 0}, {13, 2}, {13, 1}, {13, 4}, {13, 5}});            // CROP CUT COPY PASTE DEL
             rows.push_back({{14, 0}, {15, LEVEL_COL}, {14, 1}, {14, 2}, {14, 4}, {14, 3}});   // NORM GAIN FADES REVERSE SILENCE
             rows.push_back({{13, 3}, {15, 0}, {15, 1}, {15, 2}, {12, TO_INST_COL}});  // DUPL DC FIX INVERT DECLICK TO INST
             rows.push_back({{12, 2}, {12, 3}});                                       // SEL SLICE  SEL ALL
@@ -115,7 +115,7 @@ std::vector<std::vector<SampleEditorModule::Cell>> SampleEditorModule::page_rows
         case PAGE_FX:
             rows.push_back({{16, 0}, {16, 1}, {1, 2}});   // EFFECT  AMOUNT  RATE
             rows.push_back({{2, 0}, {2, 1}});             // PITCH  FIT TO
-            rows.push_back({{16, 2}, {14, 5}});           // APPLY  UNDO
+            rows.push_back({{16, 2}});                    // APPLY
             break;
         default:
             rows.push_back({{18, 0}});                    // NAME
@@ -567,7 +567,7 @@ void SampleEditorModule::draw(Canvas& c, int x, int y, const SampleEditorState& 
 
     // Footer: how to change page, and what this page's buttons do.
     static const char* const hints[PAGE_COUNT] = {"REVERSE, GAIN dB: EDIT PAGE, ON THE SELECTED SLICE",
-                                                  "EDITS ACT ON THE SELECTION  UNDO TAKES ONE BACK",
+                                                  "EDITS ACT ON THE SELECTION  SELECT+UP: UNDO",
                                                   "START PLAYS WITH THE EFFECT  APPLY BAKES IT IN",
                                                   "SAVE AS A NEW FILE, OR OVERWRITE THIS ONE"};
     c.draw_label("R+LEFT/RIGHT PAGE", L + 2, y + 459, t.textTitle, 12);

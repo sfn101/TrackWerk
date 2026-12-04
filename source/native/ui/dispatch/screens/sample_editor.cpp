@@ -682,6 +682,7 @@ void InputDispatcher::clear_slice_cuts() {
     se.manualKeyParam = 0;
     se.isModified = true;
     se.sliceIndex = 0;
+    select_current_slice();   // one slice again: the whole sample, as before any mark
     se.toolMessage = "MARKS CLEARED / UNDO BRINGS THEM BACK";
 }
 
@@ -1003,6 +1004,7 @@ void InputDispatcher::sample_editor_confirm() {
                         se.sliceMethod     = se.clearedSliceMethod;
                         se.clearedCuts     = {};
                         se.sliceIndex      = 0;
+                        select_current_slice();
                         se.toolMessage     = "MARKS BACK";
                         break;
                     }

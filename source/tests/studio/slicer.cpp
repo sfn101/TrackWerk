@@ -307,6 +307,7 @@ int main(int argc, char** argv) {
         e.cursorCol = 2;
         dispatch.on_button_a();
         check(e.marker_count() == 0 && e.sliceMethod == SampleEditorModule::SLICE_MANUAL, "CLEAR: every cut gone, MODE MANUAL");
+        check(e.selectionStart == 0 && e.selectionEnd == e.totalFrames, "CLEAR: the old slice is no longer selected");
         e.cursorRow = 14;
         e.cursorCol = 5;
         dispatch.on_button_a();

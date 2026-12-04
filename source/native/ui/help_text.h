@@ -940,7 +940,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "",
       "SLICE PAGE:",
       "A+D-PAD on SLICE picks a slice",
-      "A+D-PAD on MARK moves it",
+      "A+D-PAD on START moves it",
       "A+B on a mark: back, or deletes",
       "A on SLICE while playing: a mark",
       "A on ADD MARK splits, hold: move",
@@ -2541,7 +2541,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"A+D-PAD steps through slices",
       "A marks the playhead"}},
     /* SE_SLICE_POS */
-    {"MARK: where this slice starts", "A+D-PAD drags it. A+B puts it", "back, or deletes it.",
+    {"START: where this slice starts", "A+D-PAD drags it. A+B puts it", "back, or deletes it.",
      {"Drag a found hit or an equal",
       "part to where it sounds right.",
       "A+B on a moved mark puts it",

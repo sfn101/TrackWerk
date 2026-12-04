@@ -882,7 +882,7 @@ opens on the page you used last.
 
 | Page | What is on it |
 |---|---|
-| SLICE | SLICE, MARK, LENGTH of the slice you are on · ADD MARK, REMOVE MARK, CLEAR MARKS · MODE, SENS, TYPE, HITS (or MODE, PARTS) · FIND HITS, TO PHRASE, TO INST, CHOP TO FILES. With MODE OFF only MODE, ADD MARK and FIND HITS show. |
+| SLICE | SLICE, START, LENGTH of the slice you are on · ADD MARK, REMOVE MARK, CLEAR MARKS · MODE, SENS, TYPE, HITS (or MODE, PARTS) · FIND HITS, TO PHRASE, TO INST, CHOP TO FILES. With MODE OFF only MODE, ADD MARK and FIND HITS show. |
 | EDIT | START, END, LENGTH of the selection · CROP, CUT, COPY, PASTE, DEL, UNDO · NORM, GAIN dB, FADE IN, FADE OUT, REVERSE, SILENCE · DUPL, DC FIX, INVERT, DECLICK, TO INST · SEL SLICE, SEL ALL |
 | FX | EFFECT, AMOUNT, RATE · PITCH, FIT TO · APPLY, UNDO |
 | FILE | NAME · SOURCE, BIT · LOAD, SAVE, OVERWRITE, RECORD |
@@ -1034,22 +1034,22 @@ moment) never counts as a hit, so room tails and hiss stay in their slice.
 
 Slice markers are stored in the WAV `cue ` chunk — compatible with M8, Blackbox, Reaper, Logic, and Adobe Audition.
 
-The SLICE page's top row shows which slice you are on (**SLICE**), where its mark is (**MARK**) and how
+The SLICE page's top row shows which slice you are on (**SLICE**), where it starts (**START**, the mark at its left edge) and how
 long it is. Stepping SLICE selects that slice, so you can dial through them and hear each one with START.
 
 ### Moving and making slice marks
 
-**MARK** can be moved under every mode but OFF, so a found hit or an equal division can be nudged, and
+A slice's **START** can be moved under every mode but OFF, so a found hit or an equal division can be nudged, and
 marks can be added and deleted in every mode, as in other samplers: detect first, then fix by ear. The
-first slice's MARK reads START: it is the sample's own start and does not move.
+first slice's START is the sample's own start (`0.000 s`) and does not move.
 
 | Input | Action |
 |---|---|
-| A + LEFT/RIGHT *(on MARK)* | Move the mark by a fine step |
+| A + LEFT/RIGHT *(on START)* | Move the mark by a fine step |
 | A + UP/DOWN | Move it by a coarse step |
 | A + B | A moved mark goes back where it was found; any other is deleted |
-| A *(on SLICE or MARK, while the sample plays)* | Put a mark at the playhead |
-| ADD MARK | Split the slice you are on in the middle (or mark at S, if you moved S inside a slice); the cursor goes to the new mark, so pressing again splits again. **Hold A** on ADD MARK and a `+` line shows where it will go: A + LEFT/RIGHT/UP/DOWN move it (fine / coarse, snapped like MARK), and **releasing A** places it. Another button pressed during the hold cancels it |
+| A *(on SLICE or START, while the sample plays)* | Put a mark at the playhead |
+| ADD MARK | Split the slice you are on in the middle (or mark at S, if you moved S inside a slice); the cursor goes to the new mark, so pressing again splits again. **Hold A** on ADD MARK and a `+` line shows where it will go: A + LEFT/RIGHT/UP/DOWN move it (fine / coarse, snapped like START), and **releasing A** places it. Another button pressed during the hold cancels it |
 | REMOVE MARK | Delete the mark at the start of the slice you are on |
 | CLEAR MARKS | Remove every mark: MODE turns to MANUAL and the sample is one slice again. The audio is not touched. UNDO brings the marks back, until the next audio edit |
 | TO PHRASE | Write the chops into phrases, see below |
@@ -1074,7 +1074,7 @@ Under MANUAL the slice counter reaches one past the last slice: that slot is the
 on the one to its left, and moving it off is what creates it. A mark may be dragged past its
 neighbours — its number follows its position — and deleting one renumbers the rest.
 
-**Chopping by ear:** with the cursor on SLICE or MARK, press START and tap A on every hit.
+**Chopping by ear:** with the cursor on SLICE or START, press START and tap A on every hit.
 
 > [!NOTE]
 > Anything that changes the sample's **length** — CROP, CUT, DUPL, PASTE, DEL, UNDO, a resizing SYNC —
@@ -3444,9 +3444,9 @@ exports and sample-editor saves keep their own folders.
 | R + LEFT / RIGHT | Change page: SLICE, EDIT, FX, FILE |
 | A + LEFT / RIGHT | Zoom in / out (cursor on the ZOOM cell) |
 | A + D-pad (on START / END) | Move the selection edge — LEFT/RIGHT fine, UP/DOWN coarse |
-| A + D-pad (on MARK) | Move the mark — LEFT/RIGHT fine, UP/DOWN coarse |
-| A + B (on SLICE or MARK) | Delete the mark, or put a moved one back |
-| A (on SLICE or MARK, while playing) | Put a mark at the playhead |
+| A + D-pad (on the slice START) | Move the mark — LEFT/RIGHT fine, UP/DOWN coarse |
+| A + B (on SLICE or the slice START) | Delete the mark, or put a moved one back |
+| A (on SLICE or the slice START, while playing) | Put a mark at the playhead |
 | A (on EQ-effect slot) | Open EQ EDITOR |
 | START | Preview sample |
 | B | Close (asks first if there are unsaved changes) |

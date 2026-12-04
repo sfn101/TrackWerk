@@ -627,7 +627,7 @@ void SampleEditorModule::draw_cell(Canvas& c, int x, int y, int w, const Cell& c
                     index += " / " + hex2(s.slice_index_ceiling() + 1);
                 field("SLICE", index);
             } else if (cell.col == 1) {
-                field("MARK", s.sliceIndex == 0 ? "START" : secs(s.effective_slice_position()));
+                field("START", secs(s.sliceIndex == 0 ? 0 : s.effective_slice_position()));
             } else button(cell.col == 2 ? "CLEAR MARKS" : "TO PHRASE");
             return;
         case 12: {

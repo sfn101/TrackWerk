@@ -882,7 +882,7 @@ opens on the page you used last.
 
 | Page | What is on it |
 |---|---|
-| SLICE | SLICE, START, LENGTH of the slice you are on · ADD MARK, REMOVE MARK, CLEAR MARKS, AUDITION · MODE, SENS, TYPE, HITS (or MODE, PARTS) · FIND HITS, TO PHRASE, TO INST, CHOP TO FILES. With MODE OFF only MODE, ADD MARK and FIND HITS show. |
+| SLICE | SLICE, START, LENGTH of the slice you are on · ADD MARK, REMOVE MARK, CLEAR MARKS, AUDITION · SLICE PITCH, SLICE PAN · MODE, SENS, TYPE, HITS (or MODE, PARTS) · FIND HITS, TO PHRASE, TO INST, CHOP TO FILES. With MODE OFF only MODE, ADD MARK and FIND HITS show. |
 | EDIT | START, END, LENGTH of the selection (or the picked slices) · PICK SLICES, CLEAR PICKS, SEL SLICE, SEL ALL · CROP, CUT, COPY, PASTE, DEL · NORM, GAIN dB, FADE IN, FADE OUT, REVERSE, SILENCE · DUPL, DC FIX, INVERT, DECLICK, TO INST · SEL SLICE, SEL ALL |
 | FX | EFFECT, AMOUNT, RATE · PITCH, FIT TO · APPLY |
 | FILE | NAME · SOURCE, BIT · LOAD, SAVE, OVERWRITE, RECORD |
@@ -896,6 +896,14 @@ row. The line at the foot of the screen says what the page's buttons act on.
 
 Zoomed in, the strip of the whole sample above the wave dims what is out of view and frames the part
 you see with a white box.
+
+**SLICE PITCH** and **SLICE PAN** (SLICE page) belong to the slice you are on and to every note that plays it,
+in any phrase: PITCH from −24 to +24 semitones, PAN from 00 (left) to FF (right), `--` meaning the instrument's
+PAN. A PIT on a step adds to SLICE PITCH; a PAN on a step wins over SLICE PAN. The audio is not changed: they
+are saved with the song, and AUDITION and START play a slice at its pitch. A new mark gives both halves of a
+slice its settings; removing a mark drops the settings of the slice that joins its neighbour; CLEAR MARKS
+drops them all; leaving the editor without saving puts them back as they were. (They are new in this
+version of TrackWerk: other versions open the song and play the slices without them.)
 
 **AUDITION** (SLICE page, ON to begin with): stepping SLICE, or moving the outline while picking slices,
 plays the slice you land on. OFF, only START plays. It stays as set until you change it.

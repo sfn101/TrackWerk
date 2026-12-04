@@ -1308,6 +1308,22 @@ void Sequencer::schedule_step_note(StepPlay& s) {
     a.velocity = s.velocityByte; a.velGain = s.velocityGain; a.volGain = carry.phraseVol; a.pan = carry.pan;
     a.start = params.startPoint; a.slice = params.sliIndex.value_or(-1);
     a.transpose = s.transpose; a.pit = params.pitSemitones.value_or(0); a.arp = 0;
+    {   // The slice's own PITCH and PAN (sample editor): PITCH adds to PIT; a PAN on the step wins.
+        const auto& pool = project_->instruments;
+        const int id = s.effectiveStep.instrument;
+        if (id >= 0 && id < static_cast<int>(pool.size())) {
+            const Instrument& ins = pool[static_cast<size_t>(id)];
+            if (!ins.sliceSettings.empty() && note_selects_slice(ins, a.slice)) {
+                const int count = static_cast<int>(ins.sliceMarkers.size());
+                const int k = a.slice >= 0 ? std::min(a.slice, count) : clampi(note_to_midi(note) - 60, 0, count);
+                if (k >= 0 && k < static_cast<int>(ins.sliceSettings.size())) {
+                    const Instrument::SliceSetting& ss = ins.sliceSettings[static_cast<size_t>(k)];
+                    a.pit += ss.pitch;
+                    if (ss.pan >= 0 && !params.panValue.has_value()) a.pan = ss.pan / 255.0f;
+                }
+            }
+        }
+    }
     a.tableId = s.tableId; a.tableRow = s.tableRow;
     a.pslOff = pslInitialOffset; a.pslDur = pslDuration; a.pbnRate = pbnRate;
     a.vibSpd = vibratoSpeed; a.vibDep = vibratoDepth;

@@ -296,7 +296,7 @@ GestureResult InputDispatcher::sample_close_layer(Gesture g) {
     return GestureResult::TAKEN;
 }
 
-void InputDispatcher::sample_editor_audition(int64_t first, int64_t end) {
+void InputDispatcher::sample_editor_audition(int64_t first, int64_t end, int reviewPitch) {
     SampleEditorState& se = s_.sampleEditor;
     const bool review = first >= 0 && end > first;
 
@@ -336,7 +336,7 @@ void InputDispatcher::sample_editor_audition(int64_t first, int64_t end) {
     const songcore::SampleSync sync = review ? songcore::SampleSync{} : planned_sample_sync();
     const bool synced = (sync.kind != songcore::SampleSync::Kind::NONE);
     if (synced) before_long_operation();
-    const int pitch = synced || review ? 0 : se.pitchSemitones;
+    const int pitch = synced ? 0 : review ? reviewPitch : se.pitchSemitones;
 
     host_.set_preview_track(-1);   // a waveform being edited is not in the arrangement
     bool ok = false;
@@ -398,6 +398,8 @@ void InputDispatcher::init_sample_editor_state() {
     se.sourceMode = se.hasStereoData ? 2 /*STEREO*/ : 0;
     se.undoMarkers = {};   // a fresh editor session: no backup's markers yet
     se.markUndo = {};
+    se.sliceSettings = ins.sliceSettings;
+    se.openSliceSettings = ins.sliceSettings;
     se.heldUndoMarkers = {};
 
     se.waveformData  = host_.sample_waveform(se.instrumentId, waveform_bins(), 0, 0,
@@ -444,6 +446,11 @@ void InputDispatcher::init_sample_editor_state() {
 }
 
 void InputDispatcher::close_sample_editor(bool viaBack) {
+    // Left without saving: this session's marks go, so the pitch and pan that followed them go too.
+    if (s_.sampleEditor.isModified && s_.sampleEditor.sliceSettings != s_.sampleEditor.openSliceSettings) {
+        s_.sampleEditor.sliceSettings = s_.sampleEditor.openSliceSettings;
+        store_slice_settings();
+    }
     // An audition still ringing or still queued (from any slot, the original's too) ends here.
     host_.stop_preview();
     s_.sampleEditor.playbackPosition = -1.0f;
@@ -637,6 +644,7 @@ void InputDispatcher::reset_slice_marker() {
         // the user's from here. ⚠️ An empty list keeps its stamp, or the read falls back to the file's
         // cue points and undoes every delete.
         m.erase(m.begin() + k);
+        slice_settings_merge(k + 1);
         take_cuts_as_own();
     } else {
         // ⚠️ Through `place_slice_marker`: a neighbour may have been dragged across that position since.
@@ -690,6 +698,7 @@ void InputDispatcher::add_cut_at(int64_t at) {
             return;
         }
         markers.insert(it, {static_cast<int>(at), -1});
+        slice_settings_split(index);
     }
     take_cuts_as_own();
     se.sliceIndex = index + 1;
@@ -738,7 +747,7 @@ void InputDispatcher::cancel_pending_cut() {
     se.toolMessage.clear();
 }
 
-/** Plays one slice from its start to its end, cutting off whatever the editor was playing. */
+/** Plays one slice from its start to its end, at its SLICE PITCH, cutting off whatever the editor was playing. */
 void InputDispatcher::audition_slice(int slice) {
     SampleEditorState& se = s_.sampleEditor;
     int64_t a = 0, b = 0;
@@ -748,7 +757,36 @@ void InputDispatcher::audition_slice(int slice) {
         host_.stop_preview();
         se.playbackPosition = -1.0f;
     }
-    sample_editor_audition(a, b);
+    sample_editor_audition(a, b, se.slice_setting(slice).pitch);
+}
+
+/** SLICE PITCH and PAN to the instrument, without the trailing defaults; the engine hears them at once. */
+void InputDispatcher::store_slice_settings() {
+    SampleEditorState& se = s_.sampleEditor;
+    if (se.instrumentId < 0 || se.instrumentId >= static_cast<int>(s_.project->instruments.size())) return;
+    auto settings = se.sliceSettings;
+    while (!settings.empty() && settings.back() == songcore::Instrument::SliceSetting{}) settings.pop_back();
+    auto& ins = host_.edit_project().instruments[static_cast<size_t>(se.instrumentId)];
+    if (ins.sliceSettings == settings) return;
+    ins.sliceSettings = std::move(settings);
+    host_.push_instrument(se.instrumentId);
+    mark_modified();
+}
+
+/** A new mark splits `slice`: both halves keep its PITCH and PAN, and the slices after move up one. */
+void InputDispatcher::slice_settings_split(int slice) {
+    SampleEditorState& se = s_.sampleEditor;
+    if (slice < 0 || slice >= static_cast<int>(se.sliceSettings.size())) return;
+    se.sliceSettings.insert(se.sliceSettings.begin() + slice + 1, se.sliceSettings[static_cast<size_t>(slice)]);
+    store_slice_settings();
+}
+
+/** A removed mark joins `slice` to the one before: it goes, and the slices after move down one. */
+void InputDispatcher::slice_settings_merge(int slice) {
+    SampleEditorState& se = s_.sampleEditor;
+    if (slice < 0 || slice >= static_cast<int>(se.sliceSettings.size())) return;
+    se.sliceSettings.erase(se.sliceSettings.begin() + slice);
+    store_slice_settings();
 }
 
 std::vector<std::pair<int, int>> InputDispatcher::picked_ranges() const {
@@ -803,11 +841,9 @@ GestureResult InputDispatcher::sample_editor_picking(Gesture g) {
             else se.picking = false;
             return GestureResult::TAKEN;
         }
-        case Gesture::START: {
-            const auto& sl = slices[static_cast<size_t>(se.pickCursor)];
-            sample_editor_audition(sl.first, sl.second);
+        case Gesture::START:
+            audition_slice(se.pickCursor);
             return GestureResult::TAKEN;
-        }
         case Gesture::R_LEFT: case Gesture::R_RIGHT:
             se.picking = false;          // leaves; the page changes as usual, the picks stay
             return GestureResult::PASS;
@@ -905,6 +941,8 @@ void InputDispatcher::clear_slice_cuts() {
         return;
     }
     se.manualMarkers.clear();
+    se.sliceSettings.clear();
+    store_slice_settings();
     se.sliceMethod = SampleEditorModule::SLICE_MANUAL;   // an empty MANUAL list: one slice, the whole sample
     se.manualKeyMethod = se.sliceMethod;
     se.manualKeyParam = 0;
@@ -952,6 +990,7 @@ void InputDispatcher::tap_slice_marker() {
     // ⚠️ Past the end of the list on purpose: a tap always MAKES a boundary (origin −1, so A+B removes it).
     const int landed = place_slice_marker(m, static_cast<int>(m.size()), want, +1, se.totalFrames);
     if (landed < 0) return;
+    slice_settings_split(landed);
 
     take_cuts_as_own();
     se.picks.clear();
@@ -1196,6 +1235,7 @@ void InputDispatcher::sample_editor_confirm() {
                 const int index=se.slice_marker_index();
                 if(index>=0&&index<static_cast<int>(se.manualMarkers.size())){
                     se.manualMarkers.erase(se.manualMarkers.begin()+index);
+                    slice_settings_merge(index + 1);
                     take_cuts_as_own();
                     se.sliceIndex=std::max(0,se.sliceIndex-1);select_current_slice();
                 }
@@ -1248,6 +1288,11 @@ void InputDispatcher::sample_editor_confirm() {
                             return true;
                         });
                         if (ok) {
+                            std::vector<int> gonePicks = se.picks;   // their settings go with them, the last first
+                            std::sort(gonePicks.rbegin(), gonePicks.rend());
+                            for (const int k : gonePicks)
+                                if (k < static_cast<int>(se.sliceSettings.size())) se.sliceSettings.erase(se.sliceSettings.begin() + k);
+                            store_slice_settings();
                             se.manualMarkers = std::move(kept);
                             se.sliceMethod = SampleEditorModule::SLICE_MANUAL;
                             se.manualKeyMethod = se.sliceMethod;
@@ -2222,6 +2267,7 @@ CursorContext InputDispatcher::sample_editor_context() const {
 bool InputDispatcher::sample_editor_edit(const InputAction& action) {
     const SampleEditorInputResult r = sample_.handle_input(s_.sampleEditor, action);
     if (r.rateModeChanged || r.bitDepthChanged) apply_sample_rate_and_bits();
+    if (r.sliceSettingChanged) store_slice_settings();
 
     // ⚠️ false: the editor's session is not the document (a held A+UP on ZOOM would arm an autosave).
     // RATE and BIT push for themselves.

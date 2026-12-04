@@ -4,6 +4,7 @@
 #include "slicer_sounds.h"
 #include "audio-engine.h"
 #include "songcore/project_io.h"
+#include "songcore/scheduler.h"
 #include "ui/input_dispatcher.h"
 #include "ui/modules/sample_editor.h"
 #include "ui/std_filesystem.h"
@@ -466,6 +467,78 @@ int main(int argc, char** argv) {
         e.sliceIndex = 0;
         dispatch.on_a_right();
         check(e.sliceIndex == 1 && e.selectionStart == 48000 && e.selectionEnd == 96000, "SLICE stepped: the next slice, selected");
+
+        // SLICE PITCH and SLICE PAN: on the instrument, kept with their slices, saved in the song.
+        fresh();
+        app.project->instruments[0].sliceSettings.clear();
+        e.sliceSettings.clear();
+        e.cursorRow = 11;
+        e.cursorCol = SampleEditorModule::SLICE_PITCH_COL;
+        e.sliceIndex = 1;
+        dispatch.on_a_right();
+        dispatch.on_a_right();
+        e.cursorCol = SampleEditorModule::SLICE_PAN_COL;
+        dispatch.on_a_right();   // from "--": the middle
+        const auto& ss = app.project->instruments[0].sliceSettings;
+        check(ss.size() == 2 && ss[1].pitch == 2 && ss[1].pan == 0x80 && ss[0].pitch == 0 && ss[0].pan == -1,
+              "SLICE PITCH +2 and PAN 80 on slice 01 reach the instrument");
+        e.cursorRow = SampleEditorModule::TO_INST_ROW;   // ADD MARK in slice 01: both halves keep its settings
+        e.cursorCol = 0;
+        e.selectionStart = 60000;
+        dispatch.on_button_a();
+        check(ss.size() == 3 && ss[1].pitch == 2 && ss[2].pitch == 2, "a new mark: both halves of the slice keep its pitch");
+        {
+            const auto text = songcore::serialize_project(*app.project);
+            const auto back = songcore::parse_project(nlohmann::json::parse(text));
+            check(back.instruments[0].sliceSettings == ss, "SLICE PITCH and PAN survive saving and loading the song");
+        }
+        e.cursorRow = 11;
+        e.cursorCol = 2;   // CLEAR MARKS
+        dispatch.on_button_a();
+        check(ss.empty(), "CLEAR MARKS: the slices' pitch and pan go with them");
+
+        // The sequencer: a note that plays slice 01 takes its PITCH (added to PIT) and PAN (unless the step pans).
+        {
+            struct Capture : songcore::IMidiConsumer {
+                std::vector<songcore::Event> events;
+                void consume(const songcore::Event& ev) override { events.push_back(ev); }
+                void on_play(const std::string&, const std::string&, int64_t, int, int) override {}
+                void on_stop() override {}
+            } capture;
+            auto p = songcore::make_default_project();
+            p.tempo = 120;
+            p.tracks[0].chainRefs = {0};
+            p.chains[0].phraseRefs[0] = 0;
+            auto& ins = p.instruments[0];
+            ins.slicingMode = 1;
+            ins.sliceMarkers = {48000, 96000};
+            ins.sliceSettings = {{0, -1}, {5, 0x10}};
+            auto& rows = p.phrases[0].steps;
+            rows[0].note = songcore::Note{1, 4};   // C#4: slice 01
+            rows[0].instrument = 0;
+            rows[1].note = songcore::Note{0, 4};   // C-4: slice 00
+            rows[1].instrument = 0;
+            rows[2].note = songcore::Note{1, 4};   // slice 01 with PIT +2 and its own PAN
+            rows[2].instrument = 0;
+            rows[2].fx1Type = songcore::FX_PIT;
+            rows[2].fx1Value = 2;
+            rows[2].fx2Type = songcore::FX_PAN;
+            rows[2].fx2Value = 0xF0;
+            songcore::MidiRouter router(&capture);
+            songcore::Sequencer seq(router, p, 48000);
+            seq.scheduleSongRowRange(0, 0, nullptr);
+            std::vector<songcore::NoteOnPayload> notes;
+            for (const auto& ev : capture.events)
+                if (ev.type == songcore::EV_NOTE_ON) notes.push_back(ev.noteOn);
+            auto pan = [](const songcore::NoteOnPayload& n) { float f; std::memcpy(&f, &n.panBits, sizeof f); return f; };
+            check(notes.size() >= 3, "the phrase plays its three slice notes");
+            if (notes.size() >= 3) {
+                check(notes[0].pit == 5 && std::fabs(pan(notes[0]) - 0x10 / 255.0f) < 1e-6f, "slice 01: its PITCH +5 and PAN 10");
+                check(notes[1].pit == 0, "slice 00: no PITCH of its own");
+                check(notes[2].pit == 7 && std::fabs(pan(notes[2]) - 0xF0 / 255.0f) < 1e-6f,
+                      "a PIT on the step adds to SLICE PITCH, a PAN on the step wins");
+            }
+        }
 
         // ── Phase 2: CLEAR and its UNDO, then TO PHRASE, both on row 11. ──
         fresh();

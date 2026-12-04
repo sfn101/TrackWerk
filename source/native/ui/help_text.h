@@ -312,6 +312,8 @@ enum class HelpTopic {
     SE_PICK_SLICES,
     SE_CLEAR_PICKS,
     SE_AUDITION,
+    SE_SLICE_PITCH,
+    SE_SLICE_PAN,
     SE_OP_CROP,
     SE_OP_COPY,
     SE_OP_CUT,
@@ -2600,6 +2602,26 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "START plays. Kept until you",
       "change it."},
      {"A turns it ON or OFF"}},
+    /* SE_SLICE_PITCH */
+    {"SLICE PITCH: this slice only", "In semitones, on every note", "that plays this slice.",
+     {"Tunes the slice you are on, from",
+      "-24 to +24, wherever a phrase",
+      "plays it. A PIT on the step adds",
+      "to it. The audio is not changed.",
+      "Saved with the song."},
+     {"A+LEFT/RIGHT changes by 1",
+      "A+UP/DOWN changes by 16",
+      "A+B goes back to +0"}},
+    /* SE_SLICE_PAN */
+    {"SLICE PAN: this slice only", "-- uses the instrument PAN.", "80 is the middle.",
+     {"Places the slice you are on left",
+      "(00) or right (FF) wherever a",
+      "phrase plays it. A PAN on the",
+      "step wins. -- is the instrument",
+      "PAN. Saved with the song."},
+     {"A+RIGHT on -- starts at 80",
+      "A+LEFT/RIGHT changes by 1",
+      "A+B goes back to --"}},
     /* SE_OP_CROP */
     {"CROP: keep only the selection", "Everything outside it is", "thrown away.",
      {"The rest of the sample is thrown",
@@ -3735,6 +3757,8 @@ inline HelpTopic sample_editor_cell_topic(int row, int column, int slice_method)
             return column == 3 ? HelpTopic::SE_SLICE_COUNT : HelpTopic::NONE;
         case 11:
             if (column == SampleEditorModule::AUDITION_COL) return HelpTopic::SE_AUDITION;
+            if (column == SampleEditorModule::SLICE_PITCH_COL) return HelpTopic::SE_SLICE_PITCH;
+            if (column == SampleEditorModule::SLICE_PAN_COL) return HelpTopic::SE_SLICE_PAN;
             if (column == 2) return HelpTopic::SE_SLICE_CLEAR;
             if (column == 3) return HelpTopic::SE_TO_PHRASE;
             return (column == 1) ? HelpTopic::SE_SLICE_POS : HelpTopic::SE_SLICE_INDEX;

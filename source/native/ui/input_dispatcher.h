@@ -1078,7 +1078,8 @@ class InputDispatcher {
 
     // START toggles the audition of the selection, with the FX row's effect on it (SYNC included).
     // The one audition a plain press does not silence.
-    void sample_editor_audition(int64_t first = -1, int64_t end = -1);
+    // A range given: that range alone, at `reviewPitch` (a slice's own pitch), with no pending FX or PITCH.
+    void sample_editor_audition(int64_t first = -1, int64_t end = -1, int reviewPitch = 0);
 
     // Rows 3..8: the D-pad drags the selection instead of moving a cursor.
     bool on_sample_selection_row() const {
@@ -1135,6 +1136,10 @@ class InputDispatcher {
     // The picked slices as frame ranges (empty when nothing is picked).
     std::vector<std::pair<int, int>> picked_ranges() const;
     void audition_slice(int slice);
+    // SLICE PITCH and PAN: to the instrument, and kept with their slices when marks come and go.
+    void store_slice_settings();
+    void slice_settings_split(int slice);
+    void slice_settings_merge(int slice);
     void start_pending_cut();
     void move_pending_cut(int64_t delta);
     void finish_pending_cut(bool commit);

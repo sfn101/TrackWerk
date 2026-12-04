@@ -101,6 +101,7 @@ std::vector<std::vector<SampleEditorModule::Cell>> SampleEditorModule::page_rows
             }
             rows.push_back({{11, 0}, {11, 1}, {-1, SHOW_SLICE_LENGTH}});              // SLICE  MARK  LENGTH
             rows.push_back({{12, 0}, {12, 1}, {11, 2}, {11, AUDITION_COL}});          // ADD  REMOVE  CLEAR  AUDITION
+            rows.push_back({{11, SLICE_PITCH_COL}, {11, SLICE_PAN_COL}});             // SLICE PITCH  SLICE PAN
             if (s.sliceMethod == SLICE_DIVIDE) rows.push_back({{10, 0}, {10, 1}});    // MODE  PARTS
             else rows.push_back({{10, 0}, {10, 1}, {10, 2}, {10, 3}});                // MODE  SENS  TYPE  HITS
             rows.push_back({{12, FIND_HITS_COL}, {11, 3}, {12, TO_INST_COL}, {19, 3}});   // FIND HITS  TO PHRASE  TO INST  CHOP
@@ -653,6 +654,12 @@ void SampleEditorModule::draw_cell(Canvas& c, int x, int y, int w, const Cell& c
                 field("START", secs(s.sliceIndex == 0 ? 0 : s.effective_slice_position()));
             } else if (cell.col == AUDITION_COL) {
                 field("AUDITION", s.sliceAudition ? "ON" : "OFF");
+            } else if (cell.col == SLICE_PITCH_COL) {
+                const int pitch = s.slice_setting(s.sliceIndex).pitch;
+                field("SLICE PITCH", (pitch >= 0 ? "+" : "") + std::to_string(pitch));
+            } else if (cell.col == SLICE_PAN_COL) {
+                const int pan = s.slice_setting(s.sliceIndex).pan;
+                field("SLICE PAN", pan < 0 ? "--" : hex2(pan));
             } else button(cell.col == 2 ? "CLEAR MARKS" : "TO PHRASE");
             return;
         case 12: {
@@ -1040,6 +1047,13 @@ CursorContext SampleEditorModule::cursor_context(const SampleEditorState& s) con
             // Col 1, the position, has no cell: A+DPAD drags the marker (nudge_slice_marker).
             if (s.cursorCol == 0 && s.sliceMethod != SLICE_OFF)
                 return cc::hex_byte(s.sliceIndex, 0, s.slice_index_ceiling());
+            // SLICE PITCH ±24 carried as 0..48, as PITCH; SLICE PAN "--" (the instrument's), A+B back to it.
+            if (s.cursorCol == SLICE_PITCH_COL)
+                return cc::hex_byte(s.slice_setting(s.sliceIndex).pitch + 24, 0, 48, -1, false, false, false, /*def=*/24);
+            if (s.cursorCol == SLICE_PAN_COL) {
+                const int pan = s.slice_setting(s.sliceIndex).pan;
+                return cc::hex_byte(pan < 0 ? -1 : pan, 0, 255, /*empty_value=*/-1, /*can_delete=*/true, /*can_insert=*/true);
+            }
             return cc::none();
 
         case 9: case 12: case 13: case 14: case 15:
@@ -1074,6 +1088,28 @@ SampleEditorInputResult SampleEditorModule::handle_input(SampleEditorState& s,
     // The EQ slot is the one cell here that deletes and inserts.
     if (s.cursorRow == 16 && s.cursorCol == 1 && s.fxType == FX_EQ) {
         r.modified = apply_optional_byte(s.fxEqSlot, 127, action);
+        return r;
+    }
+
+    // SLICE PITCH and SLICE PAN: the slice you are on, grown into the list when it is past its end.
+    if (s.cursorRow == 11 && (s.cursorCol == SLICE_PITCH_COL || s.cursorCol == SLICE_PAN_COL) &&
+        s.sliceMethod != SLICE_OFF && s.sliceIndex >= 0 && s.sliceIndex < 256) {
+        auto setting = s.slice_setting(s.sliceIndex);
+        if (s.cursorCol == SLICE_PITCH_COL) {
+            if (action.type != ActionType::SET_VALUE) return r;
+            setting.pitch = std::clamp(action.value, 0, 48) - 24;
+        } else if (action.type == ActionType::SET_VALUE) {
+            setting.pan = std::clamp(action.value, 0, 255);
+        } else if (action.type == ActionType::DELETE) {
+            setting.pan = -1;
+        } else if (action.type == ActionType::INSERT_DEFAULT) {
+            setting.pan = 0x80;   // from "--", the middle
+        } else {
+            return r;
+        }
+        if (static_cast<int>(s.sliceSettings.size()) <= s.sliceIndex) s.sliceSettings.resize(static_cast<size_t>(s.sliceIndex) + 1);
+        s.sliceSettings[static_cast<size_t>(s.sliceIndex)] = setting;
+        r.modified = r.sliceSettingChanged = true;
         return r;
     }
 

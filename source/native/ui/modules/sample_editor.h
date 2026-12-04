@@ -167,6 +167,13 @@ struct SampleEditorState {
     std::vector<int> picks;
     // AUDITION (SLICE page): stepping to a slice, or moving the picking outline, plays it. Kept across opens.
     bool sliceAudition = true;
+    // SLICE PITCH and SLICE PAN, by slice number: the instrument's, mirrored here and written back on each
+    // change. `openSliceSettings`: as the editor opened, put back if the session is left unsaved.
+    std::vector<songcore::Instrument::SliceSetting> sliceSettings, openSliceSettings;
+    songcore::Instrument::SliceSetting slice_setting(int slice) const {
+        return slice >= 0 && slice < static_cast<int>(sliceSettings.size()) ? sliceSettings[static_cast<size_t>(slice)]
+                                                                           : songcore::Instrument::SliceSetting{};
+    }
     bool picking = false;
     int  pickCursor = 0;
     bool picked(int slice) const { return std::find(picks.begin(), picks.end(), slice) != picks.end(); }
@@ -280,6 +287,7 @@ struct SampleEditorInputResult {
     // RATE and BIT are destructive: the dispatcher rebuilds the audio from the cached original.
     bool rateModeChanged = false;
     bool bitDepthChanged = false;
+    bool sliceSettingChanged = false;   // SLICE PITCH or PAN: the dispatcher writes them to the instrument
 };
 
 class SampleEditorModule {
@@ -299,6 +307,7 @@ public:
     static constexpr int SHOW_SLICE_LENGTH = 0, SHOW_SELECTION_LENGTH = 1, SHOW_PICKS = 2;
     static constexpr int PICK_ROW = 20;   // PICK SLICES (col 0), CLEAR PICKS (col 1)
     static constexpr int AUDITION_COL = 4;   // on row 11, after SLICE, START, CLEAR MARKS, TO PHRASE
+    static constexpr int SLICE_PITCH_COL = 5, SLICE_PAN_COL = 6;   // row 11 too
     static std::vector<std::vector<Cell>> page_rows(const SampleEditorState& s, int page);
     // The cursor moves on the page's grid; a cell the page no longer shows moves it to one it does.
     static void step_row(SampleEditorState& s, int delta);

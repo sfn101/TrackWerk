@@ -134,6 +134,13 @@ The user tried step 1 and changed these; they replace what the sections above sa
   - Picks go when a range is chosen another way (START/END, SEL SLICE, SEL ALL), when marks are added,
     removed or cleared, when MODE/SENS/TYPE/HITS/PARTS change, and after an edit that changes the length.
   - FX APPLY on a range needed the engine's `applySampleFx` to take an optional range (whole sample by default).
+- **Step 3 built (2026-12-04):** SLICE PITCH and SLICE PAN are a row of their own on SLICE, under ADD MARK. They
+  are stored on the instrument as `sliceSettings` (pairs pitch, pan; written only when one differs), read
+  range-checked. The sequencer adds the pitch to the note's PIT and uses the pan unless the step has a PAN,
+  so the engine's voice code is untouched. A new mark copies the split slice's settings to both halves;
+  REMOVE MARK and A+B delete drop the joined slice's; CLEAR MARKS drops all; DEL of picks drops theirs;
+  loading another sample drops them; presets carry them. Leaving unsaved restores the settings the editor
+  opened with. AUDITION and START play a slice at its SLICE PITCH (pan is heard only in the song).
 - **Step 2 built (2026-12-04):** AUDITION is a cell on SLICE's second row (ADD MARK, REMOVE MARK, CLEAR MARKS,
   AUDITION), ON to begin with and kept across opens; it also plays the slice under the picking outline. The
   minimap dims what is out of view and frames the view in white when zoomed in.

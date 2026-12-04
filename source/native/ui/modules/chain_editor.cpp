@@ -17,12 +17,12 @@ void ChainEditorModule::draw(Canvas& c, int x, int y, const ChainEditorState& s)
 
     int       colX  = x + 10;
     const int stepX = colX; colX += 30 + 10;
-    const int phX   = colX; colX += 30 + 20;
+    const int phX   = colX + (proto_slot() ? CHAR_W : 0); colX += 30 + 20 + (proto_three() || proto_slot() ? CHAR_W : 0);
     const int tspX  = colX;
 
     int rowY = y + TEXT_PADDING;
     const std::string title = "CHAIN " + hex2(s.chain.id);
-    c.draw_text(title, x + 10, rowY, t.textTitle, CHAR_SPACING, FONT_SCALE);
+    proto_title_id(c, t, "CHAIN", s.chain.id, x + 10, rowY, t.textTitle);
     // Underlined in the chain's own colour: the colour its cells wear on SONG.
     c.fill_rect(x + 10, rowY + 17, Canvas::text_width(title, CHAR_SPACING, FONT_SCALE), 2, ref_color(t, s.chain.id));
     // The song cell in the title's dim colour: context, not a second title.
@@ -105,8 +105,22 @@ void ChainEditorModule::draw_row(Canvas& c, int x, int y, int index, const Chain
         if (ph.chainId == s.chain.id && ph.chainRow == index) draw_playhead(c, stepX + CHAR_W, textY, t);
 
     // The phrase number in its own colour (as chains on SONG): the same phrase twice reads at a glance.
-    if (!isEmpty) draw_ref_chip(c, phX - 5, dataRowY + 2, 2 * CHAR_W + 8, ROW_HEIGHT - 4, ref_color(t, phraseRef));
-    cells.cell(isEmpty ? "--" : hex2(phraseRef), phX, cur(1), sel(1), isEmpty, t.textValue);
+    if (proto_slot()) {
+        const int bank = isEmpty ? 0 : phraseRef >> 8, bx = phX - CHAR_W;
+        const bool six = proto_bank_mode() >= 6;
+        if (!isEmpty) draw_ref_chip(c, six ? bx - 3 : (bank ? bx : phX) - 5, dataRowY + 2, six ? 3 * CHAR_W + 1 : (bank ? 3 : 2) * CHAR_W + 8, ROW_HEIGHT - 4, ref_color(t, phraseRef));
+        if (cur(1) && (bank || six)) c.fill_rect(bx - CHAR_SPACING, dataRowY, CHAR_W, ROW_HEIGHT, t.rowCursor);
+        cells.cell(isEmpty ? "--" : hex2(phraseRef & 0xFF), phX, cur(1), sel(1), isEmpty, t.textValue);
+        if (proto_bank_mode() == 8) { if (!isEmpty) c.draw_label(hex1(bank), bx + 3, textY - 1, cur(1) ? cursor_cell_ink(t) : mix_rgb(t.textTitle, t.background, 30), 18); }
+        else if (bank) c.draw_text(hex1(bank), bx, textY, cur(1) ? cursor_cell_ink(t) : six ? mix_rgb(t.textParam, t.background, 40) : t.textParam, CHAR_SPACING, FONT_SCALE);
+        const int tv = s.chain.transposeValues[static_cast<size_t>(index)];
+        cells.cell(isEmpty ? "--" : hex2(tv), tspX, cur(2), sel(2), isEmpty, t.textParam);
+        return;
+    }
+    if (!isEmpty) draw_ref_chip(c, phX - 5, dataRowY + 2, proto_chars() * CHAR_W + 8, ROW_HEIGHT - 4, ref_color(t, phraseRef));
+    const Argb phInk = isEmpty ? t.textValue : proto_ref_ink(phraseRef, t.textValue);
+    cells.cell(isEmpty ? std::string(proto_three() ? "---" : "--") : proto_ref_text(phraseRef), phX, cur(1), sel(1), isEmpty, phInk);
+    if (!isEmpty) proto_bank_mark(c, t, phraseRef, phX, textY, cur(1) ? cursor_cell_ink(t) : phInk);
 
     // An empty slot has no transpose to show.
     const int transposeValue = s.chain.transposeValues[static_cast<size_t>(index)];

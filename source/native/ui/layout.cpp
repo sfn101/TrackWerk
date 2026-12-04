@@ -269,11 +269,18 @@ void draw_peek(Canvas& c, const AppState& s, int x, int w, int y) {
     const int titleY = y + TEXT_PADDING + 1;
     const int headerY = y + ROW_HEIGHT + 14 + TEXT_PADDING + 1;
     const int firstRowY = y + ROW_HEIGHT + 14 + ROW_HEIGHT;
-    c.draw_label(std::string(song ? "CHAIN " : "PHRASE ") + (id >= 0 ? hex2(id) : "--") + " PREVIEW", x + 4, titleY,
-                 id >= 0 ? ref_color(t, id) : t.textEmpty, 12);
+    {
+        const std::string idt = id < 0 ? std::string("--") : (proto_three() || (proto_slot() && ((id >> 8) || proto_bank_mode() == 8)) ? hex1(id >> 8) : std::string()) + hex2(id & 0xFF);
+        const std::string head = std::string(song ? "CHAIN " : "PHRASE ") + idt;
+        const Argb tInk = id >= 0 ? proto_ref_ink(id, ref_color(t, id)) : t.textEmpty;
+        c.draw_label(head, x + 4, titleY, tInk, 12);
+        int tx = x + 4 + Canvas::label_width(head, 12);
+        if (id >= 0 && proto_raised() && (id >> 8)) { c.draw_text(hex1(id >> 8), tx + 1, titleY - 3, tInk, 1, 2); tx += 12; }
+        c.draw_label(" PREVIEW", tx, titleY, id >= 0 ? ref_color(t, id) : t.textEmpty, 12);
+    }
     if (song) {
         c.draw_label("PH", x + 34, headerY, t.textParam, 12);
-        c.draw_label("TSP", x + 70, headerY, t.textParam, 12);
+        c.draw_label("TSP", x + 70 + (proto_three() ? 8 : 0), headerY, t.textParam, 12);
     } else {
         c.draw_label("NOTE", x + 34, headerY, t.textParam, 12);
         c.draw_label("VOL", x + 80, headerY, t.textParam, 12);
@@ -289,10 +296,22 @@ void draw_peek(Canvas& c, const AppState& s, int x, int w, int y) {
         if (song) {
             const auto& chain = p.chains[static_cast<size_t>(id)];
             const int phrase = songcore::chain_phrase_ref(chain, i);
-            c.draw_label(phrase >= 0 ? hex2(phrase) : std::string("--"), x + 34, textY,
-                         phrase >= 0 ? ref_color(t, phrase) : t.textEmpty, 12);
+            if (proto_slot()) {
+                if (phrase >= 0 && ((phrase >> 8) || proto_bank_mode() == 8)) c.draw_label(hex1(phrase >> 8), x + 30, textY, mix_rgb(t.textTitle, t.background, 30), 12);
+                c.draw_label(phrase >= 0 ? hex2(phrase & 0xFF) : std::string("--"), x + 39, textY,
+                             phrase >= 0 ? ref_color(t, phrase) : t.textEmpty, 12);
+                if (phrase >= 0 && i < static_cast<int>(chain.transposeValues.size()))
+                    c.draw_label(hex2(chain.transposeValues[static_cast<size_t>(i)] & 0xFF), x + 70, textY, ink, 12);
+                continue;
+            }
+            const std::string pt = phrase < 0 ? std::string(proto_three() ? "---" : "--")
+                                   : (proto_three() ? hex1(phrase >> 8) : std::string()) + hex2(phrase & 0xFF);
+            const Argb pInk = phrase >= 0 ? proto_ref_ink(phrase, ref_color(t, phrase)) : t.textEmpty;
+            c.draw_label(pt, x + 34, textY, pInk, 12);
+            if (phrase >= 0 && proto_raised() && (phrase >> 8))
+                c.draw_text(hex1(phrase >> 8), x + 35 + Canvas::label_width(pt, 12), textY - 3, pInk, 1, 2);
             if (phrase >= 0 && i < static_cast<int>(chain.transposeValues.size()))
-                c.draw_label(hex2(chain.transposeValues[static_cast<size_t>(i)] & 0xFF), x + 70, textY, ink, 12);
+                c.draw_label(hex2(chain.transposeValues[static_cast<size_t>(i)] & 0xFF), x + 70 + (proto_three() ? 8 : 0), textY, ink, 12);
         } else {
             const auto& steps = p.phrases[static_cast<size_t>(id)].steps;
             if (i >= static_cast<int>(steps.size())) continue;

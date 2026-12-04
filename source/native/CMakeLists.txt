@@ -1109,3 +1109,8 @@ if(PT_STUDIO_CHECK)
  target_link_libraries(ptgranular-step-engine-check PRIVATE songcore)
  target_compile_options(ptgranular-step-engine-check PRIVATE -UNDEBUG)
 endif()
+
+# PROTOTYPE (proto/bank-display): bank display sheets, never merged.
+add_executable(bankshot ../tests/studio/bankshot.cpp)
+target_link_libraries(bankshot PRIVATE pt-ui)
+

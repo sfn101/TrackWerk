@@ -25,8 +25,8 @@ namespace songcore {
 // ─── pool sizes ─────────────────────────────────────────────────────────────────────────────────
 
 // Canonical pool sizes, above the structs so members and accessors can both use them.
-constexpr int POOL_PHRASES     = 256;
-constexpr int POOL_CHAINS      = 256;
+constexpr int POOL_PHRASES     = 2048;   // PROTOTYPE: eight banks
+constexpr int POOL_CHAINS      = 2048;   // PROTOTYPE: eight banks
 constexpr int POOL_TRACKS      = 8;
 constexpr int POOL_INSTRUMENTS = 128;
 static_assert(POOL_INSTRUMENTS == PROGRAM_SLOTS,

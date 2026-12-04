@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <string>
 
 #include "canvas.h"
@@ -142,7 +143,49 @@ inline Argb inst_color(const Theme& t, int id) {
 // The chip behind a reference cell: a faint tint and a bright edge at its left.
 inline void draw_ref_chip(Canvas& c, int x, int y, int w, int h, Argb ink) {
     c.fill_rect(x, y, w, h, with_alpha(ink, .16f));
-    c.fill_rect(x, y, 2, h, with_alpha(ink, .85f));
+    if (std::getenv("PT_BANK_MODE") == nullptr || std::atoi(std::getenv("PT_BANK_MODE")) != 7) c.fill_rect(x, y, 2, h, with_alpha(ink, .85f));
+}
+
+// ─── PROTOTYPE (proto/bank-display, never merged): how a phrase / chain id in bank 0-7 is drawn ──
+// PT_BANK_MODE: 0 today, 1 three digits, 2 raised bank digit, 3 bank colour, 4 colour + raised digit.
+inline int proto_bank_mode() {
+    static const int m = [] { const char* e = std::getenv("PT_BANK_MODE"); return e ? std::atoi(e) : 0; }();
+    return m;
+}
+inline bool proto_three() { return proto_bank_mode() == 1; }
+// 5: the bank digit full size in the slot in front of the cell (the playhead marker's), dim, none for bank 0.
+inline bool proto_slot() { return proto_bank_mode() >= 5; }
+inline bool proto_raised() { return proto_bank_mode() == 2 || proto_bank_mode() == 4; }
+inline bool proto_colour() { return proto_bank_mode() == 3 || proto_bank_mode() == 4; }
+// Okabe-Ito, the usual colour-blind-safe set; bank 0 keeps the theme's own ink.
+inline Argb proto_bank_colour(int bank, Argb normal) {
+    static const Argb ok[8] = {0, 0xFFE69F00, 0xFF56B4E9, 0xFF009E73, 0xFFF0E442, 0xFF0072B2, 0xFFD55E00, 0xFFCC79A7};
+    return bank <= 0 ? normal : ok[bank & 7];
+}
+inline int proto_chars() { return proto_three() ? 3 : 2; }
+// The cell text: three digits put a blank first, so the bank digit can be drawn there in its own ink.
+inline std::string proto_ref_text(int id) { return (proto_three() ? std::string(" ") : std::string()) + hex2(id & 0xFF); }
+inline Argb proto_ref_ink(int id, Argb normal) { return proto_colour() ? proto_bank_colour(id >> 8, normal) : normal; }
+// What goes beside the cell: the leading bank digit (dim when 0), or a small raised digit after it.
+inline void proto_bank_mark(Canvas& c, const Theme& t, int id, int x, int textY, Argb ink) {
+    if (id < 0) return;
+    const int bank = id >> 8;
+    if (proto_three()) c.draw_text(hex1(bank), x, textY, bank ? ink : t.textEmpty, CHAR_SPACING, FONT_SCALE);
+    else if (proto_raised() && bank) c.draw_text(hex1(bank), x + 2 * CHAR_W - 1, textY - 3, ink, 1, 2);
+}
+// For titles: "CHAIN 1A3", "CHAIN A3" + raised digit, or the colour alone.
+inline void proto_title_id(Canvas& c, const Theme& t, const std::string& word, int id, int x, int y, Argb ink) {
+    const std::string lead = word + " ";
+    c.draw_text(lead, x, y, ink, CHAR_SPACING, FONT_SCALE);
+    int ix = x + Canvas::text_width(lead, CHAR_SPACING, FONT_SCALE) + CHAR_SPACING;
+    if (proto_slot()) {
+        if ((id >> 8) || proto_bank_mode() == 8) { c.draw_text(hex1(id >> 8), ix, y, mix_rgb(t.textTitle, t.background, 30), CHAR_SPACING, FONT_SCALE); ix += CHAR_W; }
+        c.draw_text(hex2(id & 0xFF), ix, y, ink, CHAR_SPACING, FONT_SCALE);
+        return;
+    }
+    const Argb idInk = proto_ref_ink(id, ink);
+    c.draw_text(proto_ref_text(id), ix, y, idInk, CHAR_SPACING, FONT_SCALE);
+    proto_bank_mark(c, t, id, ix, y, idInk);
 }
 
 // ─── Modal chrome ────────────────────────────────────────────────────────────────────────────────

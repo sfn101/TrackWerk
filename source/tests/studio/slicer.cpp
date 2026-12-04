@@ -247,7 +247,7 @@ int main(int argc, char** argv) {
         e.sliceIndex = 2;   // the slice that starts on the found cut at 48000
         dispatch.on_a_b();
         check(e.marker_count() == 2 && e.marker_position(1) == 96000, "TRANSIENT: A+B on a found cut deletes it");
-        check(e.sliceMethod == SampleEditorModule::SLICE_MANUAL && e.toolMessage == "YOUR CUTS NOW / MODE MANUAL",
+        check(e.sliceMethod == SampleEditorModule::SLICE_MANUAL && e.toolMessage == "YOUR MARKS NOW / MODE MANUAL",
               "deleting hands the cuts over: MODE turns MANUAL and says so");
         e.sliceIndex = 1;
         dispatch.on_a_b();

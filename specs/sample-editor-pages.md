@@ -152,7 +152,9 @@ slice count.
 
 - Buttons whose job moved elsewhere: FIT SEL and FIT SLICE (now FIT), SEL SL and SEL ALL (now SLICES), SELECT HELP
   in the header (the footer hint and SELECT help remain).
-- The `splitSampler` layout in `sample_editor.cpp` and `scene_layout.h`, which no theme ever turns on.
+- The `splitSampler` layout in `sample_editor.cpp` and `scene_layout.h`. Corrected while building (2026-12-04): four
+  scene themes (Unscii, Terminal, Raster, Crack intro) did turn it on, giving their editor a wave with a side rail. The
+  pages replace it in every theme, so those themes now show the same editor as the rest.
 
 ## Platforms
 

@@ -38,8 +38,14 @@ struct SampleEditorState {
     int sampleId     = 0;
     int instrumentId = 0;
 
+    // The cell under the cursor, by its row/column ID (the IDs every action reads). Pages arrange
+    // these IDs on screen (SampleEditorModule::page_rows); the IDs never change with the layout.
     int cursorRow = 1;
     int cursorCol = 0;
+    // SLICE / EDIT / FX / FILE (specs/sample-editor-pages.md), and each page's last cursor (row −1 = none).
+    int page = 0;
+    struct PageCursor { int row = -1, col = 0; };
+    PageCursor pageCursor[4];
 
     // ── The sample, as the engine reports it ─────────────────────────────────────────────────────
     std::string sampleName;
@@ -268,14 +274,22 @@ public:
     static constexpr int WIDTH  = 640;
     static constexpr int HEIGHT = 480;   // full-screen: no top strip, no right bar
 
-    // The waveform panel, under the three header rows.
-    static constexpr int WAVEFORM_Y = 73;
-    static constexpr int WAVEFORM_H = 149;
     // One (min, max) pair per pixel column: 620, or 834 across a wide canvas (specs/wide-mode.md).
     static int waveform_w() { return DESIGN_W - 20; }
 
-    // Rows 8..19 sit under the waveform.
-    static int content_y(int row);
+    // ── Pages: each a list of rows on screen, the view strip first, each cell a row/column ID ────
+    static constexpr int PAGE_SLICE = 0, PAGE_EDIT = 1, PAGE_FX = 2, PAGE_FILE = 3, PAGE_COUNT = 4;
+    struct Cell {
+        int row = -1, col = 0;   // row −1: shown only, never under the cursor (col says which)
+        bool operator==(const Cell& o) const { return row == o.row && col == o.col; }
+    };
+    static constexpr int SHOW_SLICE_LENGTH = 0, SHOW_SELECTION_LENGTH = 1;
+    static std::vector<std::vector<Cell>> page_rows(const SampleEditorState& s, int page);
+    // The cursor moves on the page's grid; a cell the page no longer shows moves it to one it does.
+    static void step_row(SampleEditorState& s, int delta);
+    static void step_col(SampleEditorState& s, int delta);
+    static void snap_cursor(SampleEditorState& s);
+    static void set_page(SampleEditorState& s, int page);   // wraps; each page keeps its cursor
     static constexpr int TO_INST_ROW = 12;
     static constexpr int TO_INST_COL = 4;
     static constexpr int FIND_HITS_COL = 5;
@@ -314,10 +328,6 @@ public:
     // ⚠️ Appended after OFF: `sliceMethod` survives a session.
     static constexpr int SLICE_MANUAL    = 3;
 
-    // Rows 3–7 and the spacers are skipped, and row 11 too with slicing OFF; row 1 and 19 wrap.
-    static int row_above(int row, int slice_method = -1);
-    static int row_below(int row, int slice_method = -1);
-    static int max_col_for_row(int row, int slice_method = SLICE_OFF);
 
 
     void draw(Canvas& c, int x, int y, const SampleEditorState& s, const Theme& t) const;
@@ -326,7 +336,13 @@ public:
 
     SampleEditorInputResult handle_input(SampleEditorState& s, const InputAction& action) const;
 
+    // Seconds to the millisecond, minutes from a minute up: "0.500 s", "1:02.345".
+    static std::string time_text(int64_t frames, int sample_rate);
+
 private:
+    // One cell of a page, by its row/column ID.
+    static void draw_cell(Canvas& c, int x, int y, int w, const Cell& cell, const SampleEditorState& s,
+                          const Theme& t, bool active);
     // The wave, the S/E edges, slice boundaries and the playhead.
     void draw_waveform(Canvas& c, int x, int y, int width, int height,
                        const SampleEditorState& s, const Theme& t) const;

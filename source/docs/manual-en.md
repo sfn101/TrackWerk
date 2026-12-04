@@ -257,7 +257,7 @@ The navigation map always shows where you are.
 | SAMPLE EDITOR | INSTRUMENT screen → **TYPE** row → cursor on **EDIT >** → **A** |
 | EQ EDITOR | INSTRUMENT / INST.POOL / MIXER / EFFECTS → cursor on EQ cell → **A**. Close with **B**. |
 | REVERB / DELAY | INSTRUMENT / INST.POOL / MIXER → cursor on a REV or DEL cell → **A**. The same cells as that section of EFFECTS. Close with **B**. |
-| TIMESTRETCH | SAMPLE EDITOR → EFFECT row set to SYNC → cursor on **TSTRETCH** → **A**. Close with **B**. |
+| TIMESTRETCH | SAMPLE EDITOR → FX page → EFFECT set to SYNC → cursor on **TSTRETCH** → **A**. Close with **B**. |
 | SETTINGS | PROJECT screen → cursor on SETTINGS row → A |
 | THEME EDITOR | SETTINGS screen → cursor on THEME row → A |
 
@@ -874,6 +874,27 @@ The SAMPLE EDITOR is a full-screen waveform editor for the currently loaded WAV.
 
 Press **B** to close. If you have edited the waveform, B raises **ARE YOU SURE?** first — A discards the edit and leaves, B stays in the editor. Use **SAVE / OVERWRITE** inside the editor to write changes to disk. B is the only way out: R+DPAD cannot leave the editor, so an unsaved edit cannot be lost by walking off the screen.
 
+### Pages
+
+The editor has four pages, named in the tabs at the top: **SLICE**, **EDIT**, **FX** and **FILE**.
+**R + LEFT/RIGHT** changes page (it wraps around), and each page remembers where its cursor was. The editor
+opens on the page you used last.
+
+| Page | What is on it |
+|---|---|
+| SLICE | SLICE, MARK, LENGTH of the slice you are on · ADD MARK, REMOVE MARK, CLEAR MARKS · MODE, SENS, TYPE, HITS (or MODE, PARTS) · FIND HITS, TO PHRASE, TO INST, CHOP TO FILES. With MODE OFF only MODE, ADD MARK and FIND HITS show. |
+| EDIT | START, END, LENGTH of the selection · CROP, CUT, COPY, PASTE, DEL, UNDO · NORM, GAIN dB, FADE IN, FADE OUT, REVERSE, SILENCE · DUPL, DC FIX, INVERT, DECLICK, TO INST · SEL SLICE, SEL ALL |
+| FX | EFFECT, AMOUNT, RATE · PITCH, FIT TO · APPLY, UNDO |
+| FILE | NAME · SOURCE, BIT · LOAD, SAVE, OVERWRITE, RECORD |
+
+The row above the wave is the same on every page: **ZOOM**, **FIT** (zoom to the selection, which on the
+SLICE page is the slice), **ALL** (the whole sample), **SNAP** and **WAVE** (how tall the wave is drawn, 1X to
+8X; the sound does not change). UP from a page's top row reaches it, and UP from it goes to the page's last
+row. The line at the foot of the screen says what the page's buttons act on.
+
+Times are shown in seconds to the millisecond (`0.500 s`, or `1:02.345` from a minute up). Frames appear
+only in the STEP under the wave, once you zoom in so far that a step is shorter than a millisecond.
+
 ### Waveform view
 
 The waveform fills the top portion of the screen. A playback cursor shows the current read position during preview.
@@ -882,6 +903,7 @@ The waveform fills the top portion of the screen. A playback cursor shows the cu
 |---|---|
 | R + UP/DOWN | Zoom in / out, from any row |
 | A + LEFT/RIGHT | Zoom in / out (cursor on the ZOOM cell) |
+| A on FIT / ALL | Zoom to the selection / show the whole sample |
 | START | Preview current sample (respects SOURCE mode) |
 
 Zoomed in, the view centres on the marker the cursor is on, and follows the playback cursor when the audio would leave the view.
@@ -937,9 +959,9 @@ These modify the waveform in memory (UNDO is available after each operation).
 
 SYNC applies time or pitch transformations to match the sample to the current project BPM.
 
-The header shows the sample's own tempo beside its rate and length — the BPM it plays at if it holds
-exactly the bar count on the DURATION row. When that number matches the project's TEMPO the sample is
-already on the grid. `---BPM` means there is no sample, or that DURATION is set to a length this
+The line above the wave shows the sample's own tempo beside its rate and length — the BPM it plays at if it
+holds exactly the bar count in FIT TO (FX page). When that number matches the project's TEMPO the sample is
+already on the grid. `---BPM` means there is no sample, or that FIT TO is set to a length this
 sample cannot be.
 
 | Sub-mode | Description |
@@ -947,15 +969,15 @@ sample cannot be.
 | RPITCH | Pitch-shifts the selection to align its length to a target beat count, without changing duration. |
 | TSTRETCH | Time-stretches the selection to a target beat duration without changing pitch. Uses SOLA (Synchronized Overlap-Add), Akai-cyclic mode — the same algorithm as the Akai S950/S1000. |
 
-With SYNC on the EFFECT row, **START** plays the sample as APPLY would leave it.
+With SYNC as the EFFECT, **START** plays the sample as APPLY would leave it.
 
-**A** on TSTRETCH opens its settings. They stay as set after **B**, so APPLY on the EFFECT row uses
+**A** on TSTRETCH opens its settings. They stay as set after **B**, so APPLY on the FX page uses
 them too. **A+B** on TSTRETCH puts them all back.
 
 | Cell | What it does |
 |---|---|
 | ORIG BPM | The sample's own tempo — the number in the header. |
-| DURATION | The editor's DURATION cell. |
+| DURATION | The FX page's FIT TO cell. |
 | NEW BPM | The tempo to fit to. Starts as the project's TEMPO; **A+B** puts it back. |
 | PITCH | The editor's PITCH cell. The stretch moves the pitch by it and still lands on DURATION. |
 | GRAIN | The length of each piece the sample is cut into, in milliseconds. `40` to begin with — shorter is grittier, longer is smoother. |
@@ -978,14 +1000,14 @@ Applied to the whole sample (or selection) offline — rendered immediately, wit
 
 ### Transient detection and slices
 
-The SLICE row controls how slice markers are managed:
+MODE, on the SLICE page, sets how the slice marks are made:
 
 | Mode | Behaviour |
 |---|---|
 | OFF | Show existing WAV cue markers (read-only). No detection. |
-| TRANSIENT | Find the hits in the sound and cut on each. SENS, TYPE and COUNT set how (below). |
-| DIVIDE | Divide the sample into equal slices. The second cell is BY: how many. |
-| MANUAL | Place the boundaries yourself. Opens on the sample's existing markers, or empty if it has none. No SENS/BY parameter. |
+| TRANSIENT | Find the hits in the sound and put a mark on each. SENS, TYPE and HITS set how (below). |
+| DIVIDE | Divide the sample into equal slices. The second cell is PARTS: how many. |
+| MANUAL | Place the marks yourself. Opens on the sample's existing markers, or empty if it has none. No SENS/BY parameter. |
 
 Beside MODE, three cells set how hits are found, for TRANSIENT and for **FIND HITS**:
 
@@ -993,7 +1015,7 @@ Beside MODE, three cells set how hits are found, for TRANSIENT and for **FIND HI
 |---|---|
 | SENS | `00`–`FF`, default `40`. Higher finds quieter hits and hits closer together; at `00` only the clearest hits count. `40` is the tested default for drums, piano and voice; above `80` expect extra cuts. |
 | TYPE | **DRUMS** (default) keeps hits that are close together apart: flams, ghost notes, 32nd-note rolls. **TONAL** keeps one cut per note for sounds that ring on: piano, guitar, pads, vocals. TONAL also listens for new pitches, so it finds a soft note under a ringing chord and most chord changes in a pad, even when nothing gets louder. Both cut on the quiet moment just before each hit, so no start is clipped. |
-| COUNT | `--` (default) keeps every hit that stands out. A number (`01`–`80`) keeps exactly that many, the strongest, whatever SENS says. From `--`, A+RIGHT starts at the hits found plus one: one press adds the next strongest hit. A+B goes back to `--`. |
+| HITS | `--` (default) keeps every hit that stands out. A number (`01`–`80`) keeps exactly that many, the strongest, whatever SENS says. From `--`, A+RIGHT starts at the hits found plus one: one press adds the next strongest hit. A+B goes back to `--`. |
 
 Each hit must stand out from the half second around it, so a quiet intro and a loud drop are judged
 fairly, and one loud crash or consonant does not hide the hits around it. When hits crowd together the
@@ -1003,7 +1025,7 @@ moment) never counts as a hit, so room tails and hiss stay in their slice.
 
 > [!TIP]
 > Chopping a piano, a guitar or a vocal? Set TYPE to TONAL first. If it still finds too many, lower SENS,
-> or set COUNT to the number of notes you want.
+> or set HITS to the number of notes you want.
 
 > [!NOTE]
 > Pads and strings that fade from one chord into the next are the hardest case for any sampler: TONAL finds
@@ -1012,25 +1034,25 @@ moment) never counts as a hit, so room tails and hiss stay in their slice.
 
 Slice markers are stored in the WAV `cue ` chunk — compatible with M8, Blackbox, Reaper, Logic, and Adobe Audition.
 
-The row below shows which slice you are on and where it starts. Stepping it selects that slice, so you
-can dial through them and hear each one with START.
+The SLICE page's top row shows which slice you are on (**SLICE**), where its mark is (**MARK**) and how
+long it is. Stepping SLICE selects that slice, so you can dial through them and hear each one with START.
 
-### Moving and making slice boundaries
+### Moving and making slice marks
 
-The **position** cell on that row is editable under every mode but OFF, so a found hit or an equal
-division can be nudged, and cuts can be added and deleted in every mode, as in other samplers: detect
-first, then fix by ear.
+**MARK** can be moved under every mode but OFF, so a found hit or an equal division can be nudged, and
+marks can be added and deleted in every mode, as in other samplers: detect first, then fix by ear. The
+first slice's MARK reads START: it is the sample's own start and does not move.
 
 | Input | Action |
 |---|---|
-| A + LEFT/RIGHT | Move the boundary by a fine step |
+| A + LEFT/RIGHT *(on MARK)* | Move the mark by a fine step |
 | A + UP/DOWN | Move it by a coarse step |
-| A + B | A moved boundary goes back where it was found; any other is deleted |
-| A *(while the sample plays)* | Cut a boundary at the playhead |
-| ADD @S *(slice tools row)* | Split the slice you are on in the middle (or cut at S, if you moved S inside a slice); the cursor goes to the new cut, so pressing again splits again. **Hold A** on ADD @S and a `+` line shows where it will cut: A + LEFT/RIGHT/UP/DOWN move it (fine / coarse, snapped like START f), and **releasing A** makes the cut. Another button pressed during the hold cancels it |
-| REMOVE *(slice tools row)* | Delete the boundary at the start of the slice you are on |
-| CLEAR *(INDEX row)* | Remove every cut: MODE turns to MANUAL and the sample is one slice again. The audio is not touched. UNDO brings the cuts back, until the next audio edit |
-| TO PHRASE *(INDEX row)* | Write the chops into phrases, see below |
+| A + B | A moved mark goes back where it was found; any other is deleted |
+| A *(on SLICE or MARK, while the sample plays)* | Put a mark at the playhead |
+| ADD MARK | Split the slice you are on in the middle (or mark at S, if you moved S inside a slice); the cursor goes to the new mark, so pressing again splits again. **Hold A** on ADD MARK and a `+` line shows where it will go: A + LEFT/RIGHT/UP/DOWN move it (fine / coarse, snapped like MARK), and **releasing A** places it. Another button pressed during the hold cancels it |
+| REMOVE MARK | Delete the mark at the start of the slice you are on |
+| CLEAR MARKS | Remove every mark: MODE turns to MANUAL and the sample is one slice again. The audio is not touched. UNDO brings the marks back, until the next audio edit |
+| TO PHRASE | Write the chops into phrases, see below |
 
 **TO PHRASE** turns the chops into notes, so a chopped break plays at once and can then be rearranged.
 Each chop becomes one note (C-4 is the first chop, C#4 the second, and so on, up to 72 chops) on the row
@@ -1038,30 +1060,30 @@ nearest its start at the song's TEMPO, one row being a sixteenth note: the rhyth
 kept. Two chops that land on one row go on consecutive rows. More than 16 rows' worth continues in further
 phrases. The phrases are always put in a new chain, and the status line names it; **A on an empty SONG
 cell places that chain**. Only blank phrases and chains that are placed nowhere are used, and nothing is
-written unless there are enough of them. The instrument takes the current cuts (and SLICE CUT, if its
+written unless there are enough of them. The instrument takes the current marks (and SLICE CUT, if its
 SLICE was OFF), so the notes play these chops even before the sample is saved. At a slow TEMPO a long
 sample may need more than 16 phrases; raise TEMPO or CROP it first.
 
-Adding or deleting a cut makes the cuts **yours**: MODE turns to MANUAL (the status line says so), and
-SENS, TYPE and COUNT no longer redo them. To detect again from scratch, set MODE back to TRANSIENT; your
+Adding or deleting a mark makes the marks **yours**: MODE turns to MANUAL (the status line says so), and
+SENS, TYPE and HITS no longer redo them. To detect again from scratch, set MODE back to TRANSIENT; your
 edits are then replaced by a fresh detection.
 
-Both steps scale with the zoom, as the selection edges do, and a boundary lands on a zero crossing the same way.
+Both steps scale with the zoom, as the selection edges do, and a mark lands on a zero crossing the same way.
 
-Under MANUAL the slice counter reaches one past the last slice: that slot is the next boundary, sitting
-on the one to its left, and moving it off is what creates it. A boundary may be dragged past its
+Under MANUAL the slice counter reaches one past the last slice: that slot is the next mark, sitting
+on the one to its left, and moving it off is what creates it. A mark may be dragged past its
 neighbours — its number follows its position — and deleting one renumbers the rest.
 
-**Chopping by ear:** with the cursor on that row, press START and tap A on every hit.
+**Chopping by ear:** with the cursor on SLICE or MARK, press START and tap A on every hit.
 
 > [!NOTE]
 > Anything that changes the sample's **length** — CROP, CUT, DUPL, PASTE, DEL, UNDO, a resizing SYNC —
-> clears every slice boundary, including the ones the file arrived with.
+> clears every slice mark, including the ones the file arrived with.
 
-**CHOP** — opens a slice preview first. In it, **UP** exports every slice and **DOWN** only one, **LEFT/RIGHT** picks a slice, **START** plays it, **A** exports and **B** goes back. Each export writes a new folder, `Samples/Chops/<name>_<time>_<n>/`, with one WAV per slice (`<name>_001.wav`, …), named after the sample's NAME.
+**CHOP TO FILES** — opens a slice preview first. In it, **UP** exports every slice and **DOWN** only one, **LEFT/RIGHT** picks a slice, **START** plays it, **A** exports and **B** goes back. Each export writes a new folder, `Samples/Chops/<name>_<time>_<n>/`, with one WAV per slice (`<name>_001.wav`, …), named after the sample's NAME.
 
 > [!TIP]
-> After using CHOP, you need to manually load the individual slice files onto new instrument slots. There is no automatic batch-load — but using numbered filenames (which CHOP generates) makes the process fast.
+> After using CHOP TO FILES, you need to manually load the individual slice files onto new instrument slots. There is no automatic batch-load — but using numbered filenames (which CHOP generates) makes the process fast.
 
 ### Save
 
@@ -1769,7 +1791,7 @@ changing it.
   NAV = SONG (with NAV = POOL there is no song row to line up with, so every step shows `---`).
 - **The file browser** lists two columns of 19 files: down the left, then down the right. LEFT and
   RIGHT jump to the file beside you, and the list moves a whole column at a time.
-- **The sample editor's** waveform spans the full width; its controls stay in the middle.
+- **The sample editor's** rows all span the full width: the wave, the row above it and the page.
 - **SONG** shows, beside the song, the chain under the cursor: its phrases (PH) and transposes (TSP).
   **CHAIN** shows the phrase under the cursor: its notes, volumes and instruments. Both only show; the
   cursor never goes there, and they make way when the 16-track version needs the space.
@@ -3021,7 +3043,7 @@ Swap `VTR` for `VMV` to fade the whole mix instead, or for `REV` to open a rever
 
 1. Load a drum loop WAV on an instrument.
 2. On the TYPE row, move the cursor to **EDIT >** and press **A** to open the SAMPLE EDITOR.
-3. Set SLICE mode to TRANSIENT and TYPE to DRUMS, adjust SENS until markers land on drum hits.
+3. On the SLICE page set MODE to TRANSIENT and TYPE to DRUMS, adjust SENS until marks land on drum hits.
 4. Press SAVE / OVERWRITE to embed the cue chunk in the WAV file.
 5. Back on INSTRUMENT screen, set SLICE = CUT.
 6. Now each note in a phrase selects a different slice — C-4 = hit 0, C#4 = hit 1, etc.
@@ -3419,11 +3441,12 @@ exports and sample-editor saves keep their own folders.
 | Input | Action |
 |---|---|
 | R + UP / DOWN | Zoom in / out, from any row |
+| R + LEFT / RIGHT | Change page: SLICE, EDIT, FX, FILE |
 | A + LEFT / RIGHT | Zoom in / out (cursor on the ZOOM cell) |
-| A + D-pad (on START / END) | Move the selection marker — LEFT/RIGHT fine, UP/DOWN coarse |
-| A + D-pad (on slice position) | Move the boundary — LEFT/RIGHT fine, UP/DOWN coarse |
-| A + B (on slice row) | Delete the boundary (MANUAL), or reset it (TRANSIENT / DIVIDE) |
-| A (on slice row, while playing) | Cut a boundary at the playhead (MANUAL) |
+| A + D-pad (on START / END) | Move the selection edge — LEFT/RIGHT fine, UP/DOWN coarse |
+| A + D-pad (on MARK) | Move the mark — LEFT/RIGHT fine, UP/DOWN coarse |
+| A + B (on SLICE or MARK) | Delete the mark, or put a moved one back |
+| A (on SLICE or MARK, while playing) | Put a mark at the playhead |
 | A (on EQ-effect slot) | Open EQ EDITOR |
 | START | Preview sample |
 | B | Close (asks first if there are unsaved changes) |

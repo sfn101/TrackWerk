@@ -219,9 +219,10 @@ GestureResult InputDispatcher::sample_editor_screen(Gesture g) {
         case Gesture::R_UP:   se.set_zoom(se.zoomLevel + 1); return GestureResult::TAKEN;
         case Gesture::R_DOWN: se.set_zoom(se.zoomLevel - 1); return GestureResult::TAKEN;
 
-        // ⚠️ Swallowed: navigating would bypass ARE YOU SURE? and discard an unsaved edit.
+        // The pages. ⚠️ Never another screen: that would bypass ARE YOU SURE? and lose an unsaved edit.
         case Gesture::R_LEFT:
         case Gesture::R_RIGHT:
+            if (se.pendingCut < 0) SampleEditorModule::set_page(se, se.page + (g == Gesture::R_LEFT ? -1 : 1));
             return GestureResult::TAKEN;
 
         // Not the clipboard's or the mix's to clear from here: neither is on this screen.
@@ -315,7 +316,9 @@ void InputDispatcher::open_sample_editor(bool fromGranularCrop) {
     const Instrument& ins = s_.project->instruments[static_cast<size_t>(s_.currentInstrument)];
     if (ins.instrumentType == songcore::InstrumentType::SOUNDFONT) return;
 
+    const int page               = s_.sampleEditor.page;   // the editor opens on the page last used
     s_.sampleEditor              = SampleEditorState{};   // a fresh session, every time
+    s_.sampleEditor.page         = page;
     s_.sampleEditor.sampleId     = s_.currentInstrument;
     s_.sampleEditor.instrumentId = s_.currentInstrument;
     s_.sampleEditor.cursorRow    = 1;
@@ -679,7 +682,7 @@ void InputDispatcher::clear_slice_cuts() {
     se.manualKeyParam = 0;
     se.isModified = true;
     se.sliceIndex = 0;
-    se.toolMessage = "CUTS CLEARED / UNDO BRINGS THEM BACK";
+    se.toolMessage = "MARKS CLEARED / UNDO BRINGS THEM BACK";
 }
 
 void InputDispatcher::take_cuts_as_own() {
@@ -690,7 +693,7 @@ void InputDispatcher::take_cuts_as_own() {
     se.sliceMethod     = SampleEditorModule::SLICE_MANUAL;
     se.manualKeyMethod = se.sliceMethod;
     se.manualKeyParam  = 0;
-    se.toolMessage     = "YOUR CUTS NOW / MODE MANUAL";
+    se.toolMessage     = "YOUR MARKS NOW / MODE MANUAL";
 }
 
 /**
@@ -1000,7 +1003,7 @@ void InputDispatcher::sample_editor_confirm() {
                         se.sliceMethod     = se.clearedSliceMethod;
                         se.clearedCuts     = {};
                         se.sliceIndex      = 0;
-                        se.toolMessage     = "CUTS BACK";
+                        se.toolMessage     = "MARKS BACK";
                         break;
                     }
                     const int lengthBefore = se.totalFrames;

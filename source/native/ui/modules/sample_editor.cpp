@@ -1,4 +1,3 @@
-#include "ui/scene_layout.h"
 #include "ui/modules/sample_editor.h"
 
 #include <algorithm>
@@ -76,7 +75,7 @@ const std::vector<std::string>& SampleEditorModule::ops_row1() {
     return v;
 }
 const std::vector<std::string>& SampleEditorModule::ops_row2() {
-    static const std::vector<std::string> v{"NORM -1", "FADE+", "FADE-", "SLNC", "REV", "UNDO"};
+    static const std::vector<std::string> v{"NORM -1", "FADE IN", "FADE OUT", "SILENCE", "REVERSE", "UNDO"};
     return v;
 }
 const std::vector<std::string>& SampleEditorModule::ops_row3() {
@@ -84,64 +83,118 @@ const std::vector<std::string>& SampleEditorModule::ops_row3() {
     return v;
 }
 
-int SampleEditorModule::content_y(int row) {
-    // Physical rows remain independent of the sparse keyboard row IDs.
-    switch (row) {
-        case 8: return 226;
-        case 9: return 247;
-        case 10: return 273;
-        case 11: return 294;
-        case 12: return 315;
-        case 13: return 341;
-        case 14: return 362;
-        case 15: return 383;
-        case 16: return 409;
-        case 18: return 435;
-        case 19: return 456;
-        default: return 226 + (row - 8) * ROW_HEIGHT;
+// ─── The pages (specs/sample-editor-pages.md) ────────────────────────────────────────────────────
+// Each page lists its rows top to bottom, the view strip first; each cell is a row/column ID, the
+// same IDs the actions and the help read. A cell may sit on two pages (TO INST, UNDO).
+
+std::vector<std::vector<SampleEditorModule::Cell>> SampleEditorModule::page_rows(const SampleEditorState& s,
+                                                                                   int page) {
+    std::vector<std::vector<Cell>> rows;
+    rows.push_back({{1, 0}, {9, 0}, {9, 2}, {9, 3}, {9, 4}});   // ZOOM  FIT  ALL  SNAP  WAVE
+    const bool off = s.sliceMethod == SLICE_OFF;
+    switch (page) {
+        case PAGE_SLICE:
+            if (off) {   // only the way in: a MODE, or a mark or the hit finder (they turn slicing on)
+                rows.push_back({{10, 0}});
+                rows.push_back({{12, 0}, {12, FIND_HITS_COL}});
+                break;
+            }
+            rows.push_back({{11, 0}, {11, 1}, {-1, SHOW_SLICE_LENGTH}});              // SLICE  MARK  LENGTH
+            rows.push_back({{12, 0}, {12, 1}, {11, 2}});                              // ADD  REMOVE  CLEAR
+            if (s.sliceMethod == SLICE_DIVIDE) rows.push_back({{10, 0}, {10, 1}});    // MODE  PARTS
+            else rows.push_back({{10, 0}, {10, 1}, {10, 2}, {10, 3}});                // MODE  SENS  TYPE  HITS
+            rows.push_back({{12, FIND_HITS_COL}, {11, 3}, {12, TO_INST_COL}, {19, 3}});   // FIND HITS  TO PHRASE  TO INST  CHOP
+            break;
+        case PAGE_EDIT:
+            rows.push_back({{8, 0}, {8, 1}, {-1, SHOW_SELECTION_LENGTH}});            // START  END  LENGTH
+            rows.push_back({{13, 0}, {13, 2}, {13, 1}, {13, 4}, {13, 5}, {14, 5}});   // CROP CUT COPY PASTE DEL UNDO
+            rows.push_back({{14, 0}, {15, LEVEL_COL}, {14, 1}, {14, 2}, {14, 4}, {14, 3}});   // NORM GAIN FADES REVERSE SILENCE
+            rows.push_back({{13, 3}, {15, 0}, {15, 1}, {15, 2}, {12, TO_INST_COL}});  // DUPL DC FIX INVERT DECLICK TO INST
+            rows.push_back({{12, 2}, {12, 3}});                                       // SEL SLICE  SEL ALL
+            break;
+        case PAGE_FX:
+            rows.push_back({{16, 0}, {16, 1}, {1, 2}});   // EFFECT  AMOUNT  RATE
+            rows.push_back({{2, 0}, {2, 1}});             // PITCH  FIT TO
+            rows.push_back({{16, 2}, {14, 5}});           // APPLY  UNDO
+            break;
+        default:
+            rows.push_back({{18, 0}});                    // NAME
+            rows.push_back({{1, 1}, {2, 2}});             // SOURCE  BIT
+            rows.push_back({{19, 0}, {19, 1}, {19, 2}, {19, off ? 3 : 4}});   // LOAD SAVE OVERWRITE RECORD
+            break;
     }
+    return rows;
 }
 
-// ─── The sparse row map ──────────────────────────────────────────────────────────────────────────
+namespace {
 
-int SampleEditorModule::row_above(int row, int slice_method) {
-    switch (row) {
-        case 0:  return 0;
-        case 1:  return 19;   // wrap to the last row
-        case 8:  return 2;
-        case 10: return 9;
-        case 12: return (slice_method == SLICE_OFF) ? 10 : 11;
-        case 16: return 15;
-        case 18: return 16;
-        default: return row - 1;
-    }
+using Rows = std::vector<std::vector<SampleEditorModule::Cell>>;
+
+bool find_cell(const Rows& rows, int row, int col, int& r, int& c) {
+    for (r = 0; r < static_cast<int>(rows.size()); ++r)
+        for (c = 0; c < static_cast<int>(rows[static_cast<size_t>(r)].size()); ++c)
+            if (rows[static_cast<size_t>(r)][static_cast<size_t>(c)] == SampleEditorModule::Cell{row, col}) return true;
+    return false;
 }
 
-int SampleEditorModule::row_below(int row, int slice_method) {
-    switch (row) {
-        case 2:  return 8;
-        case 8:  return 9;
-        case 10: return (slice_method == SLICE_OFF) ? 12 : 11;
-        case 14: return 15;
-        case 16: return 18;
-        case 19: return 1;    // wrap to the first row
-        default: return row + 1;
+// The selectable cell nearest column `c` (a row is never only shown cells).
+int nearest_selectable(const std::vector<SampleEditorModule::Cell>& row, int c) {
+    const int n = static_cast<int>(row.size());
+    c = std::clamp(c, 0, n - 1);
+    for (int d = 0; d < n; ++d) {
+        if (c - d >= 0 && row[static_cast<size_t>(c - d)].row >= 0) return c - d;
+        if (c + d < n && row[static_cast<size_t>(c + d)].row >= 0) return c + d;
     }
-}
-
-int SampleEditorModule::max_col_for_row(int row, int slice_method) {
-    if (row == 1 || row == 2) return 2;
-    if (row >= 3 && row <= 8) return 1;          // the selection's two edges (START / END)
-    if (row == 9) return 4;                     // FIT SEL / FIT SLICE / ALL / SNAP / GAIN
-    if (row == 10) return slice_method == SLICE_DIVIDE ? 1 : 3;   // MODE, SENS, TYPE, COUNT (DIVIDE: MODE, BY)
-    if (row == 11) return 3;                     // INDEX, START f, CLEAR, TO PHRASE
-    if (row == TO_INST_ROW) return FIND_HITS_COL;
-    if (row == 13 || row == 14) return 5;        // six ops per row
-    if (row == LEVEL_ROW) return LEVEL_COL;
-    if (row == 16) return 2;                     // TYPE / VALUE / APPLY
-    if (row == 18) return 0;                     // NAME — the whole row is one cell
-    if (row == 19) return (slice_method == SLICE_OFF) ? 3 : 4;   // RECORD after the existing file actions
     return 0;
+}
+
+void put(SampleEditorState& s, const SampleEditorModule::Cell& cell) {
+    s.cursorRow = cell.row;
+    s.cursorCol = cell.col;
+}
+
+}  // namespace
+
+void SampleEditorModule::snap_cursor(SampleEditorState& s) {
+    const Rows rows = page_rows(s, s.page);
+    int r = 0, c = 0;
+    if (find_cell(rows, s.cursorRow, s.cursorCol, r, c)) return;
+    // A cell this page lost (slicing turned OFF, RECORD moved): the first cell under the strip.
+    const auto& first = rows.size() > 1 ? rows[1] : rows[0];
+    put(s, first[static_cast<size_t>(nearest_selectable(first, 0))]);
+}
+
+void SampleEditorModule::step_row(SampleEditorState& s, int delta) {
+    snap_cursor(s);
+    const Rows rows = page_rows(s, s.page);
+    int r = 0, c = 0;
+    find_cell(rows, s.cursorRow, s.cursorCol, r, c);
+    const int n = static_cast<int>(rows.size());
+    const int to = ((r + (delta < 0 ? -1 : 1)) % n + n) % n;   // the strip and the last row meet
+    // The same place across the screen: rows with fewer cells have wider ones.
+    const auto& from = rows[static_cast<size_t>(r)];
+    const auto& dest = rows[static_cast<size_t>(to)];
+    const int across = static_cast<int>((c + 0.5) * static_cast<double>(dest.size()) / static_cast<double>(from.size()));
+    put(s, dest[static_cast<size_t>(nearest_selectable(dest, across))]);
+}
+
+void SampleEditorModule::step_col(SampleEditorState& s, int delta) {
+    snap_cursor(s);
+    const Rows rows = page_rows(s, s.page);
+    int r = 0, c = 0;
+    find_cell(rows, s.cursorRow, s.cursorCol, r, c);
+    const auto& row = rows[static_cast<size_t>(r)];
+    for (int k = c + (delta < 0 ? -1 : 1); k >= 0 && k < static_cast<int>(row.size()); k += delta < 0 ? -1 : 1)
+        if (row[static_cast<size_t>(k)].row >= 0) { put(s, row[static_cast<size_t>(k)]); return; }
+}
+
+void SampleEditorModule::set_page(SampleEditorState& s, int page) {
+    s.pageCursor[s.page] = {s.cursorRow, s.cursorCol};
+    s.page = ((page % PAGE_COUNT) + PAGE_COUNT) % PAGE_COUNT;
+    const auto kept = s.pageCursor[s.page];
+    if (kept.row >= 0) { s.cursorRow = kept.row; s.cursorCol = kept.col; }
+    else s.cursorRow = -2;   // never visited: snap_cursor puts it on the page's first cell
+    snap_cursor(s);
 }
 
 // ─── SampleEditorState: the derived values ───────────────────────────────────────────────────────
@@ -402,26 +455,18 @@ void sample_field(Canvas& c, int x, int y, int w, const std::string& label,
                 y + (19 - 5 * scale) / 2, ink, 1, scale);
 }
 
-void sample_group(Canvas& c, int x, int y, int h, const std::string& label,
-                  bool active, const Theme& t) {
-    const Argb panel = t.sceneChrome ? mix_rgb(t.rowEvery4th, t.background, 38) : recess(t.background,t.rowEvery4th, .75f);
-    c.panel_rect(x + 10, y - 2, 620, h, panel,
-                 with_alpha(t.textParam, .13f), 5);
-    c.fill_rect(x + 11, y + 3, 2, h - 10, with_alpha(active ? t.rowCursor : t.textParam, active ? .85f : .18f));
-    c.draw_label(label, x + 19, y + 3, active ? t.rowCursor : t.textParam,12);
+}  // namespace
+
+// Seconds to the millisecond, minutes from a minute up: 0.500 s, 1:02.345.
+std::string SampleEditorModule::time_text(int64_t frames, int sample_rate) {
+    const int64_t ms = sample_rate > 0 ? frames * 1000 / sample_rate : 0;
+    char b[32];
+    if (ms < 60000) std::snprintf(b, sizeof(b), "%d.%03d s", int(ms / 1000), int(ms % 1000));
+    else std::snprintf(b, sizeof(b), "%d:%02d.%03d", int(ms / 60000), int(ms % 60000 / 1000), int(ms % 1000));
+    return b;
 }
 
-void draw_ops_row(Canvas& c, int x, int y, const std::vector<std::string>& ops, bool is_cur,
-                  int cur_col, const Theme& t) {
-    const int left = x + 85, width = 540, gap = 4;
-    const int n = static_cast<int>(ops.size());
-    for (int i = 0; i < n; ++i) {
-        const int a = left + i * width / n;
-        const int b = left + (i + 1) * width / n;
-        sample_button(c, a, y, b - a - gap, ops[static_cast<size_t>(i)], is_cur && cur_col == i, t,
-                      n >= 6 ? 2 : 3);
-    }
-}
+namespace {
 
 std::string level_label(float gain, const char* unit) {
     char value[32];
@@ -470,148 +515,148 @@ void SampleEditorModule::draw(Canvas& c, int x, int y, const SampleEditorState& 
                               const Theme& t) const {
     c.set_surface_style(t.surfaceStyle);
     c.surface_rect(x, y, DESIGN_W, HEIGHT, t.background);
-    // Wide mode: the controls keep their 640 layout in the middle; the waveform spans the width.
-    const int dx = wide_dx();
-    const Canvas::OriginScope middle(c, c.origin_x() + dx);
+    const int W = DESIGN_W - 20;   // every row spans the canvas: 620, or 834 wide
+    const int L = x + 10;
 
-    // A quiet title and file statistics, followed by two three-column parameter rows.
-    constexpr const char* title = "Sample Editor";
-    constexpr const char* helpHint = "SELECT HELP";
-    c.draw_label(title, x + 12, y + 5, t.textTitle, 18);
-    const std::string stats = s.bpm_display() + "  /  " + std::to_string(s.sampleRate) + "Hz  /  " + s.duration_display();
-    const int statsX = x + 628 - Canvas::text_width(stats, 1, 2);
-    const int helpX = x + 28 + Canvas::label_width(title, 18);
-    if (helpX + Canvas::label_width(helpHint, 12) + 12 <= statsX)
-        c.draw_label(helpHint, helpX, y + 9, t.textParam, 12);
-    c.draw_text(stats, statsX, y + 10, t.textParam, 1, 2);
-    const int fieldX[] = {10, 219, 428};
-    const std::string source = s.hasStereoData ? at(source_values(), s.sourceMode)
-                             : s.foldedStereo  ? "MONO (L=R)" : "MONO";
-    const std::string pitch = (s.pitchSemitones >= 0 ? "+" : "") + std::to_string(s.pitchSemitones);
-    const std::string labels[2][3] = {{"ZOOM", "SOURCE", "RATE"}, {"PITCH", "DURATION", "BIT"}};
-    const std::string values[2][3] = {{s.zoom_display(), source, at(rate_values(), s.rateMode)},
-                                    {pitch, at(duration_values(), s.durationIndex), std::to_string(s.bitDepth)}};
-    for (int row = 0; row < 2; ++row)
-        for (int col = 0; col < 3; ++col)
-            sample_field(c, x + fieldX[col], y + 28 + row * 22, 202, labels[row][col], values[row][col],
-                         s.cursorRow == row + 1 && s.cursorCol == col, t,
-                         row == 0 && col == 1 && !s.hasStereoData && s.foldedStereo ? 2 : 3);   // MONO (L=R) fits only at 2
-
-    if (scene_layout(t).splitSampler) {
-        constexpr int waveWidth = 406, waveHeight = 171, railX = 424, railWidth = 206;
-        const int top = y + WAVEFORM_Y;
-        draw_waveform(c, x, top, waveWidth, waveHeight, s, t);
-        c.panel_rect(x + railX, top, railWidth, waveHeight,
-                     mix_rgb(t.rowEvery4th, t.background, 30), t.textParam, 4);
-        c.draw_label("TRIM / SELECTION", x + railX + 10, top + 10, t.textTitle, 15);
-        const bool focused = s.cursorRow == 8;
-        sample_field(c, x + railX + 9, top + 35, railWidth - 18, "START f",
-                     std::to_string(s.selectionStart), focused && s.cursorCol == 0, t, 2);
-        sample_field(c, x + railX + 9, top + 60, railWidth - 18, "END f",
-                     std::to_string(s.selectionEnd), focused && s.cursorCol == 1, t, 2);
-        c.fill_rect(x + railX + 10, top + 91, railWidth - 20, 1, with_alpha(t.textParam, .32f));
-        const auto seconds = [&](int64_t frames) {
-            char value[32];
-            std::snprintf(value, sizeof(value), "%.3f s", s.sampleRate > 0 ? double(frames) / s.sampleRate : 0.0);
-            return std::string(value);
-        };
-        sample_field(c, x + railX + 9, top + 102, railWidth - 18, "LENGTH",
-                     seconds(std::max<int64_t>(0, s.selectionEnd - s.selectionStart)), false, t, 2);
-        sample_field(c, x + railX + 9, top + 127, railWidth - 18, "VIEW",
-                     seconds(s.visible_frames()), false, t, 2);
-        sample_group(c, x, y + content_y(9), 23, "VIEW", s.cursorRow == 9, t);
-    } else {
-        draw_waveform(c, x - dx, y + WAVEFORM_Y, waveform_w(), WAVEFORM_H, s, t);
-        sample_group(c, x, y + content_y(8), 44, "TRIM", s.cursorRow >= 3 && s.cursorRow <= 9, t);
-        sample_field(c, x + 85, y + content_y(8), 263, "START f", std::to_string(s.selectionStart),
-                     s.cursorRow == 8 && s.cursorCol == 0, t, 2);
-        sample_field(c, x + 352, y + content_y(8), 269, "END f", std::to_string(s.selectionEnd),
-                     s.cursorRow == 8 && s.cursorCol == 1, t, 2);
+    // Header: the page tabs, then the sample's name (with * when edited) on the right.
+    static const char* const tabs[PAGE_COUNT] = {"SLICE", "EDIT", "FX", "FILE"};
+    int tabX = L;
+    for (int i = 0; i < PAGE_COUNT; ++i) {
+        const int w = Canvas::label_width(tabs[i], 15) + 22;
+        if (i == s.page)
+            c.panel_rect(tabX, y + 4, w, 22, mix_rgb(t.rowEvery4th, t.background, 60), with_alpha(t.textTitle, .55f), 4);
+        c.draw_label(tabs[i], tabX + 11, y + 7, i == s.page ? t.textTitle : t.textParam, 15);
+        tabX += w + 4;
     }
-    const std::string tools[] = {"FIT SEL", "FIT SL", "ALL", s.snapEnabled ? "SNAP ON" : "SNAP OFF",
-                                 "WAVE " + std::to_string(1 << std::clamp(s.waveformGain, 0, 3)) + "X"};
-    for (int i = 0; i < 5; ++i)
-        sample_button(c, x + 85 + i * 108, y + content_y(9), 104, tools[i],
-                      s.cursorRow == 9 && s.cursorCol == i, t, 2);
+    const std::string name = Canvas::clip_label((s.sampleName.empty() ? "UNTITLED" : s.sampleName) +
+                                                    (s.isModified ? " *" : ""), L + W - tabX - 12, 15);
+    c.draw_label(name, L + W - Canvas::label_width(name, 15), y + 7, t.textValue, 15);
 
-    sample_group(c, x, y + content_y(10), 65, "SLICE", s.cursorRow >= 10 && s.cursorRow <= 12, t);
-    const bool divide = s.sliceMethod == SLICE_DIVIDE;
-    if (divide) {
-        sample_field(c, x + 85, y + content_y(10), 319, "MODE", at(slice_methods(), s.sliceMethod),
-                     s.cursorRow == 10 && s.cursorCol == 0, t);
-        sample_field(c, x + 408, y + content_y(10), 213, "BY", hex2(s.sliceDivisions),
-                     s.cursorRow == 10 && s.cursorCol == 1, t);
-    } else {
-        // Four cells in the same width: the smaller value font fits TRANSIENT and TONAL.
-        sample_field(c, x + 85, y + content_y(10), 180, "MODE", at(slice_methods(), s.sliceMethod),
-                     s.cursorRow == 10 && s.cursorCol == 0, t, 2);
-        sample_field(c, x + 269, y + content_y(10), 104, "SENS", hex2(s.sliceSensitivity),
-                     s.cursorRow == 10 && s.cursorCol == 1, t, 2);
-        sample_field(c, x + 377, y + content_y(10), 130, "TYPE", at(slice_types(), s.sliceType),
-                     s.cursorRow == 10 && s.cursorCol == 2, t, 2);
-        sample_field(c, x + 511, y + content_y(10), 110, "COUNT", s.sliceCount > 0 ? hex2(s.sliceCount) : "--",
-                     s.cursorRow == 10 && s.cursorCol == 3, t, 2);
+    // The page's rows: the strip above the wave, the rest in one panel under it, five rows tall on
+    // every page so the wave never moves.
+    const auto rows = page_rows(s, s.page);
+    constexpr int PANEL_ROWS = 5;
+    const int panelH = 8 + PANEL_ROWS * 25 + 3, panelTop = y + 452 - panelH;
+    const int waveTop = y + 55;
+    draw_waveform(c, x, waveTop, W, panelTop - 5 - waveTop, s, t);
+    c.panel_rect(L, panelTop, W, panelH, t.sceneChrome ? mix_rgb(t.rowEvery4th, t.background, 38)
+                                                       : recess(t.background, t.rowEvery4th, .75f),
+                 with_alpha(t.textParam, .13f), 5);
+    const bool reviewing = s.hitReview.open || s.chopReview.open();
+    for (size_t r = 0; r < rows.size(); ++r) {
+        const int rowY = r == 0 ? y + 31 : panelTop + 8 + int(r - 1) * 25;
+        const int left = r == 0 ? L : L + 8, width = r == 0 ? W : W - 16;
+        // A review takes the page's first row: which suggested slice plays, and how to move.
+        if (r == 1 && s.page == PAGE_SLICE && reviewing) {
+            const bool chop = s.chopReview.open();
+            const auto shown = chop ? std::to_string(s.chopReview.selected + 1) + " / " + std::to_string(s.chopReview.slices.size())
+                                    : std::to_string(s.hitReview.auditionSlice + 1) + " / " + std::to_string(s.hitReview.hits.size() + 1);
+            sample_field(c, left, rowY, width / 2 - 4, chop ? "SLICE PREVIEW" : "PREVIEW", shown, false, t, 2);
+            c.draw_label("LEFT / RIGHT: SLICE    START: PLAY", left + width / 2 + 8, rowY + 3, t.textParam, 12);
+            continue;
+        }
+        const int n = static_cast<int>(rows[r].size());
+        for (int i = 0; i < n; ++i) {
+            const int a = left + i * (width + 4) / n, b = left + (i + 1) * (width + 4) / n - 4;
+            const Cell cell = rows[r][static_cast<size_t>(i)];
+            draw_cell(c, a, rowY, b - a, cell, s, t, cell.row >= 0 && s.cursorRow == cell.row && s.cursorCol == cell.col);
+        }
     }
-    if (s.chopReview.open()) {
-        const auto& review = s.chopReview;
-        const auto slice = std::to_string(review.selected + 1) + " / " + std::to_string(review.slices.size());
-        sample_field(c, x + 85, y + content_y(11), 263, "SLICE PREVIEW", slice, false, t);
-        c.draw_label("LEFT / RIGHT: SLICE    START: PLAY", x + 360, y + content_y(11) + 3, t.textParam, 12);
-    } else if (s.hitReview.open) {
-        const auto& review = s.hitReview;
-        const auto slice = std::to_string(review.auditionSlice + 1) + " / " + std::to_string(review.hits.size() + 1);
-        sample_field(c, x + 85, y + content_y(11), 263, "PREVIEW", slice, false, t);
-        c.draw_label("L/R ARROWS: SLICE    START: PLAY", x + 360, y + content_y(11) + 3, t.textParam, 12);
-    } else if (s.sliceMethod != SLICE_OFF) {
-        std::string index = std::to_string(s.sliceIndex);
-        if (s.sliceMethod == SLICE_TRANSIENT || s.sliceMethod == SLICE_MANUAL)
-            index += " / " + std::to_string(s.slice_index_ceiling() + 1);
-        sample_field(c, x + 85, y + content_y(11), 150, "INDEX", index,
-                     s.cursorRow == 11 && s.cursorCol == 0, t, 2);
-        sample_field(c, x + 239, y + content_y(11), 178, "START f", std::to_string(s.effective_slice_position()),
-                     s.cursorRow == 11 && s.cursorCol == 1, t, 2);
-        sample_button(c, x + 421, y + content_y(11), 96, "CLEAR", s.cursorRow == 11 && s.cursorCol == 2, t, 2);
-        sample_button(c, x + 521, y + content_y(11), 100, "TO PHRASE", s.cursorRow == 11 && s.cursorCol == 3, t, 2);
-    } else {
-        c.draw_text("FIND HITS scans the selection", x + 94, y + content_y(11) + 5, t.textEmpty, 1, 2);
-    }
-    static const std::vector<std::string> sliceTools{"ADD @S", "REMOVE", "SEL SL", "SEL ALL", "TO INST", "FIND HITS"};
-    static const std::vector<std::string> reviewTools{"ADD @S", "REMOVE", "SEL SL", "SEL ALL", "TO INST", "APPLY HITS"};
-    draw_ops_row(c, x, y + content_y(12), s.hitReview.open ? reviewTools : sliceTools,
-                 s.cursorRow == 12, s.cursorCol, t);
+    if (s.page == PAGE_SLICE && s.sliceMethod == SLICE_OFF && !reviewing)
+        c.draw_label("SLICING OFF: SET A MODE, ADD A MARK OR FIND HITS", L + 10, panelTop + 8 + 2 * 25 + 3, t.textEmpty, 12);
 
-    sample_group(c, x, y + content_y(13), 65, "EDIT", s.cursorRow >= 13 && s.cursorRow <= 15, t);
-    draw_ops_row(c, x, y + content_y(13), ops_row1(), s.cursorRow == 13, s.cursorCol, t);
-    draw_ops_row(c, x, y + content_y(14), ops_row2(), s.cursorRow == 14, s.cursorCol, t);
-    draw_ops_row(c, x, y + content_y(15), ops_row3(), s.cursorRow == 15, s.cursorCol, t);
+    // Footer: how to change page, and what this page's buttons do.
+    static const char* const hints[PAGE_COUNT] = {"REVERSE, GAIN dB: EDIT PAGE, ON THE SELECTED SLICE",
+                                                  "EDITS ACT ON THE SELECTION  UNDO TAKES ONE BACK",
+                                                  "START PLAYS WITH THE EFFECT  APPLY BAKES IT IN",
+                                                  "SAVE AS A NEW FILE, OR OVERWRITE THIS ONE"};
+    c.draw_label("R+LEFT/RIGHT PAGE", L + 2, y + 459, t.textTitle, 12);
+    c.draw_label(hints[std::clamp(s.page, 0, PAGE_COUNT - 1)], L + W - Canvas::label_width(hints[std::clamp(s.page, 0, PAGE_COUNT - 1)], 12) - 2, y + 459, t.textParam, 12);
 
-    sample_group(c, x, y + content_y(16), 23, "FX", s.cursorRow == 16, t);
-    sample_button(c, x + 85, y + content_y(16), 141, at(fx_types(), s.fxType), s.cursorRow == 16 && s.cursorCol == 0, t);
-    const auto fxValue = s.fxType == FX_EQ ? (s.fxEqSlot >= 0 ? hex2(s.fxEqSlot) + " >" : "-- >")
-                        : s.fxType == FX_SYNC ? at(sync_types(), s.syncType) : hex2(s.fxValue);
-    sample_button(c, x + 230, y + content_y(16), 256, fxValue, s.cursorRow == 16 && s.cursorCol == 1, t);
-    sample_button(c, x + 490, y + content_y(16), 131, "APPLY", s.cursorRow == 16 && s.cursorCol == 2, t);
-
-    // Name and file actions form the fixed footer, with the entire name safely clipped to its cell.
-    sample_group(c, x, y + content_y(18), 44, "FILE", s.cursorRow >= 18, t);
-    const auto filename = Canvas::clip_text(s.sampleName.empty() ? "UNTITLED" : s.sampleName, 45);
-    c.panel_rect(x + 85, y + content_y(18), 536, 19, s.cursorRow == 18 ? t.rowCursor : t.rowEvery4th,
-                 s.cursorRow == 18 ? t.rowCursor : with_alpha(t.textParam, .12f), 3);
-    c.draw_text(filename, x + 93, y + content_y(18) + 5,
-                s.cursorRow == 18 ? cursor_cell_ink(t) : t.textValue, 1, 2);
-    if (s.isModified) c.draw_text("*", x + 607, y + content_y(18) + 3, s.cursorRow == 18 ? cursor_cell_ink(t) : t.rowCursor, 1, 2);
-    const int count = s.sliceMethod == SLICE_OFF ? 4 : 5;
-    const std::string chopLabel = s.chopReview.open() ? (s.chopReview.single ? "EXPORT ONE" : "EXPORT ALL") : "CHOP";
-    const std::string fileOps[] = {"LOAD", "SAVE", "OVERWRITE", s.sliceMethod == SLICE_OFF ? "RECORD" : chopLabel, "RECORD"};
-    for (int i = 0; i < count; ++i) {
-        const int left = 85 + i * 540 / count;
-        const int right = 85 + (i + 1) * 540 / count;
-        sample_button(c, x + left, y + content_y(19), right - left - 4, fileOps[i],
-                     s.cursorRow == 19 && s.cursorCol == i, t, 2);
-    }
-
+    // The boxes over the page keep their 640 layout in the middle of a wide canvas.
+    const Canvas::OriginScope middle(c, c.origin_x() + wide_dx());
     if (s.levelEdit.open()) draw_sample_level(c, x, y, s.levelEdit, t);
     if (s.showConfirmClose) draw_confirm_dialog(c, x, y, t);
+}
+
+void SampleEditorModule::draw_cell(Canvas& c, int x, int y, int w, const Cell& cell, const SampleEditorState& s,
+                                   const Theme& t, bool active) {
+    const auto field = [&](const std::string& label, const std::string& value) {
+        sample_field(c, x, y, w, label, value, active, t, 2);
+    };
+    const auto button = [&](const std::string& label) { sample_button(c, x, y, w, label, active, t, 2); };
+    const auto secs = [&](int64_t frames) { return time_text(frames, s.sampleRate); };
+    switch (cell.row) {
+        case -1: {
+            int64_t a = s.selectionStart, b = s.selectionEnd;
+            if (cell.col == SHOW_SLICE_LENGTH) s.slice_bounds(s.sliceIndex, a, b);
+            field("LENGTH", secs(std::max<int64_t>(b - a, 0)));
+            return;
+        }
+        case 1:
+            if (cell.col == 0) field("ZOOM", s.zoom_display());
+            else if (cell.col == 1) field("SOURCE", s.hasStereoData ? at(source_values(), s.sourceMode)
+                                                    : s.foldedStereo ? "MONO (L=R)" : "MONO");
+            else field("RATE", at(rate_values(), s.rateMode));
+            return;
+        case 2:
+            if (cell.col == 0) field("PITCH", (s.pitchSemitones >= 0 ? "+" : "") + std::to_string(s.pitchSemitones));
+            else if (cell.col == 1) field("FIT TO", at(duration_values(), s.durationIndex));
+            else field("BIT", std::to_string(s.bitDepth));
+            return;
+        case 8:
+            field(cell.col == 0 ? "START" : "END", secs(cell.col == 0 ? s.selectionStart : s.selectionEnd));
+            return;
+        case 9:
+            if (cell.col == 0) button("FIT");
+            else if (cell.col == 2) button("ALL");
+            else if (cell.col == 3) field("SNAP", s.snapEnabled ? "ON" : "OFF");
+            else field("WAVE", std::to_string(1 << std::clamp(s.waveformGain, 0, 3)) + "X");
+            return;
+        case 10:
+            if (cell.col == 0) field("MODE", at(slice_methods(), s.sliceMethod));
+            else if (s.sliceMethod == SLICE_DIVIDE) field("PARTS", hex2(s.sliceDivisions));
+            else if (cell.col == 1) field("SENS", hex2(s.sliceSensitivity));
+            else if (cell.col == 2) field("TYPE", at(slice_types(), s.sliceType));
+            else field("HITS", s.sliceCount > 0 ? hex2(s.sliceCount) : "--");
+            return;
+        case 11:
+            if (cell.col == 0) {
+                std::string index = hex2(s.sliceIndex);
+                if (s.sliceMethod == SLICE_TRANSIENT || s.sliceMethod == SLICE_MANUAL)
+                    index += " / " + hex2(s.slice_index_ceiling() + 1);
+                field("SLICE", index);
+            } else if (cell.col == 1) {
+                field("MARK", s.sliceIndex == 0 ? "START" : secs(s.effective_slice_position()));
+            } else button(cell.col == 2 ? "CLEAR MARKS" : "TO PHRASE");
+            return;
+        case 12: {
+            static const char* const tools[] = {"ADD MARK", "REMOVE MARK", "SEL SLICE", "SEL ALL", "TO INST", "FIND HITS"};
+            button(cell.col == FIND_HITS_COL && s.hitReview.open ? "APPLY HITS" : tools[std::clamp(cell.col, 0, 5)]);
+            return;
+        }
+        case 13: button(at(ops_row1(), cell.col)); return;
+        case 14: button(at(ops_row2(), cell.col)); return;
+        case 15: button(at(ops_row3(), cell.col)); return;
+        case 16:
+            if (cell.col == 0) field("EFFECT", at(fx_types(), s.fxType));
+            else if (cell.col == 2) button("APPLY");
+            else if (s.fxType == FX_EQ) field("EQ SLOT", s.fxEqSlot >= 0 ? hex2(s.fxEqSlot) + " >" : "-- >");
+            else if (s.fxType == FX_SYNC) field("SYNC", at(sync_types(), s.syncType));
+            else field("AMOUNT", hex2(s.fxValue));
+            return;
+        case 18:
+            field("NAME", s.sampleName.empty() ? "UNTITLED" : s.sampleName);
+            return;
+        case 19:
+            if (cell.col == 3 && s.sliceMethod != SLICE_OFF)
+                button(s.chopReview.open() ? (s.chopReview.single ? "EXPORT ONE" : "EXPORT ALL") : "CHOP TO FILES");
+            else if (cell.col >= 3) button("RECORD");
+            else button(cell.col == 0 ? "LOAD" : cell.col == 1 ? "SAVE" : "OVERWRITE");
+            return;
+        default:
+            return;
+    }
 }
 
 void SampleEditorModule::draw_waveform(Canvas& c, int x, int y, int width, int height,
@@ -659,15 +704,22 @@ void SampleEditorModule::draw_waveform(Canvas& c, int x, int y, int width, int h
         const int viewportWidth=std::max(2,static_cast<int>(static_cast<double>(viewLen)*width/s.totalFrames));
         c.stroke_rect(left, y + 3, std::min(viewportWidth, wfRight - left), 12, with_alpha(t.textTitle, .85f));
     }
-    auto time_label=[&](int64_t frame){char b[32];
-        std::snprintf(b,sizeof(b),"%.3fms",s.sampleRate>0?1000.0*frame/s.sampleRate:0.0);return std::string(b);};
+    auto time_label=[&](int64_t frame){ return time_text(frame, s.sampleRate); };
     c.draw_text(time_label(viewStart), wfLeft + 7, y + 18, t.textParam, 1, 2);
     const auto endLabel=time_label(s.view_end());
+    {   // The sample's own numbers, between the view's two edges.
+        const std::string stats = s.bpm_display() + "  /  " + std::to_string(s.sampleRate) + "Hz  /  " + s.duration_display();
+        c.draw_text(stats, wfLeft + (width - Canvas::text_width(stats, 1, 2)) / 2, y + 18, t.textParam, 1, 2);
+    }
     c.draw_text(endLabel,wfRight-Canvas::text_width(endLabel,1,2)-7,y+18,t.textParam,1,2);
     char detail[96];
     const int64_t selected=std::max<int64_t>(s.selectionEnd-s.selectionStart,0);
-    std::snprintf(detail,sizeof(detail),"LEN %lldf / %.3fms   STEP %lldf",static_cast<long long>(selected),
-                  s.sampleRate>0?1000.0*selected/s.sampleRate:0.0,static_cast<long long>(s.fine_step()));
+    const double stepMs = s.sampleRate > 0 ? 1000.0 * static_cast<double>(s.fine_step()) / s.sampleRate : 0.0;
+    if (stepMs < 1.0)
+        std::snprintf(detail, sizeof(detail), "LEN %s   STEP %lld FRAMES", time_text(selected, s.sampleRate).c_str(),
+                      static_cast<long long>(s.fine_step()));
+    else
+        std::snprintf(detail, sizeof(detail), "LEN %s   STEP %.1f ms", time_text(selected, s.sampleRate).c_str(), stepMs);
     c.fill_rect(wfLeft + 1, y + height - 18, width - 2, 1, with_alpha(t.textParam, .13f));
     std::string message = s.toolMessage.empty() ? detail : s.toolMessage;
     if (s.toolMessage.empty() && s.hitReview.open)
@@ -1066,10 +1118,10 @@ SampleEditorInputResult SampleEditorModule::handle_input(SampleEditorState& s,
 
 namespace {
 
-// Under the waveform, so the playhead of a preview runs in view above the box.
+// Low over the wave, where it stood before the pages, so the playhead of a preview runs in view above it.
 constexpr int STRETCH_BOX_W   = 320;
 constexpr int STRETCH_BOX_X   = (DESIGN_W_4_3 - STRETCH_BOX_W) / 2;
-constexpr int STRETCH_BOX_Y   = SampleEditorModule::WAVEFORM_Y + SampleEditorModule::WAVEFORM_H + 8;
+constexpr int STRETCH_BOX_Y   = 230;
 constexpr int STRETCH_PAD     = 8;
 constexpr int STRETCH_GAP     = 8;    // between the title and the lines
 constexpr int STRETCH_LABEL_X = STRETCH_BOX_X + 14;

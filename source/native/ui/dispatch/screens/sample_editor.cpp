@@ -908,7 +908,8 @@ void InputDispatcher::sample_editor_confirm() {
     }
     if (se.cursorRow == 9) {
         switch (se.cursorCol) {
-            case 0: se.fit_selection(false); break;
+            // FIT: on the SLICE page the slice you are on, even when the selection is still the whole sample.
+            case 0: se.fit_selection(se.page == SampleEditorModule::PAGE_SLICE && se.sliceMethod != SampleEditorModule::SLICE_OFF); break;
             case 1: se.fit_selection(true); break;
             case 2: se.set_zoom(0); break;
             case 3: se.snapEnabled = !se.snapEnabled; break;

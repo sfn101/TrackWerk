@@ -333,6 +333,27 @@ int main(int argc, char** argv) {
         dispatch.on_button_a();
         check(e.marker_position(0) == 48000, "UNDO after a drag: the mark is back where the drag began");
 
+        // FIT on slice 00 zooms to slice 00, as on any other slice.
+        fresh();
+        e.cursorRow = 11;
+        e.cursorCol = 0;
+        module.handle_input(e, {ActionType::SET_VALUE, 0});
+        check(e.sliceIndex == 0 && e.selectionStart == 0 && e.selectionEnd == 48000, "stepping to slice 00 selects it");
+        e.cursorRow = 9;
+        e.cursorCol = 0;
+        dispatch.on_button_a();
+        std::printf("        FIT on slice 00: zoom %d, view %lld..%lld\n", e.zoomLevel, (long long)e.view_start(), (long long)e.view_end());
+        check(e.zoomLevel > 0 && e.view_start() == 0 && e.view_end() >= 48000 && e.view_end() < 192000, "FIT on slice 00 zooms to it");
+        fresh();   // as the editor opens: on slice 00, the whole sample selected
+        e.sliceIndex = 0;
+        e.selectionStart = 0;
+        e.selectionEnd = e.totalFrames;
+        e.page = SampleEditorModule::PAGE_SLICE;
+        e.cursorRow = 9;
+        e.cursorCol = 0;
+        dispatch.on_button_a();
+        check(e.zoomLevel > 0 && e.view_start() == 0 && e.view_end() < 192000, "FIT on the SLICE page fits slice 00 even with all selected");
+
         // ── Phase 2: CLEAR and its UNDO, then TO PHRASE, both on row 11. ──
         fresh();
         e.cursorRow = 11;

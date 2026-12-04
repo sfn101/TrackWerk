@@ -942,6 +942,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "SELECT+↑ undoes, on any page",
       "B leaves (asks if edited)",
       "START plays the selection",
+      "On SLICE: the slice, as it plays",
       "START again stops it (song off)",
       "",
       "SLICE PAGE:",

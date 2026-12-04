@@ -900,7 +900,9 @@ you see with a white box.
 **SLICE PITCH** and **SLICE PAN** (SLICE page) belong to the slice you are on and to every note that plays it,
 in any phrase: PITCH from −24 to +24 semitones, PAN from 00 (left) to FF (right), `--` meaning the instrument's
 PAN. A PIT on a step adds to SLICE PITCH; a PAN on a step wins over SLICE PAN. The audio is not changed: they
-are saved with the song, and AUDITION and START play a slice at its pitch. A new mark gives both halves of a
+are saved with the song. On the SLICE page **START** plays the slice you are on as a phrase will: at its
+SLICE PITCH and SLICE PAN (the other pages play the selection). With AUDITION on, every change to SLICE
+PITCH or SLICE PAN plays the slice again, so you hear it as you turn it. A new mark gives both halves of a
 slice its settings; removing a mark drops the settings of the slice that joins its neighbour; CLEAR MARKS
 drops them all; leaving the editor without saving puts them back as they were. (They are new in this
 version of TrackWerk: other versions open the song and play the slices without them.)

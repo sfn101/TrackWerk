@@ -440,8 +440,10 @@ class SongcoreHost {
     // ⚠️ The window goes in as FRAMES, not the 0-255 start/end grid — the audition must be exactly
     // what CROP keeps. It is read when the note fires, so `finish_sample_preview()` ends it later.
     // False: the audition copy could not be had (memory); nothing plays.
+    // `panByte` 0..255 places it (a slice's SLICE PAN); −1 = the middle, as every audition before it.
     bool preview_sample_editor(int id, int sourceMode, int64_t selStart, int64_t selEnd,
-                               int totalFrames, int pitchSemitones, const SampleSync& sync = {});
+                               int totalFrames, int pitchSemitones, const SampleSync& sync = {},
+                               int panByte = -1);
     bool preview_sample_chop(int id, int sourceMode, int first, int end, float gain = 1.f);
 
     // Put the instrument back (window, EQ, sends, modulation) — on the dispatcher's 100 ms deadline,

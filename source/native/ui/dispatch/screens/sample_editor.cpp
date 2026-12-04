@@ -227,6 +227,12 @@ GestureResult InputDispatcher::sample_editor_screen(Gesture g) {
             return GestureResult::TAKEN;
 
         case Gesture::START:
+            // The SLICE page plays the slice you are on, at its SLICE PITCH and PAN; START again stops it.
+            if (se.page == SampleEditorModule::PAGE_SLICE && se.sliceMethod != SampleEditorModule::SLICE_OFF &&
+                !(se.playbackPosition >= 0.0f && !host_.is_playing())) {
+                audition_slice(se.sliceIndex);
+                return GestureResult::TAKEN;
+            }
             sample_editor_audition();
             return GestureResult::TAKEN;
 
@@ -296,7 +302,7 @@ GestureResult InputDispatcher::sample_close_layer(Gesture g) {
     return GestureResult::TAKEN;
 }
 
-void InputDispatcher::sample_editor_audition(int64_t first, int64_t end, int reviewPitch) {
+void InputDispatcher::sample_editor_audition(int64_t first, int64_t end, int reviewPitch, int reviewPan) {
     SampleEditorState& se = s_.sampleEditor;
     const bool review = first >= 0 && end > first;
 
@@ -342,7 +348,8 @@ void InputDispatcher::sample_editor_audition(int64_t first, int64_t end, int rev
     bool ok = false;
     try {
         ok = host_.preview_sample_editor(se.instrumentId, se.sourceMode, review ? first : se.selectionStart,
-                                         review ? end : se.selectionEnd, se.totalFrames, pitch, sync);
+                                         review ? end : se.selectionEnd, se.totalFrames, pitch, sync,
+                                         review ? reviewPan : -1);
     } catch (const std::bad_alloc&) { ok = false; }
     if (!ok) { cancel_preview(); return; }
     // A retry that plays clears the earlier refusal.
@@ -747,7 +754,7 @@ void InputDispatcher::cancel_pending_cut() {
     se.toolMessage.clear();
 }
 
-/** Plays one slice from its start to its end, at its SLICE PITCH, cutting off whatever the editor was playing. */
+/** Plays one slice from its start to its end, at its SLICE PITCH and PAN, cutting off whatever the editor was playing. */
 void InputDispatcher::audition_slice(int slice) {
     SampleEditorState& se = s_.sampleEditor;
     int64_t a = 0, b = 0;
@@ -757,7 +764,7 @@ void InputDispatcher::audition_slice(int slice) {
         host_.stop_preview();
         se.playbackPosition = -1.0f;
     }
-    sample_editor_audition(a, b, se.slice_setting(slice).pitch);
+    sample_editor_audition(a, b, se.slice_setting(slice).pitch, se.slice_setting(slice).pan);
 }
 
 /** SLICE PITCH and PAN to the instrument, without the trailing defaults; the engine hears them at once. */
@@ -2267,7 +2274,10 @@ CursorContext InputDispatcher::sample_editor_context() const {
 bool InputDispatcher::sample_editor_edit(const InputAction& action) {
     const SampleEditorInputResult r = sample_.handle_input(s_.sampleEditor, action);
     if (r.rateModeChanged || r.bitDepthChanged) apply_sample_rate_and_bits();
-    if (r.sliceSettingChanged) store_slice_settings();
+    if (r.sliceSettingChanged) {
+        store_slice_settings();
+        if (s_.sampleEditor.sliceAudition) audition_slice(s_.sampleEditor.sliceIndex);
+    }
 
     // ⚠️ false: the editor's session is not the document (a held A+UP on ZOOM would arm an autosave).
     // RATE and BIT push for themselves.

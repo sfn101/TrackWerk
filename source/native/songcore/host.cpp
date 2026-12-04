@@ -772,7 +772,8 @@ bool SongcoreHost::sync_sample(int id, const SampleSync& sync) {
 }
 
 bool SongcoreHost::preview_sample_editor(int id, int sourceMode, int64_t selStart, int64_t selEnd,
-                                         int totalFrames, int pitchSemitones, const SampleSync& sync) {
+                                         int totalFrames, int pitchSemitones, const SampleSync& sync,
+                                         int panByte) {
     if (!engine_ || id < 0 || id >= POOL_INSTRUMENTS) return false;
     engine_->local_wav_source().close();
     Instrument& ins = project_.instruments[static_cast<size_t>(id)];
@@ -803,7 +804,8 @@ bool SongcoreHost::preview_sample_editor(int id, int sourceMode, int64_t selStar
         const int64_t b   = std::clamp<int64_t>(selEnd * len / totalFrames, 0, len);
         if (b > a) engine_->setInstrumentFrameWindow(slot, static_cast<int>(a), static_cast<int>(b));
     }
-    preview_instrument_dry(*engine_, ins, slot, routing_.sampleRateRatio[id]);
+    preview_instrument_dry(*engine_, ins, slot, routing_.sampleRateRatio[id],
+                           panByte < 0 ? 0.5f : std::min(panByte, 255) / 255.0f);
     if (slot != id) ins.sampleId = savedSampleId;
 
     ins.root = savedRoot;   // read at SCHEDULE time, so it can go back at once

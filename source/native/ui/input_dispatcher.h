@@ -1078,8 +1078,9 @@ class InputDispatcher {
 
     // START toggles the audition of the selection, with the FX row's effect on it (SYNC included).
     // The one audition a plain press does not silence.
-    // A range given: that range alone, at `reviewPitch` (a slice's own pitch), with no pending FX or PITCH.
-    void sample_editor_audition(int64_t first = -1, int64_t end = -1, int reviewPitch = 0);
+    // A range given: that range alone, at `reviewPitch` and `reviewPan` (a slice's own; pan −1 = the
+    // middle), with no pending FX or PITCH.
+    void sample_editor_audition(int64_t first = -1, int64_t end = -1, int reviewPitch = 0, int reviewPan = -1);
 
     // Rows 3..8: the D-pad drags the selection instead of moving a cursor.
     bool on_sample_selection_row() const {

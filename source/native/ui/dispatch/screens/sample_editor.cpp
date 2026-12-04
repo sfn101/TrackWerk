@@ -174,6 +174,11 @@ GestureResult InputDispatcher::sample_editor_screen(Gesture g) {
         return GestureResult::TAKEN;
     };
 
+    if (se.picking && !top_layer()) {
+        const GestureResult r = sample_editor_picking(g);
+        if (r == GestureResult::TAKEN) return r;
+    }
+
     // ADD MARK, tapped: the line stays up. The D-pad moves it (LEFT/RIGHT a little, UP/DOWN a lot),
     // START plays from it to the next mark, B drops it; A places it (on its release).
     if (se.placingCut && se.pendingCut >= 0) {
@@ -228,6 +233,7 @@ GestureResult InputDispatcher::sample_editor_screen(Gesture g) {
             }
             // The SELECTION row: back to the sample's own bound — START to 0, END to the last frame.
             if (se.cursorRow == 8) {
+                se.picks.clear();
                 if (se.cursorCol == 0)      se.selectionStart = 0;
                 else if (se.cursorCol == 1) se.selectionEnd   = se.totalFrames;
                 return GestureResult::TAKEN;
@@ -456,6 +462,7 @@ void InputDispatcher::resume_sample_granular_from_editor(bool viaBack){
 void InputDispatcher::nudge_selection_edge(int64_t delta) {
     SampleEditorState& se = s_.sampleEditor;
     se.viewCenter = -1;
+    se.picks.clear();   // a range chosen by hand replaces the picks
 
     // An empty slot reaches this (EDIT, DOWN, DOWN, A+RIGHT), and the clamps would have lo > hi.
     if (se.totalFrames <= 0) return;
@@ -560,6 +567,11 @@ void InputDispatcher::nudge_slice_marker(int64_t delta) {
         remember_marks();
         se.markDragSlice = se.sliceIndex;
     }
+    // On a picked slice, every picked start moves with it.
+    if (se.picks.size() > 1 && se.picked(se.sliceIndex)) {
+        nudge_picked_starts(delta);
+        return;
+    }
 
     const bool manual = se.sliceMethod == SampleEditorModule::SLICE_MANUAL;
     const int  k      = se.slice_marker_index();
@@ -598,6 +610,7 @@ void InputDispatcher::reset_slice_marker() {
     const int k = se.slice_marker_index();
     if (k < 0) return;   // slice 00's left edge is the sample's own start: no boundary, nothing to undo
     remember_marks();
+    se.picks.clear();
 
     // ⚠️ Materialise first: under MANUAL it may be a cue point not yet copied.
     materialise_manual_markers();
@@ -651,6 +664,7 @@ void InputDispatcher::add_cut_at(int64_t at) {
         return;
     }
     remember_marks();
+    se.picks.clear();   // a new mark renumbers the slices
     if (se.sliceMethod == SampleEditorModule::SLICE_OFF) se.sliceMethod = SampleEditorModule::SLICE_MANUAL;
     materialise_manual_markers();
     auto& markers = se.manualMarkers;
@@ -712,6 +726,109 @@ void InputDispatcher::cancel_pending_cut() {
     se.toolMessage.clear();
 }
 
+std::vector<std::pair<int, int>> InputDispatcher::picked_ranges() const {
+    const SampleEditorState& se = s_.sampleEditor;
+    const auto slices = current_slices();
+    std::vector<int> sorted = se.picks;
+    std::sort(sorted.begin(), sorted.end());
+    std::vector<std::pair<int, int>> out;
+    for (const int k : sorted) {
+        if (k < 0 || k >= static_cast<int>(slices.size())) continue;
+        const int a = static_cast<int>(std::clamp<int64_t>(slices[static_cast<size_t>(k)].first, 0, se.totalFrames));
+        const int b = static_cast<int>(std::clamp<int64_t>(slices[static_cast<size_t>(k)].second, a, se.totalFrames));
+        if (a < b) out.push_back({a, b});
+    }
+    return out;
+}
+
+/** The picking mode (EDIT's PICK SLICES): LEFT/RIGHT move the highlight, UP/DOWN 4 slices; A picks, or on
+ *  a pick ends the mode; B unpicks the slice (or the last pick, or with none leaves); a long B clears
+ *  all; START plays the slice; R+LEFT/RIGHT leaves with the picks kept. */
+GestureResult InputDispatcher::sample_editor_picking(Gesture g) {
+    SampleEditorState& se = s_.sampleEditor;
+    const auto slices = current_slices();
+    const int n = static_cast<int>(slices.size());
+    if (n < 1) { se.picking = false; return GestureResult::PASS; }
+    se.pickCursor = std::clamp(se.pickCursor, 0, n - 1);
+    auto move = [&](int by) {
+        se.pickCursor = std::clamp(se.pickCursor + by, 0, n - 1);
+        const auto& sl = slices[static_cast<size_t>(se.pickCursor)];
+        if (sl.first < se.view_start() || sl.second > se.view_end()) se.viewCenter = sl.first + (sl.second - sl.first) / 2;
+    };
+    switch (g) {
+        case Gesture::DPAD_LEFT:  move(-1); return GestureResult::TAKEN;
+        case Gesture::DPAD_RIGHT: move(+1); return GestureResult::TAKEN;
+        case Gesture::DPAD_UP:    move(+4); return GestureResult::TAKEN;
+        case Gesture::DPAD_DOWN:  move(-4); return GestureResult::TAKEN;
+        case Gesture::A:
+            if (se.picked(se.pickCursor)) {
+                se.picking = false;
+                se.toolMessage = std::to_string(se.picks.size()) + " SLICES PICKED";
+            } else {
+                se.picks.push_back(se.pickCursor);
+            }
+            return GestureResult::TAKEN;
+        case Gesture::B: {
+            const auto it = std::find(se.picks.begin(), se.picks.end(), se.pickCursor);
+            if (it != se.picks.end()) se.picks.erase(it);
+            else if (!se.picks.empty()) se.picks.pop_back();
+            else se.picking = false;
+            return GestureResult::TAKEN;
+        }
+        case Gesture::START: {
+            const auto& sl = slices[static_cast<size_t>(se.pickCursor)];
+            sample_editor_audition(sl.first, sl.second);
+            return GestureResult::TAKEN;
+        }
+        case Gesture::R_LEFT: case Gesture::R_RIGHT:
+            se.picking = false;          // leaves; the page changes as usual, the picks stay
+            return GestureResult::PASS;
+        case Gesture::R_UP: case Gesture::R_DOWN: case Gesture::SELECT:
+            return GestureResult::PASS;  // zoom and help as usual
+        default:
+            return GestureResult::TAKEN;
+    }
+}
+
+bool InputDispatcher::on_b_held() {
+    SampleEditorState& se = s_.sampleEditor;
+    if (s_.currentScreen != ScreenType::SAMPLE_EDITOR || !se.picking) return false;
+    se.picks.clear();
+    se.toolMessage = "PICKS CLEARED";
+    return true;
+}
+
+/** Every picked slice's start moves by the same amount, and the group stops where one would reach its
+ *  neighbour, so the slices keep their order and the picks still name them. Slice 00's start stays. */
+void InputDispatcher::nudge_picked_starts(int64_t delta) {
+    SampleEditorState& se = s_.sampleEditor;
+    materialise_manual_markers();
+    std::vector<SliceMarker>& m = se.manualMarkers;
+    const int count = static_cast<int>(m.size());
+    std::vector<int> moving;
+    for (const int k : se.picks)
+        if (k >= 1 && k - 1 < count) moving.push_back(k - 1);
+    if (moving.empty()) return;
+    auto moves = [&](int j) { return std::find(moving.begin(), moving.end(), j) != moving.end(); };
+    int64_t room = delta > 0 ? delta : -delta;
+    for (const int j : moving) {
+        const int64_t at = m[static_cast<size_t>(j)].frame;
+        if (delta > 0) {
+            if (j + 1 < count && moves(j + 1)) continue;
+            const int64_t next = j + 1 < count ? m[static_cast<size_t>(j + 1)].frame : se.totalFrames;
+            room = std::min(room, next - at - 1);
+        } else {
+            if (j > 0 && moves(j - 1)) continue;
+            const int64_t prev = j > 0 ? m[static_cast<size_t>(j - 1)].frame : 0;
+            room = std::min(room, at - prev - 1);
+        }
+    }
+    if (room <= 0) return;
+    for (const int j : moving) m[static_cast<size_t>(j)].frame += static_cast<int>(delta > 0 ? room : -room);
+    se.toolMessage = "MOVING " + std::to_string(moving.size()) + " PICKED STARTS";
+    select_current_slice();
+}
+
 /** The marks as they are now, for UNDO. Memory short: the edit still happens, without its undo. */
 void InputDispatcher::remember_marks() {
     SampleEditorState& se = s_.sampleEditor;
@@ -743,6 +860,7 @@ void InputDispatcher::sample_editor_undo() {
         se.sliceIndex      = std::clamp(se.markUndoSlice, 0, se.slice_index_ceiling());
         se.markUndo        = {};
         se.markDragSlice   = -1;
+        se.picks.clear();
         select_current_slice();
         se.toolMessage     = "MARKS BACK";
     }
@@ -752,6 +870,7 @@ void InputDispatcher::clear_slice_cuts() {
     SampleEditorState& se = s_.sampleEditor;
     if (current_slices().size() <= 1) return;   // DIVIDE's own cuts count: they are not in a list
     remember_marks();
+    se.picks.clear();
     if (se.markUndo.length < 0) {
         se.toolMessage = "NOT ENOUGH MEMORY TO KEEP THE MARKS";
         set_status(s_, se.toolMessage, false);
@@ -807,6 +926,7 @@ void InputDispatcher::tap_slice_marker() {
     if (landed < 0) return;
 
     take_cuts_as_own();
+    se.picks.clear();
     se.sliceIndex = landed + 1;   // the cursor follows the cut onto the slice it opens
     select_current_slice();
 }
@@ -954,14 +1074,22 @@ void InputDispatcher::sample_editor_confirm() {
         const int factor = host_.sample_rate_factor(instId);
         se.rateMode = factor >= 4 ? 2 : (factor >= 2 ? 1 : 0);
     };
-    auto in_place = [&](auto&& op) {   // an op that does NOT change the length
+    // The ranges an edit acts on: each picked slice, or START..END.
+    const auto ranges = se.picks.empty() ? std::vector<std::pair<int, int>>{{startF, endF}} : picked_ranges();
+    const bool picks = !se.picks.empty();
+    auto one_range = [&] {
+        if (!picks) return true;
+        cancel("NEEDS ONE RANGE: CLEAR PICKS FIRST");
+        return false;
+    };
+    auto in_place = [&](auto&& op) {   // an op that does NOT change the length; op(first, end) per range
         // Checked against the buffer before Undo is replaced: an empty selection edits nothing.
-        if (std::clamp(startF, 0, se.totalFrames) >= std::clamp(endF, 0, se.totalFrames)) {
+        if (ranges.empty() || (!picks && std::clamp(startF, 0, se.totalFrames) >= std::clamp(endF, 0, se.totalFrames))) {
             cancel("SELECT AT LEAST ONE FRAME");
             return;
         }
         if (!begin_destructive(0, /*resizes=*/false)) return;
-        try { op(); } catch (const std::bad_alloc&) { failed(); return; }
+        try { for (const auto& r : ranges) op(r.first, r.second); } catch (const std::bad_alloc&) { failed(); return; }
         settle_sample_backup(instId, /*ok=*/true);
         show_rate_step();
         refresh_sample_view(/*reset_selection=*/false);
@@ -974,6 +1102,7 @@ void InputDispatcher::sample_editor_confirm() {
         try { ok = op(); } catch (const std::bad_alloc&) { ok = false; }
         if (!ok) { failed(); return false; }
         settle_sample_backup(instId, /*ok=*/true);
+        se.picks.clear();   // the slices moved: the picks no longer name them
         show_rate_step();
         refresh_sample_view(/*reset_selection=*/true);
         se.isModified = true;
@@ -1010,10 +1139,11 @@ void InputDispatcher::sample_editor_confirm() {
             break;
 
         case SampleEditorModule::TO_INST_ROW:
-            if (se.cursorCol == SampleEditorModule::TO_INST_COL) { sample_editor_to_instrument(); break; }
+            // shortcut: TO INST makes one instrument from one range; one per pick is for later.
+            if (se.cursorCol == SampleEditorModule::TO_INST_COL) { if (one_range()) sample_editor_to_instrument(); break; }
             if (se.cursorCol == SampleEditorModule::FIND_HITS_COL) { sample_editor_find_hits(); break; }
-            if (se.cursorCol == 2) { select_current_slice(); break; }
-            if (se.cursorCol == 3) { se.selectionStart=0;se.selectionEnd=se.totalFrames; break; }
+            if (se.cursorCol == 2) { se.picks.clear(); select_current_slice(); break; }
+            if (se.cursorCol == 3) { se.picks.clear(); se.selectionStart=0;se.selectionEnd=se.totalFrames; break; }
             if (se.totalFrames < 2) break;
             if (se.cursorCol == 0) {
                 // ADD @S. Held, the cut waits for A's release (`finish_pending_cut`); this is the press
@@ -1021,6 +1151,7 @@ void InputDispatcher::sample_editor_confirm() {
                 if (se.pendingCut < 0) add_cut_at(split_point());
             } else if (se.cursorCol == 1 && se.sliceMethod!=SampleEditorModule::SLICE_OFF) {
                 remember_marks();
+                se.picks.clear();
                 materialise_manual_markers();
                 const int index=se.slice_marker_index();
                 if(index>=0&&index<static_cast<int>(se.manualMarkers.size())){
@@ -1033,6 +1164,7 @@ void InputDispatcher::sample_editor_confirm() {
 
         // ── Row 13: CROP  COPY  CUT  DUPL  PASTE  DEL ────────────────────────────────────────────
         case 13:
+            if (picks && se.cursorCol != 5 && !one_range()) break;
             switch (se.cursorCol) {
                 case 0:   // CROP — keep the selection, discard the rest
                     if (startF < endF) resizing(endF - startF, [&] { return host_.crop_sample(instId, startF, endF); });
@@ -1054,6 +1186,38 @@ void InputDispatcher::sample_editor_confirm() {
                                  [&] { return host_.paste_region(instId, startF); });
                     break;
                 case 5:   // DEL
+                    if (picks) {   // every picked slice goes; the others keep their marks, closed up
+                        const auto slices = current_slices();
+                        int64_t removed = 0;
+                        for (const auto& r : ranges) removed += r.second - r.first;
+                        if (removed <= 0) break;
+                        if (removed >= se.totalFrames) { refuse_whole_cut(); break; }
+                        std::vector<SliceMarker> kept;
+                        int64_t at = 0;
+                        for (size_t k = 0; k < slices.size(); ++k) {
+                            if (se.picked(static_cast<int>(k))) continue;
+                            if (at > 0) kept.push_back({static_cast<int>(at), -1});
+                            at += slices[k].second - slices[k].first;
+                        }
+                        const int gone = static_cast<int>(se.picks.size());
+                        auto backwards = ranges;   // the last range first, so the earlier ones stay put
+                        std::sort(backwards.begin(), backwards.end(), [](const auto& x, const auto& y) { return x.first > y.first; });
+                        const bool ok = resizing(se.totalFrames - removed, [&] {
+                            for (const auto& r : backwards)
+                                if (!host_.delete_sample_region(instId, r.first, r.second)) return false;
+                            return true;
+                        });
+                        if (ok) {
+                            se.manualMarkers = std::move(kept);
+                            se.sliceMethod = SampleEditorModule::SLICE_MANUAL;
+                            se.manualKeyMethod = se.sliceMethod;
+                            se.manualKeyParam = 0;
+                            se.sliceIndex = 0;
+                            select_current_slice();
+                            se.toolMessage = std::to_string(gone) + " PICKED SLICES DELETED";
+                        }
+                        break;
+                    }
                     if (startF <= 0 && endF >= se.totalFrames) { refuse_whole_cut(); break; }
                     if (startF < endF)
                         resizing(se.totalFrames - (endF - startF),
@@ -1067,15 +1231,17 @@ void InputDispatcher::sample_editor_confirm() {
         case 14:
             switch (se.cursorCol) {
                 case 0: {
+                    // shortcut: NORM keeps its own one-range undo; per-pick NORM waits for multi-range undo (phase 3).
+                    if (picks) { cancel("NORM: ONE RANGE FOR NOW / CLEAR PICKS"); break; }
                     if (startF >= endF) break;
                     const auto gain = sample_level::plan(host_.sample_level_peak(instId, startF, endF), true, -1);
                     apply_sample_level(startF, endF, gain.factor, true, gain.limited);
                     break;
                 }
-                case 1: in_place([&] { host_.fade_in_sample(instId, startF, endF); }); break;
-                case 2: in_place([&] { host_.fade_out_sample(instId, startF, endF); }); break;
-                case 3: in_place([&] { host_.silence_region(instId, startF, endF); }); break;
-                case 4: in_place([&] { host_.reverse_sample(instId, startF, endF); }); break;
+                case 1: in_place([&](int a, int b) { host_.fade_in_sample(instId, a, b); }); break;
+                case 2: in_place([&](int a, int b) { host_.fade_out_sample(instId, a, b); }); break;
+                case 3: in_place([&](int a, int b) { host_.silence_region(instId, a, b); }); break;
+                case 4: in_place([&](int a, int b) { host_.reverse_sample(instId, a, b); }); break;
 
                 case 5: {   // UNDO — one level, and it may restore a DIFFERENT length (SELECT+UP too)
                     // The last mark edit first, when it came after the last audio edit.
@@ -1125,13 +1291,15 @@ void InputDispatcher::sample_editor_confirm() {
             break;
 
         case 15:
-            if (startF < endF) {
+            if (startF < endF || picks) {
                 switch (se.cursorCol) {
-                    case 0: in_place([&] { host_.remove_dc_offset_sample(instId, startF, endF); }); break;
-                    case 1: in_place([&] { host_.invert_polarity_sample(instId, startF, endF); }); break;
-                    case 2: in_place([&] { host_.declick_sample(instId, startF, endF,
+                    case 0: in_place([&](int a, int b) { host_.remove_dc_offset_sample(instId, a, b); }); break;
+                    case 1: in_place([&](int a, int b) { host_.invert_polarity_sample(instId, a, b); }); break;
+                    case 2: in_place([&](int a, int b) { host_.declick_sample(instId, a, b,
                                                       std::max(1, se.sampleRate / 500)); }); break;
                     case SampleEditorModule::LEVEL_COL:
+                        // shortcut: the level box measures and keeps one range; per-pick levels wait for multi-range undo (phase 3).
+                        if (picks) { cancel("GAIN dB: ONE RANGE FOR NOW / CLEAR PICKS"); break; }
                         stop_sample_editor_preview();
                         se.levelEdit.instrument = instId;
                         se.levelEdit.first = startF;
@@ -1151,7 +1319,10 @@ void InputDispatcher::sample_editor_confirm() {
                 if (!se.fx_armed()) break;
 
                 if (!begin_destructive(0, /*resizes=*/false)) break;
-                try { host_.apply_sample_fx(instId, se.fxType, se.fx_param()); }
+                try {
+                    if (picks) for (const auto& r : ranges) host_.apply_sample_fx(instId, se.fxType, se.fx_param(), r.first, r.second);
+                    else host_.apply_sample_fx(instId, se.fxType, se.fx_param());
+                }
                 catch (const std::bad_alloc&) { failed(); break; }
                 settle_sample_backup(instId, /*ok=*/true);
                 // Applied (not auditioned): the processed buffer is the original now.
@@ -1165,9 +1336,27 @@ void InputDispatcher::sample_editor_confirm() {
                 break;
             }
 
+            if (!one_range()) break;   // SYNC changes the length: the whole sample, never picks
             apply_sample_sync();
             break;
         }
+
+        // ── The EDIT page's PICK SLICES and CLEAR PICKS ─────────────────────────────────────────
+        case SampleEditorModule::PICK_ROW:
+            if (se.cursorCol == 1) {
+                se.picks.clear();
+                se.toolMessage = "PICKS CLEARED";
+                break;
+            }
+            if (current_slices().size() < 2) {
+                cancel("NO SLICES TO PICK: ADD MARKS ON THE SLICE PAGE");
+                break;
+            }
+            stop_sample_editor_preview();
+            se.picking = true;
+            se.pickCursor = std::clamp(se.sliceIndex, 0, static_cast<int>(current_slices().size()) - 1);
+            se.toolMessage.clear();
+            break;
 
         // ── Row 18: NAME ────────────────────────────────────────────────────────────────────────
         case 18:
@@ -1957,6 +2146,7 @@ GestureResult InputDispatcher::sample_hit_review_layer(Gesture gesture) {
             se.hitReview = {};
             if (changed) {
                 remember_marks();
+                se.picks.clear();
                 se.manualMarkers.clear();
                 for (const int frame : next) se.manualMarkers.push_back({frame, -1});
                 se.sliceMethod = SampleEditorModule::SLICE_MANUAL;

@@ -354,6 +354,106 @@ int main(int argc, char** argv) {
         dispatch.on_button_a();
         check(e.zoomLevel > 0 && e.view_start() == 0 && e.view_end() < 192000, "FIT on the SLICE page fits slice 00 even with all selected");
 
+        // Picks (EDIT): the picking mode, B, a long B, the group move of starts, and what drops them.
+        fresh();
+        e.page = SampleEditorModule::PAGE_EDIT;
+        e.cursorRow = SampleEditorModule::PICK_ROW;
+        e.cursorCol = 0;
+        dispatch.on_button_a();
+        check(e.picking && e.pickCursor == 1, "PICK SLICES: the mode opens on the slice you are on");
+        dispatch.on_button_a();
+        dispatch.on_dpad_right();
+        dispatch.on_button_a();
+        check(e.picks == std::vector<int>({1, 2}) && e.picking, "picking: A picks, the D-pad moves without picking");
+        dispatch.on_dpad_left();
+        dispatch.on_button_a();
+        check(!e.picking && e.picks.size() == 2, "picking: A on a picked slice ends the mode, the picks kept");
+        dispatch.on_button_a();   // the cursor is still on PICK SLICES: back in, with the picks
+        dispatch.on_dpad_left();  // slice 00, not picked
+        dispatch.on_button_b();
+        check(e.picks == std::vector<int>({1}), "picking: B on an unpicked slice unpicks the last pick");
+        dispatch.on_dpad_right();
+        dispatch.on_button_b();
+        check(e.picks.empty() && e.picking, "picking: B on a picked slice unpicks it");
+        dispatch.on_button_b();
+        check(!e.picking, "picking: B with nothing picked leaves the mode");
+        dispatch.on_button_a();
+        dispatch.on_button_a();
+        dispatch.on_dpad_right();
+        dispatch.on_button_a();
+        check(dispatch.on_b_held() && e.picks.empty() && e.picking, "picking: a long B clears every pick and stays");
+        dispatch.on_button_a();
+        dispatch.on_dpad_left();
+        dispatch.on_button_a();
+        dispatch.on_r_right();
+        check(!e.picking && e.picks.size() == 2 && e.page == SampleEditorModule::PAGE_FX,
+              "picking: changing page leaves the mode and keeps the picks");
+        e.page = SampleEditorModule::PAGE_SLICE;
+        e.cursorRow = 11;
+        e.cursorCol = 1;
+        e.sliceIndex = 1;
+        dispatch.on_a_right();
+        dispatch.on_a_released();
+        check(e.marker_position(0) > 48000 && e.marker_position(1) - e.marker_position(0) == 48000 && e.picks.size() == 2,
+              "START on a picked slice moves every picked start by the same amount, picks kept");
+        e.cursorRow = 12;
+        e.cursorCol = 3;
+        dispatch.on_button_a();
+        check(e.picks.empty() && e.selectionEnd == e.totalFrames, "SEL ALL drops the picks");
+
+        // Edits on picks, on real audio: SILENCE only the picked slices (one UNDO), then DEL them.
+        {
+            std::vector<float> noise(192000);
+            uint32_t seed = 7;
+            for (float& v : noise) { seed = seed * 1664525u + 1013904223u; v = float(int(seed >> 9) % 2000 - 1000) / 1000.f; }
+            const auto wav = (dir / "picks.wav").string();
+            write_wav(wav, noise);
+            check(host.load_sample(0, wav) && host.sample_length(0) == 192000, "the picks WAV loads");
+            fresh();
+            e.instrumentId = 0;
+            e.picks = {0, 2};
+            e.page = SampleEditorModule::PAGE_EDIT;
+            e.cursorRow = 14;
+            e.cursorCol = 3;   // SILENCE
+            dispatch.on_button_a();
+            check(host.sample_level_peak(0, 0, 48000) == 0.f && host.sample_level_peak(0, 96000, 192000) == 0.f &&
+                  host.sample_level_peak(0, 48000, 96000) > 0.f, "SILENCE on picks: only the picked slices go quiet");
+            e.cursorCol = 5;   // UNDO
+            dispatch.on_button_a();
+            check(host.sample_level_peak(0, 0, 48000) > 0.f && host.sample_level_peak(0, 96000, 192000) > 0.f,
+                  "one UNDO brings every picked slice back");
+            e.transientMarkers = {48000, 96000};   // the app rescans after an UNDO; this stands in for it
+            e.transientScanReady = true;
+            {   // FX APPLY on a pick: DRIVE changes slice 00 only
+                const float before0 = host.sample_level_peak(0, 0, 48000), before1 = host.sample_level_peak(0, 48000, 96000);
+                e.picks = {0};
+                e.fxType = SampleEditorModule::FX_DRIVE;
+                e.fxValue = 0xFF;
+                e.cursorRow = 16;
+                e.cursorCol = 2;
+                dispatch.on_button_a();
+                check(host.sample_level_peak(0, 0, 48000) != before0 && host.sample_level_peak(0, 48000, 96000) == before1,
+                      "FX APPLY on picks: the picked slice changes, the rest is untouched");
+                e.cursorRow = 14;
+                e.cursorCol = 5;
+                dispatch.on_button_a();
+            }
+            e.transientMarkers = {48000, 96000};   // the app rescans after an UNDO; this stands in for it
+            e.transientScanReady = true;
+            e.picks = {1};
+            e.cursorRow = 13;
+            e.cursorCol = 5;   // DEL
+            dispatch.on_button_a();
+            check(host.sample_length(0) == 144000 && e.marker_count() == 1 && e.marker_position(0) == 48000 && e.picks.empty(),
+                  "DEL on picks: the picked slice goes, the others keep their mark");
+            e.cursorRow = 13;
+            e.cursorCol = 0;   // CROP refuses picks
+            e.picks = {0};
+            dispatch.on_button_a();
+            check(host.sample_length(0) == 144000 && e.toolMessage == "NEEDS ONE RANGE: CLEAR PICKS FIRST",
+                  "CROP with picks: refused, it needs one range");
+        }
+
         // ── Phase 2: CLEAR and its UNDO, then TO PHRASE, both on row 11. ──
         fresh();
         e.cursorRow = 11;

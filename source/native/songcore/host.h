@@ -426,7 +426,7 @@ class SongcoreHost {
     bool save_fx_preview_backup(int id) { return engine_ && engine_->saveFxPreviewBackup(id); }
     void restore_fx_preview_backup() { if (engine_) engine_->restoreFxPreviewBackup(); }
 
-    void apply_sample_fx(int id, int fxType, int fxValue);
+    void apply_sample_fx(int id, int fxType, int fxValue, int first = 0, int end = -1);
 
     // The three that change the rate ratio, so live in songcore (sample_edit.h).
     void apply_rate_and_bits(int id, int factor, int bits);

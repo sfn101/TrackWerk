@@ -883,7 +883,7 @@ opens on the page you used last.
 | Page | What is on it |
 |---|---|
 | SLICE | SLICE, START, LENGTH of the slice you are on · ADD MARK, REMOVE MARK, CLEAR MARKS · MODE, SENS, TYPE, HITS (or MODE, PARTS) · FIND HITS, TO PHRASE, TO INST, CHOP TO FILES. With MODE OFF only MODE, ADD MARK and FIND HITS show. |
-| EDIT | START, END, LENGTH of the selection · CROP, CUT, COPY, PASTE, DEL · NORM, GAIN dB, FADE IN, FADE OUT, REVERSE, SILENCE · DUPL, DC FIX, INVERT, DECLICK, TO INST · SEL SLICE, SEL ALL |
+| EDIT | START, END, LENGTH of the selection (or the picked slices) · PICK SLICES, CLEAR PICKS, SEL SLICE, SEL ALL · CROP, CUT, COPY, PASTE, DEL · NORM, GAIN dB, FADE IN, FADE OUT, REVERSE, SILENCE · DUPL, DC FIX, INVERT, DECLICK, TO INST · SEL SLICE, SEL ALL |
 | FX | EFFECT, AMOUNT, RATE · PITCH, FIT TO · APPLY |
 | FILE | NAME · SOURCE, BIT · LOAD, SAVE, OVERWRITE, RECORD |
 
@@ -896,6 +896,37 @@ row. The line at the foot of the screen says what the page's buttons act on.
 
 Times are shown in seconds to the millisecond (`0.500 s`, or `1:02.345` from a minute up). Frames appear
 only in the STEP under the wave, once you zoom in so far that a step is shorter than a millisecond.
+
+### Picking slices
+
+On the EDIT page, **PICK SLICES** lets you choose any slices, side by side or far apart, and then edit
+them all at once. The page and the top row go dim; only the wave stays lit, with a white outline on one
+slice.
+
+| Input | Action |
+|---|---|
+| LEFT / RIGHT | Move the outline one slice |
+| UP / DOWN | Move it 4 slices |
+| A | Pick the slice (it is tinted, with a bar under it). On a slice already picked: done, picking ends |
+| B | On a picked slice: unpick it. On another: unpick the last one you picked. With nothing picked: leave |
+| B held (half a second) | Unpick everything and keep picking |
+| START | Play the slice under the outline |
+| R + LEFT/RIGHT | Change page: picking ends, the picks stay |
+
+While slices are picked, the top row of EDIT lists them (`PICKED 03 OF 09: 01 03 06`) and the wave lights
+only them. Then:
+
+- FADE IN, FADE OUT, SILENCE, REVERSE, DC FIX, INVERT and DECLICK, and **FX APPLY** on the FX page, act on
+  each picked slice. One UNDO takes back all of them.
+- **DEL** removes the picked slices; the others close up and keep their marks.
+- CROP, CUT, COPY, PASTE, DUPL, TO INST, SYNC, NORM and GAIN dB need one range: with picks they say so.
+  (NORM and GAIN dB on picks will come with the multi-step undo.)
+- On the SLICE page the picks are tinted too. Moving the **START** of a picked slice moves the start of
+  every picked slice by the same amount; they stop together where one would reach its neighbour.
+
+**CLEAR PICKS** unpicks everything. The picks also go when you choose a range another way (moving START or
+END, SEL SLICE, SEL ALL), when marks are added, removed or cleared, when MODE, SENS, TYPE, HITS or PARTS
+change, and after an edit that changes the length.
 
 ### Waveform view
 

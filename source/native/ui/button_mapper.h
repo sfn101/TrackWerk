@@ -19,6 +19,7 @@ struct MapperState {
 
     // The same for B where it both closes and is a modifier (the EQ editor's slot cycle).
     bool bPressedAlone = false;
+    uint64_t bDownAt = 0;   // when that held-back B went down: a long one may mean something else
 
     // R+A / R+B changed the mix on the press; R released first keeps it, A/B first reverts it.
     bool rComboArmed = false;
@@ -51,6 +52,12 @@ struct MapperState {
 // L+A, A+B before A, R+A / R+B before A and B.
 // ⚠️ Modifiers come from the event, never a poll: a frame's events arrive at once, and a poll would
 // see the frame's end (B-then-A in one frame would delete on the B press).
+// A B held about half a second, where the dispatcher has a use for it (the sample editor's picking
+// clears every pick); a dispatcher without `on_b_held` gets a plain B.
+template <class D> auto call_b_held(D& d, int) -> decltype(d.on_b_held(), bool()) { return d.on_b_held(); }
+template <class D> bool call_b_held(D&, long) { return false; }
+constexpr uint64_t B_HOLD_MS = 500;
+
 template <class Dispatcher>
 void handle_button(const ButtonEvent& e, Dispatcher& d, MapperState& ms, uint64_t now) {
     const ButtonMods& m = e.mods;
@@ -169,7 +176,7 @@ void handle_button(const ButtonEvent& e, Dispatcher& d, MapperState& ms, uint64_
         if (e.button == Button::B) {
             if (ms.bPressedAlone) {
                 ms.bPressedAlone = false;
-                d.on_button_b();
+                if (!(now - ms.bDownAt >= B_HOLD_MS && call_b_held(d, 0))) d.on_button_b();
             }
         }
         if (e.button == Button::SELECT) {
@@ -391,6 +398,7 @@ void handle_button(const ButtonEvent& e, Dispatcher& d, MapperState& ms, uint64_
     if (e.button == Button::B && !m.l && !m.r && !m.a) {
         if (d.defer_b_to_release()) {
             ms.bPressedAlone = true;
+            ms.bDownAt = now;
             return;
         }
         d.on_button_b();

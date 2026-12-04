@@ -305,7 +305,9 @@ public:
     void timeStretchSample(int id, float ratio, float grainMs, float sampleRate);
     // fxType 0=OTT, 1=DUST, 2=DRIVE, 3=EQ.
     // ⚠️ `fxValue` is the amount (0-255) for the first three but an EQ preset slot for EQ.
-    void applySampleFx(int id, int fxType, int fxValue, float sampleRate, int limiterPreGain = 0);
+    // `first`..`end` (frames; end −1 = the sample's end) is the part processed; the rest is untouched.
+    void applySampleFx(int id, int fxType, int fxValue, float sampleRate, int limiterPreGain = 0,
+                       int first = 0, int end = -1);
     // Nearest zero crossing to `frame`: dir>0 forward only, <0 backward only, 0 either; `frame` if none.
     // One direction keeps marker snapping monotonic. `sourceMode` is the editor's SOURCE.
     int  findZeroCrossing(int id, int frame, int dir = 0, int searchRadius = 512, int sourceMode = 0);

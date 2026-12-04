@@ -106,11 +106,12 @@ std::vector<std::vector<SampleEditorModule::Cell>> SampleEditorModule::page_rows
             rows.push_back({{12, FIND_HITS_COL}, {11, 3}, {12, TO_INST_COL}, {19, 3}});   // FIND HITS  TO PHRASE  TO INST  CHOP
             break;
         case PAGE_EDIT:
-            rows.push_back({{8, 0}, {8, 1}, {-1, SHOW_SELECTION_LENGTH}});            // START  END  LENGTH
+            if (s.picks.empty()) rows.push_back({{8, 0}, {8, 1}, {-1, SHOW_SELECTION_LENGTH}});   // START  END  LENGTH
+            else rows.push_back({{-1, SHOW_PICKS}});                                              // PICKED 03 OF 09 ...
+            rows.push_back({{PICK_ROW, 0}, {PICK_ROW, 1}, {12, 2}, {12, 3}});           // PICK  CLEAR  SEL SLICE  SEL ALL
             rows.push_back({{13, 0}, {13, 2}, {13, 1}, {13, 4}, {13, 5}});            // CROP CUT COPY PASTE DEL
             rows.push_back({{14, 0}, {15, LEVEL_COL}, {14, 1}, {14, 2}, {14, 4}, {14, 3}});   // NORM GAIN FADES REVERSE SILENCE
             rows.push_back({{13, 3}, {15, 0}, {15, 1}, {15, 2}, {12, TO_INST_COL}});  // DUPL DC FIX INVERT DECLICK TO INST
-            rows.push_back({{12, 2}, {12, 3}});                                       // SEL SLICE  SEL ALL
             break;
         case PAGE_FX:
             rows.push_back({{16, 0}, {16, 1}, {1, 2}});   // EFFECT  AMOUNT  RATE
@@ -565,13 +566,27 @@ void SampleEditorModule::draw(Canvas& c, int x, int y, const SampleEditorState& 
     if (s.page == PAGE_SLICE && s.sliceMethod == SLICE_OFF && !reviewing)
         c.draw_label("SLICING OFF: SET A MODE, ADD A MARK OR FIND HITS", L + 10, panelTop + 8 + 2 * 25 + 3, t.textEmpty, 12);
 
+    if (s.picking) {
+        c.fill_rect(L, y + 29, W, 23, with_alpha(t.background, .72f));
+        c.panel_rect(L, panelTop, W, panelH, t.sceneChrome ? mix_rgb(t.rowEvery4th, t.background, 38)
+                                                           : recess(t.background, t.rowEvery4th, .75f),
+                     with_alpha(t.textParam, .13f), 5);
+        c.draw_label("PICKING SLICES", L + 10, panelTop + 8 + 25 + 3, t.textTitle, 15);
+        c.draw_label("A PICKS / A ON A PICK: DONE", L + 10, panelTop + 8 + 2 * 25 + 3, t.textValue, 12);
+        c.draw_label("B UNPICKS / HOLD B: CLEAR ALL", L + 10, panelTop + 8 + 3 * 25 + 3, t.textValue, 12);
+        c.draw_label("START PLAYS THE SLICE", L + 10, panelTop + 8 + 4 * 25 + 3, t.textValue, 12);
+        c.draw_label("LEFT/RIGHT MOVE  UP/DOWN 4 SLICES  R+LEFT/RIGHT LEAVES", L + 2, y + 459, t.textTitle, 12);
+        return;
+    }
     // Footer: how to change page, and what this page's buttons do.
+    const char* picksHint = "EDITS ACT ON EACH PICKED SLICE  SELECT+UP: UNDO";
     static const char* const hints[PAGE_COUNT] = {"REVERSE, GAIN dB: EDIT PAGE, ON THE SELECTED SLICE",
                                                   "EDITS ACT ON THE SELECTION  SELECT+UP: UNDO",
                                                   "START PLAYS WITH THE EFFECT  APPLY BAKES IT IN",
                                                   "SAVE AS A NEW FILE, OR OVERWRITE THIS ONE"};
     c.draw_label("R+LEFT/RIGHT PAGE", L + 2, y + 459, t.textTitle, 12);
-    c.draw_label(hints[std::clamp(s.page, 0, PAGE_COUNT - 1)], L + W - Canvas::label_width(hints[std::clamp(s.page, 0, PAGE_COUNT - 1)], 12) - 2, y + 459, t.textParam, 12);
+    const char* hint = s.page == PAGE_EDIT && !s.picks.empty() ? picksHint : hints[std::clamp(s.page, 0, PAGE_COUNT - 1)];
+    c.draw_label(hint, L + W - Canvas::label_width(hint, 12) - 2, y + 459, t.textParam, 12);
 
     // The boxes over the page keep their 640 layout in the middle of a wide canvas.
     const Canvas::OriginScope middle(c, c.origin_x() + wide_dx());
@@ -588,6 +603,14 @@ void SampleEditorModule::draw_cell(Canvas& c, int x, int y, int w, const Cell& c
     const auto secs = [&](int64_t frames) { return time_text(frames, s.sampleRate); };
     switch (cell.row) {
         case -1: {
+            if (cell.col == SHOW_PICKS) {
+                std::vector<int> sorted = s.picks;
+                std::sort(sorted.begin(), sorted.end());
+                std::string list = hex2(static_cast<int>(sorted.size())) + " OF " + hex2(s.slice_index_ceiling() + 1) + ":";
+                for (const int k : sorted) list += " " + hex2(k);
+                field("PICKED", list);
+                return;
+            }
             int64_t a = s.selectionStart, b = s.selectionEnd;
             if (cell.col == SHOW_SLICE_LENGTH) s.slice_bounds(s.sliceIndex, a, b);
             field("LENGTH", secs(std::max<int64_t>(b - a, 0)));
@@ -648,6 +671,9 @@ void SampleEditorModule::draw_cell(Canvas& c, int x, int y, int w, const Cell& c
         case 18:
             field("NAME", s.sampleName.empty() ? "UNTITLED" : s.sampleName);
             return;
+        case PICK_ROW:
+            button(cell.col == 0 ? "PICK SLICES" : "CLEAR PICKS");
+            return;
         case 19:
             if (cell.col == 3 && s.sliceMethod != SLICE_OFF)
                 button(s.chopReview.open() ? (s.chopReview.single ? "EXPORT ONE" : "EXPORT ALL") : "CHOP TO FILES");
@@ -690,6 +716,32 @@ void SampleEditorModule::draw_waveform(Canvas& c, int x, int y, int width, int h
                ((frame - static_cast<double>(viewStart)) / viewLenF) * width;
     };
 
+    // Picks: tinted, a bar under each; in the picking mode the highlight is a white outline.
+    if (!s.picks.empty() || s.picking) {
+        const int n = s.slice_index_ceiling() + 1;
+        auto span = [&](int k, int& xa, int& xb) {
+            int64_t a = 0, b = 0;
+            s.slice_bounds(k, a, b);
+            xa = std::clamp(static_cast<int>(frame_x(static_cast<double>(a))), wfLeft + 1, wfRight - 1);
+            xb = std::clamp(static_cast<int>(frame_x(static_cast<double>(b))), wfLeft + 1, wfRight - 1);
+        };
+        for (const int k : s.picks) {
+            if (k < 0 || k >= n) continue;
+            int xa = 0, xb = 0;
+            span(k, xa, xb);
+            if (xb <= xa) continue;
+            c.fill_rect(xa, waveTop, xb - xa, waveH, with_alpha(t.rowCursor, .20f));
+            c.fill_rect(xa + 4, waveTop + waveH - 4, std::max(1, xb - xa - 8), 3, t.rowCursor);
+        }
+        if (s.picking && s.pickCursor >= 0 && s.pickCursor < n) {
+            int xa = 0, xb = 0;
+            span(s.pickCursor, xa, xb);
+            if (xb > xa) {
+                c.stroke_rect(xa, waveTop, xb - xa, waveH, 0xffffffff);
+                c.stroke_rect(xa + 1, waveTop + 1, std::max(1, xb - xa - 2), waveH - 2, 0xffffffff);
+            }
+        }
+    }
     // Whole-file overview and the current viewport remain stable while the detail is zoomed.
     c.fill_rect(wfLeft + 4, y + 3, width - 8, 12, with_alpha(t.textParam, .06f));
     const int overviewBins=static_cast<int>(s.overviewData.size()/2);
@@ -740,6 +792,9 @@ void SampleEditorModule::draw_waveform(Canvas& c, int x, int y, int width, int h
         const float halfH = waveH / 2.0f;
         const float gain=static_cast<float>(1 << std::clamp(s.waveformGain,0,3));
         int previousY=midY;
+        std::vector<int64_t> markFrames;   // slice k starts at markFrames[k−1]
+        if (!s.picks.empty())
+            for (int k = 0; k < s.marker_count(); ++k) markFrames.push_back(s.marker_position(k));
         for (int i = 0; i < bins; ++i) {
             const float minVal = s.waveformData[static_cast<size_t>(i) * 2];
             const float maxVal = s.waveformData[static_cast<size_t>(i) * 2 + 1];
@@ -752,7 +807,10 @@ void SampleEditorModule::draw_waveform(Canvas& c, int x, int y, int width, int h
 
             // Bins inside the selection are lit: that is the selection; S/E only mark its edges.
             const int64_t binFrame = viewStart + (static_cast<int64_t>(i) * viewLen) / bins;
-            const bool    inSel    = (binFrame >= s.selectionStart && binFrame < s.selectionEnd);
+            // With picks, the picked slices are what the edits act on: they are lit instead.
+            const bool    inSel    = s.picks.empty()
+                ? (binFrame >= s.selectionStart && binFrame < s.selectionEnd)
+                : s.picked(static_cast<int>(std::upper_bound(markFrames.begin(), markFrames.end(), binFrame) - markFrames.begin()));
             const Argb ink=inSel?t.vizWave:t.textEmpty;
             v_line(c, cx, top, std::max(1,bot-top), ink);
             if(viewLen<=bins&&i>0)v_line(c,cx,std::min(previousY,top),std::abs(previousY-top)+1,ink);
@@ -771,8 +829,8 @@ void SampleEditorModule::draw_waveform(Canvas& c, int x, int y, int width, int h
 
     if (s.totalFrames <= 0) return;
 
-    // ── The selection's two edges ────────────────────────────────────────────────────────────────
-    {
+    // ── The selection's two edges (not while slices are picked: the picks are the selection) ───
+    if (s.picks.empty()) {
         const float sXf = frame_x(static_cast<double>(s.selectionStart));
         const float eXf = frame_x(static_cast<double>(s.selectionEnd));
         // Test the unclamped position, draw the clamped one: an edge scrolled out must vanish.
@@ -1052,6 +1110,7 @@ SampleEditorInputResult SampleEditorModule::handle_input(SampleEditorState& s,
             break;
 
         case 10:
+            s.picks.clear();   // other settings make other slices: the picks would name the wrong ones
             switch (s.cursorCol) {
                 case 0:
                     s.sliceMethod = v;

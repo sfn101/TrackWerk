@@ -671,10 +671,10 @@ int SongcoreHost::find_zero_crossing(int id, int frame, int dir, int sourceMode)
     return engine_ ? engine_->findZeroCrossing(id, frame, dir, 512, sourceMode) : frame;
 }
 
-void SongcoreHost::apply_sample_fx(int id, int fxType, int fxValue) {
+void SongcoreHost::apply_sample_fx(int id, int fxType, int fxValue, int first, int end) {
     if (!engine_) return;
     engine_->applySampleFx(id, fxType, fxValue,
-                           static_cast<float>(sample_rate_of(id)), project_.limiterPreGain);
+                           static_cast<float>(sample_rate_of(id)), project_.limiterPreGain, first, end);
 }
 
 bool SongcoreHost::instrument_media_ready(int id) const {

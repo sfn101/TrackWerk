@@ -162,6 +162,12 @@ struct SampleEditorState {
     // The marks before the last mark edit (add, remove, move, CLEAR MARKS, applied hits), for UNDO.
     // One step; any audio backup drops it, since UNDO then means that edit. `length` < 0 = none.
     UndoMarkers markUndo;
+    // Slices picked on the EDIT page, in the order picked. While any are picked the edits act on each
+    // of them instead of START..END. `picking`: the picking mode is up, its highlight on `pickCursor`.
+    std::vector<int> picks;
+    bool picking = false;
+    int  pickCursor = 0;
+    bool picked(int slice) const { return std::find(picks.begin(), picks.end(), slice) != picks.end(); }
     int markUndoMethod = -1, markUndoSlice = 0;
     int markDragSlice = -1;   // a drag of this slice's mark took the snapshot; −1 = the next one takes it
 
@@ -288,7 +294,8 @@ public:
         int row = -1, col = 0;   // row −1: shown only, never under the cursor (col says which)
         bool operator==(const Cell& o) const { return row == o.row && col == o.col; }
     };
-    static constexpr int SHOW_SLICE_LENGTH = 0, SHOW_SELECTION_LENGTH = 1;
+    static constexpr int SHOW_SLICE_LENGTH = 0, SHOW_SELECTION_LENGTH = 1, SHOW_PICKS = 2;
+    static constexpr int PICK_ROW = 20;   // PICK SLICES (col 0), CLEAR PICKS (col 1)
     static std::vector<std::vector<Cell>> page_rows(const SampleEditorState& s, int page);
     // The cursor moves on the page's grid; a cell the page no longer shows moves it to one it does.
     static void step_row(SampleEditorState& s, int delta);

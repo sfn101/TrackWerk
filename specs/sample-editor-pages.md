@@ -104,6 +104,37 @@ Every gesture on today's rows 10-12 and CHOP carries over:
 | 1 | **SOURCE** · **BIT** |
 | 2 | LOAD · SAVE · OVERWRITE · RECORD |
 
+## Changed after the first hand test (2026-12-04)
+
+The user tried step 1 and changed these; they replace what the sections above say.
+
+- **The slice's mark field is START** (the start of this slice), not MARK. "Mark" stays the word for the dividing
+  lines (ADD MARK, REMOVE MARK, CLEAR MARKS). Slice 00's START is `0.000 s` and does not move.
+- **CLEAR MARKS** selects the whole sample again, as before any mark.
+- **FIT on the SLICE page** fits the slice you are on, even when the selection is still the whole sample.
+- **ADD MARK**: a tap keeps the `+` line up; the D-pad moves it (LEFT/RIGHT fine, UP/DOWN coarse), R+UP/DOWN
+  zooms, START plays from it to the next mark, A places it, B drops it. Holding still works (A+arrows, release
+  places), and B while holding drops the line.
+- **UNDO on every page**: a cell at the end of the top row, and SELECT+UP (the app's undo shortcut). It also
+  takes back mark edits: add, remove, a whole drag, CLEAR MARKS, applied hits. Still one step; SELECT+DOWN
+  says redo comes later.
+- **Picks replace the SLICES selector** (EDIT row 0 and feature 2 above). EDIT's second row is PICK SLICES ·
+  CLEAR PICKS · SEL SLICE · SEL ALL; the top row lists the picks while any exist.
+  - The picking mode: the page and the strip dim, the wave stays lit with a white outline on one slice.
+    LEFT/RIGHT move it, UP/DOWN 4 slices, A picks (on a picked slice: done, the mode ends), B unpicks the slice
+    (on another: the last pick; with none: leaves), B held half a second clears all and stays, START plays the
+    slice, R+LEFT/RIGHT leaves with the picks kept. No double taps.
+  - Picks are one set for every page: EDIT's in-place edits and FX APPLY act on each picked slice, one UNDO for
+    the batch; DEL removes the picked slices and the rest keep their marks. CROP, CUT, COPY, PASTE, DUPL,
+    TO INST, SYNC refuse picks (one range). NORM and GAIN dB refuse them for now: their undo holds one range;
+    they come with phase 3's undo.
+  - On SLICE the picks are tinted; moving the START of a picked slice moves every picked start by the same
+    amount (no SNAP, so their spacing stays exact), stopping together at the first neighbour. Stepping SLICE
+    keeps the picks.
+  - Picks go when a range is chosen another way (START/END, SEL SLICE, SEL ALL), when marks are added,
+    removed or cleared, when MODE/SENS/TYPE/HITS/PARTS change, and after an edit that changes the length.
+  - FX APPLY on a range needed the engine's `applySampleFx` to take an optional range (whole sample by default).
+
 ## Controls
 
 - **R+LEFT/RIGHT changes page**, and wraps around. These combinations do nothing in the editor today: they are

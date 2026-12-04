@@ -1025,14 +1025,20 @@ void AudioEngine::timeStretchSample(int id, float ratio, float grainMs, float sa
     setSampleBuffers(id, newL, newR, newLen);
 }
 
-void AudioEngine::applySampleFx(int id, int fxType, int fxValue, float sampleRate, int limiterPreGain) {
+void AudioEngine::applySampleFx(int id, int fxType, int fxValue, float sampleRate, int limiterPreGain,
+                                int first, int end) {
     if (id < 0 || id >= 256 || !samples[id] || sampleLengths[id] <= 0) return;
     // ⚠️ Feedback DSP on the UI thread: without FTZ a fade-out sinks into denormals and freezes the screen.
     setFlushToZeroForCurrentThread();
 
     auto editLock = beginSampleEdit(id);
 
-    int len = sampleLengths[id];
+    // The part to process: the whole sample unless a range is given (picked slices, one at a time).
+    const int total = sampleLengths[id];
+    first = std::clamp(first, 0, total);
+    end = end < 0 ? total : std::clamp(end, first, total);
+    int len = end - first;
+    if (len <= 0) return;
 
     // The effect + limiter on one channel, in place; fresh modules per channel.
     auto applyToChannel = [&](float* buf) {
@@ -1111,8 +1117,8 @@ void AudioEngine::applySampleFx(int id, int fxType, int fxValue, float sampleRat
         lim.limL.ProcessBlock(buf, static_cast<size_t>(len), lim.preGain);
     };
 
-    applyToChannel(samples[id]);
-    if (samplesRight[id]) applyToChannel(samplesRight[id]);
+    applyToChannel(samples[id] + first);
+    if (samplesRight[id]) applyToChannel(samplesRight[id] + first);
 }
 
 int AudioEngine::findZeroCrossing(int id, int frame, int dir, int searchRadius, int sourceMode) {

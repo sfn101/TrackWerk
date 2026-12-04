@@ -216,6 +216,8 @@ class InputDispatcher {
     // ── The plain buttons ────────────────────────────────────────────────────────────────────────
     // B inside a selection copies it and exits.
     void on_button_b();
+    // B held about half a second (button_mapper.h); true when something took it.
+    bool on_b_held();
     void on_button_a();
     // Bare SELECT raises help (per SETTINGS > HELP) and aborts the keyboard. Called on the release,
     // only when nothing else was pressed meanwhile.
@@ -1127,6 +1129,11 @@ class InputDispatcher {
     // The marks before a mark edit, and UNDO (its button, or SELECT+UP) that puts them back.
     void remember_marks();
     void sample_editor_undo();
+    // The EDIT page's picks: the picking mode's buttons, and moving every picked slice's start at once.
+    GestureResult sample_editor_picking(Gesture g);
+    void nudge_picked_starts(int64_t delta);
+    // The picked slices as frame ranges (empty when nothing is picked).
+    std::vector<std::pair<int, int>> picked_ranges() const;
     void start_pending_cut();
     void move_pending_cut(int64_t delta);
     void finish_pending_cut(bool commit);

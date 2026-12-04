@@ -309,6 +309,8 @@ enum class HelpTopic {
     SE_SLICE_POS,
     SE_SLICE_CLEAR,
     SE_TO_PHRASE,
+    SE_PICK_SLICES,
+    SE_CLEAR_PICKS,
     SE_OP_CROP,
     SE_OP_COPY,
     SE_OP_CUT,
@@ -957,6 +959,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "A+B on START, END: whole sample",
       "A on CROP .. SILENCE edits it",
       "A on GAIN dB opens the level box",
+      "A on PICK SLICES: pick by ear",
       "A on SEL SLICE or SEL ALL",
       "A on TO INST makes an instrument",
       "",
@@ -2572,6 +2575,22 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "empty SONG cell places it. The",
       "instrument takes these marks."},
      {"A writes the phrase and chain"}},
+    /* SE_PICK_SLICES */
+    {"PICK SLICES: choose by ear", "Pick any slices, then edit or", "add an effect to each.",
+     {"Edits, FX APPLY and DEL then act",
+      "on each picked slice. Moving the",
+      "START of a picked slice on the",
+      "SLICE page moves all of them."},
+     {"A starts picking",
+      "←→ move, ↑↓ jump 4 slices",
+      "A picks, A on a pick: done",
+      "B unpicks, hold B: clear all",
+      "START plays the slice"}},
+    /* SE_CLEAR_PICKS */
+    {"CLEAR PICKS: back to a range", "Unpicks every slice.", "START and END come back.",
+     {"Unpicks every slice: the edits",
+      "act on START..END again."},
+     {"A clears the picks"}},
     /* SE_OP_CROP */
     {"CROP: keep only the selection", "Everything outside it is", "thrown away.",
      {"The rest of the sample is thrown",
@@ -3724,6 +3743,7 @@ inline HelpTopic sample_editor_cell_topic(int row, int column, int slice_method)
             return (column == 2) ? HelpTopic::SE_FX_APPLY : HelpTopic::NONE;
 
         case 18: return HelpTopic::SE_NAME;
+        case SampleEditorModule::PICK_ROW: return column == 0 ? HelpTopic::SE_PICK_SLICES : HelpTopic::SE_CLEAR_PICKS;
         case 19:
             if(column==(slice_method==SampleEditorModule::SLICE_OFF?3:4))return HelpTopic::RECORD_INPUT;
             if (column == 0) return HelpTopic::SE_LOAD;

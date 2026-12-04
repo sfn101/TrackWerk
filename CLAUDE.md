@@ -82,6 +82,8 @@ Every new feature ships with its help in the same branch: its SELECT help entry 
 
 The aim is that the fork can always take every upstream release, and that upstream can take any single feature of ours on its own. **Check these rules whenever upstream, a PR, an upstream issue or a merge comes up, and remind the user if a step is being skipped,** even when they ask to skip it, then do what they decide.
 
+**Our fork comes first** (the user's decision, 2026-12-04). TrackWerk is planned as its own version and may split from upstream. Keep checking upstream for the most compatibility we can get, but a feature that clearly improves the experience (a new screen layout, new saved fields such as per-slice settings) goes ahead even when it costs upstream compatibility. Say in one line what it costs: files upstream can't read fully, or a feature upstream couldn't take on its own. Old-app habits don't limit UI design either.
+
 ### Pulling upstream into the fork
 
 - **Merge each upstream release soon after it appears:** `git fetch origin --tags`, then merge `origin/main` into `main` on a branch. Merge, never rebase: rebasing `main` would rewrite the fork's history.

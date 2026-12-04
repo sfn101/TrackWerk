@@ -146,7 +146,12 @@ for now (2026-12-02). A 20 s scan takes about 0.1 s on Windows.
    rows' worth continues in further phrases, chained in a new chain. The status line names the phrase and chain to
    place on SONG. A chopped break plays at once and is then rearranged.
 
-Decided while building (2026-12-04): CLEAR and TO PHRASE sit on the INDEX row (row 11), after INDEX and
+**Layout replaced (2026-12-04):** the user turned down the crowded one-screen layout below, and the editor is
+being rebuilt in pages: [sample-editor-pages.md](sample-editor-pages.md). Phase 2 is done when that spec's three
+steps are. CLEAR and TO PHRASE keep the logic built in `76a895d` and move to its SLICE page as CLEAR MARKS and TO
+PHRASE.
+
+Decided while building (2026-12-04, layout since replaced): CLEAR and TO PHRASE sit on the INDEX row (row 11), after INDEX and
 START f, because the slice tools row is full; eight buttons there clipped their names (rendered with the
 app's own drawing code). Row 11 shows only when slicing is on, which is the only time either does anything.
 TO PHRASE always makes a new chain, even for one phrase, so it can be placed on SONG with one A (it becomes

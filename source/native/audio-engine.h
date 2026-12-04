@@ -257,7 +257,17 @@ public:
     // backup and any staged copy as one peak, so the sum, not each part, has to fit the budget.
     bool backupSample(int id, int64_t extraBytes = 0);
     // True when the backup buffer was restored; false for a level Undo or nothing to undo.
+    // Steps back one: what was current goes on the redo list, the next older backup becomes current.
     bool undoSample(int id);
+    // Steps forward one (after undoSample); false: nothing to redo, or no memory (nothing changed).
+    bool redoSample(int id);
+    // How many UNDO / REDO steps the slot holds. The history is held to undo_budget_bytes(), the
+    // oldest steps dropped first; a new edit drops the redo list.
+    int  undoDepth(int id) const;
+    int  redoDepth(int id) const;
+    void clearSampleRedo(int id);
+    // 32 MB on a device with 1 GB or less (the handhelds), 128 MB on Android, 256 MB elsewhere.
+    static int64_t undo_budget_bytes();
     // A destructive edit off HIGH: the active buffer becomes the new original at its own rate (as
     // pitch, stretch and sync do), so a later RATE step can never bring back what the edit changed.
     void adoptSampleAsOriginal(int id);
@@ -939,6 +949,17 @@ private:
     };
     std::array<HeldBackup, 256> heldBackup{};
     void freeHeldBackup(int id);
+    // UNDO steps older than the current backup (newest last) and REDO steps (newest last). Same shape
+    // as HeldBackup: a full copy, or a level edit's range undo. UI thread only, as the backup.
+    std::array<std::vector<HeldBackup>, 256> undoHistory, redoHistory;
+    static int64_t step_bytes(const HeldBackup& s);
+    void freeStep(HeldBackup& s);
+    void freeHistory(std::vector<HeldBackup>& list);
+    void archiveBackup(int id);              // the current backup → the history's top, then the budget
+    void trimUndoHistory(int id);
+    bool copyCurrentSample(int id, HeldBackup& out);   // a full copy of the slot as it is now
+    bool restoreSampleStep(int id, const HeldBackup& step);   // the slot as `step` holds it
+    bool undoSampleBuffer(int id);   // the full-copy half of undoSample (the backup restored, kept)
     void dropRateBasis(int id) { freeRateCache(id); sampleLevel[id].rate = 1; }   // edit lock held
     uint8_t  sampleBitDepth[256];
     bool     sampleIsFloat[256] = {};

@@ -1129,8 +1129,13 @@ class InputDispatcher {
     void add_cut_at(int64_t at);
     void cancel_pending_cut();
     // The marks before a mark edit, and UNDO (its button, or SELECT+UP) that puts them back.
-    void remember_marks();
+    bool remember_marks();
     void sample_editor_undo();
+    void sample_editor_redo();
+    SampleEditorState::HistoryStep marks_now(bool audio) const;
+    void push_audio_step(SampleEditorState::HistoryStep step);
+    void apply_marks(const SampleEditorState::HistoryStep& step);
+    void show_restored_format();
     // The EDIT page's picks: the picking mode's buttons, and moving every picked slice's start at once.
     GestureResult sample_editor_picking(Gesture g);
     void nudge_picked_starts(int64_t delta);

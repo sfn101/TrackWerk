@@ -889,9 +889,9 @@ opens on the page you used last.
 
 The row above the wave is the same on every page: **ZOOM**, **FIT** (zoom to the selection, which on the
 SLICE page is the slice), **ALL** (the whole sample), **SNAP**, **WAVE** (how tall the wave is drawn, 1X to
-8X; the sound does not change) and **UNDO**. **SELECT + UP** is UNDO too, from any cell. UNDO takes back
+8X; the sound does not change), **UNDO** and **REDO**. **SELECT + UP** is UNDO too, from any cell. UNDO takes back
 the last edit: an audio edit, or a change to the marks (adding, removing, moving or clearing them, or
-applying FIND HITS). It is one step for now; SELECT + DOWN (redo) comes later. UP from a page's top row reaches it, and UP from it goes to the page's last
+applying FIND HITS), one step at a time; **REDO** (SELECT + DOWN) brings back what UNDO took. UP from a page's top row reaches it, and UP from it goes to the page's last
 row. The line at the foot of the screen says what the page's buttons act on.
 
 Zoomed in, the strip of the whole sample above the wave dims what is out of view and frames the part
@@ -996,10 +996,13 @@ These modify the waveform in memory (UNDO is available after each operation).
 | FADE OUT | Apply a linear fade-out over the selection. |
 | SILENCE | Zero out the selection. |
 | REVERSE | Reverse the selection. |
-| UNDO | Revert to state before the last destructive operation. |
+| UNDO / REDO | In the top row of every page. UNDO steps back one edit at a time (SELECT + UP), REDO steps forward again (SELECT + DOWN). |
 
 > [!WARNING]
-> **UNDO** reverts only the **last single operation** — it is not a full history. If you apply NORMALIZE then FADE OUT, pressing UNDO reverts only the FADE OUT.
+> **UNDO** steps back through the edits and mark changes, newest first, as far as the undo memory reaches:
+> 32 MB on handhelds, 128 MB on Android, 256 MB on computers. Each audio step keeps a copy of the sample, so a long
+> sample keeps fewer steps; mark changes cost almost nothing. A new edit after UNDO ends REDO. Leaving the editor
+> (or SAVE, which closes it) ends the history.
 
 > [!WARNING]
 > **OVERWRITE** asks first: the first **A** shows "REPLACES THE FILE FOR GOOD / A AGAIN TO OVERWRITE" and the

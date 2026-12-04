@@ -161,7 +161,15 @@ consecutive rows. At most 72 chops (C-4 to B-9) and 16 phrases. The instrument t
 SLICE CUT if it was OFF. CLEAR's UNDO restores the cuts and MODE, while no cut was added and no audio edit
 was made since; the multi-step undo of phase 3 replaces this.
 
-### Phase 3: undo with steps, and redo, in the sample editor
+### Phase 3: undo with steps, and redo, in the sample editor - Done 2026-12-04
+
+Built as one history for audio and mark edits. The engine's one backup became the top of a list: a committed edit
+moves the backup it replaced into the history instead of freeing it, a level edit (NORM, GAIN dB) does the same;
+UNDO copies the slot for REDO before restoring; a new edit drops REDO. Budget: 32 MB on devices with 1 GB or less,
+128 MB on Android, 256 MB elsewhere, oldest steps dropped first. The editor keeps the marks of every step beside
+it, so UNDO and REDO bring back marks with their audio. REDO is a cell after UNDO in the top row, and SELECT+DOWN.
+Kept apart from "Undo everywhere": the screens of song data share only the buttons. NORM and GAIN dB on picks are
+still refused (each would be its own step); left for later.
 
 UNDO keeps several steps instead of one, with REDO beside it. Steps are limited by memory, not by count: a budget
 per platform (desktop and Android larger, handhelds small), oldest dropped first, the budget shown in the help.

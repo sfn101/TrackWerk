@@ -403,11 +403,11 @@ void InputDispatcher::init_sample_editor_state() {
 
     // ⚠️ SOURCE opens on STEREO for a stereo sample: any other mode saves one channel.
     se.sourceMode = se.hasStereoData ? 2 /*STEREO*/ : 0;
-    se.undoMarkers = {};   // a fresh editor session: no backup's markers yet
-    se.markUndo = {};
+    se.history.clear();   // a fresh editor session: nothing to undo or redo yet
+    se.future.clear();
+    se.pendingStep = {};
     se.sliceSettings = ins.sliceSettings;
     se.openSliceSettings = ins.sliceSettings;
-    se.heldUndoMarkers = {};
 
     se.waveformData  = host_.sample_waveform(se.instrumentId, waveform_bins(), 0, 0,
                                              waveform_channel(se.sourceMode));
@@ -900,49 +900,170 @@ void InputDispatcher::nudge_picked_starts(int64_t delta) {
     select_current_slice();
 }
 
-/** The marks as they are now, for UNDO. Memory short: the edit still happens, without its undo. */
-void InputDispatcher::remember_marks() {
+/** The marks, method and slice as they are now, as a history step. Throws std::bad_alloc. */
+SampleEditorState::HistoryStep InputDispatcher::marks_now(bool audio) const {
+    const SampleEditorState& se = s_.sampleEditor;
+    SampleEditorState::HistoryStep step;
+    step.audio                 = audio;
+    step.marks.length          = se.totalFrames;
+    step.marks.fileMarkers     = se.fileMarkers;
+    step.marks.manualMarkers   = se.manualMarkers;
+    step.marks.manualKeyMethod = se.manualKeyMethod;
+    step.marks.manualKeyParam  = se.manualKeyParam;
+    step.method                = se.sliceMethod;
+    step.slice                 = se.sliceIndex;
+    return step;
+}
+
+/** A mark edit is about to happen: the marks before it become an UNDO step. False: no memory for it
+ *  (the edit still happens, without its undo). */
+bool InputDispatcher::remember_marks() {
     SampleEditorState& se = s_.sampleEditor;
     se.markDragSlice = -1;
     try {
-        SampleEditorState::UndoMarkers kept;
-        kept.length          = se.totalFrames;
-        kept.fileMarkers     = se.fileMarkers;
-        kept.manualMarkers   = se.manualMarkers;
-        kept.manualKeyMethod = se.manualKeyMethod;
-        kept.manualKeyParam  = se.manualKeyParam;
-        se.markUndo          = std::move(kept);
-        se.markUndoMethod    = se.sliceMethod;
-        se.markUndoSlice     = se.sliceIndex;
+        se.history.push_back(marks_now(/*audio=*/false));
     } catch (const std::bad_alloc&) {
-        se.markUndo = {};
+        return false;
+    }
+    se.future.clear();
+    host_.clear_sample_redo(se.instrumentId);
+    return true;
+}
+
+/** An audio step went through (its backup committed, or a level edit): it joins the history, and the
+ *  oldest steps go when the engine has dropped their sound for memory. */
+void InputDispatcher::push_audio_step(SampleEditorState::HistoryStep step) {
+    SampleEditorState& se = s_.sampleEditor;
+    step.audio = true;
+    se.history.push_back(std::move(step));
+    se.future.clear();
+    const int depth = host_.undo_depth(se.instrumentId);
+    int audioSteps = 0;
+    for (const auto& h : se.history) audioSteps += h.audio ? 1 : 0;
+    while (audioSteps > depth && !se.history.empty()) {   // up to and with the oldest audio step
+        audioSteps -= se.history.front().audio ? 1 : 0;
+        se.history.erase(se.history.begin());
     }
 }
 
-/** UNDO of the last mark edit (UNDO and SELECT+UP run it when it came after the last audio edit). */
+/** The marks, method and slice a history step holds, when they belong to audio of this length. */
+void InputDispatcher::apply_marks(const SampleEditorState::HistoryStep& step) {
+    SampleEditorState& se = s_.sampleEditor;
+    if (step.marks.length != se.totalFrames) return;
+    se.fileMarkers     = step.marks.fileMarkers;
+    se.manualMarkers   = step.marks.manualMarkers;
+    se.manualKeyMethod = step.marks.manualKeyMethod;
+    se.manualKeyParam  = step.marks.manualKeyParam;
+    se.sliceMethod     = step.method;
+    se.sliceIndex      = std::clamp(step.slice, 0, se.slice_index_ceiling());
+}
+
+/** RATE and BIT show the step the restored buffer stands on. */
+void InputDispatcher::show_restored_format() {
+    SampleEditorState& se = s_.sampleEditor;
+    const int factor = host_.sample_rate_factor(se.instrumentId);
+    se.rateMode = factor >= 4 ? 2 : (factor >= 2 ? 1 : 0);
+    const int bits = host_.sample_level_bits(se.instrumentId);
+    se.bitDepth = bits > 0 ? bits : se.sourceBitDepth;
+    se.sampleRate = host_.sample_rate_of(se.instrumentId);
+}
+
+/** UNDO (its button, SELECT+UP): one step back, audio or marks; what was undone can come back with REDO. */
 void InputDispatcher::sample_editor_undo() {
     SampleEditorState& se = s_.sampleEditor;
-    if (se.markUndo.length >= 0 && se.markUndo.length == se.totalFrames) {
-        se.fileMarkers     = std::move(se.markUndo.fileMarkers);
-        se.manualMarkers   = std::move(se.markUndo.manualMarkers);
-        se.manualKeyMethod = se.markUndo.manualKeyMethod;
-        se.manualKeyParam  = se.markUndo.manualKeyParam;
-        se.sliceMethod     = se.markUndoMethod;
-        se.sliceIndex      = std::clamp(se.markUndoSlice, 0, se.slice_index_ceiling());
-        se.markUndo        = {};
-        se.markDragSlice   = -1;
-        se.picks.clear();
+    const int instId = se.instrumentId;
+    if (se.history.empty()) { se.toolMessage = "NOTHING TO UNDO"; return; }
+    // An auditioned effect has processed the sample itself: the clean audio comes back first.
+    run_due_sample_preview_restore(/*force=*/true);
+    host_.restore_fx_preview_backup();
+    before_long_operation();
+    SampleEditorState::HistoryStep back;
+    try { back = marks_now(se.history.back().audio); } catch (const std::bad_alloc&) { se.toolMessage = "UNDO REFUSED: NOT ENOUGH MEMORY"; return; }
+    SampleEditorState::HistoryStep step = std::move(se.history.back());
+    se.history.pop_back();
+    se.picks.clear();
+    se.markDragSlice = -1;
+    if (!step.audio) {
+        apply_marks(step);
         select_current_slice();
-        se.toolMessage     = "MARKS BACK";
+        se.future.push_back(std::move(back));
+        se.toolMessage = "MARKS BACK";
+        return;
     }
+    const int depthBefore = host_.undo_depth(instId);
+    const int lengthBefore = se.totalFrames;
+    const bool bufferBack = host_.undo_sample(instId);
+    if (host_.undo_depth(instId) == depthBefore) {   // refused for memory: nothing changed
+        se.history.push_back(std::move(step));
+        se.toolMessage = "UNDO REFUSED: NOT ENOUGH MEMORY";
+        return;
+    }
+    show_restored_format();
+    // An in-place cleanup's undo keeps the user's slices and selection.
+    // Bounds must be rebuilt only when the restored audio has another length.
+    const int lengthAfter = host_.sample_length(instId);
+    const bool lengthChanged = lengthAfter != lengthBefore;
+    const auto& kept = step.marks;
+    // Undoing an edit that reset the markers (a cut, a crop, a SYNC: even one that kept the length)
+    // brings back the markers of the audio it restores.
+    const bool restoreKept = bufferBack && kept.restoreOnUndo && kept.length == lengthAfter;
+    // Undoing an in-place edit keeps the markers as they are now; if the length moves (the RATE basis
+    // came back with it), they move with it.
+    auto current = std::make_tuple(se.fileMarkers, se.manualMarkers, se.manualKeyMethod, se.manualKeyParam);
+    if (!restoreKept && lengthChanged) {
+        rescale_positions(se, lengthBefore, lengthAfter);
+        current = std::make_tuple(se.fileMarkers, se.manualMarkers, se.manualKeyMethod, se.manualKeyParam);
+    }
+    refresh_sample_view(/*reset_selection=*/lengthChanged);
+    if (restoreKept) {
+        se.fileMarkers     = kept.fileMarkers;
+        se.manualMarkers   = kept.manualMarkers;
+        se.manualKeyMethod = kept.manualKeyMethod;
+        se.manualKeyParam  = kept.manualKeyParam;
+    } else if (lengthChanged) {
+        std::tie(se.fileMarkers, se.manualMarkers, se.manualKeyMethod, se.manualKeyParam) = current;
+    }
+    // ⚠️ `isModified` is NOT cleared: an undo is a step back, not back to the file.
+    se.slicePosition = std::clamp<int64_t>(se.slicePosition, 0, se.totalFrames);
+    se.future.push_back(std::move(back));
+}
+
+/** REDO (its button, SELECT+DOWN): the step UNDO took back, with the marks it had then. */
+void InputDispatcher::sample_editor_redo() {
+    SampleEditorState& se = s_.sampleEditor;
+    const int instId = se.instrumentId;
+    if (se.future.empty()) { se.toolMessage = "NOTHING TO REDO"; return; }
+    run_due_sample_preview_restore(/*force=*/true);
+    host_.restore_fx_preview_backup();
+    before_long_operation();
+    SampleEditorState::HistoryStep back;
+    try { back = marks_now(se.future.back().audio); } catch (const std::bad_alloc&) { se.toolMessage = "REDO REFUSED: NOT ENOUGH MEMORY"; return; }
+    SampleEditorState::HistoryStep step = std::move(se.future.back());
+    se.future.pop_back();
+    se.picks.clear();
+    se.markDragSlice = -1;
+    if (step.audio) {
+        const int lengthBefore = se.totalFrames;
+        if (!host_.redo_sample(instId)) {
+            se.future.push_back(std::move(step));
+            se.toolMessage = "REDO REFUSED: NOT ENOUGH MEMORY";
+            return;
+        }
+        show_restored_format();
+        refresh_sample_view(/*reset_selection=*/host_.sample_length(instId) != lengthBefore);
+    }
+    apply_marks(step);
+    select_current_slice();
+    se.history.push_back(std::move(back));
+    se.toolMessage = step.audio ? "REDONE" : "MARKS AGAIN";
 }
 
 void InputDispatcher::clear_slice_cuts() {
     SampleEditorState& se = s_.sampleEditor;
     if (current_slices().size() <= 1) return;   // DIVIDE's own cuts count: they are not in a list
-    remember_marks();
+    const bool kept = remember_marks();
     se.picks.clear();
-    if (se.markUndo.length < 0) {
+    if (!kept) {
         se.toolMessage = "NOT ENOUGH MEMORY TO KEEP THE MARKS";
         set_status(s_, se.toolMessage, false);
         return;
@@ -1338,47 +1459,11 @@ void InputDispatcher::sample_editor_confirm() {
                 case 3: in_place([&](int a, int b) { host_.silence_region(instId, a, b); }); break;
                 case 4: in_place([&](int a, int b) { host_.reverse_sample(instId, a, b); }); break;
 
-                case 5: {   // UNDO — one level, and it may restore a DIFFERENT length (SELECT+UP too)
-                    // The last mark edit first, when it came after the last audio edit.
-                    if (se.markUndo.length >= 0 && se.markUndo.length == se.totalFrames) {
-                        sample_editor_undo();
-                        break;
-                    }
-                    const int lengthBefore = se.totalFrames;
-                    const bool bufferBack = host_.undo_sample(instId);
-                    {   // RATE and BIT show the step the restored buffer stands on.
-                        const int factor = host_.sample_rate_factor(instId);
-                        se.rateMode = factor >= 4 ? 2 : (factor >= 2 ? 1 : 0);
-                        const int bits = host_.sample_level_bits(instId);
-                        se.bitDepth = bits > 0 ? bits : se.sourceBitDepth;
-                        se.sampleRate = host_.sample_rate_of(instId);
-                    }
-                    // An in-place cleanup's undo keeps the user's slices and selection.
-                    // Bounds must be rebuilt only when the restored audio has another length.
-                    const int lengthAfter = host_.sample_length(instId);
-                    const bool lengthChanged = lengthAfter != lengthBefore;
-                    const auto& kept = se.undoMarkers;
-                    // Undoing an edit that reset the markers (a cut, a crop, a SYNC: even one that
-                    // kept the length) brings back the markers of the audio it restores.
-                    const bool restoreKept = bufferBack && kept.restoreOnUndo && kept.length == lengthAfter;
-                    // Undoing an in-place edit keeps the markers as they are now; if the length moves
-                    // (the RATE basis came back with it), they move with it.
-                    auto current = std::make_tuple(se.fileMarkers, se.manualMarkers, se.manualKeyMethod, se.manualKeyParam);
-                    if (!restoreKept && lengthChanged) {
-                        rescale_positions(se, lengthBefore, lengthAfter);
-                        current = std::make_tuple(se.fileMarkers, se.manualMarkers, se.manualKeyMethod, se.manualKeyParam);
-                    }
-                    refresh_sample_view(/*reset_selection=*/lengthChanged);
-                    if (restoreKept) {
-                        se.fileMarkers     = kept.fileMarkers;
-                        se.manualMarkers   = kept.manualMarkers;
-                        se.manualKeyMethod = kept.manualKeyMethod;
-                        se.manualKeyParam  = kept.manualKeyParam;
-                    } else if (lengthChanged) {
-                        std::tie(se.fileMarkers, se.manualMarkers, se.manualKeyMethod, se.manualKeyParam) = current;
-                    }
-                    // ⚠️ `isModified` is NOT cleared: one undo is one step back, not back to the file.
-                    se.slicePosition = std::clamp<int64_t>(se.slicePosition, 0, se.totalFrames);
+                case SampleEditorModule::REDO_COL:   // REDO (SELECT+DOWN too)
+                    sample_editor_redo();
+                    break;
+                case 5: {   // UNDO (SELECT+UP too): one step back; it may restore a DIFFERENT length
+                    sample_editor_undo();
                     break;
                 }
                 default: break;
@@ -1578,9 +1663,10 @@ bool InputDispatcher::begin_sample_backup(int instId, int64_t extraBytes, bool r
         set_status(s_, se.toolMessage, false);
         return false;
     }
-    se.heldUndoMarkers = std::move(se.undoMarkers);
-    se.undoMarkers = std::move(snapshot);
-    se.markUndo = {};   // UNDO now means this edit
+    se.pendingStep.audio = true;
+    se.pendingStep.marks = std::move(snapshot);
+    se.pendingStep.method = se.sliceMethod;
+    se.pendingStep.slice = se.sliceIndex;
     return true;
 }
 
@@ -1588,12 +1674,11 @@ void InputDispatcher::settle_sample_backup(int instId, bool ok) {
     SampleEditorState& se = s_.sampleEditor;
     if (ok) {
         host_.commit_backup(instId);
-        se.heldUndoMarkers = {};
+        push_audio_step(std::move(se.pendingStep));
     } else {
         host_.revert_backup(instId);
-        se.undoMarkers = std::move(se.heldUndoMarkers);
-        se.heldUndoMarkers = {};
     }
+    se.pendingStep = {};
 }
 
 void InputDispatcher::apply_sample_sync() {
@@ -1793,9 +1878,8 @@ void InputDispatcher::save_sample_to(const std::string& path, bool adopt_name) {
         // The editor closes on a save: its Undo session ends with it (a mono save reloads, which
         // frees it too; a stereo save keeps the buffer and must not keep the pre-save backup).
         host_.free_sample_undo(se.instrumentId);
-        se.undoMarkers = {};
-        se.heldUndoMarkers = {};
-        se.markUndo = {};
+        se.history.clear();
+        se.future.clear();
         // ⚠️ A mono save reloads the file: the buffer may still be stereo, and the slot must match.
         const bool wrote_mono = !(se.hasStereoData && se.sourceMode == 2);
         bool reloaded = true;
@@ -2078,11 +2162,15 @@ bool InputDispatcher::apply_sample_level(int first, int end, float factor, bool 
         return true;
     }
     before_long_operation();
+    SampleEditorState::HistoryStep step;
+    try { step = marks_now(/*audio=*/true); }
+    catch (const std::bad_alloc&) { se.toolMessage = "EDIT CANCELLED: NOT ENOUGH MEMORY"; set_status(s_, se.toolMessage, false); return false; }
     if (!host_.edit_sample_level(se.instrumentId, first, end, factor)) {
         se.toolMessage = "EDIT CANCELLED: UNDO MEMORY UNAVAILABLE";
         set_status(s_, se.toolMessage, false);
         return false;
     }
+    push_audio_step(std::move(step));
     refresh_sample_view(/*reset_selection=*/false);
     se.isModified = true;
     char text[64];

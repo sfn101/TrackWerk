@@ -743,12 +743,27 @@ bool SongcoreHost::undo_sample(int id) {
     if (backupRatio_[id] > 0.f && backupFileRate_[id] == fileRate) {
         routing_.sampleRateRatio[id] = backupRatio_[id];
         rateCache_.orig[id] = backupCacheOrig_[id];
-    } else if (fileRate > 0) {   // a backup taken past the host (tests): derive from the buffer's rate
+    } else if (fileRate > 0) {   // a backup taken past the host (tests), or an older step: from the buffer's rate
         routing_.sampleRateRatio[id] = static_cast<float>(engine_->getSampleRate()) / static_cast<float>(fileRate);
         const int factor = engine_->getSampleRateFactor(id);
         if (factor > 1) rateCache_.orig[id] = routing_.sampleRateRatio[id] / static_cast<float>(factor);
         else rateCache_.clear(id);
     }
+    backupRatio_[id] = 0.f;   // the steps behind this one were not seen by the host: read them from their buffers
+    return true;
+}
+
+bool SongcoreHost::redo_sample(int id) {
+    if (!engine_ || !engine_->redoSample(id)) return false;
+    if (!RateCache::in_range(id)) return true;
+    const int fileRate = engine_->getSampleFileRate(id);
+    if (fileRate > 0) {
+        routing_.sampleRateRatio[id] = static_cast<float>(engine_->getSampleRate()) / static_cast<float>(fileRate);
+        const int factor = engine_->getSampleRateFactor(id);
+        if (factor > 1) rateCache_.orig[id] = routing_.sampleRateRatio[id] / static_cast<float>(factor);
+        else rateCache_.clear(id);
+    }
+    backupRatio_[id] = 0.f;
     return true;
 }
 

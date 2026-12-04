@@ -423,6 +423,46 @@ int main(int argc, char** argv) {
             dispatch.on_button_a();
             check(host.sample_level_peak(0, 0, 48000) > 0.f && host.sample_level_peak(0, 96000, 192000) > 0.f,
                   "one UNDO brings every picked slice back");
+            {   // UNDO steps back through several edits, marks included; REDO steps forward; a new edit ends REDO.
+                e.picks.clear();
+                e.page = SampleEditorModule::PAGE_EDIT;
+                e.selectionStart = 0; e.selectionEnd = 1000;
+                e.cursorRow = 14; e.cursorCol = 3;   // SILENCE 0..1000
+                dispatch.on_button_a();
+                e.selectionStart = 50000; e.selectionEnd = 51000;
+                dispatch.on_button_a();               // SILENCE 50000..51000
+                e.manualMarkers = {}; e.sliceMethod = SampleEditorModule::SLICE_MANUAL;
+                e.manualKeyMethod = e.sliceMethod; e.manualKeyParam = 0;
+                e.selectionStart = 30000;
+                e.cursorRow = SampleEditorModule::TO_INST_ROW; e.cursorCol = 0;
+                dispatch.on_button_a();               // ADD MARK at 30000
+                const bool edited = host.sample_level_peak(0, 0, 1000) == 0.f && host.sample_level_peak(0, 50000, 51000) == 0.f &&
+                                    e.marker_count() == 1;
+                e.cursorRow = 14; e.cursorCol = 5;
+                dispatch.on_button_a(); dispatch.on_button_a(); dispatch.on_button_a();   // UNDO x3
+                const bool undone = host.sample_level_peak(0, 0, 1000) > 0.f && host.sample_level_peak(0, 50000, 51000) > 0.f &&
+                                    e.marker_count() == 0;
+                check(edited && undone, "three UNDOs take back a mark and two edits, newest first");
+                e.cursorCol = SampleEditorModule::REDO_COL;
+                dispatch.on_button_a(); dispatch.on_button_a();   // REDO x2: the two SILENCEs
+                check(host.sample_level_peak(0, 0, 1000) == 0.f && host.sample_level_peak(0, 50000, 51000) == 0.f && e.marker_count() == 0,
+                      "REDO brings the edits back, in order");
+                dispatch.on_button_a();               // REDO: the mark
+                check(e.marker_count() == 1 && e.marker_position(0) == 30000, "REDO brings the mark back");
+                e.cursorCol = 5;
+                dispatch.on_button_a();               // UNDO the mark
+                e.cursorCol = 4;                      // REVERSE: a new edit
+                e.selectionStart = 0; e.selectionEnd = 2000;
+                dispatch.on_button_a();
+                e.cursorCol = SampleEditorModule::REDO_COL;
+                dispatch.on_button_a();
+                check(e.marker_count() == 0 && e.toolMessage == "NOTHING TO REDO", "a new edit ends REDO");
+                e.cursorCol = 5;
+                for (int k = 0; k < 3; ++k) dispatch.on_button_a();   // back to the start for the steps below
+                e.sliceMethod = SampleEditorModule::SLICE_TRANSIENT;
+                e.manualMarkers.clear();
+                e.manualKeyMethod = e.manualKeyParam = -1;
+            }
             e.transientMarkers = {48000, 96000};   // the app rescans after an UNDO; this stands in for it
             e.transientScanReady = true;
             {   // FX APPLY on a pick: DRIVE changes slice 00 only

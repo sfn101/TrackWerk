@@ -314,6 +314,7 @@ enum class HelpTopic {
     SE_AUDITION,
     SE_SLICE_PITCH,
     SE_SLICE_PAN,
+    SE_OP_REDO,
     SE_OP_CROP,
     SE_OP_COPY,
     SE_OP_CUT,
@@ -934,12 +935,12 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "FX bakes in an effect or pitch.",
       "FILE loads, saves and records.",
       "The top row is on every page:",
-      "ZOOM FIT ALL SNAP WAVE UNDO."},
+      "ZOOM FIT ALL SNAP WAVE UNDO REDO"},
      {"MOVE:",
       "D-PAD moves to a control",
       "R+←/→ changes page",
       "R+↑/↓ zooms in and out",
-      "SELECT+↑ undoes, on any page",
+      "SELECT+↑ undoes, SELECT+↓ redoes",
       "B leaves (asks if edited)",
       "START plays the selection",
       "On SLICE: the slice, as it plays",
@@ -2691,12 +2692,22 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "to start."},
      {"A does it, UNDO takes it back"}},
     /* SE_OP_UNDO */
-    {"UNDO: take back the last edit", "Only one step back. It does", "not go back to the saved file.",
-     {"Undoes only the last edit. The",
-      "sample still counts as changed,",
-      "so leaving the editor asks",
-      "first."},
-     {"A undoes the last edit"}},
+    {"UNDO: one step back", "Edits and marks, newest first.", "SELECT+UP does it too.",
+     {"Steps back through your edits",
+      "and mark changes, as far as the",
+      "undo memory reaches (32 MB on",
+      "handhelds, 128 MB on Android,",
+      "256 MB elsewhere): long samples",
+      "keep fewer steps. REDO brings a",
+      "step back. Leaving the editor",
+      "ends both."},
+     {"A or SELECT+UP: one step back"}},
+    /* SE_OP_REDO */
+    {"REDO: undo the UNDO", "Brings back what UNDO took.", "SELECT+DOWN does it too.",
+     {"Brings back the steps UNDO took,",
+      "in order. A new edit ends them:",
+      "what was undone then is gone."},
+     {"A or SELECT+DOWN: one step on"}},
     /* SE_FX_TYPE */
     {"EFFECT: change the sound", "OTT, DUST, DRIVE, EQ, or SYNC", "to fit the tempo. Then APPLY.",
      {"OTT, DUST, DRIVE, an EQ slot, or",
@@ -3770,7 +3781,9 @@ inline HelpTopic sample_editor_cell_topic(int row, int column, int slice_method)
             return column == SampleEditorModule::TO_INST_COL ? HelpTopic::SE_TO_INST : HelpTopic::NONE;
 
         case 13: return op_col ? OPS_1[column] : HelpTopic::NONE;
-        case 14: return op_col ? OPS_2[column] : HelpTopic::NONE;
+        case 14:
+            if (column == SampleEditorModule::REDO_COL) return HelpTopic::SE_OP_REDO;
+            return op_col ? OPS_2[column] : HelpTopic::NONE;
         case SampleEditorModule::LEVEL_ROW:
             return column == SampleEditorModule::LEVEL_COL ? HelpTopic::SE_OP_GAIN : HelpTopic::NONE;
 

@@ -90,7 +90,7 @@ const std::vector<std::string>& SampleEditorModule::ops_row3() {
 std::vector<std::vector<SampleEditorModule::Cell>> SampleEditorModule::page_rows(const SampleEditorState& s,
                                                                                    int page) {
     std::vector<std::vector<Cell>> rows;
-    rows.push_back({{1, 0}, {9, 0}, {9, 2}, {9, 3}, {9, 4}, {14, 5}});   // ZOOM  FIT  ALL  SNAP  WAVE  UNDO
+    rows.push_back({{1, 0}, {9, 0}, {9, 2}, {9, 3}, {9, 4}, {14, 5}, {14, REDO_COL}});   // ZOOM FIT ALL SNAP WAVE UNDO REDO
     const bool off = s.sliceMethod == SLICE_OFF;
     switch (page) {
         case PAGE_SLICE:
@@ -671,7 +671,7 @@ void SampleEditorModule::draw_cell(Canvas& c, int x, int y, int w, const Cell& c
             return;
         }
         case 13: button(at(ops_row1(), cell.col)); return;
-        case 14: button(at(ops_row2(), cell.col)); return;
+        case 14: button(cell.col == REDO_COL ? "REDO" : at(ops_row2(), cell.col)); return;
         case 15: button(at(ops_row3(), cell.col)); return;
         case 16:
             if (cell.col == 0) field("EFFECT", at(fx_types(), s.fxType));

@@ -385,6 +385,10 @@ class SongcoreHost {
     // A level Undo, or none, leaves the ratio as it is.
     // True when a backup buffer came back (a level Undo, or none, is false).
     bool undo_sample(int id);
+    bool redo_sample(int id);   // false: nothing to redo, or no memory for it (nothing changed)
+    int  undo_depth(int id) const { return engine_ ? engine_->undoDepth(id) : 0; }
+    int  redo_depth(int id) const { return engine_ ? engine_->redoDepth(id) : 0; }
+    void clear_sample_redo(int id) { if (engine_) engine_->clearSampleRedo(id); }
     // Before a destructive edit off HIGH: the active buffer becomes the original (sample_edit.h).
     void adopt_sample_as_original(int id) { if (engine_) engine_->adoptSampleAsOriginal(id); rateCache_.clear(id); }
     // The RATE step (1, 2, 4) and BIT depth the buffer is at, for the editor's cells.

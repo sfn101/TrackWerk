@@ -250,7 +250,8 @@ bool AudioEngine::editSampleLevel(int id, int first, int end, float factor) {
     undo.activeLength = activeLength;
     undo.rate = quality.rate;
     undo.bits = quality.bits;
-    freeSampleUndo(id);
+    archiveBackup(id);   // the previous step stays reachable with UNDO
+    clearSampleRedo(id);
     quality.undo = std::move(undo);
     quality.preserveFloat = true;
     return true;
@@ -456,10 +457,35 @@ void AudioEngine::adoptSampleAsOriginal(int id) {
 
 bool AudioEngine::undoSample(int id) {
     if (id < 0 || id >= 256) return false;
-    if (sampleLevel[id].undo.sourceLeft) {
-        undoSampleLevel(id);
-        return false;
+    const bool level = sampleLevel[id].undo.sourceLeft != nullptr;
+    if (!level && !sampleBackups[id]) return false;
+    HeldBackup redo;
+    {   // REDO needs the slot as it is before it goes back
+        std::lock_guard<std::mutex> lock(sampleEditMutex);
+        if (!copyCurrentSample(id, redo)) { LOGE("undoSample: allocation refused; sample and Undo kept"); return false; }
     }
+    const bool restored = level ? (undoSampleLevel(id), false) : undoSampleBuffer(id);
+    if (!level && !restored) { freeStep(redo); return false; }
+    redoHistory[id].push_back(std::move(redo));
+    // The step is spent: the next older one becomes the backup UNDO returns to.
+    delete[] sampleBackups[id]; delete[] sampleBackupsRight[id];
+    sampleBackups[id] = nullptr; sampleBackupsRight[id] = nullptr; sampleBackupLengths[id] = 0;
+    sampleBackupBasis[id] = {};
+    sampleLevel[id].undo = {};
+    if (!undoHistory[id].empty()) {
+        HeldBackup older = std::move(undoHistory[id].back());
+        undoHistory[id].pop_back();
+        sampleBackups[id] = older.left; sampleBackupsRight[id] = older.right;
+        sampleBackupLengths[id] = older.length; sampleBackupRate[id] = older.rate;
+        sampleBackupBasis[id] = std::move(older.basis);
+        sampleLevel[id].undo = std::move(older.levelUndo);
+        older.left = older.right = nullptr;
+    }
+    trimUndoHistory(id);
+    return restored;
+}
+
+bool AudioEngine::undoSampleBuffer(int id) {
     if (!sampleBackups[id]) return false;
     const int len = sampleBackupLengths[id];
     if (len <= 0) return false;
@@ -514,7 +540,178 @@ void AudioEngine::freeHeldBackup(int id) {
 }
 
 void AudioEngine::commitBackup(int id) {
-    if (id >= 0 && id < 256) freeHeldBackup(id);
+    if (id < 0 || id >= 256) return;
+    HeldBackup& h = heldBackup[id];
+    if (h.held && (h.left || h.levelUndo.sourceLeft)) {
+        h.held = false;
+        undoHistory[id].push_back(std::move(h));
+        h = HeldBackup{};
+    } else {
+        freeHeldBackup(id);
+    }
+    clearSampleRedo(id);   // a new edit: what was undone cannot come back
+    trimUndoHistory(id);
+}
+
+int64_t AudioEngine::step_bytes(const HeldBackup& s) {
+    const int64_t buffers = int64_t(s.length) * int64_t(sizeof(float)) * ((s.left ? 1 : 0) + (s.right ? 1 : 0));
+    const auto& b = s.basis;
+    const int64_t basis = int64_t(b.length) * (int64_t(b.leftF ? sizeof(float) : 0) + int64_t(b.rightF ? sizeof(float) : 0) +
+                                               int64_t(b.left16 ? sizeof(int16_t) : 0) + int64_t(b.right16 ? sizeof(int16_t) : 0));
+    const auto& u = s.levelUndo;
+    const int64_t level = int64_t(u.sourceCount) * int64_t(sizeof(float)) * ((u.sourceLeft ? 1 : 0) + (u.sourceRight ? 1 : 0)) +
+                          int64_t(u.activeCount) * int64_t(sizeof(float)) * ((u.activeLeft ? 1 : 0) + (u.activeRight ? 1 : 0));
+    return buffers + basis + level;
+}
+
+void AudioEngine::freeStep(HeldBackup& s) {
+    delete[] s.left;
+    delete[] s.right;
+    s = HeldBackup{};
+}
+
+void AudioEngine::freeHistory(std::vector<HeldBackup>& list) {
+    for (auto& s : list) freeStep(s);
+    list.clear();
+}
+
+void AudioEngine::clearSampleRedo(int id) {
+    if (id >= 0 && id < 256) freeHistory(redoHistory[id]);
+}
+
+int64_t AudioEngine::undo_budget_bytes() {
+    const int64_t mib = 1024 * 1024;
+    const int64_t total = pt::total_memory_bytes();
+    if (total > 0 && total <= 1024 * mib) return 32 * mib;
+#ifdef __ANDROID__
+    return 128 * mib;
+#else
+    return 256 * mib;
+#endif
+}
+
+void AudioEngine::archiveBackup(int id) {
+    HeldBackup step;
+    step.left = sampleBackups[id];
+    step.right = sampleBackupsRight[id];
+    step.length = sampleBackupLengths[id];
+    step.rate = sampleBackupRate[id];
+    step.basis = std::move(sampleBackupBasis[id]);
+    step.levelUndo = std::move(sampleLevel[id].undo);
+    sampleBackups[id] = nullptr;
+    sampleBackupsRight[id] = nullptr;
+    sampleBackupLengths[id] = 0;
+    sampleBackupBasis[id] = {};
+    sampleLevel[id].undo = {};
+    if (step.left || step.levelUndo.sourceLeft) undoHistory[id].push_back(std::move(step));
+    else freeStep(step);
+    trimUndoHistory(id);
+}
+
+// The oldest steps go first; the current backup and the redo list are counted but never dropped here.
+void AudioEngine::trimUndoHistory(int id) {
+    auto& list = undoHistory[id];
+    HeldBackup current;
+    current.left = sampleBackups[id]; current.right = sampleBackupsRight[id]; current.length = sampleBackupLengths[id];
+    int64_t used = int64_t(current.length) * int64_t(sizeof(float)) * ((current.left ? 1 : 0) + (current.right ? 1 : 0));
+    current.left = current.right = nullptr;   // a view only: not owned
+    for (const auto& s : list) used += step_bytes(s);
+    for (const auto& s : redoHistory[id]) used += step_bytes(s);
+    const int64_t budget = undo_budget_bytes();
+    size_t drop = 0;
+    while (drop < list.size() && used > budget) used -= step_bytes(list[drop++]);
+    for (size_t k = 0; k < drop; ++k) freeStep(list[k]);
+    list.erase(list.begin(), list.begin() + static_cast<std::ptrdiff_t>(drop));
+}
+
+int AudioEngine::undoDepth(int id) const {
+    if (id < 0 || id >= 256) return 0;
+    const bool current = sampleBackups[id] != nullptr || sampleLevel[id].undo.sourceLeft != nullptr;
+    return (current ? 1 : 0) + static_cast<int>(undoHistory[id].size());
+}
+
+int AudioEngine::redoDepth(int id) const {
+    return id >= 0 && id < 256 ? static_cast<int>(redoHistory[id].size()) : 0;
+}
+
+bool AudioEngine::copyCurrentSample(int id, HeldBackup& out) {
+    const int len = sampleLengths[id];
+    if (!samples[id] || len <= 0) return false;
+    const bool stereo = samplesRight[id] != nullptr;
+    std::unique_ptr<float[]> left(new (std::nothrow) float[len]);
+    std::unique_ptr<float[]> right(stereo ? new (std::nothrow) float[len] : nullptr);
+    if (!left || (stereo && !right)) return false;
+    RateBasisBackup basis;
+    const int basisLen = originalSampleLengths[id];
+    if (basisLen > 0 && originalSamplesF[id]) {
+        basis.leftF.reset(new (std::nothrow) float[basisLen]);
+        if (originalSamplesRightF[id]) basis.rightF.reset(new (std::nothrow) float[basisLen]);
+        if (!basis.leftF || (originalSamplesRightF[id] && !basis.rightF)) return false;
+        std::memcpy(basis.leftF.get(), originalSamplesF[id], size_t(basisLen) * sizeof(float));
+        if (basis.rightF) std::memcpy(basis.rightF.get(), originalSamplesRightF[id], size_t(basisLen) * sizeof(float));
+    } else if (basisLen > 0 && originalSamples[id]) {
+        basis.left16.reset(new (std::nothrow) int16_t[basisLen]);
+        if (originalSamplesRight[id]) basis.right16.reset(new (std::nothrow) int16_t[basisLen]);
+        if (!basis.left16 || (originalSamplesRight[id] && !basis.right16)) return false;
+        std::memcpy(basis.left16.get(), originalSamples[id], size_t(basisLen) * sizeof(int16_t));
+        if (basis.right16) std::memcpy(basis.right16.get(), originalSamplesRight[id], size_t(basisLen) * sizeof(int16_t));
+    }
+    if (basis.leftF || basis.left16) {
+        basis.length = basisLen;
+        basis.fileRate = originalFileRate[id];
+        basis.rate = sampleLevel[id].rate;
+    }
+    basis.bits = sampleLevel[id].bits;
+    std::memcpy(left.get(), samples[id], size_t(len) * sizeof(float));
+    if (stereo) std::memcpy(right.get(), samplesRight[id], size_t(len) * sizeof(float));
+    freeStep(out);
+    out.left = left.release();
+    out.right = right.release();
+    out.length = len;
+    out.rate = sampleFileRate[id].load();
+    out.basis = std::move(basis);
+    return true;
+}
+
+// ⚠️ Takes the step's buffers and RATE planes over (the step is spent): no second copy is needed.
+bool AudioEngine::restoreSampleStep(int id, const HeldBackup& step) {
+    if (!step.left || step.length <= 0) return false;
+    auto& s = const_cast<HeldBackup&>(step);
+    auto editLock = beginSampleEdit(id);
+    setSampleBuffers(id, s.left, s.right, s.length, s.rate);
+    s.left = s.right = nullptr;
+    freeRateCache(id);
+    const RateBasisBackup& basis = s.basis;
+    originalSamplesF[id] = s.basis.leftF.release();
+    originalSamplesRightF[id] = s.basis.rightF.release();
+    originalSamples[id] = s.basis.left16.release();
+    originalSamplesRight[id] = s.basis.right16.release();
+    originalSampleLengths[id] = basis.length;
+    originalFileRate[id] = basis.length > 0 ? basis.fileRate : 0;
+    sampleLevel[id].rate = basis.length > 0 ? basis.rate : 1;
+    sampleLevel[id].bits = basis.bits;
+    return true;
+}
+
+bool AudioEngine::redoSample(int id) {
+    if (id < 0 || id >= 256 || redoHistory[id].empty()) return false;
+    HeldBackup now;
+    {
+        std::lock_guard<std::mutex> lock(sampleEditMutex);
+        if (!copyCurrentSample(id, now)) { LOGE("redoSample: allocation refused; sample and Redo kept"); return false; }
+    }
+    HeldBackup step = std::move(redoHistory[id].back());
+    redoHistory[id].pop_back();
+    // What is current now becomes the backup UNDO returns to; the backup before it goes into the history.
+    archiveBackup(id);
+    sampleBackups[id] = now.left; sampleBackupsRight[id] = now.right;
+    sampleBackupLengths[id] = now.length; sampleBackupRate[id] = now.rate;
+    sampleBackupBasis[id] = std::move(now.basis);
+    now.left = now.right = nullptr;
+    const bool ok = restoreSampleStep(id, step);
+    freeStep(step);
+    trimUndoHistory(id);
+    return ok;
 }
 
 void AudioEngine::revertBackup(int id) {
@@ -531,6 +728,8 @@ void AudioEngine::revertBackup(int id) {
 void AudioEngine::freeSampleUndo(int id) {
     if (id < 0 || id >= 256) return;
     freeHeldBackup(id);
+    freeHistory(undoHistory[id]);
+    freeHistory(redoHistory[id]);
     // The mix never reads the backup, so no lock. The RATE cache stays — RATE needs it to restore.
     delete[] sampleBackups[id];      sampleBackups[id] = nullptr;
     delete[] sampleBackupsRight[id]; sampleBackupsRight[id] = nullptr;

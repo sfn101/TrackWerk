@@ -157,11 +157,17 @@ struct SampleEditorState {
         std::vector<int> fileMarkers;
         std::vector<SliceMarker> manualMarkers;
         int manualKeyMethod = -1, manualKeyParam = -1;
-    } undoMarkers;
-    UndoMarkers heldUndoMarkers;   // the snapshot a new backup replaced, until it is settled
-    // The marks before the last mark edit (add, remove, move, CLEAR MARKS, applied hits), for UNDO.
-    // One step; any audio backup drops it, since UNDO then means that edit. `length` < 0 = none.
-    UndoMarkers markUndo;
+    };
+    // UNDO steps (newest last) and REDO steps, in the order they happened. An audio step's sound is
+    // the engine's (its undo history, in step with these); every step carries the marks, method and
+    // slice it goes back to. Mark edits (add, remove, a drag, CLEAR MARKS, applied hits) are steps too.
+    struct HistoryStep {
+        bool audio = false;
+        UndoMarkers marks;
+        int method = -1, slice = 0;
+    };
+    std::vector<HistoryStep> history, future;
+    HistoryStep pendingStep;   // an audio edit's step, from its backup until it is settled
     // Slices picked on the EDIT page, in the order picked. While any are picked the edits act on each
     // of them instead of START..END. `picking`: the picking mode is up, its highlight on `pickCursor`.
     std::vector<int> picks;
@@ -179,7 +185,6 @@ struct SampleEditorState {
     bool picking = false;
     int  pickCursor = 0;
     bool picked(int slice) const { return std::find(picks.begin(), picks.end(), slice) != picks.end(); }
-    int markUndoMethod = -1, markUndoSlice = 0;
     int markDragSlice = -1;   // a drag of this slice's mark took the snapshot; −1 = the next one takes it
 
     // ── Row 16: the FX row ───────────────────────────────────────────────────────────────────────
@@ -310,6 +315,7 @@ public:
     static constexpr int PICK_ROW = 20;   // PICK SLICES (col 0), CLEAR PICKS (col 1)
     static constexpr int AUDITION_COL = 4;   // on row 11, after SLICE, START, CLEAR MARKS, TO PHRASE
     static constexpr int SLICE_PITCH_COL = 5, SLICE_PAN_COL = 6;   // row 11 too
+    static constexpr int REDO_COL = 6;   // on row 14, after UNDO
     static std::vector<std::vector<Cell>> page_rows(const SampleEditorState& s, int page);
     // The cursor moves on the page's grid; a cell the page no longer shows moves it to one it does.
     static void step_row(SampleEditorState& s, int delta);

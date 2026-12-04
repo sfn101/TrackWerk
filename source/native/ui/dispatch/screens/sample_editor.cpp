@@ -179,6 +179,16 @@ GestureResult InputDispatcher::sample_editor_screen(Gesture g) {
         if (r == GestureResult::TAKEN) return r;
     }
 
+    // SLICE stepped with AUDITION on: the slice it lands on plays.
+    if (se.cursorRow == 11 && se.cursorCol == 0 && se.sliceMethod != SampleEditorModule::SLICE_OFF &&
+        se.pendingCut < 0 && (g == Gesture::A_LEFT || g == Gesture::A_RIGHT || g == Gesture::A_UP || g == Gesture::A_DOWN)) {
+        const int before = se.sliceIndex;
+        generic_input(g == Gesture::A_LEFT ? pt::ui::decrement : g == Gesture::A_RIGHT ? pt::ui::increment
+                      : g == Gesture::A_UP ? pt::ui::increment_fast : pt::ui::decrement_fast);
+        if (se.sliceAudition && se.sliceIndex != before) audition_slice(se.sliceIndex);
+        return GestureResult::TAKEN;
+    }
+
     // ADD MARK, tapped: the line stays up. The D-pad moves it (LEFT/RIGHT a little, UP/DOWN a lot),
     // START plays from it to the next mark, B drops it; A places it (on its release).
     if (se.placingCut && se.pendingCut >= 0) {
@@ -353,8 +363,10 @@ void InputDispatcher::open_sample_editor(bool fromGranularCrop) {
     if (ins.instrumentType == songcore::InstrumentType::SOUNDFONT) return;
 
     const int page               = s_.sampleEditor.page;   // the editor opens on the page last used
+    const bool audition          = s_.sampleEditor.sliceAudition;
     s_.sampleEditor              = SampleEditorState{};   // a fresh session, every time
     s_.sampleEditor.page         = page;
+    s_.sampleEditor.sliceAudition = audition;
     s_.sampleEditor.sampleId     = s_.currentInstrument;
     s_.sampleEditor.instrumentId = s_.currentInstrument;
     s_.sampleEditor.cursorRow    = 1;
@@ -726,6 +738,19 @@ void InputDispatcher::cancel_pending_cut() {
     se.toolMessage.clear();
 }
 
+/** Plays one slice from its start to its end, cutting off whatever the editor was playing. */
+void InputDispatcher::audition_slice(int slice) {
+    SampleEditorState& se = s_.sampleEditor;
+    int64_t a = 0, b = 0;
+    se.slice_bounds(slice, a, b);
+    if (b <= a) return;
+    if (se.playbackPosition >= 0.0f && !host_.is_playing()) {   // a second START would stop it instead
+        host_.stop_preview();
+        se.playbackPosition = -1.0f;
+    }
+    sample_editor_audition(a, b);
+}
+
 std::vector<std::pair<int, int>> InputDispatcher::picked_ranges() const {
     const SampleEditorState& se = s_.sampleEditor;
     const auto slices = current_slices();
@@ -746,14 +771,17 @@ std::vector<std::pair<int, int>> InputDispatcher::picked_ranges() const {
  *  all; START plays the slice; R+LEFT/RIGHT leaves with the picks kept. */
 GestureResult InputDispatcher::sample_editor_picking(Gesture g) {
     SampleEditorState& se = s_.sampleEditor;
-    const auto slices = current_slices();
+    std::vector<std::pair<int64_t, int64_t>> slices;
+    try { slices = current_slices(); } catch (const std::bad_alloc&) { return GestureResult::TAKEN; }
     const int n = static_cast<int>(slices.size());
     if (n < 1) { se.picking = false; return GestureResult::PASS; }
     se.pickCursor = std::clamp(se.pickCursor, 0, n - 1);
     auto move = [&](int by) {
+        const int before = se.pickCursor;
         se.pickCursor = std::clamp(se.pickCursor + by, 0, n - 1);
         const auto& sl = slices[static_cast<size_t>(se.pickCursor)];
         if (sl.first < se.view_start() || sl.second > se.view_end()) se.viewCenter = sl.first + (sl.second - sl.first) / 2;
+        if (se.sliceAudition && se.pickCursor != before) audition_slice(se.pickCursor);
     };
     switch (g) {
         case Gesture::DPAD_LEFT:  move(-1); return GestureResult::TAKEN;
@@ -1074,9 +1102,14 @@ void InputDispatcher::sample_editor_confirm() {
         const int factor = host_.sample_rate_factor(instId);
         se.rateMode = factor >= 4 ? 2 : (factor >= 2 ? 1 : 0);
     };
-    // The ranges an edit acts on: each picked slice, or START..END.
-    const auto ranges = se.picks.empty() ? std::vector<std::pair<int, int>>{{startF, endF}} : picked_ranges();
+    // With picks, an edit acts on each picked slice. ⚠️ The list is built only then, and inside a
+    // try: an edit with no picks allocates nothing here, and a refused allocation is a message, not a crash.
     const bool picks = !se.picks.empty();
+    std::vector<std::pair<int, int>> ranges;
+    if (picks) {
+        try { ranges = picked_ranges(); }
+        catch (const std::bad_alloc&) { cancel("EDIT CANCELLED: NOT ENOUGH MEMORY"); return; }
+    }
     auto one_range = [&] {
         if (!picks) return true;
         cancel("NEEDS ONE RANGE: CLEAR PICKS FIRST");
@@ -1084,12 +1117,15 @@ void InputDispatcher::sample_editor_confirm() {
     };
     auto in_place = [&](auto&& op) {   // an op that does NOT change the length; op(first, end) per range
         // Checked against the buffer before Undo is replaced: an empty selection edits nothing.
-        if (ranges.empty() || (!picks && std::clamp(startF, 0, se.totalFrames) >= std::clamp(endF, 0, se.totalFrames))) {
+        if (picks ? ranges.empty() : std::clamp(startF, 0, se.totalFrames) >= std::clamp(endF, 0, se.totalFrames)) {
             cancel("SELECT AT LEAST ONE FRAME");
             return;
         }
         if (!begin_destructive(0, /*resizes=*/false)) return;
-        try { for (const auto& r : ranges) op(r.first, r.second); } catch (const std::bad_alloc&) { failed(); return; }
+        try {
+            if (picks) for (const auto& r : ranges) op(r.first, r.second);
+            else op(startF, endF);
+        } catch (const std::bad_alloc&) { failed(); return; }
         settle_sample_backup(instId, /*ok=*/true);
         show_rate_step();
         refresh_sample_view(/*reset_selection=*/false);
@@ -1133,6 +1169,10 @@ void InputDispatcher::sample_editor_confirm() {
         // ── Row 11: cut a boundary at the playhead, mid-audition ─────────────────────────────────
         // On A's release (defer_a_to_release), at the playhead of the press. Editor state: no backup.
         case 11:
+            if (se.cursorCol == SampleEditorModule::AUDITION_COL) {
+                se.sliceAudition = !se.sliceAudition;
+                break;
+            }
             if (se.cursorCol == 2) { clear_slice_cuts(); break; }
             if (se.cursorCol == 3) { sample_editor_to_phrase(); break; }
             tap_slice_marker();
@@ -1186,7 +1226,7 @@ void InputDispatcher::sample_editor_confirm() {
                                  [&] { return host_.paste_region(instId, startF); });
                     break;
                 case 5:   // DEL
-                    if (picks) {   // every picked slice goes; the others keep their marks, closed up
+                    if (picks) try {   // every picked slice goes; the others keep their marks, closed up
                         const auto slices = current_slices();
                         int64_t removed = 0;
                         for (const auto& r : ranges) removed += r.second - r.first;
@@ -1217,7 +1257,7 @@ void InputDispatcher::sample_editor_confirm() {
                             se.toolMessage = std::to_string(gone) + " PICKED SLICES DELETED";
                         }
                         break;
-                    }
+                    } catch (const std::bad_alloc&) { cancel("EDIT CANCELLED: NOT ENOUGH MEMORY"); break; }
                     if (startF <= 0 && endF >= se.totalFrames) { refuse_whole_cut(); break; }
                     if (startF < endF)
                         resizing(se.totalFrames - (endF - startF),

@@ -454,6 +454,19 @@ int main(int argc, char** argv) {
                   "CROP with picks: refused, it needs one range");
         }
 
+        // AUDITION: A switches it; stepping SLICE still steps (and plays the slice when ON).
+        fresh();
+        e.cursorRow = 11;
+        e.cursorCol = SampleEditorModule::AUDITION_COL;
+        dispatch.on_button_a();
+        check(!e.sliceAudition, "AUDITION: A turns it OFF");
+        dispatch.on_button_a();
+        check(e.sliceAudition, "AUDITION: A turns it back ON");
+        e.cursorCol = 0;
+        e.sliceIndex = 0;
+        dispatch.on_a_right();
+        check(e.sliceIndex == 1 && e.selectionStart == 48000 && e.selectionEnd == 96000, "SLICE stepped: the next slice, selected");
+
         // ── Phase 2: CLEAR and its UNDO, then TO PHRASE, both on row 11. ──
         fresh();
         e.cursorRow = 11;

@@ -100,7 +100,7 @@ std::vector<std::vector<SampleEditorModule::Cell>> SampleEditorModule::page_rows
                 break;
             }
             rows.push_back({{11, 0}, {11, 1}, {-1, SHOW_SLICE_LENGTH}});              // SLICE  MARK  LENGTH
-            rows.push_back({{12, 0}, {12, 1}, {11, 2}});                              // ADD  REMOVE  CLEAR
+            rows.push_back({{12, 0}, {12, 1}, {11, 2}, {11, AUDITION_COL}});          // ADD  REMOVE  CLEAR  AUDITION
             if (s.sliceMethod == SLICE_DIVIDE) rows.push_back({{10, 0}, {10, 1}});    // MODE  PARTS
             else rows.push_back({{10, 0}, {10, 1}, {10, 2}, {10, 3}});                // MODE  SENS  TYPE  HITS
             rows.push_back({{12, FIND_HITS_COL}, {11, 3}, {12, TO_INST_COL}, {19, 3}});   // FIND HITS  TO PHRASE  TO INST  CHOP
@@ -651,6 +651,8 @@ void SampleEditorModule::draw_cell(Canvas& c, int x, int y, int w, const Cell& c
                 field("SLICE", index);
             } else if (cell.col == 1) {
                 field("START", secs(s.sliceIndex == 0 ? 0 : s.effective_slice_position()));
+            } else if (cell.col == AUDITION_COL) {
+                field("AUDITION", s.sliceAudition ? "ON" : "OFF");
             } else button(cell.col == 2 ? "CLEAR MARKS" : "TO PHRASE");
             return;
         case 12: {
@@ -754,7 +756,14 @@ void SampleEditorModule::draw_waveform(Canvas& c, int x, int y, int width, int h
     if(s.totalFrames>0){
         const int left=wfLeft+static_cast<int>(static_cast<double>(viewStart)*width/s.totalFrames);
         const int viewportWidth=std::max(2,static_cast<int>(static_cast<double>(viewLen)*width/s.totalFrames));
-        c.stroke_rect(left, y + 3, std::min(viewportWidth, wfRight - left), 12, with_alpha(t.textTitle, .85f));
+        if (viewportWidth < width - 8) {
+            c.fill_rect(wfLeft + 4, y + 3, std::max(0, left - wfLeft - 4), 12, with_alpha(t.vizBackground, .65f));
+            const int right = left + viewportWidth;
+            c.fill_rect(right, y + 3, std::max(0, wfRight - 4 - right), 12, with_alpha(t.vizBackground, .65f));
+            c.stroke_rect(left - 1, y + 2, std::min(viewportWidth, wfRight - left) + 2, 14, 0xffffffff);
+        } else {
+            c.stroke_rect(left, y + 3, std::min(viewportWidth, wfRight - left), 12, with_alpha(t.textTitle, .85f));
+        }
     }
     auto time_label=[&](int64_t frame){ return time_text(frame, s.sampleRate); };
     c.draw_text(time_label(viewStart), wfLeft + 7, y + 18, t.textParam, 1, 2);

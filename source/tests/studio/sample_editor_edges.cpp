@@ -144,6 +144,7 @@ void refused_copy(const std::filesystem::path& root, int column, int channel) {
     assert(editor.toolMessage == "EDIT CANCELLED: NOT ENOUGH MEMORY TO COPY");
     assert(s.host.clipboard_length() == 1024 && pcm(s) == before && s.host.sample_generation(s.slot) == generation);
     assert(editor.selectionStart == 8192 && editor.selectionEnd == 10240 && editor.marker_count() == 1);
+    editor.markUndo = {};   // The marks are undone first (UNDO takes back the latest change); this check is about the audio Undo behind them.
     s.tap(14, 5);
     assert(pcm(s) == original);
     std::cout << (column == 2 ? "CUT" : "DUPL") << " with channel " << channel << " refused: kept\n";

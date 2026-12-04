@@ -882,7 +882,7 @@ opens on the page you used last.
 
 | Page | What is on it |
 |---|---|
-| SLICE | SLICE, START, LENGTH of the slice you are on · ADD MARK, REMOVE MARK, CLEAR MARKS · MODE, SENS, TYPE, HITS (or MODE, PARTS) · FIND HITS, TO PHRASE, TO INST, CHOP TO FILES. With MODE OFF only MODE, ADD MARK and FIND HITS show. |
+| SLICE | SLICE, START, LENGTH of the slice you are on · ADD MARK, REMOVE MARK, CLEAR MARKS, AUDITION · MODE, SENS, TYPE, HITS (or MODE, PARTS) · FIND HITS, TO PHRASE, TO INST, CHOP TO FILES. With MODE OFF only MODE, ADD MARK and FIND HITS show. |
 | EDIT | START, END, LENGTH of the selection (or the picked slices) · PICK SLICES, CLEAR PICKS, SEL SLICE, SEL ALL · CROP, CUT, COPY, PASTE, DEL · NORM, GAIN dB, FADE IN, FADE OUT, REVERSE, SILENCE · DUPL, DC FIX, INVERT, DECLICK, TO INST · SEL SLICE, SEL ALL |
 | FX | EFFECT, AMOUNT, RATE · PITCH, FIT TO · APPLY |
 | FILE | NAME · SOURCE, BIT · LOAD, SAVE, OVERWRITE, RECORD |
@@ -893,6 +893,12 @@ SLICE page is the slice), **ALL** (the whole sample), **SNAP**, **WAVE** (how ta
 the last edit: an audio edit, or a change to the marks (adding, removing, moving or clearing them, or
 applying FIND HITS). It is one step for now; SELECT + DOWN (redo) comes later. UP from a page's top row reaches it, and UP from it goes to the page's last
 row. The line at the foot of the screen says what the page's buttons act on.
+
+Zoomed in, the strip of the whole sample above the wave dims what is out of view and frames the part
+you see with a white box.
+
+**AUDITION** (SLICE page, ON to begin with): stepping SLICE, or moving the outline while picking slices,
+plays the slice you land on. OFF, only START plays. It stays as set until you change it.
 
 Times are shown in seconds to the millisecond (`0.500 s`, or `1:02.345` from a minute up). Frames appear
 only in the STEP under the wave, once you zoom in so far that a step is shorter than a millisecond.

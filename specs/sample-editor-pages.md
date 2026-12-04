@@ -134,6 +134,9 @@ The user tried step 1 and changed these; they replace what the sections above sa
   - Picks go when a range is chosen another way (START/END, SEL SLICE, SEL ALL), when marks are added,
     removed or cleared, when MODE/SENS/TYPE/HITS/PARTS change, and after an edit that changes the length.
   - FX APPLY on a range needed the engine's `applySampleFx` to take an optional range (whole sample by default).
+- **Step 2 built (2026-12-04):** AUDITION is a cell on SLICE's second row (ADD MARK, REMOVE MARK, CLEAR MARKS,
+  AUDITION), ON to begin with and kept across opens; it also plays the slice under the picking outline. The
+  minimap dims what is out of view and frames the view in white when zoomed in.
 
 ## Controls
 

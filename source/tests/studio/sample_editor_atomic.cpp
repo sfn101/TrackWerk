@@ -166,6 +166,7 @@ void marker_snapshot_failure(const std::filesystem::path& root) {
     try { s.tap(13, 0); } catch (const std::bad_alloc&) { escaped = true; }
     const auto after = s.engine->audio_memory_bytes();
     const std::string message = s.state.sampleEditor.toolMessage;
+    editor.markUndo = {};   // The marks are undone first (UNDO takes back the latest change); this check is about the audio Undo behind them.
     s.tap(14, 5);
     const float peak = s.host.sample_level_peak(s.slot, 0, 4096);
     std::cout << "Marker snapshot failure: escaped " << escaped << ", held +"

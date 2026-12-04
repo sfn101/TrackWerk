@@ -178,6 +178,7 @@ void marker_edits(const std::filesystem::path& root) {
     select(s, 0, 4096);
     s.tap(14, 1); // FADE+
     add_marker(s, 48000);
+    editor.markUndo = {};   // The marks are undone first (UNDO takes back the latest change); this check is about the audio Undo behind them.
     s.tap(14, 5);
     std::cout << "FADE+ -> ADD @S -> UNDO: " << editor.marker_count()
               << " markers, first " << editor.marker_position(0) << '\n';
@@ -196,6 +197,7 @@ void marker_edits(const std::filesystem::path& root) {
     r.tap(12, 1); // REMOVE the previously scaled marker
     add_marker(r, 24000);
     assert(rate.marker_count() == 1 && rate.marker_position(0) == 24000);
+    rate.markUndo = {};   // The marks are undone first (UNDO takes back the latest change); this check is about the audio Undo behind them.
     r.tap(14, 5);
     std::cout << "FADE+ -> NORM -> REMOVE -> ADD @S -> UNDO: " << rate.totalFrames
               << " frames, " << rate.marker_count() << " marker, first "
@@ -229,6 +231,7 @@ void failed_replacement(const std::filesystem::path& root, int column, const cha
     assert(s.host.sample_length(s.slot) == frames && editor.totalFrames == frames);
     assert(editor.selectionStart == 0 && editor.selectionEnd == 120000 && editor.marker_count() == 1);
     const int clipboard = s.host.clipboard_length();
+    editor.markUndo = {};   // The marks are undone first (UNDO takes back the latest change); this check is about the audio Undo behind them.
     s.tap(14, 5);
     const float peakAfterUndo = s.host.sample_level_peak(s.slot, 0, 4096);
     std::cout << name << " channel " << channel << ": reported; clipboard 1024 -> " << clipboard

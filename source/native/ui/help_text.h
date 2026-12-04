@@ -311,6 +311,7 @@ enum class HelpTopic {
     SE_TO_PHRASE,
     SE_PICK_SLICES,
     SE_CLEAR_PICKS,
+    SE_AUDITION,
     SE_OP_CROP,
     SE_OP_COPY,
     SE_OP_CUT,
@@ -2591,6 +2592,14 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"Unpicks every slice: the edits",
       "act on START..END again."},
      {"A clears the picks"}},
+    /* SE_AUDITION */
+    {"AUDITION: hear each slice", "ON plays a slice as you step", "to it. OFF stays quiet.",
+     {"ON: stepping SLICE, or moving",
+      "the picking outline, plays the",
+      "slice you land on. OFF: only",
+      "START plays. Kept until you",
+      "change it."},
+     {"A turns it ON or OFF"}},
     /* SE_OP_CROP */
     {"CROP: keep only the selection", "Everything outside it is", "thrown away.",
      {"The rest of the sample is thrown",
@@ -3725,6 +3734,7 @@ inline HelpTopic sample_editor_cell_topic(int row, int column, int slice_method)
             if (column == 2) return HelpTopic::SE_SLICE_TYPE;
             return column == 3 ? HelpTopic::SE_SLICE_COUNT : HelpTopic::NONE;
         case 11:
+            if (column == SampleEditorModule::AUDITION_COL) return HelpTopic::SE_AUDITION;
             if (column == 2) return HelpTopic::SE_SLICE_CLEAR;
             if (column == 3) return HelpTopic::SE_TO_PHRASE;
             return (column == 1) ? HelpTopic::SE_SLICE_POS : HelpTopic::SE_SLICE_INDEX;

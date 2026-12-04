@@ -165,6 +165,8 @@ struct SampleEditorState {
     // Slices picked on the EDIT page, in the order picked. While any are picked the edits act on each
     // of them instead of START..END. `picking`: the picking mode is up, its highlight on `pickCursor`.
     std::vector<int> picks;
+    // AUDITION (SLICE page): stepping to a slice, or moving the picking outline, plays it. Kept across opens.
+    bool sliceAudition = true;
     bool picking = false;
     int  pickCursor = 0;
     bool picked(int slice) const { return std::find(picks.begin(), picks.end(), slice) != picks.end(); }
@@ -296,6 +298,7 @@ public:
     };
     static constexpr int SHOW_SLICE_LENGTH = 0, SHOW_SELECTION_LENGTH = 1, SHOW_PICKS = 2;
     static constexpr int PICK_ROW = 20;   // PICK SLICES (col 0), CLEAR PICKS (col 1)
+    static constexpr int AUDITION_COL = 4;   // on row 11, after SLICE, START, CLEAR MARKS, TO PHRASE
     static std::vector<std::vector<Cell>> page_rows(const SampleEditorState& s, int page);
     // The cursor moves on the page's grid; a cell the page no longer shows moves it to one it does.
     static void step_row(SampleEditorState& s, int delta);

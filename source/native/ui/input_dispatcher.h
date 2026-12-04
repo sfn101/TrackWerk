@@ -1134,6 +1134,7 @@ class InputDispatcher {
     void nudge_picked_starts(int64_t delta);
     // The picked slices as frame ranges (empty when nothing is picked).
     std::vector<std::pair<int, int>> picked_ranges() const;
+    void audition_slice(int slice);
     void start_pending_cut();
     void move_pending_cut(int64_t delta);
     void finish_pending_cut(bool commit);

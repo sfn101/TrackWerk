@@ -1114,3 +1114,5 @@ endif()
 add_executable(bankshot ../tests/studio/bankshot.cpp)
 target_link_libraries(bankshot PRIVATE pt-ui)
 
+add_executable(sampleshot ../tests/studio/sampleshot.cpp)
+target_link_libraries(sampleshot PRIVATE pt-ui)

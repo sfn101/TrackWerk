@@ -379,6 +379,7 @@ namespace {
 
 // Compact, consistent cards distinguish parameters from actions. Row IDs still belong to the
 // existing dispatcher; these helpers only arrange and draw them.
+static int proto_slice_mode() { const char* v = std::getenv("PT_SLICE_ROW"); return v ? std::atoi(v) : 0; }
 void sample_button(Canvas& c, int x, int y, int w, const std::string& text,
                    bool active, const Theme& t, int scale = 3) {
     (void)scale;
@@ -470,6 +471,100 @@ void SampleEditorModule::draw(Canvas& c, int x, int y, const SampleEditorState& 
                               const Theme& t) const {
     c.set_surface_style(t.surfaceStyle);
     c.surface_rect(x, y, DESIGN_W, HEIGHT, t.background);
+
+    // ── PROTOTYPE (never merged): the editor as pages. PT_SE_PAGE = 0 SLICE, 1 EDIT, 2 FX, 3 FILE.
+    //    PT_SE_ROW / PT_SE_COL put the cursor (row -1 = the view strip).
+    if (const char* pg = std::getenv("PT_SE_PAGE")) {
+        const int page = std::atoi(pg);
+        const int cr = std::getenv("PT_SE_ROW") ? std::atoi(std::getenv("PT_SE_ROW")) : 0;
+        const int cc = std::getenv("PT_SE_COL") ? std::atoi(std::getenv("PT_SE_COL")) : 0;
+        const int W = DESIGN_W - 20;
+        const int L = x + 10;
+        static const char* tabs[] = {"SLICE", "EDIT", "FX", "FILE"};
+        int tx = L;
+        for (int i = 0; i < 4; ++i) {
+            const int w = Canvas::label_width(tabs[i], 15) + 22;
+            if (i == page)
+                c.panel_rect(tx, y + 4, w, 22, mix_rgb(t.rowEvery4th, t.background, 60), with_alpha(t.textTitle, .55f), 4);
+            c.draw_label(tabs[i], tx + 11, y + 7, i == page ? t.textTitle : t.textParam, 15);
+            tx += w + 4;
+        }
+        const std::string name = (s.sampleName.empty() ? "UNTITLED" : s.sampleName) + (s.isModified ? " *" : "");
+        c.draw_label(name, L + W - Canvas::label_width(name, 15), y + 7, t.textValue, 15);
+        // The view strip, on every page: small buttons in one row.
+        {
+            const int n = 5;
+            for (int i = 0; i < n; ++i) {
+                const int a = L + i * (W + 4) / n, b = L + (i + 1) * (W + 4) / n - 4;
+                if (i == 0) sample_field(c, a, y + 31, b - a, "ZOOM", s.zoom_display(), cr == -1 && cc == 0, t, 2);
+                else if (i == 3) sample_field(c, a, y + 31, b - a, "SNAP", s.snapEnabled ? "ON" : "OFF", cr == -1 && cc == 3, t, 2);
+                else if (i == 4) sample_field(c, a, y + 31, b - a, "WAVE", "1X", cr == -1 && cc == 4, t, 2);
+                else sample_button(c, a, y + 31, b - a, i == 1 ? "FIT" : "ALL", cr == -1 && cc == i, t, 2);
+            }
+        }
+        const int rows = 5, panelH = 8 + rows * 25 + 3, panelTop = y + 452 - panelH;
+        const int waveTop = y + 55, waveH = panelTop - 5 - waveTop;
+        draw_waveform(c, x, waveTop, W, waveH, s, t);
+        c.panel_rect(L, panelTop, W, panelH, t.sceneChrome ? mix_rgb(t.rowEvery4th, t.background, 38)
+                                                           : recess(t.background, t.rowEvery4th, .75f),
+                     with_alpha(t.textParam, .13f), 5);
+        const int px = L + 8, pw = W - 16;
+        auto rowY = [&](int r) { return panelTop + 8 + r * 25; };
+        auto divider = [&](int r) { c.fill_rect(px + 4, rowY(r) - 4, pw - 8, 1, with_alpha(t.textParam, .18f)); };
+        auto fields = [&](int r, std::vector<std::pair<std::string, std::string>> f, int scale) {
+            const int n = int(f.size());
+            for (int i = 0; i < n; ++i) {
+                const int a = px + i * (pw + 4) / n, b = px + (i + 1) * (pw + 4) / n - 4;
+                sample_field(c, a, rowY(r), b - a, f[size_t(i)].first, f[size_t(i)].second, cr == r && cc == i, t, scale);
+            }
+        };
+        auto buttons = [&](int r, std::vector<std::string> b) {
+            const int n = int(b.size());
+            for (int i = 0; i < n; ++i) {
+                const int a = px + i * (pw + 4) / n, e = px + (i + 1) * (pw + 4) / n - 4;
+                sample_button(c, a, rowY(r), e - a, b[size_t(i)], cr == r && cc == i, t, 2);
+            }
+        };
+        auto secs = [&](int64_t f) { char v[32]; std::snprintf(v, sizeof v, "%.3f s", s.sampleRate > 0 ? double(f) / s.sampleRate : 0.0); return std::string(v); };
+        std::string hint;
+        if (page == 0) {
+            const std::string idx = hex2(s.sliceIndex) + " / " + hex2(s.slice_index_ceiling() + 1);
+            const int64_t a = s.effective_slice_position();
+            const int64_t b = s.sliceIndex < s.marker_count() ? s.marker_position(s.sliceIndex) : s.totalFrames;
+            fields(0, {{"SLICE", idx}, {"MARK", secs(a)}, {"LENGTH", secs(b - a)}}, 2);
+            buttons(1, {"ADD MARK", "REMOVE MARK", "CLEAR MARKS", "AUDITION ON"});
+            divider(2);
+            fields(2, {{"SLICE PITCH", "+00"}, {"SLICE PAN", "C"}}, 2);
+            divider(3);
+            fields(3, {{"MODE", at(slice_methods(), s.sliceMethod)}, {"SENS", hex2(s.sliceSensitivity)},
+                       {"TYPE", at(slice_types(), s.sliceType)}, {"HITS", s.sliceCount > 0 ? hex2(s.sliceCount) : "--"}}, 2);
+            buttons(4, {"FIND HITS", "TO PHRASE", "TO INST", "CHOP TO FILES"});
+            hint = "REVERSE, GAIN dB: EDIT PAGE, ON THE SELECTED SLICE";
+        } else if (page == 1) {
+            fields(0, {{"SLICES", "02-03"}, {"START", secs(s.selectionStart)}, {"END", secs(s.selectionEnd)},
+                       {"LENGTH", secs(s.selectionEnd - s.selectionStart)}}, 2);
+            buttons(1, {"CROP", "CUT", "COPY", "PASTE", "DEL", "UNDO"});
+            divider(2);
+            buttons(2, {"NORM", "GAIN dB", "FADE IN", "FADE OUT", "REVERSE", "SILENCE"});
+            buttons(3, {"DUPL", "DC FIX", "INVERT", "DECLICK", "TO INST"});
+            hint = "EDITS ACT ON THE SELECTION  UNDO TAKES ONE BACK";
+        } else if (page == 2) {
+            fields(0, {{"EFFECT", at(fx_types(), s.fxType)}, {"AMOUNT", hex2(s.fxValue)}}, 3);
+            fields(1, {{"PITCH", (s.pitchSemitones >= 0 ? "+" : "") + std::to_string(s.pitchSemitones)},
+                       {"FIT TO", at(duration_values(), s.durationIndex)}}, 3);
+            buttons(2, {"APPLY", "UNDO"});
+            hint = "START PLAYS WITH THE EFFECT  APPLY BAKES IT IN";
+        } else {
+            fields(0, {{"NAME", s.sampleName}}, 3);
+            fields(1, {{"SOURCE", at(source_values(), s.sourceMode)}, {"RATE", at(rate_values(), s.rateMode)},
+                       {"BIT", std::to_string(s.bitDepth)}}, 3);
+            buttons(2, {"LOAD", "SAVE", "OVERWRITE", "RECORD"});
+            hint = "SAVE WRITES A NEW FILE  OVERWRITE REPLACES IT";
+        }
+        c.draw_label("R+LEFT/RIGHT PAGE", L + 2, y + 459, t.textTitle, 12);
+        c.draw_label(hint, L + W - Canvas::label_width(hint, 12) - 2, y + 459, t.textParam, 12);
+        return;
+    }
     // Wide mode: the controls keep their 640 layout in the middle; the waveform spans the width.
     const int dx = wide_dx();
     const Canvas::OriginScope middle(c, c.origin_x() + dx);
@@ -566,15 +661,25 @@ void SampleEditorModule::draw(Canvas& c, int x, int y, const SampleEditorState& 
         std::string index = std::to_string(s.sliceIndex);
         if (s.sliceMethod == SLICE_TRANSIENT || s.sliceMethod == SLICE_MANUAL)
             index += " / " + std::to_string(s.slice_index_ceiling() + 1);
+        if (proto_slice_mode() == 2) {   // PROTOTYPE: CLEAR and TO PHRASE beside INDEX / START f
+            sample_field(c, x + 85, y + content_y(11), 150, "INDEX", index, s.cursorRow == 11 && s.cursorCol == 0, t, 2);
+            sample_field(c, x + 239, y + content_y(11), 178, "START f", std::to_string(s.effective_slice_position()),
+                         s.cursorRow == 11 && s.cursorCol == 1, t, 2);
+            sample_button(c, x + 421, y + content_y(11), 96, "CLEAR", s.cursorRow == 11 && s.cursorCol == 2, t, 2);
+            sample_button(c, x + 521, y + content_y(11), 100, "TO PHRASE", s.cursorRow == 11 && s.cursorCol == 3, t, 2);
+        } else {
         sample_field(c, x + 85, y + content_y(11), 263, "INDEX", index,
                      s.cursorRow == 11 && s.cursorCol == 0, t);
         sample_field(c, x + 352, y + content_y(11), 269, "START f", std::to_string(s.effective_slice_position()),
                      s.cursorRow == 11 && s.cursorCol == 1, t, 2);
+        }
     } else {
         c.draw_text("FIND HITS scans the selection", x + 94, y + content_y(11) + 5, t.textEmpty, 1, 2);
     }
     static const std::vector<std::string> sliceTools{"ADD @S", "REMOVE", "SEL SL", "SEL ALL", "TO INST", "FIND HITS"};
     static const std::vector<std::string> reviewTools{"ADD @S", "REMOVE", "SEL SL", "SEL ALL", "TO INST", "APPLY HITS"};
+    static const std::vector<std::string> eightTools{"ADD @S", "REMOVE", "CLEAR", "SEL SL", "SEL ALL", "TO INST", "TO PHRASE", "FIND HITS"};
+    if (proto_slice_mode() == 1) draw_ops_row(c, x, y + content_y(12), eightTools, s.cursorRow == 12, s.cursorCol, t); else
     draw_ops_row(c, x, y + content_y(12), s.hitReview.open ? reviewTools : sliceTools,
                  s.cursorRow == 12, s.cursorCol, t);
 
@@ -643,6 +748,19 @@ void SampleEditorModule::draw_waveform(Canvas& c, int x, int y, int width, int h
                ((frame - static_cast<double>(viewStart)) / viewLenF) * width;
     };
 
+    // PROTOTYPE: every other slice faintly tinted, the one under the cursor brighter (SLICE page).
+    if (const char* pg = std::getenv("PT_SE_PAGE"); pg && std::atoi(pg) == 0) {
+        const int n = s.marker_count();
+        for (int k = 0; k <= n; ++k) {
+            const double a = k == 0 ? 0.0 : double(s.marker_position(k - 1));
+            const double b = k == n ? double(s.totalFrames) : double(s.marker_position(k));
+            const int xa = std::clamp(int(frame_x(a)), wfLeft + 1, wfRight - 1);
+            const int xb = std::clamp(int(frame_x(b)), wfLeft + 1, wfRight - 1);
+            if (xb <= xa) continue;
+            if (k == s.sliceIndex) c.fill_rect(xa, waveTop, xb - xa, waveH, with_alpha(t.rowCursor, .16f));
+            else if (k % 2) c.fill_rect(xa, waveTop, xb - xa, waveH, with_alpha(t.textParam, .06f));
+        }
+    }
     // Whole-file overview and the current viewport remain stable while the detail is zoomed.
     c.fill_rect(wfLeft + 4, y + 3, width - 8, 12, with_alpha(t.textParam, .06f));
     const int overviewBins=static_cast<int>(s.overviewData.size()/2);
@@ -655,15 +773,31 @@ void SampleEditorModule::draw_waveform(Canvas& c, int x, int y, int width, int h
     if(s.totalFrames>0){
         const int left=wfLeft+static_cast<int>(static_cast<double>(viewStart)*width/s.totalFrames);
         const int viewportWidth=std::max(2,static_cast<int>(static_cast<double>(viewLen)*width/s.totalFrames));
+        if (std::getenv("PT_SE_PAGE") && viewportWidth < width - 8) {
+            c.fill_rect(wfLeft + 4, y + 3, std::max(0, left - wfLeft - 4), 12, with_alpha(t.vizBackground, .65f));
+            const int right = left + viewportWidth;
+            c.fill_rect(right, y + 3, std::max(0, wfRight - 4 - right), 12, with_alpha(t.vizBackground, .65f));
+            c.stroke_rect(left - 1, y + 2, std::min(viewportWidth, wfRight - left) + 2, 14, 0xffffffff);
+        } else
         c.stroke_rect(left, y + 3, std::min(viewportWidth, wfRight - left), 12, with_alpha(t.textTitle, .85f));
     }
+    const bool protoTime = std::getenv("PT_SE_PAGE") != nullptr;
     auto time_label=[&](int64_t frame){char b[32];
+        if (protoTime) { std::snprintf(b,sizeof(b),"%.3f s",s.sampleRate>0?double(frame)/s.sampleRate:0.0); return std::string(b); }
         std::snprintf(b,sizeof(b),"%.3fms",s.sampleRate>0?1000.0*frame/s.sampleRate:0.0);return std::string(b);};
     c.draw_text(time_label(viewStart), wfLeft + 7, y + 18, t.textParam, 1, 2);
     const auto endLabel=time_label(s.view_end());
     c.draw_text(endLabel,wfRight-Canvas::text_width(endLabel,1,2)-7,y+18,t.textParam,1,2);
     char detail[96];
     const int64_t selected=std::max<int64_t>(s.selectionEnd-s.selectionStart,0);
+    if (protoTime) {
+        const double stepMs = s.sampleRate > 0 ? 1000.0 * double(s.fine_step()) / s.sampleRate : 0.0;
+        if (stepMs < 1.0)
+            std::snprintf(detail, sizeof(detail), "LEN %.3f s   STEP %lld FRAMES", s.sampleRate > 0 ? double(selected) / s.sampleRate : 0.0,
+                          static_cast<long long>(s.fine_step()));
+        else
+            std::snprintf(detail, sizeof(detail), "LEN %.3f s   STEP %.1f ms", s.sampleRate > 0 ? double(selected) / s.sampleRate : 0.0, stepMs);
+    } else
     std::snprintf(detail,sizeof(detail),"LEN %lldf / %.3fms   STEP %lldf",static_cast<long long>(selected),
                   s.sampleRate>0?1000.0*selected/s.sampleRate:0.0,static_cast<long long>(s.fine_step()));
     c.fill_rect(wfLeft + 1, y + height - 18, width - 2, 1, with_alpha(t.textParam, .13f));

@@ -315,6 +315,8 @@ enum class HelpTopic {
     SE_SLICE_PITCH,
     SE_SLICE_PAN,
     SE_OP_REDO,
+    SE_BEAT_TEMPO,
+    SE_BEAT_GRID,
     SE_OP_CROP,
     SE_OP_COPY,
     SE_OP_CUT,
@@ -2502,10 +2504,10 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
     {"MODE: how to slice it", "TRANSIENT finds the hits,", "DIVIDE makes equal parts.",
      {"TRANSIENT puts a mark on each",
       "hit in the sound, DIVIDE cuts it",
-      "into equal parts, MANUAL lets",
-      "you place the marks yourself.",
-      "OFF shows the marks the file",
-      "came with."},
+      "into equal parts, BEAT on a beat",
+      "grid at TEMPO, MANUAL lets you",
+      "place the marks yourself. OFF",
+      "shows the marks of the file."},
      {"A+D-PAD picks the method"}},
     /* SE_SLICE_SENS */
     {"SENS: how many hits to find", "Higher finds more of them,", "quiet ones included.",
@@ -2702,6 +2704,23 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "step back. Leaving the editor",
       "ends both."},
      {"A or SELECT+UP: one step back"}},
+    /* SE_BEAT_TEMPO */
+    {"TEMPO: the loop in BPM", "A guess at first: from the name", "or the length in whole bars.",
+     {"The tempo of the loop. It is a",
+      "guess first: a BPM in the file",
+      "name, else its length in bars,",
+      "else the song TEMPO. Set it and",
+      "the marks follow."},
+     {"A+LEFT/RIGHT changes by 1",
+      "A+UP/DOWN changes by 16",
+      "A+B goes back to the guess"}},
+    /* SE_BEAT_GRID */
+    {"GRID: a mark every ...", "1/4 is a beat, 1/8 half of one,", "1/16 a quarter.",
+     {"How far apart the marks are at",
+      "TEMPO: every beat (1/4), half",
+      "beat (1/8) or quarter beat",
+      "(1/16), from the start."},
+     {"A+LEFT/RIGHT picks the grid"}},
     /* SE_OP_REDO */
     {"REDO: undo the UNDO", "Brings back what UNDO took.", "SELECT+DOWN does it too.",
      {"Brings back the steps UNDO took,",
@@ -3766,6 +3785,8 @@ inline HelpTopic sample_editor_cell_topic(int row, int column, int slice_method)
             if (column == 0) return HelpTopic::SE_SLICE_METHOD;
             if (slice_method == SampleEditorModule::SLICE_DIVIDE)
                 return column == 1 ? HelpTopic::SE_SLICE_BY : HelpTopic::NONE;
+            if (slice_method == SampleEditorModule::SLICE_BEAT)
+                return column == 1 ? HelpTopic::SE_BEAT_TEMPO : column == 2 ? HelpTopic::SE_BEAT_GRID : HelpTopic::NONE;
             if (column == 1) return HelpTopic::SE_SLICE_SENS;
             if (column == 2) return HelpTopic::SE_SLICE_TYPE;
             return column == 3 ? HelpTopic::SE_SLICE_COUNT : HelpTopic::NONE;

@@ -13,6 +13,7 @@
 #include "ui/studio.h"
 
 #include <algorithm>
+#include <cctype>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -36,6 +37,38 @@ int waveform_channel(int source_mode) {
 }
 
 /** A+LEFT/RIGHT nudge by about one visible pixel, A+UP/DOWN by sixteen — both scaled by the zoom. */
+}  // namespace
+
+/** A loop's tempo: "90bpm" / "90 BPM" in its name, else the whole-bar length nearest 120 BPM between 70
+ *  and 180 (1 to 16 bars of 4/4), else the song's. shortcut: no onset-pattern guess; add one if names and
+ *  lengths miss too often. */
+int guess_loop_bpm(const std::string& name, int frames, int sampleRate, int songTempo) {
+    std::string upper;
+    for (const char ch : name) upper += static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+    for (size_t at = upper.find("BPM"); at != std::string::npos; at = upper.find("BPM", at + 1)) {
+        size_t end = at;
+        while (end > 0 && upper[end - 1] == ' ') --end;
+        size_t start = end;
+        while (start > 0 && std::isdigit(static_cast<unsigned char>(upper[start - 1]))) --start;
+        if (end - start >= 2 && end - start <= 3) {
+            const int bpm = std::atoi(upper.substr(start, end - start).c_str());
+            if (bpm >= 20 && bpm <= 300) return bpm;
+        }
+    }
+    if (frames > 0 && sampleRate > 0) {
+        const double seconds = static_cast<double>(frames) / sampleRate;
+        int best = 0;
+        for (const int bars : {1, 2, 4, 8, 16}) {
+            const int bpm = static_cast<int>(std::lround(bars * 4 * 60.0 / seconds));
+            if (bpm >= 70 && bpm <= 180 && (best == 0 || std::abs(bpm - 120) < std::abs(best - 120))) best = bpm;
+        }
+        if (best > 0) return best;
+    }
+    return std::clamp(songTempo, 20, 300);
+}
+
+namespace {
+
 int64_t fine_step(const SampleEditorState& se) {
     return se.fine_step();
 }
@@ -403,6 +436,9 @@ void InputDispatcher::init_sample_editor_state() {
 
     // ⚠️ SOURCE opens on STEREO for a stereo sample: any other mode saves one channel.
     se.sourceMode = se.hasStereoData ? 2 /*STEREO*/ : 0;
+    se.beatBpmGuess   = guess_loop_bpm(se.sampleName, se.totalFrames, se.sampleRate, s_.project->tempo);
+    se.beatBpm        = 0;
+    se.beatBpmGuessed = true;
     se.history.clear();   // a fresh editor session: nothing to undo or redo yet
     se.future.clear();
     se.pendingStep = {};
@@ -560,8 +596,8 @@ void InputDispatcher::materialise_manual_markers() {
 
     // ⚠️ Each copy keeps its origin: after a drag the index no longer says which cut it was.
     se.manualMarkers.clear();
-    if (se.sliceMethod == SampleEditorModule::SLICE_TRANSIENT) {
-        for (const int f : se.transientMarkers) se.manualMarkers.push_back(SliceMarker{f, f});
+    if (se.sliceMethod == SampleEditorModule::SLICE_TRANSIENT || se.sliceMethod == SampleEditorModule::SLICE_BEAT) {
+        for (const int f : se.method_markers()) se.manualMarkers.push_back(SliceMarker{f, f});
     } else if (se.sliceMethod == SampleEditorModule::SLICE_DIVIDE) {
         for (const int f : divide_points(se.totalFrames, se.sliceDivisions))
             se.manualMarkers.push_back(SliceMarker{f, f});

@@ -1060,6 +1060,7 @@ MODE, on the SLICE page, sets how the slice marks are made:
 | OFF | Show existing WAV cue markers (read-only). No detection. |
 | TRANSIENT | Find the hits in the sound and put a mark on each. SENS, TYPE and HITS set how (below). |
 | DIVIDE | Divide the sample into equal slices. The second cell is PARTS: how many. |
+| BEAT | A mark every beat (1/4), half beat (1/8) or quarter beat (1/16) at **TEMPO**, from the start: for loops. TEMPO starts as a guess, drawn `~120`: a BPM in the file name ("Amen 136bpm"), else the length in whole bars of 4/4 nearest 120 BPM, else the song's TEMPO. Set it and the marks follow; A+B goes back to the guess. |
 | MANUAL | Place the marks yourself. Opens on the sample's existing markers, or empty if it has none. No SENS/BY parameter. |
 
 Beside MODE, three cells set how hits are found, for TRANSIENT and for **FIND HITS**:

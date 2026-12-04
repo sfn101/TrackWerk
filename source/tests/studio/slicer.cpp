@@ -580,6 +580,25 @@ int main(int argc, char** argv) {
             }
         }
 
+        // MODE BEAT: marks on the grid at TEMPO; the tempo guessed from the name or the length.
+        check(guess_loop_bpm("Amen Break 136bpm", 0, 48000, 120) == 136 && guess_loop_bpm("loop 90 BPM", 0, 48000, 120) == 90,
+              "the tempo is read from the file name");
+        check(guess_loop_bpm("loop", 48000 * 2, 48000, 100) == 120 && guess_loop_bpm("loop", 72000, 48000, 100) == 160,
+              "otherwise from the length in whole bars (2 s = 1 bar at 120, 1.5 s = 1 bar at 160)");
+        check(guess_loop_bpm("x", 48000 * 300, 48000, 97) == 97, "otherwise the song's tempo (5 minutes is no loop)");
+        fresh();
+        e.sliceMethod = SampleEditorModule::SLICE_BEAT;
+        e.beatBpmGuess = 120;
+        e.beatBpm = 0;
+        e.beatGrid = 0;   // 1/4 at 120: a mark every 24000 frames of the 4 s sample
+        check(e.marker_count() == 7 && e.marker_position(0) == 24000 && e.marker_position(6) == 168000, "BEAT 1/4: a mark on each beat");
+        e.beatGrid = 1;
+        check(e.marker_count() == 15 && e.marker_position(0) == 12000, "BEAT 1/8: twice as many");
+        e.cursorRow = 10;
+        e.cursorCol = 1;
+        dispatch.on_a_right();   // TEMPO 120 -> 121: the marks follow, and it is no longer a guess
+        check(e.beatBpm == 121 && !e.beatBpmGuessed && e.marker_position(0) == 11901, "TEMPO moves the grid");
+
         // ── Phase 2: CLEAR and its UNDO, then TO PHRASE, both on row 11. ──
         fresh();
         e.cursorRow = 11;

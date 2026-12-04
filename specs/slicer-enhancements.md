@@ -188,7 +188,13 @@ last 5 versions of a song. A **REVERT** button in the editor puts the newest one
 a file is backed up once per editor session, and only when its audio changed (markers alone do not count, they
 are restored by CLEAR or UNDO).
 
-### Phase 5: beat slicing and tempo
+### Phase 5: beat slicing and tempo - Done 2026-12-04
+
+Built: MODE BEAT (appended after MANUAL: MODE survives sessions) with TEMPO and GRID (1/4, 1/8, 1/16) in the row
+where TRANSIENT has SENS/TYPE/HITS. Its marks are worked out when read, from TEMPO, GRID and the audio, so they
+are never stale; moving or adding marks then works as under TRANSIENT. The tempo guess: a BPM in the file name,
+else the whole-bar length (1-16 bars of 4/4) nearest 120 between 70 and 180, else the song's TEMPO; drawn `~`
+until set, A+B goes back to it. Left for later (marked `shortcut:` in the code): a guess from the onset pattern.
 
 1. **MODE BEAT:** slice on the beat grid (1/4, 1/8, 1/16) at a tempo, for loops.
 2. **Tempo detection:** the loop's tempo from its onset pattern (autocorrelation of the onset strength), from its

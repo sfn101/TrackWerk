@@ -63,7 +63,11 @@ const std::vector<std::string>& SampleEditorModule::sync_types() {
     return v;
 }
 const std::vector<std::string>& SampleEditorModule::slice_methods() {
-    static const std::vector<std::string> v{"TRANSIENT", "DIVIDE", "OFF", "MANUAL"};
+    static const std::vector<std::string> v{"TRANSIENT", "DIVIDE", "OFF", "MANUAL", "BEAT"};
+    return v;
+}
+const std::vector<std::string>& SampleEditorModule::beat_grids() {
+    static const std::vector<std::string> v{"1/4", "1/8", "1/16"};
     return v;
 }
 const std::vector<std::string>& SampleEditorModule::slice_types() {
@@ -103,6 +107,7 @@ std::vector<std::vector<SampleEditorModule::Cell>> SampleEditorModule::page_rows
             rows.push_back({{12, 0}, {12, 1}, {11, 2}, {11, AUDITION_COL}});          // ADD  REMOVE  CLEAR  AUDITION
             rows.push_back({{11, SLICE_PITCH_COL}, {11, SLICE_PAN_COL}});             // SLICE PITCH  SLICE PAN
             if (s.sliceMethod == SLICE_DIVIDE) rows.push_back({{10, 0}, {10, 1}});    // MODE  PARTS
+            else if (s.sliceMethod == SLICE_BEAT) rows.push_back({{10, 0}, {10, 1}, {10, 2}});   // MODE  TEMPO  GRID
             else rows.push_back({{10, 0}, {10, 1}, {10, 2}, {10, 3}});                // MODE  SENS  TYPE  HITS
             rows.push_back({{12, FIND_HITS_COL}, {11, 3}, {12, TO_INST_COL}, {19, 3}});   // FIND HITS  TO PHRASE  TO INST  CHOP
             break;
@@ -207,6 +212,7 @@ void SampleEditorModule::set_page(SampleEditorState& s, int page) {
 int SampleEditorState::manual_key_param() const {
     if (sliceMethod == SampleEditorModule::SLICE_TRANSIENT) return sliceSensitivity | sliceType << 8 | sliceCount << 9;
     if (sliceMethod == SampleEditorModule::SLICE_DIVIDE)    return sliceDivisions;
+    if (sliceMethod == SampleEditorModule::SLICE_BEAT)      return beat_bpm() | beatGrid << 12;
     return 0;   // MANUAL and OFF have no parameter for the markers to be keyed to
 }
 
@@ -222,6 +228,21 @@ const std::vector<int>& SampleEditorState::method_markers() const {
 
     switch (sliceMethod) {
         case SampleEditorModule::SLICE_TRANSIENT: return transientMarkers;
+        case SampleEditorModule::SLICE_BEAT: {
+            // A mark every 1/4, 1/8 or 1/16 at TEMPO from the start; at most the engine's 256.
+            const int bpm = beat_bpm();
+            if (beatKeyBpm != bpm || beatKeyGrid != beatGrid || beatKeyFrames != totalFrames || beatKeyRate != sampleRate) {
+                beatMarkers.clear();
+                const double step = sampleRate > 0 && bpm > 0 ? sampleRate * 60.0 / bpm / static_cast<double>(1 << beatGrid) : 0.0;
+                for (int k = 1; step > 0.0 && beatMarkers.size() < 255; ++k) {
+                    const int64_t at = static_cast<int64_t>(std::llround(k * step));
+                    if (at >= totalFrames) break;
+                    beatMarkers.push_back(static_cast<int>(at));
+                }
+                beatKeyBpm = bpm; beatKeyGrid = beatGrid; beatKeyFrames = totalFrames; beatKeyRate = sampleRate;
+            }
+            return beatMarkers;
+        }
         // OFF and MANUAL both answer with the file's cue points, so MANUAL edits what it carries.
         case SampleEditorModule::SLICE_OFF:
         case SampleEditorModule::SLICE_MANUAL:    return fileMarkers;
@@ -252,6 +273,7 @@ int SampleEditorState::slice_index_ceiling() const {
     switch (sliceMethod) {
         // N markers make N + 1 slices …
         case SampleEditorModule::SLICE_TRANSIENT: return markers;
+        case SampleEditorModule::SLICE_BEAT:      return markers;
         // … and MANUAL reaches one further, a slice born when dragged off its left neighbour.
         case SampleEditorModule::SLICE_MANUAL:    return markers + 1;
         case SampleEditorModule::SLICE_DIVIDE:
@@ -643,6 +665,9 @@ void SampleEditorModule::draw_cell(Canvas& c, int x, int y, int w, const Cell& c
         case 10:
             if (cell.col == 0) field("MODE", at(slice_methods(), s.sliceMethod));
             else if (s.sliceMethod == SLICE_DIVIDE) field("PARTS", hex2(s.sliceDivisions));
+            else if (s.sliceMethod == SLICE_BEAT && cell.col == 1)
+                field("TEMPO", (s.beatBpm > 0 && !s.beatBpmGuessed ? "" : "~") + std::to_string(s.beat_bpm()));
+            else if (s.sliceMethod == SLICE_BEAT) field("GRID", at(beat_grids(), s.beatGrid));
             else if (cell.col == 1) field("SENS", hex2(s.sliceSensitivity));
             else if (cell.col == 2) field("TYPE", at(slice_types(), s.sliceType));
             else field("HITS", s.sliceCount > 0 ? hex2(s.sliceCount) : "--");
@@ -650,7 +675,7 @@ void SampleEditorModule::draw_cell(Canvas& c, int x, int y, int w, const Cell& c
         case 11:
             if (cell.col == 0) {
                 std::string index = hex2(s.sliceIndex);
-                if (s.sliceMethod == SLICE_TRANSIENT || s.sliceMethod == SLICE_MANUAL)
+                if (s.sliceMethod == SLICE_TRANSIENT || s.sliceMethod == SLICE_MANUAL || s.sliceMethod == SLICE_BEAT)
                     index += " / " + hex2(s.slice_index_ceiling() + 1);
                 field("SLICE", index);
             } else if (cell.col == 1) {
@@ -1040,8 +1065,12 @@ CursorContext SampleEditorModule::cursor_context(const SampleEditorState& s) con
                 case 0: return cc::toggle_ternary(at(slice_methods(), s.sliceMethod), slice_methods());
                 case 1:
                     if (s.sliceMethod == SLICE_DIVIDE)    return cc::hex_byte(s.sliceDivisions, 0, 255);
+                    // TEMPO in BPM, 20..300; A+B back to the guess.
+                    if (s.sliceMethod == SLICE_BEAT)      return cc::hex_byte(s.beat_bpm(), 20, 300, -1, false, false, false, s.beatBpmGuess);
                     return cc::hex_byte(s.sliceSensitivity, 0, 255);
-                case 2: return cc::toggle_ternary(at(slice_types(), s.sliceType), slice_types());
+                case 2:
+                    if (s.sliceMethod == SLICE_BEAT) return cc::toggle_ternary(at(beat_grids(), s.beatGrid), beat_grids());
+                    return cc::toggle_ternary(at(slice_types(), s.sliceType), slice_types());
                 // 00 is drawn "--": as many as stand out. A+B goes back to it. Up to the engine's 128.
                 case 3: return cc::hex_byte(s.sliceCount, 0, 0x80, -1, false, false, false, /*def=*/0);
                 default: return cc::none();
@@ -1170,7 +1199,10 @@ SampleEditorInputResult SampleEditorModule::handle_input(SampleEditorState& s,
                     r.modified = true;
                     break;
                 case 1:
-                    if (s.sliceMethod != SLICE_DIVIDE) {
+                    if (s.sliceMethod == SLICE_BEAT) {
+                        s.beatBpm = v;
+                        s.beatBpmGuessed = v == s.beatBpmGuess;
+                    } else if (s.sliceMethod != SLICE_DIVIDE) {
                         s.sliceSensitivity = v;
                         s.transientMarkers.clear();
                         s.transientScanReady = false;
@@ -1179,7 +1211,14 @@ SampleEditorInputResult SampleEditorModule::handle_input(SampleEditorState& s,
                     }
                     r.modified = true;
                     break;
-                case 2: case 3:
+                case 2:
+                    if (s.sliceMethod == SLICE_BEAT) {
+                        s.beatGrid = std::clamp(v, 0, 2);
+                        r.modified = true;
+                        break;
+                    }
+                    [[fallthrough]];
+                case 3:
                     // Leaving "--" upward starts from the hits found now: one step adds the next strongest.
                     (s.cursorCol == 2 ? s.sliceType : s.sliceCount) =
                         s.cursorCol == 3 && s.sliceCount == 0 && v > 0 ? std::min(0x80, s.marker_count() + v) : v;

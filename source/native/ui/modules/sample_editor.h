@@ -173,6 +173,14 @@ struct SampleEditorState {
     std::vector<int> picks;
     // AUDITION (SLICE page): stepping to a slice, or moving the picking outline, plays it. Kept across opens.
     bool sliceAudition = true;
+    // MODE BEAT: the loop's tempo and the grid. `beatBpmGuess`: what the file name or its length in whole
+    // bars says (the editor fills it on open); TEMPO starts there, drawn "~" while it is still the guess.
+    int  beatBpm = 0, beatBpmGuess = 120, beatGrid = 2;   // grid 0 = 1/4, 1 = 1/8, 2 = 1/16
+    bool beatBpmGuessed = true;
+    int  beat_bpm() const { return beatBpm > 0 ? beatBpm : beatBpmGuess; }
+    // The grid's marks, worked out when read, for the tempo, grid and audio they were made for.
+    mutable std::vector<int> beatMarkers;
+    mutable int beatKeyBpm = -1, beatKeyGrid = -1, beatKeyFrames = -1, beatKeyRate = -1;
     // OVERWRITE asked once: the next A on it replaces the file. Anything else, or a move, takes it back.
     bool overwriteArmed = false;
     // SLICE PITCH and SLICE PAN, by slice number: the instrument's, mirrored here and written back on each
@@ -297,6 +305,9 @@ struct SampleEditorInputResult {
     bool sliceSettingChanged = false;   // SLICE PITCH or PAN: the dispatcher writes them to the instrument
 };
 
+// A loop's tempo from its name ("90bpm"), else from its length in whole bars, else the song's (sample_editor.cpp).
+int guess_loop_bpm(const std::string& name, int frames, int sampleRate, int songTempo);
+
 class SampleEditorModule {
 public:
     static constexpr int WIDTH  = 640;
@@ -359,6 +370,8 @@ public:
     static constexpr int SLICE_OFF       = 2;
     // ⚠️ Appended after OFF: `sliceMethod` survives a session.
     static constexpr int SLICE_MANUAL    = 3;
+    static constexpr int SLICE_BEAT      = 4;   // marks on a beat grid at TEMPO (beatBpm, beatGrid)
+    static const std::vector<std::string>& beat_grids();   // 1/4 / 1/8 / 1/16
 
 
 

@@ -167,6 +167,8 @@ struct SampleEditorState {
     std::vector<int> picks;
     // AUDITION (SLICE page): stepping to a slice, or moving the picking outline, plays it. Kept across opens.
     bool sliceAudition = true;
+    // OVERWRITE asked once: the next A on it replaces the file. Anything else, or a move, takes it back.
+    bool overwriteArmed = false;
     // SLICE PITCH and SLICE PAN, by slice number: the instrument's, mirrored here and written back on each
     // change. `openSliceSettings`: as the editor opened, put back if the session is left unsaved.
     std::vector<songcore::Instrument::SliceSetting> sliceSettings, openSliceSettings;

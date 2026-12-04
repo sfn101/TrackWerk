@@ -2749,9 +2749,11 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
     /* SE_OVERWRITE */
     {"OVERWRITE: replace the file", "Writes over the file this", "sample came from.",
      {"Writes over the file this sample",
-      "came from, straight away. The",
-      "old file is gone for good."},
-     {"A overwrites, with no undo"}},
+      "came from. The first A asks, the",
+      "second writes. The old file is",
+      "gone for good."},
+     {"A asks, A again overwrites",
+      "Anything else takes it back"}},
     /* SE_CHOP */
     {"CHOP: preview and export", "Listen to the sliced audio.", "Export one slice or all of them.",
      {"A opens the slice preview.",

@@ -167,6 +167,7 @@ void SampleEditorModule::snap_cursor(SampleEditorState& s) {
 }
 
 void SampleEditorModule::step_row(SampleEditorState& s, int delta) {
+    s.overwriteArmed = false;
     snap_cursor(s);
     const Rows rows = page_rows(s, s.page);
     int r = 0, c = 0;
@@ -181,6 +182,7 @@ void SampleEditorModule::step_row(SampleEditorState& s, int delta) {
 }
 
 void SampleEditorModule::step_col(SampleEditorState& s, int delta) {
+    s.overwriteArmed = false;
     snap_cursor(s);
     const Rows rows = page_rows(s, s.page);
     int r = 0, c = 0;
@@ -191,6 +193,7 @@ void SampleEditorModule::step_col(SampleEditorState& s, int delta) {
 }
 
 void SampleEditorModule::set_page(SampleEditorState& s, int page) {
+    s.overwriteArmed = false;
     s.pageCursor[s.page] = {s.cursorRow, s.cursorCol};
     s.page = ((page % PAGE_COUNT) + PAGE_COUNT) % PAGE_COUNT;
     const auto kept = s.pageCursor[s.page];
@@ -687,6 +690,7 @@ void SampleEditorModule::draw_cell(Canvas& c, int x, int y, int w, const Cell& c
             if (cell.col == 3 && s.sliceMethod != SLICE_OFF)
                 button(s.chopReview.open() ? (s.chopReview.single ? "EXPORT ONE" : "EXPORT ALL") : "CHOP TO FILES");
             else if (cell.col >= 3) button("RECORD");
+            else if (cell.col == 2 && s.overwriteArmed) button("A: OVERWRITE");
             else button(cell.col == 0 ? "LOAD" : cell.col == 1 ? "SAVE" : "OVERWRITE");
             return;
         default:

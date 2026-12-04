@@ -1002,7 +1002,8 @@ These modify the waveform in memory (UNDO is available after each operation).
 > **UNDO** reverts only the **last single operation** — it is not a full history. If you apply NORMALIZE then FADE OUT, pressing UNDO reverts only the FADE OUT.
 
 > [!WARNING]
-> **OVERWRITE** writes to disk immediately and **cannot be undone**. Once you overwrite, the previous file content is permanently gone. Use **SAVE** (which creates a new numbered file) while experimenting, and only OVERWRITE when you are certain of the result.
+> **OVERWRITE** asks first: the first **A** shows "REPLACES THE FILE FOR GOOD / A AGAIN TO OVERWRITE" and the
+> button reads `A: OVERWRITE`; a second **A** writes (any other button or move takes it back). It **cannot be undone**. Once you overwrite, the previous file content is permanently gone. Use **SAVE** (which creates a new numbered file) while experimenting, and only OVERWRITE when you are certain of the result.
 
 ### SYNC mode
 

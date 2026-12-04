@@ -99,6 +99,8 @@ struct Sample {
     void tap(int row, int column) {
         state.sampleEditor.cursorRow = row;
         state.sampleEditor.cursorCol = column;
+        // OVERWRITE asks first (A, then A again): a tap on it here means both presses.
+        if (row == 19 && column == 2) dispatch.on_button_a();
         dispatch.on_button_a();
     }
 };

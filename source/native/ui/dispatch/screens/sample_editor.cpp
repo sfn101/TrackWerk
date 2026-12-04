@@ -1094,6 +1094,9 @@ void InputDispatcher::refresh_sample_view(bool reset_selection) {
 void InputDispatcher::sample_editor_confirm() {
     SampleEditorState& se     = s_.sampleEditor;
     se.toolMessage.clear();
+    // OVERWRITE asks once; any other button here takes the question back.
+    const bool armedOverwrite = se.overwriteArmed && se.cursorRow == 19 && se.cursorCol == 2;
+    se.overwriteArmed = false;
     // Recording is an overlay: even a modified buffer, its selection and pending
     // pitch stay intact when the user returns. Use Take separately protects it.
     if(se.cursorRow==19&&se.cursorCol==(se.sliceMethod==SampleEditorModule::SLICE_OFF?3:4)){
@@ -1484,10 +1487,15 @@ void InputDispatcher::sample_editor_confirm() {
                 }
 
                 case 2:   // OVERWRITE — back over the file it came from. Nothing to do if it has none.
-                    if (!se.sampleFilePath.empty()) {
-                        if (!bake_pending_pitch()) break;
-                        save_sample_to(se.sampleFilePath, /*adopt_name=*/false);
+                    if (se.sampleFilePath.empty()) break;
+                    // Final, as in hardware samplers: the first A asks, the second replaces the file.
+                    if (!armedOverwrite) {
+                        se.overwriteArmed = true;
+                        se.toolMessage = "REPLACES THE FILE FOR GOOD / A AGAIN TO OVERWRITE";
+                        break;
                     }
+                    if (!bake_pending_pitch()) break;
+                    save_sample_to(se.sampleFilePath, /*adopt_name=*/false);
                     break;
 
                 case 3:   // CHOP

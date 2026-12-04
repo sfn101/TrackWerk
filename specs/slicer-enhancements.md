@@ -167,7 +167,13 @@ UNDO keeps several steps instead of one, with REDO beside it. Steps are limited 
 per platform (desktop and Android larger, handhelds small), oldest dropped first, the budget shown in the help.
 Decide with "Undo everywhere" (OZMA section of the roadmap) whether both share one design.
 
-### Phase 4: a way back after OVERWRITE
+### Phase 4: dropped (2026-12-04)
+
+The user's decision: OVERWRITE stays final, as in hardware samplers (the MPC and the Octatrack ask, then it is done).
+Instead OVERWRITE now asks first: the first A says "REPLACES THE FILE FOR GOOD / A AGAIN TO OVERWRITE", the second
+writes, anything else takes it back. The plan below is kept for the record only.
+
+### (Dropped) a way back after OVERWRITE
 
 OVERWRITE keeps the replaced file: the last 5 versions of a sample in `Backups/Samples/<name>/`, as SAVE keeps the
 last 5 versions of a song. A **REVERT** button in the editor puts the newest one back. Disk use stays small:

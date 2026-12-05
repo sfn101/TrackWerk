@@ -9,9 +9,10 @@ picks a chord (x) and one of 16 voicings (y).
 
 ## The CHORD screen
 
-The CHORD screen is built like SCALE. It sits **above SCALE, off the grid** (decided 2026-12-05: the 5×5 map has no
-room for a sixth row): R+UP on SCALE reaches it, R+DOWN goes back, R+LEFT/RIGHT drop to PHRASE. On CHORD the map
-shows `CH` over `SC`; on SCALE a small arrow over its cell says there is one more screen up.
+The CHORD screen is built like SCALE. It sits at the **bottom of column 2**, in EFFECTS' old cell under MIXER
+(moved there 2026-12-05; MIXER's cell in column 2 is kept for a future phrase map). Column 2 wraps round: R+UP on
+SCALE goes to CHORD, R+DOWN on CHORD back to SCALE; R+LEFT/RIGHT step onto CHAIN and INST, as EFFECTS did. Every
+R+D-pad move, the wrap and VI included, slides the page the way the button went.
 
 | Row | What it does |
 |---|---|

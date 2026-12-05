@@ -235,15 +235,15 @@ Row 0  PERFORM   PERFORM    SCALE    INST POOL   PERFORM
 Row 1  PROJ       PROJ      GROOVE     MODS       PROJ
 Row 2  SONG      CHAIN     PHRASE     INST       TABLE
 Row 3  MIXER     MIXER     MIXER      MIXER      MIXER
-Row 4  EFFECTS   EFFECTS   EFFECTS    EFFECTS    EFFECTS
+Row 4  EFFECTS   EFFECTS   CHORD      EFFECTS    EFFECTS
 ```
 
 > **SCALE** and **INST POOL** (Row 0) only appear in column 2 and 3 respectively; the rest of Row 0 is **PERFORM**.  
 > **GROOVE** and **MODS** (Row 1) only appear in column 2 and 3 respectively; the rest of Row 1 is **PROJECT**.  
-> **MIXER** and **EFFECTS** (rows 3–4) fill every column, so **R + DOWN** reaches them from any screen on Row 2.  
-> **R + LEFT** on SONG opens the **VI** (visualizer); **R + RIGHT** leaves it.  
-> **R + UP** on SCALE opens **CHORD**, above the grid; **R + DOWN** goes back to SCALE. While you are on CHORD the map
-> shows `CH` above `SC`, and on SCALE a small arrow over its cell says there is one more screen up.
+> **MIXER** (Row 3) fills every column, so **R + DOWN** reaches it from any screen on Row 2.  
+> **CHORD** is at the bottom of column 2, under PHRASE and MIXER; **EFFECTS** fills the rest of Row 4. Column 2
+> wraps round: **R + UP** on SCALE goes to **CHORD**, and **R + DOWN** on CHORD goes back to SCALE.  
+> **R + LEFT** on SONG opens the **VI** (visualizer); **R + RIGHT** leaves it.
 
 | Combo | Action |
 |---|---|
@@ -1438,7 +1438,8 @@ The song's 64 chords, in four banks of 16. **CHD** plays bank 1, **CH2** bank 2,
 `CHD 3y` plays chord `03` of bank 1, `CH4 3y` chord `03` of bank 4. Change a chord here and every command that uses it
 plays the new notes.
 
-Navigate here: **R+UP** from SCALE. **R+DOWN** goes back.
+Navigate here: CHORD is at the bottom of column 2, under MIXER. **R+DOWN** from MIXER reaches it, and **R+UP** on
+SCALE wraps round to it; **R+DOWN** on CHORD wraps back to SCALE.
 
 ```
 CHD CHORD 03        USED ON 4 STEPS
@@ -3965,7 +3966,7 @@ points to where the manual explains it in full.
 
 ### Song
 
-- **The song's own chords.** The CHORD screen (R+UP from SCALE) edits the song's 64 chords in four banks (CHD, CH2, CH3, CH4), with 31 built-in
+- **The song's own chords.** The CHORD screen (bottom of column 2, or R+UP on SCALE) edits the song's 64 chords in four banks (CHD, CH2, CH3, CH4), with 31 built-in
   shapes, a keyboard to build any four-note chord, and `.ptc` chord files. See [CHORD Screen](#14a-chord-screen).
 
 ### Screen

@@ -33,7 +33,7 @@ enum class ScreenType {
     MIDI_MAP,   // …and from MIDI > MAPPING. Not on the grid either
     PERFORM,    // live controls and CPU per track (ui/perform.h); row 0 of the grid, columns 0, 1, 4
     VISUALIZER, // the visualizer across the main area; left of SONG, off the grid (ui/navigation.h)
-    CHORD       // the song's chords; above SCALE, off the grid (ui/navigation.h)
+    CHORD       // the song's chords; bottom of column 2, under MIXER (ui/navigation.h)
 };
 
 inline const char* screen_label(ScreenType s) {

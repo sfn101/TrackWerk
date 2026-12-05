@@ -29,13 +29,6 @@ void NavigationMapModule::draw(Canvas& c, int x, int y, const NavigationMapState
             grid[NAV_MAIN_ROW][gcol] = SCREEN_GRID[NAV_MAIN_ROW][gcol];
         for (int row = 0; row < NAV_ROWS; ++row) grid[row][col] = SCREEN_GRID[row][col];
     }
-    // CHORD sits above SCALE, off the grid: on it, column 2 slides down one (CH over SC).
-    const bool onChord = s.currentScreen == ScreenType::CHORD;
-    if (onChord) {
-        grid[0][2] = ScreenType::CHORD;
-        grid[1][2] = ScreenType::SCALE;
-    }
-
     // The pool's INSTRUMENT cell (row 0 / col 4); on an INSTRUMENT reached from the pool it is the
     // current position.
     const bool onPoolInstrument = (s.currentScreen == ScreenType::INSTRUMENT && s.instrumentFromPool);
@@ -70,13 +63,6 @@ void NavigationMapModule::draw(Canvas& c, int x, int y, const NavigationMapState
             c.draw_text(label, cellX + (CELL_WIDTH - labelW) / 2, cellY + (mainRow ? 3 : 6),
                         isCurrent ? cursor_mark_ink(t) : t.textParam, spacing, scale);
         }
-    }
-
-    // On SCALE, a small arrow over its cell: CHORD is one more R+UP.
-    if (s.currentScreen == ScreenType::SCALE) {
-        const int midX = x + 2 * CELL_WIDTH + CELL_WIDTH / 2;
-        const Argb ink = with_alpha(t.textParam, .8f);
-        for (int i = 0; i < 3; ++i) c.fill_rect(midX - i, y + i, 2 * i + 1, 1, ink);
     }
 
     // A column beyond the edge (VI left of S, or T right of I while on VI): a small arrow on that side

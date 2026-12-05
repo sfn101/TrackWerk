@@ -228,9 +228,22 @@ void usage_and_screen() {
     check(pt::ui::navigate_up(s).screen == ScreenType::CHORD, "R+UP on SCALE reaches CHORD");
     s.currentScreen = ScreenType::CHORD;
     check(pt::ui::navigate_down(s).screen == ScreenType::SCALE, "R+DOWN on CHORD goes back to SCALE");
-    check(pt::ui::navigate_up(s).screen == ScreenType::CHORD, "nothing is above CHORD");
-    check(pt::ui::navigate_left(s).screen == ScreenType::PHRASE && pt::ui::navigate_right(s).screen == ScreenType::PHRASE,
-          "R+LEFT/RIGHT on CHORD drop to PHRASE");
+    check(pt::ui::SCREEN_GRID[4][2] == ScreenType::CHORD && pt::ui::navigate_up(s).screen == ScreenType::MIXER,
+          "CHORD sits under PHRASE where EFFECTS was: R+UP goes to MIXER");
+    check(pt::ui::navigate_left(s).screen == ScreenType::CHAIN && pt::ui::navigate_right(s).screen == ScreenType::INSTRUMENT,
+          "R+LEFT/RIGHT on CHORD step onto the main row beside, as EFFECTS did");
+    int dx = 0, dy = 0;
+    pt::ui::nav_slide(ScreenType::SCALE, ScreenType::CHORD, dx, dy);
+    bool slides = dx == 0 && dy == -1;
+    pt::ui::nav_slide(ScreenType::CHORD, ScreenType::SCALE, dx, dy);
+    slides &= dx == 0 && dy == 1;
+    pt::ui::nav_slide(ScreenType::SONG, ScreenType::VISUALIZER, dx, dy);
+    slides &= dx == -1 && dy == 0;
+    pt::ui::nav_slide(ScreenType::VISUALIZER, ScreenType::SONG, dx, dy);
+    slides &= dx == 1 && dy == 0;
+    pt::ui::nav_slide(ScreenType::PHRASE, ScreenType::MIXER, dx, dy);
+    slides &= dx == 0 && dy == 1;
+    check(slides, "the wrap and VI slide the way the button went");
 
     bool helped = true;
     for (int row = 0; row < pt::ui::CHORD_ROW_COUNT; ++row)

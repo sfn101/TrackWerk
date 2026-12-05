@@ -37,7 +37,8 @@ inline constexpr std::optional<ScreenType> SCREEN_GRID[NAV_ROWS][NAV_COLUMNS] = 
     {ScreenType::PROJECT,  ScreenType::PROJECT, ScreenType::GROOVE,  ScreenType::MODS,       ScreenType::PROJECT},
     {ScreenType::SONG,     ScreenType::CHAIN,   ScreenType::PHRASE,  ScreenType::INSTRUMENT, ScreenType::TABLE},
     {ScreenType::MIXER,    ScreenType::MIXER,   ScreenType::MIXER,   ScreenType::MIXER,      ScreenType::MIXER},
-    {ScreenType::EFFECTS,  ScreenType::EFFECTS, ScreenType::EFFECTS, ScreenType::EFFECTS,    ScreenType::EFFECTS},
+    // CHORD takes EFFECTS' place under PHRASE (2026-12-05); R+UP on SCALE wraps round to it.
+    {ScreenType::EFFECTS,  ScreenType::EFFECTS, ScreenType::CHORD,   ScreenType::EFFECTS,    ScreenType::EFFECTS},
 };
 
 // The column a screen owns; −1 for one in several columns or none.
@@ -131,13 +132,13 @@ inline NavResult step_sideways(const NavState& s, int step) {
 // R+LEFT on SONG reaches it and only R+RIGHT leaves it. Its remembered column is SONG's.
 inline bool on_visualizer(const NavState& s) { return s.currentScreen == ScreenType::VISUALIZER; }
 
-// CHORD is above SCALE but owns no grid row (the map has room for five): only R+UP on SCALE reaches it,
-// R+DOWN goes back, and R+LEFT/RIGHT drop to PHRASE as SCALE's do. Its column is SCALE's.
-inline bool on_chord(const NavState& s) { return s.currentScreen == ScreenType::CHORD; }
+// Column 2 wraps: R+UP on SCALE (its top) goes round to CHORD (its bottom), R+DOWN on CHORD back to SCALE.
+inline bool wraps_up(ScreenType s)   { return s == ScreenType::SCALE; }
+inline bool wraps_down(ScreenType s) { return s == ScreenType::CHORD; }
 
 inline NavResult navigate_up(const NavState& s) {
     if (on_visualizer(s)) return {ScreenType::VISUALIZER, 0};
-    if (on_chord(s) || s.currentScreen == ScreenType::SCALE) return {ScreenType::CHORD, 2};
+    if (wraps_up(s.currentScreen)) return {ScreenType::CHORD, 2};
     // INSTRUMENT entered from the pool sits on row 0: nothing above.
     if (s.currentScreen == ScreenType::INSTRUMENT && s.instrumentFromPool)
         return {ScreenType::INSTRUMENT, 3, true};
@@ -146,7 +147,7 @@ inline NavResult navigate_up(const NavState& s) {
 
 inline NavResult navigate_down(const NavState& s) {
     if (on_visualizer(s)) return {ScreenType::VISUALIZER, 0};
-    if (on_chord(s)) return {ScreenType::SCALE, 2};
+    if (wraps_down(s.currentScreen)) return {ScreenType::SCALE, 2};
     if (s.currentScreen == ScreenType::INSTRUMENT && s.instrumentFromPool)
         return {ScreenType::MODS, 3};
     return detail::step_in_column(s, +1);
@@ -155,7 +156,6 @@ inline NavResult navigate_down(const NavState& s) {
 inline NavResult navigate_left(const NavState& s) {
     if (on_visualizer(s)) return {ScreenType::VISUALIZER, 0};
     if (s.currentScreen == ScreenType::SONG) return {ScreenType::VISUALIZER, 0};
-    if (on_chord(s)) return {ScreenType::PHRASE, 2};
     if (detail::is_popup(s.currentScreen)) return {s.currentScreen, s.previousColumn};
 
     // The pool exits to PHRASE; INSTRUMENT entered from the pool returns to it.
@@ -167,7 +167,6 @@ inline NavResult navigate_left(const NavState& s) {
 
 inline NavResult navigate_right(const NavState& s) {
     if (on_visualizer(s)) return {ScreenType::SONG, 0};
-    if (on_chord(s)) return {ScreenType::PHRASE, 2};
     if (detail::is_popup(s.currentScreen)) return {s.currentScreen, s.previousColumn};
 
     // Out of the pool to INSTRUMENT, marked so R+LEFT comes back; nothing to its right.
@@ -175,6 +174,26 @@ inline NavResult navigate_right(const NavState& s) {
     if (s.currentScreen == ScreenType::INSTRUMENT && s.instrumentFromPool)
         return {ScreenType::INSTRUMENT, 3, true};
     return detail::step_sideways(s, +1);
+}
+
+// Which way the page slides when R+DPAD goes from `from` to `to`: dx, dy are −1, 0 or +1 (all 0 for a
+// jump or a popup). VI is left of SONG on the main row; the column-2 wrap slides the way the button went.
+inline void nav_slide(ScreenType from, ScreenType to, int& dx, int& dy) {
+    dx = dy = 0;
+    if (from == to) return;
+    if (wraps_up(from) && to == ScreenType::CHORD)   { dy = -1; return; }
+    if (wraps_down(from) && to == ScreenType::SCALE) { dy = +1; return; }
+    auto place = [](ScreenType s, int& row, int& col) {
+        if (s == ScreenType::VISUALIZER) { row = NAV_MAIN_ROW; col = -1; return true; }
+        row = detail::screen_row(s);
+        col = screen_column(s);
+        return row >= 0;
+    };
+    int ra = 0, ca = 0, rb = 0, cb = 0;
+    if (!place(from, ra, ca) || !place(to, rb, cb)) return;
+    const bool colsKnown = (ca != -1 || from == ScreenType::VISUALIZER) && (cb != -1 || to == ScreenType::VISUALIZER);
+    if (ra != rb) dy = rb > ra ? 1 : -1;
+    else if (colsKnown && ca != cb) dx = cb > ca ? 1 : -1;
 }
 
 // ─── Applying it ─────────────────────────────────────────────────────────────────────────────────

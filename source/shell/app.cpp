@@ -1586,11 +1586,7 @@ void FrameLoop::frame_motion() {
             if (motionPage >= 0 && !(motionPage & 1) && !(page & 1) && was != is_) {
                 if (was >= 1000 && is_ >= 1000) dx = is_ > was ? 1 : -1;
                 else if (was < 1000 && is_ < 1000) {
-                    const auto a = static_cast<ui::ScreenType>(was), b = static_cast<ui::ScreenType>(is_);
-                    const int ra = ui::detail::screen_row(a), rb = ui::detail::screen_row(b);
-                    const int ca = ui::screen_column(a), cb = ui::screen_column(b);
-                    if (ra >= 0 && rb >= 0 && ra != rb) dy = rb > ra ? 1 : -1;
-                    else if (ca >= 0 && cb >= 0 && ca != cb) dx = cb > ca ? 1 : -1;
+                    ui::nav_slide(static_cast<ui::ScreenType>(was), static_cast<ui::ScreenType>(is_), dx, dy);
                 }
             }
             const T kind = is(F::UNSCII) || is(F::ANSI)     ? T::DISSOLVE

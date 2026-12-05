@@ -16,6 +16,7 @@
 #include "ui/instrument_row_layout.h"
 #include "ui/modules/groove_editor.h"
 #include "ui/modules/midi_map_editor.h"
+#include "ui/modules/chord_editor.h"
 #include "ui/modules/scale_editor.h"
 #include "ui/settings_row_layout.h"
 #include "ui/song_pointer.h"
@@ -199,6 +200,9 @@ inline void move_cursor_up(AppState& s) {
             s.scaleCursorRow =
                 (s.scaleCursorRow > 0) ? s.scaleCursorRow - 1 : SCALE_ROW_COUNT - 1;
             break;
+        case ScreenType::CHORD:
+            s.chordCursorRow = (s.chordCursorRow > 0) ? s.chordCursorRow - 1 : CHORD_ROW_COUNT - 1;
+            break;
 
         case ScreenType::INSTRUMENT:
             detail::instrument_step_row(s, -1);
@@ -296,6 +300,9 @@ inline void move_cursor_down(AppState& s) {
         case ScreenType::SCALE:
             s.scaleCursorRow =
                 (s.scaleCursorRow < SCALE_ROW_COUNT - 1) ? s.scaleCursorRow + 1 : 0;
+            break;
+        case ScreenType::CHORD:
+            s.chordCursorRow = (s.chordCursorRow < CHORD_ROW_COUNT - 1) ? s.chordCursorRow + 1 : 0;
             break;
 
         case ScreenType::INSTRUMENT:
@@ -398,6 +405,9 @@ inline void move_cursor_left(AppState& s) {
         case ScreenType::SCALE:
             if (s.scaleCursorRow == SCALE_NAME_ROW && s.scaleCursorColumn > 0) s.scaleCursorColumn--;
             return;
+        case ScreenType::CHORD:
+            if (s.chordCursorRow == CHORD_NAME_ROW && s.chordCursorColumn > 0) s.chordCursorColumn--;
+            return;
 
         // The panel's cells, then back to the tick column.
         case ScreenType::GROOVE:
@@ -478,6 +488,10 @@ inline void move_cursor_right(AppState& s) {
             if (s.scaleCursorRow == SCALE_NAME_ROW &&
                 s.scaleCursorColumn < SCALE_NAME_COL_COUNT - 1)
                 s.scaleCursorColumn++;
+            return;
+        case ScreenType::CHORD:
+            if (s.chordCursorRow == CHORD_NAME_ROW && s.chordCursorColumn < CHORD_NAME_COL_COUNT - 1)
+                s.chordCursorColumn++;
             return;
 
         // RIGHT from any tick row enters the panel, on the panel's own last row.

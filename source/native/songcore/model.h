@@ -35,6 +35,7 @@ constexpr int POOL_TABLES      = 128;
 constexpr int POOL_GROOVES     = 128;
 constexpr int POOL_EQPRESETS   = 128;
 constexpr int POOL_SCALES      = 16;
+constexpr int POOL_CHORDS      = 16;
 
 // Rows in one chain and steps in one phrase, fixed by the screen geometry.
 constexpr int CHAIN_ROWS  = 16;
@@ -289,6 +290,62 @@ struct Scale {
     explicit Scale(int id_) : id(id_) {}
 };
 
+// The built-in chord shapes the CHORD screen's NAME row cycles (specs/chord-editor.md). The first 16
+// are what CHD x 0-F played before chords were song data: a new song, and an old file with no
+// `chords`, starts with them in this order. ⚠️ Never reorder or edit those 16: old songs' CHD bytes
+// would change sound. Semitones above the played note, ascending; NOTE 1 is always the root (+0).
+struct ChordPreset {
+    const char* name;
+    int         count;          // 3 = a triad, doubled to four when it plays
+    int         semitones[4];
+};
+
+inline constexpr ChordPreset CHORD_PRESETS[] = {
+    {"MAJOR",      3, {0, 4, 7}},
+    {"MINOR",      3, {0, 3, 7}},
+    {"SUS2",       3, {0, 2, 7}},
+    {"SUS4",       3, {0, 5, 7}},
+    {"DIMINISHED", 3, {0, 3, 6}},
+    {"AUGMENTED",  3, {0, 4, 8}},
+    {"MAJOR 7",    4, {0, 4, 7, 11}},
+    {"MINOR 7",    4, {0, 3, 7, 10}},
+    {"DOMINANT 7", 4, {0, 4, 7, 10}},
+    {"MAJOR 6",    4, {0, 4, 7, 9}},
+    {"MINOR 6",    4, {0, 3, 7, 9}},
+    {"ADD9",       4, {0, 4, 7, 14}},
+    {"MINOR ADD9", 4, {0, 3, 7, 14}},
+    {"MAJOR 9",    4, {0, 4, 11, 14}},   // no fifth: four notes is the limit
+    {"MINOR 9",    4, {0, 3, 10, 14}},
+    {"MINOR 11",   4, {0, 3, 10, 17}},
+    // The shapes only Plaits' chord engine had (vendor/mutable/plaits/dsp/chords/chord_bank.cc).
+    {"OCTAVE",     3, {0, 12, 24}},
+    {"FIFTH",      4, {0, 7, 12, 19}},
+    {"6/9",        4, {0, 2, 9, 16}},
+    {"SPREAD 10",  4, {0, 7, 16, 23}},
+    {"7 FLAT 9",   4, {0, 7, 10, 13}},   // the grid font has no lowercase b
+    {"HALF DIM",   4, {0, 3, 6, 10}},
+    {"DIM 7",      4, {0, 3, 6, 9}},
+};
+inline constexpr int CHORD_PRESET_COUNT = static_cast<int>(sizeof(CHORD_PRESETS) / sizeof(CHORD_PRESETS[0]));
+inline constexpr int CHORD_NOTE_MAX     = 24;   // the highest interval a NOTE row reaches
+inline constexpr int CHORD_NAME_MAX     = 12;
+// What a file may list per chord. More than four is kept and saved but not yet played.
+inline constexpr int CHORD_FILE_NOTES   = 12;
+
+// One of the song's 16 chords: what CHD x plays. `notes` is a list, so a later item can allow more
+// than four without a format change; only the screen enforces four. notes[0] is the root (+0).
+struct Chord {
+    int id = 0;
+    std::string name;
+    std::vector<int> notes;
+    Chord() = default;
+    explicit Chord(int id_) : id(id_) {
+        const ChordPreset& p = CHORD_PRESETS[(id_ % 16 + 16) % 16];
+        name = p.name;
+        notes.assign(p.semitones, p.semitones + p.count);
+    }
+};
+
 /** Is every degree in? Then the scale constrains nothing and every quantizer is the identity. */
 inline bool scale_is_chromatic(const Scale& s) {
     if (s.enabled.size() != 12) return true;   // a malformed pool must not silently mute notes
@@ -532,6 +589,7 @@ struct Project {
     std::vector<Table>      tables;               // 128
     std::vector<Groove>     grooves;              // 128
     std::vector<Scale>      scales;               // 16 — slot 00 is every track's default
+    std::vector<Chord>      chords;               // 16 — what CHD x plays (specs/chord-editor.md)
 
     // The default scale's root, 0-11 (0 = C). SCA moves a track off it during playback, unsaved.
     int scaleKey = 0;
@@ -629,6 +687,8 @@ inline Project make_default_project() {
     for (int i = 0; i < POOL_GROOVES; ++i) p.grooves.emplace_back(i);
     p.scales.reserve(POOL_SCALES);
     for (int i = 0; i < POOL_SCALES; ++i) p.scales.emplace_back(i);
+    p.chords.reserve(POOL_CHORDS);
+    for (int i = 0; i < POOL_CHORDS; ++i) p.chords.emplace_back(i);
     return p;
 }
 

@@ -25,7 +25,8 @@ constexpr KeyBarItem TABLE_ITEMS[]      = {{"R+←", "inst"}, {"B+←/→", "tab
                                            {"L+B", "mark"}};
 constexpr KeyBarItem GROOVE_ITEMS[]     = {{"R+↓", "phrase"}, {"R+↑", "scale"}, {"B+←/→", "groove"},
                                            {"B+↑/↓", "qnt"}};
-constexpr KeyBarItem SCALE_ITEMS[]      = {{"R+↓", "groove"}, {"B+←/→", "scale"}, {"R+←/→", "phrase"}};
+constexpr KeyBarItem SCALE_ITEMS[]      = {{"R+↑", "chord"}, {"R+↓", "groove"}, {"B+←/→", "scale"}, {"R+←/→", "phrase"}};
+constexpr KeyBarItem CHORD_ITEMS[]      = {{"R+↓", "scale"}, {"B+←/→", "chord"}, {"START", "hear"}};
 constexpr KeyBarItem MODS_ITEMS[]       = {{"R+↓", "inst"}, {"R+↑", "pool"}, {"B+←/→", "next inst"},
                                            {"A+START", "audition"}};
 constexpr KeyBarItem INST_POOL_ITEMS[]  = {{"R+→", "edit"}, {"R+↓", "mods"}, {"A+START", "audition"},
@@ -57,6 +58,7 @@ const KeyBarItem* key_bar_items(ScreenType screen, int& count) {
         case ScreenType::TABLE:      return list(TABLE_ITEMS, count);
         case ScreenType::GROOVE:     return list(GROOVE_ITEMS, count);
         case ScreenType::SCALE:      return list(SCALE_ITEMS, count);
+        case ScreenType::CHORD:      return list(CHORD_ITEMS, count);
         case ScreenType::MODS:       return list(MODS_ITEMS, count);
         case ScreenType::INST_POOL:  return list(INST_POOL_ITEMS, count);
         case ScreenType::MIXER:      return list(MIXER_ITEMS, count);

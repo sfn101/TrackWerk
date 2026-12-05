@@ -1,0 +1,175 @@
+// The song's own chords and the CHORD screen (specs/chord-editor.md). Portable, no assert: CI runs it on
+// Linux and Windows.
+#include "songcore/chords.h"
+#include "songcore/project_io.h"
+#include "songcore/project_ops.h"
+#include "ui/chord_io.h"
+#include "ui/help_text.h"
+#include "ui/modules/chord_editor.h"
+#include "ui/navigation.h"
+
+#include <cstdio>
+#include <string>
+
+namespace {
+int failures = 0;
+void check(bool ok, const std::string& what) {
+    std::printf("%s: %s\n", ok ? "ok  " : "FAIL", what.c_str());
+    if (!ok) ++failures;
+}
+
+// The fixed table and voicing CHD played before chords were song data, copied as they were.
+struct OldShape { int count; int semitones[4]; };
+constexpr OldShape OLD[16] = {
+    {3, {0, 4, 7}},     {3, {0, 3, 7}},     {3, {0, 2, 7}},      {3, {0, 5, 7}},
+    {3, {0, 3, 6}},     {3, {0, 4, 8}},     {4, {0, 4, 7, 11}},  {4, {0, 3, 7, 10}},
+    {4, {0, 4, 7, 10}}, {4, {0, 4, 7, 9}},  {4, {0, 3, 7, 9}},   {4, {0, 4, 7, 14}},
+    {4, {0, 3, 7, 14}}, {4, {0, 4, 11, 14}}, {4, {0, 3, 10, 14}}, {4, {0, 3, 10, 17}},
+};
+void old_voicing(int value, int out[4]) {
+    const OldShape& c = OLD[(value >> 4) & 0x0F];
+    const int base = c.count, inversion = value & 0x03, layout = (value >> 2) & 0x03;
+    for (int i = 0; i < base; ++i) out[i] = c.semitones[i];
+    for (int s = 0; s < inversion; ++s) { songcore::chord_sort(out, base); out[0] += 12; }
+    songcore::chord_sort(out, base);
+    if (base == 3) out[3] = out[0] + 12;
+    if (layout == 1)      out[2] -= 12;
+    else if (layout == 2) out[1] -= 12;
+    else if (layout == 3) { out[0] -= 12; out[3] += 12; }
+    songcore::chord_sort(out, 4);
+}
+
+songcore::Project loaded(const std::string& text) {
+    songcore::Project p = songcore::parse_project(songcore::json::parse(text));
+    songcore::normalize_and_migrate(p);
+    return p;
+}
+
+void old_songs() {
+    using namespace songcore;
+    const Project p = loaded("{\"version\":3,\"tempo\":120}");
+    check(p.chords.size() == 16 && p.chords[7].name == "MINOR 7", "an old song opens with the 16 built-in chords");
+    bool same = true;
+    for (int v = 0; v < 256; ++v) {
+        int a[4], b[4];
+        old_voicing(v, a);
+        chord_voicing(song_chord_shape(p, v), v, b);
+        for (int i = 0; i < 4; ++i) same &= a[i] == b[i];
+    }
+    check(same, "every CHD byte plays the same four notes as the old fixed table");
+    const std::string text = serialize_project(p);
+    check(text.find("\"chords\"") == std::string::npos, "an untouched song saves no chords");
+    check(json::parse(text)["minReader"] == 1, "and keeps the format older apps read");
+    Project fresh;
+    new_project(fresh);
+    check(fresh.chords.size() == 16 && fresh.chords[0].name == "MAJOR" && fresh.chords[15].name == "MINOR 11",
+          "a new song starts with the 16 built-in chords in the old order");
+}
+
+void editing() {
+    using namespace songcore;
+    Project p = loaded("{\"version\":3}");
+    p.chords[2].notes = {0, 3, 7, 11};   // SUS2 becomes minor-major 7
+    int n[4];
+    chord_voicing(song_chord_shape(p, 0x20), 0x20, n);
+    check(n[0] == 0 && n[1] == 3 && n[2] == 7 && n[3] == 11, "an edited chord changes what its CHD plays");
+    p.chords[3].notes = {0, 5, 9};
+    chord_voicing(song_chord_shape(p, 0x30), 0x30, n);
+    check(n[3] == 12, "a three-note chord doubles its root an octave up");
+    bool sorted = true;
+    for (int y = 0; y < 16; ++y) {
+        chord_voicing(song_chord_shape(p, 0x20 | y), 0x20 | y, n);
+        for (int i = 1; i < 4; ++i) sorted &= n[i - 1] <= n[i];
+    }
+    check(sorted, "all 16 voicings work on an edited chord");
+    p.chords[4].notes = {0};
+    chord_voicing(song_chord_shape(p, 0x40), 0x40, n);
+    check(n[0] == 0 && n[1] == 12 && n[2] == 24 && n[3] == 36, "a one-note chord plays its octaves");
+
+    // The screen's edits: A+B clears a note and the ones below move up; the root never clears.
+    pt::ui::ChordModule m;
+    Chord c(7);   // MINOR 7: 0 3 7 10
+    auto r = m.handle_input(c, 7, 0, pt::ui::CHORD_NOTE_ROW + 1, 0, pt::ui::InputAction{pt::ui::ActionType::DELETE, 0});
+    check(r.modified && r.cleared == 3 && c.notes == std::vector<int>({0, 7, 10}), "A+B on NOTE 2 closes the gap");
+    r = m.handle_input(c, 7, 0, pt::ui::CHORD_NOTE_ROW, 0, pt::ui::InputAction{pt::ui::ActionType::DELETE, 0});
+    check(!r.modified && c.notes.size() == 3, "the root cannot be cleared");
+    r = m.handle_input(c, 7, 0, pt::ui::CHORD_NOTE_ROW + 1, 0, pt::ui::InputAction::set_value(99));
+    check(c.notes[1] == CHORD_NOTE_MAX, "a note stops at +24");
+    check(chord_differs_from_its_name(c), "an edited preset shows its star");
+    r = m.handle_input(c, 7, 0, pt::ui::CHORD_NAME_ROW, 0, pt::ui::InputAction::set_value(20));
+    check(c.name == "7 FLAT 9" && c.notes == std::vector<int>({0, 7, 10, 13}), "NAME picks a built-in chord");
+    check(CHORD_PRESET_COUNT == 23, "23 built-in chords: the old 16 and Plaits' 7");
+}
+
+void files() {
+    using namespace songcore;
+    Project p = loaded("{\"version\":3}");
+    p.chords[5].name  = "MY CHORD";
+    p.chords[5].notes = {0, 2, 5, 9};
+    const std::string text = serialize_project(p);
+    const json saved = json::parse(text);
+    check(saved["version"] == 4 && saved["minReader"] == 4, "a song with its own chords saves as format 4");
+    check(check_format(saved, FileFormat{3, 3}) == FormatCheck::TOO_NEW, "an older app refuses it");
+    const Project back = loaded(text);
+    check(back.chords[5].name == "MY CHORD" && back.chords[5].notes == p.chords[5].notes &&
+              serialize_project(back) == text,
+          "song chords survive SAVE and LOAD");
+
+    const Project bad = loaded("{\"version\":4,\"chords\":[{\"name\":\"WAY TOO LONG A NAME\",\"notes\":[5,-3,99,"
+                               "1,1,1,1,1,1,1,1,1,1,1,1,1]},{\"notes\":[]}]}");
+    check(bad.chords[0].notes.size() == CHORD_FILE_NOTES && bad.chords[0].notes[0] == 0 &&
+              bad.chords[0].notes[1] == 0 && bad.chords[0].notes[2] == CHORD_NOTE_MAX,
+          "a damaged chord list is cut and clamped");
+    check(bad.chords[0].name.size() == static_cast<size_t>(CHORD_NAME_MAX), "a long name is cut to 12");
+    check(bad.chords[1].notes == std::vector<int>({0}) && bad.chords[2].name == "SUS2",
+          "an empty list is the root; missing chords are the built-ins");
+
+    Chord c(9);
+    c.name = "SIXTH";
+    c.notes = {0, 4, 9};
+    Chord read(3);
+    check(pt::ui::parse_chord_text(pt::ui::serialize_chord(c), read) && read.id == 3 && read.name == "SIXTH" &&
+              read.notes == c.notes,
+          ".ptc save and load, keeping the slot");
+    Chord untouched(3);
+    check(!pt::ui::parse_chord_text("{\"version\":2,\"minReader\":2,\"notes\":[0,4]}", untouched) &&
+              untouched.name == "SUS4",
+          "a .ptc from a newer TrackWerk is refused and changes nothing");
+    check(!pt::ui::parse_chord_text("{\"version\":1,\"name\":\"X\"}", untouched), "a .ptc with no notes is refused");
+}
+
+void usage_and_screen() {
+    using namespace songcore;
+    Project p = loaded("{\"version\":3}");
+    p.phrases[0].steps[0].fx1Type  = FX_CHD; p.phrases[0].steps[0].fx1Value  = 0x35;
+    p.phrases[4].steps[9].fx2Type  = FX_CHD; p.phrases[4].steps[9].fx2Value  = 0x30;
+    p.phrases[4].steps[10].fx2Type = FX_CHD; p.phrases[4].steps[10].fx2Value = 0x40;
+    p.tables[1].rows[2].fx3Type    = FX_CHD; p.tables[1].rows[2].fx3Value    = 0x3C;
+    check(pt::ui::chord_usage(p, 3) == 3 && pt::ui::chord_usage(p, 4) == 1 && pt::ui::chord_usage(p, 0) == 0,
+          "the header counts every CHD that uses the chord");
+
+    using pt::ui::ScreenType;
+    pt::ui::NavState s{ScreenType::SCALE, 2, false};
+    check(pt::ui::navigate_up(s).screen == ScreenType::CHORD, "R+UP on SCALE reaches CHORD");
+    s.currentScreen = ScreenType::CHORD;
+    check(pt::ui::navigate_down(s).screen == ScreenType::SCALE, "R+DOWN on CHORD goes back to SCALE");
+    check(pt::ui::navigate_up(s).screen == ScreenType::CHORD, "nothing is above CHORD");
+    check(pt::ui::navigate_left(s).screen == ScreenType::PHRASE && pt::ui::navigate_right(s).screen == ScreenType::PHRASE,
+          "R+LEFT/RIGHT on CHORD drop to PHRASE");
+
+    bool helped = true;
+    for (int row = 0; row < pt::ui::CHORD_ROW_COUNT; ++row)
+        for (int col = 0; col < pt::ui::CHORD_NAME_COL_COUNT; ++col)
+            helped &= pt::ui::detail::chord_cell_topic(row, col) != pt::ui::HelpTopic::NONE;
+    check(helped, "every CHORD row has its SELECT help");
+}
+}  // namespace
+
+int main() {
+    old_songs();
+    editing();
+    files();
+    usage_and_screen();
+    std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
+    return failures ? 1 : 0;
+}

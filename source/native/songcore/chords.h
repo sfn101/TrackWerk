@@ -1,7 +1,8 @@
 #ifndef POCKETTRACKER_SONGCORE_CHORDS_H
 #define POCKETTRACKER_SONGCORE_CHORDS_H
 
-// CHD xy: the row's note becomes a chord of four notes. x picks one of sixteen chords, y lays them out.
+// CHD xy: the row's note becomes a chord of four notes. x picks one of the song's sixteen chords
+// (Project::chords, the CHORD screen), y lays them out.
 //   y 0-3  root position, then inversions: the lowest note up an octave, one step at a time
 //          (a triad's 3 is root position an octave up)
 //   y 4-7  the same, then drop-2: the second-highest note down an octave
@@ -9,7 +10,9 @@
 //   y C-F  the same, then spread: the lowest note down an octave and the highest up an octave
 // A triad's fourth note is its lowest an octave up, added after the inversion — so an inversion
 // doubles its new bass rather than landing on the octave already there.
-// ⚠️ A saved CHD stores the byte, so editing a chord's notes changes every song that uses it.
+// ⚠️ A saved CHD stores the byte, so editing a song chord changes every CHD in the song that uses it.
+
+#include <string>
 
 #include "scales.h"
 
@@ -17,32 +20,99 @@ namespace songcore {
 
 constexpr int CHORD_MAX_NOTES = 4;
 
+// One chord as CHD plays it: up to four intervals above the played note. Plain data, so the audio
+// engine can hold a copy (AudioEngine::setChord).
 struct ChordShape {
-    const char* name;
-    int         count;                        // 3 = a triad, doubled to four
-    int         semitones[CHORD_MAX_NOTES];   // above the played note, ascending
+    int count = 1;                            // 1-4; fewer than four are doubled up octaves
+    int semitones[CHORD_MAX_NOTES] = {};
 };
 
-inline constexpr ChordShape CHORDS[16] = {
-    {"MAJOR",      3, {0, 4, 7}},
-    {"MINOR",      3, {0, 3, 7}},
-    {"SUS2",       3, {0, 2, 7}},
-    {"SUS4",       3, {0, 5, 7}},
-    {"DIMINISHED", 3, {0, 3, 6}},
-    {"AUGMENTED",  3, {0, 4, 8}},
-    {"MAJOR 7",    4, {0, 4, 7, 11}},
-    {"MINOR 7",    4, {0, 3, 7, 10}},
-    {"DOMINANT 7", 4, {0, 4, 7, 10}},
-    {"MAJOR 6",    4, {0, 4, 7, 9}},
-    {"MINOR 6",    4, {0, 3, 7, 9}},
-    {"ADD9",       4, {0, 4, 7, 14}},
-    {"MINOR ADD9", 4, {0, 3, 7, 14}},
-    {"MAJOR 9",    4, {0, 4, 11, 14}},   // no fifth: four notes is the limit
-    {"MINOR 9",    4, {0, 3, 10, 14}},
-    {"MINOR 11",   4, {0, 3, 10, 17}},
-};
+// A song chord, made safe to play: at most four notes, each 0..CHORD_NOTE_MAX. An empty list is the
+// root alone. ⚠️ Song files are untrusted.
+inline ChordShape chord_shape(const Chord& c) {
+    ChordShape s;
+    s.count = 0;
+    for (size_t i = 0; i < c.notes.size() && s.count < CHORD_MAX_NOTES; ++i) {
+        const int v = c.notes[i];
+        s.semitones[s.count++] = v < 0 ? 0 : v > CHORD_NOTE_MAX ? CHORD_NOTE_MAX : v;
+    }
+    if (s.count == 0) s.count = 1;
+    return s;
+}
 
-inline const char* chord_name(int value) { return CHORDS[(value >> 4) & 0x0F].name; }
+inline ChordShape chord_shape(const ChordPreset& p) {
+    ChordShape s;
+    s.count = p.count;
+    for (int i = 0; i < p.count; ++i) s.semitones[i] = p.semitones[i];
+    return s;
+}
+
+// The chord CHD byte `value` names in this song (x = the slot). A short pool plays the built-ins.
+inline const Chord* song_chord(const Project& p, int value) {
+    const size_t slot = static_cast<size_t>((value >> 4) & 0x0F);
+    return slot < p.chords.size() ? &p.chords[slot] : nullptr;
+}
+
+inline ChordShape song_chord_shape(const Project& p, int value) {
+    const Chord* c = song_chord(p, value);
+    return c ? chord_shape(*c) : chord_shape(CHORD_PRESETS[(value >> 4) & 0x0F]);
+}
+
+inline std::string chord_name(const Project& p, int value) {
+    const Chord* c = song_chord(p, value);
+    if (!c) return CHORD_PRESETS[(value >> 4) & 0x0F].name;
+    return c->name.empty() ? std::string("CHORD ") + "0123456789ABCDEF"[(value >> 4) & 0x0F] : c->name;
+}
+
+// ── The presets the NAME row cycles (CHORD_PRESETS, model.h) ─────────────────────────────────────
+
+/** The preset with this exact name, or −1. */
+inline int chord_preset_by_name(const std::string& name) {
+    for (int i = 0; i < CHORD_PRESET_COUNT; ++i)
+        if (name == CHORD_PRESETS[i].name) return i;
+    return -1;
+}
+
+inline bool chord_matches_preset(const Chord& c, int index) {
+    if (index < 0 || index >= CHORD_PRESET_COUNT) return false;
+    const ChordPreset& p = CHORD_PRESETS[index];
+    if (static_cast<int>(c.notes.size()) != p.count) return false;
+    for (int i = 0; i < p.count; ++i)
+        if (c.notes[static_cast<size_t>(i)] != p.semitones[i]) return false;
+    return true;
+}
+
+/** Edited away from the preset it is named after (the `*`). False for a name no preset has. */
+inline bool chord_differs_from_its_name(const Chord& c) {
+    const int idx = chord_preset_by_name(c.name);
+    return idx >= 0 && !chord_matches_preset(c, idx);
+}
+
+// The preset the cycle steps from: by name, else by notes, else 0.
+inline int chord_preset_cycle_index(const Chord& c) {
+    const int idx = chord_preset_by_name(c.name);
+    if (idx >= 0) return idx;
+    for (int i = 0; i < CHORD_PRESET_COUNT; ++i)
+        if (chord_matches_preset(c, i)) return i;
+    return 0;
+}
+
+/** Name and notes from preset `index`; the id stays. */
+inline void chord_apply_preset(Chord& c, int index) {
+    if (index < 0 || index >= CHORD_PRESET_COUNT) return;
+    const ChordPreset& p = CHORD_PRESETS[index];
+    c.name = p.name;
+    c.notes.assign(p.semitones, p.semitones + p.count);
+}
+
+// An interval's name for the NOTE rows: +3 "b3", +7 "5", +14 "9". 0..24.
+inline const char* chord_interval_name(int semis) {
+    static const char* const NAMES[25] = {
+        "R",  "b2", "2",  "b3", "3",  "4",  "b5", "5",  "#5", "6",  "b7", "7",  "8",
+        "b9", "9",  "#9", "10", "11", "#11", "12", "b13", "13", "b14", "14", "15",
+    };
+    return semis >= 0 && semis <= 24 ? NAMES[semis] : "";
+}
 
 // y's layout, as the hint names it: "INV 2", "DROP-2 INV 1", "SPREAD".
 inline const char* chord_layout_name(int value) {
@@ -62,17 +132,19 @@ inline void chord_sort(int* v, int n) {
         }
 }
 
-// The notes a CHD byte plays, in semitones from the row's note, ascending. Always four.
-inline int chord_voicing(int value, int out[CHORD_MAX_NOTES]) {
-    const ChordShape& c = CHORDS[(value >> 4) & 0x0F];
-    const int base = c.count, inversion = value & 0x03, layout = (value >> 2) & 0x03;
+// The notes a CHD byte plays with chord `c` (the song's chord x), in semitones from the row's note,
+// ascending. Always four: a chord of fewer notes repeats its lowest an octave up, one at a time (a
+// triad's fourth is its root an octave up, as before chords were editable).
+inline int chord_voicing(const ChordShape& c, int value, int out[CHORD_MAX_NOTES]) {
+    const int base = c.count < 1 ? 1 : c.count > CHORD_MAX_NOTES ? CHORD_MAX_NOTES : c.count;
+    const int inversion = value & 0x03, layout = (value >> 2) & 0x03;
     for (int i = 0; i < base; ++i) out[i] = c.semitones[i];
     for (int s = 0; s < inversion; ++s) {
         chord_sort(out, base);
         out[0] += 12;
     }
     chord_sort(out, base);
-    if (base == 3) out[3] = out[0] + 12;
+    for (int k = base; k < CHORD_MAX_NOTES; ++k) out[k] = out[k - base] + 12;
     const int n = CHORD_MAX_NOTES;
     if (layout == 1)      out[n - 2] -= 12;
     else if (layout == 2) out[n - 3] -= 12;
@@ -84,9 +156,10 @@ inline int chord_voicing(int value, int out[CHORD_MAX_NOTES]) {
 // What a CHD byte plays on `root` (MIDI, where the note sounds): each note pulled onto `scale` on its
 // own, two that land together kept once. Semitones from `root`, ascending; returns how many.
 // A null scale leaves them alone.
-inline int chord_notes(int value, int root, const Scale* scale, int key, int out[CHORD_MAX_NOTES]) {
+inline int chord_notes(const ChordShape& c, int value, int root, const Scale* scale, int key,
+                       int out[CHORD_MAX_NOTES]) {
     int voicing[CHORD_MAX_NOTES] = {};
-    const int n = chord_voicing(value, voicing);
+    const int n = chord_voicing(c, value, voicing);
     int count = 0;
     for (int i = 0; i < n; ++i) {
         int semis = voicing[i];

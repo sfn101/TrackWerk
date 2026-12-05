@@ -42,6 +42,8 @@ extern SoundfontVoice sfVoices[SF_VOICE_COUNT];
 #include "studio/granular_exchange.h"
 #include "studio/granular_disk_take.h"
 
+namespace songcore { struct ChordShape; }
+
 class AudioEngine {
 public:
     LiveResampler liveResampler;
@@ -417,6 +419,10 @@ public:
     // 16 rows × 8 bytes: transpose, volume, then three (fxType, fxValue) pairs.
     void loadTable(int tableId, const uint8_t* rowData);
 
+    // One of the song's 16 chords, for a table's CHD: `count` (1-4) intervals above the note. Until set,
+    // a slot plays its built-in shape. Any thread; the audio thread reads it without a lock.
+    void setChord(int slot, int count, const int semitones[4]);
+
     // Each table column's playhead row on this track, −1 for a column not running.
     void getVoiceTableRows(int trackId, int out[TABLE_LANES]);
 
@@ -685,6 +691,8 @@ public:
 
     // One column's row: lane 0 also carries transpose and volume. Returns true when the row only
     // steered the lane (HOP/THO) and the row it now stands on must play in this same tic.
+    // The chord a CHD byte names: setChord's slot x, else its built-in shape.
+    songcore::ChordShape chordShapeFor(int chdValue) const;
     template <typename V> bool processTableRow(V& voice, const TableRow (&rows)[16], const TableRow& row, int lane,
                                                bool shouldAdvance, int atFrame, float sampleRate,
                                                bool applyNV = true);
@@ -1108,6 +1116,9 @@ private:
     StagedTable<SfEnvOverride, 256> sfEnvOverrides;
 
     TableStore tables;             // 256 tables; the audio thread reads them without a lock
+    // setChord's slots, one word each so a read never tears: byte 0 the count, bytes 1-4 the
+    // intervals. 0 = never set.
+    std::atomic<uint64_t> chordWords[16] = {};
     std::mutex tableWriteMutex;
 
     NoteQueue noteQueue;

@@ -1758,7 +1758,7 @@ void Sequencer::apply_chord(NoteArgs& a) const {
     a.chordCount = 0;
     if (a.chord < 0) return;
     const int sounding = (a.noteOctave + 1) * 12 + a.notePitch + a.pit + a.arp;
-    a.chordCount = chord_notes(a.chord, sounding, scale_for_note(a), track_scale_key(clampi(a.track, 0, 7)),
+    a.chordCount = chord_notes(song_chord_shape(*project_, a.chord), a.chord, sounding, scale_for_note(a), track_scale_key(clampi(a.track, 0, 7)),
                                a.chordNotes);
 }
 

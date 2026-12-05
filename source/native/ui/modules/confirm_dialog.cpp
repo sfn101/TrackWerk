@@ -47,6 +47,7 @@ std::string confirm_dialog_title(ConfirmDialogState::Kind kind, int arg) {
                 case QwertyContext::THEME_SAVE:      return "THEME EXISTS - OVERWRITE?";
                 case QwertyContext::SCALE_SAVE:      return "SCALE EXISTS - OVERWRITE?";
                 case QwertyContext::GROOVE_SAVE:     return "GROOVE EXISTS - OVERWRITE?";
+                case QwertyContext::CHORD_SAVE:      return "CHORD EXISTS - OVERWRITE?";
                 case QwertyContext::REVERB_SAVE:     return "REVERB EXISTS - OVERWRITE?";
                 case QwertyContext::DELAY_SAVE:      return "DELAY EXISTS - OVERWRITE?";
                 default:                             return "SONG EXISTS - OVERWRITE?";

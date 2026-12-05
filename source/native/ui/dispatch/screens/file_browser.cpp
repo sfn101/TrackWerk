@@ -10,6 +10,7 @@
 #include "ui/sample_granular_presets.h"
 #include "ui/groove_io.h"
 #include "ui/scale_io.h"
+#include "ui/chord_io.h"
 #include "ui/std_filesystem.h"   // path_name / path_stem / path_extension / to_lower
 #include "ui/theme_io.h"
 #include "ui/lifecycle.h"        // load_failed_message
@@ -523,6 +524,20 @@ void InputDispatcher::browser_confirm() {
             mark_modified();
             close_file_browser();
             set_status(s_, "SCALE LOADED", true);
+            return;
+        }
+
+        case AppState::BrowserPurpose::LOAD_CHORD: {
+            // Into a copy that keeps the slot's id, committed only once it parses (the scale load's guards).
+            songcore::Chord loaded = host_.project().chords[static_cast<size_t>(s_.currentChord)];
+            if (ext != CHORD_FILE_EXT || !load_chord_file(fs_, path, loaded)) {
+                set_status(b, load_failed_message(fs_, path, songcore::CHORD_FORMAT, "LOAD FAILED"), false);
+                return;
+            }
+            host_.edit_project().chords[static_cast<size_t>(s_.currentChord)] = loaded;
+            mark_modified();
+            close_file_browser();
+            set_status(s_, "CHORD LOADED", true);
             return;
         }
 

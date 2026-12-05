@@ -21,6 +21,7 @@
 12. [TABLE Screen](#12-table-screen)
 13. [GROOVE Screen](#13-groove-screen)
 14. [SCALE Screen](#14-scale-screen)
+14a. [CHORD Screen](#14a-chord-screen)
 15. [MODULATION Screen](#15-modulation-screen)
 16. [MIXER Screen](#16-mixer-screen)
 17. [EFFECTS Screen](#17-effects-screen)
@@ -240,7 +241,9 @@ Row 4  EFFECTS   EFFECTS   EFFECTS    EFFECTS    EFFECTS
 > **SCALE** and **INST POOL** (Row 0) only appear in column 2 and 3 respectively; the rest of Row 0 is **PERFORM**.  
 > **GROOVE** and **MODS** (Row 1) only appear in column 2 and 3 respectively; the rest of Row 1 is **PROJECT**.  
 > **MIXER** and **EFFECTS** (rows 3–4) fill every column, so **R + DOWN** reaches them from any screen on Row 2.  
-> **R + LEFT** on SONG opens the **VI** (visualizer); **R + RIGHT** leaves it.
+> **R + LEFT** on SONG opens the **VI** (visualizer); **R + RIGHT** leaves it.  
+> **R + UP** on SCALE opens **CHORD**, above the grid; **R + DOWN** goes back to SCALE. While you are on CHORD the map
+> shows `CH` above `SC`, and on SCALE a small arrow over its cell says there is one more screen up.
 
 | Combo | Action |
 |---|---|
@@ -1429,6 +1432,69 @@ While you are typing, the note cell follows the last `SCA` or `SCG` written **at
 
 ---
 
+## 14a. CHORD Screen
+
+The song's 16 chords, the ones the **CHD** command plays: `CHD 3y` plays chord `03` of this song. Change a chord here
+and every CHD that uses it plays the new notes.
+
+Navigate here: **R+UP** from SCALE. **R+DOWN** goes back.
+
+```
+CHORD 03            USED ON 4 STEPS
+SLOT       03
+NAME       *SUS4         SAVE  LOAD
+
+NOTE 1     +0   R
+NOTE 2     +5   4
+NOTE 3     +7   5
+NOTE 4     +10  b7
+
+VOICING    ROOT
+START PLAYS: C-4 F-4 G-4 A#4
+```
+
+| Row | Meaning |
+|---|---|
+| Top line | Which chord, and how many CHD commands in the song's phrases and tables use it, so you can see what an edit reaches. `NOT USED` when none does. |
+| SLOT | Which of the 16 chords the rows below show, `00`–`0F`. **B+LEFT/RIGHT** changes it from any row. |
+| NAME | A+LEFT/RIGHT steps through the 23 built-in chords and loads the one you land on. **A** opens the keyboard to type your own name, up to 12 letters; the CHD hint shows it. Changing a note afterwards puts a `*` before the name. **SAVE** and **LOAD** write and read chord files. |
+| NOTE 1–4 | Each note as a distance above the played note in semitones, with its name beside it (`+3 b3`, `+7 5`, `+14 9`). **A+UP/DOWN** moves a semitone, **A+LEFT/RIGHT** an octave, from `+0` to `+24`. NOTE 1 is the root and is always `+0`. **A+B** clears a note to `--`; the notes below it move up. **A** on a `--` row brings a note back. |
+| VOICING | How **START** lays the chord out when you listen to it here: the same 16 layouts as CHD's `Y`. Nothing is saved; in a song, CHD's `Y` picks the layout. |
+
+**START** plays the chord on the current instrument at C-4. Any button stops it. While the song plays, START stops
+the song as on every screen.
+
+A chord of three notes plays its root an octave up as the fourth note, as the built-in triads always have, so all 16
+layouts still work. A chord of one or two notes repeats them an octave up the same way.
+
+### The built-in chords, and chord files
+
+A new song starts with the 16 chords CHD has always played, in the same order (see the table under **CHD**), so older
+songs sound exactly as they did. The NAME row also offers seven more shapes: `OCTAVE`, `FIFTH`, `6/9`, `SPREAD 10`
+(a spread major 7 over a tenth), `7 FLAT 9`, `HALF DIM` and `DIM 7`.
+
+**SAVE** names the chord and writes it to `Presets/Chords` as a `.ptc` file; **LOAD** reads one into the chord you are
+looking at. A chord file from a newer TrackWerk is refused, as songs are.
+
+> [!NOTE]
+> A song whose chords differ from the built-in 16 needs this version or newer: older apps refuse it rather than play
+> the wrong chords. Put the chords back to their built-in shapes to share the song with an older app.
+
+### Controls
+
+| Input | Action |
+|---|---|
+| D-pad UP/DOWN | Move between rows |
+| D-pad LEFT/RIGHT | On the name row, move between the name, SAVE and LOAD |
+| A + LEFT/RIGHT | Change SLOT / step through the built-in chords / a note up or down an octave / change VOICING |
+| A + UP/DOWN | A note up or down a semitone |
+| A | On NAME, type a name. On SAVE or LOAD, run it. On a `--` note, bring a note back |
+| A + B | On a note, clear it |
+| B + LEFT/RIGHT | Previous / next chord |
+| START | Hear the chord; any button stops it |
+
+---
+
 ## 15. MODULATION Screen
 
 The MODULATION screen (MODS) adds up to **4 modulation slots** per instrument. Each slot runs an envelope or LFO targeting a destination parameter — great for volume shapes, pitch vibrato, filter sweeps, and more.
@@ -2112,7 +2178,8 @@ Persists across steps. Configure with **ARC**.
 ### CHD `XY` — Chord
 
 The row's note plays as a chord of four notes, on its own track and through the instrument's one
-filter and effects. `X` picks the chord, `Y` how its notes are laid out. Hold **A** on the value to
+filter and effects. `X` picks one of the song's 16 chords, `Y` how its notes are laid out. The chords
+are edited on the [CHORD screen](#14a-chord-screen); a new song starts with the ones below. Hold **A** on the value to
 see the chord's name and notes over the visualizer.
 
 | X | Chord | X | Chord |
@@ -2127,6 +2194,7 @@ see the chord's name and notes over the visualizer.
 | `7` | minor 7 | `F` | minor 11 |
 
 `0`–`5` are three-note chords; their fourth note is the lowest one an octave up.
+Edit a chord on the CHORD screen and every CHD with that `X` plays the new notes.
 
 | Y | Layout |
 |---|---|
@@ -3353,6 +3421,8 @@ exports and sample-editor saves keep their own folders.
 | From | To | How |
 |---|---|---|
 | Any Row 2 screen | GROOVE | R + UP (column 2) |
+| GROOVE | SCALE | R + UP (column 2) |
+| SCALE | CHORD | R + UP |
 | INSTRUMENT | MODULATION | R + UP (column 3) |
 | Any Row 2 screen | MIXER | R + DOWN |
 | MIXER | EFFECTS | R + DOWN |
@@ -3532,6 +3602,20 @@ exports and sample-editor saves keep their own folders.
 
 ---
 
+### CHORD SCREEN
+
+| Input | Action |
+|---|---|
+| A + UP / DOWN | A note up or down a semitone |
+| A + LEFT / RIGHT | A note up or down an octave; on SLOT, NAME or VOICING, step through |
+| A | NAME: type a name. SAVE / LOAD: run it. `--` note: bring a note back |
+| A + B | Clear a note |
+| B + LEFT / RIGHT | Previous / next chord |
+| START | Hear the chord |
+| R + DOWN | Back to SCALE |
+
+---
+
 ### MODULATION SCREEN
 
 | Input | Action |
@@ -3591,7 +3675,7 @@ Open with **A** on an EQ cell.
 |---|---|---|---|
 | ARP | Arpeggio | `XY` = intervals | Persists — cancel with `ARP 00` |
 | ARC | Arpeggio Config | `XY` | High nibble=mode (0=UP 1=DN 2=PP 3=RND), low=speed |
-| CHD | Chord | `XY` | X = one of 16 chords, Y = inversion and layout. This row's note only. ARC right of it strums it. In a table: columns at TIC 00, FC, FE |
+| CHD | Chord | `XY` | X = one of the song's 16 chords (CHORD screen), Y = inversion and layout. This row's note only. ARC right of it strums it. In a table: columns at TIC 00, FC, FE |
 | CHA | Chance | `XY` | X = chance of the nearest filled FX to its left (or the note), Y = to its right (0=never F=always) |
 | NTH | Nth Pass | `XY` | The row plays on pass X of every Y passes of its phrase (Y=0: on pass X only). Phrase only |
 | PRB | Probability | `XX` | The row plays with a chance of XX/256 on each pass (00 and FF always). Same rows every play and export. Phrase only |
@@ -3847,11 +3931,17 @@ points to where the manual explains it in full.
 ### Files and safety
 
 - **Songs from a newer TrackWerk are refused** with `UPDATE TO OPEN` instead of being opened with parts missing. Songs
-  that use LIMITER CLEAN or an INTERP other than LINEAR need this version; switch them back to share with older ones.
+  that use LIMITER CLEAN, an INTERP other than LINEAR or chords of their own need this version; switch them back to
+  share with older ones.
 - **Damaged songs can be repaired** on request (`FILE DAMAGED - REPAIR?`).
 - **Safe saving:** the last five versions in `Backups/`, a locked file left alone and saved beside it as
   `NAME-backup.ptp`, a read-only folder falling back to `Projects/`.
 - **COPY** saves the song under a new name and keeps the old file. See [PROJECT Screen](#19-project-screen).
+
+### Song
+
+- **The song's own chords.** The CHORD screen (R+UP from SCALE) edits the 16 chords CHD plays, with 23 built-in
+  shapes and `.ptc` chord files. See [CHORD Screen](#14a-chord-screen).
 
 ### Screen
 

@@ -8,6 +8,7 @@
 #include "ui/fx_preset_io.h"     // REVERB/DELAY_FILE_EXT, FX_PRESET_NAME_MAX
 #include "ui/groove_io.h"        // GROOVE_FILE_EXT
 #include "ui/scale_io.h"         // SCALE_FILE_EXT
+#include "ui/chord_io.h"         // CHORD_FILE_EXT
 #include "ui/project_actions.h"  // project_save_path / save_would_replace_other_song
 #include "ui/studio.h"
 #include "studio/sing_text.h"
@@ -38,6 +39,7 @@ SaveKeyboard save_keyboard(QwertyContext c) {
         case QwertyContext::THEME_SAVE:      return {"SAVE THEME:", 20};
         case QwertyContext::SCALE_SAVE:      return {"SAVE SCALE:", 20};
         case QwertyContext::GROOVE_SAVE:     return {"SAVE GROOVE:", 20};
+        case QwertyContext::CHORD_SAVE:      return {"SAVE CHORD:", 20};
         case QwertyContext::REVERB_SAVE:     return {"SAVE REVERB:", FX_PRESET_NAME_MAX};
         case QwertyContext::DELAY_SAVE:      return {"SAVE DELAY:", FX_PRESET_NAME_MAX};
         default:                             return {"SAVE COPY:", PROJECT_NAME_MAX_CHARS};
@@ -57,6 +59,7 @@ std::string InputDispatcher::typed_save_path(QwertyContext c, const std::string&
         case QwertyContext::THEME_SAVE:      return file(text, "THEME", "ptt");
         case QwertyContext::SCALE_SAVE:      return file(text, "SCALE", SCALE_FILE_EXT);
         case QwertyContext::GROOVE_SAVE:     return file(text, "GROOVE", GROOVE_FILE_EXT);
+        case QwertyContext::CHORD_SAVE:      return file(text, "CHORD", CHORD_FILE_EXT);
         // An empty field saves under the name the row shows.
         case QwertyContext::REVERB_SAVE:
             return file(text.empty() ? reverb_preset_display_name(p) : text, "REVERB", REVERB_FILE_EXT);
@@ -114,6 +117,7 @@ void InputDispatcher::run_typed_save(QwertyContext c, const std::string& dir, co
         case QwertyContext::THEME_SAVE:      save_theme_as(dir, text);         break;
         case QwertyContext::SCALE_SAVE:      save_scale_as(dir, text);         break;
         case QwertyContext::GROOVE_SAVE:     save_groove_as(dir, text);        break;
+        case QwertyContext::CHORD_SAVE:      save_chord_as(dir, text);         break;
         case QwertyContext::REVERB_SAVE:     save_reverb_preset_as(dir, text); break;
         case QwertyContext::DELAY_SAVE:      save_delay_preset_as(dir, text);  break;
         case QwertyContext::PROJECT_SAVE_AS:
@@ -247,11 +251,21 @@ void InputDispatcher::qwerty_apply() {
         case QwertyContext::THEME_SAVE:
         case QwertyContext::SCALE_SAVE:
         case QwertyContext::GROOVE_SAVE:
+        case QwertyContext::CHORD_SAVE:
         case QwertyContext::REVERB_SAVE:
         case QwertyContext::DELAY_SAVE:
         case QwertyContext::PROJECT_SAVE_AS:
             typed_save(k.context, k.contextExtra, text);
             break;
+
+        case QwertyContext::CHORD_NAME: {
+            songcore::Chord& chord = host_.edit_project().chords[static_cast<size_t>(s_.currentChord)];
+            if (!text.empty() && chord.name != text) {
+                chord.name = text.substr(0, songcore::CHORD_NAME_MAX);
+                mark_modified();
+            }
+            break;
+        }
 
         case QwertyContext::SAMPLE_NAME: {
             // Renames the editor's sample and its instrument — one thing to the user. Empty keeps the name.

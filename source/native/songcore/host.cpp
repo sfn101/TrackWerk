@@ -933,7 +933,7 @@ void SongcoreHost::preview_note(int instrumentId, const Note& note, int64_t dura
 
     if (chord >= 0) {
         int intervals[CHORD_MAX_NOTES];
-        n.chordCount = chord_notes(chord, n.note, nullptr, 0, intervals);
+        n.chordCount = chord_notes(song_chord_shape(project_, chord), chord, n.note, nullptr, 0, intervals);
         for (int i = 0; i < n.chordCount; ++i) {
             n.chord[i] = intervals[i];
             n.strumOrder[i] = i;
@@ -1270,6 +1270,12 @@ void SongcoreHost::arm_midi_in() {
     }
     if (!engine_) return;
     consumer_.push_tables(project_);
+    // The song's chords, for a table's CHD. Sixteen word stores a poll: whatever changed them (an edit,
+    // a load, an undo) is heard without a hook of its own.
+    for (int slot = 0; slot < 16; ++slot) {
+        const ChordShape c = song_chord_shape(project_, slot << 4);
+        engine_->setChord(slot, c.count, c.semitones);
+    }
     // ⚠️ A program carries its SF slot and rate ratio, which move (PATCH, load, eviction) without
     // passing `push_instrument`. A live key gets no per-note re-send, so re-send what moved.
     const int count = std::min(static_cast<int>(project_.instruments.size()), POOL_INSTRUMENTS);

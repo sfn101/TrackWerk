@@ -371,7 +371,7 @@ void InputDispatcher::on_select_l() {
     switch (s_.currentScreen) {
         case ScreenType::SONG: case ScreenType::CHAIN: case ScreenType::PHRASE:
         case ScreenType::INSTRUMENT: case ScreenType::TABLE: case ScreenType::INST_POOL:
-        case ScreenType::MODS: case ScreenType::GROOVE: case ScreenType::SCALE:
+        case ScreenType::MODS: case ScreenType::GROOVE: case ScreenType::SCALE: case ScreenType::CHORD:
         case ScreenType::MIXER: case ScreenType::EFFECTS: case ScreenType::PROJECT: case ScreenType::PERFORM:
             s_.studioOpen=true;s_.studioTab=3;s_.studioRow=0;s_.studioHelp=false;
             s_.studioAUsed=false;s_.studioBUsed=false;s_.studioConfirm=false;
@@ -390,7 +390,7 @@ void InputDispatcher::on_select_r() {
     switch (s_.currentScreen) {
         case ScreenType::SONG: case ScreenType::CHAIN: case ScreenType::PHRASE:
         case ScreenType::INSTRUMENT: case ScreenType::TABLE: case ScreenType::INST_POOL:
-        case ScreenType::MODS: case ScreenType::GROOVE: case ScreenType::SCALE:
+        case ScreenType::MODS: case ScreenType::GROOVE: case ScreenType::SCALE: case ScreenType::CHORD:
         case ScreenType::MIXER: case ScreenType::EFFECTS: case ScreenType::PROJECT: case ScreenType::PERFORM:
             open_studio_synth(s_,host_.project().instruments[static_cast<size_t>(s_.currentInstrument)]);
             s_.studioShortcutRelease=true;

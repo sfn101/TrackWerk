@@ -348,7 +348,7 @@ inline const std::vector<std::vector<std::string>>& effect_descriptions() {
                       "holds till next TIM or stop"},
         /* 45 NTH */ {"NTH: Row for some passes only", "plays on pass x of every y", "y=0: on pass x, then never",
                       "does nothing in a table"},
-        /* 46 CHD */ {"CHD: Chord on this note", "x=chord 0=maj 1=min .. F=m11", "y=0-3 inversion, +4 drop-2",
+        /* 46 CHD */ {"CHD: Chord on this note", "x=song chord, see CHORD screen", "y=0-3 inversion, +4 drop-2",
                       "+8 drop-3, +C spread"},
         /* 47 PRB */ {"PRB: Chance this row plays", "xx=chance (00 and FF=always)", "80=about half the passes",
                       "same rows every play and export"},

@@ -163,6 +163,10 @@ struct AppState {
     int scaleCursorRow    = 0;
     // SCALE's NAME row only; selection and clipboard see one column of degrees.
     int scaleCursorColumn = 0;
+    int chordCursorRow    = 0;
+    int chordCursorColumn = 0;   // CHORD's NAME row only
+    int chordVoicing      = 0;   // the VOICING row: how START lays the chord out. Never saved
+    int chordCleared      = 7;   // the last note A+B cleared, which A on a `--` row brings back
 
     // Walks the row table in ui/instrument_row_layout.h.
     int instrumentCursorRow    = 0;
@@ -214,6 +218,7 @@ struct AppState {
     int currentTable      = 0;
     int currentGroove     = 0;
     int currentScale      = 0;   // which of the 16 slots the SCALE screen is showing, 0-15
+    int currentChord      = 0;   // which of the song's 16 chords the CHORD screen is showing
 
     // ── Playback, read back each frame ───────────────────────────────────────────────────────────
     // One playhead per track, each independent (ui/playhead.h).
@@ -301,7 +306,8 @@ struct AppState {
         LOAD_STUDIO_FX,     // a .ptfx into the independent Studio FX group
         LOAD_STUDIO_MASTER, // a .ptmaster into the independent mastering group
         LOAD_GRANULAR_SAMPLE, // audio, with existing long-WAV Crop support
-        LOAD_GRANULAR_PRESET  // .ptgrain settings or explicit relative sample patch
+        LOAD_GRANULAR_PRESET, // .ptgrain settings or explicit relative sample patch
+        LOAD_CHORD            // a .ptc into the chord the CHORD screen is showing
     };
     BrowserPurpose browserPurpose = BrowserPurpose::LOAD_SOURCE;
 

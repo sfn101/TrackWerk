@@ -131,8 +131,13 @@ inline NavResult step_sideways(const NavState& s, int step) {
 // R+LEFT on SONG reaches it and only R+RIGHT leaves it. Its remembered column is SONG's.
 inline bool on_visualizer(const NavState& s) { return s.currentScreen == ScreenType::VISUALIZER; }
 
+// CHORD is above SCALE but owns no grid row (the map has room for five): only R+UP on SCALE reaches it,
+// R+DOWN goes back, and R+LEFT/RIGHT drop to PHRASE as SCALE's do. Its column is SCALE's.
+inline bool on_chord(const NavState& s) { return s.currentScreen == ScreenType::CHORD; }
+
 inline NavResult navigate_up(const NavState& s) {
     if (on_visualizer(s)) return {ScreenType::VISUALIZER, 0};
+    if (on_chord(s) || s.currentScreen == ScreenType::SCALE) return {ScreenType::CHORD, 2};
     // INSTRUMENT entered from the pool sits on row 0: nothing above.
     if (s.currentScreen == ScreenType::INSTRUMENT && s.instrumentFromPool)
         return {ScreenType::INSTRUMENT, 3, true};
@@ -141,6 +146,7 @@ inline NavResult navigate_up(const NavState& s) {
 
 inline NavResult navigate_down(const NavState& s) {
     if (on_visualizer(s)) return {ScreenType::VISUALIZER, 0};
+    if (on_chord(s)) return {ScreenType::SCALE, 2};
     if (s.currentScreen == ScreenType::INSTRUMENT && s.instrumentFromPool)
         return {ScreenType::MODS, 3};
     return detail::step_in_column(s, +1);
@@ -149,6 +155,7 @@ inline NavResult navigate_down(const NavState& s) {
 inline NavResult navigate_left(const NavState& s) {
     if (on_visualizer(s)) return {ScreenType::VISUALIZER, 0};
     if (s.currentScreen == ScreenType::SONG) return {ScreenType::VISUALIZER, 0};
+    if (on_chord(s)) return {ScreenType::PHRASE, 2};
     if (detail::is_popup(s.currentScreen)) return {s.currentScreen, s.previousColumn};
 
     // The pool exits to PHRASE; INSTRUMENT entered from the pool returns to it.
@@ -160,6 +167,7 @@ inline NavResult navigate_left(const NavState& s) {
 
 inline NavResult navigate_right(const NavState& s) {
     if (on_visualizer(s)) return {ScreenType::SONG, 0};
+    if (on_chord(s)) return {ScreenType::PHRASE, 2};
     if (detail::is_popup(s.currentScreen)) return {s.currentScreen, s.previousColumn};
 
     // Out of the pool to INSTRUMENT, marked so R+LEFT comes back; nothing to its right.

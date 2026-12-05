@@ -32,7 +32,8 @@ enum class ScreenType {
     MIDI,       // reached from PROJECT > MIDI; not on the R+DPAD grid
     MIDI_MAP,   // …and from MIDI > MAPPING. Not on the grid either
     PERFORM,    // live controls and CPU per track (ui/perform.h); row 0 of the grid, columns 0, 1, 4
-    VISUALIZER  // the visualizer across the main area; left of SONG, off the grid (ui/navigation.h)
+    VISUALIZER, // the visualizer across the main area; left of SONG, off the grid (ui/navigation.h)
+    CHORD       // the song's chords; above SCALE, off the grid (ui/navigation.h)
 };
 
 inline const char* screen_label(ScreenType s) {
@@ -56,6 +57,7 @@ inline const char* screen_label(ScreenType s) {
         case ScreenType::MIDI_MAP:      return "MIDI MAPPING";
         case ScreenType::PERFORM:       return "PERFORM";
         case ScreenType::VISUALIZER:    return "VISUALIZER";
+        case ScreenType::CHORD:         return "CHORD";
     }
     return "";
 }
@@ -85,6 +87,7 @@ inline const char* screen_long_label(ScreenType s) {
         case ScreenType::MIDI_MAP:      return "MIDI MAP";
         case ScreenType::PERFORM:       return "PERFORM";
         case ScreenType::VISUALIZER:    return "VISUALIZER";
+        case ScreenType::CHORD:         return "CHORD";
     }
     return "";
 }
@@ -95,6 +98,7 @@ inline const char* screen_map_label(ScreenType s, bool mainRow) {
     if (mainRow) return screen_short_label(s);
     switch (s) {
         case ScreenType::SCALE:      return "SC";
+        case ScreenType::CHORD:      return "CH";
         case ScreenType::INST_POOL:  return "PL";
         case ScreenType::PROJECT:    return "PR";
         case ScreenType::GROOVE:     return "GR";
@@ -128,6 +132,7 @@ inline const char* screen_short_label(ScreenType s) {
         case ScreenType::MIDI_MAP:      return "MM";
         case ScreenType::PERFORM:       return "PF";
         case ScreenType::VISUALIZER:    return "V";   // MIXER's "V" is never drawn: off the main row it is MX
+        case ScreenType::CHORD:         return "CH";
     }
     return "";
 }

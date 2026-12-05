@@ -24,6 +24,7 @@
 #include "ui/modules/eq_editor.h"
 #include "ui/modules/file_browser.h"
 #include "ui/modules/groove_editor.h"
+#include "ui/modules/chord_editor.h"
 #include "ui/modules/scale_editor.h"
 #include "ui/modules/instrument_editor.h"
 #include "ui/modules/instrument_pool.h"
@@ -463,6 +464,7 @@ class InputDispatcher {
     TableModule            table_{};
     GrooveModule           groove_{};
     ScaleModule            scale_{};
+    ChordModule            chordModule_{};
     InstrumentEditorModule instrument_{};
     InstrumentPoolModule   pool_{};
     ModulationModule       mods_{};
@@ -1023,6 +1025,17 @@ class InputDispatcher {
 
     // Write `<dir>/<name>.ptg` (the keyboard's GROOVE_SAVE).
     void save_groove_as(const std::string& dir, const std::string& typed_text);
+
+    // ── CHORD (ui/dispatch/screens/chord.cpp) ───────────────────────────────────────────────────
+
+    GestureResult chord_screen(Gesture g);
+    CursorContext chord_context() const;
+    bool          chord_edit(const InputAction& action);
+    ChordState    chord_state(const songcore::Project& p) const;
+    // A: NAME opens the keyboard, SAVE / LOAD, a `--` NOTE row brings a note back.
+    void chord_row_action();
+    // Write `<dir>/<name>.ptc` (the keyboard's CHORD_SAVE).
+    void save_chord_as(const std::string& dir, const std::string& typed_text);
 
     // ── MIXER and EFFECTS (ui/dispatch/screens/mixer.cpp) ────────────────────────────────────────
 

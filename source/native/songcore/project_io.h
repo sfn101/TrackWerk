@@ -250,6 +250,19 @@ inline Scale parse_scale(const json& j, int index) {
     return s;
 }
 
+// Song files are untrusted: at most CHORD_FILE_NOTES notes, each 0..CHORD_NOTE_MAX, the name cut to
+// CHORD_NAME_MAX. NOTE 1 is the root, so the first note is +0. A missing list keeps the slot's.
+inline Chord parse_chord(const json& j, int index) {
+    Chord c(index);   // addressed by position, as CHD x is
+    c.name  = get_str(j, "name", c.name).substr(0, CHORD_NAME_MAX);
+    c.notes = parse_int_array(j, "notes", c.notes);
+    if (c.notes.size() > static_cast<size_t>(CHORD_FILE_NOTES)) c.notes.resize(CHORD_FILE_NOTES);
+    for (int& n : c.notes) n = std::clamp(n, 0, CHORD_NOTE_MAX);
+    if (c.notes.empty()) c.notes.push_back(0);
+    c.notes[0] = 0;
+    return c;
+}
+
 inline EqBand parse_eq_band(const json& j) {
     EqBand b;
     b.type = get_int(j, "type", b.type);
@@ -424,13 +437,15 @@ inline std::vector<T> parse_pool(const json& j, const char* k, F&& parse_elem) {
 // carries data it does not know through SAVE.
 struct FileFormat { int version; int minReader; };
 // 2: PROJECT > LIMITER (specs/master-limiter.md). 3: PROJECT > INTERP (specs/sample-interpolation.md).
+// 4: the song's own chords (specs/chord-editor.md); an older app would play the built-in shapes.
 // A song still saves with the lowest format that holds it: see song_format().
-inline constexpr FileFormat SONG_FORMAT{3, 3};
+inline constexpr FileFormat SONG_FORMAT{4, 4};
 inline constexpr FileFormat INSTRUMENT_FORMAT{1, 1};
 inline constexpr FileFormat SCALE_FORMAT{1, 1};
 inline constexpr FileFormat GROOVE_FORMAT{1, 1};
 inline constexpr FileFormat STUDIO_PRESET_FORMAT{1, 1};
 inline constexpr FileFormat GRAIN_PRESET_FORMAT{1, 1};
+inline constexpr FileFormat CHORD_FORMAT{1, 1};
 inline constexpr double FORMAT_NUMBER_MAX = 1000000;
 
 // The TrackWerk version saved into every versioned file as "app". The shell sets it once at boot;
@@ -620,6 +635,7 @@ inline Project parse_project(const json& j) {
     p.tables      = parse_pool<Table>(j, "tables", parse_table);
     p.grooves     = parse_pool<Groove>(j, "grooves", parse_groove);
     p.scales      = parse_pool<Scale>(j, "scales", parse_scale);
+    p.chords      = parse_pool<Chord>(j, "chords", parse_chord);
     p.scaleKey    = get_int(j, "scaleKey", p.scaleKey);
     p.midiSyncOut           = get_int(j, "midiSyncOut", p.midiSyncOut);
     p.midiSendProgramChange = get_bool(j, "midiSendProgramChange", p.midiSendProgramChange);
@@ -663,7 +679,8 @@ inline bool normalize_project(Project& p) {
     if ((int)p.phrases.size() == POOL_PHRASES && (int)p.chains.size() == POOL_CHAINS &&
         (int)p.tracks.size() == POOL_TRACKS && (int)p.instruments.size() == POOL_INSTRUMENTS &&
         (int)p.tables.size() == POOL_TABLES && (int)p.grooves.size() == POOL_GROOVES &&
-        (int)p.eqPresets.size() == POOL_EQPRESETS && (int)p.scales.size() == POOL_SCALES) {
+        (int)p.eqPresets.size() == POOL_EQPRESETS && (int)p.scales.size() == POOL_SCALES &&
+        (int)p.chords.size() == POOL_CHORDS) {
         return repairedIds;
     }
     Project d = make_default_project();
@@ -681,6 +698,7 @@ inline bool normalize_project(Project& p) {
     fix(p.grooves,     d.grooves,     POOL_GROOVES);
     fix(p.eqPresets,   d.eqPresets,   POOL_EQPRESETS);
     fix(p.scales,      d.scales,      POOL_SCALES);
+    fix(p.chords,      d.chords,      POOL_CHORDS);
     return true;
 }
 
@@ -896,6 +914,26 @@ inline void emit_scale(JsonWriter& w, const Scale& s) {
     w.end_object();
 }
 
+inline void emit_chord(JsonWriter& w, const Chord& c) {
+    w.begin_object();
+    w.field_int("id", c.id);
+    w.field_string("name", c.name);
+    emit_int_array(w, "notes", c.notes);
+    w.end_object();
+}
+
+// Has any chord left its built-in shape? Then the song saves `chords` (format 4); otherwise the pool
+// is omitted whole and the file stays what older apps read.
+inline bool chords_authored(const Project& p) {
+    if ((int)p.chords.size() != POOL_CHORDS) return !p.chords.empty();
+    for (int i = 0; i < POOL_CHORDS; ++i) {
+        const Chord d(i);
+        const Chord& c = p.chords[static_cast<size_t>(i)];
+        if (c.name != d.name || c.notes != d.notes) return true;
+    }
+    return false;
+}
+
 inline void emit_eq_band(JsonWriter& w, const EqBand& b) {
     w.begin_object();
     if (b.type != 0)    w.field_int("type", b.type);
@@ -1041,6 +1079,7 @@ inline void emit_pool(JsonWriter& w, const char* key, const std::vector<T>& pool
 // The numbers a song is saved with: the lowest format that holds everything in it, so a song using
 // nothing newer still opens in older apps.
 inline FileFormat song_format(const Project& p) {
+    if (detail::chords_authored(p)) return FileFormat{4, 4};
     if (p.interpMode != 1) return FileFormat{3, 3};
     return p.limiterMode != 0 ? FileFormat{2, 2} : FileFormat{1, 1};
 }
@@ -1123,6 +1162,8 @@ inline std::string serialize_project(const Project& p) {
         if (anyAuthored) emit_pool(w, "scales", p.scales, emit_scale);
     }
     if (p.scaleKey != 0) w.field_int("scaleKey", p.scaleKey);
+    // ⚠️ Omitted whole while every chord is its built-in shape, like the scales above.
+    if (chords_authored(p)) emit_pool(w, "chords", p.chords, emit_chord);
     // MIDI. ⚠️ `midiSendProgramChange` defaults to TRUE: inverted guard.
     if (p.midiSyncOut != 0)          w.field_int("midiSyncOut", p.midiSyncOut);
     if (!p.midiSendProgramChange)    w.field_bool("midiSendProgramChange", p.midiSendProgramChange);

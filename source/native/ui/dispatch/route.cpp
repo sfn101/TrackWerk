@@ -57,6 +57,7 @@ const D::ScreenHandler D::SCREENS[] = {
     {ScreenType::TABLE,         &D::table_screen,         &D::table_context,         &D::table_edit,         nullptr, &TABLE_GRID},
     {ScreenType::GROOVE,        &D::groove_screen,        &D::groove_context,        &D::groove_edit,        nullptr, nullptr},
     {ScreenType::SCALE,         &D::scale_screen,         &D::scale_context,         &D::scale_edit,         nullptr, nullptr},
+    {ScreenType::CHORD,         &D::chord_screen,         &D::chord_context,         &D::chord_edit,         nullptr, nullptr},
     {ScreenType::MIXER,         &D::mixer_screen,         &D::mixer_context,         &D::mixer_edit,         &D::mixer_knob, nullptr},
     {ScreenType::EFFECTS,       &D::effects_screen,       &D::effects_context,       &D::effects_edit,       &D::effects_knob, nullptr},
     {ScreenType::PERFORM,       &D::perform_screen,       nullptr,                   nullptr,                nullptr, nullptr},

@@ -22,6 +22,7 @@
 #include "ui/modules/midi_map_editor.h"
 #include "ui/modules/modulation.h"
 #include "ui/modules/sample_editor.h"
+#include "ui/modules/chord_editor.h"
 #include "ui/modules/scale_editor.h"
 #include "ui/screen.h"
 #include "ui/settings_row_layout.h"
@@ -396,6 +397,13 @@ enum class HelpTopic {
     SET_INTERP_LIMIT,
     SET_LATENCY,
     SET_KEY_BAR,
+    SCREEN_CHORD,
+    CHORD_SLOT,
+    CHORD_NAME,
+    CHORD_SAVE,
+    CHORD_LOAD,
+    CHORD_NOTE,
+    CHORD_VOICING,
 
     COUNT
 };
@@ -724,7 +732,8 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"MOVE:",
       "←/→ on NAME: name, SAVE, LOAD",
       "B+←/→ scale by 1",
-      "R+↓ GROOVE, R+←/→ PHRASE",
+      "R+↑ CHORD, R+↓ GROOVE",
+      "R+←/→ PHRASE",
       "",
       "EDIT:",
       "A+D-PAD on NAME: built-in scale",
@@ -3334,6 +3343,96 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "START) are left out. OFF gives",
       "the space back to the screen."},
      {"A+←/→ turns it ON or OFF"}},
+    /* SCREEN_CHORD */
+    {"CHORD: the chords CHD plays", "The song has 16 chords. CHD x", "plays chord x of this song.",
+     {"Each chord is up to four notes",
+      "above the note it is played on.",
+      "Change one here and every CHD",
+      "that uses it changes too: the",
+      "top line says how many. A new",
+      "song starts with 16 common",
+      "chords."},
+     {"MOVE:",
+      "←/→ on NAME: name, SAVE, LOAD",
+      "B+←/→ chord by 1",
+      "R+↓ SCALE, R+←/→ PHRASE",
+      "",
+      "EDIT:",
+      "A+D-PAD on NAME: built-in chord",
+      "A on NAME types a name",
+      "A+↑/↓ on a note: a semitone",
+      "A+←/→ on a note: an octave",
+      "A+B on a note clears it",
+      "A on -- brings a note back",
+      "",
+      "PLAY:",
+      "START plays the chord on C-4",
+      "any button stops it",
+      "R+START plays the whole song",
+      "",
+      "BASICS:",
+      "D-PAD moves the cursor",
+      "SELECT opens help",
+      "SELECT+START opens the show view",
+      "L+SELECT opens Studio PUNCH",
+      "R+SELECT opens Studio SYNTH",
+      "L+R held 1 s opens audio drivers"}},
+    /* CHORD_SLOT */
+    {"SLOT: which chord this is", "CHD x plays chord x. The song", "has 16, from 0 to F.",
+     {"Picks which of the 16 chords",
+      "the rows below show. CHD 3y",
+      "plays chord 03."},
+     {"A+←/→ picks the chord",
+      "B+←/→ does too, from any row"}},
+    /* CHORD_NAME */
+    {"NAME: what the chord is called", "The CHD hint shows this name.", "A star means notes changed.",
+     {"A+D-PAD steps through the 23",
+      "built-in chords, which replaces",
+      "the notes below. A opens the",
+      "keyboard to type your own name.",
+      "A star before the name means a",
+      "note was changed, so it is no",
+      "longer the chord it is named."},
+     {"A+D-PAD picks a built-in chord",
+      "A types a name, up to 12 letters"}},
+    /* CHORD_SAVE */
+    {"SAVE: keep this chord", "Writes a file you can load", "into any other song.",
+     {"Saves this chord under a name in",
+      "the Chords folder. LOAD can then",
+      "open it in any song."},
+     {"A opens the keyboard to name it",
+      "START on the keyboard saves",
+      "SELECT+B on the keyboard cancels"}},
+    /* CHORD_LOAD */
+    {"LOAD: open a chord", "Replaces the name and notes", "of this chord.",
+     {"Opens the file browser on your",
+      "saved chords. Loading one",
+      "replaces this chord, so every",
+      "CHD that uses it changes too."},
+     {"A opens the file browser",
+      "A there loads it, B goes back"}},
+    /* CHORD_NOTE */
+    {"NOTE: one note of the chord", "How far above the played note,", "+0 to +24 semitones.",
+     {"The distance in semitones,",
+      "with its name beside it: +3 is",
+      "a minor third, +7 a fifth.",
+      "NOTE 1 is always the root.",
+      "-- is not used: a chord of",
+      "three notes plays its root",
+      "an octave up as the fourth."},
+     {"A+↑/↓ moves a semitone",
+      "A+←/→ moves an octave",
+      "A+B clears it, the notes below",
+      "move up",
+      "A on -- brings a note back"}},
+    /* CHORD_VOICING */
+    {"VOICING: how START plays it", "Only for listening here. CHD y", "picks the voicing in a song.",
+     {"Lays the chord out as CHD y",
+      "does: root, inversions, drop-2,",
+      "drop-3 or spread. START plays",
+      "it. Nothing is saved."},
+     {"A+←/→ picks the voicing",
+      "START plays the chord"}},
 };
 
 // ─── Rules 2 and 3, as compile errors — at runtime they fail silently ────────────────────────────
@@ -3443,6 +3542,7 @@ inline HelpTopic help_screen_topic(ScreenType screen) {
         case ScreenType::MIDI_MAP:      return HelpTopic::SCREEN_MIDI_MAP;
         case ScreenType::PERFORM:       return HelpTopic::SCREEN_PERFORM;
         case ScreenType::VISUALIZER:    return HelpTopic::SCREEN_VISUALIZER;
+        case ScreenType::CHORD:         return HelpTopic::SCREEN_CHORD;
     }
     return HelpTopic::NONE;
 }
@@ -3563,6 +3663,18 @@ inline HelpTopic groove_cell_topic(int column, int panel_row, int panel_column) 
 }
 
 // SCALE: the NAME row has three cells; the rows below are degrees.
+inline HelpTopic chord_cell_topic(int row, int column) {
+    switch (row) {
+        case CHORD_SLOT_ROW: return HelpTopic::CHORD_SLOT;
+        case CHORD_NAME_ROW:
+            return column == CHORD_NAME_COL_SAVE ? HelpTopic::CHORD_SAVE
+                 : column == CHORD_NAME_COL_LOAD ? HelpTopic::CHORD_LOAD
+                                                 : HelpTopic::CHORD_NAME;
+        case CHORD_VOICING_ROW: return HelpTopic::CHORD_VOICING;
+        default: return chord_row_note(row) >= 0 ? HelpTopic::CHORD_NOTE : HelpTopic::NONE;
+    }
+}
+
 inline HelpTopic scale_cell_topic(int row, int column) {
     if (row == SCALE_NAME_ROW) {
         if (column == SCALE_NAME_COL_SAVE) return HelpTopic::SCALE_SAVE;
@@ -3920,6 +4032,9 @@ inline HelpTopic help_topic(const AppState& s) {
             break;
         case ScreenType::SCALE:
             cell = detail::scale_cell_topic(s.scaleCursorRow, s.scaleCursorColumn);
+            break;
+        case ScreenType::CHORD:
+            cell = detail::chord_cell_topic(s.chordCursorRow, s.chordCursorColumn);
             break;
         case ScreenType::MODS:
             // Guarded like INSTRUMENT.

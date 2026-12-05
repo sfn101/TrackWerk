@@ -7,7 +7,7 @@
 #include <string>
 
 class AudioEngine;
-namespace songcore { class SongcoreHost; }
+namespace songcore { class SongcoreHost; struct Project; }
 namespace pt::ui {
 class Canvas;
 struct AppState;
@@ -30,7 +30,8 @@ struct HarmonyState {
     std::string status;
 };
 
-void harmony_load(HarmonyState&, bool keepLocks);
+// `project` gives the song's chords, for the closest inversions; null = the built-in shapes.
+void harmony_load(HarmonyState&, bool keepLocks, const songcore::Project* project = nullptr);
 void harmony_stop(HarmonyState&, songcore::SongcoreHost&);
 bool harmony_button(const ButtonEvent&, AppState&, songcore::SongcoreHost&, AudioEngine&);
 bool harmony_tick(AppState&, songcore::SongcoreHost&, AudioEngine&, uint64_t now);

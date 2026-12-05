@@ -533,6 +533,17 @@ GrooveState groove_state(const AppState& s) {
     return gs;
 }
 
+ChordState chord_state(const AppState& s) {
+    ChordState cs{s.project->chords[static_cast<size_t>(s.currentChord)]};
+    cs.slot         = s.currentChord;
+    cs.voicing      = s.chordVoicing;
+    cs.usedOn       = chord_usage(*s.project, s.currentChord);
+    cs.cursorRow    = s.chordCursorRow;
+    cs.cursorColumn = s.chordCursorColumn;
+    cs.theme        = s.theme;
+    return cs;
+}
+
 ScaleState scale_state(const AppState& s) {
     ScaleState cs{s.project->scales[static_cast<size_t>(s.currentScale)]};
     cs.key          = s.project->scaleKey;
@@ -701,6 +712,7 @@ void TrackerLayout::draw_editor(Canvas& c, const AppState& s, int x, int y, int 
         case ScreenType::TABLE:      tableModule_.draw(c, x, y, table_state(s)); break;
         case ScreenType::GROOVE:     grooveModule_.draw(c, x, y, groove_state(s)); break;
         case ScreenType::SCALE:      scaleModule_.draw(c, x, y, scale_state(s)); break;
+        case ScreenType::CHORD:      chordModule_.draw(c, x, y, chord_state(s)); break;
         case ScreenType::INSTRUMENT: instrumentEditor_.draw(c, x, y, instrument_state(s)); break;
         case ScreenType::INST_POOL:  instrumentPool_.draw(c, x, y, pool_state(s)); break;
         case ScreenType::MODS:       modulation_.draw(c, x, y, mods_state(s)); break;
@@ -840,7 +852,7 @@ bool TrackerLayout::draw_chord_hint(Canvas& c, const AppState& s, int scopeY) co
         return false;
     }
 
-    std::string head  = std::string(songcore::chord_name(value)) + "  " + songcore::chord_layout_name(value);
+    std::string head  = songcore::chord_name(p, value) + "  " + songcore::chord_layout_name(value);
     std::string notes = where;
     if (where.empty()) {
         if (s.currentScreen == ScreenType::PHRASE) {
@@ -850,7 +862,7 @@ bool TrackerLayout::draw_chord_hint(Canvas& c, const AppState& s, int scopeY) co
             notes = "ON " + songcore::note_name(songcore::note_from_midi(root)) + ":";
         }
         int semis[songcore::CHORD_MAX_NOTES];
-        const int n = songcore::chord_notes(value, root, scale, key, semis);
+        const int n = songcore::chord_notes(songcore::song_chord_shape(p, value), value, root, scale, key, semis);
         for (int i = 0; i < n; ++i) {
             if (!notes.empty()) notes += ' ';
             notes += songcore::note_name(songcore::note_from_midi(root + semis[i]));

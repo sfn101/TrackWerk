@@ -533,6 +533,7 @@ add_library(pt-ui STATIC
         ui/dispatch/screens/project.cpp
         ui/dispatch/screens/sample_editor.cpp
         ui/dispatch/screens/scale_groove.cpp
+        ui/dispatch/screens/chord.cpp
         ui/dispatch/screens/sequencer.cpp
         ui/dispatch/sub_screens.cpp
         ui/layout.cpp
@@ -567,6 +568,7 @@ add_library(pt-ui STATIC
         ui/modules/qwerty_keyboard.cpp
         ui/modules/render_dialog.cpp
         ui/modules/scale_editor.cpp
+        ui/modules/chord_editor.cpp
         ui/modules/sample_editor.cpp
         ui/modules/settings_editor.cpp
         ui/modules/song_editor.cpp
@@ -1068,6 +1070,8 @@ if(PT_STUDIO_CHECK OR PT_SAFETY_CHECK)
  target_link_libraries(pthelp-units-check PRIVATE pt-ui)
  add_executable(ptkey-bar-check ../tests/studio/key_bar.cpp)
  target_link_libraries(ptkey-bar-check PRIVATE pt-ui)
+ add_executable(ptchord-editor-check ../tests/studio/chord_editor.cpp)
+ target_link_libraries(ptchord-editor-check PRIVATE pt-ui)
  add_executable(ptshortcut-fixes-check ../tests/studio/shortcut_fixes.cpp)
  target_link_libraries(ptshortcut-fixes-check PRIVATE pt-ui)
  # The bundled demo songs and samples (ui/bundled_content.h), read from the tree's content/.

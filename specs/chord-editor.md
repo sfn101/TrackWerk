@@ -9,18 +9,20 @@ picks a chord (x) and one of 16 voicings (y).
 
 ## The CHORD screen
 
-The CHORD screen is built like SCALE and sits between SCALE and GROOVE in the screen map (R+D-pad).
+The CHORD screen is built like SCALE. It sits **above SCALE, off the grid** (decided 2026-12-05: the 5×5 map has no
+room for a sixth row): R+UP on SCALE reaches it, R+DOWN goes back, R+LEFT/RIGHT drop to PHRASE. On CHORD the map
+shows `CH` over `SC`; on SCALE a small arrow over its cell says there is one more screen up.
 
 | Row | What it does |
 |---|---|
 | SLOT 00-0F | Which of the song's 16 chords is edited |
 | NAME | A+LEFT/RIGHT cycles the built-in presets; editing a note adds `*` (`MINOR 7*`). A opens the keyboard to type a name of up to 12 characters, which `CHD`'s hint and the chord pen's list show |
-| NOTE 1-4 | Each an interval above the root, shown as a number and a name (`+3  b3`, `+7  5`, `+10  b7`, `+14  9`). A+UP/DOWN moves a semitone, A+LEFT/RIGHT an octave, range 0 to +24. NOTE 1 is always the root (+0). A row can be `--` (unused) |
+| NOTE 1-4 | Each an interval above the root, shown as a number and a name (`+3  b3`, `+7  5`, `+10  b7`, `+14  9`). A+UP/DOWN moves a semitone, A+LEFT/RIGHT an octave, range 0 to +24. NOTE 1 is always the root (+0). A row can be `--` (unused): **A+B clears a note and the notes below move up** (no gaps), **A on a `--` row brings one back** at the value last cleared (decided 2026-12-05) |
 | VOICING | Preview only: the voicing START plays. Nothing is stored |
 | SAVE / LOAD | `.ptc` chord files in `Chords/`, with save-under-new-name.md and refuse-newer-files.md |
 
 - **Triads:** a chord with 3 used notes doubles its root an octave up as its fourth note, as today, so all 16 voicings
-  still work.
+  still work. A chord of 1 or 2 notes repeats its notes an octave up the same way.
 - **Hearing a chord:** START plays the chord on the current instrument at C-4 in the VOICING row's layout. Any button
   stops it.
 - **The header** shows `USED ON n STEPS` (or `NOT USED`), so you can see what an edit affects: every `CHD` using that
@@ -31,7 +33,8 @@ The CHORD screen is built like SCALE and sits between SCALE and GROOVE in the sc
 One built-in chord list for the whole app:
 - today's 16 shapes;
 - the shapes only Plaits' chord engine has: octave, fifth, 6/9, spread major 10th, dominant 7♭9, half-diminished, fully
-  diminished, as 4-note shapes.
+  diminished, as 4-note shapes. Named `OCTAVE`, `FIFTH`, `6/9`, `SPREAD 10`, `7 FLAT 9`, `HALF DIM`, `DIM 7`: the grid
+  font has no lowercase, so `b9` would read `B9`.
 
 ## Songs
 
@@ -39,8 +42,12 @@ One built-in chord list for the whole app:
   exactly the same.
 - Each chord's notes are stored as a **list**, so a later item can allow more than 4 without a format change. Only the
   screen enforces 4 (`CHORD_MAX_NOTES`).
-- **File format:** song chords raise the song's `version` and `minReader`. An older app would play the fixed shapes
-  instead.
+- **File format:** song chords raise the song's `version` and `minReader` to **4**. An older app would play the fixed
+  shapes instead, so it refuses the song. A song whose chords are all the built-in 16 saves no `chords` and keeps its
+  lower format. Upstream has no format numbers, so 4 collides with nothing there; upstream cannot read a song's own
+  chords (it plays its fixed table).
+- **Where chord files live:** `Presets/Chords`, made on first use, like the other preset folders.
+- **The audio engine** gets a copy of the 16 chords for a table's CHD (`AudioEngine::setChord`), re-sent every UI poll.
 
 ## Who reads the song's chords
 

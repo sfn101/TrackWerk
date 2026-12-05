@@ -1,0 +1,112 @@
+// The CHORD screen (specs/chord-editor.md): its buttons, what A does, hearing the chord, and its file.
+
+#include "ui/dispatch/dispatch_common.h"
+
+#include "songcore/chords.h"
+#include "ui/chord_io.h"   // .ptc
+
+#include <string>
+
+namespace pt::ui {
+
+GestureResult InputDispatcher::chord_screen(Gesture g) {
+    switch (g) {
+        case Gesture::A:
+            chord_row_action();
+            return GestureResult::TAKEN;
+
+        case Gesture::B_LEFT:
+        case Gesture::B_RIGHT:
+            s_.currentChord = step_wrapping(s_.currentChord, g == Gesture::B_LEFT ? -1 : +1, songcore::POOL_CHORDS);
+            return GestureResult::TAKEN;
+
+        // START plays the chord on the current instrument at C-4, laid out as VOICING says; the next
+        // button stops it. While the song plays, START stops the song as everywhere.
+        case Gesture::START:
+            if (host_.is_playing()) return GestureResult::PASS;
+            host_.stop_preview(/*cut=*/true);
+            host_.preview_note(s_.currentInstrument, songcore::note_from_midi(60), /*durationFrames=*/0,
+                               /*rootAudition=*/false, /*tableIdOverride=*/-1,
+                               (s_.currentChord << 4) | (s_.chordVoicing & 0x0F));
+            return GestureResult::TAKEN;
+
+        case Gesture::STOP_PREVIEW:
+            host_.stop_preview();
+            return GestureResult::TAKEN;
+
+        default:
+            return GestureResult::PASS;
+    }
+}
+
+ChordState InputDispatcher::chord_state(const songcore::Project& p) const {
+    ChordState cs{p.chords[static_cast<size_t>(s_.currentChord)]};
+    cs.slot         = s_.currentChord;
+    cs.voicing      = s_.chordVoicing;
+    cs.cursorRow    = s_.chordCursorRow;
+    cs.cursorColumn = s_.chordCursorColumn;
+    return cs;
+}
+
+CursorContext InputDispatcher::chord_context() const { return chordModule_.cursor_context(chord_state(*s_.project)); }
+
+bool InputDispatcher::chord_edit(const InputAction& action) {
+    songcore::Chord& chord = host_.edit_project().chords[static_cast<size_t>(s_.currentChord)];
+    const ChordInputResult r = chordModule_.handle_input(chord, s_.currentChord, s_.chordVoicing, s_.chordCursorRow,
+                                                         s_.chordCursorColumn, action);
+    if (r.newSlot >= 0) s_.currentChord = r.newSlot;
+    if (r.newVoicing >= 0) s_.chordVoicing = r.newVoicing;
+    if (r.cleared >= 0) s_.chordCleared = r.cleared;
+    return r.modified;
+}
+
+void InputDispatcher::chord_row_action() {
+    songcore::Project& p = host_.edit_project();
+    songcore::Chord& chord = p.chords[static_cast<size_t>(s_.currentChord)];
+
+    if (s_.chordCursorRow == CHORD_NAME_ROW) {
+        switch (s_.chordCursorColumn) {
+            case CHORD_NAME_COL_NAME:
+                open_qwerty(QwertyContext::CHORD_NAME, chord.name, "CHORD NAME:", "", songcore::CHORD_NAME_MAX);
+                return;
+            case CHORD_NAME_COL_SAVE: {
+                const std::string dir = chords_directory(fs_);
+                if (dir.empty()) { set_status(s_, "NO FOLDER", false); return; }
+                const std::string seed = safe_file_name(chord.name);
+                open_qwerty(QwertyContext::CHORD_SAVE, seed.empty() ? "CHORD" : seed, "SAVE CHORD:", dir,
+                            /*max_length=*/20, /*clear_on_first_b=*/true);
+                return;
+            }
+            case CHORD_NAME_COL_LOAD: {
+                const std::string dir = chords_directory(fs_);
+                if (dir.empty()) { set_status(s_, "NO FOLDER", false); return; }
+                open_file_browser(AppState::BrowserPurpose::LOAD_CHORD, dir, {CHORD_FILE_EXT});
+                return;
+            }
+            default: return;
+        }
+    }
+
+    // A on a `--` NOTE row: the next note comes back, at what A+B last cleared. Four at most.
+    const int k = chord_row_note(s_.chordCursorRow);
+    if (k > 0 && k >= static_cast<int>(chord.notes.size()) && chord.notes.size() < songcore::CHORD_MAX_NOTES) {
+        chord.notes.push_back(s_.chordCleared);
+        s_.chordCursorRow = CHORD_NOTE_ROW + static_cast<int>(chord.notes.size()) - 1;
+        mark_modified();
+    }
+}
+
+void InputDispatcher::save_chord_as(const std::string& dir, const std::string& typed_text) {
+    const std::string path = typed_save_path(QwertyContext::CHORD_SAVE, dir, typed_text);
+    songcore::Chord& chord = host_.edit_project().chords[static_cast<size_t>(s_.currentChord)];
+    // The chord takes the name it was saved under, which clears the `*`.
+    const std::string want = (typed_text.empty() ? chord.name : typed_text).substr(0, songcore::CHORD_NAME_MAX);
+    if (chord.name != want) {
+        chord.name = want;
+        mark_modified();
+    }
+    const bool ok = save_chord_file(fs_, path, chord);
+    set_status(s_, ok ? "CHORD SAVED" : "SAVE FAILED", ok);
+}
+
+}  // namespace pt::ui

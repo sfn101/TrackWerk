@@ -482,7 +482,7 @@ bool AudioEngine::processTableRow(V& voice, const TableRow (&rows)[16], const Ta
             case FX_CHD: {
                 if (L.ticRate != 0x00 && L.ticRate != 0xFC && L.ticRate != 0xFE) break;
                 int semis[songcore::CHORD_MAX_NOTES] = {}, wait[songcore::CHORD_MAX_NOTES] = {};
-                const int n = songcore::chord_notes(fxValue, 0, nullptr, 0, semis);
+                const int n = songcore::chord_notes(chordShapeFor(fxValue), fxValue, 0, nullptr, 0, semis);
                 const int arc = strumForChord(rows, voice.lanes, lane);
                 const int t = voice.getTrackId();
                 const bool strum = arc > 0 && (arc & 0x0F) > 0 && n > 1 && t >= 0 && t < SF_VOICE_COUNT;
@@ -676,6 +676,24 @@ void AudioEngine::applyTableRamps(V& voice, const TableRow* rows,
             default: break;   // the registry admits nothing else the table has an arm for
         }
     }
+}
+
+void AudioEngine::setChord(int slot, int count, const int semitones[4]) {
+    if (slot < 0 || slot >= 16 || count < 1 || count > songcore::CHORD_MAX_NOTES) return;
+    uint64_t w = static_cast<uint64_t>(count);
+    for (int i = 0; i < count; ++i)
+        w |= static_cast<uint64_t>(std::clamp(semitones[i], 0, 0xFF)) << (8 * (i + 1));
+    chordWords[slot].store(w, std::memory_order_release);
+}
+
+songcore::ChordShape AudioEngine::chordShapeFor(int chdValue) const {
+    const int slot = (chdValue >> 4) & 0x0F;
+    const uint64_t w = chordWords[slot].load(std::memory_order_acquire);
+    if (w == 0) return songcore::chord_shape(songcore::CHORD_PRESETS[slot]);
+    songcore::ChordShape c;
+    c.count = static_cast<int>(w & 0xFF);
+    for (int i = 0; i < c.count; ++i) c.semitones[i] = static_cast<int>((w >> (8 * (i + 1))) & 0xFF);
+    return c;
 }
 
 void AudioEngine::loadTable(int tableId, const uint8_t* rowData) {

@@ -110,6 +110,7 @@ void InputDispatcher::on_r_start() {
         case ScreenType::TABLE:
         case ScreenType::GROOVE:
         case ScreenType::SCALE:
+        case ScreenType::CHORD:
         case ScreenType::INSTRUMENT:
         case ScreenType::INST_POOL:
         case ScreenType::MODS:

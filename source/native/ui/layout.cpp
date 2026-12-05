@@ -538,6 +538,8 @@ ChordState chord_state(const AppState& s) {
     cs.slot         = s.currentChord;
     cs.voicing      = s.chordVoicing;
     cs.usedOn       = chord_usage(*s.project, s.currentChord);
+    cs.keyCursor    = s.chordKeyCursor;
+    cs.scaleMask    = chord_scale_mask(*s.project);
     cs.cursorRow    = s.chordCursorRow;
     cs.cursorColumn = s.chordCursorColumn;
     cs.theme        = s.theme;

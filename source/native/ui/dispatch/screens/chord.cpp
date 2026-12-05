@@ -9,6 +9,23 @@
 
 namespace pt::ui {
 
+namespace {
+// The instrument START plays the chord on: the current one if it makes a sound, else the first that
+// does. −1 when none has a sound yet.
+int chord_preview_instrument(const songcore::SongcoreHost& host, int current) {
+    const auto& pool = host.project().instruments;
+    auto sounds = [&](int id) {
+        return id >= 0 && id < static_cast<int>(pool.size()) &&
+               (pool[static_cast<size_t>(id)].instrumentType == songcore::InstrumentType::EXTERNAL ||
+                host.instrument_media_ready(id));
+    };
+    if (sounds(current)) return current;
+    for (int id = 0; id < static_cast<int>(pool.size()); ++id)
+        if (sounds(id)) return id;
+    return -1;
+}
+}  // namespace
+
 GestureResult InputDispatcher::chord_screen(Gesture g) {
     switch (g) {
         case Gesture::A:
@@ -22,13 +39,20 @@ GestureResult InputDispatcher::chord_screen(Gesture g) {
 
         // START plays the chord on the current instrument at C-4, laid out as VOICING says; the next
         // button stops it. While the song plays, START stops the song as everywhere.
-        case Gesture::START:
+        case Gesture::START: {
             if (host_.is_playing()) return GestureResult::PASS;
+            const int instrument = chord_preview_instrument(host_, s_.currentInstrument);
+            if (instrument < 0) {
+                set_status(s_, "LOAD A SOUND TO HEAR IT", false);
+                return GestureResult::TAKEN;
+            }
+            if (instrument != s_.currentInstrument) set_status(s_, "PLAYS ON INSTRUMENT " + songcore::hex2(instrument), true);
             host_.stop_preview(/*cut=*/true);
-            host_.preview_note(s_.currentInstrument, songcore::note_from_midi(60), /*durationFrames=*/0,
+            host_.preview_note(instrument, songcore::note_from_midi(60), /*durationFrames=*/0,
                                /*rootAudition=*/false, /*tableIdOverride=*/-1,
                                (s_.currentChord << 4) | (s_.chordVoicing & 0x0F));
             return GestureResult::TAKEN;
+        }
 
         case Gesture::STOP_PREVIEW:
             host_.stop_preview();
@@ -45,6 +69,8 @@ ChordState InputDispatcher::chord_state(const songcore::Project& p) const {
     cs.voicing      = s_.chordVoicing;
     cs.cursorRow    = s_.chordCursorRow;
     cs.cursorColumn = s_.chordCursorColumn;
+    cs.keyCursor    = s_.chordKeyCursor;
+    cs.scaleMask    = chord_scale_mask(p);
     return cs;
 }
 
@@ -85,6 +111,17 @@ void InputDispatcher::chord_row_action() {
             }
             default: return;
         }
+    }
+
+    // A on KEYS: the key under the cursor goes in or out of the chord.
+    if (s_.chordCursorRow == CHORD_KEYS_ROW) {
+        switch (chord_toggle_key(chord, s_.chordKeyCursor)) {
+            case ChordKeyResult::ADDED:
+            case ChordKeyResult::REMOVED: mark_modified(); break;
+            case ChordKeyResult::ROOT:    set_status(s_, "THE ROOT STAYS", false); break;
+            case ChordKeyResult::FULL:    set_status(s_, "4 NOTES MAX", false); break;
+        }
+        return;
     }
 
     // A on a `--` NOTE row: the next note comes back, at what A+B last cleared. Four at most.

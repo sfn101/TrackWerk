@@ -4,14 +4,16 @@
 #include "songcore/effects.h"
 #include "ui/helpers.h"
 
+#include <cstddef>
 #include <string>
 
 namespace pt::ui {
 
 namespace {
 
-inline constexpr int CHORD_SAVE_X = 335;
-inline constexpr int CHORD_LOAD_X = 418;
+// The name runs up to 12 letters from valueX: SAVE and LOAD sit past it.
+inline constexpr int CHORD_SAVE_X = 366;
+inline constexpr int CHORD_LOAD_X = 438;
 
 // "+3", "+14", "+0"; padded so the cursor box keeps its width.
 std::string interval_text(int semis) {
@@ -21,6 +23,29 @@ std::string interval_text(int semis) {
 }
 
 }  // namespace
+
+ChordKeyResult chord_toggle_key(songcore::Chord& chord, int semis) {
+    if (semis <= 0) return ChordKeyResult::ROOT;
+    for (size_t i = 1; i < chord.notes.size(); ++i)
+        if (chord.notes[i] == semis) {
+            chord.notes.erase(chord.notes.begin() + static_cast<std::ptrdiff_t>(i));
+            return ChordKeyResult::REMOVED;
+        }
+    if (chord.notes.size() >= static_cast<size_t>(songcore::CHORD_MAX_NOTES)) return ChordKeyResult::FULL;
+    if (chord.notes.empty()) chord.notes.push_back(0);
+    chord.notes.push_back(semis);
+    songcore::chord_sort(chord.notes.data() + 1, static_cast<int>(chord.notes.size()) - 1);
+    return ChordKeyResult::ADDED;
+}
+
+unsigned chord_scale_mask(const songcore::Project& p) {
+    if (p.scales.empty()) return 0x0FFFu;
+    const songcore::Scale& sc = p.scales[0];
+    unsigned mask = 0;
+    for (int d = 0; d < 12 && d < static_cast<int>(sc.enabled.size()); ++d)
+        if (sc.enabled[static_cast<size_t>(d)]) mask |= 1u << (((p.scaleKey + d) % 12 + 12) % 12);
+    return mask;
+}
 
 int chord_usage(const songcore::Project& p, int slot) {
     int n = 0;
@@ -48,7 +73,7 @@ void ChordModule::draw(Canvas& c, int x, int y, const ChordState& s) const {
     c.panel_rect(x, y, WIDTH, ROW_HEIGHT + 3, t.rowEvery4th, with_alpha(t.textParam, .18f), 4);
 
     const int labelX = x + 10;
-    const int valueX = x + 10 + 110;
+    const int valueX = x + 10 + 8 * CHAR_W + 6;   // clear of the longest label, VOICING
 
     // ── Header: which chord, and how much of the song an edit reaches ────────────────────────────
     const int headerY = y + TEXT_PADDING;
@@ -94,7 +119,7 @@ void ChordModule::draw(Canvas& c, int x, int y, const ChordState& s) const {
         if (used) {
             const int v = chord.notes[static_cast<size_t>(k)];
             draw_cursor_cell(c, interval_text(v), valueX, rowY, s.cursorRow == row, t.textValue, t);
-            c.draw_label(songcore::chord_interval_name(v), valueX + 4 * CHAR_W + 6, rowY + 2, t.textParam, 12);
+            c.draw_label(songcore::chord_interval_name(v), valueX + 4 * CHAR_W + 8, rowY + 2, t.textParam, 12);
         } else {
             draw_cell(c, "--", valueX, rowY, s.cursorRow == row, /*is_selected=*/false, /*is_empty=*/true,
                       t.textValue, t);
@@ -113,12 +138,61 @@ void ChordModule::draw(Canvas& c, int x, int y, const ChordState& s) const {
                      t.textValue, t);
     rowY += ROW_HEIGHT;
 
-    // The notes START plays on C-4, from the same voicing CHD uses.
-    int notes[songcore::CHORD_MAX_NOTES] = {};
-    songcore::chord_voicing(songcore::chord_shape(chord), s.voicing, notes);
-    std::string heard = "START PLAYS:";
-    for (int n : notes) heard += " " + songcore::note_name(songcore::note_from_midi(60 + n));
-    c.draw_label(heard, labelX, rowY + 8, t.textParam, 12);
+    // ── KEYS: three octaves from the root (C here, as START plays it). The chord's notes are filled,
+    //    the song's scale is dotted, the root marked; on this row the key cursor is outlined. ───────
+    {
+        constexpr int kWhiteW = 22, kWhiteH = 78, kBlackW = 14, kBlackH = 48;
+        const int kbX = x + 13, kbY = rowY + 4;
+        const bool onKeys = s.cursorRow == CHORD_KEYS_ROW;
+        static constexpr bool kBlack[12] = {false, true, false, true, false, false,
+                                            true,  false, true, false, true, false};
+        bool lit[CHORD_KEY_COUNT] = {};
+        for (size_t i = 0; i < chord.notes.size(); ++i)
+            if (chord.notes[i] >= 0 && chord.notes[i] < CHORD_KEY_COUNT) lit[chord.notes[i]] = true;
+        auto inScale = [&](int k) { return ((s.scaleMask >> (k % 12)) & 1u) != 0; };
+        // Each key's white: whites in a row, a black over the line after its white.
+        int whiteOf[CHORD_KEY_COUNT] = {};
+        for (int k = 0, w = -1; k < CHORD_KEY_COUNT; ++k) {
+            if (!kBlack[k % 12]) ++w;
+            whiteOf[k] = w;
+        }
+        auto mark = [&](int k, int kx, int ky, int kw, int kh) {
+            if (inScale(k)) c.fill_rect(kx + kw / 2 - 2, ky + kh - 9, 4, 4, lit[k] ? t.background : t.textParam);
+            if (k == 0) c.fill_rect(kx + 3, ky + 3, kw - 6, 3, t.background);   // the root
+            if (onKeys && k == s.keyCursor) {
+                c.stroke_rect(kx - 1, ky - 1, kw + 2, kh + 2, t.rowCursor);
+                c.stroke_rect(kx - 2, ky - 2, kw + 4, kh + 4, t.rowCursor);
+            }
+        };
+        for (int k = 0; k < CHORD_KEY_COUNT; ++k) {
+            if (kBlack[k % 12]) continue;
+            const int kx = kbX + whiteOf[k] * kWhiteW;
+            c.fill_rect(kx, kbY, kWhiteW - 2, kWhiteH, lit[k] ? t.textPlayhead : with_alpha(t.textValue, .80f));
+            mark(k, kx, kbY, kWhiteW - 2, kWhiteH);
+        }
+        for (int k = 0; k < CHORD_KEY_COUNT; ++k) {
+            if (!kBlack[k % 12]) continue;
+            const int kx = kbX + (whiteOf[k] + 1) * kWhiteW - kBlackW / 2 - 1;
+            c.fill_rect(kx - 2, kbY, kBlackW + 4, kBlackH + 2, t.background);
+            c.fill_rect(kx, kbY, kBlackW, kBlackH, lit[k] ? t.textPlayhead : t.rowEvery4th);
+            mark(k, kx, kbY, kBlackW, kBlackH);
+        }
+        // On KEYS, what A would do on the key under the cursor; elsewhere, what START plays.
+        std::string line;
+        if (onKeys) {
+            const int k = s.keyCursor;
+            const bool full = chord.notes.size() >= static_cast<size_t>(songcore::CHORD_MAX_NOTES);
+            line = "KEY +" + std::to_string(k) + " " + songcore::chord_interval_name(k) + "    A: " +
+                   (k == 0 ? std::string("THE ROOT STAYS") : lit[k] ? std::string("REMOVE IT")
+                    : full ? std::string("4 NOTES MAX") : std::string("ADD IT"));
+        } else {
+            int notes[songcore::CHORD_MAX_NOTES] = {};
+            songcore::chord_voicing(songcore::chord_shape(chord), s.voicing, notes);
+            line = "START PLAYS:";
+            for (int n : notes) line += " " + songcore::note_name(songcore::note_from_midi(60 + n));
+        }
+        c.draw_label(line, labelX, kbY + kWhiteH + 6, t.textParam, 12);
+    }
 }
 
 CursorContext ChordModule::cursor_context(const ChordState& s) const {
@@ -130,6 +204,7 @@ CursorContext ChordModule::cursor_context(const ChordState& s) const {
             return cc::index_cycle(songcore::chord_preset_cycle_index(s.chord), songcore::CHORD_PRESET_COUNT);
         }
         case CHORD_VOICING_ROW: return cc::index_cycle(s.voicing, 16);
+        case CHORD_KEYS_ROW:    return cc::read_only();   // A answers it (InputDispatcher::chord_row_action)
         default: break;
     }
     const int k = chord_row_note(s.cursorRow);
@@ -178,9 +253,21 @@ ChordInputResult ChordModule::handle_input(songcore::Chord& chord, int slot, int
         return r;
     }
     if (action.type != ActionType::SET_VALUE) return r;
-    const int v = action.value < 0 ? 0 : action.value > songcore::CHORD_NOTE_MAX ? songcore::CHORD_NOTE_MAX
-                                                                               : action.value;
-    r.modified = chord.notes[static_cast<size_t>(k)] != v;
+    const int old = chord.notes[static_cast<size_t>(k)];
+    int v = action.value < 1 ? 1 : action.value > songcore::CHORD_NOTE_MAX ? songcore::CHORD_NOTE_MAX : action.value;
+    // A note the chord already has (the root included) would sound once: step past it, the way the press went.
+    const int dir = v >= old ? 1 : -1;
+    auto taken = [&](int n) {
+        if (n == 0) return true;
+        for (size_t i = 0; i < chord.notes.size(); ++i)
+            if (static_cast<int>(i) != k && chord.notes[i] == n) return true;
+        return false;
+    };
+    while (taken(v)) {
+        v += dir;
+        if (v < 1 || v > songcore::CHORD_NOTE_MAX) return r;   // nowhere free that way
+    }
+    r.modified = old != v;
     chord.notes[static_cast<size_t>(k)] = v;
     return r;
 }

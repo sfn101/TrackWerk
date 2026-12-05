@@ -105,13 +105,13 @@ inline void chord_apply_preset(Chord& c, int index) {
     c.notes.assign(p.semitones, p.semitones + p.count);
 }
 
-// An interval's name for the NOTE rows: +3 "b3", +7 "5", +14 "9". 0..24.
-inline const char* chord_interval_name(int semis) {
-    static const char* const NAMES[25] = {
-        "R",  "b2", "2",  "b3", "3",  "4",  "b5", "5",  "#5", "6",  "b7", "7",  "8",
-        "b9", "9",  "#9", "10", "11", "#11", "12", "b13", "13", "b14", "14", "15",
-    };
-    return semis >= 0 && semis <= 24 ? NAMES[semis] : "";
+// An interval's name for the NOTE rows: +3 "b3", +7 "5", +14 "9", +24 "15". Each octave adds 7 to the step.
+inline std::string chord_interval_name(int semis) {
+    if (semis == 0) return "R";
+    if (semis < 0) return "";
+    static const char* const ACC[12] = {"", "b", "", "b", "", "", "b", "", "#", "", "b", ""};
+    static const int STEP[12] = {1, 2, 2, 3, 3, 4, 5, 5, 5, 6, 7, 7};
+    return std::string(ACC[semis % 12]) + std::to_string(STEP[semis % 12] + 7 * (semis / 12));
 }
 
 // y's layout, as the hint names it: "INV 2", "DROP-2 INV 1", "SPREAD".

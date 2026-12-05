@@ -94,11 +94,37 @@ void editing() {
     r = m.handle_input(c, 7, 0, pt::ui::CHORD_NOTE_ROW, 0, pt::ui::InputAction{pt::ui::ActionType::DELETE, 0});
     check(!r.modified && c.notes.size() == 3, "the root cannot be cleared");
     r = m.handle_input(c, 7, 0, pt::ui::CHORD_NOTE_ROW + 1, 0, pt::ui::InputAction::set_value(99));
-    check(c.notes[1] == CHORD_NOTE_MAX, "a note stops at +24");
+    check(c.notes[1] == CHORD_NOTE_MAX && CHORD_NOTE_MAX == 36, "a note stops at +36, three octaves");
+    r = m.handle_input(c, 7, 0, pt::ui::CHORD_NOTE_ROW + 1, 0, pt::ui::InputAction::set_value(10));
+    check(c.notes[1] == 9, "a note the chord already has is skipped, the way the press went");
+    r = m.handle_input(c, 7, 0, pt::ui::CHORD_NOTE_ROW + 1, 0, pt::ui::InputAction::set_value(24));
     check(chord_differs_from_its_name(c), "an edited preset shows its star");
     r = m.handle_input(c, 7, 0, pt::ui::CHORD_NAME_ROW, 0, pt::ui::InputAction::set_value(20));
     check(c.name == "7 FLAT 9" && c.notes == std::vector<int>({0, 7, 10, 13}), "NAME picks a built-in chord");
-    check(CHORD_PRESET_COUNT == 23, "23 built-in chords: the old 16 and Plaits' 7");
+    check(CHORD_PRESET_COUNT == 31, "31 built-in chords: the old 16, Plaits' 7 and 8 more");
+    bool distinct = true;
+    for (int i = 0; i < CHORD_PRESET_COUNT; ++i)
+        for (int j = i + 1; j < CHORD_PRESET_COUNT; ++j) {
+            Chord a(0), b(0);
+            chord_apply_preset(a, i);
+            chord_apply_preset(b, j);
+            distinct &= a.notes != b.notes && a.name != b.name;
+        }
+    check(distinct, "no two built-in chords share a name or notes");
+
+    // KEYS: A adds a key in order, takes a lit one away, keeps the root, stops at four.
+    Chord k(0);   // MAJOR 0 4 7
+    using pt::ui::ChordKeyResult;
+    check(pt::ui::chord_toggle_key(k, 2) == ChordKeyResult::ADDED && k.notes == std::vector<int>({0, 2, 4, 7}),
+          "A on a key adds the note, low to high");
+    check(pt::ui::chord_toggle_key(k, 30) == ChordKeyResult::FULL, "a fifth note is refused");
+    check(pt::ui::chord_toggle_key(k, 4) == ChordKeyResult::REMOVED && k.notes == std::vector<int>({0, 2, 7}),
+          "A on a lit key takes it away");
+    check(pt::ui::chord_toggle_key(k, 0) == ChordKeyResult::ROOT, "the root stays");
+    check(pt::ui::chord_toggle_key(k, 1) == ChordKeyResult::ADDED && pt::ui::chord_toggle_key(k, 36) == ChordKeyResult::FULL,
+          "a cluster is allowed; four notes is the limit");
+    check(chord_interval_name(14) == "9" && chord_interval_name(30) == "b19" && chord_interval_name(0) == "R",
+          "interval names past two octaves");
 }
 
 void files() {

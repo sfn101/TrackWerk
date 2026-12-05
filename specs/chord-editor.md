@@ -17,8 +17,9 @@ shows `CH` over `SC`; on SCALE a small arrow over its cell says there is one mor
 |---|---|
 | SLOT 00-0F | Which of the song's 16 chords is edited |
 | NAME | A+LEFT/RIGHT cycles the built-in presets; editing a note adds `*` (`MINOR 7*`). A opens the keyboard to type a name of up to 12 characters, which `CHD`'s hint and the chord pen's list show |
-| NOTE 1-4 | Each an interval above the root, shown as a number and a name (`+3  b3`, `+7  5`, `+10  b7`, `+14  9`). A+UP/DOWN moves a semitone, A+LEFT/RIGHT an octave, range 0 to +24. NOTE 1 is always the root (+0). A row can be `--` (unused): **A+B clears a note and the notes below move up** (no gaps), **A on a `--` row brings one back** at the value last cleared (decided 2026-12-05) |
+| NOTE 1-4 | Each an interval above the root, shown as a number and a name (`+3  b3`, `+7  5`, `+10  b7`, `+14  9`). A+UP/DOWN moves a semitone, A+LEFT/RIGHT an octave, range +1 to +36 (widened 2026-12-05 so any four-note chord fits; a note already in the chord is skipped). NOTE 1 is always the root (+0). A row can be `--` (unused): **A+B clears a note and the notes below move up** (no gaps), **A on a `--` row brings one back** at the value last cleared (decided 2026-12-05) |
 | VOICING | Preview only: the voicing START plays. Nothing is stored |
+| KEYS | (added 2026-12-05 after the first hand test) Three octaves of keys from the root, drawn like SCALE's: chord notes lit, song scale 00 dotted, root marked. LEFT/RIGHT moves, A adds or removes a key (four notes max, root stays) |
 | SAVE / LOAD | `.ptc` chord files in `Chords/`, with save-under-new-name.md and refuse-newer-files.md |
 
 - **Triads:** a chord with 3 used notes doubles its root an octave up as its fourth note, as today, so all 16 voicings
@@ -35,6 +36,12 @@ One built-in chord list for the whole app:
 - the shapes only Plaits' chord engine has: octave, fifth, 6/9, spread major 10th, dominant 7♭9, half-diminished, fully
   diminished, as 4-note shapes. Named `OCTAVE`, `FIFTH`, `6/9`, `SPREAD 10`, `7 FLAT 9`, `HALF DIM`, `DIM 7`: the grid
   font has no lowercase, so `b9` would read `B9`.
+
+- **Nothing else is forbidden:** clusters and wide spreads are real chords. Maqam quarter tones will need a cents value per
+  note later; the note list leaves room for that without a format break.
+- **Factory files:** the first time `Presets/Chords` is empty, all built-in chords are written there as `.ptc`.
+- **START** falls back to the first instrument with a sound when the current one has none.
+- **More presets (2026-12-05):** `7 SUS4`, `MIN MAJ 7`, `AUG 7`, `DOM 9`, `DOM 13`, `MAJ 7 #11`, `QUARTAL`, `CLUSTER` (31 in all).
 
 ## Songs
 

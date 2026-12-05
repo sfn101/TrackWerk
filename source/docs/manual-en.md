@@ -1450,6 +1450,7 @@ NOTE 3     +7   5
 NOTE 4     +10  b7
 
 VOICING    ROOT
+[ three octaves of keys, C F G A# lit ]
 START PLAYS: C-4 F-4 G-4 A#4
 ```
 
@@ -1457,11 +1458,12 @@ START PLAYS: C-4 F-4 G-4 A#4
 |---|---|
 | Top line | Which chord, and how many CHD commands in the song's phrases and tables use it, so you can see what an edit reaches. `NOT USED` when none does. |
 | SLOT | Which of the 16 chords the rows below show, `00`–`0F`. **B+LEFT/RIGHT** changes it from any row. |
-| NAME | A+LEFT/RIGHT steps through the 23 built-in chords and loads the one you land on. **A** opens the keyboard to type your own name, up to 12 letters; the CHD hint shows it. Changing a note afterwards puts a `*` before the name. **SAVE** and **LOAD** write and read chord files. |
-| NOTE 1–4 | Each note as a distance above the played note in semitones, with its name beside it (`+3 b3`, `+7 5`, `+14 9`). **A+UP/DOWN** moves a semitone, **A+LEFT/RIGHT** an octave, from `+0` to `+24`. NOTE 1 is the root and is always `+0`. **A+B** clears a note to `--`; the notes below it move up. **A** on a `--` row brings a note back. |
+| NAME | A+LEFT/RIGHT steps through the 31 built-in chords and loads the one you land on. **A** opens the keyboard to type your own name, up to 12 letters; the CHD hint shows it. Changing a note afterwards puts a `*` before the name. **SAVE** and **LOAD** write and read chord files. |
+| NOTE 1–4 | Each note as a distance above the played note in semitones, with its name beside it (`+3 b3`, `+7 5`, `+14 9`). **A+UP/DOWN** moves a semitone, **A+LEFT/RIGHT** an octave, from `+1` to `+36` (three octaves). A note the chord already has is skipped. NOTE 1 is the root and is always `+0`. **A+B** clears a note to `--`; the notes below it move up. **A** on a `--` row brings a note back. |
 | VOICING | How **START** lays the chord out when you listen to it here: the same 16 layouts as CHD's `Y`. Nothing is saved; in a song, CHD's `Y` picks the layout. |
+| KEYS | Three octaves of keys from the root. The chord's notes are lit, the notes of the song's scale `00` have a dot, the root has a line. **LEFT/RIGHT** moves along the keys and **A** adds the key to the chord or takes it away (four notes at most; the root stays). The line under the keys says what A will do. |
 
-**START** plays the chord on the current instrument at C-4. Any button stops it. While the song plays, START stops
+**START** plays the chord at C-4 on the current instrument, or on the first instrument with a sound if the current one has none (the screen says which). Any button stops it. While the song plays, START stops
 the song as on every screen.
 
 A chord of three notes plays its root an octave up as the fourth note, as the built-in triads always have, so all 16
@@ -1471,10 +1473,15 @@ layouts still work. A chord of one or two notes repeats them an octave up the sa
 
 A new song starts with the 16 chords CHD has always played, in the same order (see the table under **CHD**), so older
 songs sound exactly as they did. The NAME row also offers seven more shapes: `OCTAVE`, `FIFTH`, `6/9`, `SPREAD 10`
-(a spread major 7 over a tenth), `7 FLAT 9`, `HALF DIM` and `DIM 7`.
+(a spread major 7 over a tenth), `7 FLAT 9`, `HALF DIM` and `DIM 7`, and eight more common four-note chords:
+`7 SUS4`, `MIN MAJ 7`, `AUG 7`, `DOM 9`, `DOM 13`, `MAJ 7 #11`, `QUARTAL` (stacked fourths) and `CLUSTER`.
+
+Any four notes within three octaves make a chord here: no shape is forbidden, because close clusters and wide
+spreads are both used in real music. Only the same note twice is skipped, since it would sound once.
 
 **SAVE** names the chord and writes it to `Presets/Chords` as a `.ptc` file; **LOAD** reads one into the chord you are
-looking at. A chord file from a newer TrackWerk is refused, as songs are.
+looking at. The first time the app finds that folder empty it writes all 31 built-in chords there as files, to
+load, edit and share. A chord file from a newer TrackWerk is refused, as songs are.
 
 > [!NOTE]
 > A song whose chords differ from the built-in 16 needs this version or newer: older apps refuse it rather than play
@@ -1491,6 +1498,7 @@ looking at. A chord file from a newer TrackWerk is refused, as songs are.
 | A | On NAME, type a name. On SAVE or LOAD, run it. On a `--` note, bring a note back |
 | A + B | On a note, clear it |
 | B + LEFT/RIGHT | Previous / next chord |
+| D-pad LEFT/RIGHT on KEYS | Move along the keys; **A** adds or removes that key |
 | START | Hear the chord; any button stops it |
 
 ---
@@ -3940,8 +3948,8 @@ points to where the manual explains it in full.
 
 ### Song
 
-- **The song's own chords.** The CHORD screen (R+UP from SCALE) edits the 16 chords CHD plays, with 23 built-in
-  shapes and `.ptc` chord files. See [CHORD Screen](#14a-chord-screen).
+- **The song's own chords.** The CHORD screen (R+UP from SCALE) edits the 16 chords CHD plays, with 31 built-in
+  shapes, a keyboard to build any four-note chord, and `.ptc` chord files. See [CHORD Screen](#14a-chord-screen).
 
 ### Screen
 

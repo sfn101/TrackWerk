@@ -404,6 +404,7 @@ enum class HelpTopic {
     CHORD_LOAD,
     CHORD_NOTE,
     CHORD_VOICING,
+    CHORD_KEYS,
 
     COUNT
 };
@@ -3364,6 +3365,8 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "A+←/→ on a note: an octave",
       "A+B on a note clears it",
       "A on -- brings a note back",
+      "A on a key of KEYS adds it or",
+      "takes it away",
       "",
       "PLAY:",
       "START plays the chord on C-4",
@@ -3386,7 +3389,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "B+←/→ does too, from any row"}},
     /* CHORD_NAME */
     {"NAME: what the chord is called", "The CHD hint shows this name.", "A star means notes changed.",
-     {"A+D-PAD steps through the 23",
+     {"A+D-PAD steps through the 31",
       "built-in chords, which replaces",
       "the notes below. A opens the",
       "keyboard to type your own name.",
@@ -3412,7 +3415,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"A opens the file browser",
       "A there loads it, B goes back"}},
     /* CHORD_NOTE */
-    {"NOTE: one note of the chord", "How far above the played note,", "+0 to +24 semitones.",
+    {"NOTE: one note of the chord", "How far above the played note,", "+1 to +36 semitones.",
      {"The distance in semitones,",
       "with its name beside it: +3 is",
       "a minor third, +7 a fifth.",
@@ -3432,6 +3435,19 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "drop-3 or spread. START plays",
       "it. Nothing is saved."},
      {"A+←/→ picks the voicing",
+      "START plays the chord"}},
+    /* CHORD_KEYS */
+    {"KEYS: build the chord by ear", "Three octaves from the root.", "Lit keys are in the chord.",
+     {"Pick any key to add it to the",
+      "chord or take it away: up to",
+      "four notes, the root always",
+      "in. Dots mark the notes of the",
+      "song scale 00, the line on the",
+      "first key is the root. The",
+      "line under the keys says what",
+      "A will do."},
+     {"←/→ moves along the keys",
+      "A adds or removes the key",
       "START plays the chord"}},
 };
 
@@ -3671,6 +3687,7 @@ inline HelpTopic chord_cell_topic(int row, int column) {
                  : column == CHORD_NAME_COL_LOAD ? HelpTopic::CHORD_LOAD
                                                  : HelpTopic::CHORD_NAME;
         case CHORD_VOICING_ROW: return HelpTopic::CHORD_VOICING;
+        case CHORD_KEYS_ROW:    return HelpTopic::CHORD_KEYS;
         default: return chord_row_note(row) >= 0 ? HelpTopic::CHORD_NOTE : HelpTopic::NONE;
     }
 }

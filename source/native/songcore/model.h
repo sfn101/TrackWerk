@@ -325,9 +325,18 @@ inline constexpr ChordPreset CHORD_PRESETS[] = {
     {"7 FLAT 9",   4, {0, 7, 10, 13}},   // the grid font has no lowercase b
     {"HALF DIM",   4, {0, 3, 6, 10}},
     {"DIM 7",      4, {0, 3, 6, 9}},
+    // More common four-note chords (2026-12-05).
+    {"7 SUS4",     4, {0, 5, 7, 10}},
+    {"MIN MAJ 7",  4, {0, 3, 7, 11}},
+    {"AUG 7",      4, {0, 4, 8, 10}},
+    {"DOM 9",      4, {0, 4, 10, 14}},
+    {"DOM 13",     4, {0, 4, 10, 21}},
+    {"MAJ 7 #11",  4, {0, 4, 11, 18}},
+    {"QUARTAL",    4, {0, 5, 10, 15}},   // stacked fourths
+    {"CLUSTER",    4, {0, 1, 2, 3}},     // four neighbours, as in modern and film music
 };
 inline constexpr int CHORD_PRESET_COUNT = static_cast<int>(sizeof(CHORD_PRESETS) / sizeof(CHORD_PRESETS[0]));
-inline constexpr int CHORD_NOTE_MAX     = 24;   // the highest interval a NOTE row reaches
+inline constexpr int CHORD_NOTE_MAX     = 36;   // the highest interval a NOTE row reaches: three octaves
 inline constexpr int CHORD_NAME_MAX     = 12;
 // What a file may list per chord. More than four is kept and saved but not yet played.
 inline constexpr int CHORD_FILE_NOTES   = 12;

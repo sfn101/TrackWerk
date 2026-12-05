@@ -407,6 +407,7 @@ inline void move_cursor_left(AppState& s) {
             return;
         case ScreenType::CHORD:
             if (s.chordCursorRow == CHORD_NAME_ROW && s.chordCursorColumn > 0) s.chordCursorColumn--;
+            if (s.chordCursorRow == CHORD_KEYS_ROW && s.chordKeyCursor > 0) s.chordKeyCursor--;
             return;
 
         // The panel's cells, then back to the tick column.
@@ -492,6 +493,7 @@ inline void move_cursor_right(AppState& s) {
         case ScreenType::CHORD:
             if (s.chordCursorRow == CHORD_NAME_ROW && s.chordCursorColumn < CHORD_NAME_COL_COUNT - 1)
                 s.chordCursorColumn++;
+            if (s.chordCursorRow == CHORD_KEYS_ROW && s.chordKeyCursor < CHORD_KEY_COUNT - 1) s.chordKeyCursor++;
             return;
 
         // RIGHT from any tick row enters the panel, on the panel's own last row.

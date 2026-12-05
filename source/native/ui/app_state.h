@@ -167,6 +167,7 @@ struct AppState {
     int chordCursorColumn = 0;   // CHORD's NAME row only
     int chordVoicing      = 0;   // the VOICING row: how START lays the chord out. Never saved
     int chordCleared      = 7;   // the last note A+B cleared, which A on a `--` row brings back
+    int chordKeyCursor    = 0;   // CHORD's KEYS row: which key, +0..+36 above the root
 
     // Walks the row table in ui/instrument_row_layout.h.
     int instrumentCursorRow    = 0;

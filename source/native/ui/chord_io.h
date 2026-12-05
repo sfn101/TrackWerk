@@ -50,4 +50,23 @@ inline bool load_chord_file(FileSystem& fs, const std::string& path, songcore::C
     return parse_chord_text(text, out);
 }
 
+// Write the built-in chords to Presets/Chords, only when it holds no `.ptc` at all (a user who deleted
+// them meant it). Never overwrites. Returns how many were written.
+inline int seed_chord_bank(FileSystem& fs) {
+    const std::string dir = chords_directory(fs);
+    if (dir.empty() || folder_has_extension(fs, dir, CHORD_FILE_EXT)) return 0;
+    int written = 0;
+    for (int i = 0; i < songcore::CHORD_PRESET_COUNT; ++i) {
+        const std::string safe = safe_file_name(songcore::CHORD_PRESETS[i].name);
+        const std::string path = dir + "/" + (safe.empty() ? std::string("CHORD") : safe) + "." + CHORD_FILE_EXT;
+        if (fs.file_exists(path)) continue;
+        songcore::Chord c(0);
+        c.name = songcore::CHORD_PRESETS[i].name;
+        c.notes.assign(songcore::CHORD_PRESETS[i].semitones,
+                       songcore::CHORD_PRESETS[i].semitones + songcore::CHORD_PRESETS[i].count);
+        if (save_chord_file(fs, path, c)) ++written;
+    }
+    return written;
+}
+
 }  // namespace pt::ui

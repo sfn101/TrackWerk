@@ -24,6 +24,7 @@
 #include "ui/sample_granular_recording.h"
 #include "ui/modules/oscilloscope.h"   // WAVEFORM_SIZE
 #include "ui/scale_io.h"              // seed_scale_bank
+#include "ui/chord_io.h"              // seed_chord_bank
 #include "ui/groove_io.h"             // seed_groove_bank
 #include "ui/settings_store.h"
 #include "ui/bundled_content.h"   // the demo songs and the lessons' samples
@@ -358,6 +359,9 @@ void load_settings_and_config(ui::FileSystem& filesystem, ui::AppState& state, S
     if (const int seeded = ui::seed_scale_bank(filesystem); seeded > 0)
         std::printf("files:   seeded %d factory scales in %s\n", seeded,
                     filesystem.scales_directory().c_str());
+
+    if (const int seeded = ui::seed_chord_bank(filesystem); seeded > 0)
+        std::printf("files:   seeded %d factory chords\n", seeded);
 
     if (const int seeded = ui::seed_groove_bank(filesystem); seeded > 0)
         std::printf("files:   seeded %d factory grooves in %s\n", seeded,

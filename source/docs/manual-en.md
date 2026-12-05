@@ -907,8 +907,8 @@ slice its settings; removing a mark drops the settings of the slice that joins i
 drops them all; leaving the editor without saving puts them back as they were. (They are new in this
 version of TrackWerk: other versions open the song and play the slices without them.)
 
-**AUDITION** (SLICE page, ON to begin with): stepping SLICE, or moving the outline while picking slices,
-plays the slice you land on. OFF, only START plays. It stays as set until you change it.
+**AUDITION** (SLICE page, ON to begin with): stepping SLICE, moving the outline while picking slices, or
+stepping the suggested slices of a FIND HITS review plays the slice you land on. OFF, only START plays. It stays as set until you change it.
 
 Times are shown in seconds to the millisecond (`0.500 s`, or `1:02.345` from a minute up). Frames appear
 only in the STEP under the wave, once you zoom in so far that a step is shorter than a millisecond.

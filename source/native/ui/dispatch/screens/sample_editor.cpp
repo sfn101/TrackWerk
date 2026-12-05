@@ -2358,10 +2358,20 @@ GestureResult InputDispatcher::sample_hit_review_layer(Gesture gesture) {
     }
     switch (gesture) {
         case Gesture::DPAD_LEFT:
-        case Gesture::DPAD_RIGHT:
+        case Gesture::DPAD_RIGHT: {
+            const int before = review.auditionSlice;
             review.auditionSlice = std::clamp(review.auditionSlice + (gesture == Gesture::DPAD_RIGHT ? 1 : -1),
                                               0, static_cast<int>(review.hits.size()));
+            // AUDITION on: the suggested slice it lands on plays, as stepping SLICE does.
+            if (se.sliceAudition && review.auditionSlice != before) {
+                if (se.playbackPosition >= 0.0f && !host_.is_playing()) {   // cut off the last one, or it would stop
+                    host_.stop_preview();
+                    se.playbackPosition = -1.0f;
+                }
+                sample_editor_audition(review.audition_start(), review.audition_end());
+            }
             break;
+        }
         case Gesture::START:
             sample_editor_audition(review.audition_start(), review.audition_end());
             break;

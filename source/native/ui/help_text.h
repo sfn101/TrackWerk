@@ -2601,11 +2601,11 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"A clears the picks"}},
     /* SE_AUDITION */
     {"AUDITION: hear each slice", "ON plays a slice as you step", "to it. OFF stays quiet.",
-     {"ON: stepping SLICE, or moving",
-      "the picking outline, plays the",
-      "slice you land on. OFF: only",
-      "START plays. Kept until you",
-      "change it."},
+     {"ON: stepping SLICE, the picking",
+      "outline or a FIND HITS review",
+      "plays the slice you land on.",
+      "OFF: only START plays. Kept",
+      "until you change it."},
      {"A turns it ON or OFF"}},
     /* SE_SLICE_PITCH */
     {"SLICE PITCH: this slice only", "In semitones, on every note", "that plays this slice.",

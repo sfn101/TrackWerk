@@ -13,7 +13,7 @@ class Canvas;
 struct AppState;
 struct HarmonySlot {
     int note = 48;
-    int chord = 0;
+    int chord = 0;   // a chord reference (songcore/chords.h): slot 0-63 << 4 | voicing
     bool locked = false;
 };
 
@@ -27,6 +27,7 @@ struct HarmonyState {
     int64_t nextFrame = 0;
     uint64_t sparkUntil = 0;
     bool initialized = false, loop = false, held = false, write = false, confirm = false;
+    bool loadChord = false;   // A on SHAPE: the dispatcher opens Presets/Chords (harmony_take_chord)
     std::string status;
 };
 
@@ -38,4 +39,7 @@ bool harmony_tick(AppState&, songcore::SongcoreHost&, AudioEngine&, uint64_t now
 void harmony_draw(Canvas&, const AppState&);
 bool harmony_supported(const songcore::Instrument&);
 bool harmony_fill_phrase(const HarmonyState&, songcore::Phrase&);
+// A loaded .ptc goes into the song's first empty slot of bank 3, else bank 4 (the same chord already
+// there is reused), and becomes the current slot's shape. False, with h.status set, when both are full.
+bool harmony_take_chord(HarmonyState&, songcore::Project&, songcore::Chord chord);
 }

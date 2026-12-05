@@ -4,6 +4,7 @@
 #include "ui/input_dispatcher.h"
 #include "ui/dispatch/dispatch_common.h"
 
+#include "ui/chord_io.h"   // Harmony's chord files
 #include "ui/cursor_move.h"
 #include "ui/helpers.h"
 #include "ui/lifecycle.h"
@@ -102,6 +103,15 @@ void InputDispatcher::set_now(long long now_ms) {
         s_.drumLab.openBrowser = false;
         open_file_browser(AppState::BrowserPurpose::LOAD_SOURCE, browser_dir(BrowserDir::SAMPLES),
                           instrument_source_extensions(), true);
+    }
+    if (s_.harmony.loadChord) {   // Harmony's A on SHAPE
+        s_.harmony.loadChord = false;
+        const std::string dir = chords_directory(fs_);
+        if (dir.empty()) s_.harmony.status = "Choose a writable home folder for chord files.";
+        else {
+            s_.studioOpen = false;
+            open_file_browser(AppState::BrowserPurpose::LOAD_HARMONY_CHORD, dir, {CHORD_FILE_EXT});
+        }
     }
     if (s_.pendingStudioPresetBrowser) {
         s_.pendingStudioPresetBrowser = false;

@@ -108,3 +108,12 @@ One built-in chord list for the whole app:
 - **Format:** a song saves format 4 when its chords are edited or any step uses CH2-CH4, so older apps refuse it
   instead of dropping chords. Upstream cannot read CH2-CH4 and could not take this feature on its own.
 - **CHORD screen:** a BANK row above SLOT; the header names the command (`CH2 CHORD 05`).
+
+## Harmony and the banks (built 2026-12-05)
+
+- Studio's Harmony SHAPE row steps through all 64 song chords, skipping empty slots; a bank 2-4 chord shows its
+  command (`CH3 MINE`). WRITE PHRASE writes CHD, CH2, CH3 or CH4 to match.
+- **A on SHAPE** opens `Presets/Chords`: the picked `.ptc` goes into the first empty slot of bank 3, else bank 4
+  (the same name and notes already there are reused, so loading twice takes one slot), and becomes the selected
+  slot's chord. Both banks full: refused, with a message. Banks 1-2 are never written by Harmony.
+- Presets stay bank 1 recipes. Out of scope: Harmony writing chords into banks 1-2.

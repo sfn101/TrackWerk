@@ -309,7 +309,8 @@ struct AppState {
         LOAD_STUDIO_MASTER, // a .ptmaster into the independent mastering group
         LOAD_GRANULAR_SAMPLE, // audio, with existing long-WAV Crop support
         LOAD_GRANULAR_PRESET, // .ptgrain settings or explicit relative sample patch
-        LOAD_CHORD            // a .ptc into the chord the CHORD screen is showing
+        LOAD_CHORD,           // a .ptc into the chord the CHORD screen is showing
+        LOAD_HARMONY_CHORD    // a .ptc into bank 3 or 4 for Studio's Harmony — and back to it
     };
     BrowserPurpose browserPurpose = BrowserPurpose::LOAD_SOURCE;
 

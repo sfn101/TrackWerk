@@ -6,6 +6,7 @@
 #include "songcore/project_io.h"
 #include "songcore/project_ops.h"
 #include "ui/chord_io.h"
+#include "ui/harmony.h"
 #include "ui/help_text.h"
 #include "ui/modules/chord_editor.h"
 #include "ui/navigation.h"
@@ -297,6 +298,41 @@ void preview() {
     for (float v : out) peak = std::max(peak, std::fabs(v));
     check(peak == 0.0f, "stop fades the chord out");
 }
+// Studio's Harmony: a loaded .ptc lands in bank 3, then 4, and WRITE PHRASE names the bank's command.
+void harmony() {
+    using namespace songcore;
+    Project p;
+    new_project(p);
+    pt::ui::HarmonyState h;
+    h.slot = 1;
+    h.slots[1].chord = 0x02;   // voicing 2
+    Chord mine(0);
+    mine.name  = "MINE";
+    mine.notes = {0, 2, 7};
+    bool ok = pt::ui::harmony_take_chord(h, p, mine) && p.chords[0x20].name == "MINE" && p.chords[0x20].id == 0x20 &&
+              h.slots[1].chord == (0x20 << 4 | 2);
+    ok &= pt::ui::harmony_take_chord(h, p, mine) && chord_slot_empty(p.chords[0x21]);   // the same file: reused
+    mine.name = "OTHER";
+    ok &= pt::ui::harmony_take_chord(h, p, mine) && p.chords[0x21].name == "OTHER";
+    check(ok, "Harmony puts a chord file in the first empty slot of bank 3, once");
+    for (int i = 0x20; i < POOL_CHORDS; ++i) p.chords[i].name = "FULL";
+    mine.name = "LATE";
+    check(!pt::ui::harmony_take_chord(h, p, mine) && !h.status.empty(), "banks 3 and 4 full: refused, and said");
+    h.count = 4;
+    h.instrument = 0;
+    h.slots[0].chord = 0x30;               // CHD 3y
+    h.slots[1].chord = (0x21 << 4) | 2;    // CH3 12
+    h.slots[2].chord = (0x3F << 4);        // CH4 F0
+    h.slots[3].chord = (0x1E << 4) | 1;    // CH2 E1
+    Phrase phrase;
+    phrase.steps.resize(PHRASE_ROWS);
+    check(pt::ui::harmony_fill_phrase(h, phrase) &&
+          phrase.steps[0].fx1Type == FX_CHD && phrase.steps[0].fx1Value == 0x30 &&
+          phrase.steps[4].fx1Type == FX_CH3 && phrase.steps[4].fx1Value == 0x12 &&
+          phrase.steps[8].fx1Type == FX_CH4 && phrase.steps[8].fx1Value == 0xF0 &&
+          phrase.steps[12].fx1Type == FX_CH2 && phrase.steps[12].fx1Value == 0xE1,
+          "WRITE PHRASE writes CHD, CH2, CH3 or CH4 for the chord's bank");
+}
 }  // namespace
 
 int main() {
@@ -306,6 +342,7 @@ int main() {
     files();
     usage_and_screen();
     preview();
+    harmony();
     std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures ? 1 : 0;
 }

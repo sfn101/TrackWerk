@@ -3927,13 +3927,14 @@ Each saved take keeps a `.source.json` file with its title, creator, links and l
 | INSTRUMENT | The sound used: a loaded sample, a SoundFont or an external MIDI instrument (not a Studio synth) |
 | LENGTH | 4 or 8 chord slots |
 | CHORD SLOT | LEFT/RIGHT chooses a slot. Hold **A** to hear it, **L** locks or unlocks it |
-| ROOT / SHAPE / VOICING | Edit the selected slot |
+| ROOT / SHAPE / VOICING | Edit the selected slot. ROOT is any note, so any progression can be built, not only the presets'. SHAPE steps through all the song's chords, banks 1–4 (empty slots are skipped); a chord from bank 2–4 shows its command, as `CH3 MINE` |
+| SHAPE, **A** | Loads a chord file (`.ptc`) from `Presets/Chords` into the song's first empty slot of bank 3, else bank 4, and gives it to the selected slot. Loading the same file again reuses its slot. Edit it later on the [CHORD screen](#14a-chord-screen) |
 | STRUM | Spreads the chord's notes (0–4) |
 | GENERATE | **A** varies the unlocked slots; locked slots stay |
 | LOOP | **A** plays all slots in turn; **A** again stops |
 | WRITE PHRASE | **A** twice writes the chords into the current phrase |
 
-Harmony plays only while the song is stopped. WRITE PHRASE works when Studio was opened from an empty phrase on the PHRASE screen: each slot becomes a note with a `CHD` command (and `ARC` when STRUM is set), spread evenly over the 16 rows. A phrase with anything in it is left alone. Back on PHRASE, **SELECT + UP** undoes the write.
+Harmony plays only while the song is stopped. WRITE PHRASE works when Studio was opened from an empty phrase on the PHRASE screen: each slot becomes a note with a `CHD` command, or `CH2`, `CH3`, `CH4` for a chord from banks 2–4 (and `ARC` when STRUM is set), spread evenly over the 16 rows. A phrase with anything in it is left alone. Back on PHRASE, **SELECT + UP** undoes the write.
 
 ---
 

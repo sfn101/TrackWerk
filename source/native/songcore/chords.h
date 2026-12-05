@@ -62,6 +62,11 @@ inline ChordShape song_chord_shape(const Project& p, int value) {
     return chord_shape(c ? *c : Chord(chord_ref_slot(value)));
 }
 
+// A slot nobody has filled: no name, the root alone (how a new song leaves banks 3 and 4).
+inline bool chord_slot_empty(const Chord& c) {
+    return c.name.empty() && (c.notes.empty() || (c.notes.size() == 1 && c.notes[0] == 0));
+}
+
 inline std::string chord_name(const Project& p, int value) {
     const Chord* c = song_chord(p, value);
     const Chord fallback(chord_ref_slot(value));

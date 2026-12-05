@@ -234,6 +234,7 @@ StudioHelpContent studio_help_quick_content(const AppState& s) {
         "A + arrows  Change the selected value", "B  Return to Settings"}};
     case 8: return {"Harmony", {"Choose a style, preset and loaded instrument.",
         "Hold A on a slot to hear it. L locks the slot.",
+        "Shape: any chord of banks 1-4. A loads a .ptc into bank 3 or 4.",
         "Generate varies unlocked slots. Loop previews the sequence.",
         "Write fills an empty Phrase. On PHRASE, Select + Up undoes it."}};
     case 7: {

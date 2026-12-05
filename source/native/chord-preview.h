@@ -30,14 +30,15 @@ struct ChordPreviewSound {
 };
 
 // The built-in sounds, in the SOUND row's order. INST (the current instrument) comes after them.
-inline constexpr const char* CHORD_SOUND_NAMES[] = {"PIANO", "E.PIANO", "PAD", "BOWED", "ORGAN", "HARP", "VIBES"};
+inline constexpr const char* CHORD_SOUND_NAMES[] = {"PIANO", "E.PIANO", "PAD", "STRINGS", "VIOLIN", "BOWED",
+                                                     "ORGAN", "HARP", "VIBES"};
 inline constexpr int CHORD_SOUND_COUNT = static_cast<int>(sizeof CHORD_SOUND_NAMES / sizeof CHORD_SOUND_NAMES[0]);
 
 // Reads one bundled file (a path under content/) into bytes.
 using BundledReader = std::function<bool(const std::string&, std::string&)>;
 
-// The bank: VCSL notes from content/Preview/Chords/ and the pad and e-piano made here. A file that is
-// missing or damaged leaves its sound empty (silent), nothing else.
+// The bank: VCSL and VSCO 2 CE notes from content/Preview/Chords/ and the pad and e-piano made here.
+// A file that is missing or damaged leaves its sound empty (silent), nothing else.
 std::vector<ChordPreviewSound> load_chord_preview_sounds(const BundledReader& read);
 
 // A 16-bit PCM WAV, any channel count (mixed to mono), with its first `smpl` loop if it has one. False

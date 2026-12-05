@@ -143,6 +143,8 @@ std::vector<ChordPreviewSound> load_chord_preview_sounds(const BundledReader& re
         {{"piano-c4", 60}, {"piano-c6", 84}},
         {{nullptr, 0}, {nullptr, 0}},   // E.PIANO, made here
         {{nullptr, 0}, {nullptr, 0}},   // PAD, made here
+        {{"strings-c4", 60}, {"strings-d5", 74}},
+        {{"violin-c4", 60}, {"violin-c6", 84}},
         {{"bowed-c4", 60}, {"bowed-c5", 72}},
         {{"organ-c4", 60}, {"organ-c6", 84}},
         {{"harp-d4", 62}, {"harp-c5", 72}},

@@ -252,7 +252,7 @@ void preview() {
     bool full = static_cast<int>(bank.size()) == pt::CHORD_SOUND_COUNT;
     for (const auto& s : bank) full &= s.notes.size() == 2;
     check(full, "every built-in sound has its two notes");
-    check(bank[4].notes[0].loopEnd > bank[4].notes[0].loopStart && bank[0].notes[0].loopEnd == 0 &&
+    check(bank[6].notes[0].loopEnd > bank[6].notes[0].loopStart && bank[3].notes[1].loopEnd > 0 && bank[0].notes[0].loopEnd == 0 &&
               bank[2].notes[0].loopEnd > 0,
           "organ and pad loop, piano rings out");
 

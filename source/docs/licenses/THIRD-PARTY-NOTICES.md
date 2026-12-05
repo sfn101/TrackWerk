@@ -837,6 +837,9 @@ The three helpers are separate programs that TrackWerk starts; none is linked in
   `snare-ghost.wav`, `rim.wav`, `clap.wav`, `hat-closed.wav`, `shaker.wav`.
   Also the CHORD screen's preview notes in `content/Preview/Chords/` (read by the app, not copied): piano,
   bowed psaltery, pipe organ, concert harp and vibraphone, two notes each, trimmed, mono, normalised.
+- **Versilian Studios Chamber Orchestra 2, Community Edition (VSCO 2 CE)**, https://github.com/sgossner/VSCO-2-CE —
+  CC0-1.0 (public domain). The CHORD screen's VIOLIN (solo violin) and STRINGS (viola section) preview notes in
+  `content/Preview/Chords/`, two notes each, trimmed, mono, normalised and looped.
 - **Musopen**, Erik Satie's Gymnopédie No. 1 performed by Robin Alciatore, via Wikimedia Commons — released into the
   public domain by the performer. The first 20 seconds, as `piano-gymnopedie-chops.wav`. Musopen asks for a credit,
   given here and in `SOURCES.txt` beside the samples.

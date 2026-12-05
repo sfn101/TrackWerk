@@ -33,7 +33,8 @@ shows `CH` over `SC`; on SCALE a small arrow over its cell says there is one mor
   own four-voice player (`native/chord-preview.h`), mixed after the master chain like the metronome. PIANO, BOWED,
   ORGAN, HARP and VIBES are two VCSL notes each (CC0, `content/Preview/Chords/`, about 2 MB, read by the app and not
   copied into the user's folders); E.PIANO (2-op FM) and PAD (detuned saws) are made in code at start. VCSL has no
-  violin, so BOWED is a bowed psaltery. Playing chords on synths in songs is the next roadmap item.
+  violin, so BOWED is a bowed psaltery; STRINGS (viola section) and VIOLIN (solo violin) came after the third hand
+  test, from VSCO 2 CE (CC0, same maker). Playing chords on synths in songs is the next roadmap item.
 - **The header** shows `USED ON n STEPS` (or `NOT USED`), so you can see what an edit affects: every `CHD` using that
   slot.
 

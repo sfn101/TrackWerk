@@ -27,35 +27,32 @@ const Device kDevices[] = {
 int device_count() { return static_cast<int>(sizeof(kDevices) / sizeof(kDevices[0])); }
 const Device& device(int index) { return kDevices[std::clamp(index, 0, device_count() - 1)]; }
 
-const char* layout_name(int index) { return index == 1 ? "My split keyboard" : "Default (most keyboards)"; }
+const char* layout_name(int index) { return index == 1 ? "My split keyboard (accordion, gaming layer)" : "Default (most keyboards)"; }
 
 Layout default_layout(int index) {
     Layout l;
     if (index == 1) {
-        // The owner's 36-key split board, base layer (my_notes/split-keyboard-reference.md), all
-        // three finger rows of both hands, left to right across the split. The bottom row is the
-        // white keys; the middle row, right above, the black keys (each above the white it sharpens
-        // from below, as on a piano); the top row carries on with the next white keys up.
-        //   top:     .  X  O  P  Z  |  K  M  R  Y  F   ->  F' G' A' B' C" | D" E" F" G" A"
-        //   middle:  ,  B  E  N  D  |  U  I  A  H  L   ->  oct- C# D# -  F# |  G# A# -  C# D#
-        //   bottom:  ;  Q  C  S  V  |  J  T  W  '  G   ->  C  D  E  F  G  |  A  B  C' D' E'
-        // The middle-row gaps (no black key between E-F and B-C): comma = octave down, A = octave up.
-        const SDL_Scancode bottom[] = {SDL_SCANCODE_SEMICOLON, SDL_SCANCODE_Q, SDL_SCANCODE_C, SDL_SCANCODE_S,
-                                       SDL_SCANCODE_V, SDL_SCANCODE_J, SDL_SCANCODE_T, SDL_SCANCODE_W,
-                                       SDL_SCANCODE_APOSTROPHE, SDL_SCANCODE_G};
-        const int bottomKey[] = {0, 2, 4, 5, 7, 9, 11, 12, 14, 16};
-        const SDL_Scancode middle[] = {SDL_SCANCODE_B, SDL_SCANCODE_E, SDL_SCANCODE_D, SDL_SCANCODE_U,
-                                       SDL_SCANCODE_I, SDL_SCANCODE_H, SDL_SCANCODE_L};
-        const int middleKey[] = {1, 3, 6, 8, 10, 13, 15};
-        const SDL_Scancode top[] = {SDL_SCANCODE_PERIOD, SDL_SCANCODE_X, SDL_SCANCODE_O, SDL_SCANCODE_P,
-                                    SDL_SCANCODE_Z, SDL_SCANCODE_K, SDL_SCANCODE_M, SDL_SCANCODE_R,
-                                    SDL_SCANCODE_Y, SDL_SCANCODE_F};
-        const int topKey[] = {17, 19, 21, 23, 24, 26, 28, 29, 31, 33};
-        for (int i = 0; i < 10; ++i) l.keys[static_cast<size_t>(bottomKey[i])] = bottom[i];
-        for (int i = 0; i < 7; ++i) l.keys[static_cast<size_t>(middleKey[i])] = middle[i];
-        for (int i = 0; i < 10; ++i) l.keys[static_cast<size_t>(topKey[i])] = top[i];
-        l.octaveDown = SDL_SCANCODE_COMMA;
-        l.octaveUp = SDL_SCANCODE_A;
+        // The owner's 36-key split board in its gaming mode, layer 7 (Esc + X), where nearly every
+        // key is plain (my_notes/split-keyboard-reference.md). Laid out as a chromatic button
+        // accordion (C-system): each column climbs three semitones from the bottom row up, and the
+        // next column to the right carries on, so every finger has its own three notes and a scale
+        // keeps the same shape in any key.
+        //   top:     Z  Q  W  E  R  |  T  Y  U  O  I
+        //   home:    V  A  S  D  F  |  G  H  J  K  M
+        //   bottom:  5  4  3  2  1  |  6  7  9  0  P
+        //   thumbs:  X = single notes / chords, C = octave down, Space = octave up
+        const SDL_Scancode grid[kAccordionRows][kAccordionCols] = {
+            {SDL_SCANCODE_5, SDL_SCANCODE_4, SDL_SCANCODE_3, SDL_SCANCODE_2, SDL_SCANCODE_1,
+             SDL_SCANCODE_6, SDL_SCANCODE_7, SDL_SCANCODE_9, SDL_SCANCODE_0, SDL_SCANCODE_P},
+            {SDL_SCANCODE_V, SDL_SCANCODE_A, SDL_SCANCODE_S, SDL_SCANCODE_D, SDL_SCANCODE_F,
+             SDL_SCANCODE_G, SDL_SCANCODE_H, SDL_SCANCODE_J, SDL_SCANCODE_K, SDL_SCANCODE_M},
+            {SDL_SCANCODE_Z, SDL_SCANCODE_Q, SDL_SCANCODE_W, SDL_SCANCODE_E, SDL_SCANCODE_R,
+             SDL_SCANCODE_T, SDL_SCANCODE_Y, SDL_SCANCODE_U, SDL_SCANCODE_O, SDL_SCANCODE_I},
+        };
+        for (int c = 0; c < kAccordionCols; ++c)
+            for (int r = 0; r < kAccordionRows; ++r) l.keys[static_cast<size_t>(c * kAccordionRows + r)] = grid[r][c];
+        l.octaveDown = SDL_SCANCODE_C;
+        l.octaveUp = SDL_SCANCODE_SPACE;
         return l;
     }
     // Two rows like most trackers: Z-row from the first C, Q-row an octave up.
@@ -130,6 +127,12 @@ bool save_settings(const std::string& path, const Settings& s) {
 
 int piano_key_for(const Settings& s, int scancode) {
     if (scancode <= 0) return -1;
+    if (s.layout == 1) {
+        // The gaming layer's pinky keys send Shift / Ctrl / Alt when held: still their note.
+        if (scancode == SDL_SCANCODE_LSHIFT) scancode = SDL_SCANCODE_Z;
+        else if (scancode == SDL_SCANCODE_LCTRL) scancode = SDL_SCANCODE_V;
+        else if (scancode == SDL_SCANCODE_LALT) scancode = SDL_SCANCODE_5;
+    }
     const Layout& l = s.keys();
     for (int k = 0; k < kPianoKeys; ++k)
         if (l.keys[static_cast<size_t>(k)] == scancode) return k;

@@ -137,6 +137,13 @@ Keyboard and mouse come first, but the whole Lab can also be driven with a gamep
 5. A/B, the MIDI file player, the effects tab, the gamepad, and the key-map settings.
 6. Candidate folders and moving them in and out, proven end to end with one candidate (Pico's MD).
 
+## Built so far (2026-12-05, branch `synth-lab`)
+
+- Done: the window, synth list (by family, with search), synth page with knobs from each model's macros and parameters, presets; the instrument page (level, colour, filter, the four MODS); the effects tab (instrument sends saved, the song's reverb, delay and master for listening); the piano (four octaves, mouse, PC keys, HOLD as a latch, TrackWerk's chords and voicings, octave, velocity), played through the app's own MIDI input; a MIDI keyboard (WinMM); A/B with copy; .pti save and load with the app's code; the top bar (CPU, RAM, voices) and the device menu with estimated factors; the key map in settings; the MIDI file player (main part on the instrument, the rest from GeneralUser GS through TinySoundFont, loop); basic gamepad (ImGui navigation, START, Y, X).
+- Not yet: the `.pti` block for every control-list value (its layout needs deciding first), real control lists with groups and units (the Lab reads today's macro and parameter names), candidate folders, the synth registry and MISSING SYNTH, Pico's MD as the first candidate, a remappable gamepad, the audio output choice, voices dropped past 100% on a device (the bar turns red and warns instead).
+- The chord list is CHD's 16 built-in chords on `main`; it follows the song's chord banks once `chord-editor` merges.
+- The CPU shown is TrackWerk's own audio work; the MIDI player's SoundFont parts are not counted.
+
 ## Help
 
 The Lab isn't part of TrackWerk, so it adds no SELECT help entries. In the app:

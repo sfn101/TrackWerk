@@ -356,6 +356,13 @@ endif()
 # what lets tools/ptshot draw a screen with no window at all.
 target_link_libraries(pockettracker-sdl PRIVATE pt-ui)
 
+# The Synth Lab (specs/synth-lab.md): a fork-only Windows tool, off unless asked for, so the app's
+# builds and CI do not change.
+option(PT_SYNTH_LAB "Build synthlab.exe, the synth test bench (Windows only)" OFF)
+if(PT_SYNTH_LAB AND WIN32)
+    add_subdirectory(../synthlab synthlab)
+endif()
+
 # SDL2 exports different target names depending on how it arrived (system config package vs
 # FetchContent, shared vs static), and an older find module exports plain variables instead.
 if(TARGET SDL2::SDL2)

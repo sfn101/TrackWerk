@@ -1,0 +1,1176 @@
+// synthlab.exe: plays and compares TrackWerk's synths exactly as the app does (specs/synth-lab.md).
+// Everything that makes sound is the app's own code: AudioEngine, SongcoreHost (its MIDI-in path
+// plays the piano, as a MIDI keyboard plays in TrackWerk), the instrument, and .pti load and save.
+// This file is only the window around it.
+
+#define SDL_MAIN_HANDLED
+#include <cmath>
+#include <SDL.h>
+
+#include <algorithm>
+#include <atomic>
+#include <cstdarg>
+#include <cstdio>
+#include <cstring>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "imgui.h"
+#include "imgui_internal.h"
+#include "imgui_impl_sdl2.h"
+#include "imgui_impl_sdlrenderer2.h"
+
+#include "audio-engine.h"
+#include "lab_settings.h"
+#include "midi_file.h"
+#include "vendor/tsf/tsf.h"
+#include "sdl/sdl-audio-engine.h"
+#include "songcore/chords.h"
+#include "songcore/host.h"
+#include "studio/synth.h"
+#include "ui/help_text.h"
+#include "ui/project_actions.h"
+#include "ui/std_filesystem.h"
+
+// Last: <windows.h> macros (DELETE and friends) break the UI headers above.
+#include "windows/midi-in-winmm.h"
+#include <commdlg.h>
+#include <psapi.h>
+
+using songcore::Instrument;
+using songcore::SongcoreHost;
+
+namespace {
+
+// ── small helpers ────────────────────────────────────────────────────────────────────────────
+std::wstring widen(const std::string& s) {
+    if (s.empty()) return {};
+    const int n = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, nullptr, 0);
+    std::wstring w(static_cast<size_t>(n), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, w.data(), n);
+    w.resize(static_cast<size_t>(n > 0 ? n - 1 : 0));
+    return w;
+}
+std::string narrow(const std::wstring& w) {
+    if (w.empty()) return {};
+    const int n = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, nullptr, 0, nullptr, nullptr);
+    std::string s(static_cast<size_t>(n), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, s.data(), n, nullptr, nullptr);
+    s.resize(static_cast<size_t>(n > 0 ? n - 1 : 0));
+    return s;
+}
+// A Windows file box for .pti (or .mid) files; empty when cancelled.
+std::string file_dialog(bool save, const std::string& dir, const std::string& suggested, bool midi = false) {
+    wchar_t file[MAX_PATH] = {};
+    const std::wstring name = widen(suggested);
+    wcsncpy_s(file, name.c_str(), _TRUNCATE);
+    const std::wstring wdir = widen(dir);
+    OPENFILENAMEW ofn{};
+    ofn.lStructSize = sizeof(ofn);
+    ofn.lpstrFilter = midi ? L"MIDI file (*.mid)\0*.mid;*.midi\0All files\0*.*\0"
+                           : L"TrackWerk instrument (*.pti)\0*.pti\0All files\0*.*\0";
+    ofn.lpstrFile = file;
+    ofn.nMaxFile = MAX_PATH;
+    ofn.lpstrInitialDir = wdir.c_str();
+    ofn.lpstrDefExt = midi ? L"mid" : L"pti";
+    ofn.Flags = OFN_NOCHANGEDIR | (save ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
+    const BOOL ok = save ? GetSaveFileNameW(&ofn) : GetOpenFileNameW(&ofn);
+    return ok ? narrow(file) : std::string();
+}
+std::string fmt(const char* f, ...) {
+    char buf[256];
+    va_list ap;
+    va_start(ap, f);
+    std::vsnprintf(buf, sizeof buf, f, ap);
+    va_end(ap);
+    return buf;
+}
+// ImGui formats with printf: a literal '%' in a value must be doubled.
+std::string printf_safe(std::string s) {
+    for (size_t i = 0; (i = s.find('%', i)) != std::string::npos; i += 2) s.insert(i, "%");
+    return s;
+}
+void help_tooltip(pt::ui::HelpTopic topic) {
+    if (!ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort) || topic == pt::ui::HelpTopic::NONE) return;
+    const pt::ui::HelpEntry& e = pt::ui::help_entry(topic);
+    ImGui::BeginTooltip();
+    ImGui::TextUnformatted(e.line1);
+    if (e.body[0]) {
+        for (const char* l : e.body) if (l) ImGui::TextUnformatted(l);
+    } else {
+        if (e.line2) ImGui::TextUnformatted(e.line2);
+        if (e.line3) ImGui::TextUnformatted(e.line3);
+    }
+    ImGui::EndTooltip();
+}
+void text_tooltip(const std::string& text) {
+    if (!text.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("%s", text.c_str());
+}
+
+// A drawn knob: drag up/down (Shift = fine), mouse wheel, double-click resets; on a gamepad, hold A
+// on it and press LEFT/RIGHT (fine) or UP/DOWN (coarse).
+bool knob(const char* label, int* v, int lo, int hi, int resetTo, const std::string& valueText) {
+    ImGuiIO& io = ImGui::GetIO();
+    ImGui::PushID(label);
+    const float r = 24.f, w = 92.f;
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    ImGui::InvisibleButton("knob", ImVec2(w, r * 2.f + 40.f));
+    const ImGuiID id = ImGui::GetItemID();
+    ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelY);
+    int value = *v;
+    const float range = static_cast<float>(hi - lo);
+    if (ImGui::IsItemActive() && io.MouseDelta.y != 0.f) {
+        ImGuiStorage* st = ImGui::GetStateStorage();
+        float acc = st->GetFloat(id, 0.f) - io.MouseDelta.y * range / (io.KeyShift ? 800.f : 160.f);
+        const int whole = static_cast<int>(acc);
+        st->SetFloat(id, acc - static_cast<float>(whole));
+        value += whole;
+    }
+    if (ImGui::IsItemHovered() && io.MouseWheel != 0.f)
+        value += static_cast<int>(io.MouseWheel) * (io.KeyShift ? 1 : std::max(1, (hi - lo) / 32));
+    if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) value = resetTo;
+    if (ImGui::IsItemFocused() && ImGui::IsKeyDown(ImGuiKey_GamepadFaceDown)) {
+        if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight)) value += 1;
+        if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft)) value -= 1;
+        if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadUp)) value += std::max(1, (hi - lo) / 16);
+        if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadDown)) value -= std::max(1, (hi - lo) / 16);
+    }
+    value = std::clamp(value, lo, hi);
+    const bool changed = value != *v;
+    *v = value;
+
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 c(p.x + w * .5f, p.y + 18.f + r);
+    const float a0 = 0.75f * IM_PI, a1 = 2.25f * IM_PI;
+    const float t = range > 0 ? static_cast<float>(value - lo) / range : 0.f;
+    const bool hot = ImGui::IsItemHovered() || ImGui::IsItemActive() || ImGui::IsItemFocused();
+    ImU32 label_col = ImGui::GetColorU32(ImGuiCol_Text);
+    const ImVec2 ls = ImGui::CalcTextSize(label);
+    dl->AddText(ImVec2(c.x - std::min(ls.x, w) * .5f, p.y), label_col, label);
+    dl->AddCircleFilled(c, r, ImGui::GetColorU32(hot ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg), 32);
+    dl->PathArcTo(c, r - 4.f, a0, a1, 32);
+    dl->PathStroke(IM_COL32(70, 70, 80, 255), 0, 4.f);
+    dl->PathArcTo(c, r - 4.f, a0, a0 + (a1 - a0) * t, 32);
+    dl->PathStroke(ImGui::GetColorU32(ImGuiCol_SliderGrabActive), 0, 4.f);
+    const float a = a0 + (a1 - a0) * t;
+    dl->AddLine(c, ImVec2(c.x + std::cos(a) * (r - 6.f), c.y + std::sin(a) * (r - 6.f)), label_col, 3.f);
+    const ImVec2 vs = ImGui::CalcTextSize(valueText.c_str());
+    dl->AddText(ImVec2(c.x - vs.x * .5f, c.y + r + 4.f), ImGui::GetColorU32(ImGuiCol_TextDisabled), valueText.c_str());
+    ImGui::PopID();
+    return changed;
+}
+// Knobs flow left to right and wrap at the window's edge.
+void knob_next() {
+    const float right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
+    if (ImGui::GetItemRectMax().x + 100.f < right) ImGui::SameLine();
+}
+
+const char* kNoteNames[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+
+// The model families as synth.h numbers them.
+const char* family_of(int model) {
+    if (model < 82) return "Mutable";
+    if (model < 94) return "Elements";
+    if (model < 102) return "Granular osc";
+    if (model < studio::kGravityFirstModel) return "Studio";
+    if (studio::is_gravity_model(model)) return "Gravity";
+    if (studio::is_spectral_model(model)) return "Spectral";
+    if (studio::is_voice_model(model)) return "Voice";
+    if (studio::is_vintage_model(model)) return "Vintage";
+    return "Other";
+}
+
+// ── the MIDI file player ─────────────────────────────────────────────────────────────────────
+// The main part goes through TrackWerk's MIDI input, so it plays the instrument under test; every
+// other part plays from a General MIDI SoundFont through TinySoundFont, the library TrackWerk's
+// SoundFont engine is built on. All of it runs in the audio callback (SdlAudioEngine's external
+// hook): voices and channels are allocated before play, so nothing allocates there.
+struct Player {
+    tsf*          sf = nullptr;
+    std::string   sfPath, sfError;
+    lab::MidiFile file;
+    std::string   filePath;
+    songcore::MidiInQueue* sink = nullptr;
+    std::atomic<bool> playing{false}, restart{false}, stop{false}, loop{false};
+    std::atomic<int>  mainChannel{-1};
+    std::atomic<int>  posFrames{0};   // for the UI's clock
+    // Audio thread only (or with the hook detached).
+    int64_t pos = 0;
+    size_t  idx = 0;
+    bool    mainOn[128] = {};
+
+    void silence() {
+        if (sf) for (int c = 0; c < 16; ++c) tsf_channel_sounds_off_all(sf, c);
+        for (int n = 0; n < 128; ++n)
+            if (mainOn[n]) {
+                const uint8_t m[3] = {0x80, static_cast<uint8_t>(n), 0};
+                if (sink) sink->on_bytes(m, 3);
+                mainOn[n] = false;
+            }
+    }
+    void dispatch(const lab::MidiEvent& e) {
+        const int ch = e.status & 0x0F, hi = e.status & 0xF0;
+        if (ch == mainChannel.load(std::memory_order_relaxed)) {
+            if (hi != 0x80 && hi != 0x90) return;   // its program and controllers belong to the SoundFont
+            const bool on = hi == 0x90 && e.d2 > 0;
+            if (on == mainOn[e.d1]) return;
+            mainOn[e.d1] = on;
+            // On channel 1, which plays the instrument under test.
+            const uint8_t m[3] = {static_cast<uint8_t>(on ? 0x90 : 0x80), e.d1, e.d2};
+            sink->on_bytes(m, 3);
+            return;
+        }
+        if (!sf) return;
+        switch (hi) {
+            case 0x90: if (e.d2) { tsf_channel_note_on(sf, ch, e.d1, e.d2 / 127.f); break; } [[fallthrough]];
+            case 0x80: tsf_channel_note_off(sf, ch, e.d1); break;
+            case 0xB0: tsf_channel_midi_control(sf, ch, e.d1, e.d2); break;
+            case 0xC0: tsf_channel_set_presetnumber(sf, ch, e.d1, ch == 9); break;
+            case 0xE0: tsf_channel_set_pitchwheel(sf, ch, e.d1 | (e.d2 << 7)); break;
+            default: break;
+        }
+    }
+    void render(float* out, int frames, int rate) {
+        if (restart.exchange(false)) { silence(); pos = 0; idx = 0; }
+        if (stop.exchange(false)) { silence(); playing = false; }
+        if (playing) {
+            const double end = static_cast<double>(pos + frames) / rate;
+            while (idx < file.events.size() && file.events[idx].seconds < end) dispatch(file.events[idx++]);
+            pos += frames;
+            if (idx >= file.events.size() && pos > (file.length + 2.0) * rate) {   // two seconds of tails
+                silence();
+                pos = 0;
+                idx = 0;
+                if (!loop) playing = false;
+            }
+            posFrames.store(static_cast<int>(pos), std::memory_order_relaxed);
+        }
+        if (sf) tsf_render_float(sf, out, frames, 1);
+    }
+    static void hook(void* self, float* out, int frames, int rate) { static_cast<Player*>(self)->render(out, frames, rate); }
+};
+
+// ── the Lab ──────────────────────────────────────────────────────────────────────────────────
+// What one of the A/B instruments holds as a synth; the instrument itself lives in the project.
+struct Slot {
+    bool isSynth = false;
+    int  model = 0, variation = 0;
+    bool custom = false;
+    int  macro[3] = {128, 128, 128};
+    studio::SynthParams params = studio::default_synth_params();
+};
+
+struct Lab {
+    AudioEngine*        engine = nullptr;
+    SdlAudioEngine*     audio = nullptr;
+    SongcoreHost*       host = nullptr;
+    pt::ui::StdFileSystem* fs = nullptr;
+    std::string         settingsPath;
+    lab::Settings       set = lab::default_settings();
+
+    Slot slot[2];
+    int  active = 0;   // instrument 0 = A, 1 = B
+    char filter[64] = {};
+
+    // The piano: which MIDI notes each source holds (a PC key's scancode, kMouse for the mouse).
+    static constexpr int kMouse = 100000;
+    std::map<int, std::vector<int>> down;
+    int  refs[128] = {};
+    std::vector<int> held;   // notes HOLD keeps
+    bool hold = false;
+    int  velocity = 100;
+    int  chordSlot = -1;     // -1 = single notes, else CHD's first digit
+    int  voicing = 0;
+    int  assigning = -1;     // settings: the piano key waiting for a PC key
+
+    ptshell::WinmmMidiIn midiIn;
+    std::string status;
+    bool showSettings = false;
+    songcore::Project newSong;   // a new song's shared effects, for "back to defaults"
+    Player player;
+
+    // Changes what the callback reads: detach the hook (it waits for the callback), change, attach.
+    template <class F> void with_player_stopped(F&& f) {
+        audio->set_external_audio(nullptr, nullptr);
+        player.silence();
+        f();
+        audio->set_external_audio(&Player::hook, &player);
+    }
+    void load_soundfont() {
+        with_player_stopped([&] {
+            if (player.sf) { tsf_close(player.sf); player.sf = nullptr; }
+            player.sfError.clear();
+            std::string path = set.soundfont.empty() ? lab::kDefaultSoundfont : set.soundfont;
+            if (GetFileAttributesW(widen(path).c_str()) == INVALID_FILE_ATTRIBUTES && path != lab::kDefaultSoundfont) {
+                player.sfError = "Chosen SoundFont is missing, using GeneralUser GS. ";
+                path = lab::kDefaultSoundfont;
+            }
+            player.sf = tsf_load_filename(path.c_str());
+            if (!player.sf) { player.sfError += "No SoundFont, the other parts are silent: " + path; return; }
+            player.sfPath = path;
+            tsf_set_output(player.sf, TSF_STEREO_INTERLEAVED, audio->sampleRate(), -6.f);
+            tsf_set_max_voices(player.sf, 128);
+            tsf_channel_set_presetnumber(player.sf, 15, 0, 0);   // allocates all 16 channels now
+            for (int c = 0; c < 16; ++c) tsf_channel_set_presetnumber(player.sf, c, 0, c == 9);
+        });
+    }
+    void load_midi(const std::string& path) {
+        lab::MidiFile f;
+        if (!lab::read_midi_file(path, f)) { status = "Not a MIDI file this player can read: " + path; return; }
+        with_player_stopped([&] {
+            player.playing = false;
+            player.file = std::move(f);
+            player.filePath = path;
+            player.pos = 0;
+            player.idx = 0;
+            player.posFrames = 0;
+            if (player.sf) for (int c = 0; c < 16; ++c) tsf_channel_set_presetnumber(player.sf, c, 0, c == 9);
+            // The busiest part that is not drums starts as the main part.
+            int best = -1, notes = 0;
+            for (const auto& p : player.file.parts)
+                if (p.channel != 9 && p.notes > notes) { best = p.channel; notes = p.notes; }
+            player.mainChannel = best;
+        });
+    }
+
+    songcore::Project& project() { return host->edit_project(); }
+    Instrument& ins() { return project().instruments[static_cast<size_t>(active)]; }
+
+    // ── notes, through the MIDI-in path ──
+    void send(uint8_t a, uint8_t b, uint8_t c) {
+        const uint8_t m[3] = {a, b, c};
+        host->midi_in_sink().on_bytes(m, 3);
+    }
+    void start_note(int n) { if (refs[n]++ == 0) send(0x90, static_cast<uint8_t>(n), static_cast<uint8_t>(velocity)); }
+    void end_note(int n) { if (refs[n] > 0 && --refs[n] == 0) send(0x80, static_cast<uint8_t>(n), 0); }
+    std::vector<int> notes_for(int midi) const {
+        std::vector<int> out;
+        if (chordSlot < 0) { out.push_back(midi); return out; }
+        const int value = (chordSlot << 4) | voicing;
+        int semis[songcore::CHORD_MAX_NOTES];
+        const int n = songcore::chord_notes(value, midi, nullptr, 0, semis);
+        for (int i = 0; i < n; ++i) if (midi + semis[i] >= 0 && midi + semis[i] < 128) out.push_back(midi + semis[i]);
+        return out;
+    }
+    void key_down(int source, int pianoKey) {
+        if (down.count(source)) return;
+        const int midi = 12 * (set.octave + 1) + pianoKey;
+        if (midi < 0 || midi > 127) return;
+        std::vector<int> notes = notes_for(midi);
+        if (hold && !notes.empty()) {
+            auto it = std::find(held.begin(), held.end(), notes.front());
+            if (it != held.end()) {   // HOLD latches: the same key again lets the held notes go
+                for (int n : notes) {
+                    auto h = std::find(held.begin(), held.end(), n);
+                    if (h != held.end()) { held.erase(h); end_note(n); }
+                }
+                down[source] = {};
+                return;
+            }
+        }
+        for (int n : notes) start_note(n);
+        down[source] = notes;
+    }
+    void key_up(int source) {
+        auto it = down.find(source);
+        if (it == down.end()) return;
+        for (int n : it->second) {
+            if (hold) held.push_back(n);
+            else end_note(n);
+        }
+        down.erase(it);
+    }
+    void release_held() {
+        for (int n : held) end_note(n);
+        held.clear();
+    }
+    void all_off() {
+        down.clear();
+        held.clear();
+        for (int n = 0; n < 128; ++n) if (refs[n] > 0) { refs[n] = 0; send(0x80, static_cast<uint8_t>(n), 0); }
+        host->stop_preview(true);
+    }
+
+    // ── the instrument ──
+    std::string uri_of(const Slot& s) const {
+        return s.custom ? studio::custom_uri(s.model, s.macro[0], s.macro[1], s.macro[2])
+                        : studio::uri(studio::preset_code(s.model, s.variation));
+    }
+    // Reads the synth the instrument holds into its slot (after a load).
+    void read_slot(int id) {
+        Slot& s = slot[id];
+        const Instrument& in = project().instruments[static_cast<size_t>(id)];
+        s.isSynth = false;
+        if (!in.sampleFilePath) return;
+        const int code = studio::uri_code(in.sampleFilePath->c_str());
+        if (code < 0) return;
+        s.isSynth = true;
+        s.model = studio::preset_model(code);
+        s.custom = (code & studio::kCustomFlag) != 0;
+        if (s.custom) {
+            const char* p = std::strrchr(in.sampleFilePath->c_str(), '/');
+            int m = 0, a = 128, b = 128, c = 128;
+            if (p && std::sscanf(p, "/p%d-%d-%d-%d", &m, &a, &b, &c) == 4) {
+                s.macro[0] = a; s.macro[1] = b; s.macro[2] = c;
+            }
+            s.variation = 0;
+        } else {
+            s.variation = studio::preset_variation(code);
+            const auto m = studio::preset_macros(code);
+            for (int i = 0; i < 3; ++i) s.macro[i] = m[static_cast<size_t>(i)];
+        }
+        s.params = in.studioSynthParams;
+    }
+    // Puts the slot's synth on its instrument, the way Studio > Synth does.
+    bool apply_slot(int id) {
+        Slot& s = slot[id];
+        Instrument& in = project().instruments[static_cast<size_t>(id)];
+        const std::string uri = uri_of(s);
+        const bool bound = in.instrumentType == songcore::InstrumentType::SAMPLER && in.sampleFilePath &&
+                           studio::uri_code(in.sampleFilePath->c_str()) >= 0;
+        if (bound) {
+            if (!host->update_studio_synth(id, uri, s.params)) { status = "Synth change refused"; return false; }
+        } else {
+            if (!host->load_sample(id, uri)) { status = "Synth load failed"; return false; }
+            in.sampleFilePath = uri;
+            in.soundfontPath.reset();
+            in.instrumentType = songcore::InstrumentType::SAMPLER;
+            if (!host->update_studio_synth(id, uri, s.params)) status = "Synth parameters refused";
+        }
+        in.name = s.custom ? std::string(studio::model_name(s.model)) + " / CUSTOM"
+                           : studio::preset_name(studio::preset_code(s.model, s.variation));
+        host->push_instrument(id);
+        s.isSynth = true;
+        return true;
+    }
+    void pick_model(int model, int variation) {
+        Slot& s = slot[active];
+        s.model = model;
+        s.variation = variation;
+        s.custom = false;
+        const auto m = studio::preset_macros(studio::preset_code(model, variation));
+        for (int i = 0; i < 3; ++i) s.macro[i] = m[static_cast<size_t>(i)];
+        s.params = studio::default_synth_params();   // each model reads its own parameters
+        apply_slot(active);
+    }
+    // An instrument field changed: the engine and the notes already sounding hear it.
+    void push_edit(const Instrument& before) {
+        host->push_instrument(active);
+        host->update_studio_voice(before, ins());
+    }
+    void set_active(int id) {
+        if (id == active) return;
+        all_off();
+        active = id;
+    }
+    int device_voices() const { return lab::device(set.device).voices; }
+    void save_settings() { lab::save_settings(settingsPath, set); }
+    void open_midi(const std::string& name) {
+        midiIn.close();
+        set.midiIn.clear();
+        for (int i = 0; i < midiIn.device_count(); ++i)
+            if (midiIn.device_name(i) == name && midiIn.open(i)) { set.midiIn = name; break; }
+        save_settings();
+    }
+};
+
+// ── the panels ───────────────────────────────────────────────────────────────────────────────
+void top_bar(Lab& lab) {
+    const auto timing = lab.engine->getBlockTiming();
+    const lab::Device& dev = lab::device(lab.set.device);
+    const double pcLoad = timing.meanLoad / 10.0, pcWorst = timing.worstLoad / 10.0;
+    const double devLoad = dev.cpuFactor > 0 ? pcLoad * dev.cpuFactor : pcLoad;
+    const double devWorst = dev.cpuFactor > 0 ? pcWorst * dev.cpuFactor : pcWorst;
+    PROCESS_MEMORY_COUNTERS pmc{};
+    GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof pmc);
+    const double memMB = static_cast<double>(pmc.WorkingSetSize) / (1024.0 * 1024.0);
+    const int voices = lab.engine->getActiveVoiceCount();
+
+    const ImVec4 red(1.f, .35f, .35f, 1.f), ok(.55f, .9f, .55f, 1.f), warn(1.f, .8f, .3f, 1.f);
+    auto col = [&](double pct) { return pct >= 100 ? red : pct >= 70 ? warn : ok; };
+
+    ImGui::SetNextItemWidth(260);
+    if (ImGui::BeginCombo("Device", dev.name)) {
+        for (int i = 0; i < lab::device_count(); ++i) {
+            if (ImGui::Selectable(lab::device(i).name, i == lab.set.device)) { lab.set.device = i; lab.save_settings(); }
+            text_tooltip(lab::device(i).basis);
+        }
+        ImGui::EndCombo();
+    }
+    text_tooltip(std::string(dev.basis) + "\nAn estimate from published specs, not a measurement.");
+    ImGui::SameLine(0, 24);
+    ImGui::TextColored(col(devLoad), dev.cpuFactor > 0 ? "CPU %.1f%% (peak %.1f%%) on device" : "CPU %.1f%% (peak %.1f%%)",
+                       devLoad, devWorst);
+    text_tooltip(fmt("The audio callback's share of its time, last second.\nPC: %.2f%% mean, %.2f%% peak. "
+                     "Late blocks since start: %lld.\nOn a device: the PC cost times %.1f (estimate).",
+                     pcLoad, pcWorst, static_cast<long long>(timing.lateBlocks), dev.cpuFactor));
+    ImGui::SameLine(0, 24);
+    const double memPct = dev.ramMB > 0 ? 100.0 * memMB / dev.ramMB : 0.0;
+    if (dev.ramMB > 0) ImGui::TextColored(col(memPct), "RAM %.0f / %d MB", memMB, dev.ramMB);
+    else ImGui::Text("RAM %.0f MB", memMB);
+    text_tooltip(fmt("The Lab's whole process. Audio buffers: %.1f MB.",
+                     static_cast<double>(lab.engine->audio_memory_bytes()) / (1024.0 * 1024.0)));
+    ImGui::SameLine(0, 24);
+    ImGui::TextColored(voices > dev.voices ? red : ok, "Voices %d / %d", voices, dev.voices);
+    if (devWorst >= 100.0) {
+        ImGui::SameLine(0, 24);
+        ImGui::TextColored(red, "TOO HEAVY: this device would crackle");
+    }
+    if (timing.lateBlocks > 0) {
+        ImGui::SameLine(0, 24);
+        ImGui::TextColored(warn, "Dropouts on this PC: %lld", static_cast<long long>(timing.lateBlocks));
+    }
+}
+
+void synth_list(Lab& lab) {
+    ImGui::SetNextItemWidth(-1);
+    ImGui::InputTextWithHint("##filter", "Search synths", lab.filter, sizeof lab.filter);
+    ImGui::BeginChild("models");
+    const char* lastFamily = nullptr;
+    std::string f = lab.filter;
+    std::transform(f.begin(), f.end(), f.begin(), ::toupper);
+    for (int m = 0; m < studio::model_count(); ++m) {
+        std::string name = studio::model_name(m);
+        std::string upper = name;
+        std::transform(upper.begin(), upper.end(), upper.begin(), ::toupper);
+        if (!f.empty() && upper.find(f) == std::string::npos) continue;
+        const char* family = family_of(m);
+        if (!lastFamily || std::strcmp(family, lastFamily) != 0) { ImGui::SeparatorText(family); lastFamily = family; }
+        const Slot& s = lab.slot[lab.active];
+        if (ImGui::Selectable(fmt("%3d  %s##m%d", m, name.c_str(), m).c_str(), s.isSynth && s.model == m))
+            lab.pick_model(m, 0);
+    }
+    ImGui::TextDisabled("Candidates: none yet");
+    ImGui::EndChild();
+}
+
+void synth_page(Lab& lab) {
+    Slot& s = lab.slot[lab.active];
+    if (!s.isSynth) {
+        ImGui::TextWrapped("This instrument is not a synth. Pick one in the list on the left, or load a .pti.");
+        return;
+    }
+    const int model = s.model;
+    ImGui::Text("%s", studio::model_name(model));
+    ImGui::SameLine();
+    ImGui::TextDisabled("(model %d, %s)", model, family_of(model));
+
+    ImGui::SetNextItemWidth(320);
+    const std::string current = s.custom ? std::string("CUSTOM (macros moved)")
+                                         : studio::preset_name(studio::preset_code(model, s.variation));
+    if (ImGui::BeginCombo("Preset", current.c_str())) {
+        for (int v = 0; v < studio::variation_count(); ++v) {
+            const int code = studio::preset_code(model, v);
+            if (code < 0) continue;
+            if (ImGui::Selectable(fmt("%2d  %s", v, studio::preset_name(code).c_str()).c_str(), !s.custom && v == s.variation))
+                lab.pick_model(model, v);
+        }
+        ImGui::EndCombo();
+    }
+    text_tooltip("The synth's named sounds. Moving a macro makes the sound CUSTOM.");
+
+    bool changed = false;
+    if (studio::macro_count(model) > 0) {
+        ImGui::SeparatorText("Macros");
+        for (int i = 0; i < studio::macro_count(model); ++i) {
+            const std::string name = studio::macro_name(model, i);
+            const auto def = studio::preset_macros(studio::preset_code(model, s.variation));
+            if (knob(name.c_str(), &s.macro[i], 0, 255, def[static_cast<size_t>(i)], fmt("%d", s.macro[i]))) {
+                s.custom = true;
+                changed = true;
+            }
+            text_tooltip(fmt("Macro %c: %s. Drag up or down, Shift for fine steps, double-click to reset.", 'A' + i, name.c_str()));
+            knob_next();
+        }
+        ImGui::NewLine();
+    }
+    const int pc = studio::synth_param_count(model);
+    if (pc > 0) {
+        ImGui::SeparatorText("Parameters");
+        for (int i = 0; i < pc && i < studio::kSynthParams; ++i) {
+            const char* name = studio::synth_param_name(model, i);
+            int& stored = s.params[static_cast<size_t>(i)];
+            const int def = studio::synth_param_default(model, i);
+            int v = stored < 0 ? def : stored;
+            const std::string shown = studio::synth_param_value(model, i, v) + (stored < 0 ? " *" : "");
+            if (knob(name, &v, 0, 255, def, shown)) { stored = v; changed = true; }
+            if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) { stored = -1; changed = true; }
+            text_tooltip(fmt("%s. * = the preset's own value. Right-click returns to it.", name));
+            knob_next();
+        }
+        ImGui::NewLine();
+    }
+    if (changed) lab.apply_slot(lab.active);
+}
+
+bool hex_slider(const char* label, int* v, pt::ui::HelpTopic topic, int lo = 0, int hi = 255) {
+    ImGui::SetNextItemWidth(260);
+    const bool c = ImGui::SliderInt(label, v, lo, hi, "%02X");
+    help_tooltip(topic);
+    return c;
+}
+
+void instrument_page(Lab& lab) {
+    using pt::ui::HelpTopic;
+    Instrument& in = lab.ins();
+    const Instrument before = in;
+    bool changed = false;
+    ImGui::Text("%s", in.name.c_str());
+    ImGui::SeparatorText("Level and tune");
+    changed |= hex_slider("VOLUME", &in.volume, HelpTopic::INST_VOLUME);
+    changed |= hex_slider("PAN", &in.pan, HelpTopic::INST_PAN);
+    changed |= hex_slider("DETUNE", &in.detune, HelpTopic::INST_DETUNE);
+    ImGui::SeparatorText("Colour");
+    changed |= hex_slider("DRIVE", &in.drive, HelpTopic::INST_DRIVE);
+    changed |= hex_slider("CRUSH", &in.crush, HelpTopic::INST_CRUSH, 0, 15);
+    changed |= hex_slider("DOWNSAMPLE", &in.downsample, HelpTopic::INST_DOWNSAMPLE, 0, 15);
+    ImGui::SeparatorText("Filter");
+    static const char* kFilters[] = {"off", "lp", "hp", "bp"};
+    int ft = 0;
+    for (int i = 0; i < 4; ++i) if (in.filterType == kFilters[i]) ft = i;
+    ImGui::SetNextItemWidth(260);
+    if (ImGui::Combo("FILTER", &ft, "OFF\0LP\0HP\0BP\0")) { in.filterType = kFilters[ft]; changed = true; }
+    help_tooltip(HelpTopic::INST_FILTER);
+    changed |= hex_slider("FREQ", &in.filterCut, HelpTopic::INST_FILTER_FREQ);
+    changed |= hex_slider("RES", &in.filterRes, HelpTopic::INST_FILTER_RES);
+
+    ImGui::SeparatorText("Modulation (MODS)");
+    for (size_t i = 0; i < in.modSlots.size(); ++i) {
+        songcore::ModSlot& m = in.modSlots[i];
+        ImGui::PushID(static_cast<int>(i));
+        int type = static_cast<int>(m.type), dest = static_cast<int>(m.dest);
+        ImGui::SetNextItemWidth(120);
+        if (ImGui::Combo(fmt("MOD %d", static_cast<int>(i) + 1).c_str(), &type, songcore::MOD_TYPE_NAMES,
+                         IM_ARRAYSIZE(songcore::MOD_TYPE_NAMES))) { m.type = static_cast<songcore::ModType>(type); changed = true; }
+        if (m.type != songcore::ModType::NONE) {
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(150);
+            if (ImGui::Combo("DEST", &dest, songcore::MOD_DEST_NAMES, IM_ARRAYSIZE(songcore::MOD_DEST_NAMES))) {
+                m.dest = static_cast<songcore::ModDest>(dest);
+                changed = true;
+            }
+            auto small = [&](const char* l, int* v) {
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(70);
+                changed |= ImGui::SliderInt(l, v, 0, 255, "%02X");
+            };
+            small("AMT", &m.amount);
+            switch (m.type) {
+                case songcore::ModType::AHD:
+                case songcore::ModType::DRUM: small("ATK", &m.attack); small("HOLD", &m.hold); small("DEC", &m.decay); break;
+                case songcore::ModType::ADSR:
+                case songcore::ModType::TRIG: small("ATK", &m.attack); small("DEC", &m.decay); small("SUS", &m.sustain); small("REL", &m.release); break;
+                case songcore::ModType::LFO: small("OSC", &m.oscShape); small("TRIG", &m.lfoTrigMode); small("FREQ", &m.lfoFreq); break;
+                default: break;
+            }
+        }
+        ImGui::PopID();
+    }
+    if (changed) lab.push_edit(before);
+}
+
+void effects_page(Lab& lab) {
+    using pt::ui::HelpTopic;
+    Instrument& in = lab.ins();
+    const Instrument before = in;
+    ImGui::SeparatorText("This instrument (saved in the preset)");
+    bool changed = false;
+    changed |= hex_slider("REVERB SEND", &in.reverbSend, HelpTopic::INST_REVERB_SEND);
+    changed |= hex_slider("DELAY SEND", &in.delaySend, HelpTopic::INST_DELAY_SEND);
+    if (changed) lab.push_edit(before);
+
+    ImGui::SeparatorText("The song's shared effects (for listening only, never saved)");
+    songcore::Project& p = lab.project();
+    bool g = false;
+    g |= hex_slider("REVERB DECAY", &p.reverbFeedback, HelpTopic::NONE);
+    g |= hex_slider("REVERB SIZE", &p.reverbSize, HelpTopic::NONE);
+    g |= hex_slider("REVERB DAMP", &p.reverbDamp, HelpTopic::NONE);
+    g |= hex_slider("REVERB WET", &p.reverbWet, HelpTopic::NONE);
+    g |= hex_slider("DELAY TIME", &p.delayTime, HelpTopic::NONE);
+    g |= hex_slider("DELAY FEEDBACK", &p.delayFeedback, HelpTopic::NONE);
+    g |= hex_slider("DELAY WET", &p.delayWet, HelpTopic::NONE);
+    g |= hex_slider("MASTER VOLUME", &p.masterVolume, HelpTopic::NONE);
+    if (ImGui::Button("Back to TrackWerk's defaults")) {
+        const songcore::Project& d = lab.newSong;
+        p.reverbFeedback = d.reverbFeedback; p.reverbSize = d.reverbSize; p.reverbDamp = d.reverbDamp;
+        p.reverbWet = d.reverbWet; p.delayTime = d.delayTime; p.delayFeedback = d.delayFeedback;
+        p.delayWet = d.delayWet; p.masterVolume = d.masterVolume;
+        g = true;
+    }
+    if (g) lab.host->push_globals();
+}
+
+void piano(Lab& lab) {
+    // Controls row.
+    if (ImGui::Checkbox("HOLD", &lab.hold) && !lab.hold) lab.release_held();
+    text_tooltip("Keeps notes sounding after you let go, to hear what the knobs do. Press a held key again to let it go. Gamepad: START.");
+    ImGui::SameLine();
+    if (ImGui::Button("All notes off")) lab.all_off();
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(110);
+    if (ImGui::SliderInt("Velocity", &lab.velocity, 1, 127)) {}
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(90);
+    if (ImGui::InputInt("Octave", &lab.set.octave)) {
+        lab.set.octave = std::clamp(lab.set.octave, 0, 6);
+        lab.save_settings();
+    }
+    text_tooltip("The piano's first C. PAGE UP / PAGE DOWN change it too.");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(220);
+    // shortcut: main has CHD's 16 built-in chords; follow the song's chord banks once chord-editor merges.
+    const std::string chordLabel = lab.chordSlot < 0 ? std::string("Single notes")
+        : fmt("CHD %X: %s", lab.chordSlot, songcore::chord_name(lab.chordSlot << 4));
+    if (ImGui::BeginCombo("Chord", chordLabel.c_str())) {
+        if (ImGui::Selectable("Single notes", lab.chordSlot < 0)) lab.chordSlot = -1;
+        for (int sl = 0; sl < 16; ++sl)
+            if (ImGui::Selectable(fmt("CHD %X: %s", sl, songcore::chord_name(sl << 4)).c_str(), sl == lab.chordSlot))
+                lab.chordSlot = sl;
+        ImGui::EndCombo();
+    }
+    text_tooltip("TrackWerk's own chords: each key plays the chord a CHD would.");
+    if (lab.chordSlot >= 0) {
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(120);
+        ImGui::SliderInt("Voicing", &lab.voicing, 0, 15, "%X");
+        text_tooltip("CHD's second digit: 0-3 inversions, 4-7 drop-2, 8-B drop-3, C-F spread.");
+    }
+
+    // The keyboard: 4 octaves, white keys then black keys on top.
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 origin = ImGui::GetCursorScreenPos();
+    const float avail = ImGui::GetContentRegionAvail().x;
+    const int whites = lab::kPianoKeys / 12 * 7;
+    const float ww = std::floor(avail / whites), wh = std::max(90.f, ImGui::GetContentRegionAvail().y - 4.f);
+    const float bw = ww * .62f, bh = wh * .6f;
+    ImGui::InvisibleButton("piano", ImVec2(ww * whites, wh));
+    const bool pianoHeld = ImGui::IsItemActive();
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    static const int whiteSemis[7] = {0, 2, 4, 5, 7, 9, 11};
+    static const int blackSemis[5] = {1, 3, 6, 8, 10};
+    static const float blackPos[5] = {1, 2, 4, 5, 6};   // after which white key (1-based)
+    int hoverKey = -1;
+    auto lit = [&](int key) {
+        const int midi = 12 * (lab.set.octave + 1) + key;
+        return midi >= 0 && midi < 128 && lab.refs[midi] > 0;
+    };
+    // Black keys first for hit testing.
+    for (int o = 0; o < lab::kPianoKeys / 12 && hoverKey < 0; ++o)
+        for (int b = 0; b < 5; ++b) {
+            const float x = origin.x + (o * 7 + blackPos[b]) * ww - bw * .5f;
+            if (mouse.x >= x && mouse.x < x + bw && mouse.y >= origin.y && mouse.y < origin.y + bh) hoverKey = o * 12 + blackSemis[b];
+        }
+    if (hoverKey < 0 && mouse.y >= origin.y && mouse.y < origin.y + wh && mouse.x >= origin.x) {
+        const int w = static_cast<int>((mouse.x - origin.x) / ww);
+        if (w >= 0 && w < whites) hoverKey = (w / 7) * 12 + whiteSemis[w % 7];
+    }
+    for (int w = 0; w < whites; ++w) {
+        const int key = (w / 7) * 12 + whiteSemis[w % 7];
+        const ImVec2 a(origin.x + w * ww, origin.y), b(a.x + ww - 1, origin.y + wh);
+        dl->AddRectFilled(a, b, lit(key) ? IM_COL32(120, 190, 255, 255) : IM_COL32(235, 235, 240, 255), 3.f);
+        if (whiteSemis[w % 7] == 0) {
+            const std::string n = fmt("C%d", lab.set.octave + w / 7);
+            dl->AddText(ImVec2(a.x + 4, b.y - 20), IM_COL32(90, 90, 100, 255), n.c_str());
+        }
+        const int sc = lab.set.keyScancode[static_cast<size_t>(key)];
+        if (sc > 0) dl->AddText(ImVec2(a.x + 4, b.y - 40), IM_COL32(150, 150, 160, 255), SDL_GetScancodeName(static_cast<SDL_Scancode>(sc)));
+        if (lab.assigning == key) dl->AddRect(a, b, IM_COL32(255, 160, 0, 255), 3.f, 0, 3.f);
+    }
+    for (int o = 0; o < lab::kPianoKeys / 12; ++o)
+        for (int bi = 0; bi < 5; ++bi) {
+            const int key = o * 12 + blackSemis[bi];
+            const float x = origin.x + (o * 7 + blackPos[bi]) * ww - bw * .5f;
+            dl->AddRectFilled(ImVec2(x, origin.y), ImVec2(x + bw, origin.y + bh),
+                              lit(key) ? IM_COL32(60, 140, 230, 255) : IM_COL32(30, 30, 36, 255), 3.f);
+            const int sc = lab.set.keyScancode[static_cast<size_t>(key)];
+            if (sc > 0) dl->AddText(ImVec2(x + 3, origin.y + bh - 20), IM_COL32(170, 170, 180, 255), SDL_GetScancodeName(static_cast<SDL_Scancode>(sc)));
+            if (lab.assigning == key) dl->AddRect(ImVec2(x, origin.y), ImVec2(x + bw, origin.y + bh), IM_COL32(255, 160, 0, 255), 3.f, 0, 3.f);
+        }
+
+    // The mouse plays one key at a time; sliding across keys moves the note.
+    static int mouseKey = -1;
+    if (lab.showSettings && ImGui::IsItemClicked() && hoverKey >= 0) {
+        lab.assigning = hoverKey;
+    } else if (pianoHeld && hoverKey >= 0 && hoverKey != mouseKey) {
+        lab.key_up(Lab::kMouse);
+        lab.key_down(Lab::kMouse, hoverKey);
+        mouseKey = hoverKey;
+    } else if (!pianoHeld && mouseKey >= 0) {
+        lab.key_up(Lab::kMouse);
+        mouseKey = -1;
+    }
+}
+
+void settings_window(Lab& lab) {
+    if (!lab.showSettings) return;
+    ImGui::SetNextWindowSize(ImVec2(560, 380), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_FirstUseEver, ImVec2(.5f, .5f));
+    if (!ImGui::Begin("Settings", &lab.showSettings)) { ImGui::End(); return; }
+    ImGui::SeparatorText("Piano keys");
+    ImGui::TextWrapped("Click a key on the piano below, then press the PC key that should play it. ESC clears that key. "
+                       "Any key can play any note.");
+    if (lab.assigning >= 0)
+        ImGui::TextColored(ImVec4(1, .7f, .2f, 1), "Press a PC key for %s%d ...", kNoteNames[lab.assigning % 12],
+                           lab.set.octave + lab.assigning / 12);
+    if (ImGui::Button("Back to the default layout")) { lab.set.keyScancode = lab::default_settings().keyScancode; lab.save_settings(); }
+
+    ImGui::SeparatorText("MIDI keyboard");
+    const std::string cur = lab.set.midiIn.empty() ? std::string("None") : lab.set.midiIn;
+    ImGui::SetNextItemWidth(320);
+    if (ImGui::BeginCombo("MIDI input", cur.c_str())) {
+        if (ImGui::Selectable("None", lab.set.midiIn.empty())) lab.open_midi("");
+        for (int i = 0; i < lab.midiIn.device_count(); ++i) {
+            const std::string n = lab.midiIn.device_name(i);
+            if (ImGui::Selectable(n.c_str(), n == lab.set.midiIn)) lab.open_midi(n);
+        }
+        ImGui::EndCombo();
+    }
+    text_tooltip("A MIDI keyboard plays the instrument through TrackWerk's own MIDI input.");
+    ImGui::SeparatorText("MIDI file player");
+    static char sfBuf[512] = {};
+    static bool sfInit = false;
+    if (!sfInit) { std::snprintf(sfBuf, sizeof sfBuf, "%s", lab.set.soundfont.c_str()); sfInit = true; }
+    ImGui::SetNextItemWidth(380);
+    ImGui::InputTextWithHint("##sf", "GeneralUser GS (default)", sfBuf, sizeof sfBuf);
+    ImGui::SameLine();
+    if (ImGui::Button("Use SoundFont")) { lab.set.soundfont = sfBuf; lab.save_settings(); lab.load_soundfont(); }
+    text_tooltip("The .sf2 that plays the parts other than the main part. Empty = GeneralUser GS. "
+                 "If the file goes missing, GeneralUser GS plays instead.");
+    ImGui::SeparatorText("Gamepad");
+    ImGui::TextWrapped("D-pad moves between controls, A presses, hold A + D-pad turns a knob, B goes back. "
+                       "START: HOLD, Y: test note, X: switch A/B.");
+    ImGui::End();
+}
+
+void midi_page(Lab& lab) {
+    Player& p = lab.player;
+    if (ImGui::Button("Load .mid")) {
+        const std::string dir = "H:/old_drive/dev/TrackWerk/reference-midi";
+        const bool haveDir = GetFileAttributesW(widen(dir).c_str()) != INVALID_FILE_ATTRIBUTES;
+        const std::string path = file_dialog(false, haveDir ? dir : lab.fs->root(), "", true);
+        if (!path.empty()) lab.load_midi(path);
+    }
+    ImGui::SameLine();
+    const bool hasFile = !p.file.events.empty();
+    ImGui::BeginDisabled(!hasFile);
+    if (ImGui::Button(p.playing ? "Restart" : "Play")) { p.restart = true; p.playing = true; }
+    ImGui::SameLine();
+    if (ImGui::Button("Stop")) p.stop = true;
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    bool loop = p.loop;
+    if (ImGui::Checkbox("Loop", &loop)) p.loop = loop;
+    if (hasFile) {
+        ImGui::SameLine(0, 20);
+        const double t = static_cast<double>(p.posFrames.load()) / lab.audio->sampleRate();
+        const char* slash = std::strrchr(p.filePath.c_str(), '\\');
+        ImGui::Text("%d:%02d / %d:%02d   %s", static_cast<int>(t) / 60, static_cast<int>(t) % 60,
+                    static_cast<int>(p.file.length) / 60, static_cast<int>(p.file.length) % 60,
+                    slash ? slash + 1 : p.filePath.c_str());
+    }
+    if (!p.sfError.empty()) ImGui::TextColored(ImVec4(1, .5f, .4f, 1), "%s", p.sfError.c_str());
+    else ImGui::TextDisabled("Other parts: %s", p.sfPath.c_str());
+
+    ImGui::SeparatorText("Parts: pick the one the instrument under test plays");
+    if (!hasFile) { ImGui::TextDisabled("Load a .mid file (reference-midi has some)."); return; }
+    if (ImGui::BeginTable("parts", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
+        ImGui::TableSetupColumn("Main", ImGuiTableColumnFlags_WidthFixed, 50);
+        ImGui::TableSetupColumn("Channel", ImGuiTableColumnFlags_WidthFixed, 110);
+        ImGui::TableSetupColumn("Instrument in the file");
+        ImGui::TableSetupColumn("Notes", ImGuiTableColumnFlags_WidthFixed, 70);
+        ImGui::TableHeadersRow();
+        for (const auto& part : p.file.parts) {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            const bool main = p.mainChannel == part.channel;
+            if (ImGui::RadioButton(fmt("##m%d", part.channel).c_str(), main))
+                lab.with_player_stopped([&] { p.mainChannel = part.channel; });
+            ImGui::TableNextColumn();
+            ImGui::Text("%d%s", part.channel + 1, part.channel == 9 ? " (drums)" : "");
+            ImGui::TableNextColumn();
+            std::string name = "(no program)";
+            if (p.sf) {
+                const int idx = tsf_get_presetindex(p.sf, part.channel == 9 ? 128 : 0, part.program < 0 ? 0 : part.program);
+                if (idx >= 0) name = tsf_get_presetname(p.sf, idx);
+            }
+            ImGui::Text("%s", main ? (name + "  ->  " + lab.ins().name).c_str() : name.c_str());
+            ImGui::TableNextColumn();
+            ImGui::Text("%d", part.notes);
+        }
+        ImGui::EndTable();
+    }
+}
+
+void lab_frame(Lab& lab) {
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->WorkPos);
+    ImGui::SetNextWindowSize(vp->WorkSize);
+    ImGui::Begin("Synth Lab", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+                                           ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoSavedSettings);
+    top_bar(lab);
+    ImGui::Separator();
+
+    // A/B and presets.
+    for (int i = 0; i < 2; ++i) {
+        if (i) ImGui::SameLine();
+        const bool on = lab.active == i;
+        if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+        if (ImGui::Button(fmt("%c: %s", 'A' + i, lab.project().instruments[static_cast<size_t>(i)].name.c_str()).c_str(), ImVec2(260, 0)))
+            lab.set_active(i);
+        if (on) ImGui::PopStyleColor();
+    }
+    text_tooltip("Two instruments side by side: the piano and MIDI keyboard play the lit one. Gamepad: X.");
+    ImGui::SameLine();
+    if (ImGui::Button("Copy to other")) {
+        const int other = 1 - lab.active;
+        Instrument& dst = lab.project().instruments[static_cast<size_t>(other)];
+        Instrument copy = lab.ins();
+        copy.id = other;
+        copy.sampleId = dst.sampleId;
+        const auto source = copy.sampleFilePath;
+        copy.sampleFilePath = dst.sampleFilePath;   // apply_slot / load_sample bring the source over
+        dst = copy;
+        lab.slot[other] = lab.slot[lab.active];
+        if (lab.slot[other].isSynth) lab.apply_slot(other);
+        else if (source) lab.host->load_sample(other, *source);
+        dst.name = lab.ins().name;
+        lab.host->push_instrument(other);
+    }
+    text_tooltip("Copies the lit instrument over the other one, to compare a change.");
+    ImGui::SameLine(0, 30);
+    if (ImGui::Button("Load .pti")) {
+        const std::string path = file_dialog(false, lab.fs->instruments_directory(), "");
+        if (!path.empty()) {
+            lab.all_off();
+            if (lab.host->load_instrument_preset(lab.active, path)) { lab.read_slot(lab.active); lab.status = "Loaded " + path; }
+            else lab.status = "Could not load " + path;
+        }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Save .pti")) {
+        const std::string path = file_dialog(true, lab.fs->instruments_directory(), lab.ins().name + ".pti");
+        if (!path.empty())
+            lab.status = pt::ui::save_instrument_preset(*lab.host, *lab.fs, lab.active, path) ? "Saved " + path : "Could not save " + path;
+    }
+    text_tooltip("TrackWerk's own .pti, so the app loads it from INSTRUMENT > LOAD.");
+    ImGui::SameLine();
+    if (ImGui::Button("Test note")) lab.host->preview_note(lab.active, songcore::Note::C4(), lab.host->sample_rate());
+    text_tooltip("C-4 for one second on the preview lane, as INSTRUMENT plays it. Gamepad: Y.");
+    ImGui::SameLine();
+    if (ImGui::Button("Settings")) lab.showSettings = !lab.showSettings;
+    if (!lab.status.empty()) { ImGui::SameLine(0, 20); ImGui::TextDisabled("%s", lab.status.c_str()); }
+
+    const float pianoH = 200.f;
+    ImGui::BeginChild("list", ImVec2(260, -pianoH), ImGuiChildFlags_Borders);
+    synth_list(lab);
+    ImGui::EndChild();
+    ImGui::SameLine();
+    ImGui::BeginChild("pages", ImVec2(0, -pianoH), ImGuiChildFlags_Borders);
+    if (ImGui::BeginTabBar("tabs")) {
+        if (ImGui::BeginTabItem("Synth")) { synth_page(lab); ImGui::EndTabItem(); }
+        if (ImGui::BeginTabItem("Instrument")) { instrument_page(lab); ImGui::EndTabItem(); }
+        if (ImGui::BeginTabItem("Effects")) { effects_page(lab); ImGui::EndTabItem(); }
+        if (ImGui::BeginTabItem("MIDI file")) { midi_page(lab); ImGui::EndTabItem(); }
+        ImGui::EndTabBar();
+    }
+    ImGui::EndChild();
+    ImGui::BeginChild("piano", ImVec2(0, 0), ImGuiChildFlags_Borders);
+    piano(lab);
+    ImGui::EndChild();
+    ImGui::End();
+    settings_window(lab);
+}
+
+void style() {
+    ImGui::StyleColorsDark();
+    ImGuiStyle& s = ImGui::GetStyle();
+    s.WindowRounding = 6; s.FrameRounding = 5; s.GrabRounding = 5; s.TabRounding = 5; s.ChildRounding = 6;
+    s.FramePadding = ImVec2(8, 5); s.ItemSpacing = ImVec2(10, 8);
+    ImVec4* c = s.Colors;
+    c[ImGuiCol_WindowBg] = ImVec4(.11f, .11f, .13f, 1);
+    c[ImGuiCol_ChildBg] = ImVec4(.13f, .13f, .16f, 1);
+    c[ImGuiCol_FrameBg] = ImVec4(.20f, .21f, .25f, 1);
+    c[ImGuiCol_FrameBgHovered] = ImVec4(.27f, .29f, .35f, 1);
+    c[ImGuiCol_SliderGrabActive] = ImVec4(.98f, .62f, .25f, 1);
+    c[ImGuiCol_SliderGrab] = ImVec4(.90f, .55f, .20f, 1);
+    c[ImGuiCol_Header] = ImVec4(.90f, .55f, .20f, .35f);
+    c[ImGuiCol_HeaderHovered] = ImVec4(.90f, .55f, .20f, .55f);
+    c[ImGuiCol_Button] = ImVec4(.22f, .23f, .28f, 1);
+    c[ImGuiCol_ButtonHovered] = ImVec4(.32f, .34f, .40f, 1);
+    c[ImGuiCol_ButtonActive] = ImVec4(.90f, .55f, .20f, .8f);
+    c[ImGuiCol_Tab] = ImVec4(.18f, .19f, .23f, 1);
+    c[ImGuiCol_TabSelected] = ImVec4(.90f, .55f, .20f, .7f);
+    c[ImGuiCol_TabHovered] = ImVec4(.90f, .55f, .20f, .9f);
+}
+
+// `synthlab --check`: a custom synth saved as .pti through the app's writer and loaded into B
+// through the app's reader comes back the same. Exit code 0 = passed; the log says what differed.
+int run_check(Lab& lab, const std::string& root) {
+    const std::string path = root + "/SynthLab/check.pti";
+    lab.active = 0;
+    lab.pick_model(8, 1);
+    Slot& a = lab.slot[0];
+    a.custom = true;
+    a.macro[0] = 40; a.macro[1] = 200; a.macro[2] = 90;
+    a.params[0] = 33;
+    if (!lab.apply_slot(0)) return 2;
+    lab.ins().filterType = "lp";
+    lab.ins().filterCut = 0x70;
+    if (!pt::ui::save_instrument_preset(*lab.host, *lab.fs, 0, path)) return 3;
+    if (!lab.host->load_instrument_preset(1, path)) return 4;
+    lab.read_slot(1);
+    const Slot& b = lab.slot[1];
+    const Instrument& ib = lab.project().instruments[1];
+    std::FILE* f = std::fopen((root + "/SynthLab/check.txt").c_str(), "w");
+    const bool same = b.isSynth && b.model == 8 && b.custom && b.macro[0] == 40 && b.macro[1] == 200 &&
+                      b.macro[2] == 90 && b.params[0] == 33 && ib.filterType == "lp" && ib.filterCut == 0x70;
+    if (f) {
+        std::fprintf(f, "%s: model %d custom %d macros %d %d %d param0 %d filter %s %02X\n", same ? "PASS" : "FAIL",
+                     b.model, b.custom, b.macro[0], b.macro[1], b.macro[2], b.params[0], ib.filterType.c_str(), ib.filterCut);
+    }
+    // The MIDI reader on a tiny file: tempo, a program, a note and its end by running status.
+    const std::vector<uint8_t> smf = {'M','T','h','d',0,0,0,6, 0,0, 0,1, 0,96,
+        'M','T','r','k',0,0,0,19, 0,0xFF,0x51,3,0x07,0xA1,0x20, 0,0xC0,5, 0,0x90,60,100, 96,60,0, 0,0xFF,0x2F,0};
+    lab::MidiFile mf;
+    const bool midiOk = lab::parse_midi(smf, mf) && mf.events.size() == 3 && mf.parts.size() == 1 &&
+                        mf.parts[0].program == 5 && mf.parts[0].notes == 1 && std::fabs(mf.length - 0.5) < 1e-9;
+    if (f) {
+        std::fprintf(f, "%s: MIDI reader (%d events, length %.3f)\n", midiOk ? "PASS" : "FAIL",
+                     static_cast<int>(mf.events.size()), mf.length);
+        std::fclose(f);
+    }
+    return same && midiOk ? 0 : 1;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    const bool check = argc > 1 && std::strcmp(argv[1], "--check") == 0;
+    SDL_SetMainReady();
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0");
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) return 1;
+
+    // ⚠️ Heap: AudioEngine's scratch buffers blow a 1 MB stack (as in the app's main.cpp).
+    auto engine = std::make_unique<AudioEngine>();
+    SdlAudioEngine audio(engine.get());
+    if (!audio.openStream()) {
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Synth Lab", "No audio output could be opened.", nullptr);
+        SDL_Quit();
+        return 1;
+    }
+    engine->onResumeRequested = [&audio] { audio.resumeStream(); };
+
+    const std::string root = pt::ui::default_app_root();
+    pt::ui::StdFileSystem fs(root);
+    Lab lab;
+    {
+        // The host lives in a block so it is gone before the stream closes (host.h).
+        SongcoreHost host(engine.get(), audio.sampleRate());
+        host.set_app_root(root);
+        host.new_project();
+        lab.newSong = host.project();
+        lab.engine = engine.get();
+        lab.audio = &audio;
+        lab.host = &host;
+        lab.fs = &fs;
+        CreateDirectoryW(widen(root + "/SynthLab").c_str(), nullptr);
+        lab.settingsPath = root + "/SynthLab/synthlab.ini";
+        lab::load_settings(lab.settingsPath, lab.set);
+        if (!lab.set.midiIn.empty()) lab.open_midi(lab.set.midiIn);
+        lab.midiIn.set_sink(&host.midi_in_sink());
+        lab.player.sink = &host.midi_in_sink();
+        lab.load_soundfont();
+        if (argc > 1 && !check) lab.load_midi(argv[1]);   // a .mid dropped on the exe
+        // A and B start as the first synth's first preset.
+        for (int i = 0; i < 2; ++i) {
+            lab.active = i;
+            lab.pick_model(0, 0);
+        }
+        lab.active = 0;
+        if (check) {
+            const int rc = run_check(lab, root);
+            audio.closeStream();
+            return rc;
+        }
+
+        SDL_Window* window = SDL_CreateWindow("TrackWerk Synth Lab", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+                                              1400, 900, SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
+        SDL_Renderer* renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_PRESENTVSYNC | SDL_RENDERER_ACCELERATED);
+        IMGUI_CHECKVERSION();
+        ImGui::CreateContext();
+        ImGuiIO& io = ImGui::GetIO();
+        io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
+        io.IniFilename = nullptr;
+        if (GetFileAttributesW(L"C:\\Windows\\Fonts\\segoeui.ttf") != INVALID_FILE_ATTRIBUTES)
+            io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\segoeui.ttf", 18.f);
+        style();
+        ImGui_ImplSDL2_InitForSDLRenderer(window, renderer);
+        ImGui_ImplSDLRenderer2_Init(renderer);
+
+        bool running = true;
+        while (running) {
+            SDL_Event e;
+            while (SDL_PollEvent(&e)) {
+                ImGui_ImplSDL2_ProcessEvent(&e);
+                if (e.type == SDL_QUIT) running = false;
+                if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
+                    for (auto it = lab.down.begin(); it != lab.down.end();) {
+                        const int src = it->first;
+                        ++it;
+                        lab.key_up(src);
+                    }
+                }
+                if (e.type == SDL_KEYDOWN && !e.key.repeat) {
+                    const int sc = e.key.keysym.scancode;
+                    if (lab.assigning >= 0) {
+                        lab.set.keyScancode[static_cast<size_t>(lab.assigning)] = sc == SDL_SCANCODE_ESCAPE ? 0 : sc;
+                        lab.assigning = -1;
+                        lab.save_settings();
+                    } else if (!io.WantTextInput) {
+                        if (sc == SDL_SCANCODE_PAGEUP) { lab.set.octave = std::min(6, lab.set.octave + 1); lab.save_settings(); }
+                        else if (sc == SDL_SCANCODE_PAGEDOWN) { lab.set.octave = std::max(0, lab.set.octave - 1); lab.save_settings(); }
+                        else {
+                            const int k = lab::piano_key_for(lab.set, sc);
+                            if (k >= 0) lab.key_down(sc, k);
+                        }
+                    }
+                }
+                if (e.type == SDL_KEYUP) lab.key_up(e.key.keysym.scancode);
+                if (e.type == SDL_CONTROLLERBUTTONDOWN) {
+                    if (e.cbutton.button == SDL_CONTROLLER_BUTTON_START) { lab.hold = !lab.hold; if (!lab.hold) lab.release_held(); }
+                    if (e.cbutton.button == SDL_CONTROLLER_BUTTON_Y) lab.host->preview_note(lab.active, songcore::Note::C4(), lab.host->sample_rate());
+                    if (e.cbutton.button == SDL_CONTROLLER_BUTTON_X) lab.set_active(1 - lab.active);
+                }
+            }
+            host.set_midi_in_play(lab.active, 0, std::min(lab.device_voices(), 8));
+            host.poll();
+
+            ImGui_ImplSDLRenderer2_NewFrame();
+            ImGui_ImplSDL2_NewFrame();
+            ImGui::NewFrame();
+            lab_frame(lab);
+            ImGui::Render();
+            SDL_RenderSetScale(renderer, io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y);
+            SDL_SetRenderDrawColor(renderer, 20, 20, 24, 255);
+            SDL_RenderClear(renderer);
+            ImGui_ImplSDLRenderer2_RenderDrawData(ImGui::GetDrawData(), renderer);
+            SDL_RenderPresent(renderer);
+        }
+        lab.all_off();
+        lab.midiIn.set_sink(nullptr);
+        audio.set_external_audio(nullptr, nullptr);
+        if (lab.player.sf) tsf_close(lab.player.sf);
+        lab.midiIn.close();
+        ImGui_ImplSDLRenderer2_Shutdown();
+        ImGui_ImplSDL2_Shutdown();
+        ImGui::DestroyContext();
+        SDL_DestroyRenderer(renderer);
+        SDL_DestroyWindow(window);
+        audio.closeStream();   // before the host goes: the engine's live-input pointer names it
+    }
+    engine->onResumeRequested = nullptr;
+    SDL_Quit();
+    return 0;
+}

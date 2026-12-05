@@ -829,8 +829,9 @@ bool TrackerLayout::draw_chord_hint(Canvas& c, const AppState& s, int scopeY) co
         const songcore::Phrase&     ph   = p.phrases[static_cast<size_t>(s.currentPhrase)];
         const songcore::PhraseStep& step = ph.steps[static_cast<size_t>(s.cursorRow)];
         const int                   slot = (col - 3) / 2;
-        if (songcore::step_fx_type(step, slot) != songcore::FX_CHD) return false;
-        value = songcore::step_fx_value(step, slot);
+        const int type = songcore::step_fx_type(step, slot);
+        if (!songcore::is_chord_fx(type)) return false;
+        value = songcore::chord_ref(type, songcore::step_fx_value(step, slot));
         if (!songcore::note_is_pitch(step.note)) {
             where = "NEEDS A NOTE ON THIS ROW";
         } else {
@@ -846,8 +847,8 @@ bool TrackerLayout::draw_chord_hint(Canvas& c, const AppState& s, int scopeY) co
             p.tables[static_cast<size_t>(s.currentTable)].rows[static_cast<size_t>(s.tableCursorRow)];
         const int slot = (col - 4) / 2;
         const int type = slot == 0 ? r.fx1Type : slot == 1 ? r.fx2Type : r.fx3Type;
-        if (type != songcore::FX_CHD) return false;
-        value = slot == 0 ? r.fx1Value : slot == 1 ? r.fx2Value : r.fx3Value;
+        if (!songcore::is_chord_fx(type)) return false;
+        value = songcore::chord_ref(type, slot == 0 ? r.fx1Value : slot == 1 ? r.fx2Value : r.fx3Value);
         // The row's transpose moves the note the chord is built on: 00-7F up, 80-FF down.
         const int tsp = r.transpose < 0x80 ? r.transpose : r.transpose - 256;
         root = std::max(0, std::min(127, 60 + tsp));

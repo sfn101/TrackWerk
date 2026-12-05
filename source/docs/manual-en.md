@@ -1434,14 +1434,16 @@ While you are typing, the note cell follows the last `SCA` or `SCG` written **at
 
 ## 14a. CHORD Screen
 
-The song's 16 chords, the ones the **CHD** command plays: `CHD 3y` plays chord `03` of this song. Change a chord here
-and every CHD that uses it plays the new notes.
+The song's 64 chords, in four banks of 16. **CHD** plays bank 1, **CH2** bank 2, **CH3** bank 3 and **CH4** bank 4:
+`CHD 3y` plays chord `03` of bank 1, `CH4 3y` chord `03` of bank 4. Change a chord here and every command that uses it
+plays the new notes.
 
 Navigate here: **R+UP** from SCALE. **R+DOWN** goes back.
 
 ```
-CHORD 03            USED ON 4 STEPS
-SLOT       03
+CHD CHORD 03        USED ON 4 STEPS
+BANK       1   PLAYED BY CHD
+SLOT       03  CHD 3Y PLAYS IT
 NAME       *SUS4         SAVE  LOAD
 
 NOTE 1     +0   R
@@ -1458,7 +1460,8 @@ START PLAYS: C-4 F-4 G-4 A#4
 | Row | Meaning |
 |---|---|
 | Top line | Which chord, and how many CHD commands in the song's phrases and tables use it, so you can see what an edit reaches. `NOT USED` when none does. |
-| SLOT | Which of the 16 chords the rows below show, `00`–`0F`. **B+LEFT/RIGHT** changes it from any row. |
+| BANK | Which bank of 16 the rows below show, `1`–`4`, and the command that plays it: CHD, CH2, CH3 or CH4. **A+LEFT/RIGHT** changes it; SLOT keeps its place. |
+| SLOT | Which chord of the bank, `00`–`0F`: the `X` of that bank's command. **B+LEFT/RIGHT** steps through all 64 from any row, on into the next bank. |
 | NAME | A+LEFT/RIGHT steps through the 31 built-in chords and loads the one you land on. **A** opens the keyboard to type your own name, up to 12 letters; the CHD hint shows it. Changing a note afterwards puts a `*` before the name. **SAVE** and **LOAD** write and read chord files. |
 | NOTE 1–4 | Each note as a distance above the played note in semitones, with its name beside it (`+3 b3`, `+7 5`, `+14 9`). **A+UP/DOWN** moves a semitone, **A+LEFT/RIGHT** an octave, from `+1` to `+36` (three octaves). A note the chord already has is skipped. NOTE 1 is the root and is always `+0`. **A+B** clears a note to `--`; the notes below it move up. **A** on a `--` row brings a note back. |
 | VOICING | How **START** lays the chord out when you listen to it here: the same 16 layouts as CHD's `Y`. Nothing is saved; in a song, CHD's `Y` picks the layout. |
@@ -1477,8 +1480,10 @@ layouts still work. A chord of one or two notes repeats them an octave up the sa
 
 ### The built-in chords, and chord files
 
-A new song starts with the 16 chords CHD has always played, in the same order (see the table under **CHD**), so older
-songs sound exactly as they did. The NAME row also offers seven more shapes: `OCTAVE`, `FIFTH`, `6/9`, `SPREAD 10`
+A new song starts with the 16 chords CHD has always played in bank 1, in the same order (see the table under
+**CHD**), so older songs sound exactly as they did. Bank 2 holds the other 15 built-in chords, so CH2 plays them
+without any editing; banks 3 and 4 start empty (the root alone), ready for your own. The NAME row also offers
+seven more shapes: `OCTAVE`, `FIFTH`, `6/9`, `SPREAD 10`
 (a spread major 7 over a tenth), `7 FLAT 9`, `HALF DIM` and `DIM 7`, and eight more common four-note chords:
 `7 SUS4`, `MIN MAJ 7`, `AUG 7`, `DOM 9`, `DOM 13`, `MAJ 7 #11`, `QUARTAL` (stacked fourths) and `CLUSTER`.
 
@@ -2193,8 +2198,12 @@ Persists across steps. Configure with **ARC**.
 ### CHD `XY` — Chord
 
 The row's note plays as a chord of four notes, on its own track and through the instrument's one
-filter and effects. `X` picks one of the song's 16 chords, `Y` how its notes are laid out. The chords
-are edited on the [CHORD screen](#14a-chord-screen); a new song starts with the ones below. Hold **A** on the value to
+filter and effects. `X` picks one of the 16 chords of bank 1, `Y` how its notes are laid out. The chords
+are edited on the [CHORD screen](#14a-chord-screen); a new song starts with the ones below.
+
+**CH2**, **CH3** and **CH4** work exactly like CHD, with the same `XY`, on chord banks 2, 3 and 4: 64 chords in all.
+A new song has the other built-in chords in bank 2 (`CH2 0Y` is OCTAVE, `CH2 EY` CLUSTER) and banks 3 and 4 empty. A song
+that uses CH2, CH3 or CH4 opens only in this version of TrackWerk or later. Hold **A** on the value to
 see the chord's name and notes over the visualizer.
 
 | X | Chord | X | Chord |
@@ -3690,7 +3699,8 @@ Open with **A** on an EQ cell.
 |---|---|---|---|
 | ARP | Arpeggio | `XY` = intervals | Persists — cancel with `ARP 00` |
 | ARC | Arpeggio Config | `XY` | High nibble=mode (0=UP 1=DN 2=PP 3=RND), low=speed |
-| CHD | Chord | `XY` | X = one of the song's 16 chords (CHORD screen), Y = inversion and layout. This row's note only. ARC right of it strums it. In a table: columns at TIC 00, FC, FE |
+| CHD | Chord | `XY` | X = one of the 16 chords of bank 1 (CHORD screen), Y = inversion and layout. This row's note only. ARC right of it strums it. In a table: columns at TIC 00, FC, FE |
+| CH2, CH3, CH4 | Chord from bank 2, 3, 4 | `XY` | As CHD, from chord bank 2, 3 or 4 |
 | CHA | Chance | `XY` | X = chance of the nearest filled FX to its left (or the note), Y = to its right (0=never F=always) |
 | NTH | Nth Pass | `XY` | The row plays on pass X of every Y passes of its phrase (Y=0: on pass X only). Phrase only |
 | PRB | Probability | `XX` | The row plays with a chance of XX/256 on each pass (00 and FF always). Same rows every play and export. Phrase only |
@@ -3955,7 +3965,7 @@ points to where the manual explains it in full.
 
 ### Song
 
-- **The song's own chords.** The CHORD screen (R+UP from SCALE) edits the 16 chords CHD plays, with 31 built-in
+- **The song's own chords.** The CHORD screen (R+UP from SCALE) edits the song's 64 chords in four banks (CHD, CH2, CH3, CH4), with 31 built-in
   shapes, a keyboard to build any four-note chord, and `.ptc` chord files. See [CHORD Screen](#14a-chord-screen).
 
 ### Screen

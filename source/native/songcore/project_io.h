@@ -12,6 +12,7 @@
 #include "../studio/fm_sysex.h"
 #include "../studio/sing_text.h"
 #include "midi_map.h"
+#include "effects.h"   // chord_bank_of
 #include "model.h"
 #include "../vendor/nlohmann/json.hpp"
 
@@ -437,7 +438,8 @@ inline std::vector<T> parse_pool(const json& j, const char* k, F&& parse_elem) {
 // carries data it does not know through SAVE.
 struct FileFormat { int version; int minReader; };
 // 2: PROJECT > LIMITER (specs/master-limiter.md). 3: PROJECT > INTERP (specs/sample-interpolation.md).
-// 4: the song's own chords (specs/chord-editor.md); an older app would play the built-in shapes.
+// 4: the song's own chords and the CH2-CH4 banks (specs/chord-editor.md); an older app would play the
+// built-in shapes and drop CH2-CH4.
 // A song still saves with the lowest format that holds it: see song_format().
 inline constexpr FileFormat SONG_FORMAT{4, 4};
 inline constexpr FileFormat INSTRUMENT_FORMAT{1, 1};
@@ -924,6 +926,19 @@ inline void emit_chord(JsonWriter& w, const Chord& c) {
 
 // Has any chord left its built-in shape? Then the song saves `chords` (format 4); otherwise the pool
 // is omitted whole and the file stays what older apps read.
+// Does any phrase step or table row use CH2, CH3 or CH4? An older app does not know them.
+inline bool chord_banks_used(const Project& p) {
+    for (const Phrase& ph : p.phrases)
+        for (const PhraseStep& st : ph.steps)
+            if (chord_bank_of(st.fx1Type) > 0 || chord_bank_of(st.fx2Type) > 0 || chord_bank_of(st.fx3Type) > 0)
+                return true;
+    for (const Table& t : p.tables)
+        for (const TableRow& r : t.rows)
+            if (chord_bank_of(r.fx1Type) > 0 || chord_bank_of(r.fx2Type) > 0 || chord_bank_of(r.fx3Type) > 0)
+                return true;
+    return false;
+}
+
 inline bool chords_authored(const Project& p) {
     if ((int)p.chords.size() != POOL_CHORDS) return !p.chords.empty();
     for (int i = 0; i < POOL_CHORDS; ++i) {
@@ -1079,7 +1094,7 @@ inline void emit_pool(JsonWriter& w, const char* key, const std::vector<T>& pool
 // The numbers a song is saved with: the lowest format that holds everything in it, so a song using
 // nothing newer still opens in older apps.
 inline FileFormat song_format(const Project& p) {
-    if (detail::chords_authored(p)) return FileFormat{4, 4};
+    if (detail::chords_authored(p) || detail::chord_banks_used(p)) return FileFormat{4, 4};
     if (p.interpMode != 1) return FileFormat{3, 3};
     return p.limiterMode != 0 ? FileFormat{2, 2} : FileFormat{1, 1};
 }

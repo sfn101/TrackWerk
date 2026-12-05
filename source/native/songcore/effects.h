@@ -142,6 +142,23 @@ inline constexpr bool nth_always(int value) { return (value & 0xFF) == 0x00 || (
 // CHD xy: the note sounds as a chord — x the chord, y how its notes are laid out (chords.h). On a
 // phrase row with a note, or a table row in a column that steps once per note; ARP and RPT repeat it.
 constexpr int FX_CHD      = 0x3F;
+// CH2, CH3, CH4 xy: the same for chord banks 2-4 (x = chord 16b + x of the song's 64). Above upstream's
+// last code (0x40) so they collide with nothing there.
+constexpr int FX_CH2      = 0x41;
+constexpr int FX_CH3      = 0x42;
+constexpr int FX_CH4      = 0x43;
+
+// Which chord bank a command reads: 0 for CHD, 1-3 for CH2-CH4, -1 for anything else.
+inline constexpr int chord_bank_of(int code) {
+    return code == FX_CHD ? 0 : code == FX_CH2 ? 1 : code == FX_CH3 ? 2 : code == FX_CH4 ? 3 : -1;
+}
+inline constexpr bool is_chord_fx(int code) { return chord_bank_of(code) >= 0; }
+// The chord reference (chords.h) a CHD-family cell names: bank in bits 8-9, the byte below.
+inline constexpr int chord_ref(int code, int value) { return (chord_bank_of(code) << 8) | (value & 0xFF); }
+// The command that plays bank `bank` (0-3).
+inline constexpr int chord_fx_for_bank(int bank) {
+    return bank == 1 ? FX_CH2 : bank == 2 ? FX_CH3 : bank == 3 ? FX_CH4 : FX_CHD;
+}
 
 // PRB xx: the row plays with the chance xx/256 on each pass of its phrase; 00 and FF always. The draw is
 // a fixed function of the row's place (`salt`: track, phrase and row) and the pass, never of a clock or
@@ -204,7 +221,7 @@ inline std::string effect_name(int code) {
         case FX_DRV: return "DRV"; case FX_CRU: return "CRU";
         case FX_FIN: return "FIN"; case FX_TSX: return "TSX"; case FX_LPO: return "LPO";
         case FX_INS: return "INS"; case FX_TIM: return "TIM"; case FX_NTH: return "NTH"; case FX_PRB: return "PRB";
-        case FX_CHD: return "CHD";
+        case FX_CHD: return "CHD"; case FX_CH2: return "CH2"; case FX_CH3: return "CH3"; case FX_CH4: return "CH4";
         case FX_VTR: return "VTR"; case FX_VMV: return "VMV";
         case FX_SCA: return "SCA"; case FX_SCG: return "SCG";
         case FX_AUS: return "AUS"; case FX_AUF: return "AUF";
@@ -255,6 +272,7 @@ inline constexpr int EFFECT_TYPES[] = {
     FX_NTH,
     FX_CHD,
     FX_PRB,
+    FX_CH2, FX_CH3, FX_CH4,
     FX_LPO,
     // The MIDI commands — must stay the LAST six (asserted below)
     FX_MPG, FX_MPB, FX_CCA, FX_CCB, FX_CCC, FX_CCD,
@@ -435,7 +453,8 @@ inline ResolvedStepParams resolve_step_params(const PhraseStep& step,
             // Sign-decoded here, like PIT, so the scheduler gets a number.
             case FX_TSX:    p.tsxMultiplier = (value < 0x80) ? value : value - 256; break;
             case FX_LPO:    p.loopSlideValue = loop_slide_sixteenths(value); break;
-            case FX_CHD:    p.chordValue = value & 0xFF; arcStrums = true; break;
+            case FX_CHD: case FX_CH2: case FX_CH3: case FX_CH4:
+                p.chordValue = chord_ref(type, value); arcStrums = true; break;
             case FX_EQN:    p.eqnSlot = value; break;
             case FX_EQM:    p.eqmSlot = value; break;
             case FX_SCA:    p.scaleTrackByte = value; break;

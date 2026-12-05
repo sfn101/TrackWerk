@@ -52,15 +52,18 @@ int chord_usage(const songcore::Project& p, int slot) {
     for (const songcore::Phrase& ph : p.phrases)
         for (const songcore::PhraseStep& st : ph.steps)
             for (int f = 1; f <= 3; ++f)   // step_fx_type counts its slots from 1
-                if (songcore::step_fx_type(st, f) == songcore::FX_CHD &&
-                    ((songcore::step_fx_value(st, f) >> 4) & 0x0F) == slot)
+                if (songcore::is_chord_fx(songcore::step_fx_type(st, f)) &&
+                    songcore::chord_ref_slot(songcore::chord_ref(songcore::step_fx_type(st, f),
+                                                                 songcore::step_fx_value(st, f))) == slot)
                     ++n;
     for (const songcore::Table& t : p.tables)
         for (const songcore::TableRow& r : t.rows) {
             const int types[3]  = {r.fx1Type, r.fx2Type, r.fx3Type};
             const int values[3] = {r.fx1Value, r.fx2Value, r.fx3Value};
             for (int f = 0; f < 3; ++f)
-                if (types[f] == songcore::FX_CHD && ((values[f] >> 4) & 0x0F) == slot) ++n;
+                if (songcore::is_chord_fx(types[f]) &&
+                    songcore::chord_ref_slot(songcore::chord_ref(types[f], values[f])) == slot)
+                    ++n;
         }
     return n;
 }
@@ -77,7 +80,9 @@ void ChordModule::draw(Canvas& c, int x, int y, const ChordState& s) const {
 
     // ── Header: which chord, and how much of the song an edit reaches ────────────────────────────
     const int headerY = y + TEXT_PADDING;
-    c.draw_text("CHORD " + hex2(s.slot), labelX, headerY, t.textTitle, CHAR_SPACING, FONT_SCALE);
+    const int bank = s.slot / songcore::CHORD_BANK_SIZE, inBank = s.slot % songcore::CHORD_BANK_SIZE;
+    const std::string command = songcore::effect_name(songcore::chord_fx_for_bank(bank));
+    c.draw_text(command + " CHORD " + hex2(inBank), labelX, headerY, t.textTitle, CHAR_SPACING, FONT_SCALE);
     const std::string used = s.usedOn == 0 ? "NOT USED"
                            : "USED ON " + std::to_string(s.usedOn) + (s.usedOn == 1 ? " STEP" : " STEPS");
     c.draw_text(used, x + WIDTH - 10 - Canvas::text_width(used, CHAR_SPACING, FONT_SCALE), headerY,
@@ -89,9 +94,15 @@ void ChordModule::draw(Canvas& c, int x, int y, const ChordState& s) const {
                     FONT_SCALE);
     };
 
-    // ── SLOT ─────────────────────────────────────────────────────────────────────────────────────
+    // ── BANK and SLOT: bank b's command plays chord x as `<command> xy` ──────────────────────────
+    label("BANK", CHORD_BANK_ROW);
+    draw_cursor_cell(c, std::to_string(bank + 1), valueX, rowY, s.cursorRow == CHORD_BANK_ROW, t.textValue, t);
+    c.draw_label("PLAYED BY " + command, valueX + 2 * CHAR_W + 8, rowY + 2, t.textParam, 12);
+    rowY += ROW_HEIGHT;
     label("SLOT", CHORD_SLOT_ROW);
-    draw_cursor_cell(c, hex2(s.slot), valueX, rowY, s.cursorRow == CHORD_SLOT_ROW, t.textValue, t);
+    draw_cursor_cell(c, hex2(inBank), valueX, rowY, s.cursorRow == CHORD_SLOT_ROW, t.textValue, t);
+    c.draw_label(command + " " + "0123456789ABCDEF"[inBank] + "y PLAYS IT", valueX + 3 * CHAR_W + 8, rowY + 2,
+                 t.textParam, 12);
     rowY += ROW_HEIGHT;
 
     // ── NAME / SAVE / LOAD: the `*` marks a preset's notes edited ─────────────────────────────────
@@ -204,7 +215,8 @@ void ChordModule::draw(Canvas& c, int x, int y, const ChordState& s) const {
 
 CursorContext ChordModule::cursor_context(const ChordState& s) const {
     switch (s.cursorRow) {
-        case CHORD_SLOT_ROW: return cc::index_cycle(s.slot, songcore::POOL_CHORDS);
+        case CHORD_BANK_ROW: return cc::index_cycle(s.slot / songcore::CHORD_BANK_SIZE, songcore::CHORD_BANKS);
+        case CHORD_SLOT_ROW: return cc::index_cycle(s.slot % songcore::CHORD_BANK_SIZE, songcore::CHORD_BANK_SIZE);
         case CHORD_NAME_ROW: {
             // SAVE and LOAD answer a bare A; read-only keeps the cursor box.
             if (s.cursorColumn != CHORD_NAME_COL_NAME) return cc::read_only();
@@ -235,9 +247,13 @@ CursorContext ChordModule::cursor_context(const ChordState& s) const {
 ChordInputResult ChordModule::handle_input(songcore::Chord& chord, int slot, int voicing, int cursor_row,
                                            int cursor_column, const InputAction& action, int sound) const {
     ChordInputResult r;
-    if (cursor_row == CHORD_SLOT_ROW) {
-        if (action.type == ActionType::SET_VALUE && action.value != slot)
-            r.newSlot = ((action.value % songcore::POOL_CHORDS) + songcore::POOL_CHORDS) % songcore::POOL_CHORDS;
+    // BANK keeps x, SLOT keeps the bank.
+    if (cursor_row == CHORD_BANK_ROW || cursor_row == CHORD_SLOT_ROW) {
+        if (action.type != ActionType::SET_VALUE) return r;
+        constexpr int B = songcore::CHORD_BANK_SIZE, N = songcore::CHORD_BANKS;
+        const int bank = cursor_row == CHORD_BANK_ROW ? ((action.value % N) + N) % N : slot / B;
+        const int x    = cursor_row == CHORD_SLOT_ROW ? ((action.value % B) + B) % B : slot % B;
+        if (bank * B + x != slot) r.newSlot = bank * B + x;
         return r;
     }
     if (cursor_row == CHORD_VOICING_ROW) {

@@ -1,8 +1,8 @@
 #pragma once
 
-// The CHORD screen (specs/chord-editor.md): one of the song's 16 chords, which CHD x plays. Row 0 SLOT,
-// row 1 NAME (preset cycle, SAVE, LOAD), rows 2-5 NOTE 1-4, row 6 VOICING and row 7 SOUND (both how START
-// plays it, never saved), row 8 KEYS:
+// The CHORD screen (specs/chord-editor.md): one of the song's 64 chords, four banks of 16 that CHD, CH2,
+// CH3 and CH4 play. Row 0 BANK, row 1 SLOT (x within the bank), row 2 NAME (preset cycle, SAVE, LOAD),
+// rows 3-6 NOTE 1-4, row 7 VOICING and row 8 SOUND (how START plays it, never saved), row 9 KEYS:
 // three octaves of keys from the root, where A adds or removes the note under the key cursor.
 // ⚠️ NOTE 1 is the root and read-only. A cleared note row (`--`) takes the notes below it up one, so
 // the list never has a gap: rows past the chord's last note are all `--`.
@@ -16,13 +16,14 @@
 
 namespace pt::ui {
 
-inline constexpr int CHORD_SLOT_ROW    = 0;
-inline constexpr int CHORD_NAME_ROW    = 1;
-inline constexpr int CHORD_NOTE_ROW    = 2;   // NOTE 1; NOTE k is row 1 + k
-inline constexpr int CHORD_VOICING_ROW = 6;
-inline constexpr int CHORD_SOUND_ROW   = 7;
-inline constexpr int CHORD_KEYS_ROW    = 8;
-inline constexpr int CHORD_ROW_COUNT   = 9;
+inline constexpr int CHORD_BANK_ROW    = 0;
+inline constexpr int CHORD_SLOT_ROW    = 1;
+inline constexpr int CHORD_NAME_ROW    = 2;
+inline constexpr int CHORD_NOTE_ROW    = 3;   // NOTE 1; NOTE k is row 2 + k
+inline constexpr int CHORD_VOICING_ROW = 7;
+inline constexpr int CHORD_SOUND_ROW   = 8;
+inline constexpr int CHORD_KEYS_ROW    = 9;
+inline constexpr int CHORD_ROW_COUNT   = 10;
 // The SOUND row's choices: the built-in sounds, then INST, the current instrument.
 inline constexpr int CHORD_SOUND_INST  = pt::CHORD_SOUND_COUNT;
 inline constexpr int CHORD_SOUND_CHOICES = pt::CHORD_SOUND_COUNT + 1;
@@ -43,7 +44,7 @@ inline int chord_row_note(int row) {
 
 struct ChordState {
     const songcore::Chord& chord;
-    int   slot         = 0;
+    int   slot         = 0;    // 0-63: bank * 16 + x
     int   voicing      = 0;    // the VOICING row's layout, 0-15
     int   sound        = 0;    // the SOUND row, 0..CHORD_SOUND_CHOICES-1
     int   usedOn       = 0;    // CHD steps and table rows naming this slot
@@ -57,7 +58,7 @@ struct ChordState {
 
 struct ChordInputResult {
     bool modified = false;
-    int  newSlot    = -1;   // the SLOT row moves the screen, not the chord
+    int  newSlot    = -1;   // BANK and SLOT move the screen, not the chord
     int  newVoicing = -1;
     int  newSound   = -1;
     int  cleared    = -1;   // the value a NOTE row held before A+B, for A to bring back

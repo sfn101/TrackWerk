@@ -2,6 +2,7 @@
 // Linux and Windows.
 #include "chord-preview.h"
 #include "songcore/chords.h"
+#include "songcore/effects.h"
 #include "songcore/project_io.h"
 #include "songcore/project_ops.h"
 #include "ui/chord_io.h"
@@ -54,7 +55,7 @@ songcore::Project loaded(const std::string& text) {
 void old_songs() {
     using namespace songcore;
     const Project p = loaded("{\"version\":3,\"tempo\":120}");
-    check(p.chords.size() == 16 && p.chords[7].name == "MINOR 7", "an old song opens with the 16 built-in chords");
+    check(p.chords.size() == 64 && p.chords[7].name == "MINOR 7", "an old song opens with bank 1 the old 16 chords");
     bool same = true;
     for (int v = 0; v < 256; ++v) {
         int a[4], b[4];
@@ -68,8 +69,50 @@ void old_songs() {
     check(json::parse(text)["minReader"] == 1, "and keeps the format older apps read");
     Project fresh;
     new_project(fresh);
-    check(fresh.chords.size() == 16 && fresh.chords[0].name == "MAJOR" && fresh.chords[15].name == "MINOR 11",
+    check(fresh.chords.size() == 64 && fresh.chords[0].name == "MAJOR" && fresh.chords[15].name == "MINOR 11",
           "a new song starts with the 16 built-in chords in the old order");
+    check(fresh.chords[16].name == "OCTAVE" && fresh.chords[30].name == "CLUSTER" && fresh.chords[31].name.empty() &&
+              fresh.chords[63].notes == std::vector<int>({0}),
+          "bank 2 holds the other built-in chords, banks 3 and 4 are empty");
+}
+
+// CH2, CH3, CH4: the same xy as CHD, on banks 2-4.
+void banks() {
+    using namespace songcore;
+    check(FX_CH2 == 0x41 && FX_CH3 == 0x42 && FX_CH4 == 0x43 && effect_name(FX_CH3) == "CH3",
+          "the bank commands sit above upstream last code, 0x40");
+    check(chord_ref(FX_CHD, 0x35) == 0x35 && chord_ref(FX_CH4, 0x35) == 0x335 && chord_ref_slot(0x335) == 0x33,
+          "CH4 3y names chord 03 of bank 4, slot 33");
+    Project p;
+    new_project(p);
+    p.chords[0x33].notes = {0, 3, 7};
+    p.chords[0x33].name  = "MINE";
+    const ChordShape c = song_chord_shape(p, chord_ref(FX_CH4, 0x30));
+    check(c.count == 3 && c.semitones[1] == 3 && chord_name(p, chord_ref(FX_CH4, 0x30)) == "MINE",
+          "CH4 plays the bank 4 chord, with its name");
+    check(chord_name(p, chord_ref(FX_CH3, 0x50)) == "CHORD 25", "an empty slot is named by its number");
+
+    PhraseStep st;
+    st.fx1Type = FX_CH2;
+    st.fx1Value = 0x21;
+    check(resolve_step_params(st, 0, 1.0f).chordValue.value_or(-1) == 0x121, "the sequencer reads CH2 as bank 2");
+
+    p.phrases[1].steps[3].fx2Type = FX_CH4;
+    p.phrases[1].steps[3].fx2Value = 0x30;
+    check(pt::ui::chord_usage(p, 0x33) == 1 && pt::ui::chord_usage(p, 0x03) == 0, "the header counts CH4 for its own slot");
+    const std::string text = serialize_project(p);
+    check(json::parse(text)["minReader"] == 4, "a song using CH2-CH4 is refused by older apps");
+    const Project back = loaded(text);
+    check(back.chords[0x33].name == "MINE" &&
+              back.phrases[1].steps[3].fx2Type == FX_CH4,
+          "bank 4 chords and CH4 steps survive a save");
+
+    pt::ui::ChordModule m;
+    Chord ch(0);
+    auto r = m.handle_input(ch, 0x15, 0, pt::ui::CHORD_BANK_ROW, 0, pt::ui::InputAction::set_value(3));
+    check(r.newSlot == 0x35, "BANK keeps the slot inside the bank");
+    r = m.handle_input(ch, 0x35, 0, pt::ui::CHORD_SLOT_ROW, 0, pt::ui::InputAction::set_value(9));
+    check(r.newSlot == 0x39, "SLOT keeps the bank");
 }
 
 void editing() {
@@ -245,6 +288,7 @@ void preview() {
 
 int main() {
     old_songs();
+    banks();
     editing();
     files();
     usage_and_screen();

@@ -694,7 +694,7 @@ public:
 
     // One column's row: lane 0 also carries transpose and volume. Returns true when the row only
     // steered the lane (HOP/THO) and the row it now stands on must play in this same tic.
-    // The chord a CHD byte names: setChord's slot x, else its built-in shape.
+    // The chord a reference names (chords.h; a CHD byte is bank 1): setChord's slot, else its new-song chord.
     songcore::ChordShape chordShapeFor(int chdValue) const;
     template <typename V> bool processTableRow(V& voice, const TableRow (&rows)[16], const TableRow& row, int lane,
                                                bool shouldAdvance, int atFrame, float sampleRate,
@@ -1121,7 +1121,7 @@ private:
     TableStore tables;             // 256 tables; the audio thread reads them without a lock
     // setChord's slots, one word each so a read never tears: byte 0 the count, bytes 1-4 the
     // intervals. 0 = never set.
-    std::atomic<uint64_t> chordWords[16] = {};
+    std::atomic<uint64_t> chordWords[64] = {};   // songcore::POOL_CHORDS
     std::mutex tableWriteMutex;
 
     NoteQueue noteQueue;

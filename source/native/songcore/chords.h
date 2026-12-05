@@ -47,21 +47,28 @@ inline ChordShape chord_shape(const ChordPreset& p) {
     return s;
 }
 
-// The chord CHD byte `value` names in this song (x = the slot). A short pool plays the built-ins.
+// A chord reference: (slot << 4) | voicing, slot 0..POOL_CHORDS-1 = bank * 16 + x. A CHD byte is a
+// reference into bank 1 as it is; chord_ref (effects.h) adds the bank of CH2, CH3 or CH4.
+inline int chord_ref_slot(int value) { return ((value >> 4) % POOL_CHORDS + POOL_CHORDS) % POOL_CHORDS; }
+
+// The chord `value` names in this song. A short pool plays the slot's new-song chord.
 inline const Chord* song_chord(const Project& p, int value) {
-    const size_t slot = static_cast<size_t>((value >> 4) & 0x0F);
+    const size_t slot = static_cast<size_t>(chord_ref_slot(value));
     return slot < p.chords.size() ? &p.chords[slot] : nullptr;
 }
 
 inline ChordShape song_chord_shape(const Project& p, int value) {
     const Chord* c = song_chord(p, value);
-    return c ? chord_shape(*c) : chord_shape(CHORD_PRESETS[(value >> 4) & 0x0F]);
+    return chord_shape(c ? *c : Chord(chord_ref_slot(value)));
 }
 
 inline std::string chord_name(const Project& p, int value) {
     const Chord* c = song_chord(p, value);
-    if (!c) return CHORD_PRESETS[(value >> 4) & 0x0F].name;
-    return c->name.empty() ? std::string("CHORD ") + "0123456789ABCDEF"[(value >> 4) & 0x0F] : c->name;
+    const Chord fallback(chord_ref_slot(value));
+    if (!c) c = &fallback;
+    static const char HEX[] = "0123456789ABCDEF";
+    const int slot = chord_ref_slot(value);
+    return c->name.empty() ? std::string("CHORD ") + HEX[slot >> 4] + HEX[slot & 15] : c->name;
 }
 
 // ── The presets the NAME row cycles (CHORD_PRESETS, model.h) ─────────────────────────────────────

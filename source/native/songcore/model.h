@@ -35,7 +35,9 @@ constexpr int POOL_TABLES      = 128;
 constexpr int POOL_GROOVES     = 128;
 constexpr int POOL_EQPRESETS   = 128;
 constexpr int POOL_SCALES      = 16;
-constexpr int POOL_CHORDS      = 16;
+constexpr int CHORD_BANKS      = 4;    // CHD, CH2, CH3, CH4: 16 chords each
+constexpr int CHORD_BANK_SIZE  = 16;
+constexpr int POOL_CHORDS      = CHORD_BANKS * CHORD_BANK_SIZE;
 
 // Rows in one chain and steps in one phrase, fixed by the screen geometry.
 constexpr int CHAIN_ROWS  = 16;
@@ -341,7 +343,9 @@ inline constexpr int CHORD_NAME_MAX     = 12;
 // What a file may list per chord. More than four is kept and saved but not yet played.
 inline constexpr int CHORD_FILE_NOTES   = 12;
 
-// One of the song's 16 chords: what CHD x plays. `notes` is a list, so a later item can allow more
+// One of the song's 64 chords, four banks of 16: slot 16b + x is what bank b's command (CHD, CH2, CH3,
+// CH4) plays for x. A new song fills bank 1 with the old 16 shapes, bank 2 with the other built-ins,
+// banks 3 and 4 with the root alone and no name. `notes` is a list, so a later item can allow more
 // than four without a format change; only the screen enforces four. notes[0] is the root (+0).
 struct Chord {
     int id = 0;
@@ -349,9 +353,13 @@ struct Chord {
     std::vector<int> notes;
     Chord() = default;
     explicit Chord(int id_) : id(id_) {
-        const ChordPreset& p = CHORD_PRESETS[(id_ % 16 + 16) % 16];
-        name = p.name;
-        notes.assign(p.semitones, p.semitones + p.count);
+        if (id_ >= 0 && id_ < CHORD_PRESET_COUNT) {
+            const ChordPreset& p = CHORD_PRESETS[id_];
+            name = p.name;
+            notes.assign(p.semitones, p.semitones + p.count);
+        } else {
+            notes = {0};
+        }
     }
 };
 

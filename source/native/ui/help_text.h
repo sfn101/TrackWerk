@@ -406,6 +406,7 @@ enum class HelpTopic {
     CHORD_VOICING,
     CHORD_KEYS,
     CHORD_SOUND,
+    CHORD_BANK,
 
     COUNT
 };
@@ -3346,17 +3347,18 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "the space back to the screen."},
      {"A+←/→ turns it ON or OFF"}},
     /* SCREEN_CHORD */
-    {"CHORD: the chords CHD plays", "The song has 16 chords. CHD x", "plays chord x of this song.",
+    {"CHORD: the chords CHD plays", "64 chords in four banks: CHD,", "CH2, CH3, CH4 xy play them.",
      {"Each chord is up to four notes",
       "above the note it is played on.",
-      "Change one here and every CHD",
-      "that uses it changes too: the",
-      "top line says how many. A new",
-      "song starts with 16 common",
-      "chords."},
+      "Change one here and every",
+      "command that uses it changes",
+      "too: the top line says how",
+      "many. A new song has 16 common",
+      "chords in bank 1, more in bank",
+      "2, and banks 3 and 4 empty."},
      {"MOVE:",
       "←/→ on NAME: name, SAVE, LOAD",
-      "B+←/→ chord by 1",
+      "B+←/→ chord by 1, across banks",
       "R+↓ SCALE, R+←/→ PHRASE",
       "",
       "EDIT:",
@@ -3384,12 +3386,14 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "R+SELECT opens Studio SYNTH",
       "L+R held 1 s opens audio drivers"}},
     /* CHORD_SLOT */
-    {"SLOT: which chord this is", "CHD x plays chord x. The song", "has 16, from 0 to F.",
-     {"Picks which of the 16 chords",
-      "the rows below show. CHD 3y",
-      "plays chord 03."},
+    {"SLOT: which chord of the bank", "CHD x plays chord x of bank 1,", "CH2 x of bank 2, and so on.",
+     {"Picks which of the bank 16",
+      "chords the rows below show.",
+      "CHD 3y plays chord 03 of bank",
+      "1, CH4 3y chord 03 of bank 4."},
      {"A+←/→ picks the chord",
-      "B+←/→ does too, from any row"}},
+      "B+←/→ steps through all 64,",
+      "from any row"}},
     /* CHORD_NAME */
     {"NAME: what the chord is called", "The CHD hint shows this name.", "A star means notes changed.",
      {"A+D-PAD steps through the 31",
@@ -3466,6 +3470,18 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "B+↑/↓ from any row, even while",
       "it plays",
       "START plays the chord"}},
+    /* CHORD_BANK */
+    {"BANK: which 16 chords", "The song has 64 chords in four", "banks: CHD, CH2, CH3, CH4.",
+     {"Bank 1 is played by CHD, bank",
+      "2 by CH2, bank 3 by CH3 and",
+      "bank 4 by CH4, each as xy:",
+      "x the chord, y the voicing.",
+      "A new song has the 16 common",
+      "chords in bank 1, more built-in",
+      "chords in bank 2, and banks 3",
+      "and 4 empty for your own."},
+     {"A+←/→ picks the bank",
+      "SLOT keeps its place"}},
 };
 
 // ─── Rules 2 and 3, as compile errors — at runtime they fail silently ────────────────────────────
@@ -3698,6 +3714,7 @@ inline HelpTopic groove_cell_topic(int column, int panel_row, int panel_column) 
 // SCALE: the NAME row has three cells; the rows below are degrees.
 inline HelpTopic chord_cell_topic(int row, int column) {
     switch (row) {
+        case CHORD_BANK_ROW: return HelpTopic::CHORD_BANK;
         case CHORD_SLOT_ROW: return HelpTopic::CHORD_SLOT;
         case CHORD_NAME_ROW:
             return column == CHORD_NAME_COL_SAVE ? HelpTopic::CHORD_SAVE

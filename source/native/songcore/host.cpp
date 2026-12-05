@@ -991,7 +991,7 @@ void SongcoreHost::chord_preview(int sound, int value, int instrument) {
     chordPreview_.active     = true;
     chordPreview_.pushed     = false;
     chordPreview_.sound      = std::clamp(sound, 0, pt::CHORD_SOUND_COUNT);
-    chordPreview_.value      = value & 0xFF;
+    chordPreview_.value      = value & 0x3FF;
     chordPreview_.instrument = instrument;
     refresh_chord_preview();
 }
@@ -1315,7 +1315,7 @@ void SongcoreHost::arm_midi_in() {
     consumer_.push_tables(project_);
     // The song's chords, for a table's CHD. Sixteen word stores a poll: whatever changed them (an edit,
     // a load, an undo) is heard without a hook of its own.
-    for (int slot = 0; slot < 16; ++slot) {
+    for (int slot = 0; slot < POOL_CHORDS; ++slot) {
         const ChordShape c = song_chord_shape(project_, slot << 4);
         engine_->setChord(slot, c.count, c.semitones);
     }

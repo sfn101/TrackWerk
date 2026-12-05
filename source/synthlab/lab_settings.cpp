@@ -32,24 +32,30 @@ const char* layout_name(int index) { return index == 1 ? "My split keyboard" : "
 Layout default_layout(int index) {
     Layout l;
     if (index == 1) {
-        // The owner's 36-key split board, base layer (my_notes/split-keyboard-reference.md). The
-        // home row is skipped: its keys are tap/hold modifiers (400 ms), so a held note would turn
-        // into Shift/Ctrl/Alt/GUI. The bottom row, left to right across both hands, is the white
-        // keys C..E; the top key above each white plays the sharp below it, as on a piano.
-        //   top:     .  X  O  P  Z  |  K  M  R  Y  F      ->  -  C# D# -  F# |  G# A# -  C# D#
-        //   bottom:  ;  Q  C  S  V  |  J  T  W  '  G      ->  C  D  E  F  G  |  A  B  C  D  E
-        const SDL_Scancode white[] = {SDL_SCANCODE_SEMICOLON, SDL_SCANCODE_Q, SDL_SCANCODE_C, SDL_SCANCODE_S,
-                                      SDL_SCANCODE_V, SDL_SCANCODE_J, SDL_SCANCODE_T, SDL_SCANCODE_W,
-                                      SDL_SCANCODE_APOSTROPHE, SDL_SCANCODE_G};
-        const int whiteKey[] = {0, 2, 4, 5, 7, 9, 11, 12, 14, 16};
-        const SDL_Scancode black[] = {SDL_SCANCODE_X, SDL_SCANCODE_O, SDL_SCANCODE_Z, SDL_SCANCODE_K,
-                                      SDL_SCANCODE_M, SDL_SCANCODE_Y, SDL_SCANCODE_F};
-        const int blackKey[] = {1, 3, 6, 8, 10, 13, 15};
-        for (int i = 0; i < 10; ++i) l.keys[static_cast<size_t>(whiteKey[i])] = white[i];
-        for (int i = 0; i < 7; ++i) l.keys[static_cast<size_t>(blackKey[i])] = black[i];
-        // D and U: the plain (no hold action) inner home keys under each index finger.
-        l.octaveDown = SDL_SCANCODE_D;
-        l.octaveUp = SDL_SCANCODE_U;
+        // The owner's 36-key split board, base layer (my_notes/split-keyboard-reference.md), all
+        // three finger rows of both hands, left to right across the split. The bottom row is the
+        // white keys; the middle row, right above, the black keys (each above the white it sharpens
+        // from below, as on a piano); the top row carries on with the next white keys up.
+        //   top:     .  X  O  P  Z  |  K  M  R  Y  F   ->  F' G' A' B' C" | D" E" F" G" A"
+        //   middle:  ,  B  E  N  D  |  U  I  A  H  L   ->  oct- C# D# -  F# |  G# A# -  C# D#
+        //   bottom:  ;  Q  C  S  V  |  J  T  W  '  G   ->  C  D  E  F  G  |  A  B  C' D' E'
+        // The middle-row gaps (no black key between E-F and B-C): comma = octave down, A = octave up.
+        const SDL_Scancode bottom[] = {SDL_SCANCODE_SEMICOLON, SDL_SCANCODE_Q, SDL_SCANCODE_C, SDL_SCANCODE_S,
+                                       SDL_SCANCODE_V, SDL_SCANCODE_J, SDL_SCANCODE_T, SDL_SCANCODE_W,
+                                       SDL_SCANCODE_APOSTROPHE, SDL_SCANCODE_G};
+        const int bottomKey[] = {0, 2, 4, 5, 7, 9, 11, 12, 14, 16};
+        const SDL_Scancode middle[] = {SDL_SCANCODE_B, SDL_SCANCODE_E, SDL_SCANCODE_D, SDL_SCANCODE_U,
+                                       SDL_SCANCODE_I, SDL_SCANCODE_H, SDL_SCANCODE_L};
+        const int middleKey[] = {1, 3, 6, 8, 10, 13, 15};
+        const SDL_Scancode top[] = {SDL_SCANCODE_PERIOD, SDL_SCANCODE_X, SDL_SCANCODE_O, SDL_SCANCODE_P,
+                                    SDL_SCANCODE_Z, SDL_SCANCODE_K, SDL_SCANCODE_M, SDL_SCANCODE_R,
+                                    SDL_SCANCODE_Y, SDL_SCANCODE_F};
+        const int topKey[] = {17, 19, 21, 23, 24, 26, 28, 29, 31, 33};
+        for (int i = 0; i < 10; ++i) l.keys[static_cast<size_t>(bottomKey[i])] = bottom[i];
+        for (int i = 0; i < 7; ++i) l.keys[static_cast<size_t>(middleKey[i])] = middle[i];
+        for (int i = 0; i < 10; ++i) l.keys[static_cast<size_t>(topKey[i])] = top[i];
+        l.octaveDown = SDL_SCANCODE_COMMA;
+        l.octaveUp = SDL_SCANCODE_A;
         return l;
     }
     // Two rows like most trackers: Z-row from the first C, Q-row an octave up.

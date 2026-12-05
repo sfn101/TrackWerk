@@ -808,8 +808,18 @@ void AudioEngine::applyParamUpdate(const ScheduledParamUpdate& upd, BlockMix& b)
 // One scheduled kill, on every voice of its track, at `frame` inside the block.
 void AudioEngine::applyKill(const ScheduledKill& kill, int frame) {
     switch (kill.mode) {
-        // A live key let go of: unlike an OFF, a one-shot plays out (Voice::keyRelease).
-        case KILL_KEY_OFF: forEachVoiceOnTrack(kill.trackId, [&](auto& v) { voiceKeyRelease(v, frame); }); break;
+        // A live key let go of: unlike an OFF, a one-shot plays out (Voice::keyRelease). A synth that
+        // holds its note is not a one-shot and would sound for ever, so it releases as a loop does; a
+        // struck model (studio::synth_needs_strike) rings out like a one-shot.
+        case KILL_KEY_OFF:
+            for (int v = 0; v < MAX_VOICES; v++) {
+                if (!voices[v].isActive || voices[v].trackId != kill.trackId) continue;
+                const bool holds = studioVoices[v].active() &&
+                                   !studio::synth_needs_strike(studio::preset_model(studioVoices[v].code()));
+                voices[v].keyRelease(frame, holds);
+            }
+            if (kill.trackId >= 0 && kill.trackId < SF_VOICE_COUNT) voiceKeyRelease(sfVoices[kill.trackId], frame);
+            break;
         // An OFF note: each voice type runs its own release, or fades where it has none.
         case KILL_SOFT:    forEachVoiceOnTrack(kill.trackId, [&](auto& v) { v.noteOffAt(frame); });       break;
         case KILL_CUT:     forEachVoiceOnTrack(kill.trackId, [&](auto& v) { voiceCut(v, frame); });        break;

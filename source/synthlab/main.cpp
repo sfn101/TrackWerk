@@ -8,6 +8,7 @@
 #include <SDL.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstdarg>
 #include <cstdio>
@@ -275,7 +276,7 @@ struct Lab {
     char filter[64] = {};
 
     // The piano: which MIDI notes each source holds (a PC key's scancode, kMouse for the mouse).
-    static constexpr int kMouse = 100000;
+    static constexpr int kMouse = 100000, kChordPlay = 100001, kPadKey = 100002, kPadChord = 100003;
     std::map<int, std::vector<int>> down;
     int  refs[128] = {};
     std::vector<int> held;   // notes HOLD keeps
@@ -284,6 +285,9 @@ struct Lab {
     int  chordSlot = -1;     // -1 = single notes, else CHD's first digit
     int  voicing = 0;
     int  assigning = -1;     // settings: the piano key waiting for a PC key
+    std::array<bool, lab::kPianoKeys> picked{};   // the notes of the user's own chord (right-click)
+    int  padKey = 12;        // the gamepad's piano cursor
+    bool padPiano = false;   // L2 held: the D-pad and buttons play the piano
 
     ptshell::WinmmMidiIn midiIn;
     std::string status;
@@ -354,12 +358,23 @@ struct Lab {
         for (int i = 0; i < n; ++i) if (midi + semis[i] >= 0 && midi + semis[i] < 128) out.push_back(midi + semis[i]);
         return out;
     }
+    int midi_of(int pianoKey) const { return 12 * (set.octave + 1) + pianoKey; }
     void key_down(int source, int pianoKey) {
-        if (down.count(source)) return;
-        const int midi = 12 * (set.octave + 1) + pianoKey;
+        const int midi = midi_of(pianoKey);
         if (midi < 0 || midi > 127) return;
-        std::vector<int> notes = notes_for(midi);
-        if (hold && !notes.empty()) {
+        press(source, notes_for(midi));
+    }
+    // The picked notes together, as one chord.
+    void chord_down(int source) {
+        std::vector<int> notes;
+        for (int k = 0; k < lab::kPianoKeys; ++k)
+            if (picked[static_cast<size_t>(k)] && midi_of(k) >= 0 && midi_of(k) < 128) notes.push_back(midi_of(k));
+        press(source, notes);
+    }
+    bool any_picked() const { return std::find(picked.begin(), picked.end(), true) != picked.end(); }
+    void press(int source, const std::vector<int>& notes) {
+        if (down.count(source) || notes.empty()) return;
+        if (hold) {
             auto it = std::find(held.begin(), held.end(), notes.front());
             if (it != held.end()) {   // HOLD latches: the same key again lets the held notes go
                 for (int n : notes) {
@@ -391,6 +406,13 @@ struct Lab {
         held.clear();
         for (int n = 0; n < 128; ++n) if (refs[n] > 0) { refs[n] = 0; send(0x80, static_cast<uint8_t>(n), 0); }
         host->stop_preview(true);
+    }
+    // STOP: every sound ends now, the MIDI file included, whatever is holding it.
+    void panic() {
+        player.stop = true;
+        all_off();
+        engine->stopAllRamped();
+        status = "Stopped all sound";
     }
 
     // ── the instrument ──
@@ -738,12 +760,29 @@ void piano(Lab& lab) {
         text_tooltip("CHD's second digit: 0-3 inversions, 4-7 drop-2, 8-B drop-3, C-F spread.");
     }
 
+    // Your own chord: the right-clicked notes.
+    {
+        std::string names;
+        for (int k = 0; k < lab::kPianoKeys; ++k)
+            if (lab.picked[static_cast<size_t>(k)]) names += fmt("%s%d ", kNoteNames[k % 12], lab.set.octave + k / 12);
+        ImGui::Button(lab.any_picked() ? "Play picked chord" : "Right-click keys to pick a chord");
+        if (ImGui::IsItemActivated()) lab.chord_down(Lab::kChordPlay);
+        if (ImGui::IsItemDeactivated()) lab.key_up(Lab::kChordPlay);
+        text_tooltip("Right-click piano keys to pick notes, then hold this button, SPACE, or click a picked key to play them together. "
+                     "Gamepad: hold L2, X picks the note under the cursor, Y plays the chord.");
+        if (lab.any_picked()) {
+            ImGui::SameLine();
+            ImGui::TextUnformatted(names.c_str());
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Clear")) lab.picked.fill(false);
+        }
+    }
     // The keyboard: 4 octaves, white keys then black keys on top.
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     const float avail = ImGui::GetContentRegionAvail().x;
     const int whites = lab::kPianoKeys / 12 * 7;
-    const float ww = std::floor(avail / whites), wh = std::max(90.f, ImGui::GetContentRegionAvail().y - 4.f);
+    const float ww = std::floor(avail / whites), wh = std::max(90.f, ImGui::GetContentRegionAvail().y - 26.f);
     const float bw = ww * .62f, bh = wh * .6f;
     ImGui::InvisibleButton("piano", ImVec2(ww * whites, wh));
     const bool pianoHeld = ImGui::IsItemActive();
@@ -777,6 +816,8 @@ void piano(Lab& lab) {
         const int sc = lab.set.keyScancode[static_cast<size_t>(key)];
         if (sc > 0) dl->AddText(ImVec2(a.x + 4, b.y - 40), IM_COL32(150, 150, 160, 255), SDL_GetScancodeName(static_cast<SDL_Scancode>(sc)));
         if (lab.assigning == key) dl->AddRect(a, b, IM_COL32(255, 160, 0, 255), 3.f, 0, 3.f);
+        if (lab.picked[static_cast<size_t>(key)]) dl->AddCircleFilled(ImVec2(a.x + ww * .5f, origin.y + bh + 14), 7, IM_COL32(245, 140, 30, 255));
+        if (lab.padPiano && lab.padKey == key) dl->AddRect(a, b, IM_COL32(0, 200, 220, 255), 3.f, 0, 4.f);
     }
     for (int o = 0; o < lab::kPianoKeys / 12; ++o)
         for (int bi = 0; bi < 5; ++bi) {
@@ -787,15 +828,21 @@ void piano(Lab& lab) {
             const int sc = lab.set.keyScancode[static_cast<size_t>(key)];
             if (sc > 0) dl->AddText(ImVec2(x + 3, origin.y + bh - 20), IM_COL32(170, 170, 180, 255), SDL_GetScancodeName(static_cast<SDL_Scancode>(sc)));
             if (lab.assigning == key) dl->AddRect(ImVec2(x, origin.y), ImVec2(x + bw, origin.y + bh), IM_COL32(255, 160, 0, 255), 3.f, 0, 3.f);
+            if (lab.picked[static_cast<size_t>(key)]) dl->AddCircleFilled(ImVec2(x + bw * .5f, origin.y + bh - 30), 7, IM_COL32(245, 140, 30, 255));
+            if (lab.padPiano && lab.padKey == key) dl->AddRect(ImVec2(x, origin.y), ImVec2(x + bw, origin.y + bh), IM_COL32(0, 200, 220, 255), 3.f, 0, 4.f);
         }
 
+    // Right-click picks a note for your own chord; left-click on a picked note plays them all.
+    if (ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && hoverKey >= 0)
+        lab.picked[static_cast<size_t>(hoverKey)] = !lab.picked[static_cast<size_t>(hoverKey)];
     // The mouse plays one key at a time; sliding across keys moves the note.
     static int mouseKey = -1;
     if (lab.showSettings && ImGui::IsItemClicked() && hoverKey >= 0) {
         lab.assigning = hoverKey;
     } else if (pianoHeld && hoverKey >= 0 && hoverKey != mouseKey) {
         lab.key_up(Lab::kMouse);
-        lab.key_down(Lab::kMouse, hoverKey);
+        if (lab.picked[static_cast<size_t>(hoverKey)]) lab.chord_down(Lab::kMouse);
+        else lab.key_down(Lab::kMouse, hoverKey);
         mouseKey = hoverKey;
     } else if (!pianoHeld && mouseKey >= 0) {
         lab.key_up(Lab::kMouse);
@@ -840,7 +887,9 @@ void settings_window(Lab& lab) {
                  "If the file goes missing, GeneralUser GS plays instead.");
     ImGui::SeparatorText("Gamepad");
     ImGui::TextWrapped("D-pad moves between controls, A presses, hold A + D-pad turns a knob, B goes back. "
-                       "START: HOLD, Y: test note, X: switch A/B.");
+                       "START: HOLD, Y: test note, X: switch A/B, SELECT (BACK): STOP all sound.");
+    ImGui::TextWrapped("Hold L2 to play the piano: LEFT/RIGHT move the cursor a note, UP/DOWN an octave, A plays the note, "
+                       "X picks it for your chord, Y plays the picked chord.");
     ImGui::End();
 }
 
@@ -960,9 +1009,15 @@ void lab_frame(Lab& lab) {
     text_tooltip("C-4 for one second on the preview lane, as INSTRUMENT plays it. Gamepad: Y.");
     ImGui::SameLine();
     if (ImGui::Button("Settings")) lab.showSettings = !lab.showSettings;
+    ImGui::SameLine(0, 30);
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(.75f, .18f, .18f, 1));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(.9f, .25f, .25f, 1));
+    if (ImGui::Button("  STOP  ")) lab.panic();
+    ImGui::PopStyleColor(2);
+    text_tooltip("Stops every sound at once: notes, held notes and the MIDI file. Keyboard: ESC. Gamepad: SELECT (BACK).");
     if (!lab.status.empty()) { ImGui::SameLine(0, 20); ImGui::TextDisabled("%s", lab.status.c_str()); }
 
-    const float pianoH = 200.f;
+    const float pianoH = 250.f;
     ImGui::BeginChild("list", ImVec2(260, -pianoH), ImGuiChildFlags_Borders);
     synth_list(lab);
     ImGui::EndChild();
@@ -1036,12 +1091,42 @@ int run_check(Lab& lab, const std::string& root) {
     lab::MidiFile mf;
     const bool midiOk = lab::parse_midi(smf, mf) && mf.events.size() == 3 && mf.parts.size() == 1 &&
                         mf.parts[0].program == 5 && mf.parts[0].notes == 1 && std::fabs(mf.length - 0.5) < 1e-9;
+    if (f) std::fprintf(f, "%s: MIDI reader (%d events, length %.3f)\n", midiOk ? "PASS" : "FAIL",
+                        static_cast<int>(mf.events.size()), mf.length);
+
+    // Live notes on a synth that holds its note (VIRTUAL ANALOG): a let-go key ends it, a picked
+    // chord plays all its notes, STOP silences HOLD.
+    auto settle = [&](int ms) {
+        for (int i = 0; i < ms / 10; ++i) { lab.host->set_midi_in_play(0, 0, 8); lab.host->poll(); SDL_Delay(10); }
+        return lab.engine->getActiveVoiceCount();
+    };
+    lab.active = 0;
+    lab.pick_model(8, 0);
+    lab.ins().modSlots = std::vector<songcore::ModSlot>(4);   // no envelope: the case that used to ring for ever
+    lab.host->push_instrument(0);
+    settle(100);
+    lab.key_down(1, 12);
+    const int onCount = settle(300);
+    lab.key_up(1);
+    const int offCount = settle(400);
+    lab.picked.fill(false);
+    lab.picked[12] = lab.picked[16] = lab.picked[19] = true;
+    lab.chord_down(2);
+    const int chordCount = settle(300);
+    lab.key_up(2);
+    lab.hold = true;
+    lab.key_down(3, 12);
+    lab.key_up(3);
+    const int heldCount = settle(300);
+    lab.panic();
+    const int stopCount = settle(400);
+    const bool liveOk = onCount == 1 && offCount == 0 && chordCount == 3 && heldCount == 1 && stopCount == 0;
     if (f) {
-        std::fprintf(f, "%s: MIDI reader (%d events, length %.3f)\n", midiOk ? "PASS" : "FAIL",
-                     static_cast<int>(mf.events.size()), mf.length);
+        std::fprintf(f, "%s: live notes (key %d, released %d, chord %d, held %d, after STOP %d)\n", liveOk ? "PASS" : "FAIL",
+                     onCount, offCount, chordCount, heldCount, stopCount);
         std::fclose(f);
     }
-    return same && midiOk ? 0 : 1;
+    return same && midiOk && liveOk ? 0 : 1;
 }
 
 }  // namespace
@@ -1129,7 +1214,9 @@ int main(int argc, char** argv) {
                         lab.assigning = -1;
                         lab.save_settings();
                     } else if (!io.WantTextInput) {
-                        if (sc == SDL_SCANCODE_PAGEUP) { lab.set.octave = std::min(6, lab.set.octave + 1); lab.save_settings(); }
+                        if (sc == SDL_SCANCODE_ESCAPE) lab.panic();
+                        else if (sc == SDL_SCANCODE_SPACE) lab.chord_down(Lab::kChordPlay);
+                        else if (sc == SDL_SCANCODE_PAGEUP) { lab.set.octave = std::min(6, lab.set.octave + 1); lab.save_settings(); }
                         else if (sc == SDL_SCANCODE_PAGEDOWN) { lab.set.octave = std::max(0, lab.set.octave - 1); lab.save_settings(); }
                         else {
                             const int k = lab::piano_key_for(lab.set, sc);
@@ -1137,11 +1224,41 @@ int main(int argc, char** argv) {
                         }
                     }
                 }
-                if (e.type == SDL_KEYUP) lab.key_up(e.key.keysym.scancode);
+                if (e.type == SDL_KEYUP) lab.key_up(e.key.keysym.scancode == SDL_SCANCODE_SPACE ? Lab::kChordPlay : e.key.keysym.scancode);
+                // Holding L2 turns the D-pad and face buttons into the piano: LEFT/RIGHT move the cursor a
+                // note, UP/DOWN an octave, A plays the note, X picks it for the chord, Y plays the chord.
+                if (e.type == SDL_CONTROLLERAXISMOTION && e.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT) {
+                    const bool on = e.caxis.value > 16000;
+                    if (on != lab.padPiano) {
+                        lab.padPiano = on;
+                        if (on) io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
+                        else {
+                            io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
+                            lab.key_up(Lab::kPadKey);
+                            lab.key_up(Lab::kPadChord);
+                        }
+                    }
+                }
                 if (e.type == SDL_CONTROLLERBUTTONDOWN) {
-                    if (e.cbutton.button == SDL_CONTROLLER_BUTTON_START) { lab.hold = !lab.hold; if (!lab.hold) lab.release_held(); }
-                    if (e.cbutton.button == SDL_CONTROLLER_BUTTON_Y) lab.host->preview_note(lab.active, songcore::Note::C4(), lab.host->sample_rate());
-                    if (e.cbutton.button == SDL_CONTROLLER_BUTTON_X) lab.set_active(1 - lab.active);
+                    const int b = e.cbutton.button;
+                    if (b == SDL_CONTROLLER_BUTTON_BACK) lab.panic();
+                    else if (b == SDL_CONTROLLER_BUTTON_START) { lab.hold = !lab.hold; if (!lab.hold) lab.release_held(); }
+                    else if (lab.padPiano) {
+                        if (b == SDL_CONTROLLER_BUTTON_DPAD_LEFT) lab.padKey = std::max(0, lab.padKey - 1);
+                        if (b == SDL_CONTROLLER_BUTTON_DPAD_RIGHT) lab.padKey = std::min(lab::kPianoKeys - 1, lab.padKey + 1);
+                        if (b == SDL_CONTROLLER_BUTTON_DPAD_UP) lab.padKey = std::min(lab::kPianoKeys - 1, lab.padKey + 12);
+                        if (b == SDL_CONTROLLER_BUTTON_DPAD_DOWN) lab.padKey = std::max(0, lab.padKey - 12);
+                        if (b == SDL_CONTROLLER_BUTTON_A) lab.key_down(Lab::kPadKey, lab.padKey);
+                        if (b == SDL_CONTROLLER_BUTTON_X) lab.picked[static_cast<size_t>(lab.padKey)] = !lab.picked[static_cast<size_t>(lab.padKey)];
+                        if (b == SDL_CONTROLLER_BUTTON_Y) lab.chord_down(Lab::kPadChord);
+                    } else {
+                        if (b == SDL_CONTROLLER_BUTTON_Y) lab.host->preview_note(lab.active, songcore::Note::C4(), lab.host->sample_rate());
+                        if (b == SDL_CONTROLLER_BUTTON_X) lab.set_active(1 - lab.active);
+                    }
+                }
+                if (e.type == SDL_CONTROLLERBUTTONUP) {
+                    if (e.cbutton.button == SDL_CONTROLLER_BUTTON_A) lab.key_up(Lab::kPadKey);
+                    if (e.cbutton.button == SDL_CONTROLLER_BUTTON_Y) lab.key_up(Lab::kPadChord);
                 }
             }
             host.set_midi_in_play(lab.active, 0, std::min(lab.device_voices(), 8));

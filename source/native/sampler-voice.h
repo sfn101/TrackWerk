@@ -481,9 +481,10 @@ struct Voice : public IAudioVoice {
 
     // A live key was let go of. ⚠️ An OFF in every arm but one: with no release envelope a looping
     // voice still gets the kill fade (nothing else would end it), but a one-shot plays out.
-    void keyRelease(int atFrame = 0) {
+    // `sustains`: the source holds its note until stopped (a synth), so with no envelope it fades as a loop does.
+    void keyRelease(int atFrame = 0, bool sustains = false) {
         if (granularMode) { releaseVolMods(); granularReleaseAt=atFrame; return; }
-        if (!releaseVolMods() && loopMode != 0) startFadeOut(KILL_FADE_SAMPLES, atFrame);
+        if (!releaseVolMods() && (loopMode != 0 || sustains)) startFadeOut(KILL_FADE_SAMPLES, atFrame);
     }
 
     void setVolume(float v) override { volume = v; params.setBase(PARAM_VOL, v); }

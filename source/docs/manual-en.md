@@ -1996,6 +1996,10 @@ program `05` plays instrument `05` — until you choose an instrument yourself.
 lets a chord spread over that many tracks, counted rightwards from the cursor's track; each key takes
 the lowest one that is free, and when all are busy the oldest key gives way.
 
+Letting go of a key ends its note the way the instrument does: through its ADSR release if it has one,
+otherwise a short fade for a looped sample or a Studio synth that holds its note. A sample without a loop,
+and a struck synth (drums, plucks, bells), ring out on their own.
+
 The pitch wheel bends the notes by up to 2 semitones, or as far as the sender says — another
 PocketTracker sends its BEND. Controllers 7, 10, 74, 71, 91 and 93 (volume, pan, cutoff, resonance,
 reverb and delay) move the notes of their own channel, and that channel's next notes start where they

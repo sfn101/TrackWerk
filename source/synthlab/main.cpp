@@ -937,8 +937,9 @@ void settings_window(Lab& lab) {
         ImGui::EndCombo();
     }
     text_tooltip("Default: two rows like most trackers, the number row for the black keys of the upper octave.\n"
-                 "My split keyboard: letters only, no extra layer: the home row is the white keys, the row above the black keys, "
-                 "Z and X move the octave.\nBoth can be changed key by key, and each keeps its own changes.");
+                 "My split keyboard: your 36-key board's base layer. Bottom row (; Q C S V | J T W ' G) = white keys C to E, "
+                 "the top key above each = its sharp, D and U move the octave. The home row is left out: its hold-for-modifier "
+                 "keys would turn a held note into Shift or Ctrl.\nBoth can be changed key by key, and each keeps its own changes.");
     ImGui::SameLine();
     if (ImGui::Button("Edit piano keys...")) lab.showKeyMap = true;
 
@@ -1220,13 +1221,21 @@ int run_check(Lab& lab, const std::string& root) {
     if (f) std::fprintf(f, "%s: voice cap (notes %d, engine voices %d, limit %d)\n", capOk ? "PASS" : "FAIL", capNotes, capVoices,
                         lab::kAppVoices);
 
-    // Layouts: the split keyboard plays C on A and C# on W; the default plays C on Z.
+    // Layouts: the split keyboard plays C on ; and C# on X and leaves the home-row mod keys (B) alone; the default plays C on Z.
     lab::Settings ls;
     ls.layout = 1;
-    const bool splitOk = lab::piano_key_for(ls, SDL_SCANCODE_A) == 0 && lab::piano_key_for(ls, SDL_SCANCODE_W) == 1 &&
-                         lab::piano_key_for(ls, SDL_SCANCODE_APOSTROPHE) == 17 && ls.keys().octaveUp == SDL_SCANCODE_X;
+    const bool splitOk = lab::piano_key_for(ls, SDL_SCANCODE_SEMICOLON) == 0 && lab::piano_key_for(ls, SDL_SCANCODE_X) == 1 &&
+                         lab::piano_key_for(ls, SDL_SCANCODE_G) == 16 && lab::piano_key_for(ls, SDL_SCANCODE_B) == -1 &&
+                         ls.keys().octaveUp == SDL_SCANCODE_U;
     ls.layout = 0;
-    const bool layoutOk = splitOk && lab::piano_key_for(ls, SDL_SCANCODE_Z) == 0 && lab::piano_key_for(ls, SDL_SCANCODE_Q) == 12;
+    // A split-layout edit survives save and load.
+    ls.layouts[1].keys[2] = SDL_SCANCODE_P;
+    const std::string iniPath = root + "/SynthLab/check.ini";
+    lab::Settings back;
+    const bool roundOk = lab::save_settings(iniPath, ls) && lab::load_settings(iniPath, back) &&
+                         back.layouts[1].keys[2] == SDL_SCANCODE_P;
+    const bool layoutOk = splitOk && roundOk && lab::piano_key_for(ls, SDL_SCANCODE_Z) == 0 &&
+                          lab::piano_key_for(ls, SDL_SCANCODE_Q) == 12;
     if (f) {
         std::fprintf(f, "%s: key layouts\n", layoutOk ? "PASS" : "FAIL");
         std::fclose(f);

@@ -32,19 +32,24 @@ const char* layout_name(int index) { return index == 1 ? "My split keyboard" : "
 Layout default_layout(int index) {
     Layout l;
     if (index == 1) {
-        // Letter keys only, so a split board plays it on its first layer: the home row is the white
-        // keys, the row above it the black keys (C on A), Z and X move the octave.
-        const SDL_Scancode white[] = {SDL_SCANCODE_A, SDL_SCANCODE_S, SDL_SCANCODE_D, SDL_SCANCODE_F, SDL_SCANCODE_G,
-                                      SDL_SCANCODE_H, SDL_SCANCODE_J, SDL_SCANCODE_K, SDL_SCANCODE_L,
-                                      SDL_SCANCODE_SEMICOLON, SDL_SCANCODE_APOSTROPHE};
-        const int whiteKey[] = {0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17};
-        const SDL_Scancode black[] = {SDL_SCANCODE_W, SDL_SCANCODE_E, SDL_SCANCODE_T, SDL_SCANCODE_Y,
-                                      SDL_SCANCODE_U, SDL_SCANCODE_O, SDL_SCANCODE_P};
+        // The owner's 36-key split board, base layer (my_notes/split-keyboard-reference.md). The
+        // home row is skipped: its keys are tap/hold modifiers (400 ms), so a held note would turn
+        // into Shift/Ctrl/Alt/GUI. The bottom row, left to right across both hands, is the white
+        // keys C..E; the top key above each white plays the sharp below it, as on a piano.
+        //   top:     .  X  O  P  Z  |  K  M  R  Y  F      ->  -  C# D# -  F# |  G# A# -  C# D#
+        //   bottom:  ;  Q  C  S  V  |  J  T  W  '  G      ->  C  D  E  F  G  |  A  B  C  D  E
+        const SDL_Scancode white[] = {SDL_SCANCODE_SEMICOLON, SDL_SCANCODE_Q, SDL_SCANCODE_C, SDL_SCANCODE_S,
+                                      SDL_SCANCODE_V, SDL_SCANCODE_J, SDL_SCANCODE_T, SDL_SCANCODE_W,
+                                      SDL_SCANCODE_APOSTROPHE, SDL_SCANCODE_G};
+        const int whiteKey[] = {0, 2, 4, 5, 7, 9, 11, 12, 14, 16};
+        const SDL_Scancode black[] = {SDL_SCANCODE_X, SDL_SCANCODE_O, SDL_SCANCODE_Z, SDL_SCANCODE_K,
+                                      SDL_SCANCODE_M, SDL_SCANCODE_Y, SDL_SCANCODE_F};
         const int blackKey[] = {1, 3, 6, 8, 10, 13, 15};
-        for (int i = 0; i < 11; ++i) l.keys[static_cast<size_t>(whiteKey[i])] = white[i];
+        for (int i = 0; i < 10; ++i) l.keys[static_cast<size_t>(whiteKey[i])] = white[i];
         for (int i = 0; i < 7; ++i) l.keys[static_cast<size_t>(blackKey[i])] = black[i];
-        l.octaveDown = SDL_SCANCODE_Z;
-        l.octaveUp = SDL_SCANCODE_X;
+        // D and U: the plain (no hold action) inner home keys under each index finger.
+        l.octaveDown = SDL_SCANCODE_D;
+        l.octaveUp = SDL_SCANCODE_U;
         return l;
     }
     // Two rows like most trackers: Z-row from the first C, Q-row an octave up.
@@ -68,6 +73,8 @@ bool load_settings(const std::string& path, Settings& out) {
     std::ifstream f(path);
     if (!f) return false;
     Settings s = out;
+    const Layout splitDefault = s.layouts[1];
+    int splitVersion = 0;
     std::string line;
     auto valid = [](int sc) { return sc >= 0 && sc < SDL_NUM_SCANCODES; };
     while (std::getline(f, line)) {
@@ -77,6 +84,7 @@ bool load_settings(const std::string& path, Settings& out) {
         if (key == "device") in >> s.device;
         else if (key == "octave") in >> s.octave;
         else if (key == "layout") in >> s.layout;
+        else if (key == "split_layout") in >> splitVersion;
         else if (key == "midi_in") { std::getline(in >> std::ws, s.midiIn); }
         else if (key == "soundfont") { std::getline(in >> std::ws, s.soundfont); }
         else if (key == "key") {   // key <layout> <piano key> <scancode>
@@ -93,6 +101,7 @@ bool load_settings(const std::string& path, Settings& out) {
             }
         }
     }
+    if (splitVersion != kSplitLayoutVersion) s.layouts[1] = splitDefault;   // edits of an older split layout
     s.device = std::clamp(s.device, 0, device_count() - 1);
     s.octave = std::clamp(s.octave, 0, 6);
     s.layout = std::clamp(s.layout, 0, kLayouts - 1);
@@ -103,7 +112,7 @@ bool load_settings(const std::string& path, Settings& out) {
 bool save_settings(const std::string& path, const Settings& s) {
     std::ofstream f(path, std::ios::trunc);
     if (!f) return false;
-    f << "device " << s.device << "\noctave " << s.octave << "\nlayout " << s.layout << "\nmidi_in " << s.midiIn
+    f << "device " << s.device << "\noctave " << s.octave << "\nlayout " << s.layout << "\nsplit_layout " << kSplitLayoutVersion << "\nmidi_in " << s.midiIn
       << "\nsoundfont " << s.soundfont << "\n";
     for (int l = 0; l < kLayouts; ++l) {
         const Layout& lay = s.layouts[static_cast<size_t>(l)];

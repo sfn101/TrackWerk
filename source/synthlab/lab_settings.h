@@ -32,6 +32,8 @@ struct Layout {
     int octaveDown = 0, octaveUp = 0;
 };
 inline constexpr int kLayouts = 2;
+// Raised when the split layout's defaults change, so saved edits of the old one are dropped.
+inline constexpr int kSplitLayoutVersion = 2;
 const char* layout_name(int index);   // 0 the default (most keyboards), 1 the user's split keyboard
 Layout      default_layout(int index);
 

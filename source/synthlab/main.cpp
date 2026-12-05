@@ -197,6 +197,9 @@ struct Player {
     std::atomic<bool> playing{false}, restart{false}, stop{false}, loop{false};
     std::atomic<int>  mainChannel{-1};
     std::atomic<int>  posFrames{0};   // for the UI's clock
+    std::atomic<int>  mainCount{0};   // main-part notes sounding
+    std::atomic<int>  voiceLimit{8};
+    const std::atomic<int>* pianoSounding = nullptr;
     // Audio thread only (or with the hook detached).
     int64_t pos = 0;
     size_t  idx = 0;
@@ -209,6 +212,7 @@ struct Player {
                 const uint8_t m[3] = {0x80, static_cast<uint8_t>(n), 0};
                 if (sink) sink->on_bytes(m, 3);
                 mainOn[n] = false;
+                mainCount.fetch_sub(1, std::memory_order_relaxed);
             }
     }
     void dispatch(const lab::MidiEvent& e) {
@@ -217,7 +221,11 @@ struct Player {
             if (hi != 0x80 && hi != 0x90) return;   // its program and controllers belong to the SoundFont
             const bool on = hi == 0x90 && e.d2 > 0;
             if (on == mainOn[e.d1]) return;
+            // The piano and the main part share TrackWerk's voices; a note past the limit is skipped.
+            if (on && mainCount.load(std::memory_order_relaxed) + (pianoSounding ? pianoSounding->load(std::memory_order_relaxed) : 0) >=
+                          voiceLimit.load(std::memory_order_relaxed)) return;
             mainOn[e.d1] = on;
+            mainCount.fetch_add(on ? 1 : -1, std::memory_order_relaxed);
             // On channel 1, which plays the instrument under test.
             const uint8_t m[3] = {static_cast<uint8_t>(on ? 0x90 : 0x80), e.d1, e.d2};
             sink->on_bytes(m, 3);
@@ -269,22 +277,26 @@ struct Lab {
     SongcoreHost*       host = nullptr;
     pt::ui::StdFileSystem* fs = nullptr;
     std::string         settingsPath;
-    lab::Settings       set = lab::default_settings();
+    lab::Settings       set;
 
     Slot slot[2];
     int  active = 0;   // instrument 0 = A, 1 = B
     char filter[64] = {};
 
     // The piano: which MIDI notes each source holds (a PC key's scancode, kMouse for the mouse).
-    static constexpr int kMouse = 100000, kChordPlay = 100001, kPadKey = 100002, kPadChord = 100003;
+    static constexpr int kMouse = 100000, kChordPlay = 100001, kPadKey = 100002, kPadChord = 100003, kTest = 100004;
+    static constexpr int kAssignOctaveDown = 1000, kAssignOctaveUp = 1001;
     std::map<int, std::vector<int>> down;
     int  refs[128] = {};
+    std::atomic<int> sounding{0};   // notes the piano holds now (the MIDI player reads it)
+    uint32_t testOffAt = 0;         // when the test note lets go (SDL ticks), 0 = none
     std::vector<int> held;   // notes HOLD keeps
     bool hold = false;
     int  velocity = 100;
     int  chordSlot = -1;     // -1 = single notes, else CHD's first digit
     int  voicing = 0;
-    int  assigning = -1;     // settings: the piano key waiting for a PC key
+    int  assigning = -1;     // the key map: the piano key (or kAssignOctave*) waiting for a PC key
+    bool showKeyMap = false;
     std::array<bool, lab::kPianoKeys> picked{};   // the notes of the user's own chord (right-click)
     int  padKey = 12;        // the gamepad's piano cursor
     bool padPiano = false;   // L2 held: the D-pad and buttons play the piano
@@ -347,8 +359,14 @@ struct Lab {
         const uint8_t m[3] = {a, b, c};
         host->midi_in_sink().on_bytes(m, 3);
     }
-    void start_note(int n) { if (refs[n]++ == 0) send(0x90, static_cast<uint8_t>(n), static_cast<uint8_t>(velocity)); }
-    void end_note(int n) { if (refs[n] > 0 && --refs[n] == 0) send(0x80, static_cast<uint8_t>(n), 0); }
+    void start_note(int n) {
+        if (refs[n]++ == 0) { send(0x90, static_cast<uint8_t>(n), static_cast<uint8_t>(velocity)); ++sounding; }
+    }
+    void end_note(int n) {
+        if (refs[n] > 0 && --refs[n] == 0) { send(0x80, static_cast<uint8_t>(n), 0); --sounding; }
+    }
+    // The most notes the instrument under test may sound: TrackWerk's own limit, or the device's.
+    int voice_limit() const { return std::min(device_voices(), lab::kAppVoices); }
     std::vector<int> notes_for(int midi) const {
         std::vector<int> out;
         if (chordSlot < 0) { out.push_back(midi); return out; }
@@ -371,6 +389,12 @@ struct Lab {
             if (picked[static_cast<size_t>(k)] && midi_of(k) >= 0 && midi_of(k) < 128) notes.push_back(midi_of(k));
         press(source, notes);
     }
+    // C-4 for a second, through the same capped path as the piano.
+    void test_note() {
+        key_up(kTest);
+        press(kTest, {60});
+        testOffAt = SDL_GetTicks() + 1000;
+    }
     bool any_picked() const { return std::find(picked.begin(), picked.end(), true) != picked.end(); }
     void press(int source, const std::vector<int>& notes) {
         if (down.count(source) || notes.empty()) return;
@@ -385,8 +409,16 @@ struct Lab {
                 return;
             }
         }
-        for (int n : notes) start_note(n);
-        down[source] = notes;
+        // Never more notes than TrackWerk can play: what does not fit is not started (chords too).
+        std::vector<int> started;
+        int dropped = 0;
+        for (int n : notes) {
+            if (refs[n] == 0 && sounding + player.mainCount.load() >= voice_limit()) { ++dropped; continue; }
+            start_note(n);
+            started.push_back(n);
+        }
+        if (dropped) status = fmt("Voice limit %d: %d note%s not played", voice_limit(), dropped, dropped > 1 ? "s" : "");
+        down[source] = started;
     }
     void key_up(int source) {
         auto it = down.find(source);
@@ -405,6 +437,8 @@ struct Lab {
         down.clear();
         held.clear();
         for (int n = 0; n < 128; ++n) if (refs[n] > 0) { refs[n] = 0; send(0x80, static_cast<uint8_t>(n), 0); }
+        sounding = 0;
+        testOffAt = 0;
         host->stop_preview(true);
     }
     // STOP: every sound ends now, the MIDI file included, whatever is holding it.
@@ -535,7 +569,10 @@ void top_bar(Lab& lab) {
     text_tooltip(fmt("The Lab's whole process. Audio buffers: %.1f MB.",
                      static_cast<double>(lab.engine->audio_memory_bytes()) / (1024.0 * 1024.0)));
     ImGui::SameLine(0, 24);
-    ImGui::TextColored(voices > dev.voices ? red : ok, "Voices %d / %d", voices, dev.voices);
+    const int notes = lab.sounding.load() + lab.player.mainCount.load();
+    ImGui::TextColored(notes >= lab.voice_limit() ? warn : ok, "Voices %d / %d", notes, lab.voice_limit());
+    text_tooltip(fmt("Notes the instrument under test sounds, against TrackWerk's limit (%d).\n"
+                     "Engine voices, release tails included: %d.", lab.voice_limit(), voices));
     if (devWorst >= 100.0) {
         ImGui::SameLine(0, 24);
         ImGui::TextColored(red, "TOO HEAVY: this device would crackle");
@@ -724,6 +761,65 @@ void effects_page(Lab& lab) {
     if (g) lab.host->push_globals();
 }
 
+// Draws the four-octave piano filling the width, `height` tall, as one item. Returns the key under
+// the mouse (-1 none); `held`: the left button is down on it; `right`: it was right-clicked.
+// `mapping` marks the key waiting for a PC key instead of the gamepad cursor.
+int draw_keys(Lab& lab, const char* id, float height, bool mapping, bool* held, bool* right) {
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 origin = ImGui::GetCursorScreenPos();
+    const int whites = lab::kPianoKeys / 12 * 7;
+    const float ww = std::floor(ImGui::GetContentRegionAvail().x / whites), wh = std::max(90.f, height);
+    const float bw = ww * .62f, bh = wh * .6f;
+    ImGui::InvisibleButton(id, ImVec2(ww * whites, wh), ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
+    *held = ImGui::IsItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left);
+    *right = ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Right);
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    static const int whiteSemis[7] = {0, 2, 4, 5, 7, 9, 11};
+    static const int blackSemis[5] = {1, 3, 6, 8, 10};
+    static const float blackPos[5] = {1, 2, 4, 5, 6};   // after which white key (1-based)
+    const lab::Layout& l = lab.set.keys();
+    int hoverKey = -1;
+    auto lit = [&](int key) {
+        const int midi = lab.midi_of(key);
+        return !mapping && midi >= 0 && midi < 128 && lab.refs[midi] > 0;
+    };
+    auto marked = [&](int key) { return mapping ? lab.assigning == key : (lab.padPiano && lab.padKey == key); };
+    const ImU32 markCol = mapping ? IM_COL32(255, 160, 0, 255) : IM_COL32(0, 200, 220, 255);
+    if (ImGui::IsItemHovered() || ImGui::IsItemActive()) {
+        for (int o = 0; o < lab::kPianoKeys / 12 && hoverKey < 0; ++o)   // black keys first: they sit on top
+            for (int b = 0; b < 5; ++b) {
+                const float x = origin.x + (o * 7 + blackPos[b]) * ww - bw * .5f;
+                if (mouse.x >= x && mouse.x < x + bw && mouse.y >= origin.y && mouse.y < origin.y + bh) hoverKey = o * 12 + blackSemis[b];
+            }
+        if (hoverKey < 0 && mouse.y >= origin.y && mouse.y < origin.y + wh && mouse.x >= origin.x) {
+            const int w = static_cast<int>((mouse.x - origin.x) / ww);
+            if (w >= 0 && w < whites) hoverKey = (w / 7) * 12 + whiteSemis[w % 7];
+        }
+    }
+    for (int w = 0; w < whites; ++w) {
+        const int key = (w / 7) * 12 + whiteSemis[w % 7];
+        const ImVec2 a(origin.x + w * ww, origin.y), b(a.x + ww - 1, origin.y + wh);
+        dl->AddRectFilled(a, b, lit(key) ? IM_COL32(120, 190, 255, 255) : IM_COL32(235, 235, 240, 255), 3.f);
+        if (whiteSemis[w % 7] == 0) dl->AddText(ImVec2(a.x + 4, b.y - 20), IM_COL32(90, 90, 100, 255), fmt("C%d", lab.set.octave + w / 7).c_str());
+        const int sc = l.keys[static_cast<size_t>(key)];
+        if (sc > 0) dl->AddText(ImVec2(a.x + 4, b.y - 40), IM_COL32(110, 110, 125, 255), SDL_GetScancodeName(static_cast<SDL_Scancode>(sc)));
+        if (!mapping && lab.picked[static_cast<size_t>(key)]) dl->AddCircleFilled(ImVec2(a.x + ww * .5f, origin.y + bh + 14), 7, IM_COL32(245, 140, 30, 255));
+        if (marked(key)) dl->AddRect(a, b, markCol, 3.f, 0, 4.f);
+    }
+    for (int o = 0; o < lab::kPianoKeys / 12; ++o)
+        for (int bi = 0; bi < 5; ++bi) {
+            const int key = o * 12 + blackSemis[bi];
+            const float x = origin.x + (o * 7 + blackPos[bi]) * ww - bw * .5f;
+            const ImVec2 a(x, origin.y), b(x + bw, origin.y + bh);
+            dl->AddRectFilled(a, b, lit(key) ? IM_COL32(60, 140, 230, 255) : IM_COL32(30, 30, 36, 255), 3.f);
+            const int sc = l.keys[static_cast<size_t>(key)];
+            if (sc > 0) dl->AddText(ImVec2(x + 3, origin.y + bh - 20), IM_COL32(190, 190, 200, 255), SDL_GetScancodeName(static_cast<SDL_Scancode>(sc)));
+            if (!mapping && lab.picked[static_cast<size_t>(key)]) dl->AddCircleFilled(ImVec2(x + bw * .5f, origin.y + bh - 30), 7, IM_COL32(245, 140, 30, 255));
+            if (marked(key)) dl->AddRect(a, b, markCol, 3.f, 0, 4.f);
+        }
+    return hoverKey;
+}
+
 void piano(Lab& lab) {
     // Controls row.
     if (ImGui::Checkbox("HOLD", &lab.hold) && !lab.hold) lab.release_held();
@@ -777,77 +873,50 @@ void piano(Lab& lab) {
             if (ImGui::SmallButton("Clear")) lab.picked.fill(false);
         }
     }
-    // The keyboard: 4 octaves, white keys then black keys on top.
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec2 origin = ImGui::GetCursorScreenPos();
-    const float avail = ImGui::GetContentRegionAvail().x;
-    const int whites = lab::kPianoKeys / 12 * 7;
-    const float ww = std::floor(avail / whites), wh = std::max(90.f, ImGui::GetContentRegionAvail().y - 26.f);
-    const float bw = ww * .62f, bh = wh * .6f;
-    ImGui::InvisibleButton("piano", ImVec2(ww * whites, wh));
-    const bool pianoHeld = ImGui::IsItemActive();
-    const ImVec2 mouse = ImGui::GetIO().MousePos;
-    static const int whiteSemis[7] = {0, 2, 4, 5, 7, 9, 11};
-    static const int blackSemis[5] = {1, 3, 6, 8, 10};
-    static const float blackPos[5] = {1, 2, 4, 5, 6};   // after which white key (1-based)
-    int hoverKey = -1;
-    auto lit = [&](int key) {
-        const int midi = 12 * (lab.set.octave + 1) + key;
-        return midi >= 0 && midi < 128 && lab.refs[midi] > 0;
-    };
-    // Black keys first for hit testing.
-    for (int o = 0; o < lab::kPianoKeys / 12 && hoverKey < 0; ++o)
-        for (int b = 0; b < 5; ++b) {
-            const float x = origin.x + (o * 7 + blackPos[b]) * ww - bw * .5f;
-            if (mouse.x >= x && mouse.x < x + bw && mouse.y >= origin.y && mouse.y < origin.y + bh) hoverKey = o * 12 + blackSemis[b];
-        }
-    if (hoverKey < 0 && mouse.y >= origin.y && mouse.y < origin.y + wh && mouse.x >= origin.x) {
-        const int w = static_cast<int>((mouse.x - origin.x) / ww);
-        if (w >= 0 && w < whites) hoverKey = (w / 7) * 12 + whiteSemis[w % 7];
-    }
-    for (int w = 0; w < whites; ++w) {
-        const int key = (w / 7) * 12 + whiteSemis[w % 7];
-        const ImVec2 a(origin.x + w * ww, origin.y), b(a.x + ww - 1, origin.y + wh);
-        dl->AddRectFilled(a, b, lit(key) ? IM_COL32(120, 190, 255, 255) : IM_COL32(235, 235, 240, 255), 3.f);
-        if (whiteSemis[w % 7] == 0) {
-            const std::string n = fmt("C%d", lab.set.octave + w / 7);
-            dl->AddText(ImVec2(a.x + 4, b.y - 20), IM_COL32(90, 90, 100, 255), n.c_str());
-        }
-        const int sc = lab.set.keyScancode[static_cast<size_t>(key)];
-        if (sc > 0) dl->AddText(ImVec2(a.x + 4, b.y - 40), IM_COL32(150, 150, 160, 255), SDL_GetScancodeName(static_cast<SDL_Scancode>(sc)));
-        if (lab.assigning == key) dl->AddRect(a, b, IM_COL32(255, 160, 0, 255), 3.f, 0, 3.f);
-        if (lab.picked[static_cast<size_t>(key)]) dl->AddCircleFilled(ImVec2(a.x + ww * .5f, origin.y + bh + 14), 7, IM_COL32(245, 140, 30, 255));
-        if (lab.padPiano && lab.padKey == key) dl->AddRect(a, b, IM_COL32(0, 200, 220, 255), 3.f, 0, 4.f);
-    }
-    for (int o = 0; o < lab::kPianoKeys / 12; ++o)
-        for (int bi = 0; bi < 5; ++bi) {
-            const int key = o * 12 + blackSemis[bi];
-            const float x = origin.x + (o * 7 + blackPos[bi]) * ww - bw * .5f;
-            dl->AddRectFilled(ImVec2(x, origin.y), ImVec2(x + bw, origin.y + bh),
-                              lit(key) ? IM_COL32(60, 140, 230, 255) : IM_COL32(30, 30, 36, 255), 3.f);
-            const int sc = lab.set.keyScancode[static_cast<size_t>(key)];
-            if (sc > 0) dl->AddText(ImVec2(x + 3, origin.y + bh - 20), IM_COL32(170, 170, 180, 255), SDL_GetScancodeName(static_cast<SDL_Scancode>(sc)));
-            if (lab.assigning == key) dl->AddRect(ImVec2(x, origin.y), ImVec2(x + bw, origin.y + bh), IM_COL32(255, 160, 0, 255), 3.f, 0, 3.f);
-            if (lab.picked[static_cast<size_t>(key)]) dl->AddCircleFilled(ImVec2(x + bw * .5f, origin.y + bh - 30), 7, IM_COL32(245, 140, 30, 255));
-            if (lab.padPiano && lab.padKey == key) dl->AddRect(ImVec2(x, origin.y), ImVec2(x + bw, origin.y + bh), IM_COL32(0, 200, 220, 255), 3.f, 0, 4.f);
-        }
-
-    // Right-click picks a note for your own chord; left-click on a picked note plays them all.
-    if (ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && hoverKey >= 0)
-        lab.picked[static_cast<size_t>(hoverKey)] = !lab.picked[static_cast<size_t>(hoverKey)];
-    // The mouse plays one key at a time; sliding across keys moves the note.
+    // The mouse plays one key at a time; sliding across keys moves the note. Right-click picks a note
+    // for your own chord; left-click on a picked note plays them all.
+    bool held = false, right = false;
+    const int hoverKey = draw_keys(lab, "piano", std::max(90.f, ImGui::GetContentRegionAvail().y - 26.f), false, &held, &right);
+    if (right && hoverKey >= 0) lab.picked[static_cast<size_t>(hoverKey)] = !lab.picked[static_cast<size_t>(hoverKey)];
     static int mouseKey = -1;
-    if (lab.showSettings && ImGui::IsItemClicked() && hoverKey >= 0) {
-        lab.assigning = hoverKey;
-    } else if (pianoHeld && hoverKey >= 0 && hoverKey != mouseKey) {
+    if (held && hoverKey >= 0 && hoverKey != mouseKey) {
         lab.key_up(Lab::kMouse);
         if (lab.picked[static_cast<size_t>(hoverKey)]) lab.chord_down(Lab::kMouse);
         else lab.key_down(Lab::kMouse, hoverKey);
         mouseKey = hoverKey;
-    } else if (!pianoHeld && mouseKey >= 0) {
+    } else if (!held && mouseKey >= 0) {
         lab.key_up(Lab::kMouse);
         mouseKey = -1;
     }
+}
+
+// The PC keys of the chosen layout on a drawn piano the size of the main one. Click a piano key,
+// then press the PC key that should play it.
+void key_map_window(Lab& lab) {
+    if (!lab.showKeyMap) { lab.assigning = -1; return; }
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowSize(ImVec2(vp->WorkSize.x - 20, 420), ImGuiCond_Appearing);
+    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + 10, vp->WorkPos.y + vp->WorkSize.y - 430), ImGuiCond_Appearing);
+    if (!ImGui::Begin(fmt("Piano keys: %s###keymap", lab::layout_name(lab.set.layout)).c_str(), &lab.showKeyMap)) { ImGui::End(); return; }
+    lab::Layout& l = lab.set.keys();
+    if (lab.assigning >= 0) {
+        const std::string what = lab.assigning == Lab::kAssignOctaveDown ? std::string("OCTAVE DOWN")
+                               : lab.assigning == Lab::kAssignOctaveUp   ? std::string("OCTAVE UP")
+                               : fmt("%s%d", kNoteNames[lab.assigning % 12], lab.set.octave + lab.assigning / 12);
+        ImGui::TextColored(ImVec4(1, .7f, .2f, 1), "Press the PC key for %s  (ESC: no key)", what.c_str());
+    } else {
+        ImGui::TextUnformatted("Click a piano key, then press the PC key that plays it. Nothing sounds while this window is open.");
+    }
+    auto name = [](int sc) { return sc > 0 ? SDL_GetScancodeName(static_cast<SDL_Scancode>(sc)) : "none"; };
+    if (ImGui::Button(fmt("Octave down: %s", name(l.octaveDown)).c_str())) lab.assigning = Lab::kAssignOctaveDown;
+    ImGui::SameLine();
+    if (ImGui::Button(fmt("Octave up: %s", name(l.octaveUp)).c_str())) lab.assigning = Lab::kAssignOctaveUp;
+    ImGui::SameLine(0, 30);
+    if (ImGui::Button("Reset this layout")) { l = lab::default_layout(lab.set.layout); lab.save_settings(); }
+    bool held = false, right = false;
+    const int key = draw_keys(lab, "mappiano", ImGui::GetContentRegionAvail().y - 4.f, true, &held, &right);
+    if (ImGui::IsItemClicked() && key >= 0) lab.assigning = key;
+    ImGui::End();
 }
 
 void settings_window(Lab& lab) {
@@ -856,12 +925,22 @@ void settings_window(Lab& lab) {
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_FirstUseEver, ImVec2(.5f, .5f));
     if (!ImGui::Begin("Settings", &lab.showSettings)) { ImGui::End(); return; }
     ImGui::SeparatorText("Piano keys");
-    ImGui::TextWrapped("Click a key on the piano below, then press the PC key that should play it. ESC clears that key. "
-                       "Any key can play any note.");
-    if (lab.assigning >= 0)
-        ImGui::TextColored(ImVec4(1, .7f, .2f, 1), "Press a PC key for %s%d ...", kNoteNames[lab.assigning % 12],
-                           lab.set.octave + lab.assigning / 12);
-    if (ImGui::Button("Back to the default layout")) { lab.set.keyScancode = lab::default_settings().keyScancode; lab.save_settings(); }
+    ImGui::SetNextItemWidth(260);
+    if (ImGui::BeginCombo("Layout", lab::layout_name(lab.set.layout))) {
+        for (int i = 0; i < lab::kLayouts; ++i)
+            if (ImGui::Selectable(lab::layout_name(i), i == lab.set.layout)) {
+                lab.all_off();
+                lab.set.layout = i;
+                lab.assigning = -1;
+                lab.save_settings();
+            }
+        ImGui::EndCombo();
+    }
+    text_tooltip("Default: two rows like most trackers, the number row for the black keys of the upper octave.\n"
+                 "My split keyboard: letters only, no extra layer: the home row is the white keys, the row above the black keys, "
+                 "Z and X move the octave.\nBoth can be changed key by key, and each keeps its own changes.");
+    ImGui::SameLine();
+    if (ImGui::Button("Edit piano keys...")) lab.showKeyMap = true;
 
     ImGui::SeparatorText("MIDI keyboard");
     const std::string cur = lab.set.midiIn.empty() ? std::string("None") : lab.set.midiIn;
@@ -1005,8 +1084,8 @@ void lab_frame(Lab& lab) {
     }
     text_tooltip("TrackWerk's own .pti, so the app loads it from INSTRUMENT > LOAD.");
     ImGui::SameLine();
-    if (ImGui::Button("Test note")) lab.host->preview_note(lab.active, songcore::Note::C4(), lab.host->sample_rate());
-    text_tooltip("C-4 for one second on the preview lane, as INSTRUMENT plays it. Gamepad: Y.");
+    if (ImGui::Button("Test note")) lab.test_note();
+    text_tooltip("C-4 for one second, within the voice limit. Gamepad: Y.");
     ImGui::SameLine();
     if (ImGui::Button("Settings")) lab.showSettings = !lab.showSettings;
     ImGui::SameLine(0, 30);
@@ -1036,6 +1115,7 @@ void lab_frame(Lab& lab) {
     ImGui::EndChild();
     ImGui::End();
     settings_window(lab);
+    key_map_window(lab);
 }
 
 void style() {
@@ -1124,9 +1204,34 @@ int run_check(Lab& lab, const std::string& root) {
     if (f) {
         std::fprintf(f, "%s: live notes (key %d, released %d, chord %d, held %d, after STOP %d)\n", liveOk ? "PASS" : "FAIL",
                      onCount, offCount, chordCount, heldCount, stopCount);
+    }
+
+    // Voice cap: a 12-note chord sounds only TrackWerk's 8; a key pressed on top is not played.
+    lab.hold = false;
+    lab.set.device = 0;
+    lab.picked.fill(false);
+    for (int k = 0; k < 12; ++k) lab.picked[static_cast<size_t>(k * 2)] = true;
+    lab.chord_down(4);
+    lab.key_down(5, 30);
+    const int capNotes = lab.sounding.load(), capVoices = settle(300);
+    lab.panic();
+    settle(300);
+    const bool capOk = capNotes == lab::kAppVoices && capVoices <= lab::kAppVoices && lab.sounding.load() == 0;
+    if (f) std::fprintf(f, "%s: voice cap (notes %d, engine voices %d, limit %d)\n", capOk ? "PASS" : "FAIL", capNotes, capVoices,
+                        lab::kAppVoices);
+
+    // Layouts: the split keyboard plays C on A and C# on W; the default plays C on Z.
+    lab::Settings ls;
+    ls.layout = 1;
+    const bool splitOk = lab::piano_key_for(ls, SDL_SCANCODE_A) == 0 && lab::piano_key_for(ls, SDL_SCANCODE_W) == 1 &&
+                         lab::piano_key_for(ls, SDL_SCANCODE_APOSTROPHE) == 17 && ls.keys().octaveUp == SDL_SCANCODE_X;
+    ls.layout = 0;
+    const bool layoutOk = splitOk && lab::piano_key_for(ls, SDL_SCANCODE_Z) == 0 && lab::piano_key_for(ls, SDL_SCANCODE_Q) == 12;
+    if (f) {
+        std::fprintf(f, "%s: key layouts\n", layoutOk ? "PASS" : "FAIL");
         std::fclose(f);
     }
-    return same && midiOk && liveOk ? 0 : 1;
+    return same && midiOk && liveOk && capOk && layoutOk ? 0 : 1;
 }
 
 }  // namespace
@@ -1166,6 +1271,7 @@ int main(int argc, char** argv) {
         if (!lab.set.midiIn.empty()) lab.open_midi(lab.set.midiIn);
         lab.midiIn.set_sink(&host.midi_in_sink());
         lab.player.sink = &host.midi_in_sink();
+        lab.player.pianoSounding = &lab.sounding;
         lab.load_soundfont();
         if (argc > 1 && !check) lab.load_midi(argv[1]);   // a .mid dropped on the exe
         // A and B start as the first synth's first preset.
@@ -1209,15 +1315,25 @@ int main(int argc, char** argv) {
                 }
                 if (e.type == SDL_KEYDOWN && !e.key.repeat) {
                     const int sc = e.key.keysym.scancode;
+                    lab::Layout& lay = lab.set.keys();
                     if (lab.assigning >= 0) {
-                        lab.set.keyScancode[static_cast<size_t>(lab.assigning)] = sc == SDL_SCANCODE_ESCAPE ? 0 : sc;
+                        const int key = sc == SDL_SCANCODE_ESCAPE ? 0 : sc;
+                        // A PC key plays one thing: it leaves whatever it did before.
+                        if (key) {
+                            for (int& k : lay.keys) if (k == key) k = 0;
+                            if (lay.octaveDown == key) lay.octaveDown = 0;
+                            if (lay.octaveUp == key) lay.octaveUp = 0;
+                        }
+                        if (lab.assigning == Lab::kAssignOctaveDown) lay.octaveDown = key;
+                        else if (lab.assigning == Lab::kAssignOctaveUp) lay.octaveUp = key;
+                        else lay.keys[static_cast<size_t>(lab.assigning)] = key;
                         lab.assigning = -1;
                         lab.save_settings();
-                    } else if (!io.WantTextInput) {
+                    } else if (!io.WantTextInput && !lab.showKeyMap) {
                         if (sc == SDL_SCANCODE_ESCAPE) lab.panic();
                         else if (sc == SDL_SCANCODE_SPACE) lab.chord_down(Lab::kChordPlay);
-                        else if (sc == SDL_SCANCODE_PAGEUP) { lab.set.octave = std::min(6, lab.set.octave + 1); lab.save_settings(); }
-                        else if (sc == SDL_SCANCODE_PAGEDOWN) { lab.set.octave = std::max(0, lab.set.octave - 1); lab.save_settings(); }
+                        else if (sc == lay.octaveUp || sc == SDL_SCANCODE_PAGEUP) { lab.set.octave = std::min(6, lab.set.octave + 1); lab.save_settings(); }
+                        else if (sc == lay.octaveDown || sc == SDL_SCANCODE_PAGEDOWN) { lab.set.octave = std::max(0, lab.set.octave - 1); lab.save_settings(); }
                         else {
                             const int k = lab::piano_key_for(lab.set, sc);
                             if (k >= 0) lab.key_down(sc, k);
@@ -1252,7 +1368,7 @@ int main(int argc, char** argv) {
                         if (b == SDL_CONTROLLER_BUTTON_X) lab.picked[static_cast<size_t>(lab.padKey)] = !lab.picked[static_cast<size_t>(lab.padKey)];
                         if (b == SDL_CONTROLLER_BUTTON_Y) lab.chord_down(Lab::kPadChord);
                     } else {
-                        if (b == SDL_CONTROLLER_BUTTON_Y) lab.host->preview_note(lab.active, songcore::Note::C4(), lab.host->sample_rate());
+                        if (b == SDL_CONTROLLER_BUTTON_Y) lab.test_note();
                         if (b == SDL_CONTROLLER_BUTTON_X) lab.set_active(1 - lab.active);
                     }
                 }
@@ -1261,7 +1377,9 @@ int main(int argc, char** argv) {
                     if (e.cbutton.button == SDL_CONTROLLER_BUTTON_Y) lab.key_up(Lab::kPadChord);
                 }
             }
-            host.set_midi_in_play(lab.active, 0, std::min(lab.device_voices(), 8));
+            if (lab.testOffAt && SDL_TICKS_PASSED(SDL_GetTicks(), lab.testOffAt)) { lab.key_up(Lab::kTest); lab.testOffAt = 0; }
+            lab.player.voiceLimit = lab.voice_limit();
+            host.set_midi_in_play(lab.active, 0, lab.voice_limit());
             host.poll();
 
             ImGui_ImplSDLRenderer2_NewFrame();

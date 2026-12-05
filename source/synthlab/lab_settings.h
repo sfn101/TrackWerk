@@ -11,6 +11,8 @@ namespace lab {
 inline constexpr int kPianoKeys = 48;   // four octaves on the drawn piano
 // The default General MIDI SoundFont (never copied into the repository).
 inline constexpr const char* kDefaultSoundfont = "H:/Semple Packs/sfzs/GeneralUser-GS/GeneralUser-GS.sf2";
+// The most notes TrackWerk sounds at once from live keys (MIDI KEYS POLY 8: one per song track).
+inline constexpr int kAppVoices = 8;
 
 // A target device. Its numbers are ESTIMATES from published specs (CPU type, cores, clock, RAM),
 // relative to a recent desktop PC core; no device was measured.
@@ -24,19 +26,30 @@ struct Device {
 int           device_count();
 const Device& device(int index);   // clamped
 
+// Which PC key plays each piano key, and which keys move the octave. SDL scancodes, 0 = none.
+struct Layout {
+    std::array<int, kPianoKeys> keys{};
+    int octaveDown = 0, octaveUp = 0;
+};
+inline constexpr int kLayouts = 2;
+const char* layout_name(int index);   // 0 the default (most keyboards), 1 the user's split keyboard
+Layout      default_layout(int index);
+
 struct Settings {
-    std::array<int, kPianoKeys> keyScancode{};   // SDL_Scancode per piano key, 0 = none
+    std::array<Layout, kLayouts> layouts{default_layout(0), default_layout(1)};
+    int layout = 0;
     int device = 0;
-    int octave = 3;                               // the piano's first C is C<octave>
-    std::string midiIn;                           // the MIDI input's name, empty = none
-    std::string soundfont;                        // the MIDI player's other parts; empty = GeneralUser GS
+    int octave = 3;          // the piano's first C is C<octave>
+    std::string midiIn;      // the MIDI input's name, empty = none
+    std::string soundfont;   // the MIDI player's other parts; empty = GeneralUser GS
+    Layout&       keys() { return layouts[static_cast<size_t>(layout)]; }
+    const Layout& keys() const { return layouts[static_cast<size_t>(layout)]; }
 };
 
-Settings default_settings();
 // A missing or unreadable file leaves `out` as it was. Unknown lines are skipped.
 bool load_settings(const std::string& path, Settings& out);
 bool save_settings(const std::string& path, const Settings& s);
-// The piano key a PC key plays, or -1.
+// The piano key a PC key plays in the chosen layout, or -1.
 int piano_key_for(const Settings& s, int scancode);
 
 }  // namespace lab

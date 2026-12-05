@@ -1,7 +1,6 @@
 #include "ui/first_beat.h"
 #include "ui/modules/help_overlay.h"
 #include "ui/key_bar.h"
-#include "ui/lessons.h"
 
 #include "songcore/model.h"
 #include "ui/app_state.h"
@@ -176,16 +175,6 @@ bool first_beat_poll(AppState& s, bool playing) {
         fb.reviewing = false;
     }
     bool changed = false;
-    if (fb.lesson >= 2) {
-        // A lesson after First Beat: its steps, ticked off the same way.
-        const int n = lesson_step_count(fb.lesson);
-        while (fb.lessonStep < n && lesson_step_done(s, fb.lesson, fb.lessonStep, playing)) {
-            ++fb.lessonStep;
-            changed = true;
-        }
-        if (changed && fb.lessonStep == n && fb.lesson < 31) s.settings.lessonsDone |= 1 << fb.lesson;
-        return changed;
-    }
     // A step done already (a chain the player put in early) is ticked off in the same frame.
     while (fb.step != FirstBeatStep::DONE && first_beat_step_done(s, playing)) {
         fb.step = static_cast<FirstBeatStep>(static_cast<int>(fb.step) + 1);
@@ -199,14 +188,9 @@ bool first_beat_poll(AppState& s, bool playing) {
 void first_beat_step_back(AppState& s) {
     auto& fb = s.firstBeat;
     if (!fb.active) return;
-    if (fb.lesson >= 2) {
-        if (fb.lessonStep == 0) return;
-        --fb.lessonStep;
-    } else {
-        if (fb.step == FirstBeatStep::SONG_CHAIN) return;
-        fb.step = static_cast<FirstBeatStep>(static_cast<int>(fb.step) - 1);
-        first_beat_snapshot(s);
-    }
+    if (fb.step == FirstBeatStep::SONG_CHAIN) return;
+    fb.step = static_cast<FirstBeatStep>(static_cast<int>(fb.step) - 1);
+    first_beat_snapshot(s);
     fb.reviewing = true;
     fb.reviewVersion = s.projectVersion;
     fb.reviewScreen = static_cast<int>(s.currentScreen);
@@ -221,15 +205,28 @@ void draw_first_beat(Canvas& c, const AppState& s) {
     const bool settings = s.currentScreen == ScreenType::SETTINGS;
     const auto scene = settings ? SceneLayout{} : scene_layout(t);
     const int barH = key_bar_shown(s) ? KEY_BAR_H : 0;   // the strip is shorter above the key bar
-    const int w = OscilloscopeModule::WIDTH, h = OscilloscopeModule::HEIGHT - barH;
-    const int x = SIDE_SPACER;
-    const int y = s.studioOpen ? DESIGN_H - OscilloscopeModule::HEIGHT - 4
-                : scene.scopeBottom ? DESIGN_H - barH - SCREEN_SPACER - h : SCREEN_SPACER;
     const auto& fb = s.firstBeat;
-    const bool course = fb.lesson >= 2;
-    const FirstBeatText text = course ? lesson_text(fb.lesson, fb.lessonStep) : first_beat_text(fb.step);
-    const int steps = course ? lesson_step_count(fb.lesson) : FIRST_BEAT_STEPS;
-    const int done = course ? fb.lessonStep : static_cast<int>(fb.step);
+    const FirstBeatText text = first_beat_text(fb.step);
+    const bool why = text.why && *text.why;
+    constexpr int WHY_H = 16;   // the "why" line makes the card one line taller
+    const int w = OscilloscopeModule::WIDTH, h = OscilloscopeModule::HEIGHT - barH + (why ? WHY_H : 0);
+    const int x = SIDE_SPACER;
+    int y = s.studioOpen ? DESIGN_H - h - 4
+          : scene.scopeBottom ? DESIGN_H - barH - SCREEN_SPACER - h : SCREEN_SPACER;
+    // Never over the cursor: when this frame's cursor (Canvas::mark_cursor, or a mark_focus) is under the
+    // card, it moves to the other end of the screen. It jumps rather than shrinks, so nothing keeps
+    // changing size.
+    {
+        const Canvas::Rect cur = c.focus_mark();
+        const auto covers = [&](int top) {
+            return cur.w > 0 && cur.h > 0 && cur.y < top + h && cur.y + cur.h > top && cur.x < x + w && cur.x + cur.w > x;
+        };
+        const int bottom = s.studioOpen ? DESIGN_H - h - 4 : DESIGN_H - barH - SCREEN_SPACER - h;
+        const int other = y == SCREEN_SPACER ? bottom : SCREEN_SPACER;
+        if (covers(y) && !covers(other)) y = other;
+    }
+    const int steps = FIRST_BEAT_STEPS;
+    const int done = static_cast<int>(fb.step);
     c.reset_clip();
     c.panel_rect(x, y, w, h, t.background, t.rowCursor, 5);
     c.fill_rect(x + 1, y + 1, 4, h - 2, t.rowCursor);
@@ -237,17 +234,19 @@ void draw_first_beat(Canvas& c, const AppState& s) {
     for (int i = 0; i < steps; ++i)
         c.fill_rect(x + w - 14 - (steps - i) * 12, y + 10, 9, 5,
                     i < done ? t.rowCursor : with_alpha(t.textParam, .25f));
-    // The three lines close up by the key bar's height: 6 / 24 / 48 at 70 px, 4 / 19 / 36 at 54.
-    const int squeeze = OscilloscopeModule::HEIGHT - h;
-    const std::string head = course ? "LESSON " + std::to_string(fb.lesson) : "FIRST BEAT";
-    std::string title = text.title;
-    if (course && done < steps) title = std::to_string(done + 1) + "/" + std::to_string(steps) + "  " + title;
+    // The lines close up by the key bar's height: 6 / 24 / 48 at 70 px, 4 / 19 / 36 at 54; the why line
+    // sits under the title and pushes the other two down by its height.
+    const int squeeze = barH;   // the key bar takes this much off the card
+    const int down = why ? WHY_H : 0;
+    const std::string head = "FIRST BEAT";
+    const std::string title = text.title;
     c.draw_label(head, x + 14, y + 6 - squeeze / 8, t.rowCursor, 12);
     c.draw_label(Canvas::clip_label(title, w - 104 - 28 - steps * 12, 12), x + 104, y + 6 - squeeze / 8, t.textTitle, 12);
-    c.draw_label(Canvas::clip_label(text.todo, w - 28, 15), x + 14, y + 24 - squeeze * 5 / 16, t.textValue, 15);
+    if (why) c.draw_label(Canvas::clip_label(text.why, w - 28, 12), x + 14, y + 22 - squeeze / 4, t.textParam, 12);
+    c.draw_label(Canvas::clip_label(text.todo, w - 28, 15), x + 14, y + 24 + down - squeeze * 5 / 16, t.textValue, 15);
     std::string keys = text.keys;
     if (s.caps.touchLayouts) keys += "   (on-screen buttons)";
-    c.draw_label(Canvas::clip_label(keys, w - 28, 12), x + 14, y + 48 - squeeze * 3 / 4, t.textParam, 12);
+    c.draw_label(Canvas::clip_label(keys, w - 28, 12), x + 14, y + 48 + down - squeeze * 3 / 4, t.rowCursor, 12);
 }
 
 void draw_first_beat_help_strip(Canvas& c, const AppState& s) {
@@ -257,20 +256,18 @@ void draw_first_beat_help_strip(Canvas& c, const AppState& s) {
     c.fill_rect(0, y, DESIGN_W, h, with_alpha(t.background, .94f));
     c.fill_rect(0, y, DESIGN_W, 1, t.rowCursor);
     const auto& fb = s.firstBeat;
-    const bool atEnd = fb.lesson >= 2 ? fb.lessonStep >= lesson_step_count(fb.lesson) : fb.step == FirstBeatStep::DONE;
-    if (!fb.active && !s.lessonsOpen) {
-        // The way into the lessons, made to be seen on a first visit: a lit START key and a large title.
+    const bool atEnd = fb.step == FirstBeatStep::DONE;
+    if (!fb.active) {
+        // The way into First Beat, made to be seen on a first visit: a lit START key and a large title.
         const int x = SIDE_SPACER + 4, capW = Canvas::label_width("START", 12) + 14;
         c.fill_rect(x, y + 5, capW, 18, t.rowCursor);
         c.draw_label("START", x + 7, y + 8, t.background, 12);
-        c.draw_label("LESSONS", x + capW + 10, y + 5, t.textTitle, 15);
-        c.draw_label("learn TrackWerk step by step", x + capW + 20 + Canvas::label_width("LESSONS", 15), y + 8,
+        c.draw_label("FIRST BEAT", x + capW + 10, y + 5, t.textTitle, 15);
+        c.draw_label("learn the basics step by step", x + capW + 20 + Canvas::label_width("FIRST BEAT", 15), y + 8,
                      t.textValue, 12);
         return;
     }
-    const char* text = s.lessonsOpen   ? "LESSONS   A: open   B: back"
-                     : atEnd           ? "LESSON   START: close the card"
-                                       : "LESSON   START: end    L: step back";
+    const char* text = atEnd ? "FIRST BEAT   START: close the card" : "FIRST BEAT   START: end    L: step back";
     c.draw_label(text, SIDE_SPACER + 4, y + 6, t.rowCursor, 12);
 }
 

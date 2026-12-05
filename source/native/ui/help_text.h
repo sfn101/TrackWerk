@@ -885,6 +885,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"MOVE:",
       "↑/↓ moves, ←/→ jumps a page",
       "R+← goes up a folder",
+      "R+→ goes to the TrackWerk home",
       "R+↑/↓ changes the sort order",
       "B closes the browser",
       "",

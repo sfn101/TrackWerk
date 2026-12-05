@@ -503,7 +503,7 @@ add_library(pt-ui STATIC
         ui/demo_fx.cpp
         ui/demo_fx_styles.cpp
         ui/first_beat.cpp
-        ui/lessons.cpp
+        ui/bundled_content.cpp
         ui/key_bar.cpp
         ui/canvas.cpp
         ui/clipboard.cpp
@@ -1070,16 +1070,16 @@ if(PT_STUDIO_CHECK OR PT_SAFETY_CHECK)
  target_link_libraries(ptkey-bar-check PRIVATE pt-ui)
  add_executable(ptshortcut-fixes-check ../tests/studio/shortcut_fixes.cpp)
  target_link_libraries(ptshortcut-fixes-check PRIVATE pt-ui)
- # The lessons course played with real buttons (ui/lessons.h); reads the factory sounds from the tree.
- add_executable(ptlessons-check ../tests/studio/lessons.cpp)
- target_link_libraries(ptlessons-check PRIVATE pt-ui)
- target_compile_definitions(ptlessons-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
- target_compile_options(ptlessons-check PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+ # The bundled demo songs and samples (ui/bundled_content.h), read from the tree's content/.
+ add_executable(ptcontent-check ../tests/studio/content.cpp)
+ target_link_libraries(ptcontent-check PRIVATE pt-ui)
+ target_compile_definitions(ptcontent-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
+ target_compile_options(ptcontent-check PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
  # The sample editor's hit finder on a real piano and a drum loop (specs/slicer-enhancements.md).
  add_executable(ptslicer-check ../tests/studio/slicer.cpp)
  target_link_libraries(ptslicer-check PRIVATE pt-ui)
  target_compile_definitions(ptslicer-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
- # The lessons' finished song, rendered to a WAV to listen to (a tool, not a check).
+ # The demo songs, built and rendered to WAVs to listen to (a tool, not a check).
  add_executable(demo-song ../tests/studio/demo_song.cpp)
  target_link_libraries(demo-song PRIVATE pt-ui)
  target_compile_definitions(demo-song PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")

@@ -826,3 +826,17 @@ license notices and source links. They are also staged into the Android APK.
 
 The three helpers are separate programs that TrackWerk starts; none is linked into the exe.
 `shell/windows/fetch-helpers.ps1` and `build-helpers.sh` record the exact hashes and build flags.
+
+## Bundled demo songs and lesson samples — public domain (CC0-1.0 and public domain dedication)
+
+`content/` ships beside the program (Windows, Linux) and as `assets/content/` in the APK; the app copies it into
+`Projects/Demos/` and `Samples/TrackWerk Lessons/` at first start. The demo songs are TrackWerk's own. The samples:
+
+- **Versilian Community Sample Library (VCSL)**, https://github.com/sgossner/VCSL — CC0-1.0 (public domain).
+  Drum and percussion hits, trimmed and normalised: `kick-bassdrum.wav`, `cajon-low.wav`, `snare.wav`,
+  `snare-ghost.wav`, `rim.wav`, `clap.wav`, `hat-closed.wav`, `shaker.wav`.
+- **Musopen**, Erik Satie's Gymnopédie No. 1 performed by Robin Alciatore, via Wikimedia Commons — released into the
+  public domain by the performer. The first 20 seconds, as `piano-gymnopedie-chops.wav`. Musopen asks for a credit,
+  given here and in `SOURCES.txt` beside the samples.
+
+No licence text is required for either; the credits are given as thanks.

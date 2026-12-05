@@ -64,8 +64,7 @@ struct SettingsValues {
     bool autosaveResumeAuto = false;
     // The First beat tutorial was finished once (ui/first_beat.h). Written only when true.
     bool firstBeatDone = false;
-    // Lessons 2 and on finished once (ui/lessons.h): bit n for lesson n. Written only when not 0.
-    int lessonsDone = 0;
+    int bundledContent = 0;   // the bundled content version copied last (ui/bundled_content.h)
 
     // How the pad's face buttons are printed: 0 AUTO, 1 XBOX, 2 NINTENDO (ui::AbxyLayout).
     int  abxyIndex          = 0;

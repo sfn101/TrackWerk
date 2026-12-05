@@ -336,13 +336,9 @@ While help is open, **A** switches between QUICK and DETAIL, and **B** or **SELE
 
 The strip uses the theme's **VIZ BG** and **VIZ WAVE** colours.
 
-**Lessons.** A short course that builds one deep-house song, step by step. Open help with **SELECT**, then press **START** (the lit key at the bottom of help): the **LESSONS** list opens. **UP/DOWN** chooses a lesson, **A** opens it, **B** closes the list. Finished lessons show **DONE**. Each step is ticked off by what you actually do, never by a timer, and a small card shows the current step. While a lesson runs, **L** in help steps back one step and closes help; **START** in help ends the lesson.
+**First Beat.** A short guided start for someone new to trackers. Open help with **SELECT**, then press **START** (the lit key at the bottom of help). It starts a new project named `FIRSTBEAT` (or `FIRSTBEAT2`, `FIRSTBEAT3`, …) and walks through ten steps: put a chain in on SONG, a phrase in on CHAIN, reach PHRASE, give instrument 00 a built-in synth sound, enter four notes, play them, change a note, delete a note, save, and load the song again. Each step is ticked off by what you actually do, and a small card shows the current step. While it runs, **L** in help steps back one step and closes help; **START** in help ends it. If the current song has unsaved changes, starting it asks first.
 
-- **Lesson 1, First Beat**, is for someone new to trackers. It starts a new project named `FIRSTBEAT` (or `FIRSTBEAT2`, `FIRSTBEAT3`, …) and walks through ten steps: put a chain in on SONG, a phrase in on CHAIN, reach PHRASE, give instrument 00 a built-in synth sound, enter four notes, play them, change a note, delete a note, save, and load the song again.
-- **Lessons 2 and later** work on one song, `LESSONS`: the course builds **Sunset Drive**, upbeat nu-disco in A minor at 120 BPM: lesson 2 the drums, lesson 3 the octave bass, lesson 4 organ chords and a lead hook, lesson 5 strings and the arrangement, lesson 6 movement with commands. With a `LESSONS` song open, **A** carries on in it, and the steps already done tick off at once. With any other song open, or with **START** in the list, the lesson builds its own starting point (the song as the earlier lessons leave it) as a new project, `LESSONS`, `LESSONS2`, … Your own songs are never changed.
-- If the current song has unsaved changes, starting a lesson asks first.
-- Which lessons are done is kept in `settings.json`, not in a song.
-- The cards show only what to do. The why, what to listen for and the finished phrases are in the lessons guide, `docs/lessons-en.md`, one chapter per lesson.
+**Demo songs and samples.** At first start the app copies six demo songs into `Projects/Demos` (Sunset Drive; Gymno Flip, a chopped piano record, in a folder of its own with its own samples; Night Bus, Rainy Window, Neon Harbor and Late Train) and a small pack of public-domain and CC0 samples (drums and the piano record) into `Samples/TrackWerk Lessons`. A file already there is never replaced, and one you delete does not come back until a newer release brings new content.
 
 ---
 
@@ -853,6 +849,7 @@ own.
 | A | Load file or enter folder |
 | A on `..` | Go up one directory level (on Windows, `..` at a drive's root lists the drives) |
 | R + LEFT | Go up one directory level |
+| R + RIGHT | Go home: the TrackWerk folder, where `Projects`, `Samples` and the rest live (on Android, your home folder) |
 | B | Close the browser |
 | START | Preview highlighted audio (WAV / MP3 / FLAC / OGG / OPUS / M4A) or video file |
 

@@ -208,6 +208,85 @@ later lessons. Lessons 2-6 were rebuilt on Sunset Drive; this replaces the plan'
 - Check: `ptlessons-check` plays lessons 2-6 with real buttons, hears the arranged song, and checks that each
   lesson's starting point (and the finished song) passes every step of the lesson before it.
 
+### Lesson 8 (sampling) uses its own song: Gymno Flip (decided 2026-12-01)
+
+Sampling is taught on a second song, **Gymno Flip**, not on Sunset Drive: a boom-bap flip of Satie's Gymnopédie
+No. 1, 88 BPM, SWING 58, built by `demo-song sampling` (`tests/studio/demo_song.cpp`).
+
+- **Dig:** the first 20 s of the Musopen recording, mono, 22.05 kHz, normalised.
+- **Chop:** 18 slice markers on the recording's own attacks (bass notes, chords, melody notes); SLICE CUT, so a
+  note picks a chop (C-4 = chop 0) and each chop ends at the next marker.
+- **Flip:** ROOT A#3 plays every chop two semitones down (G maj7 / D maj7 become F maj7 / C maj7). A chords track
+  replays bass and chord chops in a new rhythm; a hook track re-sequences the melody's chops (E G F E, B A B C).
+- **Beat:** a CC0 kit (VCSL): a bass-drum kick layered with a factory synth kick, snare on 2 and 4 with `LAT 01`
+  and ghost notes, hats and a `CHA` shaker, a clap layer in the hook, rims and cajon in the break; a sub bass on
+  the roots.
+- **Arrangement:** intro (the record alone), verse, hook, break, hook, outro; about 100 s.
+- **Samples:** every file is public domain, so it may ship with the app. Sources and licences:
+  `drafts/samples/SOURCES.md` until the files are bundled; nine files from VCSL (CC0 1.0,
+  https://github.com/sgossner/VCSL) and the Musopen recording (public domain; Musopen asks for a credit). The kit is
+  1.2 MB. Upstream's TrackWerk Sample Pack 1.3 is not used: its licence forbids redistribution.
+
+### The demo songs
+
+Six songs made with `demo-song`, kept for the next release and for later lessons: Sunset Drive (the course
+song), Gymno Flip (sampling), Night Bus (future garage), Rainy Window (lo-fi hip hop), Neon Harbor (city pop),
+Late Train (jazz). The next release bundles them with Gymno Flip's samples.
+
+### As built (phase C3): lessons 7-10 and the bundled content
+
+- **Bundled content** (`native/ui/bundled_content.h`): `source/content/` holds the six demo songs (`Projects/Demos/`)
+  and Gymno Flip's samples (`Samples/TrackWerk Lessons/`, with `SOURCES.txt`), named in `content/MANIFEST.txt`. It ships
+  beside the exe (Windows ZIP, every dev build) and as `assets/content/` in the APK; the app copies it into the data
+  folders at start, once per manifest version (`settings.json` `bundledContent`), never over an existing file, and
+  only into `Projects/<folder>/` or `Samples/<folder>/`. Demo songs name their samples as
+  `/TrackWerk/Samples/TrackWerk Lessons/...`, which re-roots on every device. About 1.7 MB.
+- **Lesson 7, shaping sounds** (Sunset Drive): the bass's FILTER LP and RES 60, MODS slot 2 set to AHD on CUT with
+  AMT 80, DRIVE 50; the strings' ADSR ATK 50. The bass is whatever the user picked in lesson 3, so the lesson sets
+  the filter and the envelope up rather than assuming a preset's.
+- **Lesson 8, sampling**: its own song, `FLIP` (`lesson_song_base`), from an empty project: TEMPO 88; LOAD the piano
+  from `TrackWerk Lessons`; SAMPLE EDITOR (SLICE page) MODE TRANSIENT, TYPE TONAL, FIND HITS, A, then OVERWRITE on the
+  FILE page (6 to 40 chops: TONAL gives the demo's 18, DRUMS 93 scraps); SLICE CUT; ROOT
+  A#3; three chop notes; kick, snare (LAT) and hats loaded from the same folder; SWING 58; resample the beat (SONG
+  mark, A,A). The user's chops come from the transient search, so their flip differs a little from Gymno Flip.
+- **Lesson 9, mixing**: a new song's faders start at 80: hats and conga down to 60, strings to 70; the hat's PAN
+  60, the conga's A0; the reverb return's WET A0.
+- **Lesson 10, finishing**: MIXER LIM 50, SAVE, EXPORT MIX, EXPORT STEMS, COLLECT (`AppState::exportsDone`, a
+  session's exports). The CLEAN limiter and INTERP are a new song's defaults, so they are in the guide, not steps.
+- After the user's first try, lesson 8 was split into small steps that each name the screen, the row and the
+  button (21 in all): a track and a phrase for the record, a note, its INSTRUMENT and LOAD, the file, EDIT >,
+  FIND HITS, keeping the hits and OVERWRITE, then each drum as "its sound" and "its pattern".
+- **The card keeps clear of the cursor:** when this frame's cursor (`Canvas::mark_cursor`, or the file browser's row
+  through `Canvas::mark_focus`) would be under the card, the card moves to the other end of the screen. It moves
+  whole, never shrinks, so nothing keeps changing size.
+- **After the second hand test (2026-12-02):**
+  - Every card has a **why** line under its title (`FirstBeatText::why`): title = what we are doing, why, what to
+    do (screen, row), keys. The card is one line taller when it has one.
+  - The step is judged afresh whenever the song, screen, transport, saved state, the editor's hit review or the
+    exports change: the card is the first step not done, so out-of-order work counts and undoing a step brings
+    its card back. A finished lesson stays finished. Checks that a later step would break were made to hold
+    (lesson 5's COPY; lesson 8's FIND counts hits kept in the editor).
+  - The card keeps clear of the cursor on every screen, the Studio and the sample editor included.
+  - **R+Right in the file browser goes home** (the TrackWerk folder; the granted home folder on Android). Lesson 8
+    teaches the path: home, `Samples`, `TrackWerk Lessons`.
+- **After the third hand test (2026-12-02):** the cards speak to a person in plain words and name only what the
+  screen shows ("SLICE is right of EQ", "ROOT is under NAME", "go down to SAVE"), never a hidden row number.
+  Gymno Flip ships in `Projects/Demos/Gymno Flip/` with its own copy of every sample (bare file names, found
+  beside the song), and its piano WAV carries the 18 chop points: a WAV's cue points replace a song's slice
+  markers when it loads, so chopping the lesson's copy had been changing the demo. Content manifest version 2;
+  folders may be two deep.
+- The LESSONS list has ten rows. Lesson 9 follows lesson 7 on the LESSONS song; opened on FLIP it builds its own.
+- Check: `ptlessons-check` plays lessons 2-10 with real buttons (the file browser, the sample editor's transient
+  search, resampling and the exports included) and tests the bundled content's copy.
+
+### Dropped 2026-12-05
+
+After the user's hand test, phase C's lessons 2-10 were removed: the cards guessed the step from the song and got
+lost after a mistake, and building one song step by step did not teach technique. Teaching moves to the illustrated
+guide (ROADMAP, "Our illustrated guide"). Kept: First Beat (help, START), the demo songs and samples copied in at
+first start (`ptcontent-check`), R+Right home in the file browser, the card keeping clear of the cursor. Everything
+above about lessons 2-10 is history; the code is on branch `lessons-c3`.
+
 ### Accuracy
 
 - Every step is written against the app as built, not against the manual: each names the real screen, row and button.

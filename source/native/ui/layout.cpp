@@ -1,7 +1,6 @@
 #include "ui/demo_fx.h"
 #include "ui/perform.h"
 #include "ui/layout.h"
-#include "ui/lessons.h"
 #include "ui/key_bar.h"
 #include "ui/studio.h"
 #include "ui/scene_picker.h"
@@ -76,8 +75,7 @@ void TrackerLayout::draw(Canvas& c, const AppState& s) {
     draw_first_beat(c, s);   // the tutorial card, under help
 
     if (s.project) {
-        if (s.lessonsOpen) draw_lessons_list(c, s);
-        else if (s.helpFull) {
+        if (s.helpFull) {
             std::string moreTitle;
             const HelpEntry* more = help_more_entry(s, moreTitle);
             helpOverlay_.draw(c, help_topic(s), s.theme, s.helpScroll, more, moreTitle.c_str());
@@ -766,7 +764,7 @@ void TrackerLayout::draw_status_line(Canvas& c, const AppState& s, int scopeY) c
             // A newcomer on an empty song learns that a guided start exists, until it was finished
             // once (firstBeatDone). Never while it runs, never with help switched OFF.
             if (first_beat_invite(s))
-                shaded_label(c, "NEW HERE?  SELECT, THEN START: LESSONS",
+                shaded_label(c, "NEW HERE?  SELECT, THEN START: FIRST BEAT",
                              SIDE_SPACER + 10 + Canvas::label_width("SELECT HELP", 12) + 18, scopeY + 10,
                              s.theme.rowCursor, s.theme.background, 12);
         }

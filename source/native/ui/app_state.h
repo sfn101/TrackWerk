@@ -462,11 +462,6 @@ struct AppState {
     int projectLoads = 0;
     // The optional guided first beat (ui/first_beat.h).
     FirstBeat firstBeat;
-    // The LESSONS list (help, START): open over help, its cursor, and the lesson a DISCARD WORK? opens.
-    bool lessonsOpen = false;
-    int lessonsCursor = 0;
-    int pendingLesson = 0;
-    bool pendingLessonFresh = false;
 
     // Set by EXIT; the shell's frame loop leaves.
     bool shouldQuit = false;

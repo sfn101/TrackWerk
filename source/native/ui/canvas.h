@@ -45,7 +45,11 @@ public:
     // highlight from where it was to there (ui/layout.cpp, apply_glide). Cleared at each frame's start.
     struct Rect { int x = 0, y = 0, w = 0, h = 0; };
     void mark_cursor(int x, int y, int w, int h) { cursorMark_ = {x + ox_, y, w, h}; }
-    void clear_cursor_mark() { cursorMark_ = {}; scrollMark_ = {}; stageMark_ = {}; selectorMark_ = {}; }
+    void clear_cursor_mark() { cursorMark_ = {}; scrollMark_ = {}; stageMark_ = {}; selectorMark_ = {}; focusMark_ = {}; }
+    // A cursor drawn without the glide (the file browser's row): only kept clear of overlays, such as the
+    // First Beat card (ui/first_beat.cpp).
+    void mark_focus(int x, int y, int w, int h) { focusMark_ = {x + ox_, y, w, h}; }
+    Rect focus_mark() const { return focusMark_.w > 0 ? focusMark_ : cursorMark_; }
     // The highlighted entry of a selector that stays on screen while pages change: the Studio tabs,
     // the screen map in the track rail. TrackerLayout glides a highlight from the last entry to it.
     struct SelectorMark { int id = -1; Rect at; };
@@ -198,6 +202,7 @@ private:
     int ox_ = 0;
     std::vector<uint32_t> px_;
     Rect cursorMark_;
+    Rect focusMark_;
     ScrollMark scrollMark_;
     Rect stageMark_;
     SelectorMark selectorMark_;

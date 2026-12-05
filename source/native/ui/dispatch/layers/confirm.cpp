@@ -73,8 +73,7 @@ void InputDispatcher::confirm_accept() {
             break;
 
         case ConfirmDialogState::Kind::FIRST_BEAT:   // the unsaved work is let go, as with NEW
-            if (s_.pendingLesson >= 2) begin_lesson();
-            else begin_first_beat();
+            begin_first_beat();
             break;
 
         case ConfirmDialogState::Kind::SAVE_OVERWRITE: {
@@ -141,7 +140,6 @@ void InputDispatcher::confirm_cancel() {
     const ConfirmDialogState::Kind kind = s_.confirm.kind;
     const int argv = s_.confirm.arg;
     s_.confirm.close();
-    s_.pendingLesson = 0;   // a lesson waiting on DISCARD WORK? does not start
 
     // B on a damaged song: from LOAD the open song stays as it was; from RESUME an empty song starts
     // and the autosave goes (start_new_project), or the question would return every launch.

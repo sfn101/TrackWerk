@@ -40,9 +40,6 @@ inline constexpr int FIRST_BEAT_STEPS = static_cast<int>(FirstBeatStep::DONE);  
 
 struct FirstBeat {
     bool active = false;
-    // Which lesson runs (ui/lessons.h): 1 is First Beat (`step`), 2 and on count `lessonStep`.
-    int lesson = 1;
-    int lessonStep = 0;
     FirstBeatStep step = FirstBeatStep::SONG_CHAIN;
     std::string projectName;              // the tutorial project's own name (FIRSTBEAT, FIRSTBEAT2 …)
     // Taken when a step begins, so "change" and "delete" compare with how the phrase was then.
@@ -59,7 +56,9 @@ struct FirstBeat {
 };
 
 // The texts of one step: a title, what to do, and the buttons (all ≤ 44 characters).
-struct FirstBeatText { const char* title; const char* todo; const char* keys; };
+// A card: what we are doing (title), what to do and the keys; `why`, when set, says why in a line of its own
+// between the title and the doing (First Beat has none yet).
+struct FirstBeatText { const char* title; const char* todo; const char* keys; const char* why = nullptr; };
 FirstBeatText first_beat_text(FirstBeatStep step);
 
 // Why the tutorial may not start now (a project change would cut it off), or nullptr: an unsaved

@@ -780,9 +780,6 @@ class InputDispatcher {
     void save_now();
     // First beat's own new project under a free name (FIRSTBEAT, FIRSTBEAT2 …), so SAVE never overwrites.
     void begin_first_beat();
-    // The LESSONS list's A (or START: a fresh starting point); lesson 1 is First Beat.
-    void open_lesson(int lesson, bool fresh);
-    void begin_lesson();
 
     // Slot 0 across the board, and no selection. Shared by NEW and LOAD.
     void reset_editing_context();

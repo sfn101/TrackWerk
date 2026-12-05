@@ -217,10 +217,32 @@ val stageLicenseAssets = tasks.register<StageLicenseAssets>("stageLicenseAssets"
     outputDir.set(layout.buildDirectory.dir("generated/licenseAssets"))
 }
 
+// The demo songs and the lessons' samples (content/MANIFEST.txt) as `assets/content/`: the app copies them
+// into the data folders at first start (native/ui/bundled_content.h).
+abstract class StageContentAssets : DefaultTask() {
+    @get:InputDirectory abstract val source: DirectoryProperty
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun stage() {
+        val dir = outputDir.get().asFile.resolve("content")
+        dir.deleteRecursively()
+        source.get().asFile.copyRecursively(dir, overwrite = true)
+    }
+}
+
+val stageContentAssets = tasks.register<StageContentAssets>("stageContentAssets") {
+    source.set(rootProject.layout.projectDirectory.dir("content"))
+    outputDir.set(layout.buildDirectory.dir("generated/contentAssets"))
+}
+
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(
             stageLicenseAssets, StageLicenseAssets::outputDir
+        )
+        variant.sources.assets?.addGeneratedSourceDirectory(
+            stageContentAssets, StageContentAssets::outputDir
         )
     }
 }

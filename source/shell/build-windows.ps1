@@ -317,6 +317,7 @@ try {
                           'TrackWerk/content/Projects/Demos/SUNSET-DRIVE.ptp',
                           'TrackWerk/content/Samples/TrackWerk Lessons/piano-gymnopedie-chops.wav',
                           'TrackWerk/content/Samples/TrackWerk Lessons/SOURCES.txt',
+                          'TrackWerk/content/Preview/Chords/piano-c4.wav',
                           'TrackWerk/licenses/LICENSE',
                           'TrackWerk/licenses/THIRD-PARTY-NOTICES.md',
                           'TrackWerk/licenses/CREDITS.md',

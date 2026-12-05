@@ -92,6 +92,8 @@ bool InputDispatcher::route(Gesture g) {
     }
     record_phrase_edit(checkpoint);
     record_sequence_edit(sequence);
+    // The CHORD screen's preview rings through edits, not past the screen.
+    if (s_.currentScreen != ScreenType::CHORD) host_.chord_preview_stop();
     return handled;
 }
 

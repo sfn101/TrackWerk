@@ -24,7 +24,8 @@ Work top to bottom. Each item has its own spec; finish (build, test on Windows, 
 | 16 | Recording on Windows | [recording-windows.md](recording-windows.md) | Done |
 | 23 | **Slicer and sample editor enhancements** (high priority since 2026-12-02: phases 1-2 unblock item 17) | [slicer-enhancements.md](slicer-enhancements.md) | Done 2026-12-04 (branch `slicer-enhancements`): phases 1-3, 5, 6; phase 4 dropped (OVERWRITE stays final and asks first) |
 | 17 | Help and lessons: A help pass, B easier-to-read help, C the lessons course | [help-and-lessons.md](help-and-lessons.md) | Done 2026-12-05: A, B and First Beat; C dropped (see "Lessons dropped" below) |
-| 19 | Chord editor | [chord-editor.md](chord-editor.md) | In progress (branch `chord-editor`): built, checks pass on Windows; waiting for the hand test and CI |
+| 19 | Chord editor | [chord-editor.md](chord-editor.md) | In progress (branch `chord-editor`): second hand-test fixes built (keyboard, presets, factory files, four-voice preview sounds); checks pass on Windows; waiting for the hand test and CI |
+| 19a | Chords on synths: CHD plays four notes on Studio synths in songs (agreed 2026-12-05, after the CHORD preview showed a synth plays the root only) | spec to write after a grill-me session; see "Chords on synths" below | Next after 19 |
 | 20 | More visualizers (14 styles) | [more-visualizers.md](more-visualizers.md) | Done |
 | 21 | Warm console themes | [warm-console-themes.md](warm-console-themes.md) | Spec ready |
 | 22 | Top strip views: a view per screen in the top strip (10 steps) | [top-strip-views.md](top-strip-views.md) | Spec ready |

@@ -236,6 +236,7 @@ set(ENGINE_CORE_SOURCES
         engine-soundfont.cpp
         engine-tables.cpp
         engine-mix.cpp
+        chord-preview.cpp   # the CHORD screen's own four-voice preview
         transient-detector.cpp
         onset-detector.cpp
         # Native compressed-audio decoders. dr_mp3/dr_flac impl live inside audio-decoders.cpp;
@@ -1072,6 +1073,8 @@ if(PT_STUDIO_CHECK OR PT_SAFETY_CHECK)
  target_link_libraries(ptkey-bar-check PRIVATE pt-ui)
  add_executable(ptchord-editor-check ../tests/studio/chord_editor.cpp)
  target_link_libraries(ptchord-editor-check PRIVATE pt-ui)
+# It reads the preview notes from the tree's content/Preview/Chords.
+target_compile_definitions(ptchord-editor-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
  add_executable(ptshortcut-fixes-check ../tests/studio/shortcut_fixes.cpp)
  target_link_libraries(ptshortcut-fixes-check PRIVATE pt-ui)
  # The bundled demo songs and samples (ui/bundled_content.h), read from the tree's content/.

@@ -1,5 +1,6 @@
 // The song's own chords and the CHORD screen (specs/chord-editor.md). Portable, no assert: CI runs it on
 // Linux and Windows.
+#include "chord-preview.h"
 #include "songcore/chords.h"
 #include "songcore/project_io.h"
 #include "songcore/project_ops.h"
@@ -8,8 +9,13 @@
 #include "ui/modules/chord_editor.h"
 #include "ui/navigation.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <fstream>
+#include <iterator>
 #include <string>
+#include <vector>
 
 namespace {
 int failures = 0;
@@ -189,6 +195,52 @@ void usage_and_screen() {
             helped &= pt::ui::detail::chord_cell_topic(row, col) != pt::ui::HelpTopic::NONE;
     check(helped, "every CHORD row has its SELECT help");
 }
+
+// The preview player: the shipped notes parse with their loops, the made sounds exist, four voices
+// sound, and stop fades them out.
+void preview() {
+    auto read = [](const std::string& rel, std::string& out) {
+        std::ifstream f(std::string(PT_TREE) + "/content/" + rel, std::ios::binary);
+        if (!f) return false;
+        out.assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
+        return true;
+    };
+    const auto bank = pt::load_chord_preview_sounds(read);
+    bool full = static_cast<int>(bank.size()) == pt::CHORD_SOUND_COUNT;
+    for (const auto& s : bank) full &= s.notes.size() == 2;
+    check(full, "every built-in sound has its two notes");
+    check(bank[4].notes[0].loopEnd > bank[4].notes[0].loopStart && bank[0].notes[0].loopEnd == 0 &&
+              bank[2].notes[0].loopEnd > 0,
+          "organ and pad loop, piano rings out");
+
+    const auto made = pt::load_chord_preview_sounds(nullptr);
+    check(made[1].notes.size() == 2 && made[2].notes.size() == 2 && made[0].notes.empty(),
+          "without content/ only the made sounds play, and nothing breaks");
+
+    pt::ChordPreviewNote n;
+    std::string bad;
+    read("Preview/Chords/piano-c4.wav", bad);
+    bad[34] = 8;   // 8-bit
+    check(!pt::parse_preview_wav(bad, n) && !pt::parse_preview_wav("RIFF", n), "a broken file is refused");
+
+    pt::ChordPreview player;
+    player.install(bank);
+    const int midi[4] = {60, 64, 67, 71};
+    std::vector<float> out(2 * 4410, 0.0f);
+    player.play(4, midi, 4);
+    player.render(out.data(), 4410, 2, 44100.0f);
+    float peak = 0.0f;
+    for (float v : out) peak = std::max(peak, std::fabs(v));
+    check(peak > 0.05f && peak < 1.0f, "four voices sound, below clipping");
+    player.stop();
+    for (int b = 0; b < 3; ++b) {
+        std::fill(out.begin(), out.end(), 0.0f);
+        player.render(out.data(), 4410, 2, 44100.0f);
+    }
+    peak = 0.0f;
+    for (float v : out) peak = std::max(peak, std::fabs(v));
+    check(peak == 0.0f, "stop fades the chord out");
+}
 }  // namespace
 
 int main() {
@@ -196,6 +248,7 @@ int main() {
     editing();
     files();
     usage_and_screen();
+    preview();
     std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures ? 1 : 0;
 }

@@ -26,7 +26,7 @@ constexpr KeyBarItem TABLE_ITEMS[]      = {{"R+←", "inst"}, {"B+←/→", "tab
 constexpr KeyBarItem GROOVE_ITEMS[]     = {{"R+↓", "phrase"}, {"R+↑", "scale"}, {"B+←/→", "groove"},
                                            {"B+↑/↓", "qnt"}};
 constexpr KeyBarItem SCALE_ITEMS[]      = {{"R+↑", "chord"}, {"R+↓", "groove"}, {"B+←/→", "scale"}, {"R+←/→", "phrase"}};
-constexpr KeyBarItem CHORD_ITEMS[]      = {{"R+↓", "scale"}, {"B+←/→", "chord"}, {"START", "hear"}};
+constexpr KeyBarItem CHORD_ITEMS[]      = {{"R+↓", "scale"}, {"B+←/→", "chord"}, {"B+↑/↓", "sound"}, {"START", "hear"}};
 constexpr KeyBarItem MODS_ITEMS[]       = {{"R+↓", "inst"}, {"R+↑", "pool"}, {"B+←/→", "next inst"},
                                            {"A+START", "audition"}};
 constexpr KeyBarItem INST_POOL_ITEMS[]  = {{"R+→", "edit"}, {"R+↓", "mods"}, {"A+START", "audition"},

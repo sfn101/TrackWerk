@@ -984,6 +984,49 @@ void SongcoreHost::stop_preview(bool cut) {
         engine_->setMasterEqSlot(project_.masterEqSlot);
 }
 
+void SongcoreHost::chord_preview(int sound, int value, int instrument) {
+    if (!engine_) return;
+    if (chordPreview_.active && chordPreview_.sound == pt::CHORD_SOUND_COUNT && sound != pt::CHORD_SOUND_COUNT)
+        stop_preview(/*cut=*/true);
+    chordPreview_.active     = true;
+    chordPreview_.pushed     = false;
+    chordPreview_.sound      = std::clamp(sound, 0, pt::CHORD_SOUND_COUNT);
+    chordPreview_.value      = value & 0xFF;
+    chordPreview_.instrument = instrument;
+    refresh_chord_preview();
+}
+
+void SongcoreHost::chord_preview_stop() {
+    if (!chordPreview_.active || !engine_) return;
+    chordPreview_.active = false;
+    engine_->chord_preview().stop();
+    if (chordPreview_.sound == pt::CHORD_SOUND_COUNT) stop_preview();
+}
+
+// Re-sends only when the notes moved: the player re-strikes just the changed ones, INST all of them.
+void SongcoreHost::refresh_chord_preview() {
+    if (!chordPreview_.active || !engine_) return;
+    int notes[CHORD_MAX_NOTES] = {};
+    const int count = chord_notes(song_chord_shape(project_, chordPreview_.value), chordPreview_.value, 60,
+                                  nullptr, 0, notes);
+    if (chordPreview_.pushed && count == chordPreview_.count &&
+        std::equal(notes, notes + count, chordPreview_.notes))
+        return;
+    chordPreview_.pushed = true;
+    chordPreview_.count  = count;
+    std::copy(notes, notes + count, chordPreview_.notes);
+    if (chordPreview_.sound < pt::CHORD_SOUND_COUNT) {
+        int midi[CHORD_MAX_NOTES] = {};
+        for (int k = 0; k < count; ++k) midi[k] = 60 + notes[k];
+        engine_->chord_preview().play(chordPreview_.sound, midi, count);
+        return;
+    }
+    engine_->chord_preview().stop();
+    stop_preview(/*cut=*/true);
+    preview_note(chordPreview_.instrument, note_from_midi(60), /*durationFrames=*/0, /*rootAudition=*/false,
+                 /*tableIdOverride=*/-1, chordPreview_.value);
+}
+
 PlaybackPosition SongcoreHost::playheads(int trackId) {
     sync_clock();
     return seq_.getPlaybackPosition(trackId);
@@ -1276,6 +1319,7 @@ void SongcoreHost::arm_midi_in() {
         const ChordShape c = song_chord_shape(project_, slot << 4);
         engine_->setChord(slot, c.count, c.semitones);
     }
+    refresh_chord_preview();
     // ⚠️ A program carries its SF slot and rate ratio, which move (PATCH, load, eviction) without
     // passing `push_instrument`. A live key gets no per-note re-send, so re-send what moved.
     const int count = std::min(static_cast<int>(project_.instruments.size()), POOL_INSTRUMENTS);

@@ -266,6 +266,28 @@ bool open_boot_project(const AppConfig& cfg, SongcoreHost& host) {
 }
 
 // Creates the app folders at boot: a handheld user's first move is copying samples onto the card.
+// One file of content/: beside the program, or assets/content/ in the APK (SDL reads both through
+// SDL_RWFromFile). Capped at 64 MiB.
+bool read_bundled(const std::string& rel, std::string& out) {
+#ifdef __ANDROID__
+    const std::string base = "content/";
+#else
+    char* exeDir = SDL_GetBasePath();
+    const std::string base = std::string(exeDir ? exeDir : "") + "content/";
+    SDL_free(exeDir);
+#endif
+    SDL_RWops* rw = SDL_RWFromFile((base + rel).c_str(), "rb");
+    if (!rw) return false;
+    const Sint64 n = SDL_RWsize(rw);
+    bool ok = n >= 0 && n <= (Sint64{64} << 20);
+    if (ok) {
+        out.resize(static_cast<size_t>(n));
+        ok = n == 0 || SDL_RWread(rw, out.data(), 1, static_cast<size_t>(n)) == static_cast<size_t>(n);
+    }
+    SDL_RWclose(rw);
+    return ok;
+}
+
 void make_app_folders(const AppConfig& cfg, ui::FileSystem& filesystem) {
     if (const int moved = ui::move_old_preset_folders(filesystem); moved > 0)
         std::printf("files:   moved %d entries from the old preset folders into Presets/\n", moved);
@@ -319,26 +341,7 @@ void load_settings_and_config(ui::FileSystem& filesystem, ui::AppState& state, S
     // The release's demo songs and lesson samples, into Projects/ and Samples/ once per content version:
     // content/ beside the program, or assets/content/ in the APK (SDL reads both through SDL_RWFromFile).
     {
-#ifdef __ANDROID__
-        const std::string base = "content/";
-#else
-        char* exeDir = SDL_GetBasePath();
-        const std::string base = std::string(exeDir ? exeDir : "") + "content/";
-        SDL_free(exeDir);
-#endif
-        const int added = ui::seed_bundled_content(filesystem, state.settings.bundledContent,
-                                                   [&](const std::string& rel, std::string& out) {
-            SDL_RWops* rw = SDL_RWFromFile((base + rel).c_str(), "rb");
-            if (!rw) return false;
-            const Sint64 n = SDL_RWsize(rw);
-            bool ok = n >= 0 && n <= (Sint64{64} << 20);
-            if (ok) {
-                out.resize(static_cast<size_t>(n));
-                ok = n == 0 || SDL_RWread(rw, out.data(), 1, static_cast<size_t>(n)) == static_cast<size_t>(n);
-            }
-            SDL_RWclose(rw);
-            return ok;
-        });
+        const int added = ui::seed_bundled_content(filesystem, state.settings.bundledContent, read_bundled);
         if (added) std::printf("content:  added %d bundled files (demo songs, lesson samples)\n", added);
     }
 
@@ -1790,6 +1793,9 @@ int run(const AppConfig& cfg) {
     log_startup_phase("app folders preparation begin");
     make_app_folders(cfg, filesystem);
     log_startup_phase("app folders preparation ready");
+
+    // The CHORD screen's built-in sounds: content/Preview/Chords and two made in code, held for good.
+    engineRef.chord_preview().install(pt::load_chord_preview_sounds(read_bundled));
 
     // SETTINGS > SCREEN sizes the canvas, so it is read before the window, texture and canvas exist.
     {

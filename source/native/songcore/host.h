@@ -504,6 +504,13 @@ class SongcoreHost {
     // ⚠️ Both halves: an EXTERNAL audition with no length would hold the gear's note for ever.
     void stop_preview(bool cut = false);
 
+    // The CHORD screen's preview: chord `value` (slot << 4 | voicing) at C-4 on built-in sound `sound`
+    // (pt::CHORD_SOUND_NAMES), or, at pt::CHORD_SOUND_COUNT, on `instrument` through the preview lane.
+    // Each poll follows the song's chord, so an edit, an undo or a load is heard while it rings.
+    void chord_preview(int sound, int value, int instrument);
+    void chord_preview_stop();
+    bool chord_preview_ringing() const { return chordPreview_.active; }
+
     // ── feedback ──
 
     // One track's playhead; in SONG mode the eight run independently.
@@ -519,6 +526,13 @@ class SongcoreHost {
 
 
   private:
+    void refresh_chord_preview();
+    struct ChordPreviewState {
+        bool active = false, pushed = false;
+        int  sound = 0, value = 0, instrument = -1, count = 0;
+        int  notes[4] = {};
+    } chordPreview_;
+
     // A mapped knob IS the press: the take lets go of that destination, or `MixerHeld` would skip the
     // fader the knob is moving. ⚠️ A TABLE's TIM latch is left alone — it arms the restore in `stop()`.
     void release_song_hold(MapDestId id, int scopeIndex);

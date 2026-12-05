@@ -35,27 +35,28 @@ GestureResult InputDispatcher::chord_screen(Gesture g) {
         case Gesture::B_LEFT:
         case Gesture::B_RIGHT:
             s_.currentChord = step_wrapping(s_.currentChord, g == Gesture::B_LEFT ? -1 : +1, songcore::POOL_CHORDS);
+            chord_preview_follow();
             return GestureResult::TAKEN;
 
-        // START plays the chord on the current instrument at C-4, laid out as VOICING says; the next
-        // button stops it. While the song plays, START stops the song as everywhere.
-        case Gesture::START: {
+        // B+UP/DOWN: the next / previous SOUND, from any row; a ringing chord changes over at once.
+        case Gesture::B_UP:
+        case Gesture::B_DOWN:
+            s_.chordSound = step_wrapping(s_.chordSound, g == Gesture::B_UP ? +1 : -1, CHORD_SOUND_CHOICES);
+            set_status(s_, std::string("SOUND ") + chord_sound_name(s_.chordSound), true);
+            chord_preview_follow();
+            return GestureResult::TAKEN;
+
+        // START plays the chord at C-4, laid out as VOICING says, on SOUND; START again stops it. Edits
+        // are heard while it rings. While the song plays, START stops the song as everywhere.
+        case Gesture::START:
             if (host_.is_playing()) return GestureResult::PASS;
-            const int instrument = chord_preview_instrument(host_, s_.currentInstrument);
-            if (instrument < 0) {
-                set_status(s_, "LOAD A SOUND TO HEAR IT", false);
-                return GestureResult::TAKEN;
-            }
-            if (instrument != s_.currentInstrument) set_status(s_, "PLAYS ON INSTRUMENT " + songcore::hex2(instrument), true);
-            host_.stop_preview(/*cut=*/true);
-            host_.preview_note(instrument, songcore::note_from_midi(60), /*durationFrames=*/0,
-                               /*rootAudition=*/false, /*tableIdOverride=*/-1,
-                               (s_.currentChord << 4) | (s_.chordVoicing & 0x0F));
+            if (host_.chord_preview_ringing()) host_.chord_preview_stop();
+            else                               chord_preview_start();
             return GestureResult::TAKEN;
-        }
 
+        // A press keeps the chord ringing, so it can be edited by ear; leaving the screen stops it.
         case Gesture::STOP_PREVIEW:
-            host_.stop_preview();
+            if (!host_.chord_preview_ringing()) host_.stop_preview();
             return GestureResult::TAKEN;
 
         default:
@@ -63,10 +64,29 @@ GestureResult InputDispatcher::chord_screen(Gesture g) {
     }
 }
 
+void InputDispatcher::chord_preview_start() {
+    int instrument = -1;
+    if (s_.chordSound == CHORD_SOUND_INST) {
+        instrument = chord_preview_instrument(host_, s_.currentInstrument);
+        if (instrument < 0) {
+            set_status(s_, "NO INSTRUMENT HAS A SOUND", false);
+            return;
+        }
+        if (instrument != s_.currentInstrument) set_status(s_, "PLAYS ON INSTRUMENT " + songcore::hex2(instrument), true);
+    }
+    host_.stop_preview(/*cut=*/true);
+    host_.chord_preview(s_.chordSound, (s_.currentChord << 4) | (s_.chordVoicing & 0x0F), instrument);
+}
+
+void InputDispatcher::chord_preview_follow() {
+    if (host_.chord_preview_ringing()) chord_preview_start();
+}
+
 ChordState InputDispatcher::chord_state(const songcore::Project& p) const {
     ChordState cs{p.chords[static_cast<size_t>(s_.currentChord)]};
     cs.slot         = s_.currentChord;
     cs.voicing      = s_.chordVoicing;
+    cs.sound        = s_.chordSound;
     cs.cursorRow    = s_.chordCursorRow;
     cs.cursorColumn = s_.chordCursorColumn;
     cs.keyCursor    = s_.chordKeyCursor;
@@ -79,9 +99,12 @@ CursorContext InputDispatcher::chord_context() const { return chordModule_.curso
 bool InputDispatcher::chord_edit(const InputAction& action) {
     songcore::Chord& chord = host_.edit_project().chords[static_cast<size_t>(s_.currentChord)];
     const ChordInputResult r = chordModule_.handle_input(chord, s_.currentChord, s_.chordVoicing, s_.chordCursorRow,
-                                                         s_.chordCursorColumn, action);
+                                                         s_.chordCursorColumn, action, s_.chordSound);
     if (r.newSlot >= 0) s_.currentChord = r.newSlot;
     if (r.newVoicing >= 0) s_.chordVoicing = r.newVoicing;
+    if (r.newSound >= 0) s_.chordSound = r.newSound;
+    // The notes themselves follow on the next poll; a new slot, layout or sound is a new request.
+    if (r.newSlot >= 0 || r.newVoicing >= 0 || r.newSound >= 0) chord_preview_follow();
     if (r.cleared >= 0) s_.chordCleared = r.cleared;
     return r.modified;
 }

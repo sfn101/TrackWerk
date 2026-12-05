@@ -1682,6 +1682,7 @@ void AudioEngine::mixMaster(const BlockMix& b) {
 
     // ⚠️ After the master chain: a click through the limiter would duck the whole mix on every beat.
     renderMetronome(output, numFrames, channelCount, b.sampleRate, b.startFrame, b.offlineRender);
+    if (!b.offlineRender) chordPreview_.render(output, numFrames, channelCount, b.sampleRate);
 
     // Only when an instrument is being monitored (EQ screen), and never block on the UI read.
     if (b.monitoredInstrId >= 0) {

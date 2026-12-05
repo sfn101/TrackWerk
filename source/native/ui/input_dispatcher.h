@@ -1036,6 +1036,10 @@ class InputDispatcher {
     void chord_row_action();
     // Write `<dir>/<name>.ptc` (the keyboard's CHORD_SAVE).
     void save_chord_as(const std::string& dir, const std::string& typed_text);
+    // START on CHORD: the chord on SOUND, kept in step with edits until START again or the screen is left.
+    void chord_preview_start();
+    // Restart a ringing preview after its slot, layout or sound changed; nothing when it is quiet.
+    void chord_preview_follow();
 
     // ── MIXER and EFFECTS (ui/dispatch/screens/mixer.cpp) ────────────────────────────────────────
 

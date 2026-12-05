@@ -38,6 +38,7 @@ extern SoundfontVoice sfVoices[SF_VOICE_COUNT];
 #include "live-resampler.h"
 #include "sample-interp.h"
 #include "common/local_wav_source.h"
+#include "chord-preview.h"
 #include "studio/sample_granular.h"
 #include "studio/granular_exchange.h"
 #include "studio/granular_disk_take.h"
@@ -88,6 +89,8 @@ public:
     // Stable engine-owned reader; control/snapshot methods are never audio-callback work.
     pt::LocalWavSource& local_wav_source() noexcept { return localWavSource_; }
     const pt::LocalWavSource& local_wav_source() const noexcept { return localWavSource_; }
+    // The CHORD screen's four-voice preview (chord-preview.h), mixed after the master chain.
+    pt::ChordPreview& chord_preview() noexcept { return chordPreview_; }
 
     // The rate every platform opens its stream at; where the hardware runs another, the system
     // converts. One rate everywhere, so a project and its export sound the same on every device.
@@ -1311,4 +1314,5 @@ private:
     // Its Pimpl/worker is constructed before any backend opens its callback. File duration
     // never grows the bounded preview ring, and no host-owned pointer reaches the callback.
     pt::LocalWavSource localWavSource_;
+    pt::ChordPreview chordPreview_;
 };

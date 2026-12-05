@@ -835,6 +835,8 @@ The three helpers are separate programs that TrackWerk starts; none is linked in
 - **Versilian Community Sample Library (VCSL)**, https://github.com/sgossner/VCSL — CC0-1.0 (public domain).
   Drum and percussion hits, trimmed and normalised: `kick-bassdrum.wav`, `cajon-low.wav`, `snare.wav`,
   `snare-ghost.wav`, `rim.wav`, `clap.wav`, `hat-closed.wav`, `shaker.wav`.
+  Also the CHORD screen's preview notes in `content/Preview/Chords/` (read by the app, not copied): piano,
+  bowed psaltery, pipe organ, concert harp and vibraphone, two notes each, trimmed, mono, normalised.
 - **Musopen**, Erik Satie's Gymnopédie No. 1 performed by Robin Alciatore, via Wikimedia Commons — released into the
   public domain by the performer. The first 20 seconds, as `piano-gymnopedie-chops.wav`. Musopen asks for a credit,
   given here and in `SOURCES.txt` beside the samples.

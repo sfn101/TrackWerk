@@ -405,6 +405,7 @@ enum class HelpTopic {
     CHORD_NOTE,
     CHORD_VOICING,
     CHORD_KEYS,
+    CHORD_SOUND,
 
     COUNT
 };
@@ -3370,7 +3371,9 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "",
       "PLAY:",
       "START plays the chord on C-4",
-      "any button stops it",
+      "START again stops it, edits",
+      "are heard while it plays",
+      "B+↑/↓ changes the SOUND",
       "R+START plays the whole song",
       "",
       "BASICS:",
@@ -3448,6 +3451,20 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "A will do."},
      {"←/→ moves along the keys",
       "A adds or removes the key",
+      "START plays the chord"}},
+    /* CHORD_SOUND */
+    {"SOUND: what START plays it on", "A built-in sound, four voices,", "or INST, the current instrument.",
+     {"PIANO, E.PIANO, PAD, BOWED,",
+      "ORGAN, HARP and VIBES play all",
+      "four notes on any song. INST",
+      "plays it on the instrument, as",
+      "CHD does in the song: a Studio",
+      "synth plays the root only.",
+      "Only for listening here: it is",
+      "not saved."},
+     {"A+↑/↓ picks the sound",
+      "B+↑/↓ from any row, even while",
+      "it plays",
       "START plays the chord"}},
 };
 
@@ -3688,6 +3705,7 @@ inline HelpTopic chord_cell_topic(int row, int column) {
                                                  : HelpTopic::CHORD_NAME;
         case CHORD_VOICING_ROW: return HelpTopic::CHORD_VOICING;
         case CHORD_KEYS_ROW:    return HelpTopic::CHORD_KEYS;
+        case CHORD_SOUND_ROW:   return HelpTopic::CHORD_SOUND;
         default: return chord_row_note(row) >= 0 ? HelpTopic::CHORD_NOTE : HelpTopic::NONE;
     }
 }

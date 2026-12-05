@@ -1450,6 +1450,7 @@ NOTE 3     +7   5
 NOTE 4     +10  b7
 
 VOICING    ROOT
+SOUND      PIANO
 [ three octaves of keys, C F G A# lit ]
 START PLAYS: C-4 F-4 G-4 A#4
 ```
@@ -1461,10 +1462,15 @@ START PLAYS: C-4 F-4 G-4 A#4
 | NAME | A+LEFT/RIGHT steps through the 31 built-in chords and loads the one you land on. **A** opens the keyboard to type your own name, up to 12 letters; the CHD hint shows it. Changing a note afterwards puts a `*` before the name. **SAVE** and **LOAD** write and read chord files. |
 | NOTE 1–4 | Each note as a distance above the played note in semitones, with its name beside it (`+3 b3`, `+7 5`, `+14 9`). **A+UP/DOWN** moves a semitone, **A+LEFT/RIGHT** an octave, from `+1` to `+36` (three octaves). A note the chord already has is skipped. NOTE 1 is the root and is always `+0`. **A+B** clears a note to `--`; the notes below it move up. **A** on a `--` row brings a note back. |
 | VOICING | How **START** lays the chord out when you listen to it here: the same 16 layouts as CHD's `Y`. Nothing is saved; in a song, CHD's `Y` picks the layout. |
+| SOUND | What **START** plays the chord on. `PIANO`, `E.PIANO`, `PAD`, `BOWED` (bowed strings), `ORGAN`, `HARP` and `VIBES` are built-in sounds with four voices, so you hear all four notes whatever instruments the song has. `INST` plays it on the current instrument, as CHD does in the song: a Studio synth plays only the root there. **B+UP/DOWN** changes the sound from any row, even while the chord rings. Nothing is saved. |
 | KEYS | Three octaves of keys from the root. The chord's notes are lit, the notes of the song's scale `00` have a dot, the root has a line. **LEFT/RIGHT** moves along the keys and **A** adds the key to the chord or takes it away (four notes at most; the root stays). The line under the keys says what A will do. |
 
-**START** plays the chord at C-4 on the current instrument, or on the first instrument with a sound if the current one has none (the screen says which). Any button stops it. While the song plays, START stops
-the song as on every screen.
+**START** plays the chord at C-4 on the SOUND row's sound, and **START** again stops it. While it rings, every edit is
+heard at once: a changed note is struck again, a new chord, voicing or sound takes over. Leaving the screen stops it.
+On `INST` the chord plays on the current instrument, or on the first instrument with a sound if the current one has
+none (the screen says which). While the song plays, START stops the song as on every screen.
+
+The built-in sounds are only for listening on this screen. In the song, CHD plays the chord on the step's instrument.
 
 A chord of three notes plays its root an octave up as the fourth note, as the built-in triads always have, so all 16
 layouts still work. A chord of one or two notes repeats them an octave up the same way.
@@ -1498,8 +1504,9 @@ load, edit and share. A chord file from a newer TrackWerk is refused, as songs a
 | A | On NAME, type a name. On SAVE or LOAD, run it. On a `--` note, bring a note back |
 | A + B | On a note, clear it |
 | B + LEFT/RIGHT | Previous / next chord |
+| B + UP/DOWN | Next / previous SOUND, even while the chord rings |
 | D-pad LEFT/RIGHT on KEYS | Move along the keys; **A** adds or removes that key |
-| START | Hear the chord; any button stops it |
+| START | Hear the chord; START again stops it |
 
 ---
 

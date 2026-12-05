@@ -537,6 +537,7 @@ ChordState chord_state(const AppState& s) {
     ChordState cs{s.project->chords[static_cast<size_t>(s.currentChord)]};
     cs.slot         = s.currentChord;
     cs.voicing      = s.chordVoicing;
+    cs.sound        = s.chordSound;
     cs.usedOn       = chord_usage(*s.project, s.currentChord);
     cs.keyCursor    = s.chordKeyCursor;
     cs.scaleMask    = chord_scale_mask(*s.project);

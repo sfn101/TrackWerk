@@ -113,10 +113,10 @@ void ChordModule::draw(Canvas& c, int x, int y, const ChordState& s) const {
     // ── NOTE 1-4: the interval as a number, and its name ─────────────────────────────────────────
     for (int k = 0; k < 4; ++k) {
         const int  row  = CHORD_NOTE_ROW + k;
-        const bool used = k < static_cast<int>(chord.notes.size());
+        const bool filled = k < static_cast<int>(chord.notes.size());
         const std::string name = "NOTE " + std::to_string(k + 1);
         label(name.c_str(), row);
-        if (used) {
+        if (filled) {
             const int v = chord.notes[static_cast<size_t>(k)];
             draw_cursor_cell(c, interval_text(v), valueX, rowY, s.cursorRow == row, t.textValue, t);
             c.draw_label(songcore::chord_interval_name(v), valueX + 4 * CHAR_W + 8, rowY + 2, t.textParam, 12);
@@ -136,6 +136,13 @@ void ChordModule::draw(Canvas& c, int x, int y, const ChordState& s) const {
     label("VOICING", CHORD_VOICING_ROW);
     draw_cursor_cell(c, songcore::chord_layout_name(s.voicing), valueX, rowY, s.cursorRow == CHORD_VOICING_ROW,
                      t.textValue, t);
+    rowY += ROW_HEIGHT;
+
+    // ── SOUND: what START plays it on; B+UP/DOWN changes it from any row, even while it rings ────
+    label("SOUND", CHORD_SOUND_ROW);
+    draw_cursor_cell(c, chord_sound_name(s.sound), valueX, rowY, s.cursorRow == CHORD_SOUND_ROW, t.textValue, t);
+    if (s.sound == CHORD_SOUND_INST)
+        c.draw_label("THE CURRENT INSTRUMENT", valueX + 5 * CHAR_W + 8, rowY + 2, t.textParam, 12);
     rowY += ROW_HEIGHT;
 
     // ── KEYS: three octaves from the root (C here, as START plays it). The chord's notes are filled,
@@ -204,6 +211,7 @@ CursorContext ChordModule::cursor_context(const ChordState& s) const {
             return cc::index_cycle(songcore::chord_preset_cycle_index(s.chord), songcore::CHORD_PRESET_COUNT);
         }
         case CHORD_VOICING_ROW: return cc::index_cycle(s.voicing, 16);
+        case CHORD_SOUND_ROW:   return cc::index_cycle(s.sound, CHORD_SOUND_CHOICES);
         case CHORD_KEYS_ROW:    return cc::read_only();   // A answers it (InputDispatcher::chord_row_action)
         default: break;
     }
@@ -225,7 +233,7 @@ CursorContext ChordModule::cursor_context(const ChordState& s) const {
 }
 
 ChordInputResult ChordModule::handle_input(songcore::Chord& chord, int slot, int voicing, int cursor_row,
-                                           int cursor_column, const InputAction& action) const {
+                                           int cursor_column, const InputAction& action, int sound) const {
     ChordInputResult r;
     if (cursor_row == CHORD_SLOT_ROW) {
         if (action.type == ActionType::SET_VALUE && action.value != slot)
@@ -234,6 +242,11 @@ ChordInputResult ChordModule::handle_input(songcore::Chord& chord, int slot, int
     }
     if (cursor_row == CHORD_VOICING_ROW) {
         if (action.type == ActionType::SET_VALUE && action.value != voicing) r.newVoicing = action.value & 0x0F;
+        return r;
+    }
+    if (cursor_row == CHORD_SOUND_ROW) {
+        if (action.type == ActionType::SET_VALUE && action.value != sound)
+            r.newSound = ((action.value % CHORD_SOUND_CHOICES) + CHORD_SOUND_CHOICES) % CHORD_SOUND_CHOICES;
         return r;
     }
     if (cursor_row == CHORD_NAME_ROW) {

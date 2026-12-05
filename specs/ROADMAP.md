@@ -23,7 +23,7 @@ Work top to bottom. Each item has its own spec; finish (build, test on Windows, 
 | 15 | Sound: oversampled drive | [oversampled-drive.md](oversampled-drive.md) | Done |
 | 16 | Recording on Windows | [recording-windows.md](recording-windows.md) | Done |
 | 23 | **Slicer and sample editor enhancements** (high priority since 2026-12-02: phases 1-2 unblock item 17) | [slicer-enhancements.md](slicer-enhancements.md) | Done 2026-12-04 (branch `slicer-enhancements`): phases 1-3, 5, 6; phase 4 dropped (OVERWRITE stays final and asks first) |
-| 17 | Help and lessons: A help pass, B easier-to-read help, C the lessons course | [help-and-lessons.md](help-and-lessons.md) | **Paused 2026-12-02** (see "Lessons paused" below) |
+| 17 | Help and lessons: A help pass, B easier-to-read help, C the lessons course | [help-and-lessons.md](help-and-lessons.md) | Done 2026-12-05: A, B and First Beat; C dropped (see "Lessons dropped" below) |
 | 19 | Chord editor | [chord-editor.md](chord-editor.md) | Spec ready |
 | 20 | More visualizers (14 styles) | [more-visualizers.md](more-visualizers.md) | Done |
 | 21 | Warm console themes | [warm-console-themes.md](warm-console-themes.md) | Spec ready |
@@ -130,7 +130,7 @@ Ordered 2026-11-20: file safety, then the screen shape, quick wins, the sound fo
 - **Stream samples from disk (agreed 2026-12-03, important, own spec):** play sample libraries far larger than RAM, as Kontakt does, so big orchestral and game-music libraries work on phones and laptops. Today every sample is decoded in full into RAM as 32-bit float, L and R apart (`engine-samples.cpp` `loadSampleFromWavFile`), capped only by free memory (`common/platform_memory.cpp` `load_budget_bytes`). The plan: keep the head of each sample in RAM (about half a second) and read the rest ahead of the playhead on a worker thread; `pt::LocalWavSource` (`common/local_wav_source.h`) already streams a WAV through a worker thread and a lock-free ring with no I/O in the audio callback, and is the starting point. **For the spec:** loops, reverse, slices and Offset jump inside a sample (keep loop regions and slice starts resident); granular, the sample editor, the hit finder, SP FREEZE and export need the whole sample (load it in full while editing); MP3 / FLAC / OGG / Opus cannot be read from the middle cheaply (decode once to a cache WAV); slow SD cards on the handhelds (a cap on streaming voices, measured on the RG505); which samples stream (by size, or a per-instrument switch); the sample RAM readout on the instrument pool. A smaller first step to weigh separately: storing samples as 16-bit instead of float halves sample RAM, at the cost of 24-bit precision.
 - **Synth voices on spare cores (future, agreed 2026-11-18):** the audio thread stays in charge; each block, synth voices go on a work list that idle helper threads may take, and the audio thread takes whatever is left itself, so it never waits on a helper. Each voice renders into its own buffer and the mix sums them in today's fixed order, so the output is bit-identical with any number of helpers. With no spare cores (or the setting off) nothing changes. Needs: synth voices rendered per block instead of per sample (`engine-mix.cpp` calls `synth.next` per sample today), per-voice meters, scopes and send sums merged after, and timing tests on every platform. Build after the sound items and New Note Action, and only when real devices run short of CPU (PERFORM's PEAK meter). Offline renders could use every core first, with no timing risk.
 - **Our own guide (only if the fork goes its own way, agreed 2026-11-18):** upstream's illustrated website guide (`docs/site/guide.html`) is left alone. If the app changes enough that we release our own version instead of staying linked to upstream, we write our own guide then, with screenshots from the app's headless screenshot path. Until then, nothing here.
-- **Our illustrated guide (agreed 2026-11-20):** a visual guide of our own, with screenshots made by our canvas capture tool (`tools/showcase`), including wide mode. The manual stays text; this adds the pictures.
+- **Our illustrated guide (agreed 2026-11-20, widened 2026-12-05):** a visual guide of our own, with screenshots made by our canvas capture tool (`tools/showcase`), including wide mode. The manual stays text; this adds the pictures. It explains every feature in detail, and it replaces the dropped in-app lessons: first how to use the software, then techniques and tricks the way people work on professional trackers (M8, Polyend Tracker, OpenMPT, LittleGPTracker, picoTracker), with the why behind each. A readable page, web or document, at the reader's own pace; nothing in the app follows along. The demo songs (Sunset Drive, Gymno Flip) can serve as worked examples, and the old lessons on `lessons-c3` as raw material.
 - **Own identity (agreed 2026-11-20):** a name and an icon for when the fork goes independent: Windows `.ico` (16-256 px), Android adaptive icon (foreground, background, monochrome for themed icons), Linux icons, favicon. Tested at 16 px, in one colour, on dark and light.
 - **SoundFont engine: FluidSynth (future upgrade possibility, noted 2026-11-21):** replace TinySoundFont (`native/vendor/tsf`) with FluidSynth (LGPL-2.1, C library; 2.6 dropped GLib; renders into our buffer with `fluid_synth_write_float`). Tracker gains: the VOL column (sent as velocity) also shapes tone through the SoundFont's modulators (tsf ignores modulators); hi-hat choke (exclusive classes, missing in tsf); smoother interpolation; closer SF2 playback; SF3 and DLS files. Not gained: mod wheel, aftertouch and other MIDI controllers (no tracker command), reverb/chorus (we have our own). Cost: medium: rewire per-track channels, CHD chords and strums, guarded memory, load progress and trimming; vendor its gcem dependency; switch off its locks for the audio thread. Evaluate first: build on Windows, compare a hi-hat drum kit and a velocity-sensitive piano in both engines, measure CPU with 8 tracks and chords, then decide (and whether handhelds keep tsf). Its SoundFont controls would then fit Advanced Synth Studio.
 
@@ -178,22 +178,15 @@ Ideas taken from comparing TrackWerk with the OZMA handheld groovebox (closed so
 - **Freeze a track:** one press renders a track (its instrument, effects and automation, song start to end) to audio in the background, plays that audio in the track's place and stops computing the instrument, so heavy synth tracks cost almost nothing on weak devices. The notes, phrases and instrument stay unchanged behind it, and one press unfreezes to edit again. How it differs from RESAMPLE: resample makes a new sample and instrument and leaves the rewiring to you (new phrases, muting the original); freeze does it in place and is reversible. The spec decides: before or after the track fader and sends; where the audio is kept (the song folder, deleted on unfreeze); what editing a frozen track does (asks to unfreeze); what invalidates a freeze (tempo, transpose, a changed instrument or table); that renders give the same result frozen or not; and how LIVE mode and mutes treat a frozen track. Song-format change (a freeze flag and file per track). Related: "Track bounce" (real time) in Later.
 
 
-## Lessons paused (2026-12-02)
+## Lessons dropped (2026-12-05)
 
-Item 17 is paused while item 23 (the slicer) is built, because lesson 8 cannot work with today's hit finder. Where it
-stopped, to pick up in another session:
-
-- **Branch `lessons-c3`** (pushed to `fork`, CI green, **not merged**): phase C3 is built. That is lessons 7-10
-  (shaping sounds, sampling on its own song `FLIP`, mixing, finishing), the demos and lesson samples bundled with the app
-  (`source/content/`, copied into the data folders at start), cards with a "why" line in plain words, the step judged
-  afresh (out of order counts, undoing goes back), the card moving off the cursor on every screen, and R+Right in the
-  file browser going home. Its "Paused" section in [help-and-lessons.md](help-and-lessons.md) lists the details.
-- **Blocked:** lesson 8 step 7 "Find the notes": FIND HITS gives 93 hits on the piano instead of about 18, so the flip
-  plays scraps. Fixed by item 23 phase 1; then lesson 8's card says to set TYPE to TONAL (and mentions CLEAR from
-  phase 2), and `ptlessons-check` asserts the demo's chops.
-- **Then, to finish item 17:** the user's hand test of lessons 7-10 (lesson 8 was tested up to step 9) and a listen to
-  Gymno Flip from `Projects/Demos/Gymno Flip/`; merge `lessons-c3` into `main` (first merge `main` into `lessons-c3` if the slicer work is on `main`
-  by then, and retest); CI; mark item 17 Done.
+The in-app lessons course (item 17, phase C: lessons 2-10 on cards) was removed after the user's hand test. The
+cards guessed the step from the song, so a mistake or a different order confused them; and rebuilding one song
+step by step taught a recipe, not how to use the app. Teaching goes to the illustrated guide instead (see "Our
+illustrated guide" below). Kept: First Beat, the help passes (A, B), the demo songs and their samples copied in at
+first start (`ptcontent-check`), R+Right in the file browser going home, the card keeping clear of the cursor.
+The removed lessons and their written guide (`source/docs/lessons-en.md`) stay in git history, on branch
+`lessons-c3`, as raw material for the guide.
 
 ## Slicer enhancements
 

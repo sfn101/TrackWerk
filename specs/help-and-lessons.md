@@ -279,15 +279,13 @@ Late Train (jazz). The next release bundles them with Gymno Flip's samples.
 - Check: `ptlessons-check` plays lessons 2-10 with real buttons (the file browser, the sample editor's transient
   search, resampling and the exports included) and tests the bundled content's copy.
 
-### Resumed 2026-12-05, after item 23
+### Dropped 2026-12-05
 
-- `main` (the slicer and the paged sample editor) merged into `lessons-c3`.
-- Lesson 8 "Find the notes": MODE TRANSIENT, TYPE TONAL, then FIND HITS (under MODE); CLEAR MARKS to start over. The
-  step ticks only with TYPE TONAL and 6-40 hits. "Keep the chops": R+Left wraps from SLICE to the FILE page, and
-  OVERWRITE takes A twice.
-- `ptlessons-check` sets TYPE TONAL and asserts each of Gymno Flip's 18 chop points has a hit within 30 ms.
-- **Still to do:** the user's hand test of lessons 7-10 and a listen to Gymno Flip, then merge into `main` and mark
-  item 17 Done.
+After the user's hand test, phase C's lessons 2-10 were removed: the cards guessed the step from the song and got
+lost after a mistake, and building one song step by step did not teach technique. Teaching moves to the illustrated
+guide (ROADMAP, "Our illustrated guide"). Kept: First Beat (help, START), the demo songs and samples copied in at
+first start (`ptcontent-check`), R+Right home in the file browser, the card keeping clear of the cursor. Everything
+above about lessons 2-10 is history; the code is on branch `lessons-c3`.
 
 ### Accuracy
 

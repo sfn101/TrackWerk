@@ -1,14 +1,14 @@
-// demo-song: the lessons course's finished song, built in code and rendered to a WAV to listen to.
+// demo-song: the demo songs, built in code and rendered to a WAV to listen to.
 //   demo-song audition <pack folder> <note, e.g. A-1 or root>   measure every sound in a folder
 //   demo-song song <new output directory>                       build, save .ptp, render mix + stems
-// The song is the one lesson 10 ends on (specs/help-and-lessons.md). Sounds come from the factory pack.
+// Sounds come from the factory pack.
 #include "audio-engine.h"
 #include "audio-decoders.h"
 #include "songcore/effects.h"
 #include "songcore/host.h"
 #include "songcore/project_io.h"
 #include "songcore/scale_bank.h"
-#include "ui/lessons.h"
+#include "ui/sound_browser.h"
 #include "ui/std_filesystem.h"
 
 #include <algorithm>
@@ -29,7 +29,6 @@
 #endif
 
 namespace fsys = std::filesystem;
-using pt::ui::lesson_build_start;
 using pt::ui::StdFileSystem;
 using songcore::Note;
 using songcore::Project;
@@ -618,13 +617,152 @@ Note N(const char* t) { return parse_note(t); }
 // Chords as (root note, CHD value); one bar each.
 struct Ch { const char* root; int chd; };
 
-// ── Sunset Drive, the lessons course's song: built by the lessons' own starting point (ui/lessons.cpp) after
-// lesson 6, then levelled here as the mixing lesson will teach. ──
+// Sunset Drive as the old lessons 2-6 built it (moved here from the removed ui/lessons.cpp).
+// The course song: nu-disco, A minor, 120 BPM, Am7 - D7 - Fmaj7 - E7.
+constexpr int KEY_A = 9;            // SCALE KEY: A
+constexpr unsigned MINOR = 0x05ADu;  // songcore/scale_bank.h "Minor"
+constexpr int KICK = 0, CLAP = 1, HAT = 2, CONGA = 3, BASS = 4, ORGAN = 5, STRINGS = 6, LEAD = 7;
+
+// Phrases and chains past the eight the tracks start on.
+constexpr int D7_PHRASE = 16, F_PHRASE = 17, E7_PHRASE = 18, ANSWER_PHRASE = 19, END_PHRASE = 20, REST_ID = 21;
+
+// On a new (empty) project: chain `track` on the track's first song row, holding phrase `track`.
+int new_phrase_on(Project& p, int track) {
+    if (track >= static_cast<int>(p.tracks.size()) || track >= static_cast<int>(p.chains.size()) ||
+        track >= static_cast<int>(p.phrases.size()) || p.chains[static_cast<size_t>(track)].phraseRefs.empty())
+        return -1;
+    auto& refs = p.tracks[static_cast<size_t>(track)].chainRefs;
+    if (refs.empty()) refs.push_back(track);
+    else refs[0] = track;
+    p.chains[static_cast<size_t>(track)].phraseRefs[0] = track;
+    return track;
+}
+
+void put(Project& p, int phrase, int row, int inst, Note note, int volume = 0x7F) {
+    auto& st = p.phrases[static_cast<size_t>(phrase)].steps[static_cast<size_t>(row)];
+    st.note = note;
+    st.instrument = inst;
+    st.volume = volume;
+}
+void fx(Project& p, int phrase, int row, int slot, int code, int value) {
+    auto& st = p.phrases[static_cast<size_t>(phrase)].steps[static_cast<size_t>(row)];
+    (slot == 1 ? st.fx1Type : slot == 2 ? st.fx2Type : st.fx3Type) = code;
+    (slot == 1 ? st.fx1Value : slot == 2 ? st.fx2Value : st.fx3Value) = value;
+}
+void chain_rows_set(Project& p, int chain, std::initializer_list<int> phrases, std::initializer_list<int> tsp = {}) {
+    auto& ch = p.chains[static_cast<size_t>(chain)];
+    int r = 0;
+    for (const int ph : phrases) ch.phraseRefs[static_cast<size_t>(r++)] = ph;
+    r = 0;
+    for (const int t : tsp) ch.transposeValues[static_cast<size_t>(r++)] = t;
+}
+// Four stabs of one chord, cut short.
+void organ_bar(Project& p, int phrase, Note root, int chd) {
+    for (const int r : {2, 6, 10, 14}) {
+        put(p, phrase, r, ORGAN, root, 0x70);
+        fx(p, phrase, r, 1, songcore::FX_CHD, chd);
+        fx(p, phrase, r, 2, songcore::FX_KILL, 0x05);
+    }
+}
+
+bool build_sunset_drive(songcore::SongcoreHost& host, pt::ui::FileSystem& fs) {
+    Project& p = host.edit_project();
+    bool ok = true;
+    const std::string pack = pt::ui::sound_pack_root(fs) + "/";
+    auto root = [&](int inst) { return p.instruments[static_cast<size_t>(inst)].root; };
+    // Instruments are numbered in the order the song adds the sounds.
+    constexpr int I_KICK = 0, I_CLAP = 1, I_HAT = 2, I_CONGA = 3, I_BASS = 4, I_ORGAN = 5, I_LEAD = 6, I_STRINGS = 7;
+    {   // lesson 2: the drums
+        p.tempo = 120;
+        p.swing = 53;
+        ok &= host.load_instrument_preset(I_KICK, pack + "Drums/01_Kicks-Sub/Punch_Kick/Punch_Kick_Punch.pti");
+        ok &= host.load_instrument_preset(I_CLAP, pack + "Drums/03_Claps-Snaps/Clap_Cloud/Clap_Cloud_Bright.pti");
+        ok &= host.load_instrument_preset(I_HAT, pack + "Drums/04_Closed-Hats/Tight_Hat/Tight_Hat_Bright.pti");
+        ok &= host.load_instrument_preset(I_CONGA, pack + "Drums/08_Congas-Bongos/Conga_Body/Conga_Body_Round.pti");
+        const int kick = new_phrase_on(p, KICK), clap = new_phrase_on(p, CLAP), hats = new_phrase_on(p, HAT),
+                  conga = new_phrase_on(p, CONGA);
+        if (kick >= 0)
+            for (int r = 0; r < 16; r += 4) put(p, kick, r, I_KICK, root(I_KICK));
+        if (clap >= 0) {
+            put(p, clap, 4, I_CLAP, root(I_CLAP));
+            put(p, clap, 12, I_CLAP, root(I_CLAP));
+        }
+        if (hats >= 0)
+            for (int r = 0; r < 16; ++r) put(p, hats, r, I_HAT, root(I_HAT), r % 4 == 2 ? 0x7F : 0x50);
+        if (conga >= 0)
+            for (const int r : {3, 6, 10, 11, 14}) put(p, conga, r, I_CONGA, root(I_CONGA));
+    }
+    {   // lesson 3: A minor, the octave bass on one phrase, moved by TSP
+        p.scaleKey = KEY_A;
+        if (!p.scales.empty()) songcore::scale_apply_bank(p.scales[0], songcore::scale_bank_index_by_mask(MINOR));
+        ok &= host.load_instrument_preset(I_BASS, pack + "Synths/01_Bass/Rubber_Pulse/Rubber_Pulse_Bite_Tight.pti");
+        const int bass = new_phrase_on(p, BASS);
+        if (bass >= 0) {
+            for (int r = 0; r < 16; r += 2) put(p, bass, r, I_BASS, r % 4 == 2 ? Note{9, 2} : Note{9, 1});
+            chain_rows_set(p, bass, {bass, bass, bass, bass}, {0, 5, 8, 7});
+        }
+    }
+    {   // lesson 4: organ stabs Am7 D7 Fmaj7 E7, the lead's hook, answer and ending
+        ok &= host.load_instrument_preset(I_ORGAN, pack + "Synths/08_Chords-Organs/Drawbar_Color/Drawbar_Color_Bright_Tight.pti");
+        ok &= host.load_instrument_preset(I_LEAD, pack + "Synths/02_Leads/Sync_Line/Sync_Line_Glass_Tight.pti");
+        const int organ = new_phrase_on(p, ORGAN);
+        if (organ >= 0) {
+            organ_bar(p, organ, {9, 3}, 0x70);
+            organ_bar(p, D7_PHRASE, {2, 3}, 0x80);
+            organ_bar(p, F_PHRASE, {5, 3}, 0x60);
+            organ_bar(p, E7_PHRASE, {4, 3}, 0x80);
+            chain_rows_set(p, organ, {organ, D7_PHRASE, F_PHRASE, E7_PHRASE});
+        }
+        const int hook = new_phrase_on(p, LEAD);
+        if (hook >= 0) {
+            const struct { int ph, row; Note n; } tune[] = {
+                {hook, 0, {4, 5}}, {hook, 2, {7, 5}}, {hook, 4, {9, 5}}, {hook, 7, {7, 5}}, {hook, 10, {4, 5}},
+                {ANSWER_PHRASE, 0, {2, 5}}, {ANSWER_PHRASE, 3, {4, 5}}, {ANSWER_PHRASE, 6, {0, 5}}, {ANSWER_PHRASE, 10, {9, 4}},
+                {END_PHRASE, 0, {2, 5}}, {END_PHRASE, 3, {11, 4}}, {END_PHRASE, 6, {4, 5}},
+            };
+            for (const auto& t : tune) put(p, t.ph, t.row, I_LEAD, t.n);
+            chain_rows_set(p, hook, {hook, ANSWER_PHRASE, hook, END_PHRASE});
+        }
+    }
+    {   // lesson 5: a guide-tone string line, four-bar drums, the arrangement
+        ok &= host.load_instrument_preset(I_STRINGS, pack + "Synths/07_Strings-Bowed/Ensemble/Ensemble_Velvet_Open.pti");
+        const int strings = new_phrase_on(p, STRINGS);
+        if (strings >= 0) {
+            put(p, strings, 0, I_STRINGS, {4, 4}, 0x70);
+            chain_rows_set(p, strings, {strings, strings, strings, strings}, {0, 2, 0, 4});
+        }
+        for (const int t : {KICK, CLAP, HAT, CONGA}) chain_rows_set(p, t, {t, t, t, t});
+        p.phrases[REST_ID].steps[0].note = Note::OFF();
+        chain_rows_set(p, REST_ID, {REST_ID, REST_ID, REST_ID, REST_ID});
+        // SONG rows: 00 intro, 01 verse, 02-03 chorus, 04 break, 05-06 chorus.
+        const std::vector<std::vector<int>> silent = {
+            {CLAP, CONGA, BASS, ORGAN, STRINGS, LEAD}, {STRINGS, LEAD}, {}, {}, {KICK, CLAP, BASS, LEAD}, {}, {}};
+        for (int t = KICK; t <= LEAD; ++t) {
+            auto& refs = p.tracks[static_cast<size_t>(t)].chainRefs;
+            if (refs.empty()) continue;
+            const int own = refs[0];
+            refs.assign(silent.size(), own);
+            for (size_t row = 0; row < silent.size(); ++row)
+                if (std::find(silent[row].begin(), silent[row].end(), t) != silent[row].end()) refs[row] = REST_ID;
+        }
+    }
+    {   // lesson 6: the strings open every bar, echoes on the lead, room on the clap, vibrato
+        fx(p, STRINGS, 0, 1, songcore::FX_LPF, 0x30);
+        fx(p, STRINGS, 0, 2, songcore::FX_AUS, 0x80);
+        fx(p, STRINGS, 15, 1, songcore::FX_AUF, 0xFF);
+        p.instruments[I_LEAD].delaySend = 0x50;
+        p.instruments[I_CLAP].reverbSend = 0x40;
+        fx(p, END_PHRASE, 6, 1, songcore::FX_PVB, 0x44);
+    }
+    return ok;
+}
+
+// ── Sunset Drive: built above, then levelled here. ──
 int upbeat(const fsys::path& out) {
     Sketch s;
     s.r.host.new_project();
     StdFileSystem fs(std::string(PT_TREE) + "/factory");
-    if (!lesson_build_start(7, s.r.host, fs)) { std::cerr << "a sound is missing" << std::endl; return 1; }
+    if (!build_sunset_drive(s.r.host, fs)) { std::cerr << "a sound is missing" << std::endl; return 1; }
     s.p().name = "SUNSET DRIVE";
     //                    kick  clap  hats  conga bass  organ strings lead
     const Part parts[8] = {{"k", -17}, {"c", -22}, {"h", -30}, {"g", -30}, {"b", -19}, {"o", -25}, {"s", -29}, {"l", -25}};

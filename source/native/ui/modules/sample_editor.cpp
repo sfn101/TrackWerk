@@ -472,7 +472,7 @@ void sample_button(Canvas& c, int x, int y, int w, const std::string& text,
     (void)scale;
     const Argb base = active ? t.rowCursor : t.rowEvery4th;
     c.panel_rect(x, y, w, 19, base, active ? t.rowCursor : with_alpha(t.textParam, .15f), 3);
-    if (active) c.mark_focus(x, y, w, 19);   // the lesson card keeps clear of it
+    if (active) c.mark_focus(x, y, w, 19);   // the First Beat card keeps clear of it
     const auto label = Canvas::clip_label(text,w-12,12);
     c.draw_label(label,x+(w-Canvas::label_width(label,12))/2,y+3,
                  active?cursor_cell_ink(t):t.textValue,12);

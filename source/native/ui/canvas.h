@@ -47,7 +47,7 @@ public:
     void mark_cursor(int x, int y, int w, int h) { cursorMark_ = {x + ox_, y, w, h}; }
     void clear_cursor_mark() { cursorMark_ = {}; scrollMark_ = {}; stageMark_ = {}; selectorMark_ = {}; focusMark_ = {}; }
     // A cursor drawn without the glide (the file browser's row): only kept clear of overlays, such as the
-    // lesson card (ui/first_beat.cpp).
+    // First Beat card (ui/first_beat.cpp).
     void mark_focus(int x, int y, int w, int h) { focusMark_ = {x + ox_, y, w, h}; }
     Rect focus_mark() const { return focusMark_.w > 0 ? focusMark_ : cursorMark_; }
     // The highlighted entry of a selector that stays on screen while pages change: the Studio tabs,

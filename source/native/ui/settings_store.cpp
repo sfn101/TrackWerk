@@ -20,7 +20,7 @@ json& loaded_settings() { static json j = json::object(); return j; }
 
 // ⚠️ Every key serialize_settings writes only sometimes, or turning it off would leave the old value.
 const char* const kOptionalKeys[] = {"fontStyle", "sceneMotion", "sourceYoutube", "sampleGranularFavorites",
-                                     "soundFavorites", "soundRecent", "soundPreviewLevel", "firstBeatDone", "lessonsDone", "bundledContent",
+                                     "soundFavorites", "soundRecent", "soundPreviewLevel", "firstBeatDone", "bundledContent",
                                      "wideScreen",
                                      "midi_test_channel"};
 
@@ -160,7 +160,6 @@ bool load_settings(FileSystem& fs, SettingsValues& values, Theme& theme) {
 
     values.autosaveResumeAuto = get_bool(j, "autosaveResumeAuto", values.autosaveResumeAuto);
     values.firstBeatDone = get_bool(j, "firstBeatDone", values.firstBeatDone);
-    values.lessonsDone = std::max(0, get_int(j, "lessonsDone", values.lessonsDone));
     values.bundledContent = std::max(0, get_int(j, "bundledContent", values.bundledContent));
     values.wideScreen = get_bool(j, "wideScreen", values.wideScreen);
 
@@ -230,7 +229,6 @@ std::string serialize_settings(const SettingsValues& values, const Theme& theme)
     j["trace"]              = values.traceEnabled;
     j["autosaveResumeAuto"] = values.autosaveResumeAuto;
     if (values.firstBeatDone) j["firstBeatDone"] = true;   // an older file stays byte-identical
-    if (values.lessonsDone) j["lessonsDone"] = values.lessonsDone;
     if (values.bundledContent) j["bundledContent"] = values.bundledContent;
     if (values.wideScreen) j["wideScreen"] = true;         // likewise
     j["visualizer"]         = static_cast<int>(theme.visualizerType);

@@ -434,7 +434,7 @@ void FileBrowserModule::draw(Canvas& c, int x, int y, const FileBrowserState& s,
             c.panel_rect(x + 9, rowY, colW, ROW_HEIGHT - 1, base,
                          with_alpha(rowAccent, isCursor ? .75f : .35f), 3);
             c.fill_rect(x + 10, rowY + 4, 3, ROW_HEIGHT - 9, rowAccent);
-            if (isCursor) c.mark_focus(x + 9, rowY, colW, ROW_HEIGHT - 1);   // the lesson card keeps clear of it
+            if (isCursor) c.mark_focus(x + 9, rowY, colW, ROW_HEIGHT - 1);   // the First Beat card keeps clear of it
         } else if (index % 2 != 0) {
             c.fill_rect(x + 9, rowY, colW, ROW_HEIGHT - 1, with_alpha(t.rowEvery4th, .38f));
         }

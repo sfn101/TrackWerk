@@ -302,9 +302,22 @@ enum class HelpTopic {
     SE_SEL_END,
     SE_SLICE_METHOD,
     SE_SLICE_SENS,
+    SE_SLICE_TYPE,
+    SE_SLICE_COUNT,
     SE_SLICE_BY,
     SE_SLICE_INDEX,
     SE_SLICE_POS,
+    SE_SLICE_CLEAR,
+    SE_TO_PHRASE,
+    SE_PICK_SLICES,
+    SE_CLEAR_PICKS,
+    SE_AUDITION,
+    SE_SLICE_PITCH,
+    SE_SLICE_PAN,
+    SE_OP_REDO,
+    SE_BEAT_TEMPO,
+    SE_BEAT_GRID,
+    SE_XFADE,
     SE_OP_CROP,
     SE_OP_COPY,
     SE_OP_CUT,
@@ -919,51 +932,52 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "SELECT+START opens the show view",
       "L+R held 1 s opens audio drivers"}},
     /* SCREEN_SAMPLE_EDITOR */
-    {"SAMPLE EDITOR", "Select a range and listen.", "Edit and save the audio.",
-     {"On START or END, A+←/→ trims.",
-      "FIT SEL zooms into your range.",
-      "CROP keeps the selected audio.",
-      "GAIN dB sets the audio level.",
-      "UNDO restores the last edit.",
-      "TO INST creates an instrument.",
-      "SAVE writes the edited file."},
+    {"SAMPLE EDITOR", "Four pages: SLICE, EDIT, FX,", "FILE. R+←/→ changes page.",
+     {"SLICE places the marks that cut",
+      "the sample into slices.",
+      "EDIT changes the selected audio.",
+      "FX bakes in an effect or pitch.",
+      "FILE loads, saves and records.",
+      "The top row is on every page:",
+      "ZOOM FIT ALL SNAP WAVE UNDO REDO"},
      {"MOVE:",
       "D-PAD moves to a control",
+      "R+←/→ changes page",
       "R+↑/↓ zooms in and out",
+      "SELECT+↑ undoes, SELECT+↓ redoes",
       "B leaves (asks if edited)",
-      "START plays the range",
+      "START plays the selection",
+      "On SLICE: the slice, as it plays",
       "START again stops it (song off)",
       "",
-      "RANGE:",
+      "SLICE PAGE:",
+      "A+D-PAD on SLICE picks a slice",
+      "A+D-PAD on START moves it",
+      "A+B on a mark: back, or deletes",
+      "A on SLICE while playing: a mark",
+      "A on ADD MARK, arrows, A adds",
+      "or hold A, A+arrows, release",
+      "B drops the mark-to-be",
+      "A on CLEAR MARKS removes them",
+      "A on FIND HITS suggests marks",
+      "A on TO PHRASE: chops to notes",
+      "A on CHOP TO FILES: one per WAV",
+      "",
+      "EDIT PAGE:",
       "A+←/→ moves START/END, ↑/↓ x16",
       "A+B on START, END: whole sample",
-      "A+D-PAD on ZOOM .. BIT sets it",
-      "A on FIT SEL, FIT SL, ALL zooms",
-      "A on SNAP: zero-crossing snap",
-      "A on GAIN: view gain 1x to 8x",
-      "A on SEL SL or SEL ALL selects",
-      "",
-      "SLICE:",
-      "A+D-PAD on SLICE picks a method",
-      "A+D-PAD on INDEX picks a slice",
-      "A+D-PAD on START f moves it",
-      "A+B on INDEX or START f resets",
-      "A on INDEX (MANUAL) cuts live",
-      "A on ADD or REMOVE: a cut",
-      "A on FIND HITS proposes cuts",
-      "A on CHOP opens the preview",
-      "",
-      "EDIT:",
-      "A on CROP .. DEL edits the range",
-      "A on NORM .. REV, UNDO",
-      "A on DC FIX, INVERT, DECLICK",
+      "A on CROP .. SILENCE edits it",
       "A on GAIN dB opens the level box",
-      "A+D-PAD on EFFECT, VALUE sets it",
+      "A on PICK SLICES: pick by ear",
+      "A on SEL SLICE or SEL ALL",
+      "A on TO INST makes an instrument",
+      "",
+      "FX PAGE:",
+      "A+D-PAD on EFFECT, AMOUNT",
       "A on APPLY bakes the effect",
       "",
-      "FILE:",
+      "FILE PAGE:",
       "A on NAME, LOAD, SAVE, OVERWRITE",
-      "A on TO INST makes an instrument",
       "A on RECORD opens the recorder"}},
     /* SCREEN_MIDI */
     {"MIDI: devices and clock", "The MIDI devices the app sends", "to and listens to.",
@@ -2420,10 +2434,10 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
     /* SE_ZOOM */
     {"ZOOM: how close the view is", "R+↑ zooms in, R+↓ out,", "from any cell on this screen.",
      {"Zoom reaches individual frames.",
-      "FIT SEL / FIT SL frame a region.",
+      "FIT frames the selection.",
       "ALL restores the whole sample.",
       "SNAP OFF allows exact frames.",
-      "GAIN magnifies only the view."},
+      "WAVE magnifies only the view."},
      {"A+D-PAD zooms",
       "R+↑/↓ zooms from any row"}},
     /* SE_SOURCE */
@@ -2455,7 +2469,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "A+↑/↓ changes by 16",
       "A+B goes back to +0"}},
     /* SE_DURATION */
-    {"DURATION: the length to fit", "What SYNC on the EFFECT row", "stretches the sample to.",
+    {"FIT TO: the length to fit", "What SYNC on the FX page", "stretches the sample to.",
      {"The length SYNC fits the sample",
       "to, from 4 BAR down to 1/32, at",
       "the song TEMPO."},
@@ -2489,41 +2503,131 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "A+↑/↓ drags it a lot",
       "A+B puts it at the very end"}},
     /* SE_SLICE_METHOD */
-    {"SLICE: how to cut it up", "TRANSIENT finds the hits,", "DIVIDE cuts equal parts.",
-     {"TRANSIENT finds the hits in the",
-      "sound, DIVIDE cuts it into equal",
-      "parts, MANUAL lets you place the",
-      "cuts yourself. OFF shows the",
-      "marks the file came with."},
+    {"MODE: how to slice it", "TRANSIENT finds the hits,", "DIVIDE makes equal parts.",
+     {"TRANSIENT puts a mark on each",
+      "hit in the sound, DIVIDE cuts it",
+      "into equal parts, BEAT on a beat",
+      "grid at TEMPO, MANUAL lets you",
+      "place the marks yourself. OFF",
+      "shows the marks of the file."},
      {"A+D-PAD picks the method"}},
     /* SE_SLICE_SENS */
     {"SENS: how many hits to find", "Higher finds more of them,", "quiet ones included.",
      {"Sets detection sensitivity for",
       "TRANSIENT and FIND HITS.",
-      "Higher can pick up quiet hits."},
+      "Higher can pick up quiet hits",
+      "and hits closer together. At 00",
+      "only the clearest hits count.",
+      "40 suits most sounds."},
      {"A+←/→ changes by 1, A+↑/↓ by 16"}},
+    /* SE_SLICE_TYPE */
+    {"TYPE: what kind of sound", "DRUMS for sharp hits, TONAL", "for piano, pads and voices.",
+     {"DRUMS keeps close hits apart:",
+      "flams, ghost notes, fast rolls.",
+      "TONAL keeps one cut per note",
+      "and also hears new notes and",
+      "chords that do not get louder",
+      "(piano, pads, vocals). Both cut",
+      "just before each note starts."},
+     {"A+D-PAD picks the type"}},
+    /* SE_SLICE_COUNT */
+    {"HITS: how many hits to keep", "-- keeps every hit found.", "A number keeps the strongest.",
+     {"-- keeps every hit that stands",
+      "out. A number keeps exactly that",
+      "many hits, the strongest ones,",
+      "whatever SENS says. If one hit",
+      "is missing, A+RIGHT on -- adds",
+      "the next strongest one."},
+     {"A+←/→ changes by 1, A+↑/↓ by 16",
+      "A+B goes back to --"}},
     /* SE_SLICE_BY */
-    {"BY: how many equal parts", "The sample is cut into this", "many, end to end.",
+    {"PARTS: how many equal parts", "The sample is cut into this", "many, end to end.",
      {"The sample is cut into this many",
       "slices, end to end."},
      {"A+←/→ changes by 1, A+↑/↓ by 16"}},
     /* SE_SLICE_INDEX */
-    {"SLICE: the slice you are on", "A+D-PAD steps through them.", "In MANUAL, A cuts as it plays.",
+    {"SLICE: the slice you are on", "A+D-PAD steps through them.", "A adds a mark where it plays.",
      {"Stepping to a slice selects it,",
       "so START plays just that slice.",
-      "In MANUAL, play the sample and",
-      "tap A on every hit to cut it",
-      "there."},
+      "Play the sample and tap A on a",
+      "hit to put a mark there. Adding",
+      "or deleting a mark makes the",
+      "marks yours: MODE turns MANUAL."},
      {"A+D-PAD steps through slices",
-      "A cuts at the playhead (MANUAL)"}},
+      "A marks the playhead"}},
     /* SE_SLICE_POS */
-    {"START: where this slice starts", "A+D-PAD drags it. A+B puts it", "back, or removes one you made.",
-     {"Drag a found hit or an equal cut",
-      "to where it sounds right."},
+    {"START: where this slice starts", "A+D-PAD drags it. A+B puts it", "back, or deletes it.",
+     {"Drag a found hit or an equal",
+      "part to where it sounds right.",
+      "A+B on a moved mark puts it",
+      "back, on any other it deletes it",
+      "and MODE turns to MANUAL."},
      {"A+←/→ drags it a little",
       "A+↑/↓ drags it a lot",
-      "A+B puts it back where it was",
-      "A+B under MANUAL deletes it"}},
+      "A+B puts it back, or deletes it"}},
+    /* SE_SLICE_CLEAR */
+    {"CLEAR MARKS: remove every mark", "The audio is not touched.", "UNDO brings the marks back.",
+     {"Every mark goes and MODE turns",
+      "to MANUAL: the sample is one",
+      "slice again. The audio is not",
+      "touched. UNDO brings the marks",
+      "back, until the next audio edit."},
+     {"A clears, UNDO brings them back"}},
+    /* SE_TO_PHRASE */
+    {"TO PHRASE: chops to a phrase", "One note per chop, in time,", "in a new chain.",
+     {"Each chop becomes a note (C-4 is",
+      "the first) on the row nearest",
+      "its time at the song TEMPO,",
+      "so the break plays as recorded.",
+      "Long samples fill more phrases.",
+      "They go in a new chain: A on an",
+      "empty SONG cell places it. The",
+      "instrument takes these marks."},
+     {"A writes the phrase and chain"}},
+    /* SE_PICK_SLICES */
+    {"PICK SLICES: choose by ear", "Pick any slices, then edit or", "add an effect to each.",
+     {"Edits, FX APPLY and DEL then act",
+      "on each picked slice. Moving the",
+      "START of a picked slice on the",
+      "SLICE page moves all of them."},
+     {"A starts picking",
+      "←→ move, ↑↓ jump 4 slices",
+      "A picks, A on a pick: done",
+      "B unpicks, hold B: clear all",
+      "START plays the slice"}},
+    /* SE_CLEAR_PICKS */
+    {"CLEAR PICKS: back to a range", "Unpicks every slice.", "START and END come back.",
+     {"Unpicks every slice: the edits",
+      "act on START..END again."},
+     {"A clears the picks"}},
+    /* SE_AUDITION */
+    {"AUDITION: hear each slice", "ON plays a slice as you step", "to it. OFF stays quiet.",
+     {"ON: stepping SLICE, or moving",
+      "the picking outline, plays the",
+      "slice you land on. OFF: only",
+      "START plays. Kept until you",
+      "change it."},
+     {"A turns it ON or OFF"}},
+    /* SE_SLICE_PITCH */
+    {"SLICE PITCH: this slice only", "In semitones, on every note", "that plays this slice.",
+     {"Tunes the slice you are on, from",
+      "-24 to +24, wherever a phrase",
+      "plays it. A PIT on the step adds",
+      "to it. The audio is not changed.",
+      "Saved with the song."},
+     {"A+LEFT/RIGHT changes by 1",
+      "A+UP/DOWN changes by 16",
+      "A+B goes back to +0"}},
+    /* SE_SLICE_PAN */
+    {"SLICE PAN: this slice only", "-- uses the instrument PAN.", "80 is the middle.",
+     {"Places the slice you are on left",
+      "(00) or right (FF) wherever a",
+      "phrase plays it. A PAN on the",
+      "step wins. -- is the instrument",
+      "PAN. Saved with the song."},
+     {"A+RIGHT on -- starts at 80",
+      "A+LEFT/RIGHT changes by 1",
+      "A+B goes back to --"}},
     /* SE_OP_CROP */
     {"CROP: keep only the selection", "Everything outside it is", "thrown away.",
      {"The rest of the sample is thrown",
@@ -2572,32 +2676,70 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "START auditions the selection",
       "A applies, B cancels"}},
     /* SE_OP_FADE_IN */
-    {"FADE+: fade the selection in", "It rises from silence to", "full over its own length.",
+    {"FADE IN: fade the selection in", "It rises from silence to", "full over its own length.",
      {"It rises from silence to full",
       "across its length."},
      {"A does it, UNDO takes it back"}},
     /* SE_OP_FADE_OUT */
-    {"FADE-: fade the selection out", "It falls from full to", "silence over its length.",
+    {"FADE OUT: fade it out", "It falls from full to", "silence over its length.",
      {"It falls from full to silence",
       "across its length."},
      {"A does it, UNDO takes it back"}},
     /* SE_OP_SILENCE */
-    {"SLNC: empty the selection", "Wipes what is there and", "keeps the length.",
+    {"SILENCE: empty the selection", "Wipes what is there and", "keeps the length.",
      {"Makes the selection silent. The",
       "sample keeps its length."},
      {"A does it, UNDO takes it back"}},
     /* SE_OP_REVERSE */
-    {"REV: play it backwards", "Turns the selection around,", "end to start.",
+    {"REVERSE: play it backwards", "Turns the selection around,", "end to start.",
      {"Turns the selection around, end",
       "to start."},
      {"A does it, UNDO takes it back"}},
     /* SE_OP_UNDO */
-    {"UNDO: take back the last edit", "Only one step back. It does", "not go back to the saved file.",
-     {"Undoes only the last edit. The",
-      "sample still counts as changed,",
-      "so leaving the editor asks",
-      "first."},
-     {"A undoes the last edit"}},
+    {"UNDO: one step back", "Edits and marks, newest first.", "SELECT+UP does it too.",
+     {"Steps back through your edits",
+      "and mark changes, as far as the",
+      "undo memory reaches (32 MB on",
+      "handhelds, 128 MB on Android,",
+      "256 MB elsewhere): long samples",
+      "keep fewer steps. REDO brings a",
+      "step back. Leaving the editor",
+      "ends both."},
+     {"A or SELECT+UP: one step back"}},
+    /* SE_BEAT_TEMPO */
+    {"TEMPO: the loop in BPM", "A guess at first: from the name", "or the length in whole bars.",
+     {"The tempo of the loop. It is a",
+      "guess first: a BPM in the file",
+      "name, else its length in bars,",
+      "else the song TEMPO. Set it and",
+      "the marks follow."},
+     {"A+LEFT/RIGHT changes by 1",
+      "A+UP/DOWN changes by 16",
+      "A+B goes back to the guess"}},
+    /* SE_BEAT_GRID */
+    {"GRID: a mark every ...", "1/4 is a beat, 1/8 half of one,", "1/16 a quarter.",
+     {"How far apart the marks are at",
+      "TEMPO: every beat (1/4), half",
+      "beat (1/8) or quarter beat",
+      "(1/16), from the start."},
+     {"A+LEFT/RIGHT picks the grid"}},
+    /* SE_XFADE */
+    {"XFADE: a loop with no click", "The end of the selection blends", "into its start, then is cut.",
+     {"Select the loop. A blends its",
+      "last 10 to 500 ms into its first",
+      "ones (equal power) and cuts them",
+      "off, so the end flows into the",
+      "start. The loop must be at least",
+      "twice the XFADE. UNDO takes it",
+      "back."},
+     {"A+LEFT/RIGHT picks the length",
+      "A crossfades the selection"}},
+    /* SE_OP_REDO */
+    {"REDO: undo the UNDO", "Brings back what UNDO took.", "SELECT+DOWN does it too.",
+     {"Brings back the steps UNDO took,",
+      "in order. A new edit ends them:",
+      "what was undone then is gone."},
+     {"A or SELECT+DOWN: one step on"}},
     /* SE_FX_TYPE */
     {"EFFECT: change the sound", "OTT, DUST, DRIVE, EQ, or SYNC", "to fit the tempo. Then APPLY.",
      {"OTT, DUST, DRIVE, an EQ slot, or",
@@ -2650,9 +2792,11 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
     /* SE_OVERWRITE */
     {"OVERWRITE: replace the file", "Writes over the file this", "sample came from.",
      {"Writes over the file this sample",
-      "came from, straight away. The",
-      "old file is gone for good."},
-     {"A overwrites, with no undo"}},
+      "came from. The first A asks, the",
+      "second writes. The old file is",
+      "gone for good."},
+     {"A asks, A again overwrites",
+      "Anything else takes it back"}},
     /* SE_CHOP */
     {"CHOP: preview and export", "Listen to the sliced audio.", "Export one slice or all of them.",
      {"A opens the slice preview.",
@@ -2929,7 +3073,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
     /* SE_STRETCH_APPLY */
     {"APPLY: stretch it for good", "Stretches the sample and", "closes the box.",
      {"Stretches the sample and closes",
-      "the box. APPLY on the EFFECT row",
+      "the box. APPLY on the FX page",
       "does the same with these",
       "settings."},
      {"A applies, UNDO takes it back"}},
@@ -3024,12 +3168,13 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"START previews the selection",
       "A saves to an unused slot"}},
     /* SE_FIND_HITS */
-    {"FIND HITS: preview cuts", "Looks for hits between S and E.", "Amber lines are suggestions.",
+    {"FIND HITS: suggest marks", "Looks for hits between S and E.", "Amber lines are suggestions.",
      {"Analyze the selected audio.",
-      "SOURCE and SENS set detection.",
-      "Solid lines are existing cuts.",
-      "A applies cuts inside S and E.",
-      "Outside cuts and audio stay.",
+      "SOURCE, SENS, TYPE and HITS",
+      "set detection.",
+      "Solid lines are existing marks.",
+      "A applies marks inside S and E.",
+      "Outside marks and audio stay.",
       "SAVE writes the resulting cues."},
      {"←/→ selects a proposed slice",
       "START plays that slice",
@@ -3619,8 +3764,8 @@ inline HelpTopic theme_cell_topic(int row, int channel) {
 }
 
 
-// The sample editor. Row 10 column 1 is SENS or BY by slice method; row 19 column 3 (CHOP) exists only
-// with slices.
+// The sample editor, by the cells' row/column IDs (the pages only arrange them). Row 10 is MODE, SENS, TYPE, HITS,
+// or MODE, PARTS under DIVIDE; row 19 column 3 (CHOP TO FILES) exists only with slices.
 // ⚠️ OPS_1/OPS_2 are indexed by column: keep them in `ops_row1()`/`ops_row2()` order (sample_editor.cpp).
 inline HelpTopic sample_editor_cell_topic(int row, int column, int slice_method) {
     static constexpr HelpTopic OPS_1[] = {HelpTopic::SE_OP_CROP,  HelpTopic::SE_OP_COPY,
@@ -3645,24 +3790,36 @@ inline HelpTopic sample_editor_cell_topic(int row, int column, int slice_method)
         case 3: case 4: case 5: case 6: case 7: case 8:
             return (column == 1) ? HelpTopic::SE_SEL_END : HelpTopic::SE_SEL_START;
 
-        // The view tools: FIT SEL, FIT SL, ALL, SNAP, WAVE. SNAP has its own entry; the rest are the screen's.
+        // The view strip's FIT, ALL, SNAP, WAVE. SNAP has its own entry; the rest are the screen's.
         case 9:
             return column == 3 ? HelpTopic::SE_SNAP : HelpTopic::NONE;
 
         case 10:
             if (column == 0) return HelpTopic::SE_SLICE_METHOD;
-            if (column != 1) return HelpTopic::NONE;
-            if (slice_method == SampleEditorModule::SLICE_DIVIDE)    return HelpTopic::SE_SLICE_BY;
-            return HelpTopic::SE_SLICE_SENS;
+            if (slice_method == SampleEditorModule::SLICE_DIVIDE)
+                return column == 1 ? HelpTopic::SE_SLICE_BY : HelpTopic::NONE;
+            if (slice_method == SampleEditorModule::SLICE_BEAT)
+                return column == 1 ? HelpTopic::SE_BEAT_TEMPO : column == 2 ? HelpTopic::SE_BEAT_GRID : HelpTopic::NONE;
+            if (column == 1) return HelpTopic::SE_SLICE_SENS;
+            if (column == 2) return HelpTopic::SE_SLICE_TYPE;
+            return column == 3 ? HelpTopic::SE_SLICE_COUNT : HelpTopic::NONE;
         case 11:
+            if (column == SampleEditorModule::AUDITION_COL) return HelpTopic::SE_AUDITION;
+            if (column == SampleEditorModule::SLICE_PITCH_COL) return HelpTopic::SE_SLICE_PITCH;
+            if (column == SampleEditorModule::SLICE_PAN_COL) return HelpTopic::SE_SLICE_PAN;
+            if (column == 2) return HelpTopic::SE_SLICE_CLEAR;
+            if (column == 3) return HelpTopic::SE_TO_PHRASE;
             return (column == 1) ? HelpTopic::SE_SLICE_POS : HelpTopic::SE_SLICE_INDEX;
         case SampleEditorModule::TO_INST_ROW:
             if (column == SampleEditorModule::FIND_HITS_COL) return HelpTopic::SE_FIND_HITS;
             return column == SampleEditorModule::TO_INST_COL ? HelpTopic::SE_TO_INST : HelpTopic::NONE;
 
         case 13: return op_col ? OPS_1[column] : HelpTopic::NONE;
-        case 14: return op_col ? OPS_2[column] : HelpTopic::NONE;
+        case 14:
+            if (column == SampleEditorModule::REDO_COL) return HelpTopic::SE_OP_REDO;
+            return op_col ? OPS_2[column] : HelpTopic::NONE;
         case SampleEditorModule::LEVEL_ROW:
+            if (column == SampleEditorModule::XFADE_COL) return HelpTopic::SE_XFADE;
             return column == SampleEditorModule::LEVEL_COL ? HelpTopic::SE_OP_GAIN : HelpTopic::NONE;
 
         case 16:
@@ -3671,6 +3828,7 @@ inline HelpTopic sample_editor_cell_topic(int row, int column, int slice_method)
             return (column == 2) ? HelpTopic::SE_FX_APPLY : HelpTopic::NONE;
 
         case 18: return HelpTopic::SE_NAME;
+        case SampleEditorModule::PICK_ROW: return column == 0 ? HelpTopic::SE_PICK_SLICES : HelpTopic::SE_CLEAR_PICKS;
         case 19:
             if(column==(slice_method==SampleEditorModule::SLICE_OFF?3:4))return HelpTopic::RECORD_INPUT;
             if (column == 0) return HelpTopic::SE_LOAD;

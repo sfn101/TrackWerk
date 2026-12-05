@@ -216,6 +216,8 @@ class InputDispatcher {
     // ── The plain buttons ────────────────────────────────────────────────────────────────────────
     // B inside a selection copies it and exits.
     void on_button_b();
+    // B held about half a second (button_mapper.h); true when something took it.
+    bool on_b_held();
     void on_button_a();
     // Bare SELECT raises help (per SETTINGS > HELP) and aborts the keyboard. Called on the release,
     // only when nothing else was pressed meanwhile.
@@ -1076,7 +1078,9 @@ class InputDispatcher {
 
     // START toggles the audition of the selection, with the FX row's effect on it (SYNC included).
     // The one audition a plain press does not silence.
-    void sample_editor_audition(int64_t first = -1, int64_t end = -1);
+    // A range given: that range alone, at `reviewPitch` and `reviewPan` (a slice's own; pan −1 = the
+    // middle), with no pending FX or PITCH.
+    void sample_editor_audition(int64_t first = -1, int64_t end = -1, int reviewPitch = 0, int reviewPan = -1);
 
     // Rows 3..8: the D-pad drags the selection instead of moving a cursor.
     bool on_sample_selection_row() const {
@@ -1104,12 +1108,47 @@ class InputDispatcher {
 
     void nudge_slice_marker(int64_t delta);
 
-    // Row 11 under MANUAL: a plain A is the chop tap, held by the mapper until release.
+    // Row 11 under any slice method: a plain A is the chop tap, held by the mapper until release.
     // ⚠️ Every other gesture here starts with A held; a tap on the press would add an unasked boundary.
     bool on_slice_tap_cell() const {
-        return on_sample_editor() && s_.sampleEditor.cursorRow == 11 &&
-               s_.sampleEditor.sliceMethod == SampleEditorModule::SLICE_MANUAL;
+        return on_sample_editor() && s_.sampleEditor.cursorRow == 11 && s_.sampleEditor.cursorCol <= 1 &&
+               s_.sampleEditor.sliceMethod != SampleEditorModule::SLICE_OFF;
     }
+
+    // An added or deleted cut makes the cuts the user's own: MODE becomes MANUAL, every cut deletable
+    // with A+B, and SENS / TYPE / COUNT no longer redo them. Says so on the status line when it changes.
+    void take_cuts_as_own();
+
+    // ADD @S: a cut at S, or in the middle of the slice on row 11. Held, it waits as a pending line
+    // that A+D-pad moves, and cuts on A's release.
+    bool on_add_cut_button() const {
+        return on_sample_editor() && s_.sampleEditor.cursorRow == SampleEditorModule::TO_INST_ROW &&
+               s_.sampleEditor.cursorCol == 0 && !s_.sampleEditor.hitReview.open;
+    }
+    int64_t split_point() const;
+    void add_cut_at(int64_t at);
+    void cancel_pending_cut();
+    // The marks before a mark edit, and UNDO (its button, or SELECT+UP) that puts them back.
+    bool remember_marks();
+    void sample_editor_undo();
+    void sample_editor_redo();
+    SampleEditorState::HistoryStep marks_now(bool audio) const;
+    void push_audio_step(SampleEditorState::HistoryStep step);
+    void apply_marks(const SampleEditorState::HistoryStep& step);
+    void show_restored_format();
+    // The EDIT page's picks: the picking mode's buttons, and moving every picked slice's start at once.
+    GestureResult sample_editor_picking(Gesture g);
+    void nudge_picked_starts(int64_t delta);
+    // The picked slices as frame ranges (empty when nothing is picked).
+    std::vector<std::pair<int, int>> picked_ranges() const;
+    void audition_slice(int slice);
+    // SLICE PITCH and PAN: to the instrument, and kept with their slices when marks come and go.
+    void store_slice_settings();
+    void slice_settings_split(int slice);
+    void slice_settings_merge(int slice);
+    void start_pending_cut();
+    void move_pending_cut(int64_t delta);
+    void finish_pending_cut(bool commit);
 
     // Put the selection on the slice row 11's cursor points at; every boundary gesture ends here.
     void select_current_slice();
@@ -1165,6 +1204,11 @@ class InputDispatcher {
     void sample_editor_chop();
     void export_sample_chops();
     void sample_editor_to_instrument();
+    // Row 11's CLEAR: every cut gone, MODE MANUAL; UNDO brings them back until the next audio edit.
+    void clear_slice_cuts();
+    // Row 11's TO PHRASE: one note per chop in free phrases, on the row nearest its time at TEMPO,
+    // chained in a free chain that SONG's A places next. Lives in sequencer.cpp, beside the pool helpers.
+    void sample_editor_to_phrase();
     void sample_editor_find_hits();
 
     // The slice (start, end) pairs the current method defines.

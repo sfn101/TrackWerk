@@ -188,7 +188,7 @@ void refresh_failure(const std::filesystem::path& root) {
     // The whole new state, only without its picture: markers rescaled, marked modified, said why.
     assert(!escaped && failBytes == 0 && se.totalFrames == 96000 && s.host.sample_length(s.slot) == 96000);
     assert(s.host.sample_generation(s.slot) == generation + 1);
-    assert(se.fileMarkers.size() == 256 && se.isModified && se.undoMarkers.fileMarkers.size() == 256);
+    assert(se.fileMarkers.size() == 256 && se.isModified && !se.history.empty() && se.history.back().marks.fileMarkers.size() == 256);
     assert(se.toolMessage == "WAVEFORM NOT SHOWN: NOT ENOUGH MEMORY" && se.waveformData.empty());
 }
 } // namespace

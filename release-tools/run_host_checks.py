@@ -19,4 +19,8 @@ for name in re.findall(r'add_executable\((pt[a-z0-9-]+)',(source/'native/CMakeLi
  start=time.monotonic()
  with (out/(name+'.log')).open('w') as log:r=subprocess.run([str(exe),*args],cwd=folder,stdout=log,stderr=subprocess.STDOUT)
  result=dict(name=name,return_code=r.returncode,seconds=round(time.monotonic()-start,3));results.append(result);print(name,r.returncode,flush=True)
-(out/'HOST-CHECKS.json').write_text(json.dumps(results,indent=2));failed=[r for r in results if r['return_code']!=0];print(str(len(results)-len(failed))+'/'+str(len(results))+' host checks passed');raise SystemExit(bool(failed))
+(out/'HOST-CHECKS.json').write_text(json.dumps(results,indent=2));failed=[r for r in results if r['return_code']!=0];
+for r in failed:
+ tail=(out/(r['name']+'.log')).read_text(errors='replace').splitlines()[-40:]
+ print('--- '+r['name']+' (last lines) ---',*tail,sep='\n',flush=True)
+print(str(len(results)-len(failed))+'/'+str(len(results))+' host checks passed');raise SystemExit(bool(failed))

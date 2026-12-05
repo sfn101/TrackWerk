@@ -398,6 +398,14 @@ struct Instrument {
     int eqSlot = -1;
     int slicingMode = 0;
     std::vector<int64_t> sliceMarkers;
+    // Each slice's own PITCH (semitones, −24..+24, added to the step's PIT) and PAN (0..255; −1 = the
+    // instrument's, and a PAN command on the step wins), by slice number. Shorter than the slices = defaults.
+    struct SliceSetting {
+        int pitch = 0;
+        int pan   = -1;
+        bool operator==(const SliceSetting& o) const { return pitch == o.pitch && pan == o.pan; }
+    };
+    std::vector<SliceSetting> sliceSettings;
 
     // OFF exempts the instrument from the scale quantizer, chain TSP and project transpose (a kit).
     bool transposeEnabled = true;

@@ -61,7 +61,12 @@ struct Rack::State {
  int pos=0,lastFx=-1;float envelope=0,prevIn[2]{},hp[2]{};
  bool wasEnabled=false;
  PunchProcessor punchProcessor;
- void init_effects(){rings.Init(reverb);rings.set_polyphony(1);warps.Init(96000);clouds.Init(large,sizeof(large),small,sizeof(small));clouds.set_num_channels(2);clouds.set_low_fidelity(false);}
+ // ⚠️ Mutable's Part, Modulator and GranularProcessor have empty constructors, so `{}` leaves them as
+ // the memory was, and Init() does not set every member (Clouds kept a full-scale sample through a
+ // re-enable). Zeroed first, a new rack and a re-enabled one start from the same state, on any heap.
+ void init_effects(){std::memset(static_cast<void*>(&rings),0,sizeof(rings));std::memset(static_cast<void*>(&warps),0,sizeof(warps));
+  std::memset(static_cast<void*>(&clouds),0,sizeof(clouds));
+  rings.Init(reverb);rings.set_polyphony(1);warps.Init(96000);clouds.Init(large,sizeof(large),small,sizeof(small));clouds.set_num_channels(2);clouds.set_low_fidelity(false);}
  State(){init_effects();}
  // ENABLE off → on: nothing recorded before the bypass may sound again — neither the 48-frame
  // block (it held the last input before ENABLE went off) nor an effect's own memory (resonator,

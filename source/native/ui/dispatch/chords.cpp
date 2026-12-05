@@ -44,6 +44,9 @@ void InputDispatcher::on_a_released(bool cancelled) {
         host_.stop_preview(/*cut=*/true);
     }
     insertHeld_ = false;
+    s_.sampleEditor.markDragSlice = -1;   // a drag of a slice's mark ends with A: the next one is a new UNDO step
+    // ADD MARK: the mark goes where the line is (or the tapped line stays up), unless another button took the hold.
+    if (s_.sampleEditor.pendingCut >= 0) finish_pending_cut(!cancelled);
     if (cancelled) {
         s_.fxHelper = {};
         s_.mapPicker = {};
@@ -57,6 +60,7 @@ void InputDispatcher::on_a_released(bool cancelled) {
 void InputDispatcher::on_a_deferred() {
     // The mapper is holding this press; record the playhead now, since it will have moved by release.
     samplePending_.sliceTapPlayhead = on_slice_tap_cell() ? s_.sampleEditor.playbackPosition : -1.0f;
+    if (on_add_cut_button()) start_pending_cut();
 }
 
 // ─── A+B: delete / reset ─────────────────────────────────────────────────────────────────────────

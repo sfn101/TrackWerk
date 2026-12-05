@@ -671,10 +671,10 @@ int SongcoreHost::find_zero_crossing(int id, int frame, int dir, int sourceMode)
     return engine_ ? engine_->findZeroCrossing(id, frame, dir, 512, sourceMode) : frame;
 }
 
-void SongcoreHost::apply_sample_fx(int id, int fxType, int fxValue) {
+void SongcoreHost::apply_sample_fx(int id, int fxType, int fxValue, int first, int end) {
     if (!engine_) return;
     engine_->applySampleFx(id, fxType, fxValue,
-                           static_cast<float>(sample_rate_of(id)), project_.limiterPreGain);
+                           static_cast<float>(sample_rate_of(id)), project_.limiterPreGain, first, end);
 }
 
 bool SongcoreHost::instrument_media_ready(int id) const {
@@ -743,12 +743,27 @@ bool SongcoreHost::undo_sample(int id) {
     if (backupRatio_[id] > 0.f && backupFileRate_[id] == fileRate) {
         routing_.sampleRateRatio[id] = backupRatio_[id];
         rateCache_.orig[id] = backupCacheOrig_[id];
-    } else if (fileRate > 0) {   // a backup taken past the host (tests): derive from the buffer's rate
+    } else if (fileRate > 0) {   // a backup taken past the host (tests), or an older step: from the buffer's rate
         routing_.sampleRateRatio[id] = static_cast<float>(engine_->getSampleRate()) / static_cast<float>(fileRate);
         const int factor = engine_->getSampleRateFactor(id);
         if (factor > 1) rateCache_.orig[id] = routing_.sampleRateRatio[id] / static_cast<float>(factor);
         else rateCache_.clear(id);
     }
+    backupRatio_[id] = 0.f;   // the steps behind this one were not seen by the host: read them from their buffers
+    return true;
+}
+
+bool SongcoreHost::redo_sample(int id) {
+    if (!engine_ || !engine_->redoSample(id)) return false;
+    if (!RateCache::in_range(id)) return true;
+    const int fileRate = engine_->getSampleFileRate(id);
+    if (fileRate > 0) {
+        routing_.sampleRateRatio[id] = static_cast<float>(engine_->getSampleRate()) / static_cast<float>(fileRate);
+        const int factor = engine_->getSampleRateFactor(id);
+        if (factor > 1) rateCache_.orig[id] = routing_.sampleRateRatio[id] / static_cast<float>(factor);
+        else rateCache_.clear(id);
+    }
+    backupRatio_[id] = 0.f;
     return true;
 }
 
@@ -772,7 +787,8 @@ bool SongcoreHost::sync_sample(int id, const SampleSync& sync) {
 }
 
 bool SongcoreHost::preview_sample_editor(int id, int sourceMode, int64_t selStart, int64_t selEnd,
-                                         int totalFrames, int pitchSemitones, const SampleSync& sync) {
+                                         int totalFrames, int pitchSemitones, const SampleSync& sync,
+                                         int panByte) {
     if (!engine_ || id < 0 || id >= POOL_INSTRUMENTS) return false;
     engine_->local_wav_source().close();
     Instrument& ins = project_.instruments[static_cast<size_t>(id)];
@@ -803,7 +819,8 @@ bool SongcoreHost::preview_sample_editor(int id, int sourceMode, int64_t selStar
         const int64_t b   = std::clamp<int64_t>(selEnd * len / totalFrames, 0, len);
         if (b > a) engine_->setInstrumentFrameWindow(slot, static_cast<int>(a), static_cast<int>(b));
     }
-    preview_instrument_dry(*engine_, ins, slot, routing_.sampleRateRatio[id]);
+    preview_instrument_dry(*engine_, ins, slot, routing_.sampleRateRatio[id],
+                           panByte < 0 ? 0.5f : std::min(panByte, 255) / 255.0f);
     if (slot != id) ins.sampleId = savedSampleId;
 
     ins.root = savedRoot;   // read at SCHEDULE time, so it can go back at once

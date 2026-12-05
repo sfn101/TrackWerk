@@ -290,6 +290,12 @@ void InputDispatcher::record_sequence_edit(const std::optional<SequenceHistory::
 }
 
 bool InputDispatcher::on_phrase_history(Button direction, bool reclaimArrow) {
+    // The sample editor: SELECT+UP is its UNDO, SELECT+DOWN its REDO.
+    if (!reclaimArrow && s_.currentScreen == ScreenType::SAMPLE_EDITOR && !top_layer()) {
+        if (direction == Button::DPAD_DOWN) sample_editor_redo();
+        else sample_editor_undo();
+        return true;
+    }
     // SONG, CHAIN and TABLE: SELECT+UP undoes, SELECT+DOWN redoes, as on PHRASE.
     if (!reclaimArrow && sequence_history_context()) {
         const bool redo = direction == Button::DPAD_DOWN;
@@ -1005,6 +1011,80 @@ bool InputDispatcher::table_edit(const InputAction& action) {
         .modified;
     if (modified) remember_fx_at_cursor();
     return modified;
+}
+
+}  // namespace pt::ui
+
+namespace pt::ui {
+
+// ─── The sample editor's TO PHRASE ───────────────────────────────────────────────────────────────
+
+void InputDispatcher::sample_editor_to_phrase() {
+    SampleEditorState& se = s_.sampleEditor;
+    auto tell = [&](std::string message, bool ok) {
+        se.toolMessage = message;
+        set_status(s_, std::move(message), ok);
+    };
+    const auto slices = current_slices();
+    if (slices.empty() || se.sampleRate <= 0) { tell("NO CHOPS: SET MODE FIRST", false); return; }
+    // C-4 plays slice 0 and B-9 is the top note: 72 chops can be played by a note.
+    constexpr int MAX_CHOPS = 72;
+    if (static_cast<int>(slices.size()) > MAX_CHOPS) { tell("TOO MANY CHOPS / 72 AT MOST", false); return; }
+
+    // One row is a sixteenth at the song's TEMPO; each chop goes on the row nearest its start, or the
+    // next free one when two land on the same row.
+    Project& p = host_.edit_project();
+    const double rowFrames = se.sampleRate * 60.0 / (songcore::bounded_tempo(p.tempo) * 4.0);
+    std::vector<int> rows;
+    for (const auto& slice : slices) {
+        int row = static_cast<int>(std::llround(static_cast<double>(slice.first) / rowFrames));
+        if (!rows.empty()) row = std::max(row, rows.back() + 1);
+        rows.push_back(row);
+    }
+    const int phraseCount = rows.back() / songcore::PHRASE_ROWS + 1;
+    if (phraseCount > songcore::CHAIN_ROWS) { tell("TOO LONG FOR ONE CHAIN / RAISE TEMPO", false); return; }
+
+    // Free = blank and placed nowhere, as a clone takes. Every slot is found before anything is written.
+    const std::set<int> usedChains = used_chain_ids(p), usedPhrases = used_phrase_ids(p);
+    const int chainId = first_from_wrapping(s_.lastEditedChain + 1, songcore::POOL_CHAINS, [&](int i) {
+        return usedChains.count(i) == 0 && chain_is_blank(p.chains[static_cast<size_t>(i)]);
+    });
+    if (chainId < 0) { tell("NO FREE CHAINS", false); return; }
+    std::vector<int> phraseIds;
+    for (int k = 0; k < phraseCount; ++k) {
+        const int start = phraseIds.empty() ? s_.lastEditedPhrase + 1 : phraseIds.back() + 1;
+        const int id = first_from_wrapping(start, songcore::POOL_PHRASES, [&](int i) {
+            return usedPhrases.count(i) == 0 && phrase_is_blank(p.phrases[static_cast<size_t>(i)]) &&
+                   std::find(phraseIds.begin(), phraseIds.end(), i) == phraseIds.end();
+        });
+        if (id < 0) { tell("NO FREE PHRASES / " + std::to_string(phraseCount) + " NEEDED", false); return; }
+        phraseIds.push_back(id);
+    }
+
+    // The instrument plays these cuts from now on, saved or not: the notes mean nothing otherwise.
+    songcore::Instrument& ins = p.instruments[static_cast<size_t>(se.instrumentId)];
+    ins.sliceMarkers.clear();
+    for (size_t k = 1; k < slices.size(); ++k) ins.sliceMarkers.push_back(slices[k].first);
+    if (ins.slicingMode == 0) ins.slicingMode = 1;   // CUT: each note plays its chop and stops
+    host_.push_instrument(se.instrumentId);
+
+    for (size_t k = 0; k < slices.size(); ++k) {
+        auto& step = p.phrases[static_cast<size_t>(phraseIds[static_cast<size_t>(rows[k] / songcore::PHRASE_ROWS)])]
+                         .steps[static_cast<size_t>(rows[k] % songcore::PHRASE_ROWS)];
+        step.note       = songcore::Note{static_cast<int>(k % 12), 4 + static_cast<int>(k / 12)};
+        step.instrument = se.instrumentId;
+    }
+    songcore::Chain& chain = p.chains[static_cast<size_t>(chainId)];
+    for (int k = 0; k < phraseCount; ++k) {
+        chain.phraseRefs[static_cast<size_t>(k)]      = phraseIds[static_cast<size_t>(k)];
+        chain.transposeValues[static_cast<size_t>(k)] = 0;
+    }
+    s_.lastEditedChain  = chainId;   // A on an empty SONG cell places it
+    s_.lastEditedPhrase = phraseIds.back();
+    mark_modified();
+    const std::string phrases = phraseCount == 1 ? "PHRASE " + songcore::hex2(phraseIds[0])
+                                                 : std::to_string(phraseCount) + " PHRASES";
+    tell(phrases + " IN CHAIN " + songcore::hex2(chainId) + " / A ON SONG PLACES IT", true);
 }
 
 }  // namespace pt::ui

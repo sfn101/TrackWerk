@@ -38,8 +38,14 @@ struct SampleEditorState {
     int sampleId     = 0;
     int instrumentId = 0;
 
+    // The cell under the cursor, by its row/column ID (the IDs every action reads). Pages arrange
+    // these IDs on screen (SampleEditorModule::page_rows); the IDs never change with the layout.
     int cursorRow = 1;
     int cursorCol = 0;
+    // SLICE / EDIT / FX / FILE (specs/sample-editor-pages.md), and each page's last cursor (row −1 = none).
+    int page = 0;
+    struct PageCursor { int row = -1, col = 0; };
+    PageCursor pageCursor[4];
 
     // ── The sample, as the engine reports it ─────────────────────────────────────────────────────
     std::string sampleName;
@@ -81,10 +87,18 @@ struct SampleEditorState {
     // ── Slicing ──────────────────────────────────────────────────────────────────────────────────
     int sliceMethod      = 2;   // 0 = TRANSIENT, 1 = DIVIDE, 2 = OFF, 3 = MANUAL
     int sliceSensitivity = 64;  // TRANSIENT: the detector's threshold
+    int sliceType        = 0;   // TRANSIENT / FIND HITS: 0 = DRUMS, 1 = TONAL (pt::OnsetType)
+    int sliceCount       = 0;   // TRANSIENT / FIND HITS: 0 = "--" (as many as stand out), else the N strongest
     int sliceDivisions   = 8;   // DIVIDE: cut into N equal parts
     // Row 11: which slice, under every method. ⚠️ Slice 00's left edge is the sample start, not a
     // marker (`slice_marker_index()`). Under MANUAL it reaches one past the last slice: the next one.
     int sliceIndex       = 0;
+
+    // ADD MARK: where the mark will go, drawn as its own line. −1 = none. Held, A's release places it;
+    // tapped, it stays (`placingCut`): the D-pad moves it, START plays from it, A places, B cancels.
+    int64_t pendingCut = -1;
+    bool    placingCut = false;
+    bool    pendingMoved = false;   // the held line was moved: the release places it rather than keeping it up
 
     // ⚠️ Kept for UNDO and the two SYNC ops; the slice rows read `effective_slice_position()`.
     int64_t slicePosition = 0;
@@ -100,6 +114,7 @@ struct SampleEditorState {
     struct HitReview {
         bool open = false;
         int instrument = -1, first = 0, end = 0, sourceMode = 0, sensitivity = 0, auditionSlice = 0;
+        int type = 0, count = 0;
         bool snap = false;
         uint32_t generation = 0;
         std::vector<int> hits, originalCuts;
@@ -142,8 +157,44 @@ struct SampleEditorState {
         std::vector<int> fileMarkers;
         std::vector<SliceMarker> manualMarkers;
         int manualKeyMethod = -1, manualKeyParam = -1;
-    } undoMarkers;
-    UndoMarkers heldUndoMarkers;   // the snapshot a new backup replaced, until it is settled
+    };
+    // UNDO steps (newest last) and REDO steps, in the order they happened. An audio step's sound is
+    // the engine's (its undo history, in step with these); every step carries the marks, method and
+    // slice it goes back to. Mark edits (add, remove, a drag, CLEAR MARKS, applied hits) are steps too.
+    struct HistoryStep {
+        bool audio = false;
+        UndoMarkers marks;
+        int method = -1, slice = 0;
+    };
+    std::vector<HistoryStep> history, future;
+    HistoryStep pendingStep;   // an audio edit's step, from its backup until it is settled
+    // Slices picked on the EDIT page, in the order picked. While any are picked the edits act on each
+    // of them instead of START..END. `picking`: the picking mode is up, its highlight on `pickCursor`.
+    std::vector<int> picks;
+    // AUDITION (SLICE page): stepping to a slice, or moving the picking outline, plays it. Kept across opens.
+    bool sliceAudition = true;
+    int  xfadeIndex = 2;   // XFADE length, an index into xfade_ms(): 50 ms to begin with
+    // MODE BEAT: the loop's tempo and the grid. `beatBpmGuess`: what the file name or its length in whole
+    // bars says (the editor fills it on open); TEMPO starts there, drawn "~" while it is still the guess.
+    int  beatBpm = 0, beatBpmGuess = 120, beatGrid = 2;   // grid 0 = 1/4, 1 = 1/8, 2 = 1/16
+    bool beatBpmGuessed = true;
+    int  beat_bpm() const { return beatBpm > 0 ? beatBpm : beatBpmGuess; }
+    // The grid's marks, worked out when read, for the tempo, grid and audio they were made for.
+    mutable std::vector<int> beatMarkers;
+    mutable int beatKeyBpm = -1, beatKeyGrid = -1, beatKeyFrames = -1, beatKeyRate = -1;
+    // OVERWRITE asked once: the next A on it replaces the file. Anything else, or a move, takes it back.
+    bool overwriteArmed = false;
+    // SLICE PITCH and SLICE PAN, by slice number: the instrument's, mirrored here and written back on each
+    // change. `openSliceSettings`: as the editor opened, put back if the session is left unsaved.
+    std::vector<songcore::Instrument::SliceSetting> sliceSettings, openSliceSettings;
+    songcore::Instrument::SliceSetting slice_setting(int slice) const {
+        return slice >= 0 && slice < static_cast<int>(sliceSettings.size()) ? sliceSettings[static_cast<size_t>(slice)]
+                                                                           : songcore::Instrument::SliceSetting{};
+    }
+    bool picking = false;
+    int  pickCursor = 0;
+    bool picked(int slice) const { return std::find(picks.begin(), picks.end(), slice) != picks.end(); }
+    int markDragSlice = -1;   // a drag of this slice's mark took the snapshot; −1 = the next one takes it
 
     // ── Row 16: the FX row ───────────────────────────────────────────────────────────────────────
     int fxType   = 0;   // 0 = OTT, 1 = DUST, 2 = DRIVE, 3 = EQ, 4 = SYNC
@@ -252,21 +303,39 @@ struct SampleEditorInputResult {
     // RATE and BIT are destructive: the dispatcher rebuilds the audio from the cached original.
     bool rateModeChanged = false;
     bool bitDepthChanged = false;
+    bool sliceSettingChanged = false;   // SLICE PITCH or PAN: the dispatcher writes them to the instrument
 };
+
+// A loop's tempo from its name ("90bpm"), else from its length in whole bars, else the song's (sample_editor.cpp).
+int guess_loop_bpm(const std::string& name, int frames, int sampleRate, int songTempo);
 
 class SampleEditorModule {
 public:
     static constexpr int WIDTH  = 640;
     static constexpr int HEIGHT = 480;   // full-screen: no top strip, no right bar
 
-    // The waveform panel, under the three header rows.
-    static constexpr int WAVEFORM_Y = 73;
-    static constexpr int WAVEFORM_H = 149;
     // One (min, max) pair per pixel column: 620, or 834 across a wide canvas (specs/wide-mode.md).
     static int waveform_w() { return DESIGN_W - 20; }
 
-    // Rows 8..19 sit under the waveform.
-    static int content_y(int row);
+    // ── Pages: each a list of rows on screen, the view strip first, each cell a row/column ID ────
+    static constexpr int PAGE_SLICE = 0, PAGE_EDIT = 1, PAGE_FX = 2, PAGE_FILE = 3, PAGE_COUNT = 4;
+    struct Cell {
+        int row = -1, col = 0;   // row −1: shown only, never under the cursor (col says which)
+        bool operator==(const Cell& o) const { return row == o.row && col == o.col; }
+    };
+    static constexpr int SHOW_SLICE_LENGTH = 0, SHOW_SELECTION_LENGTH = 1, SHOW_PICKS = 2;
+    static constexpr int PICK_ROW = 20;   // PICK SLICES (col 0), CLEAR PICKS (col 1)
+    static constexpr int AUDITION_COL = 4;   // on row 11, after SLICE, START, CLEAR MARKS, TO PHRASE
+    static constexpr int SLICE_PITCH_COL = 5, SLICE_PAN_COL = 6;   // row 11 too
+    static constexpr int REDO_COL = 6;   // on row 14, after UNDO
+    static constexpr int XFADE_COL = 4;  // on row 15, after GAIN dB
+    static const std::vector<int>& xfade_ms();   // 10 25 50 100 250 500
+    static std::vector<std::vector<Cell>> page_rows(const SampleEditorState& s, int page);
+    // The cursor moves on the page's grid; a cell the page no longer shows moves it to one it does.
+    static void step_row(SampleEditorState& s, int delta);
+    static void step_col(SampleEditorState& s, int delta);
+    static void snap_cursor(SampleEditorState& s);
+    static void set_page(SampleEditorState& s, int page);   // wraps; each page keeps its cursor
     static constexpr int TO_INST_ROW = 12;
     static constexpr int TO_INST_COL = 4;
     static constexpr int FIND_HITS_COL = 5;
@@ -284,6 +353,7 @@ public:
     static const std::vector<std::string>& fx_types();         // OTT / DUST / DRIVE / EQ / SYNC
     static const std::vector<std::string>& sync_types();       // RPITCH / TSTRETCH
     static const std::vector<std::string>& slice_methods();    // TRANSIENT / DIVIDE / OFF / MANUAL
+    static const std::vector<std::string>& slice_types();      // DRUMS / TONAL
     static const std::vector<std::string>& ops_row1();         // CROP COPY CUT DUPL PASTE DEL
     static const std::vector<std::string>& ops_row2();         // NORM FADE+ FADE- SLNC REV UNDO
     static const std::vector<std::string>& ops_row3();         // DC FIX / INVERT / DECLICK / GAIN dB
@@ -303,11 +373,9 @@ public:
     static constexpr int SLICE_OFF       = 2;
     // ⚠️ Appended after OFF: `sliceMethod` survives a session.
     static constexpr int SLICE_MANUAL    = 3;
+    static constexpr int SLICE_BEAT      = 4;   // marks on a beat grid at TEMPO (beatBpm, beatGrid)
+    static const std::vector<std::string>& beat_grids();   // 1/4 / 1/8 / 1/16
 
-    // Rows 3–7 and the spacers are skipped, and row 11 too with slicing OFF; row 1 and 19 wrap.
-    static int row_above(int row, int slice_method = -1);
-    static int row_below(int row, int slice_method = -1);
-    static int max_col_for_row(int row, int slice_method = SLICE_OFF);
 
 
     void draw(Canvas& c, int x, int y, const SampleEditorState& s, const Theme& t) const;
@@ -316,7 +384,13 @@ public:
 
     SampleEditorInputResult handle_input(SampleEditorState& s, const InputAction& action) const;
 
+    // Seconds to the millisecond, minutes from a minute up: "0.500 s", "1:02.345".
+    static std::string time_text(int64_t frames, int sample_rate);
+
 private:
+    // One cell of a page, by its row/column ID.
+    static void draw_cell(Canvas& c, int x, int y, int w, const Cell& cell, const SampleEditorState& s,
+                          const Theme& t, bool active);
     // The wave, the S/E edges, slice boundaries and the playhead.
     void draw_waveform(Canvas& c, int x, int y, int width, int height,
                        const SampleEditorState& s, const Theme& t) const;

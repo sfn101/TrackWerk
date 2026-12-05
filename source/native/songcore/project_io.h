@@ -355,6 +355,16 @@ inline Instrument parse_instrument(const json& j, int index) {
           for (const auto& e : *it)
               i.sliceMarkers.push_back(e.is_number()
                   ? static_cast<int64_t>(std::clamp(e.get<double>(), 0.0, 2147483647.0)) : 0); }
+    { auto it = j.find("sliceSettings");   // pairs: pitch, pan. Range-checked; past 256 slices unreachable.
+      if (it != j.end() && it->is_array())
+          for (size_t k = 0; k + 1 < it->size() && i.sliceSettings.size() < 256; k += 2) {
+              const auto& p = (*it)[k];
+              const auto& q = (*it)[k + 1];
+              Instrument::SliceSetting ss;
+              ss.pitch = p.is_number() ? static_cast<int>(std::clamp(p.get<double>(), -24.0, 24.0)) : 0;
+              ss.pan   = q.is_number() ? static_cast<int>(std::clamp(q.get<double>(), -1.0, 255.0)) : -1;
+              i.sliceSettings.push_back(ss);
+          } }
     i.midiChannel = get_int(j, "midiChannel", i.midiChannel);
     i.midiBank    = get_int(j, "midiBank", i.midiBank);
     i.midiProgram = get_int(j, "midiProgram", i.midiProgram);
@@ -983,6 +993,19 @@ inline void emit_instrument(JsonWriter& w, const Instrument& i) {
         w.begin_array();
         for (int64_t v : i.sliceMarkers) { w.element(); w.value_int(v); }
         w.end_array();
+    }
+    {   // Up to the last slice that differs from the defaults; none, no field.
+        size_t n = i.sliceSettings.size();
+        while (n > 0 && i.sliceSettings[n - 1] == Instrument::SliceSetting{}) --n;
+        if (n > 0) {
+            w.key("sliceSettings");
+            w.begin_array();
+            for (size_t k = 0; k < n; ++k) {
+                w.element(); w.value_int(i.sliceSettings[k].pitch);
+                w.element(); w.value_int(i.sliceSettings[k].pan);
+            }
+            w.end_array();
+        }
     }
     // EXTERNAL: every field default-guarded; `midiCC` whole-or-nothing, so others grow no "{}".
     if (i.midiChannel != 0)  w.field_int("midiChannel", i.midiChannel);

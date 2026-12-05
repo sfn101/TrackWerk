@@ -620,6 +620,7 @@ bool load_instrument_sample(Engine* engine, Project& project, int id, const std:
     ins.sliceMarkers   = is_native_compressed(path_extension_lower(path))
                              ? std::vector<int64_t>{}
                              : read_cue_markers(path);
+    ins.sliceSettings.clear();   // another sample: the old slices' pitch and pan do not belong to it
 
     const float deviceRate = static_cast<float>(engine->getSampleRate());
     routing.sampleRateRatio[id] = deviceRate / static_cast<float>(fileRate);
@@ -700,6 +701,7 @@ bool apply_instrument_preset(Engine* engine, Project& project, int id, const Ins
 
     // The preset's markers win over the file's.
     project.instruments[static_cast<size_t>(id)].sliceMarkers = src.sliceMarkers;
+    project.instruments[static_cast<size_t>(id)].sliceSettings = src.sliceSettings;
     return true;
 }
 

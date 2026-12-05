@@ -250,6 +250,9 @@ public:
     void removeDcOffsetSample(int id, int startFrame, int endFrame);
     void invertPolaritySample(int id, int startFrame, int endFrame);
     void declickSample(int id, int startFrame, int endFrame, int edgeFrames);
+    // XFADE's first half: the loop's first `frames` become its last `frames` fading out (equal power)
+    // over its first ones fading in. The caller then deletes the last `frames`, so the end flows into the start.
+    void crossfadeLoopHead(int id, int startFrame, int endFrame, int frames);
     // False leaves both the sample and previous Undo untouched; callers abort the edit then.
     // The backup takes the RATE basis along (the cached original, its rate, the RATE/BIT step), so an
     // Undo brings back the whole state: later RATE steps start from the same original as before.
@@ -257,7 +260,17 @@ public:
     // backup and any staged copy as one peak, so the sum, not each part, has to fit the budget.
     bool backupSample(int id, int64_t extraBytes = 0);
     // True when the backup buffer was restored; false for a level Undo or nothing to undo.
+    // Steps back one: what was current goes on the redo list, the next older backup becomes current.
     bool undoSample(int id);
+    // Steps forward one (after undoSample); false: nothing to redo, or no memory (nothing changed).
+    bool redoSample(int id);
+    // How many UNDO / REDO steps the slot holds. The history is held to undo_budget_bytes(), the
+    // oldest steps dropped first; a new edit drops the redo list.
+    int  undoDepth(int id) const;
+    int  redoDepth(int id) const;
+    void clearSampleRedo(int id);
+    // 32 MB on a device with 1 GB or less (the handhelds), 128 MB on Android, 256 MB elsewhere.
+    static int64_t undo_budget_bytes();
     // A destructive edit off HIGH: the active buffer becomes the new original at its own rate (as
     // pitch, stretch and sync do), so a later RATE step can never bring back what the edit changed.
     void adoptSampleAsOriginal(int id);
@@ -305,13 +318,16 @@ public:
     void timeStretchSample(int id, float ratio, float grainMs, float sampleRate);
     // fxType 0=OTT, 1=DUST, 2=DRIVE, 3=EQ.
     // ⚠️ `fxValue` is the amount (0-255) for the first three but an EQ preset slot for EQ.
-    void applySampleFx(int id, int fxType, int fxValue, float sampleRate, int limiterPreGain = 0);
+    // `first`..`end` (frames; end −1 = the sample's end) is the part processed; the rest is untouched.
+    void applySampleFx(int id, int fxType, int fxValue, float sampleRate, int limiterPreGain = 0,
+                       int first = 0, int end = -1);
     // Nearest zero crossing to `frame`: dir>0 forward only, <0 backward only, 0 either; `frame` if none.
     // One direction keeps marker snapping monotonic. `sourceMode` is the editor's SOURCE.
     int  findZeroCrossing(int id, int frame, int dir = 0, int searchRadius = 512, int sourceMode = 0);
     struct TransientScan {
         int first = 0, end = -1, sourceMode = 2;
         bool snap = false, cancellable = false;
+        int type = 0, count = 0;   // pt::OnsetType; COUNT 0 = as many as stand out, else the N strongest
     };
     // UI-thread scan of the selected PCM signal. Higher sensitivity admits weaker attacks.
     int detectTransients(int id, int sensitivity, int sourceRate, const TransientScan& scan,
@@ -936,6 +952,17 @@ private:
     };
     std::array<HeldBackup, 256> heldBackup{};
     void freeHeldBackup(int id);
+    // UNDO steps older than the current backup (newest last) and REDO steps (newest last). Same shape
+    // as HeldBackup: a full copy, or a level edit's range undo. UI thread only, as the backup.
+    std::array<std::vector<HeldBackup>, 256> undoHistory, redoHistory;
+    static int64_t step_bytes(const HeldBackup& s);
+    void freeStep(HeldBackup& s);
+    void freeHistory(std::vector<HeldBackup>& list);
+    void archiveBackup(int id);              // the current backup → the history's top, then the budget
+    void trimUndoHistory(int id);
+    bool copyCurrentSample(int id, HeldBackup& out);   // a full copy of the slot as it is now
+    bool restoreSampleStep(int id, const HeldBackup& step);   // the slot as `step` holds it
+    bool undoSampleBuffer(int id);   // the full-copy half of undoSample (the backup restored, kept)
     void dropRateBasis(int id) { freeRateCache(id); sampleLevel[id].rate = 1; }   // edit lock held
     uint8_t  sampleBitDepth[256];
     bool     sampleIsFloat[256] = {};

@@ -84,6 +84,8 @@ struct Sample {
     void tap(int row, int column) {
         state.sampleEditor.cursorRow = row;
         state.sampleEditor.cursorCol = column;
+        // OVERWRITE asks first (A, then A again): a tap on it here means both presses.
+        if (row == 19 && column == 2) dispatch.on_button_a();
         dispatch.on_button_a();
     }
 };
@@ -144,6 +146,7 @@ void refused_copy(const std::filesystem::path& root, int column, int channel) {
     assert(editor.toolMessage == "EDIT CANCELLED: NOT ENOUGH MEMORY TO COPY");
     assert(s.host.clipboard_length() == 1024 && pcm(s) == before && s.host.sample_generation(s.slot) == generation);
     assert(editor.selectionStart == 8192 && editor.selectionEnd == 10240 && editor.marker_count() == 1);
+    while (!editor.history.empty() && !editor.history.back().audio) editor.history.pop_back();   // the marks steps are undone first; this check is about the audio step behind them
     s.tap(14, 5);
     assert(pcm(s) == original);
     std::cout << (column == 2 ? "CUT" : "DUPL") << " with channel " << channel << " refused: kept\n";

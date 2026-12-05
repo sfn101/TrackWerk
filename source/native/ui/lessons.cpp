@@ -399,7 +399,9 @@ bool l8_done(const AppState& s, int step) {
     const Project& p = *s.project;
     const auto* piano = inst_on(p, CHOPS_TRACK);
     const bool isPiano = path_has(piano, "piano-gymnopedie");
-    const bool chopped = isPiano && piano->sliceMarkers.size() >= 6;
+    // Note chops, not scraps: TONAL finds about 18, DRUMS 93.
+    const auto notes = [](size_t marks) { return marks >= 6 && marks <= 40; };
+    const bool chopped = isPiano && notes(piano->sliceMarkers.size());
     const bool editing = s.currentScreen == ScreenType::SAMPLE_EDITOR;
     switch (step) {
         case TEMPO88: return p.tempo == 88;
@@ -408,8 +410,12 @@ bool l8_done(const AppState& s, int step) {
         case OPEN_LOAD: return s.currentScreen == ScreenType::FILE_BROWSER || isPiano;
         case PIANO: return isPiano;
         case OPEN_EDITOR: return (editing && isPiano) || chopped;
-        case FIND:   // the hits are on show, or kept in the editor (not yet saved), or saved
-            return (editing && (s.sampleEditor.hitReview.open || s.sampleEditor.method_markers().size() >= 6)) || chopped;
+        case FIND: {   // TONAL hits on show, or kept in the editor (not yet saved), or saved
+            const auto& se = s.sampleEditor;
+            const bool tonal = se.sliceType == 1;   // pt::ONSET_TONAL
+            return (editing && tonal && (se.hitReview.open ? notes(se.hitReview.hits.size()) : notes(se.method_markers().size()))) ||
+                   chopped;
+        }
         case KEEP: return chopped;
         case CUT: return isPiano && piano->slicingMode == 1;
         case PITCH_DOWN: return isPiano && piano->root == Note{10, 3};
@@ -544,8 +550,8 @@ const FirstBeatText L8_TEXT[L8_COUNT + 1] = {
     {"Open its instrument", "Go to INSTRUMENT and press A on LOAD.", "Press R+Right. LOAD is at the top", "We load a recording into this instrument."},
     {"Find the piano recording", "R+Right takes you home. Open Samples.", "Then TrackWerk Lessons, then the piano", "A piano piece by Satie, free to use."},
     {"Open the sample editor", "Back in INSTRUMENT, press A on EDIT >.", "EDIT > is at the top, right of LOAD", "Here we cut the recording into chops."},
-    {"Find the notes", "Set MODE to TRANSIENT, then FIND HITS.", "MODE: hold A + Right. FIND HITS: go down", "TRANSIENT finds where each note starts."},
-    {"Keep the chops", "Press A to keep them, then OVERWRITE.", "OVERWRITE: at the bottom, right of SAVE", "Saved in the file, each chop is a pad."},
+    {"Find the notes", "MODE TRANSIENT, TYPE TONAL, then FIND HITS.", "A + Right on each. FIND HITS: under MODE", "TONAL: one cut per note. Retry: CLEAR MARKS"},
+    {"Keep the chops", "Press A to keep them, then OVERWRITE.", "R+Left: FILE. Down to OVERWRITE, A twice", "Saved in the file, each chop is a pad."},
     {"Make each chop stop", "Go back to INSTRUMENT, set SLICE to CUT.", "Press B. SLICE is right of EQ: A + Right", "CUT ends a chop where the next one begins."},
     {"Pitch the record down", "Set ROOT to A#3, two notes lower.", "ROOT is under NAME. Hold A, Left twice", "Slower, warmer, heavier."},
     {"Flip it", "In the phrase: C-4, C#4, D-4 on 00 03 0A.", "R+Left. Each note plays one chop", "C-4 plays chop 0, C#4 chop 1, and on."},

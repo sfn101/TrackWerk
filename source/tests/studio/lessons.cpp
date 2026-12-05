@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <cstdio>
 #include <filesystem>
 #include <iostream>
 #include <memory>
@@ -785,7 +786,7 @@ int main(int argc, char** argv) {
     r.tap(Button::B);   // the helper opens it again
     r.line = __LINE__; r.load_lesson_sample("piano-gymnopedie-chops");
     assert(r.step() == ++k8);
-    // The sample editor: MODE TRANSIENT, FIND HITS, A keeps them, OVERWRITE.
+    // The sample editor: MODE TRANSIENT, TYPE TONAL, FIND HITS, A keeps them, OVERWRITE on the FILE page.
     r.line = __LINE__; r.inst_cursor(0, 3);
     r.tap(Button::A);
     assert(r.state.currentScreen == ScreenType::SAMPLE_EDITOR && r.step() == ++k8);
@@ -793,14 +794,31 @@ int main(int argc, char** argv) {
     r.line = __LINE__; r.editor_cursor(10, 0);
     for (int i = 0; i < 4 && se.sliceMethod != 0; ++i) r.a_with(Button::DPAD_RIGHT);
     assert(se.sliceMethod == 0);
-    r.line = __LINE__; r.editor_cursor(12, 5);
+    r.line = __LINE__; r.editor_cursor(10, 2);
+    for (int i = 0; i < 2 && se.sliceType != 1; ++i) r.a_with(Button::DPAD_RIGHT);
+    assert(se.sliceType == 1);   // TONAL
+    r.line = __LINE__; r.editor_cursor(10, 0);
+    r.tap(Button::DPAD_DOWN);   // FIND HITS is under MODE, as the card says
+    assert(se.cursorRow == 12 && se.cursorCol == SampleEditorModule::FIND_HITS_COL);
     r.tap(Button::A);   // FIND HITS
-    assert(se.hitReview.open && se.hitReview.hits.size() >= 6 && r.step() == ++k8);
+    assert(se.hitReview.open && r.step() == ++k8);
+    {   // Gymno Flip's 18 chops (demo_song.cpp): each has a hit within 30 ms, so the flip plays notes.
+        const double cuts[] = {0.81, 2.39, 3.19, 4.90, 5.72, 7.39, 8.21, 9.87, 10.61, 11.28, 11.99,
+                               12.77, 13.45, 14.13, 14.82, 15.56, 16.29, 17.10};
+        int found = 0;
+        for (const double c : cuts)
+            for (const int h : se.hitReview.hits)
+                if (std::fabs(h / double(se.sampleRate) - c) < .03) { ++found; break; }
+        std::printf("      lesson 8 FIND HITS, TONAL: %zu hits, %d of the 18 chops\n", se.hitReview.hits.size(), found);
+        assert(found == 18 && se.hitReview.hits.size() <= 22);
+    }
     r.tap(Button::A);   // keep them
     assert(!se.hitReview.open);
+    r.hold_tap(Button::R_SHIFT, Button::DPAD_LEFT);   // SLICE wraps round to FILE
+    assert(se.page == SampleEditorModule::PAGE_FILE);
     r.line = __LINE__; r.editor_cursor(19, 2);
-    r.tap(Button::A);   // OVERWRITE
-    if (r.state.confirm.is_open()) r.tap(Button::A);
+    r.tap(Button::A);   // OVERWRITE asks
+    r.tap(Button::A);   // and replaces the file
     for (int i = 0; i < 4 && r.state.currentScreen == ScreenType::SAMPLE_EDITOR; ++i) r.tap(Button::B);
     assert(r.state.currentScreen == ScreenType::INSTRUMENT && r.step() == ++k8);
     const auto& pianoIns = [&]() -> const songcore::Instrument& { return r.p().instruments[static_cast<size_t>(piano)]; };

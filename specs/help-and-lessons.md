@@ -245,7 +245,8 @@ Late Train (jazz). The next release bundles them with Gymno Flip's samples.
   AMT 80, DRIVE 50; the strings' ADSR ATK 50. The bass is whatever the user picked in lesson 3, so the lesson sets
   the filter and the envelope up rather than assuming a preset's.
 - **Lesson 8, sampling**: its own song, `FLIP` (`lesson_song_base`), from an empty project: TEMPO 88; LOAD the piano
-  from `TrackWerk Lessons`; SAMPLE EDITOR MODE TRANSIENT, FIND HITS, A, OVERWRITE (six chops or more); SLICE CUT; ROOT
+  from `TrackWerk Lessons`; SAMPLE EDITOR (SLICE page) MODE TRANSIENT, TYPE TONAL, FIND HITS, A, then OVERWRITE on the
+  FILE page (6 to 40 chops: TONAL gives the demo's 18, DRUMS 93 scraps); SLICE CUT; ROOT
   A#3; three chop notes; kick, snare (LAT) and hats loaded from the same folder; SWING 58; resample the beat (SONG
   mark, A,A). The user's chops come from the transient search, so their flip differs a little from Gymno Flip.
 - **Lesson 9, mixing**: a new song's faders start at 80: hats and conga down to 60, strings to 70; the hat's PAN
@@ -278,23 +279,15 @@ Late Train (jazz). The next release bundles them with Gymno Flip's samples.
 - Check: `ptlessons-check` plays lessons 2-10 with real buttons (the file browser, the sample editor's transient
   search, resampling and the exports included) and tests the bundled content's copy.
 
-### Paused 2026-12-02: where to pick up
+### Resumed 2026-12-05, after item 23
 
-Paused for item 23 (`slicer-enhancements.md`), because lesson 8 cannot work with today's hit finder.
-
-- **State:** branch `lessons-c3`, 9 commits ahead of `main`, pushed, CI green, not merged. Built and checked: lessons
-  7-10, bundled content (`source/content/`, `native/ui/bundled_content.*`, manifest version 2), the four-line cards in
-  plain words, the step judged afresh, the card moving off the cursor, R+Right home in the file browser, Gymno Flip in
-  its own folder with its chop points in its piano WAV.
-- **Blocked:** lesson 8, step 7 "Find the notes" (`L8_TEXT`, `FIND` in `lessons.cpp`): FIND HITS at the default SENS
-  finds 93 hits on `piano-gymnopedie-chops.wav`, 51 at SENS 0, instead of about 18. After item 23 phase 1: the card
-  says to set TYPE to TONAL; after phase 2 it mentions CLEAR; `ptlessons-check`'s lesson 8 walk sets TYPE TONAL and
-  asserts the hits fall near Gymno Flip's 18 chop points, so the flip plays notes, not 40 ms scraps.
-- **Still to do for item 17:** the user's hand test of lessons 7-10 (lesson 8 was tried up to step 9; 7, 9 and 10 not
-  yet); a listen to Gymno Flip loaded from `Projects/Demos/Gymno Flip/`; merge `lessons-c3` into `main` (merge `main`
-  into it first if the slicer work is there), CI, then mark item 17 Done in the roadmap.
-- **User feedback already applied, keep it:** no hidden row numbers in cards, name what the screen shows; talk to a
-  person ("go back to INSTRUMENT"); each card says what we are doing and why.
+- `main` (the slicer and the paged sample editor) merged into `lessons-c3`.
+- Lesson 8 "Find the notes": MODE TRANSIENT, TYPE TONAL, then FIND HITS (under MODE); CLEAR MARKS to start over. The
+  step ticks only with TYPE TONAL and 6-40 hits. "Keep the chops": R+Left wraps from SLICE to the FILE page, and
+  OVERWRITE takes A twice.
+- `ptlessons-check` sets TYPE TONAL and asserts each of Gymno Flip's 18 chop points has a hit within 30 ms.
+- **Still to do:** the user's hand test of lessons 7-10 and a listen to Gymno Flip, then merge into `main` and mark
+  item 17 Done.
 
 ### Accuracy
 

@@ -164,7 +164,9 @@ int prepare_sync_preview(Engine& engine, int id, int sourceMode, const SampleSyn
 // The editor's audition: the sample at its root, DRY.
 // ⚠️ Not `plan_note_on`: its EQ, sends and modulation would hide a zero crossing under a tail.
 template <typename Engine>
-void preview_instrument_dry(Engine& engine, const Instrument& ins, int slotId, float sampleRateRatio) {
+// `pan` 0 left, ½ middle, 1 right: a slice's SLICE PAN when one is auditioned, else the middle.
+void preview_instrument_dry(Engine& engine, const Instrument& ins, int slotId, float sampleRateRatio,
+                            float pan = 0.5f) {
     if (ins.instrumentType == InstrumentType::SOUNDFONT) return;   // no waveform to edit
 
     // ROOT × detune is the playing pitch; C-4 × the rate ratio is this file's "unity". Their quotient
@@ -182,7 +184,7 @@ void preview_instrument_dry(Engine& engine, const Instrument& ins, int slotId, f
 
     engine.scheduleNote(engine.getCurrentFrame() + 100, slotId, Engine::PREVIEW_LANE,
                         /*frequency=*/targetFreq, /*baseFrequency=*/baseFreq, /*volume=*/1.0f,
-                        /*phraseVolume=*/1.0f, /*pan=*/0.5f);
+                        /*phraseVolume=*/1.0f, pan);
 }
 
 // ─── SAVE and CHOP ───────────────────────────────────────────────────────────────────────────────

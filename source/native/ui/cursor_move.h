@@ -130,31 +130,13 @@ inline void snap_instrument_cursor(AppState& s) {
 }
 
 
-// ─── SAMPLE EDITOR: sparse rows (ui/modules/sample_editor.h), so a step is a lookup ──────────────
+// ─── SAMPLE EDITOR: the page on screen (SampleEditorModule::page_rows) decides where a step lands ──────────────
 namespace detail {
 
-inline void sample_editor_step_row(AppState& s, int delta) {
-    SampleEditorState& se = s.sampleEditor;
-    const int newRow = (delta < 0) ? SampleEditorModule::row_above(se.cursorRow, se.sliceMethod)
-                                   : SampleEditorModule::row_below(se.cursorRow, se.sliceMethod);
-    se.cursorRow = newRow;
-    se.cursorCol = std::min(se.cursorCol,
-                            SampleEditorModule::max_col_for_row(newRow, se.sliceMethod));
-}
+inline void sample_editor_step_row(AppState& s, int delta) { SampleEditorModule::step_row(s.sampleEditor, delta); }
 
-// The two op rows (13, 14) wrap; every other row clamps.
-inline void sample_editor_step_col(AppState& s, int delta) {
-    SampleEditorState& se     = s.sampleEditor;
-    const int          maxCol = SampleEditorModule::max_col_for_row(se.cursorRow, se.sliceMethod);
-    const bool         isOps  = (se.cursorRow == 13 || se.cursorRow == 14);
-
-    if (isOps) {
-        se.cursorCol = (delta < 0) ? ((se.cursorCol == 0) ? maxCol : se.cursorCol - 1)
-                                   : ((se.cursorCol + 1) % (maxCol + 1));
-    } else {
-        se.cursorCol = std::clamp(se.cursorCol + delta, 0, maxCol);
-    }
-}
+// Within the row on screen; it stops at the row's ends.
+inline void sample_editor_step_col(AppState& s, int delta) { SampleEditorModule::step_col(s.sampleEditor, delta); }
 
 inline void instrument_step_row(AppState& s, int delta) {
     const songcore::InstrumentType ty = instrument_type_of(s);

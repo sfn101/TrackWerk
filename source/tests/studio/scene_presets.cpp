@@ -191,7 +191,7 @@ int main(int argc, char** argv) {
         view("chain",i);
         state.currentScreen = ScreenType::SAMPLE_EDITOR;
         layout.draw(canvas,state);
-        const int startMarker = 10 + (composition.splitSampler ? 406 : 620) / 5;
+        const int startMarker = 10 + 620 / 5;   // every theme has the paged editor: the wave spans the row
         assert(count_pixels(canvas,startMarker,103,1,80,theme.textTitle) > 60);
         view("sample",i);
         assert(sample.selectionStart == 38400 && sample.selectionEnd == 144000);

@@ -316,6 +316,8 @@ private:
             !se.levelEdit.open() && !se.manual_markers_live()) {
             AudioEngine::TransientScan scan;
             scan.sourceMode = se.sourceMode;
+            scan.type = se.sliceType;
+            scan.count = se.sliceCount;
             se.transientMarkers = host.detect_transients(se.instrumentId, se.sliceSensitivity, scan);
             se.transientScanReady = true;
             se.sliceIndex = 0;   // the selection is not touched: detecting is not choosing

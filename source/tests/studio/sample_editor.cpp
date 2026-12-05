@@ -54,9 +54,22 @@ int main(int argc,char** argv) {
     shot(std::filesystem::path(argv[1])/"sample-detail.ppm",s);
     SampleEditorModule m;s.cursorRow=1;s.cursorCol=0;
     m.handle_input(s,{ActionType::SET_VALUE,99});assert(s.zoomLevel==s.max_zoom());
-    assert(SampleEditorModule::row_below(8)==9&&SampleEditorModule::row_above(10)==9);
-    assert(SampleEditorModule::row_below(14)==15&&SampleEditorModule::row_above(16)==15);
-    assert(SampleEditorModule::max_col_for_row(9)==4&&SampleEditorModule::max_col_for_row(15)==3);
+    // The pages (specs/sample-editor-pages.md): the strip on top of every page, rows that wrap,
+    // columns that keep their place across the screen, and each page its own cursor.
+    s.sliceMethod=SampleEditorModule::SLICE_MANUAL;s.page=SampleEditorModule::PAGE_EDIT;s.cursorRow=8;s.cursorCol=0;
+    SampleEditorModule::step_row(s,-1);assert(s.cursorRow==9&&s.cursorCol==0);          // START -> FIT, the same place
+    SampleEditorModule::step_row(s,-1);assert(s.cursorRow==15&&s.cursorCol==0);         // FIT wraps to DC FIX, the same place
+    SampleEditorModule::step_row(s,1);SampleEditorModule::step_row(s,1);
+    SampleEditorModule::step_col(s,1);assert(s.cursorRow==8&&s.cursorCol==1);           // START -> END
+    SampleEditorModule::step_col(s,1);assert(s.cursorRow==8&&s.cursorCol==1);           // LENGTH is never the cursor
+    SampleEditorModule::step_row(s,1);assert(s.cursorRow==12&&s.cursorCol==2);          // END -> SEL SLICE, the same place
+    SampleEditorModule::set_page(s,SampleEditorModule::PAGE_SLICE);assert(s.cursorRow==11&&s.cursorCol==0);
+    SampleEditorModule::set_page(s,SampleEditorModule::PAGE_SLICE-1);assert(s.page==SampleEditorModule::PAGE_FILE);
+    SampleEditorModule::set_page(s,SampleEditorModule::PAGE_EDIT);assert(s.cursorRow==12&&s.cursorCol==2);   // kept
+    s.page=SampleEditorModule::PAGE_SLICE;s.sliceMethod=SampleEditorModule::SLICE_OFF;s.cursorRow=11;s.cursorCol=1;
+    SampleEditorModule::snap_cursor(s);assert(s.cursorRow==10&&s.cursorCol==0);         // slicing OFF: MODE
+    assert(SampleEditorModule::time_text(48000*62+17280,48000)=="1:02.360"&&SampleEditorModule::time_text(24000,48000)=="0.500 s");
+    s.page=0;s.sliceMethod=SampleEditorModule::SLICE_OFF;
     // Exercise the actual dispatcher, including removing the last computed divide boundary.
     auto engine=std::make_unique<AudioEngine>();songcore::SongcoreHost host(engine.get(),48000);
     assert(host.push_project(songcore::serialize_project(songcore::make_default_project())));

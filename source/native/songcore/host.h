@@ -385,6 +385,10 @@ class SongcoreHost {
     // A level Undo, or none, leaves the ratio as it is.
     // True when a backup buffer came back (a level Undo, or none, is false).
     bool undo_sample(int id);
+    bool redo_sample(int id);   // false: nothing to redo, or no memory for it (nothing changed)
+    int  undo_depth(int id) const { return engine_ ? engine_->undoDepth(id) : 0; }
+    int  redo_depth(int id) const { return engine_ ? engine_->redoDepth(id) : 0; }
+    void clear_sample_redo(int id) { if (engine_) engine_->clearSampleRedo(id); }
     // Before a destructive edit off HIGH: the active buffer becomes the original (sample_edit.h).
     void adopt_sample_as_original(int id) { if (engine_) engine_->adoptSampleAsOriginal(id); rateCache_.clear(id); }
     // The RATE step (1, 2, 4) and BIT depth the buffer is at, for the editor's cells.
@@ -420,13 +424,14 @@ class SongcoreHost {
     void remove_dc_offset_sample(int id, int start, int end) { if (engine_) engine_->removeDcOffsetSample(id, start, end); }
     void invert_polarity_sample(int id, int start, int end) { if (engine_) engine_->invertPolaritySample(id, start, end); }
     void declick_sample(int id, int start, int end, int edgeFrames) { if (engine_) engine_->declickSample(id, start, end, edgeFrames); }
+    void crossfade_loop_head(int id, int start, int end, int frames) { if (engine_) engine_->crossfadeLoopHead(id, start, end, frames); }
 
     // The FX row: START applies for real and plays, the next gesture restores this backup; only APPLY
     // keeps it. Separate from the undo slot.
     bool save_fx_preview_backup(int id) { return engine_ && engine_->saveFxPreviewBackup(id); }
     void restore_fx_preview_backup() { if (engine_) engine_->restoreFxPreviewBackup(); }
 
-    void apply_sample_fx(int id, int fxType, int fxValue);
+    void apply_sample_fx(int id, int fxType, int fxValue, int first = 0, int end = -1);
 
     // The three that change the rate ratio, so live in songcore (sample_edit.h).
     void apply_rate_and_bits(int id, int factor, int bits);
@@ -440,8 +445,10 @@ class SongcoreHost {
     // ⚠️ The window goes in as FRAMES, not the 0-255 start/end grid — the audition must be exactly
     // what CROP keeps. It is read when the note fires, so `finish_sample_preview()` ends it later.
     // False: the audition copy could not be had (memory); nothing plays.
+    // `panByte` 0..255 places it (a slice's SLICE PAN); −1 = the middle, as every audition before it.
     bool preview_sample_editor(int id, int sourceMode, int64_t selStart, int64_t selEnd,
-                               int totalFrames, int pitchSemitones, const SampleSync& sync = {});
+                               int totalFrames, int pitchSemitones, const SampleSync& sync = {},
+                               int panByte = -1);
     bool preview_sample_chop(int id, int sourceMode, int first, int end, float gain = 1.f);
 
     // Put the instrument back (window, EQ, sends, modulation) — on the dispatcher's 100 ms deadline,

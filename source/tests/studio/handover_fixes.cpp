@@ -201,7 +201,15 @@ void rack_checks() {
         std::vector<float> reference(2 * 4800, 0.f);
         for (int at = 0; at < 4800; at += 48) fresh.process(reference.data() + 2 * at, 48, 2, 48000);
         double peak = 0, diff = 0;
-        for (size_t i = 0; i < after.size(); ++i) { peak = std::fmax(peak, std::fabs(after[i])); diff = std::fmax(diff, std::fabs(after[i] - reference[i])); }
+        size_t firstDiff = after.size();
+        for (size_t i = 0; i < after.size(); ++i) {
+            peak = std::fmax(peak, std::fabs(after[i]));
+            diff = std::fmax(diff, std::fabs(after[i] - reference[i]));
+            if (firstDiff == after.size() && std::fabs(after[i] - reference[i]) >= 1e-6) firstDiff = i;
+        }
+        if (firstDiff < after.size())
+            std::printf("K3 fx %2d: first difference at sample %zu (frame %zu): %.9f vs %.9f\n", fx, firstDiff, firstDiff / 2,
+                        after[firstDiff], reference[firstDiff]);
         std::printf("K3 fx %2d: re-enabled peak %.6f, differs from a fresh rack by %.2e\n", fx, peak, diff);
         assert(diff < 1e-6);
         if (fx == 0) assert(peak < 1e-6);   // bare rack: silence stays silence
@@ -230,6 +238,7 @@ void rack_checks() {
 }  // namespace
 
 int main(int argc, char** argv) {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);   // what was printed survives a failed assert
     assert(argc == 2);
     const auto dir = std::filesystem::absolute(argv[1]);
     std::filesystem::remove_all(dir);

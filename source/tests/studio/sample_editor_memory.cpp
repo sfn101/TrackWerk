@@ -86,6 +86,8 @@ struct Sample {
     void tap(int row, int column) {
         state.sampleEditor.cursorRow = row;
         state.sampleEditor.cursorCol = column;
+        // OVERWRITE asks first (A, then A again): a tap on it here means both presses.
+        if (row == 19 && column == 2) dispatch.on_button_a();
         dispatch.on_button_a();
     }
 };
@@ -178,6 +180,7 @@ void marker_edits(const std::filesystem::path& root) {
     select(s, 0, 4096);
     s.tap(14, 1); // FADE+
     add_marker(s, 48000);
+    while (!editor.history.empty() && !editor.history.back().audio) editor.history.pop_back();   // the marks steps are undone first; this check is about the audio step behind them
     s.tap(14, 5);
     std::cout << "FADE+ -> ADD @S -> UNDO: " << editor.marker_count()
               << " markers, first " << editor.marker_position(0) << '\n';
@@ -196,6 +199,7 @@ void marker_edits(const std::filesystem::path& root) {
     r.tap(12, 1); // REMOVE the previously scaled marker
     add_marker(r, 24000);
     assert(rate.marker_count() == 1 && rate.marker_position(0) == 24000);
+    while (!rate.history.empty() && !rate.history.back().audio) rate.history.pop_back();   // the marks steps are undone first; this check is about the audio step behind them
     r.tap(14, 5);
     std::cout << "FADE+ -> NORM -> REMOVE -> ADD @S -> UNDO: " << rate.totalFrames
               << " frames, " << rate.marker_count() << " marker, first "
@@ -229,6 +233,7 @@ void failed_replacement(const std::filesystem::path& root, int column, const cha
     assert(s.host.sample_length(s.slot) == frames && editor.totalFrames == frames);
     assert(editor.selectionStart == 0 && editor.selectionEnd == 120000 && editor.marker_count() == 1);
     const int clipboard = s.host.clipboard_length();
+    while (!editor.history.empty() && !editor.history.back().audio) editor.history.pop_back();   // the marks steps are undone first; this check is about the audio step behind them
     s.tap(14, 5);
     const float peakAfterUndo = s.host.sample_level_peak(s.slot, 0, 4096);
     std::cout << name << " channel " << channel << ": reported; clipboard 1024 -> " << clipboard

@@ -33,7 +33,7 @@ struct Layout {
 };
 inline constexpr int kLayouts = 2;
 // Raised when the split layout's defaults change, so saved edits of the old one are dropped.
-inline constexpr int kSplitLayoutVersion = 4;
+inline constexpr int kSplitLayoutVersion = 5;
 // The split keyboard plays as a button accordion: 10 columns (left to right on the desk, both
 // hands) of 3 buttons (0 bottom, 1 home, 2 top). Button `col * 3 + row` is piano key `col * 3 + row`.
 inline constexpr int kAccordionCols = 10, kAccordionRows = 3, kAccordionKeys = kAccordionCols * kAccordionRows;

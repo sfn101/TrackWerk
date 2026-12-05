@@ -289,7 +289,8 @@ struct Lab {
     std::map<int, std::vector<int>> down;
     int  refs[128] = {};
     std::atomic<int> sounding{0};
-    bool accordionChords = false;   // the split keyboard's accordion: false single notes, true chords
+    bool accordionChords = false;   // the split keyboard's buttons: false single notes, true chords
+    int scaleRoot = 0, scale = 0;   // single notes: the key (0 = C) and the scale (kScales)
     std::map<int, int> downKey;     // source -> the piano key / button it holds, to light it   // notes the piano holds now (the MIDI player reads it)
     uint32_t testOffAt = 0;         // when the test note lets go (SDL ticks), 0 = none
     std::vector<int> held;   // notes HOLD keeps
@@ -380,6 +381,30 @@ struct Lab {
     }
     int midi_of(int pianoKey) const { return 12 * (set.octave + 1) + pianoKey; }
     bool accordion() const { return set.layout == 1; }
+    // Single notes on the split keyboard, "in key" as on a pad controller: every button is a note
+    // of the scale, so nothing sounds wrong. Along a row, the scale climbs left to right across both
+    // hands; the row above is the same notes an octave up (chromatic: carries on instead).
+    struct Scale { const char* name; std::vector<int> steps; };
+    static const std::vector<Scale>& scales() {
+        static const std::vector<Scale> k = {
+            {"Major", {0, 2, 4, 5, 7, 9, 11}},          {"Minor", {0, 2, 3, 5, 7, 8, 10}},
+            {"Dorian", {0, 2, 3, 5, 7, 9, 10}},         {"Mixolydian", {0, 2, 4, 5, 7, 9, 10}},
+            {"Harmonic minor", {0, 2, 3, 5, 7, 8, 11}}, {"Major pentatonic", {0, 2, 4, 7, 9}},
+            {"Minor pentatonic", {0, 3, 5, 7, 10}},     {"Blues", {0, 3, 5, 6, 7, 10}},
+            {"Chromatic", {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}},
+        };
+        return k;
+    }
+    int button_note(int key) const {
+        const int col = key / lab::kAccordionRows - 1, row = key % lab::kAccordionRows;   // column 0 has no keys
+        if (col < 0 || col >= lab::kAccordionCols - 1) return -1;
+        const std::vector<int>& steps = scales()[static_cast<size_t>(std::clamp(scale, 0, static_cast<int>(scales().size()) - 1))].steps;
+        const int n = static_cast<int>(steps.size());
+        const int perRow = lab::kAccordionCols - 1;
+        const int degree = col + row * (n <= perRow ? n : perRow);
+        const int midi = 12 * (set.octave + 1) + scaleRoot + 12 * (degree / n) + steps[static_cast<size_t>(degree % n)];
+        return midi >= 0 && midi < 128 ? midi : -1;
+    }
     // Accordion chord buttons, as on a Stradella bass: columns go round the circle of fifths with C
     // under the left index finger and G under the right; home row major, bottom minor, top 7th.
     static int accordion_root(int key) {
@@ -401,9 +426,10 @@ struct Lab {
         return out;
     }
     void key_down(int source, int pianoKey) {
-        if (accordion() && accordionChords) {
-            if (pianoKey < 0 || pianoKey >= lab::kAccordionKeys) return;
-            press(source, accordion_chord(pianoKey));
+        if (accordion()) {
+            if (pianoKey < lab::kAccordionRows || pianoKey >= lab::kAccordionKeys) return;   // column 0: no keys
+            if (accordionChords) press(source, accordion_chord(pianoKey));
+            else if (button_note(pianoKey) >= 0) press(source, notes_for(button_note(pianoKey)));
         } else {
             const int midi = midi_of(pianoKey);
             if (midi < 0 || midi > 127) return;
@@ -888,8 +914,7 @@ int draw_accordion(Lab& lab, const char* id, float height, bool mapping, bool* h
         if (dk.second >= 0 && dk.second < lab::kAccordionKeys) lit[static_cast<size_t>(dk.second)] = true;
     if (!lab.accordionChords)
         for (int n : lab.held) {   // HOLD keeps single notes sounding: light their buttons too
-            const int k = n - lab.midi_of(0);
-            if (k >= 0 && k < lab::kAccordionKeys) lit[static_cast<size_t>(k)] = true;
+            for (int k = 0; k < lab::kAccordionKeys; ++k) if (lab.button_note(k) == n) lit[static_cast<size_t>(k)] = true;
         }
     const ImU32 ink = IM_COL32(20, 20, 26, 255), inkLight = IM_COL32(235, 235, 240, 255);
     int hover = -1;
@@ -897,6 +922,10 @@ int draw_accordion(Lab& lab, const char* id, float height, bool mapping, bool* h
         for (int row = 0; row < lab::kAccordionRows; ++row) {
             const int k = col * lab::kAccordionRows + row;
             const ImVec2 c = centre(col, row);
+            if (col == 0) {   // the left pinky column: its keys hold modifiers, so it plays nothing
+                dl->AddCircle(c, r, IM_COL32(60, 60, 70, 255), 32, 1.f);
+                continue;
+            }
             if (over(c, r)) hover = k;
             std::string label;
             ImU32 fill;
@@ -907,11 +936,11 @@ int draw_accordion(Lab& lab, const char* id, float height, bool mapping, bool* h
                 label = Lab::accordion_chord_name(k);
                 fill = kRow[row];
             } else {
-                const int midi = lab.midi_of(k);
-                const int pc = midi % 12;
-                dark = pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10;   // sharps dark, as on a button accordion
-                label = fmt("%s%d", kNoteNames[pc], midi / 12 - 1);
-                fill = dark ? IM_COL32(30, 30, 36, 255) : IM_COL32(235, 235, 240, 255);
+                const int midi = lab.button_note(k);
+                const int pc = midi >= 0 ? (midi - lab.scaleRoot + 12) % 12 : -1;
+                dark = pc != 0;   // the key's root notes stand out, the other scale notes are dark
+                label = midi >= 0 ? fmt("%s%d", kNoteNames[midi % 12], midi / 12 - 1) : std::string();
+                fill = dark ? IM_COL32(45, 45, 54, 255) : IM_COL32(235, 235, 240, 255);
             }
             if (lit[static_cast<size_t>(k)]) { fill = IM_COL32(90, 165, 245, 255); dark = false; }
             dl->AddCircleFilled(c, r, fill, 32);
@@ -970,16 +999,34 @@ void piano(Lab& lab) {
     if (lab.accordion()) {
         // The split keyboard's accordion. The mouse plays one button at a time, like the piano.
         ImGui::SameLine(0, 24);
-        ImGui::TextUnformatted("Accordion:");
+        ImGui::TextUnformatted("Buttons:");
         ImGui::SameLine();
         if (ImGui::RadioButton("Single notes", !lab.accordionChords)) lab.accordionChords = false;
-        text_tooltip("Each button plays one note. Each column climbs three semitones from the bottom row up; the next column "
-                     "carries on. PC key X switches.");
+        text_tooltip("Each button plays a note of the chosen key and scale, so nothing sounds wrong. A row climbs the scale "
+                     "left to right across both hands; the row above is the same notes an octave up. Light buttons are the "
+                     "key's root. PC key X switches.");
         ImGui::SameLine();
         if (ImGui::RadioButton("Chords", lab.accordionChords)) lab.accordionChords = true;
         text_tooltip("Each button plays a chord, as on an accordion's bass side: columns go round the circle of fifths "
                      "(C under the left index finger, G under the right), home row major, bottom row minor, top row 7th. "
                      "PC key X switches.");
+        if (!lab.accordionChords) {
+            ImGui::SameLine(0, 24);
+            ImGui::SetNextItemWidth(70);
+            if (ImGui::BeginCombo("Key", kNoteNames[lab.scaleRoot])) {
+                for (int i = 0; i < 12; ++i)
+                    if (ImGui::Selectable(kNoteNames[i], i == lab.scaleRoot)) { lab.all_off(); lab.scaleRoot = i; }
+                ImGui::EndCombo();
+            }
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(170);
+            if (ImGui::BeginCombo("Scale", Lab::scales()[static_cast<size_t>(lab.scale)].name)) {
+                for (int i = 0; i < static_cast<int>(Lab::scales().size()); ++i)
+                    if (ImGui::Selectable(Lab::scales()[static_cast<size_t>(i)].name, i == lab.scale)) { lab.all_off(); lab.scale = i; }
+                ImGui::EndCombo();
+            }
+            text_tooltip("Chromatic plays every note: the rows carry on from each other instead of repeating an octave up.");
+        }
         bool held = false;
         const int k = draw_accordion(lab, "accordion", std::max(90.f, ImGui::GetContentRegionAvail().y - 4.f), false, &held);
         static int mouseButton = -1;
@@ -1099,9 +1146,10 @@ void settings_window(Lab& lab) {
         ImGui::EndCombo();
     }
     text_tooltip("Default: two rows like most trackers, the number row for the black keys of the upper octave.\n"
-                 "My split keyboard: your 36-key board in gaming mode (Esc + X), played as a button accordion; the piano becomes "
-                 "accordion buttons. Single notes: each column climbs three semitones, bottom row up. Chords: the circle of fifths, "
-                 "home row major, bottom minor, top 7th. Thumbs: X switches notes/chords, C octave down, Space octave up, Esc STOP.\nBoth can be changed key by key, and each keeps its own changes.");
+                 "My split keyboard: your 36-key board in gaming mode (Esc + X), played as buttons; the piano becomes your board's "
+                 "shape. Only plain keys play (not the left pinky column or the right thumbs). Single notes: the key and scale you "
+                 "choose, a row climbs the scale across both hands, the row above is an octave up. Chords: the circle of fifths, "
+                 "home row major, bottom minor, top 7th. Thumbs: X notes/chords, C octave down, Space octave up, Esc STOP.\nBoth can be changed key by key, and each keeps its own changes.");
     ImGui::SameLine();
     if (ImGui::Button("Edit piano keys...")) lab.showKeyMap = true;
 
@@ -1383,17 +1431,27 @@ int run_check(Lab& lab, const std::string& root) {
     if (f) std::fprintf(f, "%s: voice cap (notes %d, engine voices %d, limit %d)\n", capOk ? "PASS" : "FAIL", capNotes, capVoices,
                         lab::kAppVoices);
 
-    // Layouts: the split keyboard is the gaming layer as an accordion (5 = first button, held Z = Shift = its button); the default plays C on Z.
+    // Layouts: the split keyboard is the gaming layer's plain keys (4 = first button; Z and held Shift play nothing); the default plays C on Z.
     lab::Settings ls;
     ls.layout = 1;
-    const bool splitOk = lab::piano_key_for(ls, SDL_SCANCODE_5) == 0 && lab::piano_key_for(ls, SDL_SCANCODE_V) == 1 &&
-                         lab::piano_key_for(ls, SDL_SCANCODE_Z) == 2 && lab::piano_key_for(ls, SDL_SCANCODE_LSHIFT) == 2 &&
-                         lab::piano_key_for(ls, SDL_SCANCODE_F) == 13 && lab::piano_key_for(ls, SDL_SCANCODE_I) == 29 &&
-                         ls.keys().octaveUp == SDL_SCANCODE_SPACE;
+    const bool splitOk = lab::piano_key_for(ls, SDL_SCANCODE_Z) == -1 && lab::piano_key_for(ls, SDL_SCANCODE_LSHIFT) == -1 &&
+                         lab::piano_key_for(ls, SDL_SCANCODE_4) == 3 && lab::piano_key_for(ls, SDL_SCANCODE_A) == 4 &&
+                         lab::piano_key_for(ls, SDL_SCANCODE_I) == 29 && ls.keys().octaveUp == SDL_SCANCODE_SPACE;
     ls.layout = 0;
     // Accordion chords: the left index finger's column is C; home C major, top C7, bottom of the next column G minor.
     lab.set.octave = 3;
-    const bool chordsOk = lab.accordion_chord(13) == std::vector<int>{48, 52, 55} &&
+    lab.set.layout = 1;
+    lab.scaleRoot = 0;
+    lab.scale = 0;   // C major: 4 = C3, A (row above) = C4, 3 = D3, 6 (right index) = G3; G minor pentatonic: 4 = G3, 3 = A#3
+    bool scaleOk = lab.button_note(3) == 48 && lab.button_note(4) == 60 && lab.button_note(6) == 50 && lab.button_note(15) == 55 &&
+                   lab.button_note(0) == -1;
+    lab.scaleRoot = 7;
+    lab.scale = 6;
+    scaleOk = scaleOk && lab.button_note(3) == 55 && lab.button_note(6) == 58;
+    lab.scale = 8;   // chromatic: the row above carries on 9 semitones up
+    scaleOk = scaleOk && lab.button_note(4) == 55 + 9;
+    lab.set.layout = 0;
+    const bool chordsOk = scaleOk && lab.accordion_chord(13) == std::vector<int>{48, 52, 55} &&
                           lab.accordion_chord(14) == std::vector<int>{48, 52, 55, 58} &&
                           lab.accordion_chord(15) == std::vector<int>{43, 46, 50} && Lab::accordion_chord_name(15) == "Gm";
     // A split-layout edit survives save and load.

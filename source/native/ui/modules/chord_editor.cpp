@@ -12,8 +12,9 @@ namespace pt::ui {
 namespace {
 
 // The name runs up to 12 letters from valueX: SAVE and LOAD sit past it.
-inline constexpr int CHORD_SAVE_X = 366;
-inline constexpr int CHORD_LOAD_X = 438;
+// A 12-letter name ends at x 339; LOAD ends at 490, clear of the screen's edge on 4:3 and 16:9.
+inline constexpr int CHORD_SAVE_X = 346;
+inline constexpr int CHORD_LOAD_X = 422;
 
 // "+3", "+14", "+0"; padded so the cursor box keeps its width.
 std::string interval_text(int semis) {
@@ -76,7 +77,7 @@ void ChordModule::draw(Canvas& c, int x, int y, const ChordState& s) const {
     c.panel_rect(x, y, WIDTH, ROW_HEIGHT + 3, t.rowEvery4th, with_alpha(t.textParam, .18f), 4);
 
     const int labelX = x + 10;
-    const int valueX = x + 10 + 8 * CHAR_W + 6;   // clear of the longest label, VOICING
+    const int valueX = x + 10 + 7 * CHAR_W + 6;   // clear of the longest label, VOICING
 
     // ── Header: which chord, and how much of the song an edit reaches ────────────────────────────
     const int headerY = y + TEXT_PADDING;

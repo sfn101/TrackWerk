@@ -765,7 +765,7 @@ void studio_synth_edit(AppState& s,songcore::SongcoreHost& host,AudioEngine& eng
   // The words are typed on the keyboard; A+D-pad on this row opens it with the current text.
   auto& k2=s.qwerty;k2=QwertyKeyboardState{};k2.isOpen=true;
   k2.text=s.studioDraft.lyric.empty()?std::string("ribbit ribbit quack la la"):s.studioDraft.lyric;
-  k2.maxLength=studio::sing::kMaxTextChars;k2.textCursor=static_cast<int>(k2.text.size());
+  k2.maxLength=studio::sing::kMaxTextChars;k2.textCursor=k2.letter_count();
   k2.fieldLabel="LYRICS:";k2.context=QwertyContext::LYRIC_EDIT;k2.insertBefore=s.settings.insertBefore;
   s.studioMessage="Type the words. Each note sings the next syllable.";return;}
  else if(k==1){const int x=extra_index(s,i);p.studioSynthParams[x]=studio::synth_param_adjust(s.studioModel,x,p.studioSynthParams[x],direction,coarse);publish(s,host,engine,false);return;}

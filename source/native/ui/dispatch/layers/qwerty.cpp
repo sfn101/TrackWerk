@@ -88,7 +88,7 @@ void InputDispatcher::open_copy_keyboard(QwertyContext c, const std::string& dir
     for (int n = 1; n < 10000; ++n) {
         const std::string suffix = n == 1 ? std::string("-COPY") : "-COPY-" + std::to_string(n);
         const size_t room = static_cast<size_t>(kb.maxLength) > suffix.size() ? kb.maxLength - suffix.size() : 0;
-        name = base.substr(0, room) + suffix;
+        name = base.substr(0, Canvas::glyph_offset(base, static_cast<int>(room))) + suffix;
         if (!fs_.file_exists(typed_save_path(c, dir, name))) break;
     }
     open_qwerty(c, name, kb.label, dir, kb.maxLength, /*clear_on_first_b=*/true);
@@ -165,9 +165,9 @@ void InputDispatcher::open_qwerty(QwertyContext context, const std::string& init
                                   int max_length, bool clear_on_first_b) {
     QwertyKeyboardState k{};
     k.isOpen        = true;
-    k.text          = initial_text.substr(0, static_cast<size_t>(max_length));
+    k.text          = initial_text.substr(0, Canvas::glyph_offset(initial_text, max_length));
     k.maxLength     = max_length;
-    k.textCursor    = static_cast<int>(k.text.size());
+    k.textCursor    = k.letter_count();
     k.fieldLabel    = field_label;
     k.contextExtra  = context_extra;
     k.context       = context;

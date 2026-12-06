@@ -29,6 +29,13 @@
 
 namespace studio {
 
+// The Hann window, shared by every voice (built at program start).
+struct SpectralFreezeWindow {
+    float w[4096];
+    SpectralFreezeWindow() { for (int i = 0; i < 4096; ++i) w[i] = .5f - .5f * std::cos(6.2831853f * i / 4096); }
+};
+inline const SpectralFreezeWindow kSpectralFreezeWindow;
+
 class SpectralFreeze {
 public:
     static constexpr int kN = 4096;           // frame
@@ -38,7 +45,6 @@ public:
     static constexpr float kRootHz = 261.6256f;   // C4 plays the source at its own pitch
 
     SpectralFreeze() {
-        for (int i = 0; i < kN; ++i) window_[i] = .5f - .5f * std::cos(6.2831853f * i / kN);
         size_t need = 0;
         kiss_fftr_alloc(kN, 0, nullptr, &need);
         size_t len = sizeof(forwardMem_);
@@ -95,6 +101,7 @@ private:
 
     // One frame of the source at `start`, windowed, into |X| (and the bin phases, if asked).
     void analyse(int start, float* magnitudes, float* phases = nullptr) {
+        spectrumMoved_ = true;
         for (int i = 0; i < kN; ++i) frame_[i] = src_[start + i] * window_[i];
         kiss_fftr(forward_, frame_, half_);
         for (int k = 0; k < kBins; ++k) {
@@ -124,6 +131,7 @@ private:
 
     // The built-in source: a sung "ah" on C3 — harmonics shaped by three formants — as magnitudes.
     void builtin(float* magnitudes) {
+        spectrumMoved_ = true;
         std::fill(magnitudes, magnitudes + kBins, 0.f);
         for (int k = 0; k < kBins; ++k) binFreq_[k] = float(k);
         const float f0 = 130.81f;
@@ -159,6 +167,7 @@ private:
                 analyse(at, fresh_);
                 const float blend = .25f * b;
                 for (int k = 0; k < kBins; ++k) mag_[k] += blend * (fresh_[k] - mag_[k]);
+                spectrumMoved_ = true;
             }
         } else if (!captured_ || (!hasSource && lastStart_ != -2)) {
             // No PCM lent: a new note (or a slot without a source) speaks the built-in vowel.
@@ -177,24 +186,38 @@ private:
         if (tilt != lastTilt_) {   // pow per bin only when Tilt moved
             lastTilt_ = tilt;
             for (int k = 1; k < kN / 2; ++k) tiltGain_[k] = std::pow(float(k) / 96.f, tilt);   // ≈ 1.1 kHz pivot
+            spectrumMoved_ = true;
         }
-        float energy = 0.f;
+        // Each bin's level and phase step depend only on the spectrum, ratio and tilt: recomputed when
+        // one of them moved, so a steady freeze spends its time on the phases alone.
+        if (spectrumMoved_ || ratio != lastRatio_) {
+            spectrumMoved_ = false;
+            lastRatio_ = ratio;
+            float energy = 0.f;
+            for (int k = 1; k < kN / 2; ++k) {
+                const float from = k / ratio;
+                const int i = int(from);
+                float m = 0.f, freq = float(k);
+                if (i + 1 < kBins) {
+                    m = mag_[i] + (from - i) * (mag_[i + 1] - mag_[i]);
+                    freq = (binFreq_[i] + (from - i) * (binFreq_[i + 1] - binFreq_[i])) * ratio;
+                }
+                m *= tiltGain_[k];
+                level_[k] = m;
+                advance_[k] = 6.2831853f * freq * kHop / kN;
+                energy += m * m;
+            }
+            energy_ = energy;
+        }
+        const float energy = energy_;
         spec_[0] = {0.f, 0.f};
         spec_[kN / 2] = {0.f, 0.f};
         for (int k = 1; k < kN / 2; ++k) {
-            const float from = k / ratio;
-            const int i = int(from);
-            float m = 0.f, freq = float(k);
-            if (i + 1 < kBins) {
-                m = mag_[i] + (from - i) * (mag_[i + 1] - mag_[i]);
-                freq = (binFreq_[i] + (from - i) * (binFreq_[i + 1] - binFreq_[i])) * ratio;
-            }
-            m *= tiltGain_[k];
-            phase_[k] += 6.2831853f * freq * kHop / kN + jitter * 3.1415927f * (random() * 2.f - 1.f);
+            const float m = level_[k];
+            phase_[k] += advance_[k] + jitter * 3.1415927f * (random() * 2.f - 1.f);
             phase_[k] -= 6.2831853f * std::floor(phase_[k] / 6.2831853f);
             spec_[k] = {m * std::cos(phase_[k]), m * std::sin(phase_[k])};
             spec_[kN - k] = {spec_[k].r, -spec_[k].i};
-            energy += m * m;
         }
         // RMS ≈ 0.16 whatever the source level, frame position or tilt. With steady phases (no
         // Jitter) the four overlapping frames add in amplitude (Σw = 2, power 4); with random phases in
@@ -210,8 +233,11 @@ private:
         std::fill(ola_ + kN - kHop, ola_ + kN, 0.f);
     }
 
-    float window_[kN]{}, frame_[kN]{}, ola_[kN]{}, out_[kHop]{};
+    const float* window_ = kSpectralFreezeWindow.w;
+    float frame_[kN]{}, ola_[kN]{}, out_[kHop]{};
     float tiltGain_[kBins]{}, lastTilt_ = -99.f;
+    float level_[kBins]{}, advance_[kBins]{}, lastRatio_ = -1.f, energy_ = 0.f;   // per-bin cache of hop()
+    bool spectrumMoved_ = true;
     float mag_[kBins]{}, fresh_[kBins]{}, phase_[kBins]{}, binFreq_[kBins]{}, phaseA_[kBins]{}, phaseB_[kBins]{};
     kiss_fft_cpx half_[kBins]{}, spec_[kN]{}, time_[kN]{};
     alignas(16) char forwardMem_[48 * 1024]{};

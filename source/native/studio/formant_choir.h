@@ -170,8 +170,13 @@ private:
         const float x = pos - float(lo);
         const Vowel& a = vowel(voice, lo);
         const Vowel& b = vowel(voice, lo + 1);
-        float targetHz[kFormants], targetAmp[kFormants], targetBw[kFormants];
-        for (int f = 0; f < kFormants; ++f) {
+        // The targets are a pure function of these inputs: recomputed only when one changed.
+        float* targetHz = targetHz_;
+        float* targetAmp = targetAmp_;
+        float* targetBw = targetBw_;
+        const bool sameTargets = vowelPos == keyVowelPos_ && voice == keyVoice_ && hz == keyHz_ && breath == keyBreath_;
+        keyVowelPos_ = vowelPos; keyVoice_ = voice; keyHz_ = hz; keyBreath_ = breath;
+        for (int f = 0; f < kFormants && !sameTargets; ++f) {
             targetHz[f] = std::exp2(std::log2(a.hz[f]) + (std::log2(b.hz[f]) - std::log2(a.hz[f])) * x);
             targetBw[f] = std::exp2(std::log2(a.bw[f]) + (std::log2(b.bw[f]) - std::log2(a.bw[f])) * x);
             targetAmp[f] = std::pow(10.f, (a.db[f] + (b.db[f] - a.db[f]) * x) / 20.f);
@@ -182,7 +187,11 @@ private:
         // Glide: on a new note the formants start where they belong, afterwards they move smoothly.
         const float glide = fresh_ ? 1.f : .18f;
         for (int f = 0; f < kFormants; ++f) {
-            formantHz_[f] = fresh_ ? targetHz[f] : std::exp2(std::log2(formantHz_[f]) + (std::log2(targetHz[f]) - std::log2(formantHz_[f])) * glide);
+            if (fresh_) formantHz_[f] = targetHz[f];
+            else if (formantHz_[f] != glideFrom_[f] || targetHz[f] != glideTo_[f]) {   // same inputs, same result
+                glideFrom_[f] = formantHz_[f]; glideTo_[f] = targetHz[f];
+                formantHz_[f] = glideOut_[f] = std::exp2(std::log2(formantHz_[f]) + (std::log2(targetHz[f]) - std::log2(formantHz_[f])) * glide);
+            } else formantHz_[f] = glideOut_[f];
             formantBw_[f] = fresh_ ? targetBw[f] : formantBw_[f] + (targetBw[f] - formantBw_[f]) * glide;
             formantAmp_[f] = fresh_ ? targetAmp[f] : formantAmp_[f] + (targetAmp[f] - formantAmp_[f]) * glide;
         }
@@ -226,19 +235,34 @@ private:
 
         // Loudness: the bank's response to one singer's source at this pitch (harmonic k has 1/k),
         // summed over harmonics below the band edge; the singers add as uncorrelated voices.
-        float response = 0.f;
-        const int harmonics = std::min(160, int(kRate * .45f / hz));
-        for (int k = 1; k <= harmonics; ++k) {
-            const float f0 = hz * float(k);
-            float h = 0.f;
-            for (int f = 0; f < kFormants; ++f) h += formantAmp_[f] * bandpass_gain(f0, formantHz_[f], formantBw_[f]);
-            response += h * h / float(k * k);
+        // Both sums depend only on the pitch and the formants: recomputed only when one of them moved.
+        bool sameBank = hz == bankHz_;
+        for (int f = 0; f < kFormants; ++f)
+            sameBank = sameBank && formantHz_[f] == bankFormantHz_[f] && formantBw_[f] == bankBw_[f] && formantAmp_[f] == bankAmp_[f];
+        if (!sameBank) {
+            bankHz_ = hz;
+            for (int f = 0; f < kFormants; ++f) { bankFormantHz_[f] = formantHz_[f]; bankBw_[f] = formantBw_[f]; bankAmp_[f] = formantAmp_[f]; }
+            float q[kFormants];   // bandpass_gain's fc / bw, the same per harmonic
+            for (int f = 0; f < kFormants; ++f) q[f] = formantHz_[f] / formantBw_[f];
+            float sum = 0.f;
+            const int harmonics = std::min(160, int(kRate * .45f / hz));
+            for (int k = 1; k <= harmonics; ++k) {
+                const float f0 = hz * float(k);
+                float h = 0.f;
+                for (int f = 0; f < kFormants; ++f) h += formantAmp_[f] * bandpass_gain(f0, formantHz_[f], q[f]);
+                sum += h * h / float(k * k);
+            }
+            bankResponse_ = sum;
+            float noiseSum = 0.f;
+            for (int f = 0; f < kFormants; ++f) noiseSum += formantAmp_[f] * formantAmp_[f] * formantBw_[f] * 1.5708f;
+            bankNoise_ = noiseSum;
+            for (int f = 0; f < kFormants; ++f) bankG_[f] = std::tan(3.14159265f * std::min(formantHz_[f], kRate * .45f) / kRate);
         }
+        float response = bankResponse_;
         // A sawtooth's harmonic k has amplitude 2/(πk), so power (2/π)²/(2k²).
         response *= .2026424f * voicedGain_ * voicedGain_ * std::max(power, 1.f);
         // Noise through the bank: white power density × the bank's bandwidth (≈ Σ a² · bw · π/2).
-        float noiseResponse = 0.f;
-        for (int f = 0; f < kFormants; ++f) noiseResponse += formantAmp_[f] * formantAmp_[f] * formantBw_[f] * 1.5708f;
+        float noiseResponse = bankNoise_;
         // Uniform noise in −1…1 has power 1/3; one-sided density over 24 kHz; the half-cycle gate ≈ .6.
         noiseResponse *= noiseLevel * noiseLevel * (1.f / 3.f) / (kRate * .5f) * .6f;
         noiseGain_ = noiseLevel;
@@ -247,7 +271,7 @@ private:
         // Ramps for everything the sample loop interpolates.
         const float inv = 1.f / float(kControlFrames);
         for (int f = 0; f < kFormants; ++f) {
-            const float g = std::tan(3.14159265f * std::min(formantHz_[f], kRate * .45f) / kRate);
+            const float g = bankG_[f];
             const float k = formantBw_[f] / formantHz_[f];
             if (fresh_) { gNow_[f] = g; kNow_[f] = k; ampNow_[f] = formantAmp_[f]; }
             gStep_[f] = (g - gNow_[f]) * inv;
@@ -259,9 +283,8 @@ private:
         fresh_ = false;
     }
 
-    // |H|² of a unity-peak band-pass at `f` for centre `fc` and bandwidth `bw` (all Hz), as a magnitude.
-    static float bandpass_gain(float f, float fc, float bw) {
-        const float q = fc / bw;
+    // |H|² of a unity-peak band-pass at `f` for centre `fc` and q = fc / bandwidth (Hz), as a magnitude.
+    static float bandpass_gain(float f, float fc, float q) {
         const float d = q * (f / fc - fc / f);
         return 1.f / std::sqrt(1.f + d * d);
     }
@@ -283,6 +306,13 @@ private:
     uint32_t noiseState_ = 0x9E3779B9u;
     int activeSingers_ = 1, noteSamples_ = 0, untilControl_ = 0, driftClock_ = 0;
     bool fresh_ = true;
+    // Memos of pure functions of their keys (control-rate caches; same inputs give the same floats).
+    float targetHz_[kFormants]{}, targetAmp_[kFormants]{}, targetBw_[kFormants]{};
+    float keyVowelPos_ = -1.f, keyHz_ = -1.f, keyBreath_ = -1.f;
+    int keyVoice_ = -1;
+    float glideFrom_[kFormants]{-1.f, -1.f, -1.f, -1.f, -1.f}, glideTo_[kFormants]{}, glideOut_[kFormants]{};
+    float bankHz_ = -1.f, bankFormantHz_[kFormants]{}, bankBw_[kFormants]{}, bankAmp_[kFormants]{};
+    float bankResponse_ = 0.f, bankNoise_ = 0.f, bankG_[kFormants]{};
 };
 
 }  // namespace studio

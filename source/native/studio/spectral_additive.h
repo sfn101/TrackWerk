@@ -36,8 +36,8 @@ public:
             drift_[k] = 0.f;
             driftTarget_[k] = 0.f;
         }
-        lastHz_ = lastStretch_ = lastTilt_ = lastFormant_ = -1.f;
-        lastCount_ = -1;
+        lastHz_ = lastStretch_ = lastTilt_ = -1.f;
+        lastCount_ = lastFormant_ = -1;
         combPhase_ = 0.f;
         shimmerClock_ = 0;
     }
@@ -96,13 +96,14 @@ private:
         for (int k = 1; k <= wanted; ++k) {
             const float f = hz * k * std::sqrt(1.f + beta * float(k * k));
             freq_[k - 1] = f;
+            edge_[k - 1] = std::clamp((kRate * .42f - f) / (kRate * .042f), 0.f, 1.f);   // band edge, per partial set
             if (f < kRate * .42f) n = k;
         }
         // A partial that is no longer rendered must start silent if it comes back, and the padding up
         // to the next multiple of 8 stays silent.
         for (int k = n; k < kMaxPartials; ++k) amp_[k] = ampStep_[k] = 0.f;
         count_ = n;
-        lastTilt_ = lastFormant_ = -1.f;   // both caches depend on the partial set
+        lastTilt_ = -1.f; lastFormant_ = -1;   // both caches depend on the partial set
         for (int k = 0; k < n; ++k) {
             const float w = 6.2831853f * freq_[k] / kRate;
             cr_[k] = std::cos(w);
@@ -119,7 +120,6 @@ private:
         combPhase_ += (.03f + .25f * b) * float(frames) / kRate;
         combPhase_ -= std::floor(combPhase_);
         const bool formantOn = formant > 0;
-        const float formantHz = 200.f * std::exp2(6.3f * std::clamp(formant, 0, 255) / 255.f);
         const float shimmerDepth = std::clamp(shimmer, 0, 255) / 255.f;
 
         // Shimmer: each partial walks towards a new random level every ~85 ms.
@@ -131,9 +131,10 @@ private:
             lastTilt_ = tilt;
             for (int k = 0; k < count_; ++k) tiltGain_[k] = std::pow(float(k + 1), -tilt);
         }
-        const float formantKey = formantOn ? formantHz : 0.f;
+        const int formantKey = formantOn ? std::clamp(formant, 0, 255) : 0;   // formantHz is a function of it
         if (formantKey != lastFormant_) {
             lastFormant_ = formantKey;
+            const float formantHz = 200.f * std::exp2(6.3f * std::clamp(formant, 0, 255) / 255.f);
             for (int k = 0; k < count_; ++k) {
                 const float octaves = formantOn ? std::log2(freq_[k] / formantHz) : 0.f;
                 formantGain_[k] = formantOn ? 1.f + 3.f * std::exp(-octaves * octaves * 4.f) : 1.f;   // ≈ +12 dB, ½ octave
@@ -141,8 +142,11 @@ private:
         }
         // The comb as a rotating complex phasor over the partial index: one cos/sin per block.
         const float combStep = 6.2831853f * combDensity, combStart = 6.2831853f * (combDensity + combPhase_);
-        const float stepR = std::cos(combStep), stepI = std::sin(combStep);
-        float combR = std::cos(combStart), combI = std::sin(combStart);
+        float stepR = 0.f, stepI = 0.f, combR = 0.f, combI = 0.f;
+        if (combDepth > 0.f) {   // unused while the comb is off
+            stepR = std::cos(combStep); stepI = std::sin(combStep);
+            combR = std::cos(combStart); combI = std::sin(combStart);
+        }
 
         float energy = 0.f;
         for (int k = 0; k < count_; ++k) {
@@ -158,7 +162,7 @@ private:
             drift_[k] += .02f * (driftTarget_[k] - drift_[k]);
             g *= std::max(0.f, 1.f + shimmerDepth * .8f * drift_[k]);
             // Band edge: fade the top 10 % below the alias limit.
-            g *= std::clamp((kRate * .42f - freq_[k]) / (kRate * .042f), 0.f, 1.f);
+            g *= edge_[k];
             target_[k] = g;
             energy += g * g;
         }
@@ -175,9 +179,9 @@ private:
     alignas(16) float re_[kMaxPartials]{}, im_[kMaxPartials]{}, cr_[kMaxPartials]{}, ci_[kMaxPartials]{};
     alignas(16) float amp_[kMaxPartials]{}, ampStep_[kMaxPartials]{}, target_[kMaxPartials]{}, weighted_[kMaxPartials]{};
     float freq_[kMaxPartials]{}, drift_[kMaxPartials]{}, driftTarget_[kMaxPartials]{};
-    float tiltGain_[kMaxPartials]{}, formantGain_[kMaxPartials]{};
-    float lastHz_ = -1.f, lastStretch_ = -1.f, lastTilt_ = -1.f, lastFormant_ = -1.f, combPhase_ = 0.f;
-    int lastCount_ = -1, count_ = 0;
+    float tiltGain_[kMaxPartials]{}, formantGain_[kMaxPartials]{}, edge_[kMaxPartials]{};
+    float lastHz_ = -1.f, lastStretch_ = -1.f, lastTilt_ = -1.f, combPhase_ = 0.f;
+    int lastCount_ = -1, lastFormant_ = -1, count_ = 0;
     uint32_t shimmerClock_ = 0, seed_ = 0x5eedu;
 };
 

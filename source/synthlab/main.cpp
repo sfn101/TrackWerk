@@ -8,6 +8,7 @@
 #include <SDL.h>
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <array>
 #include <atomic>
@@ -286,6 +287,75 @@ const char* family_of(int model) {
     if (studio::is_voice_model(model)) return "Voice";
     if (studio::is_vintage_model(model)) return "Vintage";
     return "Other";
+}
+
+// The type of synth inside its family (specs/synth-lab.md, "Synth list"): the families' subgroups, in the
+// order they are listed. A model missing here falls in its family's last subgroup.
+const char* subgroup_of(int model) {
+    if (model >= studio::kFirstFolderModel) return "Folder synths";
+    if (model < 78) {   // Plaits 0-23, Braids 24-71, Rings 72-77
+        static const unsigned char kType[78] = {
+            0, 1, 2, 2, 2, 3, 4, 1, 0, 1, 2, 5, 4, 3, 4, 5, 0, 6, 6, 7, 7, 8, 8, 8,   // Plaits
+            0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 5, 5, 5,   // Braids 24-47
+            4, 2, 2, 2, 7, 7, 7, 7, 7, 8, 8, 8, 8, 3, 3, 3, 3, 6, 6, 6, 6, 6, 1, 1,   // Braids 48-71
+            7, 7, 7, 7, 7, 7};                                                      // Rings
+        static const char* const kNames[] = {"Virtual analog", "Waveshaping and digital", "FM", "Wavetable",
+                                             "Additive and chords", "Formant and speech", "Noise and particles",
+                                             "Physical models", "Drums"};
+        return kNames[kType[model]];
+    }
+    if (model < 94) {   // Elements
+        if (model == 81) return "Drones";
+        if (model == 78 || (model >= 82 && model <= 85)) return "Plates and modal";
+        if (model == 79 || (model >= 86 && model <= 89)) return "Strings";
+        return "Chords";
+    }
+    if (model < 102) return (model == 97 || model == 98 || model == 100) ? "Pitched grains" : "Clouds";
+    if (model < studio::kGravityFirstModel) {   // Studio
+        if (model == 104) return "FM";
+        if (model == 105 || model == 106) return "Additive";
+        if (model == 107 || model == 108) return "Physical models";
+        if (model == 109) return "Formant";
+        return "Virtual analog";
+    }
+    if (studio::is_gravity_model(model)) return "Physics";
+    if (studio::is_spectral_model(model)) return "Spectral (FFT)";
+    if (studio::is_voice_model(model)) return "Formant";
+    switch (model) {   // Vintage
+        case studio::kSidChipModel: return "Chip";
+        case studio::kDcoPolyModel: return "Virtual analog";
+        case studio::kFmSysexModel: return "FM";
+        case studio::kAcidBoxModel: case studio::kReeseBassModel: return "Bass";
+        default: return "Novelty and voice";
+    }
+}
+// The order the subgroups are listed in, within each family.
+int subgroup_rank(const char* name) {
+    static const char* const kOrder[] = {
+        "Virtual analog", "Chip", "Bass", "Waveshaping and digital", "FM", "Wavetable", "Additive", "Additive and chords",
+        "Formant", "Formant and speech", "Noise and particles", "Clouds", "Pitched grains", "Physical models", "Plates and modal",
+        "Strings", "Chords", "Drones", "Drums", "Physics", "Spectral (FFT)", "Novelty and voice", "Folder synths"};
+    for (int i = 0; i < static_cast<int>(sizeof kOrder / sizeof kOrder[0]); ++i)
+        if (std::strcmp(name, kOrder[i]) == 0) return i;
+    return 99;
+}
+// One voice's CPU: the best of three quarter seconds of the model's first preset at 220 Hz, as a percentage of one core
+// running at 48 kHz. Measured in the Lab, on this computer, one model a frame (synth_list).
+float measure_cpu(int model) {
+    const int code = studio::preset_code(model, 0);
+    if (code < 0) return 0.f;
+    studio::Synth synth;
+    synth.start(code);
+    synth.update(code, studio::default_synth_params());
+    volatile float sink = 0.f;
+    for (int i = 0; i < 2400; ++i) sink = sink + synth.next(220.f, 48000.f);   // past the first blocks' set-up
+    double seconds = 1e9;   // the best of three, so a busy moment on the computer doesn't count
+    for (int run = 0; run < 3; ++run) {
+        const auto t0 = std::chrono::steady_clock::now();
+        for (int i = 0; i < 12000; ++i) sink = sink + synth.next(220.f, 48000.f);
+        seconds = std::min(seconds, std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
+    }
+    return static_cast<float>(seconds / 0.25 * 100.0);
 }
 
 // ── the MIDI file player ─────────────────────────────────────────────────────────────────────
@@ -1091,25 +1161,71 @@ bool xy_pad(Lab& lab, Slot& s) {
     return changed;
 }
 
+// The synths by family, then by type, lightest first: each family's subgroups (subgroup_of), and in each
+// the cheapest model at the top. The costs are measured here, one model a frame, so the list settles
+// in the first seconds.
 void synth_list(Lab& lab) {
+    static std::vector<int> models;
+    static std::vector<float> cost;
+    static size_t measured = 0;
+    if (models.empty()) {
+        const int listed = studio::model_count() + studio::folder_built_count();
+        for (int i = 0; i < listed; ++i)
+            models.push_back(i < studio::model_count() ? i : studio::folder_built_model(i - studio::model_count()));
+        cost.assign(models.size(), -1.f);
+    }
+    if (measured < models.size()) { cost[measured] = measure_cpu(models[measured]); ++measured; }
+    std::vector<size_t> order(models.size());
+    for (size_t i = 0; i < order.size(); ++i) order[i] = i;
+    // Families keep their order (by first model number); the subgroups inside them, then the cost.
+    std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
+        const int ma = models[a], mb = models[b];
+        const char* fa = family_of(ma);
+        const char* fb = family_of(mb);
+        if (std::strcmp(fa, fb) != 0) return a < b;
+        const int ra = subgroup_rank(subgroup_of(ma)), rb = subgroup_rank(subgroup_of(mb));
+        if (ra != rb) return ra < rb;
+        const float ca = cost[a] < 0.f ? 1e9f : cost[a], cb = cost[b] < 0.f ? 1e9f : cost[b];
+        return ca < cb;
+    });
+
     ImGui::SetNextItemWidth(-1);
     ImGui::InputTextWithHint("##filter", "Search synths", lab.filter, sizeof lab.filter);
+    if (measured < models.size())
+        ImGui::TextDisabled("Measuring CPU %d / %d...", static_cast<int>(measured), static_cast<int>(models.size()));
+    else
+        ImGui::TextDisabled("CPU: one voice, %% of one core");
+    text_tooltip("Each synth's first preset, one note, timed on this computer when the Lab starts. Lightest at the top of each group.");
     ImGui::BeginChild("models");
     const char* lastFamily = nullptr;
+    const char* lastGroup = nullptr;
     std::string f = lab.filter;
     std::transform(f.begin(), f.end(), f.begin(), ::toupper);
-    const int listed = studio::model_count() + studio::folder_built_count();
-    for (int i = 0; i < listed; ++i) {
-        const int m = i < studio::model_count() ? i : studio::folder_built_model(i - studio::model_count());
+    for (size_t k : order) {
+        const int m = models[k];
         std::string name = studio::model_name(m);
         std::string upper = name;
         std::transform(upper.begin(), upper.end(), upper.begin(), ::toupper);
         if (!f.empty() && upper.find(f) == std::string::npos) continue;
         const char* family = family_of(m);
-        if (!lastFamily || std::strcmp(family, lastFamily) != 0) { ImGui::SeparatorText(family); lastFamily = family; }
+        const char* group = subgroup_of(m);
+        if (!lastFamily || std::strcmp(family, lastFamily) != 0) {
+            ImGui::SeparatorText(family);
+            lastFamily = family;
+            lastGroup = nullptr;
+        }
+        if (!lastGroup || std::strcmp(group, lastGroup) != 0) {
+            ImGui::TextColored(ImVec4(.55f, .75f, 1.f, 1.f), "%s", group);
+            lastGroup = group;
+        }
         const Slot& s = lab.slot[lab.active];
+        ImGui::Indent(10.f);
         if (ImGui::Selectable(fmt("%3d  %s##m%d", m, name.c_str(), m).c_str(), s.isSynth && s.model == m))
             lab.pick_model(m, 0);
+        const std::string c = cost[k] < 0.f ? std::string("...") : fmt("%.2f", cost[k]);
+        ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(c.c_str()).x);
+        ImGui::TextDisabled("%s", c.c_str());
+        ImGui::Unindent(10.f);
     }
     if (studio::folder_built_count() == 0) ImGui::TextDisabled("Candidates: none yet");
     ImGui::EndChild();
@@ -1124,7 +1240,7 @@ void synth_page(Lab& lab) {
     const int model = s.model;
     ImGui::Text("%s", studio::model_name(model));
     ImGui::SameLine();
-    ImGui::TextDisabled("(model %d, %s)", model, family_of(model));
+    ImGui::TextDisabled("(model %d, %s, %s)", model, family_of(model), subgroup_of(model));
 
     ImGui::SetNextItemWidth(320);
     const std::string current = s.custom ? std::string("CUSTOM (macros moved)")

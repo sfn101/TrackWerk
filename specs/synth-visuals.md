@@ -16,18 +16,18 @@ Unique designs:
 
 | Synth | Picture |
 |---|---|
-| S GRAVITY BOUNCE | a ball dropping and bouncing on a floor, the floor flashing on each strike |
-| S ORBIT BELLS | a planet on an elliptical orbit; the four bell sectors light as it crosses them |
-| S GRAVITY RAIN | drops falling onto a surface, with ripples |
+| S GRAVITY BOUNCE | one ball per sounding voice, at the engine's own height; each bell it strikes spreads a ring on the floor |
+| S ORBIT BELLS | one body per voice at the engine's orbit phase, fastest near the sun; the spoke it crosses lights as it strikes |
+| S GRAVITY RAIN | each voice's streams (1-3, by density); each drop falls as the engine counts its time to landing, and ripples where it lands |
 | FROGGY, CROAKER | the app's frog stage, as it is |
-| DUB SIREN | its pitch curve with the moving head, larger |
+| DUB SIREN | the pitch the engine plays now (LFO and sweep, in octaves from the note), traced over time |
 | FM SYSEX | the six operators as boxes, brightness from the sound's level |
-| ACID BOX | a resonance peak sweeping over a saw |
+| ACID BOX | the filter's curve at the engine's cutoff now, as its envelope sweeps it, over the live wave |
 | MD MINI | three oscillator waves feeding a filter curve |
 | SID CHIP | the wave as pixel steps |
 | SP FREEZE | a frozen bar field |
 
-Family designs for the rest: Granular a grain cloud, Spectral moving bars, Rings and Elements a vibrating string or plate, Plaits, Braids, Studio and the others the live wave with the macro positions.
+Family designs for the rest: Granular each voice's 16 grain heads from the engine (across: how far through its window; up: its pitch against the note; size: the window's level), Spectral moving bars, Rings and Elements a vibrating string or plate, Plaits, Braids, Studio and the others the live wave with the macro positions.
 
 ### The small pictures
 
@@ -49,7 +49,7 @@ On the Synth tab, by the macro knobs, for every synth with at least two macros: 
 
 ## Live
 
-Every picture follows the real values: the knobs, the macros, the MODS' timing from each note's start, and the sound itself (the master waveform the app already copies for its scopes). The gravity, rain and orbit pictures run their motion from the macros and strike on the sound's onsets.
+Every picture follows the real values: the knobs, the macros, the MODS' timing from each note's start, and the sound itself (the master waveform the app already copies for its scopes). The gravity, orbit and rain scenes, the granular clouds, DUB SIREN and ACID BOX draw the engine itself: after each piece a voice renders, the audio thread publishes that voice's values (`studio::SynthVisual`, through a lock-free `SeqPublisher` per voice in `AudioEngine`, only while a screen asks with `studioVisualTap`), and the picture draws one figure per voice sounding. Reading the values never changes the sound. FM SYSEX, the strings and plates and the others still follow the master wave: their engines (Plaits' DX, Rings, Elements) keep their state inside the vendored code, which isn't changed for a picture.
 
 ## How a synth names its pictures
 
@@ -57,7 +57,7 @@ Each control has a **role** (envelope attack, decay, sustain, release, hold; fil
 
 ## Performance
 
-- Drawn on the UI thread with the app's canvas code, at most 30 times a second; no new work in the audio thread (the waveform copy exists already).
+- Drawn on the UI thread with the app's canvas code, at most 30 times a second. The audio thread's only new work is copying about 200 bytes per voice per piece, and only while the picture is shown.
 - About 1 ms of drawing per frame on a PC; the Lab's top bar shows the visuals' time.
 - A **Visuals** setting in the Lab's Settings, on by default. Off: nothing is drawn.
 

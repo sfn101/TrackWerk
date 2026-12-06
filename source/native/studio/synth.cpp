@@ -1231,6 +1231,18 @@ bool Synth::owns_release() const{
  return (model==kSidChipModel&&sid_adsr_on(s_->params))||dx_held(model,s_->params);
 }
 void Synth::release(){if(!s_->released){s_->released=true;s_->releaseEdge=true;}}
+// The values are the engines' own (their visual() says the layout): the gravity scenes and the granular clouds
+// (extra::Voice), DUB SIREN and ACID BOX. Other models leave kind NONE and their picture follows the output.
+void Synth::visual(SynthVisual& out) const{
+ out=SynthVisual{};
+ if(code_<0)return;
+ const int model=model_id(code_);out.model=model;
+ if(is_gravity_model(model)||(model>=94&&model<102)){
+  const int k=s_->additional.visual(out.v,out.events);
+  out.kind=k==0?SynthVisual::BOUNCE:k==1?SynthVisual::ORBIT:k==2?SynthVisual::RAIN:k==8?SynthVisual::GRAINS:SynthVisual::NONE;
+ }else if(model==kDubSirenModel){s_->dub.visual(out.v);out.kind=SynthVisual::SIREN;}
+ else if(model==kAcidBoxModel){s_->acid.visual(out.v);out.kind=SynthVisual::ACID;}
+}
 }
 
 // ── control lists (synth_controls.h) ─────────────────────────────────────────────────────────────

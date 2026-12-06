@@ -102,6 +102,17 @@ std::string custom_uri(int model,int a,int b,int c);
 int uri_code(const char* path);
 bool valid_code(int code);
 std::string uri(int code);
+// What a voice's engine is doing now, for its live picture (ui/synth_visuals.h). Filled only by engines whose
+// picture follows their sound (kind > 0); reading it never changes the sound.
+struct SynthVisual {
+ enum Kind { NONE, BOUNCE, ORBIT, RAIN, GRAINS, SIREN, ACID };
+ int kind=NONE, model=-1;
+ uint32_t events=0;   // the strikes (gravity) or grains born so far: a change is a new one
+ float hz=0;          // the note, set by the engine
+ float v[48]={};      // the engine's values; the layout per kind is in Synth::visual (synth.cpp)
+ int voice=-1; int64_t frame=0;   // set by the engine when it publishes: the voice slot, the frame
+};
+
 class Synth {
 public:
  Synth(); ~Synth();
@@ -141,6 +152,8 @@ public:
  // fades it nor cuts it, and frees the voice once decayed(). Audio thread.
  bool owns_release() const;
  void release();
+ // Its live picture's values. Any thread that owns the voice (the audio thread); copies only.
+ void visual(SynthVisual& out) const;
 private:
  struct State; std::unique_ptr<State> s_;
  int code_=-1;

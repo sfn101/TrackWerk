@@ -24,6 +24,7 @@ Started 2026-12-06. Synth work happens in the Synth Lab first (owner's decision,
 | 11 | Controls that don't act are greyed with the reason (PLAITS Decay without Pluck, Accent with Pluck, DX Aux mix, BRAIDS envelope times without an amount) | `studio::synth_control_active`, `synth_control_inactive_reason` | Shared | Studio and the Advanced Synth Studio grey them the same way |
 | 12 | What each control does, in one or two sentences, for every built-in synth; Plaits, Braids, Rings and Elements checked against Mutable's manuals | `studio/synth_help.h/.cpp` | Shared | `studio_help.cpp` and the manual take the same text |
 | 13 | `synthlab --dead-knobs <file>`: lists every control that changes nothing at either end | Lab `dead_knobs` | Lab only | Nothing |
+| 14 | The big animation draws the engine's own state, one figure per voice: GRAVITY balls, ORBIT bodies, RAIN drops, granular grains, DUB SIREN's pitch, ACID BOX's cutoff | `studio::SynthVisual`, `Synth::visual`, `AudioEngine::studioVisual` / `studioVisualTap` / `readStudioVisual`, `visuals::SceneInput::voices` | Shared engine and pictures; files unchanged | Studio's synth page reads the voices the same way and sets the tap while it shows the scene; the Visuals setting clears it |
 
 ## Stays in the Lab
 

@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <string>
 
+#include "studio/synth.h"
 #include "ui/canvas.h"
 
 namespace pt::ui {
@@ -59,6 +60,10 @@ struct SceneInput {
     uint64_t     ms = 0;
     bool         motion = true;
     const AppState* app = nullptr;     // FROGGY and CROAKER draw the app's frog stage from it
+    // The sounding voices' engine values (AudioEngine::readStudioVisual), for the designs that draw the
+    // engine itself: one ball, body, stream or cloud per voice. Empty: those designs show no note playing.
+    const studio::SynthVisual* voices = nullptr;
+    int          voiceCount = 0;
 };
 // What the animation remembers between frames. One per picture shown; zeroed = fresh.
 struct SceneState {
@@ -69,6 +74,11 @@ struct SceneState {
     uint32_t seed = 0x2545F491u;
     float    dots[32][4] = {};   // grains, drops, ripples: x, y, age, size
     float    bars[24] = {};
+    // Per voice slot (SynthVisual::voice & 31): the engine events seen, a hit's glow, each drop's last time.
+    uint32_t events[32] = {};
+    float    hit[32] = {};
+    float    drop[32][3] = {};
+    float    trail[160] = {};    // DUB SIREN: the pitch over the last frames, newest last
 };
 void draw_scene(Canvas& c, int x, int y, int w, int h, const SceneInput& in, SceneState& st, const Theme& t);
 

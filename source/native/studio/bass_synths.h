@@ -123,6 +123,7 @@ public:
         const float level = (.8f + .4f * accent) / (1.f + .6f * std::clamp(s.drive, 0.f, 1.f));
         // one cutoff per call (24 samples): the envelope moves slowly against that
         const float fc = std::min(std::exp2(base + sweep * env_), kRate * .42f);
+        lastCutoff_ = fc; lastResonance_ = res01;   // the picture only
         if (!rising_) env_ *= envDecay;
         const float g = std::tan(3.14159265f * fc / kRate);
         const float a1 = 1.f / (1.f + g * (g + k)), a2 = g * a1, a3 = g * a2;
@@ -150,8 +151,12 @@ public:
         f2_.scrub();
     }
 
+    // The picture (SynthVisual): v[0] the filter's cutoff in Hz now, v[1] the envelope, v[2] resonance 0..1.
+    void visual(float* v) const { v[0] = lastCutoff_; v[1] = env_; v[2] = lastResonance_; }
+
 private:
     float phase_ = 0.f, subPhase_ = 0.f, env_ = 1.f;
+    float lastCutoff_ = 0.f, lastResonance_ = 0.f;
     bool rising_ = false, startPending_ = true;
     bass_detail::Svf f1_, f2_;
     bass_detail::DcBlock dc_;

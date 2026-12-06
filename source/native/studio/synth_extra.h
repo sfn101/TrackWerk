@@ -84,6 +84,8 @@ public:
         velocity_ = 0.f;
         orbit_ = 0.f;
         drops_ = {.13f, .29f, .47f};
+        dropTime_ = drops_;
+        dropHeight_ = {1.f, 1.f, 1.f};
         bells_ = {};
         previousDegree_ = 0;
     }
@@ -117,6 +119,19 @@ public:
             bell.envelope *= bell.decay;
         }
         return .47f * sum / std::max(1.f, envelopeSum);
+    }
+
+    // The picture (SynthVisual): v[0] height, v[1] velocity, v[2] orbit phase, v[3] streams; per drop i
+    // v[4+3i] time to landing, v[5+3i] its whole fall time, v[6+3i] its height; per bell k v[13+3k] ratio,
+    // v[14+3k] level (envelope x attack), v[15+3k] decay per sample.
+    void visual(float* v, uint32_t& events) const {
+        v[0] = height_; v[1] = velocity_; v[2] = orbit_; v[3] = float(streams_);
+        for (int i = 0; i < 3; ++i) { v[4 + 3 * i] = drops_[size_t(i)]; v[5 + 3 * i] = dropTime_[size_t(i)]; v[6 + 3 * i] = dropHeight_[size_t(i)]; }
+        for (int k = 0; k < 4; ++k) {
+            const Bell& b = bells_[size_t(k)];
+            v[13 + 3 * k] = b.ratio; v[14 + 3 * k] = b.envelope * b.attack; v[15 + 3 * k] = b.decay;
+        }
+        events = strikes_;
     }
 
 private:
@@ -162,6 +177,7 @@ private:
         float ratio = std::exp2(float(semitone(spread)) / 12.f);
         while (step * ratio > .36f) ratio *= .5f;
         *quietest = {0.f, 0.f, 0.f, ratio, strength, std::exp(-1.f / (decaySeconds * sampleRate))};
+        ++strikes_;
     }
 
     void bounce(float step, float acceleration, float rebound, float spread) {
@@ -192,11 +208,13 @@ private:
 
     void rain(float step, float acceleration, float density, float spread) {
         const int streams = density < .33f ? 1 : density < .67f ? 2 : 3;
+        streams_ = streams;
         for (int i = 0; i < streams; ++i) {
             drops_[i] -= 1.f / sampleRate;
             if (drops_[i] > 0.f) continue;
             const float height = .15f + .9f * unit_random();
             drops_[i] = std::sqrt(2.f * height / acceleration) * (1.34f - .68f * density);
+            dropTime_[size_t(i)] = drops_[i]; dropHeight_[size_t(i)] = height;
             strike(step, spread, .19f + .39f * unit_random(), .034f + .075f * height);
         }
     }
@@ -207,6 +225,10 @@ private:
     uint32_t random_ = 0xa0761d65u;
     std::array<float, 3> drops_{};
     std::array<Bell, 4> bells_{};
+    // The picture only (visual): never read by the sound.
+    std::array<float, 3> dropTime_{}, dropHeight_{};
+    uint32_t strikes_ = 0;
+    int streams_ = 1;
 };
 
 struct Grain {
@@ -246,6 +268,20 @@ public:
     }
 
     void set_gravity_scale(int scale) { gravity_.set_scale(scale); }
+    // The picture (SynthVisual). Granular (modes 0-7): per grain g, v[3g] window position 0..1, v[3g+1] its
+    // pitch against the note, v[3g+2] its level (0 = silent); events = grains born. Gravity: GravityVoice::visual.
+    int visual(float* v, uint32_t& events) const {
+        if (mode_ >= 19) { gravity_.visual(v, events); return mode_ - 19; }
+        if (mode_ >= 8) return -1;
+        for (int g = 0; g < 16; ++g) {
+            const Grain& grain = grains_[size_t(g)];
+            v[3 * g] = grain.age;
+            v[3 * g + 1] = step_ > 0.f ? grain.increment / step_ : 1.f;
+            v[3 * g + 2] = grain.amplitude;
+        }
+        events = uint32_t(grainIndex_);
+        return 8;
+    }
     void set_gravity_decay(float scale) { gravity_.set_decay_scale(scale); }
 
     // Derive only coefficients/source content. Active grain heads, oscillator phase, envelopes,
@@ -277,6 +313,7 @@ public:
     float next(float hz, float a, float b, float c) {
         hz = std::clamp(hz, 12.f, 14000.f);
         const float step = hz / sampleRate;
+        step_ = step;   // the picture only
         float value = mode_ < 8 ? grain(hz, a, b, c) : oscillator(hz, step, a, b, c);
         pending_ = false;
         // Remove bias introduced by asymmetrical windows, fold bias and comb excitation.
@@ -456,6 +493,7 @@ private:
     std::array<float, 1024> table_{};
     std::array<float, 4096> delay_{};
     std::array<Grain, 16> grains_{};
+    float step_ = 0.f;   // the picture only (visual)
     OctaveOrbit orbit_;
     GravityVoice gravity_;
 };

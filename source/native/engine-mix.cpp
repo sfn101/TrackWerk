@@ -1356,6 +1356,16 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
     // A struck synth model that has rung out keeps no sound for this note: release the voice
     // instead of rendering silence until the next note (the CPU of the Brick's A53 is shared).
     if (generated && isActive && synth.decayed()) ranOut = true;
+    if (generated && studioVisualTap.load(std::memory_order_relaxed)) {
+        studio::SynthVisual vis;
+        synth.visual(vis);
+        if (vis.kind != studio::SynthVisual::NONE) {
+            vis.voice = static_cast<int>(&voice - voices);
+            vis.frame = b.startFrame + to;
+            vis.hz = voice.baseFrequency * voice.studioTuneRatio;
+            studioVisual[vis.voice].publish(vis);
+        }
+    }
     if (ranOut) voice.startFadeOut();   // no-op if already fading
     if (chainIdle && chainRan) chain.touch();
     if (metered) {

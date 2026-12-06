@@ -601,6 +601,9 @@ struct Pictures {
     pt::ui::Theme theme = pt::ui::theme_default();
     pt::ui::visuals::SceneState scene;
     std::array<float, 620> wave{};
+    // Each voice's engine values, as last published (AudioEngine::readStudioVisual), and the version seen.
+    std::array<studio::SynthVisual, MAX_VOICES> voices{};
+    std::array<uint32_t, MAX_VOICES> voicesSeen{};
     bool   draw = false;
     Uint64 lastDraw = 0, now = 0;
     double spent = 0, ms = 0;          // this drawing's time; the smoothed cost, ms
@@ -1487,6 +1490,15 @@ void synth_page(Lab& lab) {
         in.controlCount = cc;
         in.ms = p.now;
         in.app = p.app.get();
+        // The voices sounding this synth now: published within the last 100 ms (a stopped voice stops publishing).
+        studio::SynthVisual live[8];
+        const int64_t frameNow = lab.engine->getCurrentFrame();
+        for (int v = 0; v < MAX_VOICES; ++v) {
+            lab.engine->readStudioVisual(v, p.voices[static_cast<size_t>(v)], p.voicesSeen[static_cast<size_t>(v)]);
+            const studio::SynthVisual& sv = p.voices[static_cast<size_t>(v)];
+            if (sv.voice >= 0 && sv.model == model && frameNow - sv.frame < 4800 && in.voiceCount < 8) live[in.voiceCount++] = sv;
+        }
+        in.voices = live;
         picture(lab, vis::kSceneW, vis::kSceneH, scale, "The synth's sound, live: its own picture, or the wave with macros A, B, C.",
                 [&](pt::ui::Canvas& c, int x, int y) { vis::draw_scene(c, x, y, vis::kSceneW, vis::kSceneH, in, p.scene, p.theme); });
     }
@@ -2745,6 +2757,59 @@ int run_check(Lab& lab, const std::string& root) {
     if (f) std::fprintf(f, "%s: synth note-off (SID release: %d voice held, %d ringing after the key, %d after 3.6 s of sound)\n",
                         releaseOk ? "PASS" : "FAIL", heldVoices, ringVoices, freedVoices);
 
+    // Voice pictures: a three-note chord on GRAVITY BOUNCE publishes three balls from the engine, each dropped
+    // from its height and striking bells as it bounces; a granular cloud publishes its live grains.
+    auto read_voices = [&](int model, int kind, studio::SynthVisual* out) {
+        int count = 0;
+        for (int v = 0; v < MAX_VOICES; ++v) {
+            studio::SynthVisual sv;
+            uint32_t seen = 0;
+            if (lab.engine->readStudioVisual(v, sv, seen) && sv.model == model && sv.kind == kind &&
+                lab.engine->getCurrentFrame() - sv.frame < 4800 && count < 8)
+                out[count++] = sv;
+        }
+        return count;
+    };
+    lab.pick_model(studio::kGravityFirstModel, 0);
+    settle(100);
+    lab.picked.fill(false);
+    lab.picked[12] = lab.picked[16] = lab.picked[19] = true;
+    lab.chord_down(7);
+    settle_audio(30);
+    studio::SynthVisual first[8], later[8];
+    const int balls = read_voices(studio::kGravityFirstModel, studio::SynthVisual::BOUNCE, first);
+    settle_audio(800);
+    const int ballsLater = read_voices(studio::kGravityFirstModel, studio::SynthVisual::BOUNCE, later);
+    bool fell = balls == 3, struckAll = ballsLater == 3;
+    // In sound time the first look may land after a bounce, so: on the floor or above, never over the drop height,
+    // and more strikes later than at the first look (the same voice slots, by `voice`).
+    for (int i = 0; i < balls; ++i) fell = fell && first[i].events >= 1 && first[i].v[0] >= 0.f && first[i].v[0] <= 1.01f;
+    for (int i = 0; i < ballsLater; ++i) {
+        bool more = false;
+        for (int j = 0; j < balls; ++j) more = more || (first[j].voice == later[i].voice && later[i].events > first[j].events);
+        struckAll = struckAll && more && later[i].v[0] >= 0.f && later[i].v[0] <= 1.01f;
+    }
+    lab.key_up(7);
+    lab.panic();
+    int grainVoices = 0, liveGrains = 0;
+    for (int m = 0; m < studio::model_count(); ++m)
+        if (std::strcmp(studio::model_name(m), "G TAPE CLOUD") == 0) {
+            lab.pick_model(m, 0);
+            settle(100);
+            lab.key_down(8, 24);
+            settle_audio(300);
+            studio::SynthVisual g[8];
+            grainVoices = read_voices(m, studio::SynthVisual::GRAINS, g);
+            for (int k = 0; grainVoices && k < 16; ++k) liveGrains += g[0].v[3 * k + 2] > 0.f;
+            lab.key_up(8);
+            lab.panic();
+        }
+    lab.pick_model(8, 0);
+    settle(100);
+    const bool picturesOk = fell && struckAll && grainVoices == 1 && liveGrains > 0;
+    if (f) std::fprintf(f, "%s: voice pictures (GRAVITY BOUNCE: %d balls dropped, %d still bouncing with strikes; G TAPE CLOUD: %d voice, %d grains)\n",
+                        picturesOk ? "PASS" : "FAIL", balls, ballsLater, grainVoices, liveGrains);
+
     // Layouts: the split keyboard is the gaming layer's plain keys (4 = first button; Z and held Shift play nothing); the default plays C on Z.
     lab::Settings ls;
     ls.layout = 1;
@@ -3053,7 +3118,7 @@ int run_check(Lab& lab, const std::string& root) {
                             kindsOk ? "PASS" : "FAIL", dx1.c_str(), dx, polyphony);
     }
     if (f) std::fclose(f);
-    return same && midiOk && liveOk && capOk && layoutOk && muteOk && folderOk && visualsOk && kindsOk && knobsOk && releaseOk ? 0 : 1;
+    return same && midiOk && liveOk && capOk && layoutOk && muteOk && folderOk && visualsOk && kindsOk && knobsOk && releaseOk && picturesOk ? 0 : 1;
 }
 
 }  // namespace
@@ -3175,6 +3240,7 @@ int main(int argc, char** argv) {
         host.new_project();
         lab.newSong = host.project();
         lab.engine = engine.get();
+        engine->studioVisualTap.store(true, std::memory_order_relaxed);   // the big animation draws the voices
         lab.audio = &audio;
         lab.host = &host;
         lab.fs = &fs;

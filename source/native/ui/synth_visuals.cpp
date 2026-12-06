@@ -264,6 +264,158 @@ void draw_scene(Canvas& c, int x, int y, int w, int h, const SceneInput& in, Sce
     premium::label(c, name, x + 8, y + 4, with_alpha(t.textParam, .9f), w - 16, 12);
     const Area a{x + 10, y + 20, w - 20, h - 28};
 
+    // ── designs drawn from the engine's own values (studio::SynthVisual), one figure per sounding voice ──
+    using SV = studio::SynthVisual;
+    const SV* vs = in.voices;
+    const int nv = vs ? std::min(in.voiceCount, 8) : 0;
+    const auto struck = [&](const SV& v) {   // a new strike or grain since the last frame: glow
+        const int k = v.voice & 31;
+        if (v.events != st.events[k]) { st.events[k] = v.events; st.hit[k] = 1.f; }
+        return st.hit[k];
+    };
+    for (float& h : st.hit) h = std::max(0.f, h - dt * 4.f);
+    const auto idle = [&](const char* hint) {
+        premium::label(c, hint, a.x + 4, a.y + a.h / 2 - 6, with_alpha(t.textParam, .5f), a.w - 8, 11);
+    };
+    const bool engineDesign = name == "S GRAVITY BOUNCE" || name == "S ORBIT BELLS" || name == "S GRAVITY RAIN" ||
+                              name == "DUB SIREN" || name == "ACID BOX" || name.rfind("G ", 0) == 0;
+    if (engineDesign && vs) {
+        // The bells each voice is ringing: v[13+3k] ratio, v[14+3k] level.
+        const auto ring = [&](const SV& v) { float s = 0; for (int k = 0; k < 4; ++k) s += v.v[14 + 3 * k]; return std::min(1.f, s); };
+        if (name == "S GRAVITY BOUNCE") {
+            // Each voice's ball at the engine's height (v[0], from 1 when it is dropped); a strike lights the floor.
+            const int floorY = a.y + a.h - 6, r = 9;
+            c.fill_rect(a.x, floorY, a.w, 3, dim);
+            if (!nv) { idle("Play notes: each voice drops a ball, and each bounce strikes a bell."); return; }
+            for (int i = 0; i < nv; ++i) {
+                const SV& v = vs[i];
+                const float glow = struck(v), lvl = ring(v);
+                const int bx = a.x + a.w * (2 * i + 1) / (2 * nv);
+                const float hgt = std::clamp(v.v[0], 0.f, 1.f);
+                const int by = floorY - r - static_cast<int>(hgt * (a.h - 2 * r - 6));
+                for (int k = 0; k < 4; ++k) {   // each bell's ring spreads as it fades
+                    const float l = v.v[14 + 3 * k];
+                    if (l < .01f) continue;
+                    const int rx = 8 + static_cast<int>((1.f - std::min(1.f, l * 2.f)) * 34);
+                    ellipse(c, bx, floorY + 1, rx, std::max(2, rx / 5), with_alpha(ink, std::min(1.f, l * 2.f)));
+                }
+                if (glow > 0) c.fill_rect(bx - 22, floorY - 1, 44, 2, with_alpha(ink, glow));
+                const int shadow = 4 + static_cast<int>(14 * (1 - hgt));
+                c.fill_rect(bx - shadow, floorY + 3, 2 * shadow, 2, with_alpha(t.textParam, .3f));
+                premium::disc(c, bx, by, r, mix(mix(ink, t.textValue, .35f), ink, std::max(glow, lvl)));
+            }
+            return;
+        }
+        if (name == "S ORBIT BELLS") {
+            // Each voice's body at the engine's orbit phase (v[2]); it strikes as it crosses a spoke, fastest near
+            // the sun (phase 0, on the right).
+            const int cx = a.x + a.w / 2, cy = a.y + a.h / 2, rx = std::min(a.w / 2 - 12, a.h * 3 / 2), ry = a.h / 2 - 6;
+            ellipse(c, cx, cy, rx, ry, dim);
+            float spoke[4] = {};
+            for (int i = 0; i < nv; ++i) {
+                const float g = struck(vs[i]);
+                const int s = static_cast<int>(vs[i].v[2] * 4.f) & 3;   // the spoke it last crossed
+                spoke[s] = std::max(spoke[s], g);
+            }
+            for (int s = 0; s < 4; ++s) {
+                const float ang = s * kPi / 2;
+                c.line(cx, cy, cx + static_cast<int>(rx * std::cos(ang)), cy + static_cast<int>(ry * std::sin(ang)),
+                       mix(dim, ink, spoke[s]));
+            }
+            premium::disc(c, cx + rx * 6 / 10, cy, 8, mix(ink, t.textValue, .3f));
+            if (!nv) { idle("Play notes: each voice orbits the sun and strikes a bell at every spoke."); return; }
+            for (int i = 0; i < nv; ++i) {
+                const SV& v = vs[i];
+                const float ang = 2 * kPi * v.v[2], glow = st.hit[v.voice & 31];
+                const int bx = cx + static_cast<int>(rx * std::cos(ang)), by = cy + static_cast<int>(ry * std::sin(ang));
+                if (glow > 0) ellipse(c, bx, by, 8 + static_cast<int>(10 * (1 - glow)), 8 + static_cast<int>(10 * (1 - glow)), with_alpha(ink, glow));
+                premium::disc(c, bx, by, 5 + std::min(3, static_cast<int>(ring(v) * 4)), ink);
+            }
+            return;
+        }
+        if (name == "S GRAVITY RAIN") {
+            // Each voice's streams (v[3]): a drop falls from its height (v[6+3i]) as the engine counts its time to
+            // landing (v[4+3i] of v[5+3i]); where it lands, a ripple and a bell.
+            const int surface = a.y + a.h - 10;
+            c.fill_rect(a.x, surface, a.w, 2, dim);
+            int columns = 0;
+            for (int i = 0; i < nv; ++i) columns += std::clamp(static_cast<int>(vs[i].v[3]), 1, 3);
+            int col = 0;
+            for (int i = 0; i < nv; ++i) {
+                const SV& v = vs[i];
+                struck(v);
+                const int streams = std::clamp(static_cast<int>(v.v[3]), 1, 3), k = v.voice & 31;
+                for (int d = 0; d < streams; ++d, ++col) {
+                    const float left = v.v[4 + 3 * d], whole = std::max(1e-4f, v.v[5 + 3 * d]), from = v.v[6 + 3 * d];
+                    const int sx = a.x + a.w * (2 * col + 1) / (2 * columns);
+                    if (left > st.drop[k][d] + 1e-4f)   // a new drop: the last one has landed
+                        for (auto& r : st.dots)
+                            if (r[2] <= 0) { r[0] = static_cast<float>(sx); r[2] = 1.f; r[3] = .4f + ring(v); break; }
+                    st.drop[k][d] = left;
+                    const float f = std::clamp(1.f - left / whole, 0.f, 1.f);   // falling under gravity: height x (1 - f²)
+                    const float hgt = std::clamp(from / 1.05f, 0.f, 1.f) * (1.f - f * f);
+                    const int sy = surface - 7 - static_cast<int>(hgt * (surface - a.y - 8));
+                    c.fill_rect(sx, sy, 2, 7, ink);
+                }
+            }
+            for (auto& r : st.dots) {
+                if (r[2] <= 0) continue;
+                const int rx = 4 + static_cast<int>((1 - r[2]) * 40 * r[3]);
+                ellipse(c, static_cast<int>(r[0]), surface, rx, std::max(2, rx / 5), with_alpha(ink, r[2]));
+                r[2] -= dt * 1.2f;
+            }
+            if (!nv) idle("Play notes: each voice rains drops, and each drop strikes a bell where it lands.");
+            return;
+        }
+        if (name == "DUB SIREN") {
+            // The pitch the engine plays now (v[0], octaves from the note: LFO plus sweep), traced over time.
+            std::copy(st.trail + 1, st.trail + 160, st.trail);
+            st.trail[159] = nv ? vs[0].v[0] : 0.f;
+            const int mid = a.y + a.h / 2;
+            c.fill_rect(a.x, mid, a.w, 1, dim);
+            float span = .25f;   // scaled to the widest sweep on screen, at least a quarter octave either way
+            for (float o : st.trail) span = std::max(span, std::fabs(o));
+            int py = mid;
+            for (int i = 0; i < 160; ++i) {
+                const int qx = a.x + i * (a.w - 8) / 159;
+                const int qy = mid - static_cast<int>(std::clamp(st.trail[i] / span, -1.f, 1.f) * (a.h / 2 - 4));
+                if (i) thick(c, a.x + (i - 1) * (a.w - 8) / 159, py, qx, qy, i > 130 ? ink : with_alpha(ink, .55f));
+                py = qy;
+            }
+            if (nv) c.fill_rect(a.x + a.w - 12, py - 4, 9, 9, ink);
+            else idle("Play a note: the trace is the pitch the siren sweeps.");
+            return;
+        }
+        if (name == "ACID BOX") {
+            // The four-pole filter where the engine has it now (v[0] Hz, swept by the envelope v[1]).
+            live_wave(c, a, in.wave, in.waveCount, dim);
+            if (!nv) { filter_curve(c, a, 1, std::clamp(.2f + .6f * A, 0.f, 1.f), B, dim, t); return; }
+            const float hz = std::max(20.f, vs[0].v[0]);
+            filter_curve(c, a, 1, std::clamp(std::log2(hz / 20.f) / 10.f, 0.f, 1.f), std::clamp(vs[0].v[2], 0.f, 1.f), ink, t);
+            return;
+        }
+        if (name.rfind("G ", 0) == 0) {
+            // Each voice's 16 grain heads: across, how far through its window (v[3g]); up, its pitch against the
+            // note (v[3g+1], two octaves down to four up); size, the window's level now.
+            c.fill_rect(a.x, a.y + a.h * 2 / 3, a.w, 1, dim);   // the note's own pitch
+            if (!nv) { idle("Play notes: every grain each voice plays is a dot, crossing as its window plays."); return; }
+            for (int i = 0; i < nv; ++i) {
+                struck(vs[i]);
+                for (int g = 0; g < 16; ++g) {
+                    const float amp = vs[i].v[3 * g + 2];
+                    if (amp <= 0.f) continue;
+                    const float age = std::clamp(vs[i].v[3 * g], 0.f, 1.f), ratio = std::fabs(vs[i].v[3 * g + 1]);
+                    const float win = .5f - .5f * std::cos(2 * kPi * age);
+                    const float oct = std::clamp(std::log2(std::max(ratio, 1e-3f)), -2.f, 4.f);
+                    const int s = 2 + static_cast<int>(win * 6);
+                    const int gx = a.x + static_cast<int>(age * (a.w - s));
+                    const int gy = a.y + a.h * 2 / 3 - static_cast<int>(oct / 6.f * a.h) - s / 2;
+                    c.fill_rect(gx, std::clamp(gy, a.y, a.y + a.h - s), s, s, with_alpha(ink, .3f + .7f * win));
+                }
+            }
+            return;
+        }
+    }
     if (name == "S GRAVITY BOUNCE") {
         const float g = (5.f + 105.f * A * A) * .08f;
         st.ballV -= g * dt;

@@ -549,7 +549,20 @@ struct Player {
                 }
             lastAudible = aud;
         }
-        if (playing) {
+        if (playing && file.loopAt > 0) {   // the SEQ tab's loop: round again exactly at its length
+            const int64_t loopFrames = std::max<int64_t>(1, static_cast<int64_t>(file.loopAt * rate));
+            const double end = std::min(static_cast<double>(pos + frames) / rate, file.loopAt);
+            while (idx < file.events.size() && file.events[idx].seconds < end) dispatch(file.events[idx++]);
+            pos += frames;
+            if (pos >= loopFrames) {
+                pos -= loopFrames;
+                idx = 0;
+                if (!loop) { silence(); pos = 0; playing = false; }
+                const double again = static_cast<double>(pos) / rate;
+                while (playing && idx < file.events.size() && file.events[idx].seconds < again) dispatch(file.events[idx++]);
+            }
+            posFrames.store(static_cast<int>(pos), std::memory_order_relaxed);
+        } else if (playing) {
             const double end = static_cast<double>(pos + frames) / rate;
             while (idx < file.events.size() && file.events[idx].seconds < end) dispatch(file.events[idx++]);
             pos += frames;
@@ -666,6 +679,14 @@ struct Lab {
     std::vector<int> held;   // notes HOLD keeps
     bool hold = false;
     int  velocity = 100;
+    // The SEQ tab (specs/synth-lab-sequencer.md): a loop of notes on a grid of sixteenths, played by the MIDI player.
+    struct SeqNote { int step, length, midi; };
+    struct Sequencer {
+        std::vector<SeqNote> notes;
+        int  steps = 32, bpm = 110, low = 48;   // 1, 2 or 4 bars; the grid's lowest note (two octaves shown)
+        bool playing = false;                   // the player holds the loop (a MIDI file loaded later replaces it)
+    } seq;
+    bool seqTab = false;
     int  tab = 0, tabStep = 0;   // the page tab shown; L/R on a gamepad step it
     int  loadCap = lab::kAppVoices;   // past 100% CPU on the chosen device: the voices it could carry
     int  chordSlot = -1;     // -1 = single notes, else CHD's first digit
@@ -729,6 +750,70 @@ struct Lab {
                 if (p.channel != 9 && p.notes > notes) { best = p.channel; notes = p.notes; }
             player.mainChannel = best;
         });
+        seq.playing = false;
+    }
+
+    // The loop as a MIDI file on channel 1 (the instrument under test), with the piano's velocity.
+    lab::MidiFile seq_file() const {
+        lab::MidiFile f;
+        const double step = 15.0 / std::clamp(seq.bpm, 40, 240);   // a sixteenth, in seconds
+        for (const SeqNote& n : seq.notes) {
+            if (n.step < 0 || n.step >= seq.steps || n.midi < 0 || n.midi > 127) continue;
+            const int end = std::min(n.step + std::max(1, n.length), seq.steps);
+            f.events.push_back({n.step * step, 0x90, static_cast<uint8_t>(n.midi), static_cast<uint8_t>(velocity)});
+            f.events.push_back({end * step - 1e-4, 0x80, static_cast<uint8_t>(n.midi), 0});   // before the next note starts
+        }
+        std::stable_sort(f.events.begin(), f.events.end(),
+                         [](const lab::MidiEvent& a, const lab::MidiEvent& b) { return a.seconds < b.seconds; });
+        f.parts.push_back({0, -1, static_cast<int>(seq.notes.size())});
+        f.length = f.loopAt = seq.steps * step;
+        return f;
+    }
+    // Starts the loop, or swaps in the edited one at the same place in the bar.
+    void seq_play() {
+        lab::MidiFile f = seq_file();
+        const int rate = audio->sampleRate();
+        const bool was = seq.playing && player.playing;
+        with_player_stopped([&] {
+            const int64_t loopFrames = std::max<int64_t>(1, static_cast<int64_t>(f.loopAt * rate));
+            player.file = std::move(f);
+            player.filePath = "SEQ loop";
+            player.mainChannel = 0;
+            player.muteMask = 0;
+            player.soloMask = 0;
+            player.loop = true;
+            player.pos = was ? player.pos % loopFrames : 0;
+            player.idx = 0;
+            const double at = static_cast<double>(player.pos) / rate;
+            while (player.idx < player.file.events.size() && player.file.events[player.idx].seconds < at) ++player.idx;
+            player.posFrames = static_cast<int>(player.pos);
+            player.playing = true;
+        });
+        seq.playing = true;
+    }
+    void seq_stop() { player.stop = true; seq.playing = false; }
+    // A starter loop, from the grid's lowest C: 0 arpeggio, 1 bass line, 2 chords, 3 melody.
+    void seq_starter(int which) {
+        seq.notes.clear();
+        const int c = seq.low;
+        for (int bar = 0; bar * 16 < seq.steps; ++bar) {
+            const int at = bar * 16;
+            if (which == 0) {
+                static const int arp[8] = {0, 4, 7, 12, 16, 12, 7, 4};
+                for (int i = 0; i < 16; ++i) seq.notes.push_back({at + i, 1, c + arp[i % 8] + (bar % 2 ? 5 : 0)});
+            } else if (which == 1) {
+                static const int bass[8] = {0, 0, 12, 0, 3, 0, 10, 7};
+                for (int i = 0; i < 8; ++i) seq.notes.push_back({at + 2 * i, i % 4 == 3 ? 1 : 2, c + bass[i]});
+            } else if (which == 2) {
+                static const int chords[4][3] = {{0, 4, 7}, {9, 12, 16}, {5, 9, 12}, {7, 11, 14}};   // C, Am, F, G
+                for (int half = 0; half < 2; ++half)
+                    for (int k = 0; k < 3; ++k) seq.notes.push_back({at + 8 * half, 8, c + chords[(bar * 2 + half) % 4][k]});
+            } else {
+                static const int mel[2][6][3] = {{{0, 2, 12}, {2, 2, 14}, {4, 4, 16}, {8, 2, 19}, {10, 2, 16}, {12, 4, 14}},
+                                                 {{0, 2, 12}, {2, 2, 11}, {4, 4, 7}, {8, 8, 12}, {0, 0, -1}, {0, 0, -1}}};
+                for (const auto& m : mel[bar % 2]) if (m[2] >= 0) seq.notes.push_back({at + m[0], m[1], c + m[2]});
+            }
+        }
     }
 
     songcore::Project& project() { return host->edit_project(); }
@@ -2128,7 +2213,16 @@ int draw_accordion(Lab& lab, const char* id, float height, bool mapping, bool* h
     return hover;
 }
 
+void sequencer(Lab& lab);
+
 void piano(Lab& lab) {
+    if (ImGui::RadioButton("PIANO", !lab.seqTab)) lab.seqTab = false;
+    ImGui::SameLine();
+    if (ImGui::RadioButton("SEQ", lab.seqTab)) lab.seqTab = true;
+    text_tooltip("SEQ: a short loop to hear the synth play a phrase. It keeps playing when you come back to PIANO, "
+                 "and the keys play on top of it; together they never pass TrackWerk's voices.");
+    ImGui::SameLine(0, 24);
+    if (lab.seqTab) { sequencer(lab); return; }
     // Controls row.
     if (ImGui::Checkbox("HOLD", &lab.hold) && !lab.hold) lab.release_held();
     text_tooltip("Keeps notes sounding after you let go, to hear what the knobs do. Press a held key again to let it go. Gamepad: START.");
@@ -2242,6 +2336,111 @@ void piano(Lab& lab) {
         lab.key_up(Lab::kMouse);
         mouseKey = -1;
     }
+}
+
+// The SEQ tab: a piano roll of sixteenths, two octaves high. Click an empty cell for a note, drag right to make it
+// longer, stack notes for a chord; click a note (or right-click) to remove it. Edits are heard at once.
+void sequencer(Lab& lab) {
+    Lab::Sequencer& q = lab.seq;
+    bool edited = false;
+    const bool live = q.playing && lab.player.playing;
+    if (ImGui::Button(live ? "Stop##seq" : "Play##seq", ImVec2(60, 0))) { if (live) lab.seq_stop(); else lab.seq_play(); }
+    text_tooltip("Plays the loop on the instrument under test, round and round, until you stop it.");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(110);
+    if (ImGui::InputInt("BPM", &q.bpm)) { q.bpm = std::clamp(q.bpm, 40, 240); edited = true; }
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(80);
+    static const char* kBars[3] = {"1 bar", "2 bars", "4 bars"};
+    const int barIdx = q.steps == 16 ? 0 : q.steps == 32 ? 1 : 2;
+    if (ImGui::BeginCombo("Length", kBars[barIdx])) {
+        for (int i = 0; i < 3; ++i)
+            if (ImGui::Selectable(kBars[i], i == barIdx)) { q.steps = 16 << i; edited = true; }
+        ImGui::EndCombo();
+    }
+    text_tooltip("How long the loop is, in bars of 16 sixteenths. Notes past the end stay, and play again when it grows.");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(100);
+    int oct = q.low / 12 - 1;
+    if (ImGui::InputInt("Grid octave", &oct)) { q.low = 12 * (std::clamp(oct, 0, 7) + 1); }
+    text_tooltip("The lowest C the grid shows; it shows two octaves up from there. Notes outside stay and still play.");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(130);
+    static const char* kStarters[5] = {"Arpeggio", "Bass line", "Chords", "Melody", "Clear"};
+    if (ImGui::BeginCombo("##starter", "Start from...")) {
+        for (int i = 0; i < 5; ++i)
+            if (ImGui::Selectable(kStarters[i])) { if (i < 4) lab.seq_starter(i); else q.notes.clear(); edited = true; }
+        ImGui::EndCombo();
+    }
+    text_tooltip("Fills the loop with a starter phrase from the grid's lowest C (replacing what is there), or clears it.");
+    ImGui::SameLine();
+    ImGui::TextDisabled("Click: add  -  drag right: longer  -  click a note: remove");
+
+    // The grid
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const int rows = 25;
+    const float labelW = 34.f;
+    const ImVec2 origin = ImGui::GetCursorScreenPos();
+    const float ch = std::max(5.f, std::floor((ImGui::GetContentRegionAvail().y - 4.f) / rows));
+    const float cw = std::max(6.f, std::floor((ImGui::GetContentRegionAvail().x - labelW) / q.steps));
+    ImGui::InvisibleButton("seqgrid", ImVec2(labelW + cw * q.steps, ch * rows), ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    const int step = static_cast<int>(std::floor((mouse.x - origin.x - labelW) / cw));
+    const int row = static_cast<int>(std::floor((mouse.y - origin.y) / ch));
+    const bool inCell = step >= 0 && step < q.steps && row >= 0 && row < rows;
+    const int midi = q.low + rows - 1 - row;
+    auto covering = [&](int s, int m) {
+        for (size_t i = 0; i < q.notes.size(); ++i)
+            if (q.notes[i].midi == m && s >= q.notes[i].step && s < q.notes[i].step + q.notes[i].length) return static_cast<int>(i);
+        return -1;
+    };
+    static int dragNote = -1;
+    if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && inCell) {
+        const int at = covering(step, midi);
+        if (at >= 0) q.notes.erase(q.notes.begin() + at);
+        else { q.notes.push_back({step, 1, midi}); dragNote = static_cast<int>(q.notes.size()) - 1; }
+        edited = true;
+    }
+    if (ImGui::IsItemClicked(ImGuiMouseButton_Right) && inCell) {
+        const int at = covering(step, midi);
+        if (at >= 0) { q.notes.erase(q.notes.begin() + at); edited = true; }
+    }
+    if (dragNote >= 0 && dragNote < static_cast<int>(q.notes.size()) && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+        Lab::SeqNote& n = q.notes[static_cast<size_t>(dragNote)];
+        int limit = q.steps - n.step;   // up to the loop's end, or the next note on the same key
+        for (const Lab::SeqNote& o : q.notes)
+            if (&o != &n && o.midi == n.midi && o.step > n.step) limit = std::min(limit, o.step - n.step);
+        const int len = std::clamp(step - n.step + 1, 1, std::max(1, limit));
+        if (len != n.length) { n.length = len; edited = true; }
+    }
+    if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) dragNote = -1;
+
+    const float gx = origin.x + labelW;
+    for (int r = 0; r < rows; ++r) {
+        const int m = q.low + rows - 1 - r;
+        const bool black = (m % 12 == 1 || m % 12 == 3 || m % 12 == 6 || m % 12 == 8 || m % 12 == 10);
+        const float y = origin.y + r * ch;
+        dl->AddRectFilled(ImVec2(gx, y), ImVec2(gx + cw * q.steps, y + ch), black ? IM_COL32(24, 27, 34, 255) : IM_COL32(34, 38, 47, 255));
+        if (m % 12 == 0)
+            dl->AddText(ImVec2(origin.x + 2, y + (ch - ImGui::GetFontSize()) * .5f), IM_COL32(170, 180, 200, 255), fmt("C%d", m / 12 - 1).c_str());
+    }
+    for (int s = 0; s <= q.steps; ++s)
+        dl->AddLine(ImVec2(gx + s * cw, origin.y), ImVec2(gx + s * cw, origin.y + rows * ch),
+                    s % 16 == 0 ? IM_COL32(150, 160, 180, 200) : s % 4 == 0 ? IM_COL32(90, 98, 115, 180) : IM_COL32(50, 55, 66, 160));
+    if (live) {   // the playhead
+        const double stepSec = 15.0 / q.bpm;
+        const int at = static_cast<int>(lab.player.posFrames.load() / (stepSec * lab.audio->sampleRate())) % q.steps;
+        dl->AddRectFilled(ImVec2(gx + at * cw, origin.y), ImVec2(gx + (at + 1) * cw, origin.y + rows * ch), IM_COL32(0, 200, 220, 40));
+    }
+    for (const Lab::SeqNote& n : q.notes) {
+        const int r = q.low + rows - 1 - n.midi;
+        if (r < 0 || r >= rows || n.step >= q.steps) continue;
+        const float x0 = gx + n.step * cw, x1 = gx + std::min(n.step + n.length, q.steps) * cw, y = origin.y + r * ch;
+        dl->AddRectFilled(ImVec2(x0 + 1, y + 1), ImVec2(x1 - 1, y + ch - 1), IM_COL32(0, 190, 210, 255), 2.f);
+    }
+    if (inCell && ImGui::IsItemHovered())
+        dl->AddRect(ImVec2(gx + step * cw, origin.y + row * ch), ImVec2(gx + (step + 1) * cw, origin.y + (row + 1) * ch), IM_COL32(255, 255, 255, 90));
+    if (edited && live) lab.seq_play();
 }
 
 // The PC keys of the chosen layout on a drawn piano the size of the main one. Click a piano key,
@@ -2738,6 +2937,34 @@ int run_check(Lab& lab, const std::string& root) {
     const bool capOk = capNotes == lab::kAppVoices && capVoices <= lab::kAppVoices && lab.sounding.load() == 0;
     if (f) std::fprintf(f, "%s: voice cap (notes %d, engine voices %d, limit %d)\n", capOk ? "PASS" : "FAIL", capNotes, capVoices,
                         lab::kAppVoices);
+    // Release tails count too: twelve quick notes with a long volume release (each rings on after its key is up)
+    // never sound more than TrackWerk's 8 voices at once, as on its 8 tracks.
+    lab.pick_model(8, 0);
+    {
+        songcore::ModSlot env;
+        env.type = songcore::ModType::ADSR;
+        env.dest = songcore::ModDest::VOLUME;
+        env.sustain = 0xFF;
+        env.release = 0xFF;
+        lab.ins().modSlots = std::vector<songcore::ModSlot>(4);
+        lab.ins().modSlots[0] = env;
+        lab.host->push_instrument(0);
+    }
+    settle(100);
+    int ringMax = 0;
+    for (int k = 0; k < 12; ++k) {
+        lab.key_down(9, k * 2);
+        ringMax = std::max(ringMax, settle_audio(40));
+        lab.key_up(9);
+        ringMax = std::max(ringMax, settle_audio(40));
+    }
+    lab.panic();
+    lab.ins().modSlots = std::vector<songcore::ModSlot>(4);
+    lab.host->push_instrument(0);
+    settle(300);
+    const bool ringCapOk = ringMax <= lab::kAppVoices;
+    if (f) std::fprintf(f, "%s: release-tail voice cap (12 quick notes, long release: at most %d engine voices, limit %d)\n",
+                        ringCapOk ? "PASS" : "FAIL", ringMax, lab::kAppVoices);
 
     // The note-off through the engine: a SID with its Release set keeps ringing after its key is let go, then
     // its voice is freed once it has fallen silent.
@@ -2809,6 +3036,27 @@ int run_check(Lab& lab, const std::string& root) {
     const bool picturesOk = fell && struckAll && grainVoices == 1 && liveGrains > 0;
     if (f) std::fprintf(f, "%s: voice pictures (GRAVITY BOUNCE: %d balls dropped, %d still bouncing with strikes; G TAPE CLOUD: %d voice, %d grains)\n",
                         picturesOk ? "PASS" : "FAIL", balls, ballsLater, grainVoices, liveGrains);
+
+    // The SEQ tab: the one-bar chords starter at 120 BPM (2 s) plays through the player, goes round exactly at its
+    // length, and Stop ends it.
+    lab.pick_model(8, 0);
+    settle(100);
+    lab.seq.steps = 16;
+    lab.seq.bpm = 120;
+    lab.seq.low = 48;
+    lab.seq_starter(2);   // held chords: something always sounds
+    const int seqNotes = static_cast<int>(lab.seq.notes.size());
+    lab.seq_play();
+    const int seqVoices = settle_audio(300);
+    settle_audio(2200);   // past the loop's end
+    const int seqPos = lab.player.posFrames.load();
+    const bool seqRound = lab.player.playing && seqPos < 2 * lab.audio->sampleRate();   // went round at 2 s, not after the tails
+    lab.seq_stop();
+    const int seqAfter = settle_audio(400);
+    lab.seq.notes.clear();
+    const bool seqOk = seqNotes == 6 && seqVoices >= 1 && seqRound && seqAfter == 0;
+    if (f) std::fprintf(f, "%s: SEQ loop (%d notes, %d sounding, looped back to %.2f s, %d after Stop)\n", seqOk ? "PASS" : "FAIL",
+                        seqNotes, seqVoices, static_cast<double>(seqPos) / lab.audio->sampleRate(), seqAfter);
 
     // Layouts: the split keyboard is the gaming layer's plain keys (4 = first button; Z and held Shift play nothing); the default plays C on Z.
     lab::Settings ls;
@@ -3118,7 +3366,7 @@ int run_check(Lab& lab, const std::string& root) {
                             kindsOk ? "PASS" : "FAIL", dx1.c_str(), dx, polyphony);
     }
     if (f) std::fclose(f);
-    return same && midiOk && liveOk && capOk && layoutOk && muteOk && folderOk && visualsOk && kindsOk && knobsOk && releaseOk && picturesOk ? 0 : 1;
+    return same && midiOk && liveOk && capOk && layoutOk && muteOk && folderOk && visualsOk && kindsOk && knobsOk && releaseOk && picturesOk && ringCapOk && seqOk ? 0 : 1;
 }
 
 }  // namespace
@@ -3458,6 +3706,8 @@ int main(int argc, char** argv) {
                             lab.ins().filterType = "lp";
                             lab.ins().filterRes = 0xC0;
                             lab.tabStep = 1;
+                            lab.seqTab = true;   // and the keyboard panel's SEQ tab, with the melody starter
+                            lab.seq_starter(3);
                         }
                     }
                 } else if (f == 20) {

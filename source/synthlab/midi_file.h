@@ -23,6 +23,7 @@ struct MidiFile {
     std::vector<MidiEvent> events;
     std::vector<MidiPart>  parts;   // channels that play notes, in channel order
     double length = 0;
+    double loopAt = 0;   // > 0: loops exactly here (the SEQ tab's loop), not after two seconds of tails
 };
 
 // False (and `out` cleared) for anything that is not a readable SMF.

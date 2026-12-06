@@ -28,6 +28,8 @@ Started 2026-12-06. Synth work happens in the Synth Lab first (owner's decision,
 
 ## Stays in the Lab
 
+- The SEQ tab (`specs/synth-lab-sequencer.md`): a test loop on the keyboard panel; the app has phrases.
+
 - Mouse wheel on knobs (off by default, a setting), mouse dragging, the XY pad by mouse: the app is gamepad-only.
 - `--check`, `--shot-synths`, `--dump-synths` (proof that default sounds stay the same).
 

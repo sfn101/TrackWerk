@@ -597,13 +597,15 @@ class FrameLoop {
     // saved after this returns). ⚠️ A kill during the synchronous export is seen only when it ends.
     void run();
 
-    // The progress readout pushed from inside a blocking render.
+    // The progress readout pushed from inside a blocking render or load. ⚠️ Not while backgrounded:
+    // Android has taken the window's surface.
     void repaint() {
+        if (bg.backgrounded) return;
         layout.draw(screen.canvas, state);
         screen.present(state, input);
     }
 
-    bool load_pump();
+    bool pump_events();
 
   private:
     void tick();
@@ -615,6 +617,7 @@ class FrameLoop {
     void poll_audio_drivers_chord(Uint64 now);
     void handle_input(Uint64 now);
     void handle_sdl_event(const SDL_Event& e, Uint64 now);
+    void handle_lifecycle_event(const SDL_Event& e);
     void reopen_audio_if_lost(Uint64 now);
     void run_scripted_hooks(Uint64 now);
     void pump_midi_and_sequencer(Uint64 now);
@@ -646,8 +649,11 @@ class FrameLoop {
     ui::EngineFeed    feed;
     ui::MapperState   mapper;
 
-    // Cleared by a quit; also by load_pump, so a quit during a load is not swallowed.
+    // Cleared by a quit, also one seen by pump_events, so a quit during a load is not swallowed.
     bool running = true;
+
+    // Back from the background: the browser re-lists on the next tick, never inside a load's pump.
+    bool browserRefreshOwed = false;
 
     // THRU as last printed; picking a loopback port mid-session changes it.
     bool midiThru;
@@ -806,10 +812,11 @@ void FrameLoop::tick() {
     pace_tick();
 }
 
-// Runs instead of the loop during a load: keeps SDL pumping so the background watcher can fire, presses
-// are consumed rather than replayed afterwards, and B cancels. ⚠️ It does not dispatch them (that would
-// re-enter the dispatcher mid-load); SDL_QUIT cancels too.
-bool FrameLoop::load_pump() {
+// Runs instead of the loop during a load or a render: keeps SDL pumping so the background watcher can
+// fire and the window keeps answering, the trip to the background and back is seen, presses are consumed
+// rather than replayed afterwards, and B cancels. ⚠️ It does not dispatch them (that would re-enter the
+// dispatcher mid-load); SDL_QUIT cancels too.
+bool FrameLoop::pump_events() {
     bool cancel = false;
     const Uint64 now = SDL_GetTicks64();
 
@@ -818,6 +825,7 @@ bool FrameLoop::load_pump() {
 
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
+        handle_lifecycle_event(e);
         if (e.type == SDL_QUIT) {
             running = false;
             cancel  = true;
@@ -832,8 +840,17 @@ bool FrameLoop::load_pump() {
 
     // ⚠️ Drained, or a press would fire on the screen underneath afterwards. Only a fresh B cancels.
     ui::ButtonEvent be;
-    while (input.poll(be))
-        if (be.button == ui::Button::B && be.action == ui::ButtonAction::PRESSED) cancel = true;
+    while (input.poll(be)) {
+        if (be.action == ui::ButtonAction::PRESSED) {
+            if (be.button == ui::Button::B) cancel = true;
+            continue;
+        }
+        // ⚠️ A release still clears its held flag: the A that started a load is usually let go during
+        // it, and a lost release left A "held" (its hint up) until the next press; R stayed armed
+        // for MIDI learn.
+        if (be.button == ui::Button::A) dispatch.on_a_held(false);
+        else if (be.button == ui::Button::R_SHIFT) dispatch.on_r_held(false);
+    }
 
     return cancel;
 }
@@ -1131,6 +1148,11 @@ void FrameLoop::handle_input(Uint64 now) {
     while (SDL_PollEvent(&e)) handle_sdl_event(e, now);
     input.tick(now);
 
+    if (browserRefreshOwed) {
+        browserRefreshOwed = false;
+        dispatch.refresh_browser_on_foreground();
+    }
+
     dispatch.set_now(static_cast<long long>(now));
 
     ui::ButtonEvent be;
@@ -1186,38 +1208,10 @@ void FrameLoop::handle_input(Uint64 now) {
     if (sawInput) lastInputMs = now;
 }
 
-void FrameLoop::handle_sdl_event(const SDL_Event& e, Uint64 now) {
-    const bool enteringBackground = e.type == SDL_APP_WILLENTERBACKGROUND || e.type == SDL_APP_DIDENTERBACKGROUND;
-    const bool inputInterrupted = enteringBackground || e.type == SDL_CONTROLLERDEVICEREMOVED ||
-        (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST);
-    if (enteringBackground) {
-        ui::source_sampler_stop(state.sourceSampler);
-        if(state.captureBackend) state.captureBackend->stop();
-        if (e.type == SDL_APP_WILLENTERBACKGROUND) input.reset();
-    }
-    if (inputInterrupted) {
-        ui::studio_synth_stop_audition(state,host);
-        state.studioSynthPicker.chooseArmed=false;
-        mapper.shoulderClearPending = false;
-        ui::drumlab_stop(state.drumLab,host,engineRef);
-        engineRef.studioRack.punch.store(0);
-        if(state.studioTab==3)state.studioAUsed=false;
-        ui::live_resample_stop(state,engineRef,*cfg.filesystem);
-        ui::sample_granular_recording_interrupt(state,host,engineRef);
-        dispatch.cancel_midi_test();   // the TEST note's off is not left to a timer that may not run
-        ui::source_sampler_disarm(state.sourceSampler);   // no "A again replaces" across a focus loss
-    }
-    // Any event may change the screen; over-drawing costs one frame, and present() compares pixels.
-    sawInput = true;
-
-    if (e.type == SDL_CONTROLLERDEVICEADDED || e.type == SDL_CONTROLLERDEVICEREMOVED ||
-        e.type == SDL_JOYDEVICEADDED || e.type == SDL_JOYDEVICEREMOVED)
-        padDirty = true;
-
-    if (e.type == SDL_AUDIODEVICEADDED && !e.adevice.iscapture) {
-        audioArrivalMs = now;
-        audioRetries   = 0;
-    }
+// The part of an event that must be seen even during a load or a render (pump_events): the trip to the
+// background and back, and a surface the platform may have blanked. Touches no project or engine state.
+void FrameLoop::handle_lifecycle_event(const SDL_Event& e) {
+    if (e.type == SDL_APP_WILLENTERBACKGROUND) input.reset();
 
     // ⚠️ Force the next present when the platform may have blanked or swapped the surface (resume,
     // short sleep, rotation, device reset), or the identical-frame skip leaves it black. Logged.
@@ -1244,7 +1238,7 @@ void FrameLoop::handle_sdl_event(const SDL_Event& e, Uint64 now) {
 
     // The folder on screen may have changed while away (Android's ADD FOLDER… returns this way).
     if (e.type == SDL_APP_DIDENTERFOREGROUND) {
-        dispatch.refresh_browser_on_foreground();
+        browserRefreshOwed = true;
         // Back on screen; a song that played on no longer needs the service.
         bg.backgrounded = false;
         if (bg.playingInBackground) {
@@ -1252,6 +1246,41 @@ void FrameLoop::handle_sdl_event(const SDL_Event& e, Uint64 now) {
             if (cfg.background.end) cfg.background.end();
         }
     }
+}
+
+void FrameLoop::handle_sdl_event(const SDL_Event& e, Uint64 now) {
+    const bool enteringBackground = e.type == SDL_APP_WILLENTERBACKGROUND || e.type == SDL_APP_DIDENTERBACKGROUND;
+    const bool inputInterrupted = enteringBackground || e.type == SDL_CONTROLLERDEVICEREMOVED ||
+        (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST);
+    if (enteringBackground) {
+        ui::source_sampler_stop(state.sourceSampler);
+        if(state.captureBackend) state.captureBackend->stop();
+    }
+    if (inputInterrupted) {
+        ui::studio_synth_stop_audition(state,host);
+        state.studioSynthPicker.chooseArmed=false;
+        mapper.shoulderClearPending = false;
+        ui::drumlab_stop(state.drumLab,host,engineRef);
+        engineRef.studioRack.punch.store(0);
+        if(state.studioTab==3)state.studioAUsed=false;
+        ui::live_resample_stop(state,engineRef,*cfg.filesystem);
+        ui::sample_granular_recording_interrupt(state,host,engineRef);
+        dispatch.cancel_midi_test();   // the TEST note's off is not left to a timer that may not run
+        ui::source_sampler_disarm(state.sourceSampler);   // no "A again replaces" across a focus loss
+    }
+    // Any event may change the screen; over-drawing costs one frame, and present() compares pixels.
+    sawInput = true;
+
+    if (e.type == SDL_CONTROLLERDEVICEADDED || e.type == SDL_CONTROLLERDEVICEREMOVED ||
+        e.type == SDL_JOYDEVICEADDED || e.type == SDL_JOYDEVICEREMOVED)
+        padDirty = true;
+
+    if (e.type == SDL_AUDIODEVICEADDED && !e.adevice.iscapture) {
+        audioArrivalMs = now;
+        audioRetries   = 0;
+    }
+
+    handle_lifecycle_event(e);
 
     if (e.type == SDL_QUIT) {
         // A window close, or SDL's signal translation where it has one (Windows has none, so main.cpp
@@ -1913,7 +1942,7 @@ int run(const AppConfig& cfg) {
     ui::InputDispatcher::RenderHooks hooks;
     hooks.suspend_audio = [&audio](bool suspend) { audio.setPaused(suspend); };
     hooks.repaint       = [&loop] { loop.repaint(); };
-    hooks.load_pump     = [&loop] { return loop.load_pump(); };
+    hooks.pump          = [&loop] { return loop.pump_events(); };
     dispatch.set_render_hooks(std::move(hooks));
 
     // ⚠️ Installed once. Decoders report load progress through it (nothing installed = tools, offline

@@ -205,6 +205,9 @@ struct Player {
     // The MIDI page's two sliders, as linear gains: the main part (all TrackWerk plays, the piano
     // included) and the other parts (the SoundFont).
     std::atomic<float> mainGain{1.f}, otherGain{1.f};
+    // The top bar's Output: a boost on the whole sound, last, then held inside full scale.
+    std::atomic<float> outGain{1.f};
+    std::atomic<bool>  clipped{false};   // a sample was held at full scale (the UI takes it)
     // For the parts table's meters: per channel, the notes sounding now and the last note-on's velocity
     // (the UI takes it and sets 0).
     std::atomic<int>  chanOn[16] = {}, chanHit[16] = {};
@@ -223,7 +226,7 @@ struct Player {
     bool    mainPedal = false;       // the main part's sustain pedal (CC64)
     bool    mainHeld[128] = {};      // let go while the pedal is down: ends when it comes up
     int     lastAudible = 0xFFFF;
-    float   gMain = 1.f, gOther = 1.f;   // the gains now, gliding to the sliders'
+    float   gMain = 1.f, gOther = 1.f, gOut = 1.f;   // the gains now, gliding to the sliders'
     static constexpr int kChunk = 512;
     float   scratch[2 * kChunk] = {};
 
@@ -324,7 +327,9 @@ struct Player {
         }
         // The mix: both gains glide over the buffer, so a slider move doesn't click.
         const float tm = mainGain.load(std::memory_order_relaxed), to = otherGain.load(std::memory_order_relaxed);
-        const float dm = (tm - gMain) / frames, dO = (to - gOther) / frames;
+        const float tOut = outGain.load(std::memory_order_relaxed);
+        const float dm = (tm - gMain) / frames, dO = (to - gOther) / frames, dOut = (tOut - gOut) / frames;
+        bool clip = false;
         for (int done = 0; done < frames; done += kChunk) {
             const int n = std::min(kChunk, frames - done);
             if (sf) tsf_render_float(sf, scratch, n, 0);
@@ -333,12 +338,18 @@ struct Player {
             for (int i = 0; i < 2 * n; i += 2) {
                 gMain += dm;
                 gOther += dO;
-                o[i] = o[i] * gMain + scratch[i] * gOther;
-                o[i + 1] = o[i + 1] * gMain + scratch[i + 1] * gOther;
+                gOut += dOut;
+                for (int k = i; k < i + 2; ++k) {
+                    const float v = (o[k] * gMain + scratch[k] * gOther) * gOut;
+                    clip = clip || v > 1.f || v < -1.f;
+                    o[k] = std::clamp(v, -1.f, 1.f);   // a boost never wraps or overloads the sound card
+                }
             }
         }
         gMain = tm;
         gOther = to;
+        gOut = tOut;
+        if (clip) clipped.store(true, std::memory_order_relaxed);
     }
     static void hook(void* self, float* out, int frames, int rate) { static_cast<Player*>(self)->render(out, frames, rate); }
 };
@@ -700,6 +711,22 @@ void top_bar(Lab& lab) {
         ImGui::EndCombo();
     }
     text_tooltip(std::string(dev.basis) + "\nAn estimate from published specs, not a measurement.");
+    ImGui::SameLine(0, 24);
+    {
+        // Louder in the headphones only: after the instrument, its effects and the MIDI parts.
+        ImGui::SetNextItemWidth(130);
+        int& db = lab.set.outputDb;
+        if (ImGui::SliderInt("Output", &db, 0, lab::kMaxOutputDb, "+%d dB")) lab.player.outGain = std::pow(10.f, db / 20.f);
+        if (ImGui::IsItemDeactivatedAfterEdit()) lab.save_settings();
+        text_tooltip("Makes everything you hear louder, to judge sounds in headphones. It changes nothing in the "
+                     "instrument or what TrackWerk would play. CLIP lights when the boost pushes past full scale: "
+                     "then the peaks are flattened, so turn it down.\nCtrl+click to type a value.");
+        static Uint32 clipUntil = 0;
+        if (lab.player.clipped.exchange(false)) clipUntil = SDL_GetTicks() + 1000;
+        ImGui::SameLine();
+        if (!SDL_TICKS_PASSED(SDL_GetTicks(), clipUntil)) ImGui::TextColored(red, "CLIP");
+        else ImGui::TextDisabled("CLIP");
+    }
     ImGui::SameLine(0, 24);
     ImGui::TextColored(col(devLoad), dev.cpuFactor > 0 ? "CPU %.1f%% (peak %.1f%%) on device" : "CPU %.1f%% (peak %.1f%%)",
                        devLoad, devWorst);
@@ -1612,11 +1639,24 @@ int run_check(Lab& lab, const std::string& root) {
         pl.mainGain = 0.f;
         pl.render(buf.data(), 1200, 48000);
         mixOk = mixOk && buf[0] > .49f && buf[0] < .5f && std::fabs(buf.back()) < 1e-4f;
+        // Output: boosts the whole sound, and holds it inside full scale.
+        std::fill(buf.begin(), buf.end(), .25f);
         pl.mainGain = 1.f;
         pl.gMain = 1.f;
+        pl.outGain = 2.f;
+        pl.gOut = 2.f;
+        pl.clipped = false;
+        pl.render(buf.data(), 1200, 48000);
+        mixOk = mixOk && std::fabs(buf[0] - .5f) < 1e-6f && !pl.clipped.load();
+        std::fill(buf.begin(), buf.end(), .75f);
+        pl.render(buf.data(), 1200, 48000);
+        mixOk = mixOk && buf.back() == 1.f && pl.clipped.load();
+        pl.outGain = 1.f;
+        pl.gOut = 1.f;
+        pl.clipped = false;
         lab.audio->set_external_audio(&Player::hook, &pl);
         muteOk = muteOk && mixOk;
-        if (f) std::fprintf(f, "%s: main and other parts faders\n", mixOk ? "PASS" : "FAIL");
+        if (f) std::fprintf(f, "%s: main and other parts faders, output boost\n", mixOk ? "PASS" : "FAIL");
     }
     // The main part's sustain pedal: a note let go under the pedal sounds on until the pedal comes up.
     {
@@ -1720,6 +1760,7 @@ int main(int argc, char** argv) {
         lab.settingsPath = root + "/SynthLab/synthlab.ini";
         lab::load_settings(lab.settingsPath, lab.set);
         if (!lab.set.midiIn.empty()) lab.open_midi(lab.set.midiIn);
+        lab.player.outGain = std::pow(10.f, lab.set.outputDb / 20.f);
         lab.midiIn.set_sink(&host.midi_in_sink());
         lab.player.sink = &host.midi_in_sink();
         lab.player.pianoSounding = &lab.sounding;

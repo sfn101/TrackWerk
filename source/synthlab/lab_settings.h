@@ -40,6 +40,7 @@ inline constexpr int kAccordionCols = 10, kAccordionRows = 3, kAccordionKeys = k
 const char* layout_name(int index);   // 0 the default (most keyboards), 1 the user's split keyboard
 Layout      default_layout(int index);
 
+inline constexpr int kMaxOutputDb = 24;
 struct Settings {
     std::array<Layout, kLayouts> layouts{default_layout(0), default_layout(1)};
     int layout = 0;
@@ -47,6 +48,7 @@ struct Settings {
     int octave = 3;          // the piano's first C is C<octave>
     std::string midiIn;      // the MIDI input's name, empty = none
     std::string soundfont;   // the MIDI player's other parts; empty = GeneralUser GS
+    int outputDb = 0;        // the Lab's output boost, 0 to kMaxOutputDb, after everything else
     Layout&       keys() { return layouts[static_cast<size_t>(layout)]; }
     const Layout& keys() const { return layouts[static_cast<size_t>(layout)]; }
 };

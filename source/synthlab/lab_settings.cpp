@@ -86,6 +86,7 @@ bool load_settings(const std::string& path, Settings& out) {
         if (key == "device") in >> s.device;
         else if (key == "octave") in >> s.octave;
         else if (key == "layout") in >> s.layout;
+        else if (key == "output_db") in >> s.outputDb;
         else if (key == "split_layout") in >> splitVersion;
         else if (key == "midi_in") { std::getline(in >> std::ws, s.midiIn); }
         else if (key == "soundfont") { std::getline(in >> std::ws, s.soundfont); }
@@ -106,6 +107,7 @@ bool load_settings(const std::string& path, Settings& out) {
     if (splitVersion != kSplitLayoutVersion) s.layouts[1] = splitDefault;   // edits of an older split layout
     s.device = std::clamp(s.device, 0, device_count() - 1);
     s.octave = std::clamp(s.octave, 0, 6);
+    s.outputDb = std::clamp(s.outputDb, 0, kMaxOutputDb);
     s.layout = std::clamp(s.layout, 0, kLayouts - 1);
     out = s;
     return true;
@@ -114,7 +116,7 @@ bool load_settings(const std::string& path, Settings& out) {
 bool save_settings(const std::string& path, const Settings& s) {
     std::ofstream f(path, std::ios::trunc);
     if (!f) return false;
-    f << "device " << s.device << "\noctave " << s.octave << "\nlayout " << s.layout << "\nsplit_layout " << kSplitLayoutVersion << "\nmidi_in " << s.midiIn
+    f << "device " << s.device << "\noctave " << s.octave << "\nlayout " << s.layout << "\noutput_db " << s.outputDb << "\nsplit_layout " << kSplitLayoutVersion << "\nmidi_in " << s.midiIn
       << "\nsoundfont " << s.soundfont << "\n";
     for (int l = 0; l < kLayouts; ++l) {
         const Layout& lay = s.layouts[static_cast<size_t>(l)];

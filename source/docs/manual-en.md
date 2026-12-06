@@ -450,7 +450,8 @@ Works on the SONG and MIXER screens, while playing or stopped.
 | R + B or R + A over a selection | Applies to every track the selection covers |
 | L + R | Restore full playback — every track and both send returns |
 
-The sound stops the instant you press, notes already ringing included.
+The sound stops the instant you press, notes already ringing included. A muted track also stops
+sending notes to MIDI OUT, and the keys it holds on your external gear are let go.
 
 **Hold or latch.** Which button you let go of first decides what happens:
 

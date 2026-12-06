@@ -8,6 +8,7 @@
 #include <SDL.h>
 
 #include <algorithm>
+#include <filesystem>
 #include <array>
 #include <atomic>
 #include <cstdarg>
@@ -200,13 +201,20 @@ struct Player {
     std::atomic<int>  mainCount{0};   // main-part notes sounding
     std::atomic<int>  voiceLimit{8};
     const std::atomic<int>* pianoSounding = nullptr;
+    std::atomic<int>  muteMask{0}, soloMask{0};   // one bit per MIDI channel; any solo wins over mute
     // Audio thread only (or with the hook detached).
     int64_t pos = 0;
     size_t  idx = 0;
     bool    mainOn[128] = {};
+    bool    mainPedal = false;       // the main part's sustain pedal (CC64)
+    bool    mainHeld[128] = {};      // let go while the pedal is down: ends when it comes up
+    int     lastAudible = 0xFFFF;
 
-    void silence() {
-        if (sf) for (int c = 0; c < 16; ++c) tsf_channel_sounds_off_all(sf, c);
+    int audible() const {
+        const int solo = soloMask.load(std::memory_order_relaxed);
+        return solo ? solo : (~muteMask.load(std::memory_order_relaxed) & 0xFFFF);
+    }
+    void silence_main() {
         for (int n = 0; n < 128; ++n)
             if (mainOn[n]) {
                 const uint8_t m[3] = {0x80, static_cast<uint8_t>(n), 0};
@@ -214,17 +222,44 @@ struct Player {
                 mainOn[n] = false;
                 mainCount.fetch_sub(1, std::memory_order_relaxed);
             }
+        mainPedal = false;
+        for (bool& h : mainHeld) h = false;
+    }
+    void main_off(int n) {
+        const uint8_t m[3] = {0x80, static_cast<uint8_t>(n), 0};
+        sink->on_bytes(m, 3);
+        mainOn[n] = false;
+        mainHeld[n] = false;
+        mainCount.fetch_sub(1, std::memory_order_relaxed);
+    }
+
+    void silence() {
+        if (sf) for (int c = 0; c < 16; ++c) tsf_channel_sounds_off_all(sf, c);
+        silence_main();
     }
     void dispatch(const lab::MidiEvent& e) {
         const int ch = e.status & 0x0F, hi = e.status & 0xF0;
+        // A muted part starts no notes; its note-offs, programs and controllers still pass.
+        if (hi == 0x90 && e.d2 > 0 && !(lastAudible & (1 << ch))) return;
         if (ch == mainChannel.load(std::memory_order_relaxed)) {
-            if (hi != 0x80 && hi != 0x90) return;   // its program and controllers belong to the SoundFont
+            // The sustain pedal is played here, as a pianist's recording needs it: notes let go while
+            // it is down keep sounding until it comes up. Other controllers and programs are dropped.
+            if (hi == 0xB0 && e.d1 == 64) {
+                mainPedal = e.d2 >= 64;
+                if (!mainPedal)
+                    for (int n = 0; n < 128; ++n) if (mainHeld[n] && mainOn[n]) main_off(n);
+                return;
+            }
+            if (hi != 0x80 && hi != 0x90) return;
             const bool on = hi == 0x90 && e.d2 > 0;
+            if (!on && mainOn[e.d1] && mainPedal) { mainHeld[e.d1] = true; return; }
+            if (on && mainOn[e.d1] && mainHeld[e.d1]) main_off(e.d1);   // struck again under the pedal
             if (on == mainOn[e.d1]) return;
             // The piano and the main part share TrackWerk's voices; a note past the limit is skipped.
             if (on && mainCount.load(std::memory_order_relaxed) + (pianoSounding ? pianoSounding->load(std::memory_order_relaxed) : 0) >=
                           voiceLimit.load(std::memory_order_relaxed)) return;
             mainOn[e.d1] = on;
+            mainHeld[e.d1] = false;
             mainCount.fetch_add(on ? 1 : -1, std::memory_order_relaxed);
             // On channel 1, which plays the instrument under test.
             const uint8_t m[3] = {static_cast<uint8_t>(on ? 0x90 : 0x80), e.d1, e.d2};
@@ -244,6 +279,17 @@ struct Player {
     void render(float* out, int frames, int rate) {
         if (restart.exchange(false)) { silence(); pos = 0; idx = 0; }
         if (stop.exchange(false)) { silence(); playing = false; }
+        // Parts just muted (or left out by a solo) let go of their notes at once.
+        const int aud = audible();
+        if (aud != lastAudible) {
+            const int gone = lastAudible & ~aud;
+            for (int c = 0; c < 16; ++c)
+                if (gone & (1 << c)) {
+                    if (c == mainChannel.load(std::memory_order_relaxed)) silence_main();
+                    else if (sf) tsf_channel_note_off_all(sf, c);
+                }
+            lastAudible = aud;
+        }
         if (playing) {
             const double end = static_cast<double>(pos + frames) / rate;
             while (idx < file.events.size() && file.events[idx].seconds < end) dispatch(file.events[idx++]);
@@ -345,6 +391,8 @@ struct Lab {
             player.pos = 0;
             player.idx = 0;
             player.posFrames = 0;
+            player.muteMask = 0;   // a new file starts with every part playing
+            player.soloMask = 0;
             if (player.sf) for (int c = 0; c < 16; ++c) tsf_channel_set_presetnumber(player.sf, c, 0, c == 9);
             // The busiest part that is not drums starts as the main part.
             int best = -1, notes = 0;
@@ -1186,7 +1234,8 @@ void settings_window(Lab& lab) {
 void midi_page(Lab& lab) {
     Player& p = lab.player;
     if (ImGui::Button("Load .mid")) {
-        const std::string dir = "H:/old_drive/dev/TrackWerk/reference-midi";
+        // shortcut: the owner's MIDI Library path, fixed; a Settings field if anyone else uses the Lab.
+        const std::string dir = "H:/Semple Packs/MIDI Library";
         const bool haveDir = GetFileAttributesW(widen(dir).c_str()) != INVALID_FILE_ATTRIBUTES;
         const std::string path = file_dialog(false, haveDir ? dir : lab.fs->root(), "", true);
         if (!path.empty()) lab.load_midi(path);
@@ -1213,9 +1262,14 @@ void midi_page(Lab& lab) {
     else ImGui::TextDisabled("Other parts: %s", p.sfPath.c_str());
 
     ImGui::SeparatorText("Parts: pick the one the instrument under test plays");
-    if (!hasFile) { ImGui::TextDisabled("Load a .mid file (reference-midi has some)."); return; }
-    if (ImGui::BeginTable("parts", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
+    if (hasFile && (p.muteMask || p.soloMask)) {
+        if (ImGui::SmallButton("Clear mutes and solos")) { p.muteMask = 0; p.soloMask = 0; }
+    }
+    if (!hasFile) { ImGui::TextDisabled("Load a .mid file (H:\\Semple Packs\\MIDI Library has a sorted collection)."); return; }
+    if (ImGui::BeginTable("parts", 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
         ImGui::TableSetupColumn("Main", ImGuiTableColumnFlags_WidthFixed, 50);
+        ImGui::TableSetupColumn("Mute", ImGuiTableColumnFlags_WidthFixed, 50);
+        ImGui::TableSetupColumn("Solo", ImGuiTableColumnFlags_WidthFixed, 50);
         ImGui::TableSetupColumn("Channel", ImGuiTableColumnFlags_WidthFixed, 110);
         ImGui::TableSetupColumn("Instrument in the file");
         ImGui::TableSetupColumn("Notes", ImGuiTableColumnFlags_WidthFixed, 70);
@@ -1226,6 +1280,15 @@ void midi_page(Lab& lab) {
             const bool main = p.mainChannel == part.channel;
             if (ImGui::RadioButton(fmt("##m%d", part.channel).c_str(), main))
                 lab.with_player_stopped([&] { p.mainChannel = part.channel; });
+            const int bit = 1 << part.channel;
+            ImGui::TableNextColumn();
+            bool muted = (p.muteMask & bit) != 0;
+            if (ImGui::Checkbox(fmt("##mute%d", part.channel).c_str(), &muted)) p.muteMask ^= bit;
+            text_tooltip("Mute this part. Any solo overrides the mutes.");
+            ImGui::TableNextColumn();
+            bool solo = (p.soloMask & bit) != 0;
+            if (ImGui::Checkbox(fmt("##solo%d", part.channel).c_str(), &solo)) p.soloMask ^= bit;
+            text_tooltip("Solo: only soloed parts play. Solo several to hear them together.");
             ImGui::TableNextColumn();
             ImGui::Text("%d%s", part.channel + 1, part.channel == 9 ? " (drums)" : "");
             ImGui::TableNextColumn();
@@ -1438,6 +1501,30 @@ int run_check(Lab& lab, const std::string& root) {
                          lab::piano_key_for(ls, SDL_SCANCODE_4) == 3 && lab::piano_key_for(ls, SDL_SCANCODE_A) == 4 &&
                          lab::piano_key_for(ls, SDL_SCANCODE_I) == 29 && ls.keys().octaveUp == SDL_SCANCODE_SPACE;
     ls.layout = 0;
+    // Mute and solo: a mute leaves its channel out; any solo plays only the soloed channels.
+    lab.player.muteMask = 1 << 2;
+    bool muteOk = !(lab.player.audible() & (1 << 2)) && (lab.player.audible() & (1 << 3));
+    lab.player.soloMask = 1 << 2;
+    muteOk = muteOk && lab.player.audible() == (1 << 2);
+    lab.player.muteMask = 0;
+    lab.player.soloMask = 0;
+    if (f) std::fprintf(f, "%s: mute and solo\n", muteOk ? "PASS" : "FAIL");
+    // The main part's sustain pedal: a note let go under the pedal sounds on until the pedal comes up.
+    {
+        Player& pl = lab.player;
+        lab.audio->set_external_audio(nullptr, nullptr);   // dispatch by hand, off the audio thread
+        pl.mainChannel = 0;
+        pl.lastAudible = 0xFFFF;
+        pl.dispatch({0, 0xB0, 64, 127});
+        pl.dispatch({0, 0x90, 60, 100});
+        pl.dispatch({0, 0x80, 60, 0});
+        const bool heldOn = pl.mainOn[60];
+        pl.dispatch({0, 0xB0, 64, 0});
+        muteOk = muteOk && heldOn && !pl.mainOn[60] && pl.mainCount.load() == 0;
+        if (f) std::fprintf(f, "%s: sustain pedal on the main part\n", heldOn && !pl.mainOn[60] ? "PASS" : "FAIL");
+        pl.silence();
+        lab.audio->set_external_audio(&Player::hook, &pl);
+    }
     // Accordion chords: the left index finger's column is C; home C major, top C7, bottom of the next column G minor.
     lab.set.octave = 3;
     lab.set.layout = 1;
@@ -1466,13 +1553,27 @@ int run_check(Lab& lab, const std::string& root) {
         std::fprintf(f, "%s: key layouts\n", layoutOk ? "PASS" : "FAIL");
         std::fclose(f);
     }
-    return same && midiOk && liveOk && capOk && layoutOk ? 0 : 1;
+    return same && midiOk && liveOk && capOk && layoutOk && muteOk ? 0 : 1;
 }
 
 }  // namespace
 
 int main(int argc, char** argv) {
     const bool check = argc > 1 && std::strcmp(argv[1], "--check") == 0;
+    if (argc > 2 && std::strcmp(argv[1], "--scan") == 0) {
+        // --scan <folder>: which .mid files under it the Lab's reader refuses (one per line), then the counts.
+        int ok = 0, bad = 0;
+        for (const auto& e : std::filesystem::recursive_directory_iterator(std::filesystem::u8path(argv[2]))) {
+            if (!e.is_regular_file()) continue;
+            const auto ext = e.path().extension().u8string();
+            if (ext != ".mid" && ext != ".midi") continue;
+            lab::MidiFile mf;
+            if (lab::read_midi_file(e.path().u8string(), mf) && !mf.events.empty()) ++ok;
+            else { ++bad; std::printf("REFUSED %s\n", e.path().u8string().c_str()); }
+        }
+        std::printf("%d read, %d refused\n", ok, bad);
+        return bad ? 1 : 0;
+    }
     // --shot <folder>: draws the accordion (notes, then chords) in a hidden window, saves both as BMP, quits.
     const std::string shotDir = argc > 2 && std::strcmp(argv[1], "--shot") == 0 ? argv[2] : "";
     SDL_SetMainReady();

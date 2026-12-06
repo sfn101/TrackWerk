@@ -57,7 +57,7 @@ The Lab uses **Dear ImGui** (MIT, added to THIRD-PARTY-NOTICES), styled to look 
 - **Piano:** 3 to 4 octaves, drawn as a keyboard and playable with mouse clicks or the PC keyboard. A MIDI keyboard can also be used (the Windows shell's WinMM MIDI input).
   - **HOLD** keeps a note or chord sounding until it's released, to hear what the knobs do.
   - Chords are TrackWerk's own chords.
-- **MIDI file player:** plays a `.mid` file (for example from `reference-midi/`, local and not in git) to hear the synth as music.
+- **MIDI file player:** plays a `.mid` file (for example from the local `H:Semple PacksMIDI Library`, not in git), with mute and solo per part and the main part's sustain pedal played to hear the synth as music.
   - The Lab lists the file's parts (channels and instruments). You click one part to make it the **main part**, and it plays through the instrument being tested.
   - Every other part plays from a General MIDI SoundFont through TrackWerk's own SoundFont engine (`engine-soundfont.cpp`, TinySoundFont).
   - **Default SoundFont:** GeneralUser GS v2 (`H:\Semple Packs\sfzs\GeneralUser-GS\GeneralUser-GS.sf2`).

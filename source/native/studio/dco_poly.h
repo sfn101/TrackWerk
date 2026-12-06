@@ -33,6 +33,7 @@ public:
         float saw = 1.f, pulse = 0.f, width = 0.f, pwm = 0.f, sub = 0.f, noise = 0.f;
         int hpf = 1;
         float envAmount = .25f, decaySeconds = .4f, sustain = .5f, lfoHz = 3.f, vibratoCents = 0.f, keyFollow = .5f;
+        float attackSeconds = .002f;   // the filter envelope's attack
     };
 
     DcoPoly() { start(); }
@@ -63,7 +64,7 @@ public:
                            : s.hpf == 3 ? 1.f - std::exp(-6.2831853f * 720.f / kRate) : 0.f;
         const float boostCoef = 1.f - std::exp(-6.2831853f * 90.f / kRate);
         const float decayCoef = 1.f - std::exp(-1.f / (std::max(s.decaySeconds, .005f) * kRate));
-        const float attackStep = 1.f / (.002f * kRate);
+        const float attackStep = 1.f / (std::max(s.attackSeconds, .0005f) * kRate);
 
         for (int i = 0; i < frames; ++i) {
             // LFO (triangle) for vibrato and PWM.
@@ -71,7 +72,7 @@ public:
             lfo_ -= std::floor(lfo_);
             const float tri = lfo_ < .5f ? 4.f * lfo_ - 1.f : 3.f - 4.f * lfo_;
 
-            // Filter envelope: 2 ms attack, then exponential decay to the sustain level.
+            // Filter envelope: the attack (2 ms unless set), then exponential decay to the sustain level.
             if (attack_) {
                 env_ += attackStep;
                 if (env_ >= 1.f) { env_ = 1.f; attack_ = false; }

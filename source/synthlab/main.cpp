@@ -120,6 +120,25 @@ void text_tooltip(const std::string& text) {
 
 // A drawn knob: drag up/down (Shift = fine), mouse wheel, double-click resets; on a gamepad, hold A
 // on it and press the D-pad (fine steps), or hold A and B (coarse steps).
+// Settings > "Mouse wheel changes values": off, the wheel only scrolls the page, even over a control.
+bool gWheelEdits = false;
+
+// The wheel's steps for the control under the mouse, when wheel edits are on and `over` (the mouse is on the
+// part that takes it); the control then keeps the wheel so the page doesn't scroll as well.
+int wheel_steps(bool over) {
+    if (!gWheelEdits || !over || ImGui::GetIO().MouseWheel == 0.f) return 0;
+    ImGui::SetKeyOwner(ImGuiKey_MouseWheelY, ImGui::GetItemID());
+    return static_cast<int>(ImGui::GetIO().MouseWheel);
+}
+// After a slider: the wheel over its line (the whole bar, not only the grab) steps it by one.
+bool slider_wheel(int* v, int lo, int hi) {
+    const int steps = wheel_steps(ImGui::IsItemHovered());
+    if (!steps) return false;
+    const int before = *v;
+    *v = std::clamp(*v + steps, lo, hi);
+    return *v != before;
+}
+
 bool knob(const char* label, int* v, int lo, int hi, int resetTo, const std::string& valueText) {
     ImGuiIO& io = ImGui::GetIO();
     ImGui::PushID(label);
@@ -127,7 +146,6 @@ bool knob(const char* label, int* v, int lo, int hi, int resetTo, const std::str
     const ImVec2 p = ImGui::GetCursorScreenPos();
     ImGui::InvisibleButton("knob", ImVec2(w, r * 2.f + 40.f));
     const ImGuiID id = ImGui::GetItemID();
-    ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelY);
     int value = *v;
     const float range = static_cast<float>(hi - lo);
     if (ImGui::IsItemActive() && io.MouseDelta.y != 0.f) {
@@ -137,8 +155,11 @@ bool knob(const char* label, int* v, int lo, int hi, int resetTo, const std::str
         st->SetFloat(id, acc - static_cast<float>(whole));
         value += whole;
     }
-    if (ImGui::IsItemHovered() && io.MouseWheel != 0.f)
-        value += static_cast<int>(io.MouseWheel) * (io.KeyShift ? 1 : std::max(1, (hi - lo) / 32));
+    {   // the wheel only at the dial's centre (a circle half its size), so passing over a knob never turns it
+        const ImVec2 m = io.MousePos, mid(p.x + w * .5f, p.y + 18.f + r);
+        const bool centre = ImGui::IsItemHovered() && (m.x - mid.x) * (m.x - mid.x) + (m.y - mid.y) * (m.y - mid.y) < r * r * .25f;
+        value += wheel_steps(centre) * (io.KeyShift ? 1 : std::max(1, (hi - lo) / 32));
+    }
     if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) value = resetTo;
     if (ImGui::IsItemFocused() && ImGui::IsKeyDown(ImGuiKey_GamepadFaceDown)) {
         const int step = ImGui::IsKeyDown(ImGuiKey_GamepadFaceRight) ? std::max(1, (hi - lo) / 16) : 1;
@@ -182,7 +203,10 @@ bool chooser(const char* label, int* index, const std::vector<std::string>& name
     ImGui::InvisibleButton("choose", ImVec2(w, h));
     int value = std::clamp(*index, 0, std::max(0, n - 1));
     const bool sw = n == 2;
-    if (ImGui::IsItemHovered() && io.MouseWheel != 0.f) value -= static_cast<int>(io.MouseWheel);
+    {   // the wheel only over the value box (or the pills of a switch)
+        const ImVec2 m = io.MousePos;
+        value -= wheel_steps(ImGui::IsItemHovered() && m.y >= p.y + 24 && m.y <= p.y + 54);
+    }
     if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) value = resetTo;
     else if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) {
         const float x = (io.MousePos.x - p.x) / w;
@@ -854,7 +878,7 @@ void top_bar(Lab& lab) {
         // Louder in the headphones only: after the instrument, its effects and the MIDI parts.
         ImGui::SetNextItemWidth(130);
         int& db = lab.set.outputDb;
-        if (ImGui::SliderInt("Output", &db, 0, lab::kMaxOutputDb, "+%d dB")) lab.player.outGain = std::pow(10.f, db / 20.f);
+        if (ImGui::SliderInt("Output", &db, 0, lab::kMaxOutputDb, "+%d dB") | slider_wheel(&db, 0, lab::kMaxOutputDb)) lab.player.outGain = std::pow(10.f, db / 20.f);
         if (ImGui::IsItemDeactivatedAfterEdit()) lab.save_settings();
         text_tooltip("Makes everything you hear louder, to judge sounds in headphones. It changes nothing in the "
                      "instrument or what TrackWerk would play. CLIP lights when the boost pushes past full scale: "
@@ -1394,7 +1418,8 @@ void synth_page(Lab& lab) {
 
 bool hex_slider(const char* label, int* v, pt::ui::HelpTopic topic, int lo = 0, int hi = 255) {
     ImGui::SetNextItemWidth(260);
-    const bool c = ImGui::SliderInt(label, v, lo, hi, "%02X");
+    bool c = ImGui::SliderInt(label, v, lo, hi, "%02X");
+    c |= slider_wheel(v, lo, hi);
     help_tooltip(topic);
     return c;
 }
@@ -1411,7 +1436,7 @@ void instrument_page(Lab& lab) {
     {   // ROOT: C-0..B-9, as the INSTRUMENT screen steps it
         int r = std::clamp(in.root.octave * 12 + std::max(in.root.pitch, 0), 0, 119);
         ImGui::SetNextItemWidth(260);
-        if (ImGui::SliderInt("ROOT", &r, 0, 119, songcore::note_name(songcore::Note{r % 12, r / 12}).c_str())) {
+        if (ImGui::SliderInt("ROOT", &r, 0, 119, songcore::note_name(songcore::Note{r % 12, r / 12}).c_str()) | slider_wheel(&r, 0, 119)) {
             in.root = songcore::Note{r % 12, r / 12};
             changed = true;
         }
@@ -1466,6 +1491,7 @@ void instrument_page(Lab& lab) {
                 ImGui::SameLine();
                 ImGui::SetNextItemWidth(70);
                 changed |= ImGui::SliderInt(l, v, 0, 255, "%02X");
+                changed |= slider_wheel(v, 0, 255);
             };
             auto named = [&](const char* l, int* v, const std::vector<std::string>& names) {
                 ImGui::SameLine();
@@ -1473,6 +1499,7 @@ void instrument_page(Lab& lab) {
                 const int n = static_cast<int>(names.size());
                 *v = std::clamp(*v, 0, n - 1);
                 changed |= ImGui::SliderInt(l, v, 0, n - 1, names[static_cast<size_t>(*v)].c_str());
+                changed |= slider_wheel(v, 0, n - 1);
             };
             small("AMT", &m.amount);
             switch (m.type) {
@@ -1533,6 +1560,7 @@ void instrument_page(Lab& lab) {
                 auto hex = [&](const char* id, int* v, int lo, int hi, const char* f) {
                     ImGui::SetNextItemWidth(56);
                     changed |= ImGui::DragInt(id, v, .2f, lo, hi, f);
+                    changed |= slider_wheel(v, lo, hi);
                 };
                 auto fx = [&](const char* id, int* type, int* value) {
                     ImGui::SetNextItemWidth(64);
@@ -1568,7 +1596,7 @@ void instrument_page(Lab& lab) {
     {   // The song's EQ slot this instrument uses; the slot's bands are the song's (not in the .pti).
         int eq = in.eqSlot;
         ImGui::SetNextItemWidth(260);
-        if (ImGui::SliderInt("EQ", &eq, -1, songcore::POOL_EQPRESETS - 1, eq < 0 ? "OFF" : "%02X")) { in.eqSlot = eq; changed = true; }
+        if (ImGui::SliderInt("EQ", &eq, -1, songcore::POOL_EQPRESETS - 1, eq < 0 ? "OFF" : "%02X") | slider_wheel(&eq, -1, songcore::POOL_EQPRESETS - 1)) { in.eqSlot = eq; changed = true; }
         help_tooltip(HelpTopic::INST_EQ);
     }
     if (changed) lab.push_edit(before);
@@ -1775,7 +1803,8 @@ void piano(Lab& lab) {
     if (ImGui::Button("All notes off")) lab.all_off();
     ImGui::SameLine();
     ImGui::SetNextItemWidth(110);
-    if (ImGui::SliderInt("Velocity", &lab.velocity, 1, 127)) {}
+    ImGui::SliderInt("Velocity", &lab.velocity, 1, 127);
+    slider_wheel(&lab.velocity, 1, 127);
     ImGui::SameLine();
     ImGui::SetNextItemWidth(90);
     if (ImGui::InputInt("Octave", &lab.set.octave)) {
@@ -1844,6 +1873,7 @@ void piano(Lab& lab) {
         ImGui::SameLine();
         ImGui::SetNextItemWidth(120);
         ImGui::SliderInt("Voicing", &lab.voicing, 0, 15, "%X");
+        slider_wheel(&lab.voicing, 0, 15);
         text_tooltip("CHD's second digit: 0-3 inversions, 4-7 drop-2, 8-B drop-3, C-F spread.");
     }
 
@@ -2007,6 +2037,9 @@ void settings_window(Lab& lab) {
                  "If the file goes missing, GeneralUser GS plays instead.");
     ImGui::SeparatorText("Visuals");
     if (ImGui::Checkbox("Synth pictures", &lab.set.visuals)) lab.save_settings();
+    if (ImGui::Checkbox("Mouse wheel changes values", &lab.set.wheelEdits)) lab.save_settings();
+    text_tooltip("Off: the wheel only scrolls, even over a control. On: it turns a knob when the mouse is at the knob's centre, "
+                 "steps a list over its box, and moves a slider anywhere over its bar.");
     text_tooltip("The live picture of each synth and the small pictures of its envelopes, filters and shapes. "
                  "Off: none is drawn and they cost nothing.");
     ImGui::SeparatorText("Audio output");
@@ -2083,7 +2116,9 @@ void midi_page(Lab& lab) {
         static float mainDb = 0.f, otherDb = 0.f;
         auto fader = [](const char* label, float& db, std::atomic<float>& gain, const char* tip) {
             ImGui::SetNextItemWidth(200);
-            if (ImGui::SliderFloat(label, &db, -40.f, 0.f, db <= -40.f ? "off" : "%.0f dB"))
+            bool moved = ImGui::SliderFloat(label, &db, -40.f, 0.f, db <= -40.f ? "off" : "%.0f dB");
+            if (const int steps = wheel_steps(ImGui::IsItemHovered())) { db = std::clamp(db + steps, -40.f, 0.f); moved = true; }
+            if (moved)
                 gain = db <= -40.f ? 0.f : std::pow(10.f, db / 20.f);
             text_tooltip(tip);
         };
@@ -2575,6 +2610,35 @@ int run_check(Lab& lab, const std::string& root) {
         if (f) std::fprintf(f, "%s: synth visuals (worst animation %.3f ms a frame, five small pictures %.3f ms)\n",
                             visualsOk ? "PASS" : "FAIL", worst, small);
     }
+    bool knobsOk = true;
+    {   // The new hidden knobs (specs/synth-envelopes-and-mods.md) each change the sound once set.
+        struct Probe { int model, slot, value; float hz; };
+        const Probe probes[] = {
+            {2, studio::kHiddenSlot0, 192, 220.f},                        // DX gate: held
+            {studio::kAcidBoxModel, studio::kHiddenSlot0, 200, 110.f},    // filter attack
+            {studio::kAcidBoxModel, studio::kHiddenSlot0 + 1, 30, 110.f}, // sweep depth
+            {studio::kSidChipModel, studio::kHiddenSlot0, 200, 220.f},    // attack (the ADSR on)
+            {studio::kSidChipModel, studio::kHiddenSlot0 + 2, 40, 220.f}, // sustain low
+            {studio::kDcoPolyModel, studio::kHiddenSlot0, 230, 220.f},    // filter attack
+            {30, studio::kHiddenSlot0 + 1, 255, 220.f},                   // Braids signature 4
+            {studio::kDubSirenModel, studio::kHiddenSlot0, 250, 220.f},   // ping length
+        };
+        std::string bad;
+        for (const Probe& pr : probes) {
+            const int code = studio::preset_code(pr.model, 0);
+            studio::SynthParams pp = studio::default_synth_params();
+            if (pr.model == studio::kDubSirenModel) pp[8] = 255;          // the ping on, to hear its length
+            studio::Synth a, b;
+            a.start(code); a.update(code, pp);
+            pp[static_cast<size_t>(pr.slot)] = pr.value;
+            b.start(code); b.update(code, pp);
+            double diff = 0;
+            for (int i = 0; i < 48000; ++i) diff += std::fabs(a.next(pr.hz, 48000.f) - b.next(pr.hz, 48000.f));
+            if (!(diff > 1.0)) bad += fmt(" %s/%d", studio::model_name(pr.model), pr.slot);
+        }
+        knobsOk = bad.empty();
+        if (f) std::fprintf(f, "%s: new synth knobs change the sound%s\n", knobsOk ? "PASS" : "FAIL", bad.empty() ? "" : (":" + bad).c_str());
+    }
     bool kindsOk = false;
     {   // Control kinds: lists, switches and words are drawn as such, and Plaits' DX patch and chord are named lists.
         using studio::ControlKind;
@@ -2592,12 +2656,37 @@ int run_check(Lab& lab, const std::string& root) {
                             kindsOk ? "PASS" : "FAIL", dx1.c_str(), dx, polyphony);
     }
     if (f) std::fclose(f);
-    return same && midiOk && liveOk && capOk && layoutOk && muteOk && folderOk && visualsOk && kindsOk ? 0 : 1;
+    return same && midiOk && liveOk && capOk && layoutOk && muteOk && folderOk && visualsOk && kindsOk && knobsOk ? 0 : 1;
 }
 
 }  // namespace
 
+// `synthlab --dump-synths <file>`: for every built-in model, a hash of one second of its first preset with every
+// knob unset, one line each. Two builds' files match when a change left every default sound as it was.
+int dump_synths(const char* path) {
+    FILE* f = std::fopen(path, "w");
+    if (!f) return 1;
+    for (int m = 0; m < studio::model_count(); ++m) {
+        const int code = studio::preset_code(m, 0);
+        if (code < 0) continue;
+        studio::Synth synth;
+        synth.start(code);
+        synth.update(code, studio::default_synth_params());
+        uint64_t h = 1469598103934665603ull;
+        for (int i = 0; i < 48000; ++i) {
+            const float v = synth.next(i < 24000 ? 220.f : 330.f, 48000.f);
+            uint32_t bits;
+            std::memcpy(&bits, &v, 4);
+            h = (h ^ bits) * 1099511628211ull;
+        }
+        std::fprintf(f, "%3d %-22s %016llx\n", m, studio::model_name(m), static_cast<unsigned long long>(h));
+    }
+    std::fclose(f);
+    return 0;
+}
+
 int main(int argc, char** argv) {
+    if (argc > 2 && std::strcmp(argv[1], "--dump-synths") == 0) return dump_synths(argv[2]);
     const bool check = argc > 1 && std::strcmp(argv[1], "--check") == 0;
     if (argc > 2 && std::strcmp(argv[1], "--scan") == 0) {
         // --scan <folder>: which .mid files under it the Lab's reader refuses (one per line), then the counts.
@@ -2812,6 +2901,7 @@ int main(int argc, char** argv) {
                 if (notes == 0 && p.held) { p.held = false; p.noteOff = p.now; }
                 p.x = p.y = p.rowH = 0;
                 p.draw = lab.set.visuals && p.canvas && p.now - p.lastDraw >= 33;
+                gWheelEdits = lab.set.wheelEdits;
                 if (p.draw) {
                     p.lastDraw = p.now;
                     p.spent = 0;

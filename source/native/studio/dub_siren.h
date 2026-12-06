@@ -32,6 +32,7 @@ public:
     struct Settings {
         int wave = 0, lfoShape = 0;
         float cutoff = 1.f, resonance = .2f, sweepSeconds = 1.5f, fineCents = 0.f, ping = 0.f;
+        float pingSeconds = .12f;   // how long the ping rings
     };
 
     // LFO rate in Hz for macro A (0..1).
@@ -87,7 +88,7 @@ public:
         const float k = 2.f - 1.96f * std::clamp(s.resonance, 0.f, 1.f);
         const float a1 = 1.f / (1.f + g * (g + k)), a2 = g * a1, a3 = g * a2;
         const float pingGain = std::clamp(s.ping, 0.f, 1.f) * .6f;
-        const float pingDecay = std::exp(-1.f / (.12f * kRate));
+        const float pingDecay = std::exp(-1.f / (s.pingSeconds * kRate));
         const float pingHz = std::clamp(4.f * hz, 600.f, 3000.f);
 
         for (int i = 0; i < frames; ++i) {

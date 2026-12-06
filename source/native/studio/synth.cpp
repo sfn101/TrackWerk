@@ -29,6 +29,8 @@
 #undef LUT_FM_FREQUENCY_QUANTIZER
 #undef LUT_FM_FREQUENCY_QUANTIZER_SIZE
 #include "braids/macro_oscillator.h"
+#include "braids/signature_waveshaper.h"
+#include "braids/vco_jitter_source.h"
 #undef LUT_FM_FREQUENCY_QUANTIZER
 #undef LUT_SINE_SIZE
 #undef LUT_SVF_SHIFT
@@ -774,6 +776,56 @@ std::string synth_param_value(int model,int index,int value){
  else std::snprintf(text,sizeof(text),"%.0f %%",100.f*value/255.f);
  return text;
 }
+namespace {
+// Hidden knobs (synth_controls.h): every one plays as today while unset (-1).
+enum HiddenFormat{kSignedPercent,kChoice,kAttackTime,kSeconds,kOctaves,kTimes};
+struct HiddenKnob{const char* name;const char* group;int slot;int def;int format;int choices;const char* const* names;};
+const char* const kGateNames[]={"Pluck","Held"};
+const char* const kOffOnNames[]={"Off","On"};
+const char* const kIntensityNames[]={"Off","1","2","3","4"};
+const char* const kSidAttackNames[]={"2 ms","8 ms","16 ms","24 ms","38 ms","56 ms","68 ms","80 ms","100 ms","250 ms","500 ms","800 ms","1 s","3 s","5 s","8 s"};
+const char* const kSidDecayNames[]={"6 ms","24 ms","48 ms","72 ms","114 ms","168 ms","204 ms","240 ms","300 ms","750 ms","1.5 s","2.4 s","3 s","9 s","15 s","24 s"};
+const char* const kSidSustainNames[]={"0","1","2","3","4","5","6","7","8","9","10","11","12","13","14","15"};
+constexpr int choice_value(int k,int n){return (k*256+128)/n;}
+const HiddenKnob kPlaitsEnv[]={{"Env to FM","Modulation",kPlaitsEnvFmSlot,128,kSignedPercent,0,nullptr},
+                              {"Env to timbre","Modulation",kPlaitsEnvTimbreSlot,128,kSignedPercent,0,nullptr},
+                              {"Env to morph","Modulation",kPlaitsEnvMorphSlot,128,kSignedPercent,0,nullptr}};
+const HiddenKnob kDx[]={{"Env to FM","Modulation",kPlaitsEnvFmSlot,128,kSignedPercent,0,nullptr},
+                       {"Env to timbre","Modulation",kPlaitsEnvTimbreSlot,128,kSignedPercent,0,nullptr},
+                       {"Env to morph","Modulation",kPlaitsEnvMorphSlot,128,kSignedPercent,0,nullptr},
+                       {"DX gate","Envelope",kHiddenSlot0,choice_value(0,2),kChoice,2,kGateNames}};
+const HiddenKnob kAcid[]={{"Filter attack","Envelope",kHiddenSlot0,0,kAttackTime,0,nullptr},
+                         {"Sweep depth","Envelope",kHiddenSlot0+1,128,kOctaves,0,nullptr}};
+const HiddenKnob kSid[]={{"Attack","Envelope",kHiddenSlot0,choice_value(0,16),kChoice,16,kSidAttackNames},
+                        {"Decay","Envelope",kHiddenSlot0+1,choice_value(0,16),kChoice,16,kSidDecayNames},
+                        {"Sustain","Envelope",kHiddenSlot0+2,choice_value(15,16),kChoice,16,kSidSustainNames},
+                        {"ADSR bug","Envelope",kHiddenSlot0+3,choice_value(0,2),kChoice,2,kOffOnNames}};
+const HiddenKnob kDco[]={{"Filter attack","Envelope",kHiddenSlot0,23,kSeconds,0,nullptr}};
+const HiddenKnob kBraids[]={{"Drift","Character",kHiddenSlot0,choice_value(0,5),kChoice,5,kIntensityNames},
+                           {"Signature","Character",kHiddenSlot0+1,choice_value(0,5),kChoice,5,kIntensityNames}};
+const HiddenKnob kDub[]={{"Ping length","Sound",kHiddenSlot0,114,kSeconds,0,nullptr}};
+const HiddenKnob kGravity[]={{"Strike decay","Sound",kHiddenSlot0,128,kTimes,0,nullptr}};
+template<size_t N> int knobs(const HiddenKnob (&a)[N],const HiddenKnob** out){*out=a;return int(N);}
+int hidden_knobs(int model,const HiddenKnob** out){
+ *out=nullptr;
+ if(model>=2&&model<=4)return knobs(kDx,out);
+ if(model>=19&&model<24)return knobs(kPlaitsEnv,out);
+ if(model>=24&&model<72)return knobs(kBraids,out);
+ if(model==kAcidBoxModel)return knobs(kAcid,out);
+ if(model==kSidChipModel)return knobs(kSid,out);
+ if(model==kDcoPolyModel)return knobs(kDco,out);
+ if(model==kDubSirenModel)return knobs(kDub,out);
+ if(is_gravity_model(model))return knobs(kGravity,out);
+ return 0;
+}
+// The engine's values from a hidden knob's byte (also its text): seconds, octaves, a factor.
+float hidden_attack_seconds(int v){return v<=0?0.f:.001f*std::exp2(11.f*v/255.f);}   // 0 (instant), 1 ms … 2 s
+float hidden_seconds(int v){return .001f*std::exp2(11.f*v/255.f);}                   // 1 ms … 2 s
+float hidden_ping_seconds(int v){return .01f*std::exp2(8.f*v/255.f);}                // 10 ms … 2.56 s
+float hidden_octaves(int v){return v/32.f;}                                          // 0 … 8 octaves
+float hidden_times(int v){return std::exp2((v-128)/64.f);}                           // × 0.25 … 3.9
+int hidden_choice(int v,int n){return std::clamp(v,0,255)*n/256;}
+}
 int uri_code(const char* p){
  int code=-1,n=0,model=0,a=0,b=0,c=0;
  if(p&&std::sscanf(p,"/@mutable/p%d-%d-%d-%d.wav%n",&model,&a,&b,&c,&n)==4&&n>0&&p[n]==0&&known_model(model)&&a>=0&&a<=255&&b>=0&&b<=255&&c>=0&&c<=255)return custom_code(model,a,b,c);
@@ -799,6 +851,7 @@ struct Synth::State {
  NativeClock clock{24,0}; int size=24; bool strike=false; int triggerBlocks=0;
  SynthParams params=default_synth_params();
  float lastOutput=0,transitionFrom=0,tone=0,braidsHeld=0;
+ braids::VcoJitterSource braidsJitter; braids::SignatureWaveshaper braidsSignature;
  int transitionRemaining=0;float braidsHold=0;
  int silentSamples=0;float lastRate=48000;
  float parameter(int index,float authored) const{return params[index]<0?authored:params[index]/255.f;}
@@ -819,7 +872,7 @@ struct Synth::State {
  // Rings and Elements likewise: OminousVoice::Init leaves damping_ and feedback_ unset, and with a
  // reused heap block the Ominous model read them as garbage (ptperform-check, MallocPreScribble=1).
  State(){sing::pack_lyric("ribbit ribbit quack la la",defaultLyric);std::memset(static_cast<void*>(&braids),0,sizeof(braids));
-  std::memset(static_cast<void*>(&rings),0,sizeof(rings));std::memset(static_cast<void*>(&elements),0,sizeof(elements));stmlib::BufferAllocator a(memory,sizeof(memory));plaits.Init(&a);braids.Init();rings.Init(reverbR);rings.set_polyphony(1);elements.Init(reverbE);}
+  std::memset(static_cast<void*>(&rings),0,sizeof(rings));std::memset(static_cast<void*>(&elements),0,sizeof(elements));stmlib::BufferAllocator a(memory,sizeof(memory));plaits.Init(&a);braids.Init();braidsJitter.Init();braidsSignature.Init(0x2B5E1D37u);rings.Init(reverbR);rings.set_polyphony(1);elements.Init(reverbE);}
  void fill(int code,float hz){
   const int model=model_id(code),var=code&(1<<30)?0:preset_variation(code);
   float a=macroA[var],b=macroB[var],c=macroC[var];
@@ -852,15 +905,21 @@ struct Synth::State {
    // Keep oscillator models sustained; struck engines receive their trigger pulse.
    m.trigger_patched=model>=19||(model>=2&&model<=4);m.level_patched=true;
    if(triggerBlocks>0){m.trigger=triggerBlocks==7?0.f:1.f;--triggerBlocks;}
+   else if(model>=2&&model<=4&&params[kHiddenSlot0]>=0&&hidden_choice(params[kHiddenSlot0],2)==1)m.trigger=1.f;   // DX gate: held
    plaits.Render(p,m,frames,24);size=24;
    const float auxMix=parameter(lpg?2:0,0);
    for(int i=0;i<size;++i)out[i]=(frames[i].out*(1-auxMix)+frames[i].aux*auxMix)/32768.f;
   }else if(model<24+braidsCount){
    braids.set_shape(static_cast<braids::MacroOscillatorShape>(model-24));
-   braids.set_pitch(static_cast<int16_t>(std::clamp(note*128.f,0.f,16383.f)));
+   // Drift (the module's VCO drift: a slow, random pitch wander) and signature (its per-unit waveshaper).
+   const int drift=params[kHiddenSlot0]<0?0:hidden_choice(params[kHiddenSlot0],5),signature=params[kHiddenSlot0+1]<0?0:hidden_choice(params[kHiddenSlot0+1],5);
+   const int jitter=drift>0?braidsJitter.Render(drift):0;
+   braids.set_pitch(static_cast<int16_t>(std::clamp(note*128.f+jitter,0.f,16383.f)));
    braids.set_parameters(static_cast<int16_t>(a*32767),static_cast<int16_t>(b*32767));
    if(strike)braids.Strike();braids.Render(sync,shorts,24);size=24;
    for(int i=0;i<size;++i){
+    if(signature>0){const int32_t mix=signature*signature*4095;const int32_t warped=braidsSignature.Transform(shorts[i]);
+     shorts[i]=static_cast<int16_t>(shorts[i]+((warped-shorts[i])*mix>>16));}
     float sample=shorts[i]/32768.f;
     if(params[0]>=0){const float levels=std::exp2(float(3+params[0]*12/255));sample=std::round(sample*levels)/levels;}
     if(params[1]>=0){if(braidsHold<=0){braidsHeld=sample;braidsHold+=96000.f/braids_rate(params[1]);}braidsHold-=1;sample=braidsHeld;}
@@ -950,6 +1009,8 @@ struct Synth::State {
    };
    AcidBox::Settings set;
    set.wave=std::clamp(ap(2)/64,0,AcidBox::kWaveCount-1);set.decay=ap(3)/255.f;set.accent=ap(4)/255.f;set.drive=ap(5)/255.f;set.sub=ap(6)/255.f;
+   if(params[kHiddenSlot0]>=0)set.attackSeconds=hidden_attack_seconds(params[kHiddenSlot0]);
+   if(params[kHiddenSlot0+1]>=0)set.sweepOctaves=hidden_octaves(params[kHiddenSlot0+1]);
    acid.render(out,24,hz,a,b,c,set);size=24;
   }else if(model==kReeseBassModel){
    if(strike)reese.start();
@@ -1016,6 +1077,7 @@ struct Synth::State {
    set.wave=std::clamp(up(2)/64,0,DubSiren::kWaveCount-1);set.lfoShape=std::clamp(up(3)/32,0,DubSiren::kLfoCount-1);
    set.cutoff=up(4)/255.f;set.resonance=up(5)/255.f;set.sweepSeconds=DubSiren::sweep_seconds(up(6)/255.f);
    set.fineCents=(up(7)-128)*50.f/128.f;set.ping=up(8)/255.f;
+   if(params[kHiddenSlot0]>=0)set.pingSeconds=hidden_ping_seconds(params[kHiddenSlot0]);
    dub.render(out,24,hz,a,b,c,set);size=24;
   }else if(model==kDcoPolyModel){
    if(strike)dco.start();
@@ -1030,8 +1092,17 @@ struct Synth::State {
    set.saw=dp(2)/255.f;set.pulse=dp(3)/255.f;set.width=dp(4)/255.f;set.pwm=dp(5)/255.f;set.sub=dp(6)/255.f;set.noise=dp(7)/255.f;
    set.hpf=std::clamp(dp(8)/64,0,DcoPoly::kHpfCount-1);set.envAmount=dp(9)/255.f;set.decaySeconds=dco_decay_seconds(dp(10));
    set.sustain=dp(11)/255.f;set.lfoHz=dco_lfo_hz(dp(12));set.vibratoCents=dco_vibrato_cents(dp(13));set.keyFollow=dp(14)/255.f;
+   if(params[kHiddenSlot0]>=0)set.attackSeconds=hidden_seconds(params[kHiddenSlot0]);
    dco.render(out,24,hz,a,b,c,set);size=24;
   }else if(model==kSidChipModel){
+   {   // the chip's ADSR: on once any of its three knobs is set; unset, no envelope as before
+    SidChip::Adsr env;
+    const int* p=params.data()+kHiddenSlot0;
+    env.on=p[0]>=0||p[1]>=0||p[2]>=0;
+    env.attack=p[0]<0?0:hidden_choice(p[0],16);env.decay=p[1]<0?0:hidden_choice(p[1],16);
+    env.sustain=p[2]<0?15:hidden_choice(p[2],16);env.bug=p[3]>=0&&hidden_choice(p[3],2)==1;
+    sid.set_adsr(env);
+   }
    if(strike)sid.start();
    const auto sp=[&](int index){return params[index]<0?synth_param_default(model,index):params[index];};
    // Settings at Factory: the sound's own (a custom macro patch uses the model defaults).
@@ -1052,7 +1123,10 @@ struct Synth::State {
    const int extraModel=model-legacyModels-elementsProfiles;
    if(strike)additional.start(extraModel,a,b,c);
    additional.update(a,b,c,params);
-   if(is_gravity_model(model))additional.set_gravity_scale(params[2]<0?gravity_default_scale(model):gravity_scale_index(params[2]));
+   if(is_gravity_model(model)){
+    additional.set_gravity_scale(params[2]<0?gravity_default_scale(model):gravity_scale_index(params[2]));
+    additional.set_gravity_decay(params[kHiddenSlot0]<0?1.f:hidden_times(params[kHiddenSlot0]));
+   }
    size=24;for(int i=0;i<size;++i)out[i]=additional.next(hz,a,b,c);
   }
   const int toneIndex=model>=24&&model<72?2:model>=94&&model<102?4:model>=102?0:-1;   // folder synths returned above
@@ -1174,7 +1248,13 @@ int synth_control_choices(int model,int index,int* values){
   return n;
  }
  const SynthControl c=synth_control(model,index);
- if(!c.shown||(model==kSingFrogModel&&index==kSingLyricParam))return 0;
+ if(!c.shown){   // a hidden list knob
+  const HiddenKnob* k;const int n=hidden_knobs(model,&k);const int at=index-synth_param_count(model);
+  if(at<0||at>=n||k[at].format!=kChoice)return 0;
+  for(int i=0;i<k[at].choices;++i)values[i]=choice_value(i,k[at].choices);
+  return k[at].choices;
+ }
+ if(model==kSingFrogModel&&index==kSingLyricParam)return 0;
  // The app steps a listed control one choice a press: walk those steps from the lowest.
  int v=synth_param_adjust(model,c.slot,0,-1,false),n=0;
  if(v<0)return 0;
@@ -1216,9 +1296,10 @@ std::string synth_macro_choice_name(int model,int index,int choice){
  return {};
 }
 bool plaits_envelope_routed(int model){return (model>=2&&model<=4)||(model>=19&&model<24);}
+
 int synth_control_count(int model){
  if(model>=kFirstFolderModel){const auto* f=folder_synth(model);return f?f->controlCount:0;}
- return synth_param_count(model)+(plaits_envelope_routed(model)?3:0);
+ const HiddenKnob* k;return synth_param_count(model)+hidden_knobs(model,&k);
 }
 SynthControl synth_control(int model,int index){
  SynthControl c;
@@ -1233,15 +1314,29 @@ SynthControl synth_control(int model,int index){
   // Plaits' LPG "Decay" only shapes a level that moves mid-note: a held note is the gate, so no envelope picture.
   if(model<24&&plaits_lpg(model)&&index==0)c.role=ControlRole::NONE;
   return c;}
- static const char* hidden[]={"Env to FM","Env to timbre","Env to morph"};
- c.name=hidden[index-shown];c.group="Modulation";c.slot=kPlaitsEnvFmSlot+index-shown;c.def=128;return c;
+ const HiddenKnob* k;const int n=hidden_knobs(model,&k);
+ if(index-shown>=n)return c;
+ const HiddenKnob& h=k[index-shown];
+ c.name=h.name;c.group=h.group;c.slot=h.slot;c.def=h.def;c.role=control_role_from_name(h.name);return c;
 }
 std::string synth_control_value(int model,int index,int value){
  const SynthControl c=synth_control(model,index);
  if(c.slot<0)return "";
  if(c.shown||model>=kFirstFolderModel)return synth_param_value(model,c.slot,value);
- char text[24];std::snprintf(text,sizeof(text),"%+.0f %%",value<0?0.f:(std::clamp(value,0,255)-128)*100.f/127.f);
- return text;
+ const HiddenKnob* k;const int n=hidden_knobs(model,&k);const int at=index-synth_param_count(model);
+ if(at<0||at>=n)return "";
+ const HiddenKnob& h=k[at];
+ const int v=value<0?h.def:std::clamp(value,0,255);
+ char text[24];
+ switch(h.format){
+  case kChoice:return h.names[hidden_choice(v,h.choices)];
+  case kAttackTime:if(v==0)return "Instant";[[fallthrough]];
+  case kSeconds:{const float t=model==kDubSirenModel?hidden_ping_seconds(v):h.format==kAttackTime?hidden_attack_seconds(v):hidden_seconds(v);
+   if(t<1.f)std::snprintf(text,sizeof(text),"%.0f ms",t*1000.f);else std::snprintf(text,sizeof(text),"%.2f s",t);return text;}
+  case kOctaves:std::snprintf(text,sizeof(text),"%.1f oct",hidden_octaves(v));return text;
+  case kTimes:std::snprintf(text,sizeof(text),"x %.2f",hidden_times(v));return text;
+  default:std::snprintf(text,sizeof(text),"%+.0f %%",value<0?0.f:(v-128)*100.f/127.f);return text;
+ }
 }
 int synth_control_adjust(int model,int index,int value,int direction,bool coarse){
  const SynthControl c=synth_control(model,index);
@@ -1254,6 +1349,9 @@ int synth_control_adjust(int model,int index,int value,int direction,bool coarse
  }
  if(c.shown)return synth_param_adjust(model,c.slot,value,direction,coarse);
  value=value<0?c.def:std::clamp(value,0,255);
- return std::clamp(value+(direction>0?1:direction<0?-1:0)*(coarse?16:1),0,255);
+ const int sign=direction>0?1:direction<0?-1:0;
+ const HiddenKnob* k;const int n=hidden_knobs(model,&k);const int at=index-synth_param_count(model);
+ if(at>=0&&at<n&&k[at].format==kChoice){const int m=k[at].choices;return choice_value(std::clamp(hidden_choice(value,m)+sign,0,m-1),m);}
+ return std::clamp(value+sign*(coarse?16:1),0,255);
 }
 }

@@ -120,6 +120,7 @@ public:
     }
 
 private:
+    float decayScale_ = 1.f;
     struct Bell {
         float phase = 0.f, overtonePhase = 0.f, attack = 0.f;
         float ratio = 1.f, envelope = 0.f, decay = 0.f;
@@ -149,7 +150,11 @@ private:
         return 12 * (degree / degrees) + intervals[scale_][degree % degrees];
     }
 
+public:
+    void set_decay_scale(float scale) { decayScale_ = scale; }
+private:
     void strike(float step, float spread, float strength, float decaySeconds) {
+        decaySeconds *= decayScale_;   // 1 unless the Strike decay knob is set
         auto quietest = std::min_element(bells_.begin(), bells_.end(),
                                          [](const auto& a, const auto& b) { return a.envelope < b.envelope; });
         // Leave audible tails alone at very dense settings.
@@ -241,6 +246,7 @@ public:
     }
 
     void set_gravity_scale(int scale) { gravity_.set_scale(scale); }
+    void set_gravity_decay(float scale) { gravity_.set_decay_scale(scale); }
 
     // Derive only coefficients/source content. Active grain heads, oscillator phase, envelopes,
     // Karplus delay and the formant filter histories survive a live edit.

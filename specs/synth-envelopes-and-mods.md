@@ -39,6 +39,8 @@ Hidden knobs (slots past the 16 the app's screens show), as the Plaits envelope 
 | 6 | DUB SIREN | Ping length | knob | 120 ms |
 | 7 | Gravity / Orbit / Rain | Strike decay | knob | today's decays |
 
+Built in the Synth Lab (2026-12-06): every knob above, in slots 16-19, each a list or switch where the engine steps. With all of them unset, the 128 built-in models' first presets render bit for bit as before (`synthlab --dump-synths`, compared with the previous build); `--check` proves each one changes the sound once set. Not yet: the SID's Release. A synth is never told that its key was let go (the voice runs the instrument's release or a 5 ms fade), so a release inside a synth can't sound; giving synths the note-off is its own decision.
+
 Later, as their own Advanced Synth Studio pages: the FM SYSEX operator editor, Rings' string-synth effects. Never exposed: inner workings (chorus rates, HPF corners, smoothing, update intervals, hop sizes, gains).
 
 ### MODS: eight per instrument, three destinations each

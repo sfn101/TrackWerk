@@ -54,5 +54,7 @@ inline constexpr int kPlaitsEnvFmSlot = 4;
 inline constexpr int kPlaitsEnvTimbreSlot = 5;
 inline constexpr int kPlaitsEnvMorphSlot = 6;
 bool plaits_envelope_routed(int model);
+// Hidden knobs past the 16 slots upstream reads (specs/synth-envelopes-and-mods.md); unset (-1) plays as today.
+inline constexpr int kHiddenSlot0 = 16;
 
 }  // namespace studio

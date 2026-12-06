@@ -21,6 +21,7 @@
 #include "ui/filesystem.h"
 #include "ui/std_filesystem.h"
 
+#include <mutex>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -96,6 +97,9 @@ class SafFileSystem : public pt::ui::FileSystem {
     // granted tree, and a tree whose folder is gone.
     bool set_home_directory(const std::string& path) override;
 
+    // Answers from the cached grants: the browser re-reads them when the picker returns.
+    bool take_home_changed() override;
+
     // Releases the permission on `pt://<root-id>`. ⚠️ Deletes nothing. The only way to drop a
     // `(MISSING)` row: Android otherwise keeps a grant forever.
     bool revoke_access(const std::string& path) override;
@@ -160,6 +164,10 @@ class SafFileSystem : public pt::ui::FileSystem {
     // Deletes by URI (the writers hold a URI, not a path).
     bool delete_uri(const std::string& uri);
 
+    // Renames `from` (document `fromUri`) onto `to` in the same folder, replacing what is there. False
+    // leaves `to` as it was (or, if the old file could not be put back, at `<to>.bak`, logged).
+    bool replace(const std::string& from, const std::string& fromUri, const std::string& to);
+
     // Drops `path` and everything beneath it from both caches. ⚠️ Every mutation calls it: a renamed
     // or deleted folder leaves its children's URIs cached, and a stale one fails as "file is corrupt".
     void forget(const std::string& path);
@@ -171,9 +179,19 @@ class SafFileSystem : public pt::ui::FileSystem {
 
     pt::ui::StdFileSystem priv_;   // the app-private files, and every plain path that reaches here
 
+    // ⚠️ The SoundFont worker reaches the caches too (its `pt_fopen` is the open hook): every way in
+    // takes this. Recursive, because the ways in call each other.
+    using Lock = std::lock_guard<std::recursive_mutex>;
+    std::recursive_mutex mu_;
+
     std::vector<Root> roots_;
     std::string       homeId_;        // filled with roots_, from Java; "" = nothing granted
     bool              rootsLoaded_ = false;
+    int               rootsLoads_  = 0;   // bumped per load; `take_home_changed` looks only after one
+
+    // What `take_home_changed` last saw; unset until its first call.
+    int         homeSeenAtLoad_ = -1;
+    std::string homeSeen_;
 
     std::unordered_map<std::string, std::string>                 uriCache_;   // pt:// path → doc URI
     std::unordered_map<std::string, std::vector<pt::ui::FileInfo>> listCache_; // pt:// dir  → children

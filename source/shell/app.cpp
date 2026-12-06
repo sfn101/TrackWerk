@@ -299,6 +299,19 @@ void make_app_folders(const AppConfig& cfg, ui::FileSystem& filesystem) {
 }
 
 // settings.json, then config.json and the factory banks.
+// The factory scales and grooves, only into a folder with none, so a user's pruning is kept. At boot,
+// and again when a folder is granted under the running app: on a fresh Android install that is after
+// boot, so boot alone left both folders empty until the next launch.
+void seed_factory_files(ui::FileSystem& filesystem) {
+    if (const int seeded = ui::seed_scale_bank(filesystem); seeded > 0)
+        std::printf("files:   seeded %d factory scales in %s\n", seeded,
+                    filesystem.scales_directory().c_str());
+
+    if (const int seeded = ui::seed_groove_bank(filesystem); seeded > 0)
+        std::printf("files:   seeded %d factory grooves in %s\n", seeded,
+                    filesystem.grooves_directory().c_str());
+}
+
 void load_settings_and_config(ui::FileSystem& filesystem, ui::AppState& state, SdlInput& input) {
     state.settings.keyBar = true;   // SETTINGS > KEY BAR: on unless settings.json says otherwise
 #ifdef PT_HANDHELD
@@ -354,14 +367,7 @@ void load_settings_and_config(ui::FileSystem& filesystem, ui::AppState& state, S
                                  SdlInput::default_gamepad_bindings()))
         std::printf("config:   wrote %s\n", ui::config_example_path(filesystem).c_str());
 
-    // The factory scales and grooves, only into a folder with none, so a user's pruning is kept.
-    if (const int seeded = ui::seed_scale_bank(filesystem); seeded > 0)
-        std::printf("files:   seeded %d factory scales in %s\n", seeded,
-                    filesystem.scales_directory().c_str());
-
-    if (const int seeded = ui::seed_groove_bank(filesystem); seeded > 0)
-        std::printf("files:   seeded %d factory grooves in %s\n", seeded,
-                    filesystem.grooves_directory().c_str());
+    seed_factory_files(filesystem);
 
     if (ui::load_folder_config(filesystem, state.folderConfig))
         std::printf("config:   %s\n", filesystem.config_path().c_str());
@@ -789,6 +795,7 @@ void FrameLoop::tick() {
     if (frameDue) lay_out_frame(now);
 
     handle_input(now);
+    if (frameDue && bg.filesystem->take_home_changed()) seed_factory_files(*bg.filesystem);
     reopen_audio_if_lost(now);
     run_scripted_hooks(now);
     pump_midi_and_sequencer(now);

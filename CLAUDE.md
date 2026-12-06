@@ -74,7 +74,7 @@ Every new feature ships with its help in the same branch: its SELECT help entry 
 
 ## Git workflow
 
-- **Remotes:** `fork` is `sfn101/TrackWerk`, where all work is pushed; local `main` tracks `fork/main`. `origin` is upstream, `kidbee85-beep/TrackWerk`.
+- **Remotes:** `fork` is `sfn101/TrackWerk`, where all work is pushed; local `main` tracks `fork/main`. `origin` is upstream, `kidbee85-beep/TrackWerk`. `pockettracker` is `conanizer/pockettracker`, the original project upstream forked (fetch only; add it in a new clone with `git remote add pockettracker https://github.com/conanizer/pockettracker.git`).
 - **Day-to-day work:** branch from `main`, commit and push to `fork`.
 - **Pull requests:** never open one, on the fork or upstream, unless the user asks for that PR. To run CI on a branch without a PR: `gh workflow run build.yml -R sfn101/TrackWerk --ref <branch>`.
 - **Commits:** no `Co-Authored-By: Claude` line in commit messages, on any branch. This is the user's own rule, so it overrides the default attribution. Earlier commits keep theirs.
@@ -95,6 +95,16 @@ Every new feature ships with its help in the same branch: its SELECT help entry 
 - **Nothing of ours may be lost.** Where both sides built the same thing, keep the better one (upstream's if it's as good, so later merges stay easy) and add back what ours does extra. The result must keep performance, stability and quality. If it can't, stop and ask.
 - After taking anything: build and test on Windows, run CI, and update the roadmap for what upstream now covers.
 - **Song-file compatibility when it's free:** before using a new phrase-command code or format version number, `git fetch origin` and check `songcore/effects.h` and the format numbers on `origin/main`, and take one upstream doesn't use, so their songs keep loading in TrackWerk DX. Never raise a format number without telling the user what it means for files shared with upstream TrackWerk.
+
+### Taking from PocketTracker (the original project)
+
+`conanizer/pockettracker` (remote `pockettracker`, the user's decision 2026-12-06) is where upstream's code came from, and it is still active with a bigger community: bug fixes we haven't noticed, new instruments and features. Watch it like upstream and take what helps us.
+
+- **Priority:** our fork first, then upstream, then PocketTracker. When PocketTracker has a newer version of something upstream hasn't taken, the order is our fork, then PocketTracker, then upstream, as long as they don't conflict.
+- **Conflicts:** tell the user only when there is one, and say where: with our code, with upstream's, or between upstream and PocketTracker, and what each side does. No conflict: nothing to report.
+- **No shared git history:** TrackWerk was published as source snapshots, so PocketTracker can't be merged. Take changes one commit at a time: `git format-patch -1 --stdout <commit> | git apply --3way --directory=source` (their root is our `source/`), or port by hand when it doesn't apply. Checked 2026-12-06: 212 of 492 shared files were still identical, but only 2 of their last 40 commits applied cleanly, so most fixes need some hand work.
+- Never send anything to PocketTracker either, unless the user asks for that exact one and approves its text. Its licence is GPL-3.0-or-later like ours; keep its authors' credit in the README and `CREDITS.md`.
+- After taking anything: build and test on Windows, run CI, and update the roadmap.
 
 ### Drafts are private
 

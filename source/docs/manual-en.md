@@ -374,7 +374,8 @@ Hold **B** and press LEFT/RIGHT to switch between items of the same type without
 | TABLE | Previous / next table (00–7F) |
 | GROOVE | Previous / next groove (00–7F) |
 
-On INSTRUMENT, MODULATION and TABLE, **B + UP/DOWN** jumps 16 at a time and stops at `00` and `7F`.
+On INSTRUMENT, MODULATION and TABLE, **B + UP/DOWN** jumps 16 at a time and stops at `00` and `7F`;
+with `NAV = POOL` it does the same on CHAIN and PHRASE, stopping at `00` and `FF`.
 
 **`SETTINGS → NAV` is `SONG` by default**, and B + D-pad on CHAIN and PHRASE walks the arrangement instead
 of the pools. The cursor becomes a song cell, and the chain or phrase you are looking at is whichever
@@ -600,7 +601,7 @@ When played, the chain loops from slot 00 after the last filled slot.
 | A + UP/DOWN | ±16 (PH) or ±12 semitones (TSP) |
 | A + B | Delete slot |
 | B + LEFT/RIGHT | NAV = SONG (default): the nearest filled song cell left / right on the same song row. NAV = POOL: previous / next chain |
-| B + UP/DOWN | NAV = SONG: the nearest filled song row up / down in this track. NAV = POOL: nothing |
+| B + UP/DOWN | NAV = SONG: the nearest filled song row up / down in this track. NAV = POOL: jump 16 chains |
 | SELECT + UP / DOWN | Undo / redo the last edits on this screen (up to 24; history kept until you open another song) |
 | START | Play the chain from the cursor's row (from the next filled row if that one is empty), then loop it from the top |
 
@@ -640,7 +641,7 @@ Notes are written as pitch + octave: `C-4`, `C#4`, `D-4`, … `G-9`. Range is **
 | A + B | Note: clear it. V: back to `7F`. I: nothing. FX type: clear the command. FX value: `00` |
 | A + B on an empty note | Insert **OFF** — the note sounding on the track is let go |
 | B + LEFT/RIGHT | NAV = SONG (default): the nearest track whose chain has a phrase at this chain row. NAV = POOL: previous / next phrase |
-| B + UP/DOWN | NAV = SONG: the previous / next filled row of the chain; past its last (first) phrase, on into the next (previous) chain of this track, so a whole track can be walked from PHRASE. NAV = POOL: nothing |
+| B + UP/DOWN | NAV = SONG: the previous / next filled row of the chain; past its last (first) phrase, on into the next (previous) chain of this track, so a whole track can be walked from PHRASE. NAV = POOL: jump 16 phrases |
 | L + D-pad | Fill rows from the cell under the cursor — see *Fill* below |
 | SELECT + UP / DOWN | Undo / redo the last edits of this phrase (up to 24) |
 | START | Play the phrase from the cursor's step, then loop it from the top |
@@ -3386,6 +3387,7 @@ exports and sample-editor saves keep their own folders.
 | B + UP / DOWN | SONG | Page up / down (16 rows) |
 | B + UP / DOWN | INSTRUMENT, MODULATION | Jump 16 instruments |
 | B + UP / DOWN | TABLE | Jump 16 tables |
+| B + UP / DOWN | CHAIN, PHRASE | NAV = SONG: walk the song or the chain. NAV = POOL: jump 16 chains or phrases |
 
 ---
 

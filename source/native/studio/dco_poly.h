@@ -65,6 +65,7 @@ public:
         const float boostCoef = 1.f - std::exp(-6.2831853f * 90.f / kRate);
         const float decayCoef = 1.f - std::exp(-1.f / (std::max(s.decaySeconds, .005f) * kRate));
         const float attackStep = 1.f / (std::max(s.attackSeconds, .0005f) * kRate);
+        const float log2Base = std::log2(20.f), log2Key = std::log2(hz / 261.63f);
 
         for (int i = 0; i < frames; ++i) {
             // LFO (triangle) for vibrato and PWM.
@@ -85,8 +86,7 @@ public:
                 // Macros glide (≈ 3 ms), then the cutoff in octaves: macro + envelope + key follow.
                 const float glide = fresh_ ? 1.f : .08f;
                 cutoff_ += (std::clamp(cutoff, 0.f, 1.f) - cutoff_) * glide;
-                const float octaves = std::log2(20.f) + 10.f * cutoff_ + 7.f * s.envAmount * env_ +
-                                      s.keyFollow * std::log2(hz / 261.63f);
+                const float octaves = log2Base + 10.f * cutoff_ + 7.f * s.envAmount * env_ + s.keyFollow * log2Key;
                 const float fc = std::clamp(std::exp2(octaves), 10.f, kRate * .45f);
                 g_ = std::tan(3.14159265f * fc / kRate);
                 // Chorus glides towards its setting (≈ 20 ms), the wet share fades in and out.
@@ -99,16 +99,22 @@ public:
                 // power over two cycles of the sub at the current width, plus the noise.
                 {
                     const float w = std::clamp(.5f - .45f * s.width + .45f * s.pwm * (lfo_ < .5f ? 4.f * lfo_ - 1.f : 3.f - 4.f * lfo_) * .5f, .05f, .95f);
-                    float sum = 0.f, squares = 0.f;
-                    for (int n = 0; n < 64; ++n) {
-                        const float p = (float(n % 32) + .5f) / 32.f;
-                        const float v = s.saw * (2.f * p - 1.f) + s.pulse * (p < w ? 1.f : -1.f) + s.sub * (n < 32 ? 1.f : -1.f);
-                        sum += v;
-                        squares += v * v;
+                    // The level only depends on these five: measured again only when one of them changed.
+                    const float key[5] = {w, s.saw, s.pulse, s.sub, s.noise};
+                    if (!std::equal(key, key + 5, mixKey_)) {
+                        std::copy(key, key + 5, mixKey_);
+                        float sum = 0.f, squares = 0.f;
+                        for (int n = 0; n < 64; ++n) {
+                            const float p = (float(n % 32) + .5f) / 32.f;
+                            const float v = s.saw * (2.f * p - 1.f) + s.pulse * (p < w ? 1.f : -1.f) + s.sub * (n < 32 ? 1.f : -1.f);
+                            sum += v;
+                            squares += v * v;
+                        }
+                        const float mean = sum / 64.f;
+                        const float power = squares / 64.f - mean * mean + s.noise * s.noise / 3.f;
+                        mixTarget_ = .32f / std::sqrt(std::max(power, .12f));
                     }
-                    const float mean = sum / 64.f;
-                    const float power = squares / 64.f - mean * mean + s.noise * s.noise / 3.f;
-                    const float target = .32f / std::sqrt(std::max(power, .12f));
+                    const float target = mixTarget_;
                     mixGain_ = fresh_ ? target : mixGain_ + (target - mixGain_) * .1f;
                 }
                 fresh_ = false;
@@ -116,7 +122,8 @@ public:
             --untilControl_;
 
             // DCO: saw, pulse and sub from one phase; every jump band-limited.
-            const float f = hz * std::exp2(s.vibratoCents * tri / 1200.f);
+            // No vibrato: exp2(±0) is exactly 1, so the call is skipped.
+            const float f = s.vibratoCents == 0.f && tri == tri ? hz : hz * std::exp2(s.vibratoCents * tri / 1200.f);
             const float dt = std::min(f / kRate, .45f);
             const float width = std::clamp(.5f - .45f * s.width + .45f * s.pwm * tri * .5f, .05f, .95f);
             blepPrev_ = blepNow_ = 0.f;
@@ -208,6 +215,7 @@ private:
     float phase_ = 0.f, sub_ = 1.f, pending_ = 0.f, blepPrev_ = 0.f, blepNow_ = 0.f;
     float ladder_[4]{};
     float g_ = .1f, cutoff_ = .5f, mixGain_ = .5f;
+    float mixKey_[5] = {-1.f, -1.f, -1.f, -1.f, -1.f}, mixTarget_ = 1.f;   // w is never -1: the first call measures
     float hpState_ = 0.f, boostState_ = 0.f, dcIn_ = 0.f, dcOut_ = 0.f;
     float env_ = 0.f, lfo_ = 0.f;
     bool attack_ = true, fresh_ = true;

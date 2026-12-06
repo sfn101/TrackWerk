@@ -27,8 +27,8 @@ inline float fast_tanh(float x) {
 // own harmonics back into the audible range. f(x) = 1.5x - 0.5x^3 inside +-1, then flat; F is its integral, so the
 // output is the average of f over the step between two samples: no oversampling, one division per sample.
 struct SoftClipAdaa {
-    float xp = 0.f;
-    void reset() { xp = 0.f; }
+    float xp = 0.f, ixp = 0.f;   // ixp = integral(xp), kept so each sample works out one integral, not two
+    void reset() { xp = ixp = 0.f; }
     static float f(float x) { x = std::clamp(x, -1.f, 1.f); return x * (1.5f - .5f * x * x) * (2.f / 3.f) * 1.f; }
     static float integral(float x) {
         const float a = std::fabs(x);
@@ -37,8 +37,10 @@ struct SoftClipAdaa {
     }
     float process(float x) {
         const float d = x - xp;
-        const float y = std::fabs(d) < 1e-5f ? f(.5f * (x + xp)) : (integral(x) - integral(xp)) / d;
+        const float ix = integral(x);
+        const float y = std::fabs(d) < 1e-5f ? f(.5f * (x + xp)) : (ix - ixp) / d;
         xp = x;
+        ixp = ix;
         return y * 1.5f;   // unity gain for small signals, a ceiling of 1
     }
 };
@@ -192,6 +194,7 @@ public:
         const float k = 2.f - 1.85f * std::clamp(s.resonance, 0.f, 1.f);
         const float driveGain = 1.f + 3.f * std::clamp(s.drive, 0.f, 1.f);
         const float sub = std::clamp(s.sub, 0.f, 1.f);
+        const float cutoffHz = cutoff_hz(cutoff01);
         for (int i = 0; i < frames; ++i) {
             lfo_ += lfoStep;
             lfo_ -= std::floor(lfo_);
@@ -219,7 +222,7 @@ public:
             // cutoff: moved by the drift, one value per sample is affordable only at control rate; use a
             // coarse update every 8 samples
             if ((i & 7) == 0) {
-                const float fc = std::min(cutoff_hz(cutoff01) * std::exp2(1.4f * move * l), kRate * .42f);
+                const float fc = std::min(cutoffHz * std::exp2(1.4f * move * l), kRate * .42f);
                 const float g = std::tan(3.14159265f * fc / kRate);
                 a1_ = 1.f / (1.f + g * (g + k));
                 a2_ = g * a1_;

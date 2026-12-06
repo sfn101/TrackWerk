@@ -95,6 +95,16 @@ public:
         const float bits = (wave == kTriangle || wave == kSaw || wave == kSawTri || wave == kNoise)
                                ? std::exp2(std::round(12.f - 8.f * colour)) : 4096.f;
         const float gain = kWaveGain[wave];
+        const float ringRatio = .5f * std::exp2(3.f * colour);
+        const float bandScale = std::sqrt(k);
+        // The arpeggio's pitches only change with the note: worked out once per call, not per sample.
+        const int notes = kChordSize[chord];
+        float noteF[4], noteDt[4];
+        for (int n = 0; n < notes; ++n) {
+            const float semis = chord == 0 ? 0.f : float(kChords[chord][n]);
+            noteF[n] = std::clamp(hz * std::exp2(semis / 12.f), 1.f, 8000.f);
+            noteDt[n] = std::min(noteF[n] / kRate, .45f);
+        }
 
         for (int i = 0; i < frames; ++i) {
             // Tracker time base: one arpeggio step every `speed` frames of 50 Hz.
@@ -103,10 +113,8 @@ public:
                 if (++frameCount_ >= speed) { frameCount_ = 0; ++arpStep_; }
             }
             --untilFrame_;
-            const int notes = kChordSize[chord];
-            const float semis = chord == 0 ? 0.f : float(kChords[chord][arpStep_ % notes]);
-            const float f = std::clamp(hz * std::exp2(semis / 12.f), 1.f, 8000.f);
-            const float dt = std::min(f / kRate, .45f);
+            const float f = noteF[arpStep_ % notes];
+            const float dt = noteDt[arpStep_ % notes];
 
             // Pulse width with the slow sweep.
             pwmPhase_ += .6f / kRate;
@@ -190,8 +198,7 @@ public:
             }
             case kRing: {
                 // The triangle's sign follows a modulator square at 0.5 … 4 × the note.
-                const float ratio = .5f * std::exp2(3.f * colour);
-                const float dm = std::min(dt * ratio, .45f);
+                const float dm = std::min(dt * ringRatio, .45f);
                 const float m0 = modPhase_;
                 float m1 = m0 + dm;
                 if (m0 < .5f && m1 >= .5f) {
@@ -229,7 +236,7 @@ public:
                 const float l = g * b + lp_;
                 lp_ = g * b + l;
                 // Band pass scaled by √k: a narrow band keeps about the loudness of a wide one.
-                y = mode == kLowPass ? l : mode == kBandPass ? b * std::sqrt(k) : hp;
+                y = mode == kLowPass ? l : mode == kBandPass ? b * bandScale : hp;
             }
             // The output stage blocks DC (combined and pulse waves carry an offset).
             const float dcFree = y - dcIn_ + .9987f * dcOut_;

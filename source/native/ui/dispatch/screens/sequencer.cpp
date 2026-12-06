@@ -742,11 +742,12 @@ void InputDispatcher::song_clone_chain() {
         if (ref != -1 && std::find(srcPhraseIds.begin(), srcPhraseIds.end(), ref) == srcPhraseIds.end())
             srcPhraseIds.push_back(ref);
 
+    // Each copy lands on the first free slot after its own original, wrapping like the chain.
     std::set<int>      reserved;
     std::map<int, int> phraseMap;
     bool               enoughPhrases = true;
     for (const int pid : srcPhraseIds) {
-        const int slot = first_from_wrapping(0, 256, [&](int i) {
+        const int slot = first_from_wrapping(pid + 1, 256, [&](int i) {
             return reserved.count(i) == 0 && usedPhrases.count(i) == 0 &&
                    phrase_is_blank(p.phrases[static_cast<size_t>(i)]);
         });

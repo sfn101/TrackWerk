@@ -903,7 +903,9 @@ struct Synth::State {
  // In practice State is big enough to arrive as fresh zero pages; this keeps it so on any allocator.
  // Rings and Elements likewise: OminousVoice::Init leaves damping_ and feedback_ unset, and with a
  // reused heap block the Ominous model read them as garbage (ptperform-check, MallocPreScribble=1).
- State(){sing::pack_lyric("ribbit ribbit quack la la",defaultLyric);std::memset(static_cast<void*>(&braids),0,sizeof(braids));
+ // Plaits too: FMEngine::Init leaves carrier_fir_ and sub_fir_ unset, so P FM's first notes varied from run to run.
+ // Its engines have virtual functions, so the zeroed Voice is constructed again in place (its destructor is empty).
+ State(){std::memset(static_cast<void*>(&plaits),0,sizeof(plaits));new(&plaits) plaits::Voice();sing::pack_lyric("ribbit ribbit quack la la",defaultLyric);std::memset(static_cast<void*>(&braids),0,sizeof(braids));
   std::memset(static_cast<void*>(&rings),0,sizeof(rings));std::memset(static_cast<void*>(&elements),0,sizeof(elements));stmlib::BufferAllocator a(memory,sizeof(memory));plaits.Init(&a);braids.Init();braidsJitter.Init();braidsEnv.Init();braidsEnv.Trigger(braids::ENV_SEGMENT_DEAD);braidsSignature.Init(0x2B5E1D37u);rings.Init(reverbR);rings.set_polyphony(1);elements.Init(reverbE);}
  void fill(int code,float hz){
   const int model=model_id(code),var=code&(1<<30)?0:preset_variation(code);

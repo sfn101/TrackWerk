@@ -2990,35 +2990,6 @@ int run_check(Lab& lab, const std::string& root) {
     if (f) std::fprintf(f, "%s: release-tail voice cap (12 quick notes, long release: at most %d engine voices, limit %d)\n",
                         ringCapOk ? "PASS" : "FAIL", ringMax, lab::kAppVoices);
 
-    // A held note whose VOL envelope has ended at full AMT is silent for good: its voice stops rendering
-    // (ROADMAP Optimisation 15), while the key is still down. At AMT 50 % it keeps playing.
-    auto held_after_env = [&](int amount) {
-        songcore::ModSlot env;
-        env.type = songcore::ModType::AHD;
-        env.dest = songcore::ModDest::VOLUME;
-        env.amount = amount;
-        env.decay = 0x10;
-        lab.ins().modSlots = std::vector<songcore::ModSlot>(4);
-        lab.ins().modSlots[0] = env;
-        lab.host->push_instrument(0);
-        settle(100);
-        lab.key_down(9, 12);
-        const int during = settle_audio(30);
-        const int after = settle_audio(1500);
-        lab.key_up(9);
-        lab.panic();
-        settle(200);
-        return std::make_pair(during, after);
-    };
-    lab.pick_model(8, 0);
-    const auto envFull = held_after_env(0xFF), envHalf = held_after_env(0x80);
-    lab.ins().modSlots = std::vector<songcore::ModSlot>(4);
-    lab.host->push_instrument(0);
-    settle(200);
-    const bool envStopOk = envFull.first >= 1 && envFull.second == 0 && envHalf.second >= 1;
-    if (f) std::fprintf(f, "%s: ended VOL envelope frees a held voice (full AMT: %d then %d; half AMT: %d then %d)\n",
-                        envStopOk ? "PASS" : "FAIL", envFull.first, envFull.second, envHalf.first, envHalf.second);
-
     // The note-off through the engine: a SID with its Release set keeps ringing after its key is let go, then
     // its voice is freed once it has fallen silent.
     lab.pick_model(studio::kSidChipModel, 0);
@@ -3036,6 +3007,40 @@ int run_check(Lab& lab, const std::string& root) {
     settle(100);
     if (f) std::fprintf(f, "%s: synth note-off (SID release: %d voice held, %d ringing after the key, %d after 3.6 s of sound)\n",
                         releaseOk ? "PASS" : "FAIL", heldVoices, ringVoices, freedVoices);
+
+    // A held note whose VOL envelope has ended at full AMT is silent for good: its voice stops rendering
+    // (ROADMAP Optimisation 15), while the key is still down. At AMT 50 % it keeps playing, which also shows
+    // notes sound here. (AHD times are tempo tics, so how long the full one sounds first depends on the tempo.)
+    auto held_after_env = [&](int amount) {
+        songcore::ModSlot env;
+        env.type = songcore::ModType::AHD;
+        env.dest = songcore::ModDest::VOLUME;
+        env.amount = amount;
+        env.decay = 0x60;
+        lab.ins().modSlots = std::vector<songcore::ModSlot>(4);
+        lab.ins().modSlots[0] = env;
+        lab.host->push_instrument(0);
+        settle(100);
+        lab.key_down(9, 12);
+        int during = 0;   // the most voices in the first 100 ms: the note-on can take a few blocks to land
+        for (int k = 0; k < 4; ++k) during = std::max(during, settle_audio(25));
+        const int after = settle_audio(2500);
+        lab.key_up(9);
+        lab.panic();
+        settle(200);
+        return std::make_pair(during, after);
+    };
+    lab.pick_model(8, 0);
+    lab.panic();
+    settle(300);
+    const auto envFull = held_after_env(0xFF), envHalf = held_after_env(0x80);
+    lab.ins().modSlots = std::vector<songcore::ModSlot>(4);
+    lab.host->push_instrument(0);
+    settle(200);
+    const bool envStopOk = envFull.second == 0 && envHalf.first >= 1 && envHalf.second >= 1;
+    if (f) std::fprintf(f, "%s: ended VOL envelope frees a held voice (full AMT: %d then %d; half AMT: %d then %d)\n",
+                        envStopOk ? "PASS" : "FAIL", envFull.first, envFull.second, envHalf.first, envHalf.second);
+
 
     // Voice pictures: a three-note chord on GRAVITY BOUNCE publishes three balls from the engine, each dropped
     // from its height and striking bells as it bounces; a granular cloud publishes its live grains.

@@ -151,7 +151,8 @@ bool slider_wheel(int* v, int lo, int hi) {
     return *v != before;
 }
 
-bool knob(const char* label, int* v, int lo, int hi, int resetTo, const std::string& valueText) {
+// notched: draw a tick at every whole value (a dial that turns in clicks, lo..hi one click each).
+bool knob(const char* label, int* v, int lo, int hi, int resetTo, const std::string& valueText, bool notched = false) {
     ImGuiIO& io = ImGui::GetIO();
     ImGui::PushID(label);
     const float r = 24.f, w = 92.f;
@@ -195,6 +196,12 @@ bool knob(const char* label, int* v, int lo, int hi, int resetTo, const std::str
     dl->PathStroke(IM_COL32(70, 70, 80, 255), 0, 4.f);
     dl->PathArcTo(c, r - 4.f, a0, a0 + (a1 - a0) * t, 32);
     dl->PathStroke(ImGui::GetColorU32(ImGuiCol_SliderGrabActive), 0, 4.f);
+    if (notched && range > 0)
+        for (int k = lo; k <= hi; ++k) {
+            const float ak = a0 + (a1 - a0) * static_cast<float>(k - lo) / range;
+            dl->AddLine(ImVec2(c.x + std::cos(ak) * (r + 1.f), c.y + std::sin(ak) * (r + 1.f)),
+                        ImVec2(c.x + std::cos(ak) * (r + 5.f), c.y + std::sin(ak) * (r + 5.f)), ImGui::GetColorU32(ImGuiCol_TextDisabled), 1.5f);
+        }
     const float a = a0 + (a1 - a0) * t;
     dl->AddLine(c, ImVec2(c.x + std::cos(a) * (r - 6.f), c.y + std::sin(a) * (r - 6.f)), label_col, 3.f);
     const ImVec2 vs = ImGui::CalcTextSize(valueText.c_str());
@@ -1640,6 +1647,20 @@ void synth_page(Lab& lab) {
                 if (chooser(c.name, &at, names, reset, n == 2 ? 120.f : 146.f)) { stored = values[at]; changed = true; }
                 text_tooltip(control_tip(what, fmt("%s%s: %s. Click the sides or hold A + Left / Right to step%s.", c.name, hidden.c_str(),
                                                    n == 2 ? "a switch" : "a list", n == 2 ? "" : ", the middle for the whole list")));
+                break;
+            }
+            case studio::ControlKind::NOTCHED: {   // the hardware's clicks: a knob over the choices, one click each
+                int values[studio::kMaxChoices];
+                const int n = studio::synth_control_choices(model, i, values);
+                int at = 0, reset = 0;
+                for (int k = 0; k < n; ++k) {
+                    if (std::abs(values[k] - v) < std::abs(values[at] - v)) at = k;
+                    if (std::abs(values[k] - def) < std::abs(values[reset] - def)) reset = k;
+                }
+                const std::string shown = studio::synth_control_value(model, i, values[at]) + (stored < 0 ? " *" : "");
+                if (knob(c.name, &at, 0, n - 1, reset, shown, true)) { stored = values[at]; changed = true; }
+                text_tooltip(control_tip(what, fmt("%s%s: %d clicks, as on the hardware. * = the preset's own value. Right-click returns to it.",
+                                                   c.name, hidden.c_str(), n)));
                 break;
             }
             case studio::ControlKind::CONTINUOUS: {
@@ -3361,7 +3382,10 @@ int run_check(Lab& lab, const std::string& root) {
                   studio::synth_control_kind(studio::kSidChipModel, 5) == ControlKind::CONTINUOUS &&
                   studio::synth_control_kind(studio::kSingFrogModel, studio::kSingLyricParam) == ControlKind::TEXT &&
                   studio::synth_control_kind(8, 0) == ControlKind::CONTINUOUS && polyphony == 3 &&
-                  dx == 32 && dx1.size() > 2 && chord == "M" && studio::synth_macro_choices(8, 0, values) == 0;
+                  dx == 32 && dx1.size() > 2 && chord == "M" && studio::synth_macro_choices(8, 0, values) == 0 &&
+                  // Braids' ATT: the module's 16 clicks, a notched knob
+                  studio::synth_control_kind(24, studio::synth_param_count(24) + 2) == ControlKind::NOTCHED &&
+                  studio::synth_control_choices(24, studio::synth_param_count(24) + 2, values) == 16;
         if (f) std::fprintf(f, "%s: control kinds (DX patch 1 \"%s\", %d patches; Rings polyphony %d choices)\n",
                             kindsOk ? "PASS" : "FAIL", dx1.c_str(), dx, polyphony);
     }

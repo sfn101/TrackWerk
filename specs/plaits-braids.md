@@ -47,11 +47,13 @@ The Synth tab lists everything that belongs to the synth first; the instrument's
 - Lab: tooltips on ENGINE/SHAPE, the XY choices, Pluck and the envelope knobs.
 - App, when it moves: `studio_help.cpp` (ENGINE/SHAPE, the XY pad), the manual's Studio section (PLAITS and BRAIDS, their engines by type).
 
-## BRAIDS envelope, drift and signature as knobs (2026-12-06)
+## BRAIDS settings as notched knobs (2026-12-06)
 
-The owner: every limit must come from the engine, never from our interface. The first version copied the module's
-menu: 16 steps for the envelope and its amounts, 5 for drift and signature. The engine takes more, so all seven are
-knobs over its whole range: the envelope times on its 128-entry rate table (0.75 ms, the fastest the engine can step
-once per 24-sample block, to 6 s; the menu stopped at 4.6 s), the amounts, drift and signature scaled smoothly up to
-the module's top setting. Unset, each sounds exactly as before (decay rests on the module's step 7, entry 56). True
-0 ms attack is not possible in the engine.
+The owner: the limits are the original hardware's, exactly, so a patch from the manual or a tutorial dials in the same
+numbers. Braids sets these with a clicky encoder in its menu, so the Lab shows each as a knob that turns in the
+module's clicks, with a tick per click: ATT, DEC, TIM, COL and FM 0 to 15 (attack and decay show the time beside the
+step: 0 is 0.8 ms, the fastest the module goes; 15 is 4.6 s), DRFT and SIGN OFF, 1, 2, 3, FULL. The engine math is
+the module's own (`braids.cc`). Defaults unchanged (decay on 7). A first try that made them smooth knobs over the
+engine's wider range (70d2c1b) was undone: it broke the match with the hardware. The module's VCA setting stays out:
+the instrument's volume envelope does that job. In the app they stay lists (the same steps); a notched knob there
+comes with the Advanced Synth Studio.

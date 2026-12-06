@@ -29,8 +29,9 @@ ControlRole synth_macro_role(int model, int index);
 
 // How a control is shown and stepped, on a gamepad as on the Synth Lab: CONTINUOUS (a knob or bar, fine and
 // coarse steps), LIST (named choices, one press each; a picker when long), SWITCH (two choices, A toggles)
-// or TEXT (FROGGY's words, typed on the keyboard).
-enum class ControlKind { CONTINUOUS, LIST, SWITCH, TEXT };
+// TEXT (FROGGY's words, typed on the keyboard) or NOTCHED (a LIST whose choices are one hardware dial's clicks, such
+// as Braids' 0..15 settings: a knob that turns in those clicks; its choices and values are the LIST's).
+enum class ControlKind { CONTINUOUS, LIST, SWITCH, TEXT, NOTCHED };
 inline constexpr int kMaxChoices = 64;
 ControlKind synth_control_kind(int model, int index);
 // A LIST or SWITCH control's choices: the stored value of each (0..255), lowest first; returns how many

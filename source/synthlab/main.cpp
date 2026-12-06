@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <unordered_map>
 #include <filesystem>
 #include <array>
 #include <atomic>
@@ -34,6 +35,7 @@
 #include "songcore/host.h"
 #include "studio/synth.h"
 #include "studio/synth_controls.h"
+#include "studio/synth_help.h"
 #include "studio/folder_synth.h"
 #include "ui/app_state.h"
 #include "ui/canvas.h"
@@ -116,7 +118,16 @@ void help_tooltip(pt::ui::HelpTopic topic) {
     ImGui::EndTooltip();
 }
 void text_tooltip(const std::string& text) {
-    if (!text.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("%s", text.c_str());
+    if (text.empty() || !ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort | ImGuiHoveredFlags_AllowWhenDisabled)) return;
+    ImGui::BeginTooltip();
+    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 30.f);
+    ImGui::TextUnformatted(text.c_str());
+    ImGui::PopTextWrapPos();
+    ImGui::EndTooltip();
+}
+// A control's tooltip: what it does to the sound first, then how to use it.
+std::string control_tip(const std::string& what, const std::string& how) {
+    return what.empty() ? how : what + "\n\n" + how;
 }
 
 // A drawn knob: drag up/down (Shift = fine), mouse wheel, double-click resets; on a gamepad, hold A
@@ -195,11 +206,11 @@ bool knob(const char* label, int* v, int lo, int hi, int resetTo, const std::str
 // A list (or, with two names, a switch) in a knob's footprint. Mouse: click the left or right third to step,
 // the middle to pick from the whole list; the wheel steps. Gamepad: hold A and press Left / Right to step,
 // Up / Down to jump eight. Returns true when the choice changed.
-bool chooser(const char* label, int* index, const std::vector<std::string>& names, int resetTo) {
+bool chooser(const char* label, int* index, const std::vector<std::string>& names, int resetTo, float width = 92.f) {
     ImGuiIO& io = ImGui::GetIO();
     ImGui::PushID(label);
     const int n = static_cast<int>(names.size());
-    const float w = 92.f, h = 88.f;
+    const float w = width, h = 88.f;
     const ImVec2 p = ImGui::GetCursorScreenPos();
     ImGui::InvisibleButton("choose", ImVec2(w, h));
     int value = std::clamp(*index, 0, std::max(0, n - 1));
@@ -245,7 +256,8 @@ bool chooser(const char* label, int* index, const std::vector<std::string>& name
     };
     if (sw) {   // two pills, the chosen one lit
         for (int k = 0; k < 2; ++k) {
-            const ImVec2 a(p.x + 2 + k * 45.f, p.y + 24), b(a.x + 43, a.y + 30);
+            const float half = (w - 4.f) * .5f;
+            const ImVec2 a(p.x + 2 + k * half, p.y + 24), b(a.x + half - 2, a.y + 30);
             dl->AddRectFilled(a, b, k == value ? lit : frame, 6.f);
             centred(names[static_cast<size_t>(k)], a.x + 2, b.x - 2, a.y + 8, k == value ? IM_COL32(20, 20, 24, 255) : text);
         }
@@ -278,7 +290,7 @@ const char* kNoteNames[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "
 // The model families as synth.h numbers them.
 const char* family_of(int model) {
     if (model >= studio::kFirstFolderModel) return studio::folder_is_candidate(model) ? "Candidates" : "Added synths";
-    if (model < 82) return "Mutable";
+    if (model < 78) return "Mutable";
     if (model < 94) return "Elements";
     if (model < 102) return "Granular osc";
     if (model < studio::kGravityFirstModel) return "Studio";
@@ -329,10 +341,22 @@ const char* subgroup_of(int model) {
         default: return "Novelty and voice";
     }
 }
+// PLAITS (models 0-23) and BRAIDS (24-71) are one synth each in the list, with an engine picker (specs/plaits-braids.md).
+bool is_plaits(int model) { return model >= 0 && model < 24; }
+bool is_braids(int model) { return model >= 24 && model < 72; }
+const char* merged_name(int model) { return is_plaits(model) ? "PLAITS" : is_braids(model) ? "BRAIDS" : nullptr; }
+// An engine's own name, without the P / B prefix the app's list uses.
+std::string engine_name(int model) {
+    std::string n = studio::model_name(model);
+    if ((is_plaits(model) || is_braids(model)) && n.size() > 2 && n[1] == ' ') n = n.substr(2);
+    return n;
+}
+// The group a synth shows in in the list: the merged ones are macro oscillators.
+const char* list_group(int model) { return merged_name(model) ? "Macro oscillators" : subgroup_of(model); }
 // The order the subgroups are listed in, within each family.
 int subgroup_rank(const char* name) {
     static const char* const kOrder[] = {
-        "Virtual analog", "Chip", "Bass", "Waveshaping and digital", "FM", "Wavetable", "Additive", "Additive and chords",
+        "Macro oscillators", "Virtual analog", "Chip", "Bass", "Waveshaping and digital", "FM", "Wavetable", "Additive", "Additive and chords",
         "Formant", "Formant and speech", "Noise and particles", "Clouds", "Pitched grains", "Physical models", "Plates and modal",
         "Strings", "Chords", "Drones", "Drums", "Physics", "Spectral (FFT)", "Novelty and voice", "Folder synths"};
     for (int i = 0; i < static_cast<int>(sizeof kOrder / sizeof kOrder[0]); ++i)
@@ -580,6 +604,7 @@ struct Slot {
     bool custom = false;
     int  macro[3] = {128, 128, 128};
     studio::SynthParams params = studio::default_synth_params();
+    int  xy[2] = {-1, -1};   // the XY pad's axes (xy_targets); -1 = the synth's default
 };
 
 struct Lab {
@@ -885,6 +910,7 @@ struct Lab {
         const auto m = studio::preset_macros(studio::preset_code(model, variation));
         for (int i = 0; i < 3; ++i) s.macro[i] = m[static_cast<size_t>(i)];
         s.params = studio::default_synth_params();   // each model reads its own parameters
+        s.xy[0] = s.xy[1] = -1;                      // a new engine: the pad's own defaults
         apply_slot(active);
     }
     // An instrument field changed: the engine and the notes already sounding hear it.
@@ -1126,73 +1152,174 @@ void amp_picture(Lab& lab, const Slot& s) {
             [&](pt::ui::Canvas& c, int x, int y) { vis::draw_envelope(c, x, y, vis::kSmallW, vis::kSmallH, e, d, title, p.theme); });
 }
 
-// The XY pad: macro A across, B up. Mouse: drag; gamepad: hold A on it and press the D-pad.
+// The XY pad's targets: continuous controls only. 0-2 = macro A-C, 100 + slot = an engine control.
+std::vector<int> xy_targets(const Slot& s) {
+    std::vector<int> out;
+    int values[studio::kMaxChoices];
+    for (int i = 0; i < studio::macro_count(s.model); ++i)
+        if (studio::synth_macro_choices(s.model, i, values) == 0) out.push_back(i);
+    for (int i = 0; i < studio::synth_control_count(s.model); ++i)
+        if (studio::synth_control_kind(s.model, i) == studio::ControlKind::CONTINUOUS) out.push_back(100 + studio::synth_control(s.model, i).slot);
+    return out;
+}
+// The pad's default axes: PLAITS timbre and morph (harmonics picks the sound), else the first two continuous macros.
+int xy_default(const Slot& s, int axis) {
+    int values[studio::kMaxChoices];
+    std::vector<int> macros;
+    for (int i = 0; i < studio::macro_count(s.model); ++i)
+        if (studio::synth_macro_choices(s.model, i, values) == 0) macros.push_back(i);
+    if (is_plaits(s.model) && macros.size() >= 2 && macros[macros.size() - 2] == 1) return axis == 0 ? 1 : 2;
+    return static_cast<int>(macros.size()) > axis ? macros[static_cast<size_t>(axis)] : -1;
+}
+int xy_axis(const Slot& s, int axis) { return s.xy[axis] >= 0 ? s.xy[axis] : xy_default(s, axis); }
+std::string xy_name(const Slot& s, int target) {
+    if (target < 0) return "---";
+    if (target < 100) return fmt("%c %s", 'A' + target, studio::macro_name(s.model, target));
+    for (int i = 0; i < studio::synth_control_count(s.model); ++i)
+        if (studio::synth_control(s.model, i).slot == target - 100) return studio::synth_control(s.model, i).name;
+    return "---";
+}
+int xy_get(const Slot& s, int target) {
+    if (target < 100) return s.macro[target];
+    for (int i = 0; i < studio::synth_control_count(s.model); ++i) {
+        const studio::SynthControl c = studio::synth_control(s.model, i);
+        if (c.slot == target - 100) return control_value(s, c);
+    }
+    return 0;
+}
+void xy_set(Slot& s, int target, int v) {
+    v = std::clamp(v, 0, 255);
+    if (target < 100) { s.macro[target] = v; s.custom = true; }
+    else s.params[static_cast<size_t>(target - 100)] = v;
+}
+
+// The XY pad: two continuous controls, X across and Y up (xy_axis), reassignable with the two lists under it.
+// Mouse: drag; gamepad: hold A on it and press the D-pad.
 bool xy_pad(Lab& lab, Slot& s) {
     namespace vis = pt::ui::visuals;
+    const int tx = xy_axis(s, 0), ty = xy_axis(s, 1);
+    if (tx < 0 || ty < 0) return false;
     const int w = 200, h = 96;
-    const ImVec2 at = ImGui::GetCursorScreenPos();
     const Pictures& p = lab.pics;
-    const int a = s.macro[0], b = s.macro[1];
+    const int a = xy_get(s, tx), b = xy_get(s, ty);
     const Uint64 now = p.now;
-    picture(lab, w, h, kSmallScale, "XY pad: across is macro A, up is macro B. Drag it, or hold A on it and press the D-pad.",
+    const std::string tip = fmt("XY pad: across is %s, up is %s. Drag it, or hold A on it and press the D-pad. "
+                                "The two lists under it pick what it moves.", xy_name(s, tx).c_str(), xy_name(s, ty).c_str());
+    ImGui::BeginGroup();
+    picture(lab, w, h, kSmallScale, tip,
             [&](pt::ui::Canvas& c, int x, int y) { vis::draw_xy_pad(c, x, y, w, h, a, b, now, true, "", p.theme); });
-    if (!lab.set.visuals) return false;
-    const ImVec2 min = ImGui::GetItemRectMin(), max = ImGui::GetItemRectMax();
-    (void)at;
-    ImGui::SetCursorScreenPos(min);
-    ImGui::InvisibleButton("xy", ImVec2(max.x - min.x, max.y - min.y));
     bool changed = false;
-    const float inner = 8.f * kSmallScale;
-    if (ImGui::IsItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-        const ImVec2 m = ImGui::GetIO().MousePos;
-        s.macro[0] = std::clamp(static_cast<int>((m.x - min.x - inner) / (max.x - min.x - 2 * inner) * 255.f), 0, 255);
-        s.macro[1] = std::clamp(static_cast<int>((1.f - (m.y - min.y - inner) / (max.y - min.y - 2 * inner)) * 255.f), 0, 255);
-        changed = s.macro[0] != a || s.macro[1] != b;
+    if (lab.set.visuals) {
+        const ImVec2 min = ImGui::GetItemRectMin(), max = ImGui::GetItemRectMax();
+        const ImVec2 after = ImGui::GetCursorScreenPos();
+        ImGui::SetCursorScreenPos(min);
+        ImGui::InvisibleButton("xy", ImVec2(max.x - min.x, max.y - min.y));
+        const float inner = 8.f * kSmallScale;
+        int nx = a, ny = b;
+        if (ImGui::IsItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            const ImVec2 m = ImGui::GetIO().MousePos;
+            nx = static_cast<int>((m.x - min.x - inner) / (max.x - min.x - 2 * inner) * 255.f);
+            ny = static_cast<int>((1.f - (m.y - min.y - inner) / (max.y - min.y - 2 * inner)) * 255.f);
+        }
+        if (ImGui::IsItemFocused() && ImGui::IsKeyDown(ImGuiKey_GamepadFaceDown)) {
+            const int step = ImGui::IsKeyDown(ImGuiKey_GamepadFaceRight) ? 16 : 4;
+            if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight)) nx += step;
+            if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft)) nx -= step;
+            if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadUp)) ny += step;
+            if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadDown)) ny -= step;
+        }
+        text_tooltip(tip);
+        if (std::clamp(nx, 0, 255) != a) { xy_set(s, tx, nx); changed = true; }
+        if (std::clamp(ny, 0, 255) != b) { xy_set(s, ty, ny); changed = true; }
+        ImGui::SetCursorScreenPos(after);
     }
-    if (ImGui::IsItemFocused() && ImGui::IsKeyDown(ImGuiKey_GamepadFaceDown)) {
-        const int step = ImGui::IsKeyDown(ImGuiKey_GamepadFaceRight) ? 16 : 4;
-        if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight)) s.macro[0] = std::min(255, s.macro[0] + step);
-        if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft)) s.macro[0] = std::max(0, s.macro[0] - step);
-        if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadUp)) s.macro[1] = std::min(255, s.macro[1] + step);
-        if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadDown)) s.macro[1] = std::max(0, s.macro[1] - step);
-        changed = changed || s.macro[0] != a || s.macro[1] != b;
+    // X and Y: list controls, so a gamepad reassigns them as it steps any list (A + Left / Right).
+    const std::vector<int> targets = xy_targets(s);
+    std::vector<std::string> names;
+    for (int t : targets) names.push_back(xy_name(s, t));
+    for (int axis = 0; axis < 2; ++axis) {
+        int at = 0, reset = 0;
+        for (size_t k = 0; k < targets.size(); ++k) {
+            if (targets[k] == xy_axis(s, axis)) at = static_cast<int>(k);
+            if (targets[k] == xy_default(s, axis)) reset = static_cast<int>(k);
+        }
+        if (axis == 1) ImGui::SameLine();
+        if (chooser(axis == 0 ? "PAD X" : "PAD Y", &at, names, reset, 146.f)) s.xy[axis] = targets[static_cast<size_t>(at)];
+        text_tooltip(fmt("What the XY pad moves %s. Only controls that sweep smoothly are offered (no lists such as a patch or a chord). "
+                         "A new engine goes back to its own pair.\n\nClick the sides or hold A + Left / Right to step, the middle for the whole list.",
+                         axis == 0 ? "across" : "up"));
     }
-    text_tooltip("XY pad: across is macro A, up is macro B. Drag it, or hold A on it and press the D-pad.");
+    ImGui::EndGroup();
     return changed;
 }
 
-// The synths by family, then by type, lightest first: each family's subgroups (subgroup_of), and in each
-// the cheapest model at the top. The costs are measured here, one model a frame, so the list settles
-// in the first seconds.
-void synth_list(Lab& lab) {
-    static std::vector<int> models;
-    static std::vector<float> cost;
-    static size_t measured = 0;
-    if (models.empty()) {
-        const int listed = studio::model_count() + studio::folder_built_count();
-        for (int i = 0; i < listed; ++i)
-            models.push_back(i < studio::model_count() ? i : studio::folder_built_model(i - studio::model_count()));
-        cost.assign(models.size(), -1.f);
+// Every listed model and its measured CPU (measure_cpu), one model a frame from the Lab's start.
+struct CpuTable {
+    std::vector<int> models;
+    std::unordered_map<int, float> cost;
+    size_t measured = 0;
+    void step() {
+        if (models.empty()) {
+            const int listed = studio::model_count() + studio::folder_built_count();
+            for (int i = 0; i < listed; ++i)
+                models.push_back(i < studio::model_count() ? i : studio::folder_built_model(i - studio::model_count()));
+        }
+        if (measured < models.size()) { cost[models[measured]] = measure_cpu(models[measured]); ++measured; }
     }
-    if (measured < models.size()) { cost[measured] = measure_cpu(models[measured]); ++measured; }
-    std::vector<size_t> order(models.size());
+    float of(int model) const { auto it = cost.find(model); return it == cost.end() ? -1.f : it->second; }
+} gCpu;
+
+// A merged synth's engines in picker order: by type (subgroup_of), lightest first in each type.
+std::vector<int> engines_of(int model) {
+    std::vector<int> out;
+    const int first = is_plaits(model) ? 0 : 24, last = is_plaits(model) ? 24 : 72;
+    for (int m = first; m < last; ++m) out.push_back(m);
+    std::stable_sort(out.begin(), out.end(), [](int a, int b) {
+        const int ra = subgroup_rank(subgroup_of(a)), rb = subgroup_rank(subgroup_of(b));
+        if (ra != rb) return ra < rb;
+        const float ca = gCpu.of(a) < 0.f ? 1e9f : gCpu.of(a), cb = gCpu.of(b) < 0.f ? 1e9f : gCpu.of(b);
+        return ca < cb;
+    });
+    return out;
+}
+
+// The synths by family, then by type, lightest first: each family's subgroups (list_group), and in each
+// the cheapest model at the top. PLAITS and BRAIDS are one entry each, their engines picked on the Synth tab.
+void synth_list(Lab& lab) {
+    gCpu.step();
+    const std::vector<int>& models = gCpu.models;
+    // The entries: every model, except that only the first engine of PLAITS and of BRAIDS stands for its synth.
+    std::vector<int> entries;
+    for (int m : models)
+        if (!merged_name(m) || m == 0 || m == 24) entries.push_back(m);
+    auto range = [&](int m, float* lo, float* hi) {   // a merged entry's cheapest and dearest engine
+        *lo = 1e9f; *hi = -1.f;
+        const int first = is_plaits(m) ? 0 : is_braids(m) ? 24 : m, last = is_plaits(m) ? 24 : is_braids(m) ? 72 : m + 1;
+        for (int e = first; e < last; ++e) {
+            const float c = gCpu.of(e);
+            if (c < 0.f) { *lo = *hi = -1.f; return; }
+            *lo = std::min(*lo, c); *hi = std::max(*hi, c);
+        }
+    };
+    std::vector<size_t> order(entries.size());
     for (size_t i = 0; i < order.size(); ++i) order[i] = i;
     // Families keep their order (by first model number); the subgroups inside them, then the cost.
     std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
-        const int ma = models[a], mb = models[b];
+        const int ma = entries[a], mb = entries[b];
         const char* fa = family_of(ma);
         const char* fb = family_of(mb);
         if (std::strcmp(fa, fb) != 0) return a < b;
-        const int ra = subgroup_rank(subgroup_of(ma)), rb = subgroup_rank(subgroup_of(mb));
+        const int ra = subgroup_rank(list_group(ma)), rb = subgroup_rank(list_group(mb));
         if (ra != rb) return ra < rb;
-        const float ca = cost[a] < 0.f ? 1e9f : cost[a], cb = cost[b] < 0.f ? 1e9f : cost[b];
+        if (merged_name(ma) || merged_name(mb)) return a < b;
+        const float ca = gCpu.of(ma) < 0.f ? 1e9f : gCpu.of(ma), cb = gCpu.of(mb) < 0.f ? 1e9f : gCpu.of(mb);
         return ca < cb;
     });
 
     ImGui::SetNextItemWidth(-1);
     ImGui::InputTextWithHint("##filter", "Search synths", lab.filter, sizeof lab.filter);
-    if (measured < models.size())
-        ImGui::TextDisabled("Measuring CPU %d / %d...", static_cast<int>(measured), static_cast<int>(models.size()));
+    if (gCpu.measured < models.size())
+        ImGui::TextDisabled("Measuring CPU %d / %d...", static_cast<int>(gCpu.measured), static_cast<int>(models.size()));
     else
         ImGui::TextDisabled("CPU: one voice, %% of one core");
     text_tooltip("Each synth's first preset, one note, timed on this computer when the Lab starts. Lightest at the top of each group.");
@@ -1201,14 +1328,19 @@ void synth_list(Lab& lab) {
     const char* lastGroup = nullptr;
     std::string f = lab.filter;
     std::transform(f.begin(), f.end(), f.begin(), ::toupper);
+    auto upper = [](std::string t) { std::transform(t.begin(), t.end(), t.begin(), ::toupper); return t; };
     for (size_t k : order) {
-        const int m = models[k];
-        std::string name = studio::model_name(m);
-        std::string upper = name;
-        std::transform(upper.begin(), upper.end(), upper.begin(), ::toupper);
-        if (!f.empty() && upper.find(f) == std::string::npos) continue;
+        const int m = entries[k];
+        const char* merged = merged_name(m);
+        std::string name = merged ? merged : studio::model_name(m);
+        if (!f.empty() && upper(name).find(f) == std::string::npos) {
+            bool found = false;   // a merged synth is found by any of its engines' names
+            if (merged)
+                for (int e : engines_of(m)) found = found || upper(studio::model_name(e)).find(f) != std::string::npos;
+            if (!found) continue;
+        }
         const char* family = family_of(m);
-        const char* group = subgroup_of(m);
+        const char* group = list_group(m);
         if (!lastFamily || std::strcmp(family, lastFamily) != 0) {
             ImGui::SeparatorText(family);
             lastFamily = family;
@@ -1220,9 +1352,14 @@ void synth_list(Lab& lab) {
         }
         const Slot& s = lab.slot[lab.active];
         ImGui::Indent(10.f);
-        if (ImGui::Selectable(fmt("%3d  %s##m%d", m, name.c_str(), m).c_str(), s.isSynth && s.model == m))
-            lab.pick_model(m, 0);
-        const std::string c = cost[k] < 0.f ? std::string("...") : fmt("%.2f", cost[k]);
+        const bool selected = s.isSynth && (merged ? merged_name(s.model) == merged : s.model == m);
+        const std::string label = merged ? fmt("     %s (%d engines)##m%d", name.c_str(), is_plaits(m) ? 24 : 48, m)
+                                         : fmt("%3d  %s##m%d", m, name.c_str(), m);
+        if (ImGui::Selectable(label.c_str(), selected) && !selected)
+            lab.pick_model(merged ? (is_plaits(m) ? 8 : 24) : m, 0);   // PLAITS opens on its virtual analog
+        float lo = 0.f, hi = 0.f;
+        range(m, &lo, &hi);
+        const std::string c = lo < 0.f ? std::string("...") : merged ? fmt("%.2f-%.2f", lo, hi) : fmt("%.2f", lo);
         ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(c.c_str()).x);
         ImGui::TextDisabled("%s", c.c_str());
         ImGui::Unindent(10.f);
@@ -1238,9 +1375,26 @@ void synth_page(Lab& lab) {
         return;
     }
     const int model = s.model;
-    ImGui::Text("%s", studio::model_name(model));
+    if (const char* merged = merged_name(model)) ImGui::Text("%s  -  %s", merged, engine_name(model).c_str());
+    else ImGui::Text("%s", studio::model_name(model));
     ImGui::SameLine();
     ImGui::TextDisabled("(model %d, %s, %s)", model, family_of(model), subgroup_of(model));
+    if (merged_name(model)) {   // ENGINE / SHAPE: picks the engine; its first preset loads
+        const std::vector<int> engines = engines_of(model);
+        std::vector<std::string> names;
+        int at = 0, reset = 0;
+        for (size_t k = 0; k < engines.size(); ++k) {
+            names.push_back(fmt("%s  (%s)", engine_name(engines[k]).c_str(), subgroup_of(engines[k])));
+            if (engines[k] == model) at = static_cast<int>(k);
+            if (engines[k] == (is_plaits(model) ? 8 : 24)) reset = static_cast<int>(k);
+        }
+        if (chooser(is_plaits(model) ? "ENGINE" : "SHAPE", &at, names, reset, 300.f)) lab.pick_model(engines[static_cast<size_t>(at)], 0);
+        text_tooltip(fmt("%s: which of its %d %s plays. Each is a different sound engine; the macros, the controls and the presets follow it, "
+                         "and its first preset loads. Grouped by type, lightest CPU first.\n\n"
+                         "Click the sides or hold A + Left / Right to step, the middle for the whole list.",
+                         merged_name(model), static_cast<int>(engines.size()), is_plaits(model) ? "engines" : "shapes"));
+        ImGui::SameLine();
+    }
 
     ImGui::SetNextItemWidth(320);
     const std::string current = s.custom ? std::string("CUSTOM (macros moved)")
@@ -1311,7 +1465,11 @@ void synth_page(Lab& lab) {
             knob_next();
         }
         const std::string hidden = c.shown ? "" : " (hidden: not on TrackWerk's screens, saved in the .pti and the song)";
+        const bool active = studio::synth_control_active(model, c.slot, s.params);
+        const std::string what = studio::synth_control_help(model, c.slot) +
+                                 (active ? std::string() : std::string("\n\nNow: ") + studio::synth_control_inactive_reason(model, c.slot));
         ImGui::PushID(i);
+        ImGui::BeginDisabled(!active);
         switch (studio::synth_control_kind(model, i)) {
             case studio::ControlKind::TEXT: {
                 char buf[121] = {};
@@ -1321,7 +1479,7 @@ void synth_page(Lab& lab) {
                 ImGui::SetNextItemWidth(280);
                 if (ImGui::InputTextWithHint("##text", "ribbit ribbit quack...", buf, sizeof(buf))) { in.lyric = buf; insChanged = true; }
                 ImGui::EndGroup();
-                text_tooltip(fmt("%s: the words it sings, a syllable a note (up to 120 characters).", c.name));
+                text_tooltip(control_tip(what, fmt("%s: type the words, up to 120 characters.", c.name)));
                 break;
             }
             case studio::ControlKind::LIST:
@@ -1335,19 +1493,20 @@ void synth_page(Lab& lab) {
                     if (std::abs(values[k] - v) < best) { best = std::abs(values[k] - v); at = k; }
                     if (std::abs(values[k] - def) < bestReset) { bestReset = std::abs(values[k] - def); reset = k; }
                 }
-                if (chooser(c.name, &at, names, reset)) { stored = values[at]; changed = true; }
-                text_tooltip(fmt("%s%s: %s. Click the sides or hold A + Left / Right to step%s.", c.name, hidden.c_str(),
-                                 n == 2 ? "a switch" : "a list", n == 2 ? "" : ", the middle for the whole list"));
+                if (chooser(c.name, &at, names, reset, n == 2 ? 120.f : 146.f)) { stored = values[at]; changed = true; }
+                text_tooltip(control_tip(what, fmt("%s%s: %s. Click the sides or hold A + Left / Right to step%s.", c.name, hidden.c_str(),
+                                                   n == 2 ? "a switch" : "a list", n == 2 ? "" : ", the middle for the whole list")));
                 break;
             }
             case studio::ControlKind::CONTINUOUS: {
                 const std::string shown = studio::synth_control_value(model, i, v) + (stored < 0 ? " *" : "");
                 if (knob(c.name, &v, 0, 255, def, shown)) { stored = v; changed = true; }
-                text_tooltip(fmt("%s%s. * = the preset's own value. Right-click returns to it.", c.name, hidden.c_str()));
+                text_tooltip(control_tip(what, fmt("%s%s. * = the preset's own value. Right-click returns to it.", c.name, hidden.c_str())));
                 break;
             }
         }
         if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) { stored = -1; changed = true; }
+        ImGui::EndDisabled();
         ImGui::PopID();
         knob_next();
     };
@@ -1403,21 +1562,23 @@ void synth_page(Lab& lab) {
                     if (std::abs(values[k] - s.macro[i]) < best) { best = std::abs(values[k] - s.macro[i]); at = k; }
                     if (std::abs(values[k] - def[static_cast<size_t>(i)]) < bestReset) { bestReset = std::abs(values[k] - def[static_cast<size_t>(i)]); reset = k; }
                 }
-                if (chooser(name.c_str(), &at, names, reset)) { s.macro[i] = values[at]; s.custom = true; changed = true; }
-                text_tooltip(fmt("Macro %c: %s, a list of %d. Click the sides or hold A + Left / Right to step, the middle for the whole list.",
-                                 'A' + i, name.c_str(), n));
+                if (chooser(name.c_str(), &at, names, reset, 146.f)) { s.macro[i] = values[at]; s.custom = true; changed = true; }
+                text_tooltip(control_tip(studio::synth_macro_help(model, i),
+                                         fmt("Macro %c: %s, a list of %d. Click the sides or hold A + Left / Right to step, the middle for the whole list.",
+                                             'A' + i, name.c_str(), n)));
             } else {
                 if (knob(name.c_str(), &s.macro[i], 0, 255, def[static_cast<size_t>(i)], fmt("%d", s.macro[i]))) {
                     s.custom = true;
                     changed = true;
                 }
-                text_tooltip(fmt("Macro %c: %s. Drag up or down, Shift for fine steps, double-click to reset.", 'A' + i, name.c_str()));
+                text_tooltip(control_tip(studio::synth_macro_help(model, i),
+                                         fmt("Macro %c: %s. Drag up or down, Shift for fine steps, double-click to reset.", 'A' + i, name.c_str())));
             }
             ImGui::PopID();
             knob_next();
         }
-        if (studio::macro_count(model) >= 2) {
-            if (xy_pad(lab, s)) { s.custom = true; changed = true; }
+        if (xy_axis(s, 0) >= 0 && xy_axis(s, 1) >= 0) {
+            if (xy_pad(lab, s)) changed = true;
             knob_next();
         }
         {   // A filter the macros play (MD's Cutoff and Emphasis).
@@ -2490,7 +2651,7 @@ int run_check(Lab& lab, const std::string& root) {
     lab.key_down(1, 12);
     const int onCount = settle(300);
     lab.key_up(1);
-    const int offCount = settle(400);
+    const int offCount = settle_audio(400);   // in sound time: a slow moment must not count
     lab.picked.fill(false);
     lab.picked[12] = lab.picked[16] = lab.picked[19] = true;
     lab.chord_down(2);
@@ -2501,7 +2662,7 @@ int run_check(Lab& lab, const std::string& root) {
     lab.key_up(3);
     const int heldCount = settle(300);
     lab.panic();
-    const int stopCount = settle(400);
+    const int stopCount = settle_audio(400);
     const bool liveOk = onCount == 1 && offCount == 0 && chordCount == 3 && heldCount == 1 && stopCount == 0;
     if (f) {
         std::fprintf(f, "%s: live notes (key %d, released %d, chord %d, held %d, after STOP %d)\n", liveOk ? "PASS" : "FAIL",
@@ -2802,6 +2963,32 @@ int run_check(Lab& lab, const std::string& root) {
             plain.start(sid); plain.update(sid, studio::default_synth_params());
             if (plain.owns_release()) bad += " SID owns release unset";
         }
+        {   // PLAITS Pluck and the BRAIDS envelope (specs/plaits-braids.md): each changes the sound, and Decay acts
+            // only with Pluck on (and is reported so).
+            auto diff = [](int model, const studio::SynthParams& x, const studio::SynthParams& y) {
+                const int code = studio::preset_code(model, 0);
+                studio::Synth a, b;
+                a.start(code); a.update(code, x);
+                b.start(code); b.update(code, y);
+                double d = 0;
+                for (int i = 0; i < 48000; ++i) d += std::fabs(a.next(220.f, 48000.f) - b.next(220.f, 48000.f));
+                return d;
+            };
+            studio::SynthParams base = studio::default_synth_params(), pluck = base;
+            pluck[studio::kHiddenSlot0] = 192;                      // Trigger: Pluck
+            studio::SynthParams pluckShort = pluck;
+            pluckShort[0] = 0;                                      // Decay at its shortest
+            studio::SynthParams sustainShort = base;
+            sustainShort[0] = 0;
+            if (!(diff(8, base, pluck) > 1.0)) bad += " PLAITS pluck";
+            if (!(diff(8, pluck, pluckShort) > 1.0)) bad += " PLAITS decay with pluck";
+            if (diff(8, base, sustainShort) > 1.0) bad += " PLAITS decay without pluck acts";
+            if (studio::synth_control_active(8, 0, base) || !studio::synth_control_active(8, 0, pluck)) bad += " PLAITS decay active flag";
+            studio::SynthParams env = base;
+            env[studio::kHiddenSlot0 + 4] = 255;                    // Env to timbre 15
+            if (!(diff(24, base, env) > 1.0)) bad += " BRAIDS envelope";
+            if (studio::synth_macro_help(8, 1).empty() || studio::synth_control_help(24, studio::kHiddenSlot0 + 4).empty()) bad += " help text";
+        }
         knobsOk = bad.empty();
         if (f) std::fprintf(f, "%s: new synth knobs change the sound%s\n", knobsOk ? "PASS" : "FAIL", bad.empty() ? "" : (":" + bad).c_str());
     }
@@ -2851,8 +3038,51 @@ int dump_synths(const char* path) {
     return 0;
 }
 
+// `synthlab --dead-knobs <file>`: every built-in model's controls (macros and parameters, hidden ones included),
+// each moved from its default to both ends; a line for each that changes nothing in two seconds of a note.
+int dead_knobs(const char* path) {
+    FILE* f = std::fopen(path, "w");
+    if (!f) return 1;
+    auto render = [](int code, const int* macros, const studio::SynthParams& pp) {
+        std::vector<float> out(96000);
+        const int custom = studio::custom_code(studio::preset_model(code), macros[0], macros[1], macros[2]);
+        studio::Synth synth;
+        synth.start(custom);
+        synth.update(custom, pp);
+        for (int i = 0; i < 96000; ++i) out[static_cast<size_t>(i)] = synth.next(220.f, 48000.f);
+        return out;
+    };
+    auto differs = [](const std::vector<float>& a, const std::vector<float>& b) {
+        double d = 0;
+        for (size_t i = 0; i < a.size(); ++i) d += std::fabs(a[i] - b[i]);
+        return d > 0.5;
+    };
+    for (int m = 0; m < studio::model_count(); ++m) {
+        const int code = studio::preset_code(m, 0);
+        if (code < 0) continue;
+        const auto mac = studio::preset_macros(code);
+        int macros[3] = {mac[0], mac[1], mac[2]};
+        const studio::SynthParams base = studio::default_synth_params();
+        const auto ref = render(code, macros, base);
+        for (int i = 0; i < studio::macro_count(m); ++i) {
+            bool any = false;
+            for (int v : {0, 255}) { int mm[3] = {macros[0], macros[1], macros[2]}; mm[i] = v; any = any || differs(ref, render(code, mm, base)); }
+            if (!any) std::fprintf(f, "%3d %-22s macro %c %s\n", m, studio::model_name(m), 'A' + i, studio::macro_name(m, i));
+        }
+        for (int i = 0; i < studio::synth_control_count(m); ++i) {
+            const studio::SynthControl c = studio::synth_control(m, i);
+            bool any = false;
+            for (int v : {0, 255}) { studio::SynthParams pp = base; pp[static_cast<size_t>(c.slot)] = v; any = any || differs(ref, render(code, macros, pp)); }
+            if (!any) std::fprintf(f, "%3d %-22s slot %2d %s\n", m, studio::model_name(m), c.slot, c.name);
+        }
+    }
+    std::fclose(f);
+    return 0;
+}
+
 int main(int argc, char** argv) {
     if (argc > 2 && std::strcmp(argv[1], "--dump-synths") == 0) return dump_synths(argv[2]);
+    if (argc > 2 && std::strcmp(argv[1], "--dead-knobs") == 0) return dead_knobs(argv[2]);
     const bool check = argc > 1 && std::strcmp(argv[1], "--check") == 0;
     if (argc > 2 && std::strcmp(argv[1], "--scan") == 0) {
         // --scan <folder>: which .mid files under it the Lab's reader refuses (one per line), then the counts.

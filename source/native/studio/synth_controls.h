@@ -53,7 +53,11 @@ int          synth_control_adjust(int model, int index, int value, int direction
 inline constexpr int kPlaitsEnvFmSlot = 4;
 inline constexpr int kPlaitsEnvTimbreSlot = 5;
 inline constexpr int kPlaitsEnvMorphSlot = 6;
-bool plaits_envelope_routed(int model);
+// Whether a control acts with the other values as they are: Plaits' Decay and envelope amounts need Trigger on Pluck
+// (or a struck engine), the DX engines' Aux mix is the same signal, Braids' envelope times need an amount. A control
+// that doesn't act is drawn greyed, with the reason (synth_control_inactive_reason).
+bool synth_control_active(int model, int slot, const SynthParams& params);
+const char* synth_control_inactive_reason(int model, int slot);
 // Hidden knobs past the 16 slots upstream reads (specs/synth-envelopes-and-mods.md); unset (-1) plays as today.
 inline constexpr int kHiddenSlot0 = 16;
 

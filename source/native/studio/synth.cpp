@@ -28,6 +28,7 @@
 #include "plaits/dsp/voice.h"
 #undef LUT_FM_FREQUENCY_QUANTIZER
 #undef LUT_FM_FREQUENCY_QUANTIZER_SIZE
+#include "braids/envelope.h"
 #include "braids/macro_oscillator.h"
 #include "braids/signature_waveshaper.h"
 #include "braids/vco_jitter_source.h"
@@ -501,8 +502,8 @@ const char* macro_name(int model,int index){
   if(model==46)return index==0?"Vowel":"Formant shift";
   if(model==48)return index==0?"Harmonic peak":"Spectral width";
   if(model==52)return index==0?"Decay / loss":"Pick position";
-  if(model==56)return index==0?"Partial balance":"Inharmonicity";
-  if(model==57)return index==0?"Partial balance":"Noise / cutoff";
+  if(model==56)return index==0?"Damping":"Inharmonicity";
+  if(model==57)return index==0?"Damping":"Brightness";
   if(model==58)return index==0?"Decay":"Tone";
   if(model==59)return index==0?"Cutoff":"Metal / noise";
   if(model==60)return index==0?"Tone balance":"Snappy / decay";
@@ -786,10 +787,19 @@ const char* const kIntensityNames[]={"Off","1","2","3","4"};
 const char* const kSidAttackNames[]={"2 ms","8 ms","16 ms","24 ms","38 ms","56 ms","68 ms","80 ms","100 ms","250 ms","500 ms","800 ms","1 s","3 s","5 s","8 s"};
 const char* const kSidDecayNames[]={"6 ms","24 ms","48 ms","72 ms","114 ms","168 ms","204 ms","240 ms","300 ms","750 ms","1.5 s","2.4 s","3 s","9 s","15 s","24 s"};
 const char* const kSidSustainNames[]={"0","1","2","3","4","5","6","7","8","9","10","11","12","13","14","15"};
+const char* const kPluckNames[]={"Sustain","Pluck"};
+// Braids' AD envelope steps (settings 0-15, firmware index ×8 into lut_env_portamento_increments, 4 kHz blocks).
+const char* const kBraidsEnvNames[]={"1 ms","3 ms","7 ms","17 ms","35 ms","68 ms","124 ms","212 ms","346 ms","543 ms","825 ms","1.2 s","1.8 s","2.5 s","3.4 s","4.6 s"};
 constexpr int choice_value(int k,int n){return (k*256+128)/n;}
 const HiddenKnob kPlaitsEnv[]={{"Env to FM","Modulation",kPlaitsEnvFmSlot,128,kSignedPercent,0,nullptr},
                               {"Env to timbre","Modulation",kPlaitsEnvTimbreSlot,128,kSignedPercent,0,nullptr},
                               {"Env to morph","Modulation",kPlaitsEnvMorphSlot,128,kSignedPercent,0,nullptr}};
+// Plaits' oscillator engines: Pluck triggers the low-pass gate on every note (the module with its trigger patched),
+// so Decay, LPG colour and the envelope amounts act.
+const HiddenKnob kPlaitsPluck[]={{"Trigger","Envelope",kHiddenSlot0,choice_value(0,2),kChoice,2,kPluckNames},
+                                {"Env to FM","Modulation",kPlaitsEnvFmSlot,128,kSignedPercent,0,nullptr},
+                                {"Env to timbre","Modulation",kPlaitsEnvTimbreSlot,128,kSignedPercent,0,nullptr},
+                                {"Env to morph","Modulation",kPlaitsEnvMorphSlot,128,kSignedPercent,0,nullptr}};
 const HiddenKnob kDx[]={{"Env to FM","Modulation",kPlaitsEnvFmSlot,128,kSignedPercent,0,nullptr},
                        {"Env to timbre","Modulation",kPlaitsEnvTimbreSlot,128,kSignedPercent,0,nullptr},
                        {"Env to morph","Modulation",kPlaitsEnvMorphSlot,128,kSignedPercent,0,nullptr},
@@ -803,7 +813,12 @@ const HiddenKnob kSid[]={{"Attack","Envelope",kHiddenSlot0,choice_value(0,16),kC
                         {"Release","Envelope",kHiddenSlot0+4,choice_value(0,16),kChoice,16,kSidDecayNames}};
 const HiddenKnob kDco[]={{"Filter attack","Envelope",kHiddenSlot0,23,kSeconds,0,nullptr}};
 const HiddenKnob kBraids[]={{"Drift","Character",kHiddenSlot0,choice_value(0,5),kChoice,5,kIntensityNames},
-                           {"Signature","Character",kHiddenSlot0+1,choice_value(0,5),kChoice,5,kIntensityNames}};
+                           {"Signature","Character",kHiddenSlot0+1,choice_value(0,5),kChoice,5,kIntensityNames},
+                           {"Env attack","Envelope",kHiddenSlot0+2,choice_value(0,16),kChoice,16,kBraidsEnvNames},
+                           {"Env decay","Envelope",kHiddenSlot0+3,choice_value(7,16),kChoice,16,kBraidsEnvNames},
+                           {"Env to timbre","Envelope",kHiddenSlot0+4,choice_value(0,16),kChoice,16,kSidSustainNames},
+                           {"Env to color","Envelope",kHiddenSlot0+5,choice_value(0,16),kChoice,16,kSidSustainNames},
+                           {"Env to pitch","Envelope",kHiddenSlot0+6,choice_value(0,16),kChoice,16,kSidSustainNames}};
 const HiddenKnob kDub[]={{"Ping length","Sound",kHiddenSlot0,114,kSeconds,0,nullptr}};
 const HiddenKnob kGravity[]={{"Strike decay","Sound",kHiddenSlot0,128,kTimes,0,nullptr}};
 template<size_t N> int knobs(const HiddenKnob (&a)[N],const HiddenKnob** out){*out=a;return int(N);}
@@ -811,6 +826,7 @@ int hidden_knobs(int model,const HiddenKnob** out){
  *out=nullptr;
  if(model>=2&&model<=4)return knobs(kDx,out);
  if(model>=19&&model<24)return knobs(kPlaitsEnv,out);
+ if(model>=0&&model<19)return knobs(kPlaitsPluck,out);
  if(model>=24&&model<72)return knobs(kBraids,out);
  if(model==kAcidBoxModel)return knobs(kAcid,out);
  if(model==kSidChipModel)return knobs(kSid,out);
@@ -829,6 +845,8 @@ int hidden_choice(int v,int n){return std::clamp(v,0,255)*n/256;}
 // The SID's ADSR is on once any of its envelope knobs is set; a DX patch holds its gate when DX gate is Held.
 bool sid_adsr_on(const SynthParams& p){for(int i:{0,1,2,4})if(p[size_t(kHiddenSlot0+i)]>=0)return true;return false;}
 bool dx_held(int model,const SynthParams& p){return model>=2&&model<=4&&p[kHiddenSlot0]>=0&&hidden_choice(p[kHiddenSlot0],2)==1;}
+// A Plaits oscillator engine with Trigger on Pluck: its low-pass gate is struck on every note.
+bool plaits_pluck(int model,const SynthParams& p){return model>=0&&model<19&&!(model>=2&&model<=4)&&p[kHiddenSlot0]>=0&&hidden_choice(p[kHiddenSlot0],2)==1;}
 }
 int uri_code(const char* p){
  int code=-1,n=0,model=0,a=0,b=0,c=0;
@@ -856,7 +874,7 @@ struct Synth::State {
  bool released=false,releaseEdge=false;   // the note-off came (Synth::release); this block is its first
  SynthParams params=default_synth_params();
  float lastOutput=0,transitionFrom=0,tone=0,braidsHeld=0;
- braids::VcoJitterSource braidsJitter; braids::SignatureWaveshaper braidsSignature;
+ braids::VcoJitterSource braidsJitter; braids::SignatureWaveshaper braidsSignature; braids::Envelope braidsEnv;
  int transitionRemaining=0;float braidsHold=0;
  int silentSamples=0;float lastRate=48000;
  float parameter(int index,float authored) const{return params[index]<0?authored:params[index]/255.f;}
@@ -877,7 +895,7 @@ struct Synth::State {
  // Rings and Elements likewise: OminousVoice::Init leaves damping_ and feedback_ unset, and with a
  // reused heap block the Ominous model read them as garbage (ptperform-check, MallocPreScribble=1).
  State(){sing::pack_lyric("ribbit ribbit quack la la",defaultLyric);std::memset(static_cast<void*>(&braids),0,sizeof(braids));
-  std::memset(static_cast<void*>(&rings),0,sizeof(rings));std::memset(static_cast<void*>(&elements),0,sizeof(elements));stmlib::BufferAllocator a(memory,sizeof(memory));plaits.Init(&a);braids.Init();braidsJitter.Init();braidsSignature.Init(0x2B5E1D37u);rings.Init(reverbR);rings.set_polyphony(1);elements.Init(reverbE);}
+  std::memset(static_cast<void*>(&rings),0,sizeof(rings));std::memset(static_cast<void*>(&elements),0,sizeof(elements));stmlib::BufferAllocator a(memory,sizeof(memory));plaits.Init(&a);braids.Init();braidsJitter.Init();braidsEnv.Init();braidsEnv.Trigger(braids::ENV_SEGMENT_DEAD);braidsSignature.Init(0x2B5E1D37u);rings.Init(reverbR);rings.set_polyphony(1);elements.Init(reverbE);}
  void fill(int code,float hz){
   const int model=model_id(code),var=code&(1<<30)?0:preset_variation(code);
   float a=macroA[var],b=macroB[var],c=macroC[var];
@@ -908,7 +926,9 @@ struct Synth::State {
    plaits::Modulations m{};m.trigger=strike?1.f:0.f;// FM velocity LUT interpolates index+1: keep the endpoint below 1.
    m.level=std::min(parameter(lpg?3:1,1.f),std::nextafter(1.f,0.f));
    // Keep oscillator models sustained; struck engines receive their trigger pulse.
-   m.trigger_patched=model>=19||(model>=2&&model<=4);m.level_patched=true;
+   const bool pluck=plaits_pluck(model,params);
+   // Pluck: LEVEL unpatched, so the trigger strikes the low-pass gate (voice.cc ProcessPing) and Accent rests.
+   m.trigger_patched=model>=19||(model>=2&&model<=4)||pluck;m.level_patched=!pluck;
    if(triggerBlocks>0){m.trigger=triggerBlocks==7?0.f:1.f;--triggerBlocks;}
    else if(dx_held(model,params)&&!released)m.trigger=1.f;   // DX gate: held until the note-off
    plaits.Render(p,m,frames,24);size=24;
@@ -920,7 +940,18 @@ struct Synth::State {
    const int drift=params[kHiddenSlot0]<0?0:hidden_choice(params[kHiddenSlot0],5),signature=params[kHiddenSlot0+1]<0?0:hidden_choice(params[kHiddenSlot0+1],5);
    const int jitter=drift>0?braidsJitter.Render(drift):0;
    braids.set_pitch(static_cast<int16_t>(std::clamp(note*128.f+jitter,0.f,16383.f)));
-   braids.set_parameters(static_cast<int16_t>(a*32767),static_cast<int16_t>(b*32767));
+   // The module's AD envelope (braids.cc RenderBlock): once a block, moving timbre, color and pitch. Unset, it doesn't run.
+   int32_t timbre=static_cast<int32_t>(a*32767),color=static_cast<int32_t>(b*32767);
+   const auto setting=[&](int i,int def){return params[kHiddenSlot0+i]<0?def:hidden_choice(params[kHiddenSlot0+i],16);};
+   const int adTimbre=setting(4,0),adColor=setting(5,0),adPitch=setting(6,0);
+   if(adTimbre||adColor||adPitch){
+    if(strike)braidsEnv.Trigger(braids::ENV_SEGMENT_ATTACK);
+    braidsEnv.Update(setting(2,0)*8,setting(3,7)*8);
+    const int32_t ad=braidsEnv.Render();
+    timbre=std::clamp(timbre+(ad*adTimbre>>5),0,32767);color=std::clamp(color+(ad*adColor>>5),0,32767);
+    braids.set_pitch(static_cast<int16_t>(std::clamp(note*128.f+jitter+float(ad*adPitch>>7),0.f,16383.f)));
+   }
+   braids.set_parameters(static_cast<int16_t>(timbre),static_cast<int16_t>(color));
    if(strike)braids.Strike();braids.Render(sync,shorts,24);size=24;
    for(int i=0;i<size;++i){
     if(signature>0){const int32_t mix=signature*signature*4095;const int32_t warped=braidsSignature.Transform(shorts[i]);
@@ -1307,7 +1338,26 @@ std::string synth_macro_choice_name(int model,int index,int choice){
  }
  return {};
 }
-bool plaits_envelope_routed(int model){return (model>=2&&model<=4)||(model>=19&&model<24);}
+bool synth_control_active(int model,int slot,const SynthParams& params){
+ if(model>=0&&model<19&&!(model>=2&&model<=4)){   // Plaits' oscillator engines
+  const bool pluck=plaits_pluck(model,params);
+  if(slot==0||slot==kPlaitsEnvFmSlot||slot==kPlaitsEnvTimbreSlot||slot==kPlaitsEnvMorphSlot)return pluck;
+  if(slot==3)return !pluck;                        // Accent: the struck gate sets the level
+ }
+ if(model>=2&&model<=4&&slot==0)return false;     // DX: the aux output is the main one
+ if(model>=24&&model<72&&(slot==kHiddenSlot0+2||slot==kHiddenSlot0+3)){
+  for(int i=4;i<=6;++i)if(params[size_t(kHiddenSlot0+i)]>=0&&hidden_choice(params[size_t(kHiddenSlot0+i)],16)>0)return true;
+  return false;
+ }
+ return true;
+}
+const char* synth_control_inactive_reason(int model,int slot){
+ if(model>=2&&model<=4&&slot==0)return "No effect on the DX engines: their second output is the same sound.";
+ if(model>=0&&model<19&&slot==3)return "With Trigger on Pluck the gate sets the level, so Accent rests.";
+ if(model>=0&&model<19)return "Acts only with Trigger on Pluck.";
+ if(model>=24&&model<72)return "Acts only when the envelope moves something (Env to timbre, color or pitch).";
+ return "";
+}
 
 int synth_control_count(int model){
  if(model>=kFirstFolderModel){const auto* f=folder_synth(model);return f?f->controlCount:0;}

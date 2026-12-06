@@ -148,6 +148,8 @@ Keyboard and mouse come first, but the whole Lab can also be driven with a gamep
 
 - Done (2026-12-06): the synth list groups each family by type (virtual analog, FM, wavetable, physical models, drums and so on), lightest first: each synth's CPU for one voice is measured when the Lab starts and shown beside its name. What moves to the app is listed in `specs/synth-lab-to-app.md`.
 
+- Done (2026-12-06): PLAITS and BRAIDS as one synth each with an ENGINE / SHAPE picker, the XY pad on continuous controls with PAD X / PAD Y, PLAITS Pluck, the BRAIDS envelope, greyed controls that don't act, and a "what it does" tooltip on every control (`specs/plaits-braids.md`).
+
 ## Help
 
 The Lab isn't part of TrackWerk, so it adds no SELECT help entries. In the app:

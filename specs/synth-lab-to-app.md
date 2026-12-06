@@ -15,6 +15,12 @@ Started 2026-12-06. Synth work happens in the Synth Lab first (owner's decision,
 | 5 | Synth tab in sound-design order (source, filter, envelope, movement, output, space) with the pictures in their sections | Lab `synth_page` | Lab only | The Advanced Synth Studio's page order |
 | 6 | Synth visuals (live animation, envelope, filter, LFO, wave and drive pictures) | `specs/synth-visuals.md` | Lab only | Drawn with the app's canvas; Visuals setting, on by default |
 | 7 | Synth list by family, then by type, lightest CPU first, with each synth's cost | Lab `subgroup_of`, `measure_cpu`, `synth_list` | Lab only | Studio's synth picker could take the same subgroups; per-instrument CPU is roadmap item 9 (Advanced Synth Studio) |
+| 8 | PLAITS and BRAIDS: one synth each, ENGINE / SHAPE picker grouped by type, its first preset loads (`specs/plaits-braids.md`) | Lab `merged_name`, `engines_of`, `synth_page` | Lab only; files unchanged (the engine's model number is saved) | Studio's synth picker lists PLAITS and BRAIDS with an ENGINE row |
+| 9 | XY pad on continuous controls only (PLAITS timbre x morph by default), PAD X / PAD Y lists to reassign | Lab `xy_targets`, `xy_default`, `xy_pad` | Lab only | The pad in the Advanced Synth Studio, reassigned with the gamepad as a list; two instrument fields to save the choice (format addition) |
+| 10 | PLAITS Pluck (Trigger: Sustain / Pluck) on its 15 oscillator engines; BRAIDS AD envelope (attack, decay, to timbre, color, pitch) | `studio/synth.cpp` hidden knobs, slots 16 and 18-22 | Shared (saved in songs and `.pti`) | Pages in the Advanced Synth Studio |
+| 11 | Controls that don't act are greyed with the reason (PLAITS Decay without Pluck, Accent with Pluck, DX Aux mix, BRAIDS envelope times without an amount) | `studio::synth_control_active`, `synth_control_inactive_reason` | Shared | Studio and the Advanced Synth Studio grey them the same way |
+| 12 | What each control does, in one or two sentences, for every built-in synth; Plaits, Braids, Rings and Elements checked against Mutable's manuals | `studio/synth_help.h/.cpp` | Shared | `studio_help.cpp` and the manual take the same text |
+| 13 | `synthlab --dead-knobs <file>`: lists every control that changes nothing at either end | Lab `dead_knobs` | Lab only | Nothing |
 
 ## Stays in the Lab
 
@@ -31,3 +37,7 @@ One line per synth the owner reports on: the problem, the fix, and whether the f
 
 | Synth | Problem | Fix | Changes old songs? |
 |---|---|---|---|
+| PLAITS (15 oscillator engines) | Decay did nothing: the gate was never struck | Trigger: Pluck strikes it; Decay is greyed while Sustain is on | No (Sustain is the default) |
+| PLAITS DX BANK A/B/C | Aux mix did nothing (the second output is the same sound) | Greyed with the reason | No |
+| BRAIDS STRUCK BELL, STRUCK DRUM | Macro names didn't match the module (Timbre is damping) | Renamed: Damping / Inharmonicity, Damping / Brightness | No (names only) |
+| FM SYSEX | Macro C Velocity changes nothing (dead-knob scan) | Not fixed yet | |

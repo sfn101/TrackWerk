@@ -7,7 +7,7 @@ endforeach()
 foreach(unit analog_oscillator digital_oscillator macro_oscillator resources)
  list(APPEND MI_SOURCES ${MI_ROOT}/braids/${unit}.cc)
 endforeach()
-add_library(pt-mutable STATIC ${MI_SOURCES} synth.cpp folder_synth.cpp sample_granular.cpp rack.cpp punch.cpp m8_import.cpp)
+add_library(pt-mutable STATIC ${MI_SOURCES} synth.cpp synth_help.cpp folder_synth.cpp sample_granular.cpp rack.cpp punch.cpp m8_import.cpp)
 set_target_properties(pt-mutable PROPERTIES POSITION_INDEPENDENT_CODE ON)
 include(synths/folder_synths.cmake)
 # FFT for the spectral engines; the target is defined in ../CMakeLists.txt.

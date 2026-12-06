@@ -167,6 +167,11 @@ void SongcoreHost::keep_walking(int64_t aheadMs) {
     sync_clock();
     apply_follow_step(aheadMs);
     seq_.updatePlaybackBuffer(aheadMs);
+    // MUTE/SOLO on the cable: a track the mixer silences, or every track while a return is heard alone.
+    uint32_t muted = 0;
+    for (int t = 0; t < POOL_TRACKS; ++t)
+        if (!dry_audible(project_) || !track_audible(project_, t)) muted |= 1u << t;
+    external_.set_muted_tracks(muted);
     // ⚠️ The MIDI queue is released here (unless a sender thread owns it), even when stopped: a
     // LEN gate and a panic's note-offs are owed after the last note.
     if (!midiPumpExternal_) external_.pump(seq_.clock());
@@ -1035,13 +1040,15 @@ void SongcoreHost::sync_clock() {
 void SongcoreHost::before_play() {
     if (engine_) engine_->local_wav_source().close();
     if(beforePlayHook_)beforePlayHook_();
+    // Before the clock is read: it can open files (slow on Android), and a take whose start frame
+    // passed meanwhile plays its first notes late.
+    resync_soundfont_slots();
     sync_clock();
     plan_follow_start();
     if (engine_) engine_->startTake();
 }
 
 int64_t SongcoreHost::after_play() {
-    resync_soundfont_slots();
     flush_trace();
     // Every play verb passes here, so the metronome grid is pinned to the take's start frame.
     if (engine_) engine_->startMetronome(seq_.playback_start_frame(), frames_per_quarter());
@@ -1270,7 +1277,7 @@ void SongcoreHost::arm_midi_in() {
     }
     if (!engine_) return;
     consumer_.push_tables(project_);
-    // ⚠️ A program carries its SF slot and rate ratio, which move (PATCH, load, eviction) without
+    // ⚠️ A program carries its SF slot and rate ratio, which move (PATCH, load) without
     // passing `push_instrument`. A live key gets no per-note re-send, so re-send what moved.
     const int count = std::min(static_cast<int>(project_.instruments.size()), POOL_INSTRUMENTS);
     for (int id = 0; id < count; ++id) {

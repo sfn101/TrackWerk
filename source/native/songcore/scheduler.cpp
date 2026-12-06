@@ -440,8 +440,10 @@ int64_t Sequencer::scheduleSongRowRange(int startRow, int endRow, const std::set
     router_.t_play("RENDER", "rows=" + hex2(startRow) + "-" + hex2(endRow), 0, project.tempo, sampleRate_);
 
     // ⚠️ Repetitions restart TOGETHER at the longest track's end, or unequal blocks drift further each
-    // pass. A pass that schedules nothing ends the loop.
+    // pass. A pass that schedules nothing ends the loop. The track state is reset once, here: NTH's
+    // count, the groove, the scale and a running ARP or RPT carry across a seam, as on a live loop.
     if (repeat < 1) repeat = 1;
+    for (int i = 0; i < 8; ++i) trackStates_[i] = TrackState();
     int64_t passStart = 0;
     for (int pass = 0; pass < repeat; ++pass) {
         const int64_t passEnd = schedule_range_pass(project, startRow, endRow, trackFilter,
@@ -457,8 +459,6 @@ int64_t Sequencer::scheduleSongRowRange(int startRow, int endRow, const std::set
 int64_t Sequencer::schedule_range_pass(const Project& project, int startRow, int endRow,
                                        const std::set<int>* trackFilter, int64_t passStart,
                                        int64_t framesPerStep, int64_t framesPerPhrase) {
-    for (int i = 0; i < 8; ++i) trackStates_[i] = TrackState();
-
     for (int trackId = 0; trackId < 8; ++trackId) {
         trackNextFrame_[trackId] = passStart;
         trackSongRow_[trackId]   = startRow;
@@ -853,6 +853,7 @@ int64_t Sequencer::walk_phrase_row(int trackId, int64_t framesPerStep) {
             if (step_fx_type(step, fxSlot) == FX_GRV) {
                 trackState.grooveId = step_fx_value(step, fxSlot);
                 w.localGrooveStep = 0;
+                trackState.grooveCarry = 0;
             }
         }
 
@@ -862,7 +863,8 @@ int64_t Sequencer::walk_phrase_row(int trackId, int64_t framesPerStep) {
 
         // The length comes from `timing.h` — one definition, the one the tools measure.
         if (currentGrooveActive) w.anyGrooveActive = true;
-        int64_t stepDuration = groove_step_duration(currentGroove, w.localGrooveStep, framesPerStep);
+        int64_t stepDuration = groove_step_duration(currentGroove, w.localGrooveStep, framesPerStep,
+                                                    &trackState.grooveCarry);
         const bool projectSwing = groove_follows_project_swing(currentGroove);
         const int swingRatio = trackState.swingShortStep ? trackState.swingRatio
                                                         : clampi(project.swing, 50, 75);
@@ -1376,17 +1378,18 @@ void Sequencer::emit_step_fx(StepPlay& s) {
         router_.cc(voiceFxFrame, trackId, CC_DELAY_SEND, *params.delaySendValue / 255.0f);
     if (params.bckValue.has_value())
         router_.ext_reverse(voiceFxFrame, trackId, *params.bckValue == 0, triggeredNote);
-    if (params.filterCutValue.has_value())
-        router_.cc(voiceFxFrame, trackId, CC_FILTER_CUT, *params.filterCutValue / 255.0f);
-    if (params.filterResValue.has_value())
-        router_.cc(voiceFxFrame, trackId, CC_FILTER_RES, *params.filterResValue / 255.0f);
     // LPF / HPF / BPF: one record, the type in the CC ID and the cutoff in the value, so the
-    // two cannot land a block apart (event.h).
+    // two cannot land a block apart (event.h). With a CUT on the row it carries the CUT's cutoff,
+    // as reapply_voice does: two records on one frame would land in either order.
     if (params.filterModeValue.has_value())
         router_.cc(voiceFxFrame, trackId,
                    params.filterModeType == 1 ? CC_FILTER_LP :
                    params.filterModeType == 2 ? CC_FILTER_HP : CC_FILTER_BP,
-                   *params.filterModeValue / 255.0f);
+                   params.filterCutValue.value_or(*params.filterModeValue) / 255.0f);
+    else if (params.filterCutValue.has_value())
+        router_.cc(voiceFxFrame, trackId, CC_FILTER_CUT, *params.filterCutValue / 255.0f);
+    if (params.filterResValue.has_value())
+        router_.cc(voiceFxFrame, trackId, CC_FILTER_RES, *params.filterResValue / 255.0f);
     // CRU's byte goes over whole; the engine splits it.
     if (params.driveValue.has_value())
         router_.cc(voiceFxFrame, trackId, CC_DRIVE, *params.driveValue / 255.0f);

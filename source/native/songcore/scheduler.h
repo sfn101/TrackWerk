@@ -195,6 +195,7 @@ struct TrackState {
 
     int   grooveId = 0;
     int   grooveStep = 0;
+    int64_t grooveCarry = 0;   // `groove_step_duration`'s remainder; a new groove starts it at 0
     // Independent of GRV resets. A live edit is latched for the entire next long/short pair.
     bool  swingShortStep = false;
     int   swingRatio = 50;

@@ -2,6 +2,7 @@
 // master — processAudioBlock, and processLiveBlock, the live entry every backend calls.
 #include "audio-engine.h"
 #include "engine-voice-ops.h"
+#include "effects/primitives/finite.h"
 #include "vendor/tsf/tsf.h"    // TSF API declarations only — TSF_IMPLEMENTATION lives in soundfont-voice.cpp
 #include <cstdint>
 #include <cstring>
@@ -85,7 +86,6 @@ void AudioEngine::triggerSoundfontNote(const ScheduledNote& note, int frame, int
         chordWait[k]  = (int)(note.noteOn.strumOrder[k] * note.noteOn.strumStep);
     }
     const float chordGain = 1.0f / sqrtf((float)sv.armChord(chordSemis, chordWait, chordCount));
-    soundfonts[note.sfSlot].lastUsed.store(nextSfUseTick(), std::memory_order_relaxed);  // LRU touch
     trackOnsetFrame[t] = note.targetFrame;   // the authored frame: a late note still pairs with its VTR
     // Mono per track across voice types: an SF note fades a sampler note still sounding here, and
     // the sampler trigger does the reverse. Only after armNote said yes.
@@ -1195,7 +1195,8 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
             volRoute = volGlideFrom * k + volRoute * (1.0f - k);
         }
         volRouteLast = volRoute;
-        const float trackVol  = (faderFrom + faderStep * tBlock) * (gateFrom + gateStep * tBlock);
+        const float gate      = gateFrom + gateStep * tBlock;
+        const float trackVol  = (faderFrom + faderStep * tBlock) * gate;
         const float antiClick = granular ? fadeIn.next() : antiClickGain(fadeIn, ph);
 
         studio::granular::Frame grainFrame;
@@ -1267,7 +1268,8 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
         }
         if (!stereo) procR = procL;   // a mono sample feeds both lanes
 
-        // Sends are tapped below everything on the instrument and ABOVE the track fader.
+        // Sends are tapped below everything on the instrument and ABOVE the track fader, but below
+        // the mute, so a muted track stops feeding the reverb and delay.
         float scalar = finalVol * volRoute;
         if constexpr (Chord) scalar *= chordOut;
         procL *= scalar;
@@ -1289,12 +1291,12 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
 
         if (toReverb || toDelay) {
             if (toReverb) {
-                const float rev = revLevel.next();
+                const float rev = revLevel.next() * gate;
                 revL[i] += procL * voiceFade * panL * rev;
                 revR[i] += procR * voiceFade * panR * rev;
             }
             if (toDelay) {
-                const float dly = dlyLevel.next();
+                const float dly = dlyLevel.next() * gate;
                 dlyL[i] += procL * voiceFade * panL * dly;
                 dlyR[i] += procR * voiceFade * panR * dly;
             }
@@ -1613,6 +1615,13 @@ void AudioEngine::mixBuses(const BlockMix& b) {
     const auto at = [numFrames](float start, float end, int i) {
         return start + (end - start) * ((float)(i + 1) / (float)numFrames);
     };
+
+    // Every voice's audio meets here, ahead of everything that keeps state across blocks: the delay and
+    // reverb lines, the master EQ, OTT/DUST and the limiter. A non-finite sample past this point would stay
+    // in them until the app restarts.
+    copy_finite(output, output, numFrames * channelCount);
+    copy_finite(revSendBufL, revSendBufL, numFrames); copy_finite(revSendBufR, revSendBufR, numFrames);
+    copy_finite(dlySendBufL, dlySendBufL, numFrames); copy_finite(dlySendBufR, dlySendBufR, numFrames);
 
     // ⚠️ The dry gate, for soloing a send return: every send has already tapped above this
     // multiply, where eight track mutes would also silence what feeds the reverb.

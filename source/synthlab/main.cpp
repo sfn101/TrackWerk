@@ -2987,6 +2987,35 @@ int run_check(Lab& lab, const std::string& root) {
     if (f) std::fprintf(f, "%s: release-tail voice cap (12 quick notes, long release: at most %d engine voices, limit %d)\n",
                         ringCapOk ? "PASS" : "FAIL", ringMax, lab::kAppVoices);
 
+    // A held note whose VOL envelope has ended at full AMT is silent for good: its voice stops rendering
+    // (ROADMAP Optimisation 15), while the key is still down. At AMT 50 % it keeps playing.
+    auto held_after_env = [&](int amount) {
+        songcore::ModSlot env;
+        env.type = songcore::ModType::AHD;
+        env.dest = songcore::ModDest::VOLUME;
+        env.amount = amount;
+        env.decay = 0x10;
+        lab.ins().modSlots = std::vector<songcore::ModSlot>(4);
+        lab.ins().modSlots[0] = env;
+        lab.host->push_instrument(0);
+        settle(100);
+        lab.key_down(9, 12);
+        const int during = settle_audio(30);
+        const int after = settle_audio(1500);
+        lab.key_up(9);
+        lab.panic();
+        settle(200);
+        return std::make_pair(during, after);
+    };
+    lab.pick_model(8, 0);
+    const auto envFull = held_after_env(0xFF), envHalf = held_after_env(0x80);
+    lab.ins().modSlots = std::vector<songcore::ModSlot>(4);
+    lab.host->push_instrument(0);
+    settle(200);
+    const bool envStopOk = envFull.first >= 1 && envFull.second == 0 && envHalf.second >= 1;
+    if (f) std::fprintf(f, "%s: ended VOL envelope frees a held voice (full AMT: %d then %d; half AMT: %d then %d)\n",
+                        envStopOk ? "PASS" : "FAIL", envFull.first, envFull.second, envHalf.first, envHalf.second);
+
     // The note-off through the engine: a SID with its Release set keeps ringing after its key is let go, then
     // its voice is freed once it has fallen silent.
     lab.pick_model(studio::kSidChipModel, 0);
@@ -3390,24 +3419,33 @@ int run_check(Lab& lab, const std::string& root) {
                             kindsOk ? "PASS" : "FAIL", dx1.c_str(), dx, polyphony);
     }
     if (f) std::fclose(f);
-    return same && midiOk && liveOk && capOk && layoutOk && muteOk && folderOk && visualsOk && kindsOk && knobsOk && releaseOk && picturesOk && ringCapOk && seqOk ? 0 : 1;
+    return same && midiOk && liveOk && capOk && layoutOk && muteOk && folderOk && visualsOk && kindsOk && knobsOk && releaseOk && picturesOk && ringCapOk && seqOk && envStopOk ? 0 : 1;
 }
 
 }  // namespace
 
 // `synthlab --dump-synths <file>`: for every built-in model, a hash of one second of its first preset with every
 // knob unset, one line each. Two builds' files match when a change left every default sound as it was.
-int dump_synths(const char* path) {
+// moving: macros A and B sweep as in --bench (a new value every 64 samples), to prove an optimisation keeps
+// the moving sound bit for bit too.
+int dump_synths(const char* path, bool moving = false) {
     FILE* f = std::fopen(path, "w");
     if (!f) return 1;
     for (int m = 0; m < studio::model_count(); ++m) {
         const int code = studio::preset_code(m, 0);
         if (code < 0) continue;
+        const auto def = studio::preset_macros(code);
         studio::Synth synth;
         synth.start(code);
         synth.update(code, studio::default_synth_params());
         uint64_t h = 1469598103934665603ull;
         for (int i = 0; i < 48000; ++i) {
+            if (moving && i % 64 == 0) {
+                const double ph = static_cast<double>(i) / 48000.0;
+                synth.update(studio::custom_code(m, static_cast<int>(127.5 + 127.5 * std::sin(6.283185307179586 * ph)),
+                                                 static_cast<int>(127.5 + 127.5 * std::cos(6.283185307179586 * ph)), def[2]),
+                             studio::default_synth_params());
+            }
             const float v = synth.next(i < 24000 ? 220.f : 330.f, 48000.f);
             uint32_t bits;
             std::memcpy(&bits, &v, 4);
@@ -3522,6 +3560,7 @@ int main(int argc, char** argv) {
     if (argc > 2 && std::strcmp(argv[1], "--dump-synths") == 0) return dump_synths(argv[2]);
     if (argc > 2 && std::strcmp(argv[1], "--dead-knobs") == 0) return dead_knobs(argv[2]);
     if (argc > 2 && std::strcmp(argv[1], "--bench") == 0) return bench(argv[2]);
+    if (argc > 2 && std::strcmp(argv[1], "--dump-moving") == 0) return dump_synths(argv[2], true);
     const bool check = argc > 1 && std::strcmp(argv[1], "--check") == 0;
     if (argc > 2 && std::strcmp(argv[1], "--scan") == 0) {
         // --scan <folder>: which .mid files under it the Lab's reader refuses (one per line), then the counts.

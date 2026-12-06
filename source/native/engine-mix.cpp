@@ -1356,6 +1356,20 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
     // A struck synth model that has rung out keeps no sound for this note: release the voice
     // instead of rendering silence until the next note (the CPU of the Brick's A53 is shared).
     if (generated && isActive && synth.decayed()) ranOut = true;
+    // Nor does one nobody can hear again (ROADMAP Optimisation 15): a VOL envelope at full AMT has ended, with no LFO
+    // before it in slot order, so the level is 0 for good; or its track is muted through the whole block (a muted
+    // track's next note brings it back, as on a hardware tracker; its sends are fed after the mute, so nothing else
+    // hears it either).
+    if (generated && isActive && !ranOut) {
+        if (gateFrom <= 0.0f && gateFrom + gateStep <= 0.0f) ranOut = true;
+        for (int m = 0; m < 4 && !ranOut; m++) {
+            const VoiceModSlot& mod = voice.voiceMods[m];
+            if (mod.type == 0 || mod.stage == 0 || mod.dest != 1) continue;
+            if (mod.type == 3) break;   // an LFO scales the level first: it could lift it past a full envelope
+            const bool done = mod.stage >= ((mod.type == 2 || mod.type == 5) ? 5 : 4);
+            if (done && mod.effectiveAmt >= 1.0f && volume <= 1.0f) ranOut = true;
+        }
+    }
     if (generated && studioVisualTap.load(std::memory_order_relaxed)) {
         studio::SynthVisual vis;
         synth.visual(vis);

@@ -452,6 +452,9 @@ Works on the SONG and MIXER screens, while playing or stopped.
 
 The sound stops the instant you press, notes already ringing included.
 
+A synth note on a muted track stops for good, to save CPU: unmute, and that track sounds again from its
+next note. Samples carry on silently and come back where they are.
+
 **Hold or latch.** Which button you let go of first decides what happens:
 
 - release **R** first — the change stays;

@@ -235,6 +235,21 @@ struct Grain {
     float phase = 0, increment = 0, age = 0, ageStep = 1, amplitude = 0;
 };
 
+// The granular source's fixed shapes, the same for every voice: built once at program start, read-only after.
+// A rebuild (macro A moving) then mixes these instead of evaluating three sines and a triangle per point; the
+// values are the very floats those calls give, so the table, noise roll included, is bit for bit as before.
+struct GrainShapes {
+    std::array<float, 1024> s1{}, s3{}, s7{}, texture{};
+    GrainShapes() {
+        for (size_t i = 0; i < s1.size(); ++i) {
+            const float p = float(i) / float(s1.size());
+            s1[i] = sine(p); s3[i] = sine(p * 3.f); s7[i] = sine(p * 7.f);
+            texture[i] = .6f * triangle(p) + .4f * (2.f * p - 1.f);
+        }
+    }
+};
+inline const GrainShapes kGrainShapes;
+
 // Twenty KiB per Synth, fixed-size and allocation-free in the callback. Granular models read a
 // synthesized periodic source through independently windowed grain heads, never user audio.
 class Voice {
@@ -243,12 +258,11 @@ public:
         mode_ = mode; pending_ = true; counter_ = 0; grainIndex_ = 0;
         for (auto& g : grains_) g.amplitude = 0;
         if (mode < 8) {
+            const GrainShapes& k = kGrainShapes;
+            const float noiseMix = mode == 5 ? .18f + .5f * a : mode == 6 ? .08f * a : .025f * a;
             for (size_t i = 0; i < table_.size(); ++i) {
-                const float p = float(i) / float(table_.size());
-                float harmonic = sine(p) + .35f * a * sine(p * 3.f) + .20f * a * sine(p * 7.f);
-                const float texture = .6f * triangle(p) + .4f * (2.f * p - 1.f);
-                const float noiseMix = mode == 5 ? .18f + .5f * a : mode == 6 ? .08f * a : .025f * a;
-                table_[i] = ((1.f - a) * harmonic + a * texture) * (1.f - noiseMix) + noise() * noiseMix;
+                const float harmonic = k.s1[i] + .35f * a * k.s3[i] + .20f * a * k.s7[i];
+                table_[i] = ((1.f - a) * harmonic + a * k.texture[i]) * (1.f - noiseMix) + noise() * noiseMix;
             }
         }
         if (mode == 13 || mode == 14) {
@@ -288,13 +302,12 @@ public:
     // Karplus delay and the formant filter histories survive a live edit.
     void update(float a,float b,float c,const SynthParams& params) {
         if(mode_<8&&(a!=previousA_||params[3]!=noiseOverride_)){
+            const GrainShapes& k=kGrainShapes;
+            const float authored=mode_==5?.18f+.5f*a:mode_==6?.08f*a:.025f*a;
+            const float noiseMix=params[3]<0?authored:params[3]/255.f*.9f;
             for(size_t i=0;i<table_.size();++i){
-                const float p=float(i)/float(table_.size());
-                const float harmonic=sine(p)+.35f*a*sine(p*3)+.20f*a*sine(p*7);
-                const float texture=.6f*triangle(p)+.4f*(2*p-1);
-                const float authored=mode_==5?.18f+.5f*a:mode_==6?.08f*a:.025f*a;
-                const float noiseMix=params[3]<0?authored:params[3]/255.f*.9f;
-                table_[i]=((1-a)*harmonic+a*texture)*(1-noiseMix)+noise()*noiseMix;
+                const float harmonic=k.s1[i]+.35f*a*k.s3[i]+.20f*a*k.s7[i];
+                table_[i]=((1-a)*harmonic+a*k.texture[i])*(1-noiseMix)+noise()*noiseMix;
             }
         }
         if(a!=previousA_||b!=previousB_){

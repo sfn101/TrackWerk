@@ -468,6 +468,10 @@ bool sync_instrument_soundfont(Engine& engine, const Instrument& ins, Routing& r
                                const MediaRoots& roots) {
     if (ins.id < 0 || ins.id >= POOL_INSTRUMENTS) return false;
     if (ins.instrumentType != InstrumentType::SOUNDFONT) return false;
+    // A path stored as it opened needs no probe: every START asks this, for every instrument.
+    if (ins.soundfontPath.has_value() &&
+        engine.soundfontSlotHolds(routing.sfSlot[ins.id], ins.soundfontPath->c_str(), ins.sfBank, ins.sfPreset))
+        return true;
     const std::string resolved = instrument_soundfont_path(ins, roots);
     if (resolved.empty()) return false;
     const char* path = resolved.c_str();

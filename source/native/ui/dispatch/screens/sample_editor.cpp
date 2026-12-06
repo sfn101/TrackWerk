@@ -1623,17 +1623,30 @@ void InputDispatcher::sample_editor_confirm() {
                     break;
                 }
 
-                case 2:   // OVERWRITE — back over the file it came from. Nothing to do if it has none.
+                case 2: {   // OVERWRITE — back over the file it came from. Nothing to do if it has none.
                     if (se.sampleFilePath.empty()) break;
+                    const bool isWav = to_lower(path_extension(se.sampleFilePath)) == "wav";
                     // Final, as in hardware samplers: the first A asks, the second replaces the file.
                     if (!armedOverwrite) {
                         se.overwriteArmed = true;
-                        se.toolMessage = "REPLACES THE FILE FOR GOOD / A AGAIN TO OVERWRITE";
+                        se.toolMessage = isWav ? "REPLACES THE FILE FOR GOOD / A AGAIN TO OVERWRITE"
+                                               : "KEEPS THE FILE, WRITES A WAV BESIDE IT / A AGAIN";
                         break;
                     }
                     if (!bake_pending_pitch()) break;
-                    save_sample_to(se.sampleFilePath, /*adopt_name=*/false);
+                    if (isWav) {
+                        save_sample_to(se.sampleFilePath, /*adopt_name=*/false);
+                        break;
+                    }
+                    // What is written is a WAV, and the loader picks its decoder by extension: an MP3
+                    // overwritten in place would never load again. Keep it; the WAV goes beside it.
+                    const std::string dir  = fs_.parent_path(se.sampleFilePath);
+                    const std::string stem = free_wav_stem(fs_, dir, path_stem(se.sampleFilePath));
+                    const std::string wav  = dir + "/" + stem + ".wav";
+                    save_sample_to(wav, /*adopt_name=*/false);
+                    if (se.sampleFilePath == wav) set_status(s_, "SAVED: " + stem + ".wav", true);
                     break;
+                }
 
                 case 3:   // CHOP
                     sample_editor_chop();

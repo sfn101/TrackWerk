@@ -1004,7 +1004,7 @@ These modify the waveform in memory (UNDO is available after each operation).
 
 > [!WARNING]
 > **OVERWRITE** asks first: the first **A** shows "REPLACES THE FILE FOR GOOD / A AGAIN TO OVERWRITE" and the
-> button reads `A: OVERWRITE`; a second **A** writes (any other button or move takes it back). It **cannot be undone**. Once you overwrite, the previous file content is permanently gone. Use **SAVE** (which creates a new numbered file) while experimenting, and only OVERWRITE when you are certain of the result.
+> button reads `A: OVERWRITE`; a second **A** writes (any other button or move takes it back). It **cannot be undone**. Once you overwrite, the previous file content is permanently gone. Use **SAVE** (which creates a new numbered file) while experimenting, and only OVERWRITE when you are certain of the result. A sample loaded from an MP3, FLAC or any other non-WAV file keeps that file: OVERWRITE writes a WAV beside it (the next free name if one is taken), and the instrument plays the WAV from then on.
 
 ### SYNC mode
 
@@ -1142,7 +1142,7 @@ neighbours — its number follows its position — and deleting one renumbers th
 | Action | Description |
 |---|---|
 | SAVE | Write to a new file (auto-incremented name). |
-| OVERWRITE | Replace the existing file on disk. Applies SOURCE at write time (LEFT/RIGHT = mono export from that channel; STEREO = 2-channel WAV; MONO = averaged mono). |
+| OVERWRITE | Replace the existing WAV on disk (a non-WAV source is kept and a WAV is written beside it). Applies SOURCE at write time (LEFT/RIGHT = mono export from that channel; STEREO = 2-channel WAV; MONO = averaged mono). |
 
 ---
 

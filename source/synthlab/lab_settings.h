@@ -21,6 +21,7 @@ struct Device {
     double      cpuFactor;   // how many times slower than the PC; 0 = UNLIMITED
     int         ramMB;       // 0 = UNLIMITED
     int         voices;      // song voices TrackWerk plays there
+    int         cores;       // cores at the speed cpuFactor describes (synth voices on spare cores); 0 = the PC's
     const char* basis;       // where the estimate comes from, for the tooltip
 };
 int           device_count();
@@ -52,6 +53,7 @@ struct Settings {
     int scaleRoot = 0, scale = 0;   // single notes: the Key (0 = C) and the Scale menu's entry
     bool visuals = true;     // the synth pictures (specs/synth-visuals.md); off: none drawn
     bool wheelEdits = false; // the mouse wheel changes a knob (at its centre) or a slider (over its line); off: it only scrolls
+    int synthCores = -1;     // helper threads for synth voices (specs/synth-cores.md): -1 Auto, 0 off, 1 to 3
     std::string audioOut;    // the audio output device's name, empty = the system's default
     // Gamepad: pad[f] is the button that does button f's job (kPadButtons order); pad[f] == f = as printed.
     std::array<int, 12> pad{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};

@@ -12,15 +12,15 @@ namespace {
 // shortcut: factors are single-core estimates against a ~2025 desktop core; replace with real
 // measurements once the Lab's CPU numbers can be taken on the devices.
 const Device kDevices[] = {
-    {"UNLIMITED", 0.0, 0, 8, "No limit: the PC as it is."},
-    {"Strong phone", 1.3, 12288, 8, "Snapdragon 8 Gen 2/3 class, about 12 GB RAM."},
-    {"Mid phone", 2.5, 6144, 8, "Snapdragon 7 / Dimensity 7000 class, about 6 GB RAM."},
-    {"RG505 GammaOS PERFORMANCE", 6.0, 4096, 8, "Unisoc T618, big A75 cores at 2.0 GHz, 4 GB RAM."},
-    {"RG505 GammaOS BALANCED", 9.0, 4096, 8, "Unisoc T618 held to a lower clock, 4 GB RAM."},
-    {"RG505 GammaOS POWERSAVE", 14.0, 4096, 8, "Unisoc T618 on its small A55 cores, 4 GB RAM."},
-    {"TrimUI Brick", 17.0, 1024, 8, "Allwinner A133P, 4x Cortex-A53 at 1.8 GHz, 1 GB RAM."},
-    {"RGB20S", 28.0, 1024, 8, "Rockchip RK3326, 4x Cortex-A35 at 1.5 GHz, 1 GB RAM."},
-    {"Miyoo Mini (weakest)", 70.0, 128, 8, "SigmaStar SSD202D, 2x Cortex-A7 at 1.2 GHz, 128 MB RAM."},
+    {"UNLIMITED", 0.0, 0, 8, 0, "No limit: the PC as it is."},
+    {"Strong phone", 1.3, 12288, 8, 4, "Snapdragon 8 Gen 2/3 class (4 big cores), about 12 GB RAM."},
+    {"Mid phone", 2.5, 6144, 8, 2, "Snapdragon 7 / Dimensity 7000 class (2 big cores), about 6 GB RAM."},
+    {"RG505 GammaOS PERFORMANCE", 6.0, 4096, 8, 2, "Unisoc T618, 2 big A75 cores at 2.0 GHz, 4 GB RAM."},
+    {"RG505 GammaOS BALANCED", 9.0, 4096, 8, 2, "Unisoc T618 held to a lower clock, 4 GB RAM."},
+    {"RG505 GammaOS POWERSAVE", 14.0, 4096, 8, 6, "Unisoc T618 on its 6 small A55 cores, 4 GB RAM."},
+    {"TrimUI Brick", 17.0, 1024, 8, 4, "Allwinner A133P, 4x Cortex-A53 at 1.8 GHz, 1 GB RAM."},
+    {"RGB20S", 28.0, 1024, 8, 4, "Rockchip RK3326, 4x Cortex-A35 at 1.5 GHz, 1 GB RAM."},
+    {"Miyoo Mini (weakest)", 70.0, 128, 8, 2, "SigmaStar SSD202D, 2x Cortex-A7 at 1.2 GHz, 128 MB RAM."},
 };
 }  // namespace
 
@@ -90,6 +90,7 @@ bool load_settings(const std::string& path, Settings& out) {
         else if (key == "scale") in >> s.scaleRoot >> s.scale;
         else if (key == "visuals") in >> s.visuals;
         else if (key == "wheel_edits") in >> s.wheelEdits;
+        else if (key == "synth_cores") in >> s.synthCores;
         else if (key == "audio_out") { std::getline(in >> std::ws, s.audioOut); }
         else if (key == "pad") {   // pad <button> <button that does its job>
             int b = -1, by = -1;
@@ -120,6 +121,7 @@ bool load_settings(const std::string& path, Settings& out) {
     s.scaleRoot = std::clamp(s.scaleRoot, 0, 11);
     s.scale = std::max(0, s.scale);   // the Lab clamps it to its scale list
     s.layout = std::clamp(s.layout, 0, kLayouts - 1);
+    s.synthCores = std::clamp(s.synthCores, -1, 3);
     out = s;
     return true;
 }
@@ -128,7 +130,7 @@ bool save_settings(const std::string& path, const Settings& s) {
     std::ofstream f(path, std::ios::trunc);
     if (!f) return false;
     f << "device " << s.device << "\noctave " << s.octave << "\nlayout " << s.layout << "\noutput_db " << s.outputDb << "\nsplit_layout " << kSplitLayoutVersion << "\nmidi_in " << s.midiIn
-      << "\nsoundfont " << s.soundfont << "\nscale " << s.scaleRoot << " " << s.scale << "\naudio_out " << s.audioOut << "\nvisuals " << (s.visuals ? 1 : 0) << "\nwheel_edits " << (s.wheelEdits ? 1 : 0) << "\n";
+      << "\nsoundfont " << s.soundfont << "\nscale " << s.scaleRoot << " " << s.scale << "\naudio_out " << s.audioOut << "\nvisuals " << (s.visuals ? 1 : 0) << "\nwheel_edits " << (s.wheelEdits ? 1 : 0) << "\nsynth_cores " << s.synthCores << "\n";
     for (int b = 0; b < kPadButtons; ++b) f << "pad " << b << " " << s.pad[static_cast<size_t>(b)] << "\n";
     for (int l = 0; l < kLayouts; ++l) {
         const Layout& lay = s.layouts[static_cast<size_t>(l)];

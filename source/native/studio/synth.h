@@ -67,6 +67,16 @@ inline constexpr int kFrogVoiceModel = kVintageFirstModel + 4;   // 124 CROAKER 
 inline constexpr int kSingFrogModel = kVintageFirstModel + 5;    // 125 FROGGY (sing_frog.h): sings typed words
 inline constexpr int kAcidBoxModel = kVintageFirstModel + 6;     // 126 ACID BOX (bass_synths.h)
 inline constexpr int kReeseBassModel = kVintageFirstModel + 7;   // 127 REESE BASS (bass_synths.h)
+// Whether a model's engine may draw on stmlib::Random, the one generator all the Mutable code shares
+// (specs/synth-cores.md). Such voices render on one lane, in voice order, so their noise stays exactly as it
+// was. Our own models (94 onward) never draw on it, which the Lab's --check proves, except FM SYSEX, which
+// runs Plaits' FM voice and LFO. A model added later counts as sharing until it is checked and listed here.
+inline constexpr bool uses_shared_random(int model) {
+    return !(model >= 94 && model <= kReeseBassModel && model != kFmSysexModel);
+}
+// The same for one voice's model and settings: also frees the Plaits engines and Braids shapes that never draw on it
+// (synth.cpp).
+bool draws_shared_random(int code, const SynthParams& params);
 // FROGGY parameters: 2 Lyrics, 3 Voice, 4 Croak, 5 Vibrato, 6 Glide, 7 Coda, 8 Syllable (0 = next one per note)
 // (a row that opens the keyboard; the text itself belongs to the instrument, not to the parameters).
 inline constexpr int kSingLyricParam = 2;

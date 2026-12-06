@@ -236,6 +236,8 @@ set(ENGINE_CORE_SOURCES
         engine-soundfont.cpp
         engine-tables.cpp
         engine-mix.cpp
+        # Helper threads that render synth voices on spare cores (specs/synth-cores.md).
+        helper_pool.cpp
         transient-detector.cpp
         onset-detector.cpp
         # Native compressed-audio decoders. dr_mp3/dr_flac impl live inside audio-decoders.cpp;

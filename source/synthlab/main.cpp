@@ -34,6 +34,9 @@
 #include "songcore/chords.h"
 #include "songcore/host.h"
 #include "studio/synth.h"
+#include "stmlib/utils/random.h"
+#include "helper_pool.h"
+#include <thread>
 #include "studio/synth_controls.h"
 #include "studio/synth_help.h"
 #include "studio/folder_synth.h"
@@ -1053,6 +1056,15 @@ struct Lab {
     }
     int device_voices() const { return lab::device(set.device).voices; }
     void save_settings() { lab::save_settings(settingsPath, set); }
+    // Synth voices on spare cores (specs/synth-cores.md): the setting, held to the chosen device's cores so its
+    // CPU estimate stays honest. Auto: one helper per spare core, at most 3 (more cost more hand-offs than they
+    // save with 8 tracks).
+    int synth_helpers() const {
+        const int devCores = lab::device(set.device).cores;
+        const int spare = std::max(0, (devCores > 0 ? devCores : pt::HelperPool::cores()) - 1);
+        return std::min(set.synthCores < 0 ? 3 : set.synthCores, spare);
+    }
+    void apply_cores() { engine->setSynthHelpers(synth_helpers()); }
     // The audio output: reopened on the named device ("" = the system's default).
     bool set_audio_out(const std::string& name) {
         all_off();
@@ -1091,7 +1103,7 @@ void top_bar(Lab& lab) {
     ImGui::SetNextItemWidth(260);
     if (ImGui::BeginCombo("Device", dev.name)) {
         for (int i = 0; i < lab::device_count(); ++i) {
-            if (ImGui::Selectable(lab::device(i).name, i == lab.set.device)) { lab.set.device = i; lab.save_settings(); }
+            if (ImGui::Selectable(lab::device(i).name, i == lab.set.device)) { lab.set.device = i; lab.save_settings(); lab.apply_cores(); }
             text_tooltip(lab::device(i).basis);
         }
         ImGui::EndCombo();
@@ -1117,8 +1129,9 @@ void top_bar(Lab& lab) {
     ImGui::TextColored(col(devLoad), dev.cpuFactor > 0 ? "CPU %.1f%% (peak %.1f%%) on device" : "CPU %.1f%% (peak %.1f%%)",
                        devLoad, devWorst);
     text_tooltip(fmt("The audio callback's share of its time, last second.\nPC: %.2f%% mean, %.2f%% peak. "
-                     "Late blocks since start: %lld.\nOn a device: the PC cost times %.1f (estimate).",
-                     pcLoad, pcWorst, static_cast<long long>(timing.lateBlocks), dev.cpuFactor));
+                     "Late blocks since start: %lld.\nOn a device: the PC cost times %.1f (estimate).\n"
+                     "Synth cores: %d helper(s) beside the audio thread (Settings).",
+                     pcLoad, pcWorst, static_cast<long long>(timing.lateBlocks), dev.cpuFactor, lab.engine->synthHelpers()));
     ImGui::SameLine(0, 24);
     const double memPct = dev.ramMB > 0 ? 100.0 * memMB / dev.ramMB : 0.0;
     if (dev.ramMB > 0) ImGui::TextColored(col(memPct), "RAM %.0f / %d MB", memMB, dev.ramMB);
@@ -2598,6 +2611,21 @@ void settings_window(Lab& lab) {
                  "steps a list over its box, and moves a slider anywhere over its bar.");
     text_tooltip("The live picture of each synth and the small pictures of its envelopes, filters and shapes. "
                  "Off: none is drawn and they cost nothing.");
+    ImGui::SeparatorText("Performance");
+    {
+        static const char* kCores[] = {"Auto", "Off", "1 helper", "2 helpers", "3 helpers"};
+        int pick = lab.set.synthCores + 1;
+        ImGui::SetNextItemWidth(160);
+        if (ImGui::Combo("Synth cores", &pick, kCores, 5)) { lab.set.synthCores = pick - 1; lab.save_settings(); lab.apply_cores(); }
+        ImGui::SameLine();
+        ImGui::TextDisabled("now %d", lab.engine->synthHelpers());
+        text_tooltip("Synth voices render on spare CPU cores beside the audio thread, so one core carries less and more "
+                     "voices fit before crackles. The sound is exactly the same: voices are mixed back in their usual order.\n"
+                     "Kept on the audio thread: sampler voices, voices whose table has commands in it, and every voice "
+                     "using the Mutable modules' shared noise generator (Elements, Rings and some Plaits and Braids "
+                     "models), which keep one lane in their usual order so their noise stays the same.\n"
+                     "Auto: up to 3 helpers. Never more than the chosen device has spare cores.");
+    }
     ImGui::SeparatorText("Audio output");
     ImGui::SetNextItemWidth(380);
     if (ImGui::BeginCombo("Output device", lab.set.audioOut.empty() ? "System default" : lab.set.audioOut.c_str())) {
@@ -2951,6 +2979,7 @@ int run_check(Lab& lab, const std::string& root) {
     // Voice cap: a 12-note chord sounds only TrackWerk's 8; a key pressed on top is not played.
     lab.hold = false;
     lab.set.device = 0;
+    lab.apply_cores();
     lab.picked.fill(false);
     for (int k = 0; k < 12; ++k) lab.picked[static_cast<size_t>(k * 2)] = true;
     lab.chord_down(4);
@@ -3470,6 +3499,119 @@ int dump_synths(const char* path, bool moving = false) {
 // "moving" (macros A and B sweeping end to end every 2 s, the way a MOD or an XY drag moves them). The best of three
 // half seconds, so a busy moment on the computer doesn't count. Then each device of the CPU limiter: its load for one
 // voice and how many of the app's 8 voices fit under 100 % (the limiter's own estimate: the PC's time x cpuFactor).
+// ── Synth voices on spare cores (specs/synth-cores.md) ──
+// One offline render of an 8-track song, one synth model per track, four notes a bar for four bars, with `helpers`
+// helper threads. A fresh thread, engine and host each time, and stmlib's shared generator reseeded, so every render
+// starts from the same state. Returns the WAV's bytes (empty on failure) and the render's wall time.
+struct CoresRender { std::vector<char> wav; double seconds = 0; };
+static CoresRender cores_render(const std::vector<int>& models, int helpers, const std::string& path) {
+    CoresRender out;
+    std::thread([&] {
+        stmlib::Random::Seed(0x21);   // its value at program start
+        auto engine = std::make_unique<AudioEngine>();
+        engine->setSynthHelpers(helpers);
+        {
+            SongcoreHost host(engine.get(), 48000);
+            host.new_project();
+            songcore::Project& p = host.edit_project();
+            for (int t = 0; t < 8 && t < static_cast<int>(models.size()); ++t) {
+                if (!host.load_sample(t, studio::uri(studio::preset_code(models[static_cast<size_t>(t)], 0)))) return;
+                songcore::Phrase& ph = p.phrases[static_cast<size_t>(t)];
+                static const int kPitches[4] = {0, 7, 3, 10};
+                for (int s = 0; s < 4; ++s) {
+                    songcore::PhraseStep& st = ph.steps[static_cast<size_t>(s * 4)];
+                    st.note = songcore::Note{kPitches[(s + t) % 4], 3 + t % 2};
+                    st.instrument = t;
+                }
+                p.chains[static_cast<size_t>(t)].phraseRefs[0] = t;
+                p.tracks[static_cast<size_t>(t)].chainRefs = {t, t, t, t};
+            }
+            const auto t0 = std::chrono::steady_clock::now();
+            const songcore::RenderStats st = host.render_song_to_wav(path);
+            out.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+            if (!st.ok) return;
+        }
+        engine->setSynthHelpers(0);
+        if (FILE* f = std::fopen(path.c_str(), "rb")) {
+            char buf[65536];
+            size_t n;
+            while ((n = std::fread(buf, 1, sizeof buf, f)) > 0) out.wav.insert(out.wav.end(), buf, buf + n);
+            std::fclose(f);
+        }
+    }).join();
+    return out;
+}
+
+// `synthlab --cores <log>`: three 8-track songs (own synths with Mutable ones, own synths only, Mutable only), each
+// rendered with 0, 1, 2 helpers and as many as there are spare cores; every render must equal the first bit for bit.
+// Logs each render's time and the speed against no helpers. Also proves the rule the split rests on: rendering any
+// of our own models leaves stmlib's generator untouched (studio::uses_shared_random). Exit code 1 on any failure.
+int cores_test(const char* path) {
+    FILE* f = std::fopen(path, "w");
+    if (!f) return 1;
+    bool ok = true;
+    // The rule: every model counted as not sharing (at factory settings, where Braids' DRIFT is off) must never move
+    // the generator, still or with macros moving.
+    int freeModels = 0;
+    for (int m = 0; m < studio::model_count(); ++m) {
+        const int code = studio::preset_code(m, 0);
+        if (code < 0 || studio::draws_shared_random(code, studio::default_synth_params())) continue;
+        ++freeModels;
+        const auto def = studio::preset_macros(code);
+        studio::Synth synth;
+        const uint32_t before = stmlib::Random::state();
+        synth.start(code);
+        synth.update(code, studio::default_synth_params());
+        for (int i = 0; i < 96000; ++i) {
+            if (i % 64 == 0) {
+                const double ph = static_cast<double>(i) / 48000.0;
+                synth.update(studio::custom_code(m, static_cast<int>(127.5 + 127.5 * std::sin(6.283185307179586 * ph)),
+                                                 static_cast<int>(127.5 + 127.5 * std::cos(6.283185307179586 * ph)), def[2]),
+                             studio::default_synth_params());
+            }
+            synth.next(i < 48000 ? 110.f : 440.f, 48000.f);
+        }
+        if (stmlib::Random::state() != before) {
+            std::fprintf(f, "FAIL %3d %s draws on stmlib::Random: correct studio::draws_shared_random\n", m, studio::model_name(m));
+            ok = false;
+        }
+    }
+    std::fprintf(f, "%s: the %d models counted free leave stmlib::Random alone\n", ok ? "PASS" : "FAIL", freeModels);
+
+    const int spare = std::clamp(pt::HelperPool::cores() - 1, 1, MAX_VOICES - 1);
+    std::fprintf(f, "# %d cores reported; renders of 4 bars at 128 BPM, offline, wall time\n", pt::HelperPool::cores());
+    struct Song { const char* name; std::vector<int> models; };
+    const Song songs[] = {
+        {"mixed", {94, 118, 119, 102, studio::kDcoPolyModel, 78, 72, 0}},   // clouds, SP MORPH, CHOIR, SUPER SAW, DCO, E, R, P
+        {"own synths only", {94, 118, 119, 102, studio::kDcoPolyModel, studio::kSidChipModel, 113, 101}},
+        {"Mutable only", {78, 72, 0, 2, 24, 79, 73, 19}},       // E, R, Plaits VCF free, DX, Braids CSAW free, E, R, P STRING
+        {"Plaits/Braids", {0, 8, 10, 13, 24, 25, 33, 39}},     // engines and shapes that never draw on it
+    };
+    const std::string tmp = std::filesystem::temp_directory_path().u8string() + "/synthlab-cores";
+    for (const Song& s : songs) {
+        std::vector<int> counts = {0, 1, 2};
+        if (spare > 2) counts.push_back(spare);
+        CoresRender ref;
+        for (int h : counts) {
+            double best = 1e9;
+            CoresRender r;
+            for (int run = 0; run < 3; ++run) {   // the best of three: the machine's other work is noise
+                r = cores_render(s.models, h, tmp + std::to_string(h) + ".wav");
+                best = std::min(best, r.seconds);
+            }
+            if (r.wav.empty()) { std::fprintf(f, "FAIL %s: no render with %d helpers\n", s.name, h); ok = false; continue; }
+            if (h == 0) { ref = r; ref.seconds = best; }
+            const bool same = r.wav == ref.wav;
+            ok = ok && same;
+            std::fprintf(f, "%s %-16s helpers %d: %.3f s  x%.2f  %s\n", same ? "PASS" : "FAIL", s.name, h, best,
+                         ref.seconds > 0 ? ref.seconds / best : 0.0, same ? "bit-identical" : "DIFFERS from no helpers");
+        }
+    }
+    std::fprintf(f, "%s\n", ok ? "ALL PASS" : "FAILED");
+    std::fclose(f);
+    return ok ? 0 : 1;
+}
+
 int bench(const char* path) {
     FILE* f = std::fopen(path, "w");
     if (!f) return 1;
@@ -3654,6 +3796,9 @@ int main(int argc, char** argv) {
     if (argc > 2 && std::strcmp(argv[1], "--dump-synths") == 0) return dump_synths(argv[2]);
     if (argc > 2 && std::strcmp(argv[1], "--dead-knobs") == 0) return dead_knobs(argv[2]);
     if (argc > 2 && std::strcmp(argv[1], "--bench") == 0) return bench(argv[2]);
+    if (argc > 2 && std::strcmp(argv[1], "--cores") == 0) return cores_test(argv[2]);
+    if (argc > 3 && std::strcmp(argv[1], "--cores-render") == 0)   // <helpers> <wav>: the --cores "mixed" song, once
+        return cores_render({94, 118, 119, 102, studio::kDcoPolyModel, 78, 72, 0}, std::atoi(argv[2]), argv[3]).wav.empty() ? 1 : 0;
     if (argc > 4 && std::strcmp(argv[1], "--profile") == 0) return profile(std::atoi(argv[2]), std::atoi(argv[3]) != 0, argv[4]);
     if (argc > 2 && std::strcmp(argv[1], "--dump-moving") == 0) return dump_synths(argv[2], true);
     const bool check = argc > 1 && std::strcmp(argv[1], "--check") == 0;
@@ -3713,6 +3858,7 @@ int main(int argc, char** argv) {
         lab::load_settings(lab.settingsPath, lab.set);
         if (!lab.set.midiIn.empty()) lab.open_midi(lab.set.midiIn);
         lab.player.outGain = std::pow(10.f, lab.set.outputDb / 20.f);
+        lab.apply_cores();
         lab.scaleRoot = lab.set.scaleRoot;
         lab.scale = std::clamp(lab.set.scale, 0, static_cast<int>(Lab::scales().size()) - 1);
         if (!lab.set.audioOut.empty()) lab.set_audio_out(lab.set.audioOut);

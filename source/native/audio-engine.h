@@ -38,6 +38,7 @@ extern SoundfontVoice sfVoices[SF_VOICE_COUNT];
 #include "live-resampler.h"
 #include "sample-interp.h"
 #include "common/local_wav_source.h"
+#include "helper_pool.h"
 #include "studio/sample_granular.h"
 #include "studio/granular_exchange.h"
 #include "studio/granular_disk_take.h"
@@ -86,6 +87,10 @@ public:
     void setStudioVoiceDefaults(int sampleId,int volume,int pan,int detune);
     enum StudioVoiceEdit { STUDIO_GAIN=1,STUDIO_PAN=2,STUDIO_TUNE=4,STUDIO_ENVELOPE=8 };
     void updateStudioVoices(int sampleId,float oldGain,float newGain,float pan,float tuneFactor,int changes);
+    // Synth voices on spare cores (specs/synth-cores.md): 0 = off (all on the audio thread), else that many
+    // helper threads. Not on the audio thread. The sound is bit-identical with any number.
+    void setSynthHelpers(int helpers);
+    int synthHelpers() const { return helperPool ? helperPool->helpers() : 0; }
     void setStudioControl(int key,int value) { if(key>=0&&key<studio::COUNT) studioRack.control[key].store(std::clamp(value,0,255)); }
     AudioEngine();
     ~AudioEngine();
@@ -652,9 +657,24 @@ public:
     void tableStartRows(const ScheduledNote& note, const TableLane* live, const int (&rates)[TABLE_LANES],
                         int (&out)[TABLE_LANES]);
     void prepareSamplerPiece(Voice& voice, int frames, float sampleRate);
-    void mixSamplerPiece(Voice& voice, const BlockMix& b, int from, int to);
+    // Where a sampler voice sums its sound: the engine's own buffers, or the voice's private ones while it
+    // renders on a helper core (added back in voice order afterwards, so the sum is bit-identical).
+    struct VoiceTarget {
+        float* output;                        // interleaved, channelCount wide
+        float* revL; float* revR; float* dlyL; float* dlyR;
+        float* scopeL; float* scopeR;         // the voice's track's OCTA scope, when it is drawn
+        float* spectrum;                      // the monitored instrument's
+        float* peakL; float* peakR;           // the voice's track's meter, when metered
+        bool*  scopeLive;
+    };
+    VoiceTarget sharedTarget(const Voice& voice, const BlockMix& b);
+    int64_t mixSamplerVoice(Voice& voice, BlockMix& b, bool editLocked, VoiceTarget& tgt);   // returns ns
+    bool mixSamplerVoicesOnHelpers(BlockMix& b);
+    void renderVoiceList(const int* list);
+    bool tableKeepsToItself(const Voice& voice) const;
+    void mixSamplerPiece(Voice& voice, const BlockMix& b, int from, int to, VoiceTarget& tgt);
     // ⚠️ Compiled twice: a single note must not pay for a chord's playheads in its loop.
-    template <bool Chord> void mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, int to);
+    template <bool Chord> void mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, int to, VoiceTarget& tgt);
     void mixSoundfontVoices(BlockMix& b);
     void prepareSoundfontPiece(SoundfontVoice& sv, int t, int from, int frames, float sampleRate);
     void renderSoundfontPiece(SoundfontVoice& sv, int t, tsf* h, const BlockMix& b, int from, int to);
@@ -1299,6 +1319,26 @@ private:
     float trackWaveAccumL[TRACK_WAVEFORM_COUNT][PROCESS_SUBBLOCK];
     float trackWaveAccumR[TRACK_WAVEFORM_COUNT][PROCESS_SUBBLOCK];
     bool  trackWasActive[TRACK_WAVEFORM_COUNT];
+
+    // ── Synth voices on spare cores (specs/synth-cores.md; engine-mix.cpp mixSamplerVoicesOnHelpers) ──
+    std::unique_ptr<pt::HelperPool> helperPool;        // null = off; changed only while the callback is held off
+    struct VoicePrivate {                               // one voice's sound while it renders apart
+        float output[PROCESS_SUBBLOCK * 2];
+        float revL[PROCESS_SUBBLOCK], revR[PROCESS_SUBBLOCK], dlyL[PROCESS_SUBBLOCK], dlyR[PROCESS_SUBBLOCK];
+        float scopeL[PROCESS_SUBBLOCK], scopeR[PROCESS_SUBBLOCK], spectrum[PROCESS_SUBBLOCK];
+        float peakL, peakR;
+        bool  scopeLive;
+        bool  toOutput, toSends, scoped, monitored;
+        int64_t busyNs;
+        VoiceTarget target;
+    };
+    VoicePrivate voicePrivate[MAX_VOICES];
+    struct HelperBlock {                                // what one block hands the helpers
+        AudioEngine* engine; BlockMix* b;
+        int units[MAX_VOICES][MAX_VOICES + 1];          // per unit: its voices in order, -1 ends
+        int unitCount;
+        int mine[MAX_VOICES + 1];                       // the voices only the audio thread may render, -1 ends
+    } helperBlock{};
 
     // The oscilloscope's capture stride; 1 = every sample.
     static const int WAVEFORM_DOWNSAMPLE = 1;

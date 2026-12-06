@@ -31,7 +31,8 @@ add_executable(synthlab
         "${CMAKE_CURRENT_BINARY_DIR}/synthlab.rc"
 )
 target_include_directories(synthlab PRIVATE
-        "${imgui_SOURCE_DIR}" "${imgui_SOURCE_DIR}/backends" "${PT_SHELL_DIR}")
+        "${imgui_SOURCE_DIR}" "${imgui_SOURCE_DIR}/backends" "${PT_SHELL_DIR}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../native/vendor/mutable")   # stmlib's Random, reset by --cores
 target_link_libraries(synthlab PRIVATE pt-ui winmm comdlg32 psapi)
 if(TARGET SDL2::SDL2-static)
     target_link_libraries(synthlab PRIVATE SDL2::SDL2-static)

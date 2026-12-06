@@ -1450,4 +1450,21 @@ int synth_control_adjust(int model,int index,int value,int direction,bool coarse
  if(at>=0&&at<n&&k[at].format==kChoice){const int m=k[at].choices;return choice_value(std::clamp(hidden_choice(value,m)+sign,0,m-1),m);}
  return std::clamp(value+sign*(coarse?16:1),0,255);
 }
+// Whether a voice of `code` with these parameters may draw on stmlib::Random (specs/synth-cores.md). From the
+// vendor code: Plaits' VCF, PHASE DIST, WAVE TERRAIN, STRING MACHINE, VA, WAVESHAPER, FM, GRAINS, ADDITIVE,
+// WAVETABLE and CHORD engines never do; nor do Braids' analog shapes (CSAW to TRIPLE SINE, SAW COMB:
+// MacroOscillator's own render functions) while DRIFT, the jitter source, is off. The Lab's --cores check
+// proves every model this calls free.
+bool draws_shared_random(int code,const SynthParams& params){
+ if(code<0)return false;
+ const int model=preset_model(code);
+ if(model<24)return !(model<=1||model==5||model==6||(model>=8&&model<=14));
+ if(model<24+braidsCount){
+  const int shape=model-24;
+  const bool analog=shape<=12||shape==15;
+  const int drift=params[kHiddenSlot0]<0?0:hidden_choice(params[kHiddenSlot0],5);
+  return !(analog&&drift==0);
+ }
+ return uses_shared_random(model);
+}
 }

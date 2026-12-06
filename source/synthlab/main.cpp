@@ -290,8 +290,7 @@ const char* kNoteNames[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "
 // The model families as synth.h numbers them.
 const char* family_of(int model) {
     if (model >= studio::kFirstFolderModel) return studio::folder_is_candidate(model) ? "Candidates" : "Added synths";
-    if (model < 78) return "Mutable";
-    if (model < 94) return "Elements";
+    if (model < 94) return "Mutable";
     if (model < 102) return "Granular osc";
     if (model < studio::kGravityFirstModel) return "Studio";
     if (studio::is_gravity_model(model)) return "Gravity";
@@ -342,17 +341,29 @@ const char* subgroup_of(int model) {
     }
 }
 // PLAITS (models 0-23) and BRAIDS (24-71) are one synth each in the list, with an engine picker (specs/plaits-braids.md).
+// RINGS (72-77) and ELEMENTS (78-93) the same way: one synth, a picker for its resonator or model.
+struct Merged { const char* name; int first, last, home; const char* picker; const char* unit; const char* group; };
+const Merged kMerged[] = {
+    {"PLAITS", 0, 24, 8, "ENGINE", "engines", "Macro oscillators"},          // opens on its virtual analog
+    {"BRAIDS", 24, 72, 24, "SHAPE", "shapes", "Macro oscillators"},
+    {"RINGS", 72, 78, 72, "RESONATOR", "resonators", "Physical models"},
+    {"ELEMENTS", 78, 94, 78, "MODEL", "models", "Physical models"},
+};
+const Merged* merged_of(int model) {
+    for (const Merged& m : kMerged)
+        if (model >= m.first && model < m.last) return &m;
+    return nullptr;
+}
 bool is_plaits(int model) { return model >= 0 && model < 24; }
-bool is_braids(int model) { return model >= 24 && model < 72; }
-const char* merged_name(int model) { return is_plaits(model) ? "PLAITS" : is_braids(model) ? "BRAIDS" : nullptr; }
+const char* merged_name(int model) { const Merged* m = merged_of(model); return m ? m->name : nullptr; }
 // An engine's own name, without the P / B prefix the app's list uses.
 std::string engine_name(int model) {
     std::string n = studio::model_name(model);
-    if ((is_plaits(model) || is_braids(model)) && n.size() > 2 && n[1] == ' ') n = n.substr(2);
+    if (merged_of(model) && n.size() > 2 && n[1] == ' ') n = n.substr(2);
     return n;
 }
 // The group a synth shows in in the list: the merged ones are macro oscillators.
-const char* list_group(int model) { return merged_name(model) ? "Macro oscillators" : subgroup_of(model); }
+const char* list_group(int model) { const Merged* m = merged_of(model); return m ? m->group : subgroup_of(model); }
 // The order the subgroups are listed in, within each family.
 int subgroup_rank(const char* name) {
     static const char* const kOrder[] = {
@@ -1272,8 +1283,9 @@ struct CpuTable {
 // A merged synth's engines in picker order: by type (subgroup_of), lightest first in each type.
 std::vector<int> engines_of(int model) {
     std::vector<int> out;
-    const int first = is_plaits(model) ? 0 : 24, last = is_plaits(model) ? 24 : 72;
-    for (int m = first; m < last; ++m) out.push_back(m);
+    const Merged* g = merged_of(model);
+    if (!g) return out;
+    for (int m = g->first; m < g->last; ++m) out.push_back(m);
     std::stable_sort(out.begin(), out.end(), [](int a, int b) {
         const int ra = subgroup_rank(subgroup_of(a)), rb = subgroup_rank(subgroup_of(b));
         if (ra != rb) return ra < rb;
@@ -1291,10 +1303,11 @@ void synth_list(Lab& lab) {
     // The entries: every model, except that only the first engine of PLAITS and of BRAIDS stands for its synth.
     std::vector<int> entries;
     for (int m : models)
-        if (!merged_name(m) || m == 0 || m == 24) entries.push_back(m);
+        if (!merged_of(m) || m == merged_of(m)->first) entries.push_back(m);
     auto range = [&](int m, float* lo, float* hi) {   // a merged entry's cheapest and dearest engine
         *lo = 1e9f; *hi = -1.f;
-        const int first = is_plaits(m) ? 0 : is_braids(m) ? 24 : m, last = is_plaits(m) ? 24 : is_braids(m) ? 72 : m + 1;
+        const Merged* g = merged_of(m);
+        const int first = g ? g->first : m, last = g ? g->last : m + 1;
         for (int e = first; e < last; ++e) {
             const float c = gCpu.of(e);
             if (c < 0.f) { *lo = *hi = -1.f; return; }
@@ -1353,10 +1366,10 @@ void synth_list(Lab& lab) {
         const Slot& s = lab.slot[lab.active];
         ImGui::Indent(10.f);
         const bool selected = s.isSynth && (merged ? merged_name(s.model) == merged : s.model == m);
-        const std::string label = merged ? fmt("     %s (%d engines)##m%d", name.c_str(), is_plaits(m) ? 24 : 48, m)
-                                         : fmt("%3d  %s##m%d", m, name.c_str(), m);
-        if (ImGui::Selectable(label.c_str(), selected) && !selected)
-            lab.pick_model(merged ? (is_plaits(m) ? 8 : 24) : m, 0);   // PLAITS opens on its virtual analog
+        const Merged* g = merged_of(m);
+        const std::string label = g ? fmt("     %s (%d %s)##m%d", name.c_str(), g->last - g->first, g->unit, m)
+                                    : fmt("%3d  %s##m%d", m, name.c_str(), m);
+        if (ImGui::Selectable(label.c_str(), selected) && !selected) lab.pick_model(g ? g->home : m, 0);
         float lo = 0.f, hi = 0.f;
         range(m, &lo, &hi);
         const std::string c = lo < 0.f ? std::string("...") : merged ? fmt("%.2f-%.2f", lo, hi) : fmt("%.2f", lo);
@@ -1379,27 +1392,34 @@ void synth_page(Lab& lab) {
     else ImGui::Text("%s", studio::model_name(model));
     ImGui::SameLine();
     ImGui::TextDisabled("(model %d, %s, %s)", model, family_of(model), subgroup_of(model));
-    if (merged_name(model)) {   // ENGINE / SHAPE: picks the engine; its first preset loads
+    const float pickerTop = ImGui::GetCursorPosY();
+    if (const Merged* g = merged_of(model)) {   // ENGINE / SHAPE / RESONATOR / MODEL: its first preset loads
         const std::vector<int> engines = engines_of(model);
         std::vector<std::string> names;
         int at = 0, reset = 0;
         for (size_t k = 0; k < engines.size(); ++k) {
-            names.push_back(fmt("%s  (%s)", engine_name(engines[k]).c_str(), subgroup_of(engines[k])));
+            const bool oneType = std::strcmp(subgroup_of(engines.front()), subgroup_of(engines.back())) == 0;
+            names.push_back(oneType ? engine_name(engines[k]) : fmt("%s  (%s)", engine_name(engines[k]).c_str(), subgroup_of(engines[k])));
             if (engines[k] == model) at = static_cast<int>(k);
-            if (engines[k] == (is_plaits(model) ? 8 : 24)) reset = static_cast<int>(k);
+            if (engines[k] == g->home) reset = static_cast<int>(k);
         }
-        if (chooser(is_plaits(model) ? "ENGINE" : "SHAPE", &at, names, reset, 300.f)) lab.pick_model(engines[static_cast<size_t>(at)], 0);
-        text_tooltip(fmt("%s: which of its %d %s plays. Each is a different sound engine; the macros, the controls and the presets follow it, "
+        if (chooser(g->picker, &at, names, reset, 300.f)) lab.pick_model(engines[static_cast<size_t>(at)], 0);
+        text_tooltip(fmt("%s: which of its %d %s plays. Each sounds different; the macros, the controls and the presets follow it, "
                          "and its first preset loads. Grouped by type, lightest CPU first.\n\n"
                          "Click the sides or hold A + Left / Right to step, the middle for the whole list.",
-                         merged_name(model), static_cast<int>(engines.size()), is_plaits(model) ? "engines" : "shapes"));
-        ImGui::SameLine();
+                         g->name, static_cast<int>(engines.size()), g->unit));
+        // The Preset menu beside it: its label on the picker's label line, the menu centred on the picker's box.
+        ImGui::SameLine(0.f, 16.f);
+        ImGui::BeginGroup();
+        ImGui::SetCursorPosY(pickerTop);
+        ImGui::TextUnformatted("PRESET");
+        ImGui::SetCursorPosY(pickerTop + 24.f + (30.f - ImGui::GetFrameHeight()) * .5f);
     }
 
     ImGui::SetNextItemWidth(320);
     const std::string current = s.custom ? std::string("CUSTOM (macros moved)")
                                          : studio::preset_name(studio::preset_code(model, s.variation));
-    if (ImGui::BeginCombo("Preset", current.c_str())) {
+    if (ImGui::BeginCombo(merged_of(model) ? "##preset" : "Preset", current.c_str())) {
         for (int v = 0; v < studio::variation_count(); ++v) {
             const int code = studio::preset_code(model, v);
             if (code < 0) continue;
@@ -1409,6 +1429,10 @@ void synth_page(Lab& lab) {
         ImGui::EndCombo();
     }
     text_tooltip("The synth's named sounds. Moving a macro makes the sound CUSTOM.");
+    if (merged_of(model)) {
+        ImGui::EndGroup();
+        ImGui::SetCursorPosY(pickerTop + 88.f + ImGui::GetStyle().ItemSpacing.y);
+    }
 
     namespace vis = pt::ui::visuals;
     {   // The big animation: the synth's own picture of its sound.

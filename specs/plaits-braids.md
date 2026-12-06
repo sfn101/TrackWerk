@@ -26,9 +26,12 @@ The 24 P synths are the engines of one instrument, Mutable Instruments' Plaits, 
 
 Everything above. Found while building: Plaits strikes its gate only with LEVEL unpatched, so Pluck unpatches it and Accent then rests (greyed, with the reason). The dead-knob scan (`synthlab --dead-knobs`) confirmed Decay did nothing on the 15 oscillator engines before Pluck. Default sounds of all 128 models are bit for bit unchanged; `--check` proves Pluck, Decay with Pluck, and the BRAIDS envelope change the sound.
 
+## Rings and Elements (2026-12-06)
+
+The same treatment, owner's request: **RINGS** (6 resonators, picker RESONATOR) and **ELEMENTS** (16 models, picker MODEL) are one synth each, listed with PLAITS and BRAIDS under Mutable (Elements had its own family before), in a Physical models group. Rings' Structure is described per resonator (its manual gives each its own meaning). The Granular osc family is TrackWerk's own, not Mutable's, so it stays as it is. The Preset menu sits beside the picker, its label on the picker's label line.
+
 ## Out of scope
 
-- Rings and Elements merged the same way (later, same design).
 - Braids' quantizer (the tracker has scales), trigger delay, META mode and VCA setting.
 
 ## Help

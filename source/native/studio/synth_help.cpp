@@ -161,7 +161,22 @@ const char* const kBraids[48][2] = {
     {"The hidden Braids easter egg (Morse code).", "Its tone."},
 };
 
-// The other built-in models' macros (models 72 up), by the names synth.cpp gives them.
+// Rings: STRUCTURE, BRIGHTNESS, DAMPING for each resonator (72 modal, 73 sympathetic strings, 74 modulated string,
+// 75 FM voice, 76 quantized sympathetic strings, 77 string and reverb).
+const char* const kRingsBright = "The high frequencies: wood and nylon at the bottom, glass and steel at the top.";
+const char* const kRingsDamp = "How long it rings: from under a tenth of a second to about ten seconds.";
+const char* const kRings[6][3] = {
+    {"The ratios between the partials: from a plate to a bar to a string.", kRingsBright, kRingsDamp},
+    {"The tuning between the sympathetic strings; it settles on octaves and fifths.", kRingsBright, kRingsDamp},
+    {"How much the string is modulated and detuned: plain, then metallic and inharmonic.", kRingsBright, kRingsDamp},
+    {"The FM ratio between the two operators: whole numbers harmonic, others bell-like.",
+     "The FM index: how bright the FM voice is.", "How long the FM voice rings."},
+    {"Picks the chord the sympathetic strings are tuned to.", kRingsBright, kRingsDamp},
+    {"The string's structure (its stiffness), ringing into a built-in reverb.", kRingsBright,
+     "How long the string and its reverb ring."},
+};
+
+// The other built-in models' macros (models 78 up), by the names synth.cpp gives them.
 struct Named { const char* name; const char* help; };
 const Named kMacroNames[] = {
     {"Structure", "The resonator's structure: its material or tuning, from harmonic to inharmonic."},
@@ -361,6 +376,7 @@ std::string synth_macro_help(int model, int index) {
     if (index < 0 || index >= macro_count(model) || model >= kFirstFolderModel) return "";
     if (model < 24) return kPlaits[model][index];
     if (model < 72) return kBraids[model - 24][index];
+    if (model < 78) return kRings[model - 72][index];
     return find(kMacroNames, macro_name(model, index));
 }
 

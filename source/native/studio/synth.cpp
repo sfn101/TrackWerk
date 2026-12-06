@@ -885,6 +885,7 @@ struct Synth::State {
  int silentSamples=0;float lastRate=48000;
  // Synth::next's per-sample constants, worked out again only when the code or the output rate changes.
  int clockCode=-1;float clockRate=0;double advance=1;
+ float noteHz=-1,noteValue=0;   // fill's note, worked out again only when the pitch changes
  float parameter(int index,float authored) const{return params[index]<0?authored:params[index]/255.f;}
  void elements_controls(elements::Patch* p,int model){
   const auto ep=[&](int slot,float value){const int row=elements_row(model,slot);return row<0?value:parameter(row,value);};
@@ -909,7 +910,8 @@ struct Synth::State {
   float a=macroA[var],b=macroB[var],c=macroC[var];
   if(code&kCustomFlag){a=custom_macro(code,0)/127.f;b=custom_macro(code,1)/127.f;c=custom_macro(code,2)/127.f;}
   else if(const auto* preset=named_preset(model,var)){const auto& m=preset->macros;a=m[0]/255.f;b=m[1]/255.f;c=m[2]/255.f;}
-  float note=69.f+12.f*std::log2(std::max(8.f,hz)/440.f);
+  if(hz!=noteHz){noteHz=hz;noteValue=69.f+12.f*std::log2(std::max(8.f,hz)/440.f);}
+  const float note=noteValue;
   if(model>=kFirstFolderModel){
    size=24;
    const auto* f=folder_synth(model);

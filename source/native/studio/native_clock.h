@@ -34,6 +34,14 @@ struct NativeClock {
             cursor += advance;
             return value;
         }
+        if (advance == 2.0) {   // Braids at 48 kHz: the loop below, unrolled (the same operations, in order)
+            float sum = 0;
+            sum += read() * 1.0f;
+            cursor += 1.0;
+            sum += read() * 1.0f;
+            cursor += 1.0;
+            return sum / 2.0f;
+        }
         float sum = 0;
         double weight = 0, remaining = advance;
         while (remaining > 1e-9) {

@@ -883,6 +883,8 @@ struct Synth::State {
  braids::VcoJitterSource braidsJitter; braids::SignatureWaveshaper braidsSignature; braids::Envelope braidsEnv;
  int transitionRemaining=0;float braidsHold=0;
  int silentSamples=0;float lastRate=48000;
+ // Synth::next's per-sample constants, worked out again only when the code or the output rate changes.
+ int clockCode=-1;float clockRate=0;double advance=1;
  float parameter(int index,float authored) const{return params[index]<0?authored:params[index]/255.f;}
  void elements_controls(elements::Patch* p,int model){
   const auto ep=[&](int slot,float value){const int row=elements_row(model,slot);return row<0?value:parameter(row,value);};
@@ -1215,14 +1217,20 @@ void Synth::set_fm_voice(const uint8_t* packed){
 }
 Synth::SourceLoan::SourceLoan(Synth& synth,const float* data,int length,uint32_t generation,int sampleRate):synth_(synth){synth_.s_->freeze.set_source(data,length,generation,sampleRate);}
 Synth::SourceLoan::~SourceLoan(){synth_.s_->freeze.release();}
+namespace {
+// std::isfinite, inline: MSVC calls a library function for it, three times a sample here.
+inline bool finite(float x){uint32_t b;std::memcpy(&b,&x,4);return (b&0x7f800000u)!=0x7f800000u;}
+}
 float Synth::next(float hz,float sampleRate){
- if(code_<0||!std::isfinite(hz)||hz<=0||!std::isfinite(sampleRate)||sampleRate<8000)return 0;
- const int model=model_id(code_);
- const double rate=model<24?48000:(model<24+braidsCount?96000:(model<24+braidsCount+6?48000:(model<legacyModels+elementsProfiles?32000:48000)));
- // Native clock conversion (native_clock.h): interpolation across block boundaries, box-filtered decimation.
- const double advance=rate/std::max(8000.f,sampleRate);
- const float value=s_->clock.next(s_->out,s_->size,advance,[&]{s_->fill(code_,hz);});
- float output=std::isfinite(value)?std::clamp(value,-2.f,2.f):0.f;
+ if(code_<0||!finite(hz)||hz<=0||!finite(sampleRate)||sampleRate<8000)return 0;
+ if(code_!=s_->clockCode||sampleRate!=s_->clockRate){
+  const int model=model_id(code_);
+  const double rate=model<24?48000:(model<24+braidsCount?96000:(model<24+braidsCount+6?48000:(model<legacyModels+elementsProfiles?32000:48000)));
+  // Native clock conversion (native_clock.h): interpolation across block boundaries, box-filtered decimation.
+  s_->advance=rate/std::max(8000.f,sampleRate);s_->clockCode=code_;s_->clockRate=sampleRate;
+ }
+ const float value=s_->clock.next(s_->out,s_->size,s_->advance,[&]{s_->fill(code_,hz);});
+ float output=finite(value)?std::clamp(value,-2.f,2.f):0.f;
  if(s_->transitionRemaining>0){const float mix=(97-s_->transitionRemaining)/96.f;output=s_->transitionFrom*(1-mix)+output*mix;--s_->transitionRemaining;}
  s_->silentSamples=std::fabs(output)<1e-4f?std::min(s_->silentSamples+1,1<<24):0;s_->lastRate=sampleRate;
  s_->lastOutput=output;return output;

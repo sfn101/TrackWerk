@@ -50,6 +50,9 @@
 #include "windows/midi-in-winmm.h"
 #include <commdlg.h>
 #include <psapi.h>
+#include <dbghelp.h>
+#include <thread>
+#pragma comment(lib, "dbghelp.lib")
 
 using songcore::Instrument;
 using songcore::SongcoreHost;
@@ -3514,6 +3517,92 @@ int bench(const char* path) {
     return 0;
 }
 
+// `synthlab --profile <model> <moving 0|1> <file>`: where one voice of a model spends its time. A sampler stops the
+// rendering thread about every millisecond for 4 s and notes where it is; then each spot is named by function and by
+// source line (needs a build with debug info: shell/build-prof, the Release flags plus /Zi and /DEBUG).
+int profile(int model, bool moving, const char* path) {
+    FILE* f = std::fopen(path, "w");
+    if (!f) return 1;
+    const int code = studio::preset_code(model, 0);
+    if (code < 0) return 1;
+    std::atomic<bool> done{false};
+    std::atomic<int64_t> frames{0};
+    std::thread worker([&] {
+        const auto def = studio::preset_macros(code);
+        studio::Synth synth;
+        synth.start(code);
+        synth.update(code, studio::default_synth_params());
+        volatile float sink = 0.f;
+        int64_t frame = 0;
+        while (!done.load(std::memory_order_relaxed)) {
+            for (int i = 0; i < 4800; ++i, ++frame) {
+                if (moving && frame % 64 == 0) {
+                    const double ph = static_cast<double>(frame % 96000) / 96000.0;
+                    synth.update(studio::custom_code(model, static_cast<int>(127.5 + 127.5 * std::sin(6.283185307179586 * ph)),
+                                                     static_cast<int>(127.5 + 127.5 * std::cos(6.283185307179586 * ph)), def[2]),
+                                 studio::default_synth_params());
+                }
+                sink = sink + synth.next(220.f, 48000.f);
+            }
+            frames.store(frame, std::memory_order_relaxed);
+        }
+    });
+    HANDLE h = worker.native_handle();
+    std::unordered_map<DWORD64, int> hits;
+    int total = 0;
+    timeBeginPeriod(1);
+    SDL_Delay(200);
+    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(4);
+    while (std::chrono::steady_clock::now() < end) {
+        if (SuspendThread(h) != static_cast<DWORD>(-1)) {
+            CONTEXT ctx{};
+            ctx.ContextFlags = CONTEXT_CONTROL;
+            if (GetThreadContext(h, &ctx)) { ++hits[ctx.Rip]; ++total; }
+            ResumeThread(h);
+        }
+        Sleep(1);
+    }
+    timeEndPeriod(1);
+    done = true;
+    worker.join();
+    HANDLE proc = GetCurrentProcess();
+    SymSetOptions(SYMOPT_LOAD_LINES | SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS);
+    SymInitialize(proc, nullptr, TRUE);
+    std::map<std::string, int> byFunc, byLine;
+    for (const auto& [addr, n] : hits) {
+        char buf[sizeof(SYMBOL_INFO) + 512] = {};
+        auto* sym = reinterpret_cast<SYMBOL_INFO*>(buf);
+        sym->SizeOfStruct = sizeof(SYMBOL_INFO);
+        sym->MaxNameLen = 500;
+        DWORD64 disp = 0;
+        const std::string fn = SymFromAddr(proc, addr, &disp, sym) ? std::string(sym->Name) : "?";
+        byFunc[fn] += n;
+        IMAGEHLP_LINE64 line{};
+        line.SizeOfStruct = sizeof(line);
+        DWORD ld = 0;
+        if (SymGetLineFromAddr64(proc, addr, &ld, &line)) {
+            std::string file = line.FileName;
+            const size_t cut = file.find("source");
+            byLine[(cut == std::string::npos ? file : file.substr(cut + 7)) + ":" + std::to_string(line.LineNumber)] += n;
+        } else byLine["? " + fn] += n;
+    }
+    SymCleanup(proc);
+    auto top = [&](const char* title, const std::map<std::string, int>& m, int count) {
+        std::vector<std::pair<int, std::string>> v;
+        for (const auto& [k, n] : m) v.push_back({n, k});
+        std::sort(v.rbegin(), v.rend());
+        std::fprintf(f, "\n%s\n", title);
+        for (int i = 0; i < count && i < static_cast<int>(v.size()); ++i)
+            std::fprintf(f, "%6.2f%%  %s\n", 100.0 * v[size_t(i)].first / std::max(1, total), v[size_t(i)].second.c_str());
+    };
+    std::fprintf(f, "%s (%d), %s, %d samples, %.1f x real time\n", studio::model_name(model), model, moving ? "macros moving" : "still", total,
+                 static_cast<double>(frames.load()) / 48000.0 / 4.2);
+    top("by function", byFunc, 25);
+    top("by line", byLine, 40);
+    std::fclose(f);
+    return 0;
+}
+
 // `synthlab --dead-knobs <file>`: every built-in model's controls (macros and parameters, hidden ones included),
 // each moved from its default to both ends; a line for each that changes nothing in two seconds of a note.
 int dead_knobs(const char* path) {
@@ -3560,6 +3649,7 @@ int main(int argc, char** argv) {
     if (argc > 2 && std::strcmp(argv[1], "--dump-synths") == 0) return dump_synths(argv[2]);
     if (argc > 2 && std::strcmp(argv[1], "--dead-knobs") == 0) return dead_knobs(argv[2]);
     if (argc > 2 && std::strcmp(argv[1], "--bench") == 0) return bench(argv[2]);
+    if (argc > 4 && std::strcmp(argv[1], "--profile") == 0) return profile(std::atoi(argv[2]), std::atoi(argv[3]) != 0, argv[4]);
     if (argc > 2 && std::strcmp(argv[1], "--dump-moving") == 0) return dump_synths(argv[2], true);
     const bool check = argc > 1 && std::strcmp(argv[1], "--check") == 0;
     if (argc > 2 && std::strcmp(argv[1], "--scan") == 0) {

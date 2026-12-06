@@ -202,6 +202,9 @@ struct Player {
     std::atomic<int>  voiceLimit{8};
     const std::atomic<int>* pianoSounding = nullptr;
     std::atomic<int>  muteMask{0}, soloMask{0};   // one bit per MIDI channel; any solo wins over mute
+    // The MIDI page's two sliders, as linear gains: the main part (all TrackWerk plays, the piano
+    // included) and the other parts (the SoundFont).
+    std::atomic<float> mainGain{1.f}, otherGain{1.f};
     // For the parts table's meters: per channel, the notes sounding now and the last note-on's velocity
     // (the UI takes it and sets 0).
     std::atomic<int>  chanOn[16] = {}, chanHit[16] = {};
@@ -220,6 +223,9 @@ struct Player {
     bool    mainPedal = false;       // the main part's sustain pedal (CC64)
     bool    mainHeld[128] = {};      // let go while the pedal is down: ends when it comes up
     int     lastAudible = 0xFFFF;
+    float   gMain = 1.f, gOther = 1.f;   // the gains now, gliding to the sliders'
+    static constexpr int kChunk = 512;
+    float   scratch[2 * kChunk] = {};
 
     int audible() const {
         const int solo = soloMask.load(std::memory_order_relaxed);
@@ -316,7 +322,23 @@ struct Player {
             }
             posFrames.store(static_cast<int>(pos), std::memory_order_relaxed);
         }
-        if (sf) tsf_render_float(sf, out, frames, 1);
+        // The mix: both gains glide over the buffer, so a slider move doesn't click.
+        const float tm = mainGain.load(std::memory_order_relaxed), to = otherGain.load(std::memory_order_relaxed);
+        const float dm = (tm - gMain) / frames, dO = (to - gOther) / frames;
+        for (int done = 0; done < frames; done += kChunk) {
+            const int n = std::min(kChunk, frames - done);
+            if (sf) tsf_render_float(sf, scratch, n, 0);
+            else std::fill(scratch, scratch + 2 * n, 0.f);
+            float* o = out + 2 * done;
+            for (int i = 0; i < 2 * n; i += 2) {
+                gMain += dm;
+                gOther += dO;
+                o[i] = o[i] * gMain + scratch[i] * gOther;
+                o[i + 1] = o[i + 1] * gMain + scratch[i + 1] * gOther;
+            }
+        }
+        gMain = tm;
+        gOther = to;
     }
     static void hook(void* self, float* out, int frames, int rate) { static_cast<Player*>(self)->render(out, frames, rate); }
 };
@@ -390,7 +412,9 @@ struct Lab {
             player.sf = tsf_load_filename(path.c_str());
             if (!player.sf) { player.sfError += "No SoundFont, the other parts are silent: " + path; return; }
             player.sfPath = path;
-            tsf_set_output(player.sf, TSF_STEREO_INTERLEAVED, audio->sampleRate(), -6.f);
+            // -12 dB: the GM parts sit at about the level of the instrument under test, which plays
+            // through a new song's -9 dB of fader headroom (measured on single notes).
+            tsf_set_output(player.sf, TSF_STEREO_INTERLEAVED, audio->sampleRate(), -12.f);
             tsf_set_max_voices(player.sf, 128);
             tsf_channel_set_presetnumber(player.sf, 15, 0, 0);   // allocates all 16 channels now
             for (int c = 0; c < 16; ++c) tsf_channel_set_presetnumber(player.sf, c, 0, c == 9);
@@ -1273,6 +1297,20 @@ void midi_page(Lab& lab) {
                     static_cast<int>(p.file.length) / 60, static_cast<int>(p.file.length) % 60,
                     slash ? slash + 1 : p.filePath.c_str());
     }
+    // The mixer: fade the other parts back to hear the instrument better, or the other way round.
+    {
+        static float mainDb = 0.f, otherDb = 0.f;
+        auto fader = [](const char* label, float& db, std::atomic<float>& gain, const char* tip) {
+            ImGui::SetNextItemWidth(200);
+            if (ImGui::SliderFloat(label, &db, -40.f, 0.f, db <= -40.f ? "off" : "%.0f dB"))
+                gain = db <= -40.f ? 0.f : std::pow(10.f, db / 20.f);
+            text_tooltip(tip);
+        };
+        fader("Main part", mainDb, p.mainGain,
+              "The part your instrument plays, and the piano (the same sound). Ctrl+click to type a value.");
+        ImGui::SameLine(0, 30);
+        fader("Other parts", otherDb, p.otherGain, "Every part the SoundFont plays. Ctrl+click to type a value.");
+    }
     if (!p.sfError.empty()) ImGui::TextColored(ImVec4(1, .5f, .4f, 1), "%s", p.sfError.c_str());
     else ImGui::TextDisabled("Other parts: %s", p.sfPath.c_str());
 
@@ -1561,6 +1599,25 @@ int run_check(Lab& lab, const std::string& root) {
     lab.player.muteMask = 0;
     lab.player.soloMask = 0;
     if (f) std::fprintf(f, "%s: mute and solo\n", muteOk ? "PASS" : "FAIL");
+    // The mixer: the main gain scales what TrackWerk played, across chunks, and glides to a new value.
+    {
+        Player& pl = lab.player;
+        lab.audio->set_external_audio(nullptr, nullptr);
+        std::vector<float> buf(2 * 1200, 1.f);
+        pl.mainGain = .5f;
+        pl.gMain = .5f;
+        pl.render(buf.data(), 1200, 48000);
+        bool mixOk = std::all_of(buf.begin(), buf.end(), [](float v) { return std::fabs(v - .5f) < 1e-6f; });
+        std::fill(buf.begin(), buf.end(), 1.f);
+        pl.mainGain = 0.f;
+        pl.render(buf.data(), 1200, 48000);
+        mixOk = mixOk && buf[0] > .49f && buf[0] < .5f && std::fabs(buf.back()) < 1e-4f;
+        pl.mainGain = 1.f;
+        pl.gMain = 1.f;
+        lab.audio->set_external_audio(&Player::hook, &pl);
+        muteOk = muteOk && mixOk;
+        if (f) std::fprintf(f, "%s: main and other parts faders\n", mixOk ? "PASS" : "FAIL");
+    }
     // The main part's sustain pedal: a note let go under the pedal sounds on until the pedal comes up.
     {
         Player& pl = lab.player;

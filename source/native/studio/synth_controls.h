@@ -27,6 +27,20 @@ struct SynthControl {
 // A macro's role (MD's Cutoff and Emphasis make a filter picture beside the macros).
 ControlRole synth_macro_role(int model, int index);
 
+// How a control is shown and stepped, on a gamepad as on the Synth Lab: CONTINUOUS (a knob or bar, fine and
+// coarse steps), LIST (named choices, one press each; a picker when long), SWITCH (two choices, A toggles)
+// or TEXT (FROGGY's words, typed on the keyboard).
+enum class ControlKind { CONTINUOUS, LIST, SWITCH, TEXT };
+inline constexpr int kMaxChoices = 64;
+ControlKind synth_control_kind(int model, int index);
+// A LIST or SWITCH control's choices: the stored value of each (0..255), lowest first; returns how many
+// (0 for CONTINUOUS and TEXT). `values` holds at least kMaxChoices.
+int synth_control_choices(int model, int index, int* values);
+// The same for a macro the engine quantises itself (Plaits' DX patch, its chord): the value at the middle
+// of each choice and its name. 0 = a plain continuous macro.
+int synth_macro_choices(int model, int index, int* values);
+std::string synth_macro_choice_name(int model, int index, int choice);
+
 int          synth_control_count(int model);
 SynthControl synth_control(int model, int index);
 // The value as text ("40 %", "Pulse", "1.20 s"); -1 = the sound's own.

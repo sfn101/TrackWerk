@@ -170,6 +170,79 @@ bool knob(const char* label, int* v, int lo, int hi, int resetTo, const std::str
     return changed;
 }
 // Knobs flow left to right and wrap at the window's edge.
+// A list (or, with two names, a switch) in a knob's footprint. Mouse: click the left or right third to step,
+// the middle to pick from the whole list; the wheel steps. Gamepad: hold A and press Left / Right to step,
+// Up / Down to jump eight. Returns true when the choice changed.
+bool chooser(const char* label, int* index, const std::vector<std::string>& names, int resetTo) {
+    ImGuiIO& io = ImGui::GetIO();
+    ImGui::PushID(label);
+    const int n = static_cast<int>(names.size());
+    const float w = 92.f, h = 88.f;
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    ImGui::InvisibleButton("choose", ImVec2(w, h));
+    int value = std::clamp(*index, 0, std::max(0, n - 1));
+    const bool sw = n == 2;
+    if (ImGui::IsItemHovered() && io.MouseWheel != 0.f) value -= static_cast<int>(io.MouseWheel);
+    if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) value = resetTo;
+    else if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) {
+        const float x = (io.MousePos.x - p.x) / w;
+        if (sw) value = 1 - value;
+        else if (x < .33f) value -= 1;
+        else if (x > .67f) value += 1;
+        else ImGui::OpenPopup("list");
+    }
+    if (ImGui::IsItemFocused() && ImGui::IsKeyDown(ImGuiKey_GamepadFaceDown)) {
+        if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight)) value += 1;
+        if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft)) value -= 1;
+        if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadUp)) value += sw ? 1 : 8;
+        if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadDown)) value -= sw ? 1 : 8;
+    }
+    if (ImGui::BeginPopup("list")) {
+        for (int k = 0; k < n; ++k)
+            if (ImGui::Selectable(names[static_cast<size_t>(k)].c_str(), k == value)) value = k;
+        ImGui::EndPopup();
+    }
+    value = std::clamp(value, 0, std::max(0, n - 1));
+    const bool changed = value != *index;
+    *index = value;
+
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const bool hot = ImGui::IsItemHovered() || ImGui::IsItemActive() || ImGui::IsItemFocused();
+    const ImU32 text = ImGui::GetColorU32(ImGuiCol_Text), dim = ImGui::GetColorU32(ImGuiCol_TextDisabled);
+    const ImU32 lit = ImGui::GetColorU32(ImGuiCol_SliderGrabActive), frame = ImGui::GetColorU32(hot ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg);
+    const ImVec2 ls = ImGui::CalcTextSize(label);
+    dl->AddText(ImVec2(p.x + (w - std::min(ls.x, w)) * .5f, p.y), text, label);
+    auto centred = [&](const std::string& t, float x0, float x1, float y, ImU32 col) {
+        const ImVec2 ts = ImGui::CalcTextSize(t.c_str());
+        dl->PushClipRect(ImVec2(x0, y), ImVec2(x1, y + ts.y), true);
+        dl->AddText(ImVec2(x0 + std::max(0.f, (x1 - x0 - ts.x) * .5f), y), col, t.c_str());
+        dl->PopClipRect();
+    };
+    if (sw) {   // two pills, the chosen one lit
+        for (int k = 0; k < 2; ++k) {
+            const ImVec2 a(p.x + 2 + k * 45.f, p.y + 24), b(a.x + 43, a.y + 30);
+            dl->AddRectFilled(a, b, k == value ? lit : frame, 6.f);
+            centred(names[static_cast<size_t>(k)], a.x + 2, b.x - 2, a.y + 8, k == value ? IM_COL32(20, 20, 24, 255) : text);
+        }
+    } else {    // the name between arrows, and where it sits in the list
+        const ImVec2 a(p.x + 2, p.y + 24), b(p.x + w - 2, p.y + 54);
+        dl->AddRectFilled(a, b, frame, 6.f);
+        dl->AddRect(a, b, lit, 6.f, 0, hot ? 2.f : 1.f);
+        dl->AddText(ImVec2(a.x + 4, a.y + 8), dim, "<");
+        dl->AddText(ImVec2(b.x - 11, a.y + 8), dim, ">");
+        if (n > 0) centred(names[static_cast<size_t>(value)], a.x + 13, b.x - 13, a.y + 8, text);
+        if (n <= 16) {
+            const float step = (w - 8) / std::max(1, n);
+            for (int k = 0; k < n; ++k)
+                dl->AddRectFilled(ImVec2(p.x + 4 + k * step, p.y + 62), ImVec2(p.x + 4 + (k + 1) * step - 2, p.y + 66), k == value ? lit : frame);
+        } else {
+            centred(fmt("%d / %d", value + 1, n), p.x, p.x + w, p.y + 60, dim);
+        }
+    }
+    ImGui::PopID();
+    return changed;
+}
+
 void knob_next() {
     const float right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
     if (ImGui::GetItemRectMax().x + 100.f < right) ImGui::SameLine();
@@ -1077,19 +1150,130 @@ void synth_page(Lab& lab) {
                 [&](pt::ui::Canvas& c, int x, int y) { vis::draw_scene(c, x, y, vis::kSceneW, vis::kSceneH, in, p.scene, p.theme); });
     }
 
-    amp_picture(lab, s);
+    bool changed = false;                  // the synth's own controls (apply_slot)
+    Instrument& in = lab.ins();
+    const Instrument before = in;
+    bool insChanged = false;               // the instrument's, as Studio's cards reach them (push_edit)
+    const Pictures& pics = lab.pics;
 
-    bool changed = false;
+    // One synth control, drawn by its kind: a knob, a list, a switch, or FROGGY's words.
+    auto control = [&](int i) {
+        const studio::SynthControl c = studio::synth_control(model, i);
+        if (c.slot < 0 || c.slot >= studio::kSynthParams) return;
+        int& stored = s.params[static_cast<size_t>(c.slot)];
+        const int def = control_default(s, c);
+        int v = stored < 0 ? def : stored;
+        if (c.role == studio::ControlRole::WAVE_SHAPE) {   // the wave this control picks, right before it
+            const vis::Wave wave = vis::wave_from_name(studio::synth_control_value(model, i, v));
+            const std::string title = c.name;
+            picture(lab, vis::kSmallW, vis::kSmallH, kSmallScale, title + ": the wave it picks.",
+                    [&](pt::ui::Canvas& cv, int x, int y) { vis::draw_wave(cv, x, y, vis::kSmallW, vis::kSmallH, wave, title, pics.theme); });
+            knob_next();
+        }
+        const std::string hidden = c.shown ? "" : " (hidden: not on TrackWerk's screens, saved in the .pti and the song)";
+        ImGui::PushID(i);
+        switch (studio::synth_control_kind(model, i)) {
+            case studio::ControlKind::TEXT: {
+                char buf[121] = {};
+                std::snprintf(buf, sizeof(buf), "%s", in.lyric.c_str());
+                ImGui::BeginGroup();
+                ImGui::TextUnformatted(c.name);
+                ImGui::SetNextItemWidth(280);
+                if (ImGui::InputTextWithHint("##text", "ribbit ribbit quack...", buf, sizeof(buf))) { in.lyric = buf; insChanged = true; }
+                ImGui::EndGroup();
+                text_tooltip(fmt("%s: the words it sings, a syllable a note (up to 120 characters).", c.name));
+                break;
+            }
+            case studio::ControlKind::LIST:
+            case studio::ControlKind::SWITCH: {
+                int values[studio::kMaxChoices];
+                const int n = studio::synth_control_choices(model, i, values);
+                std::vector<std::string> names;
+                int at = 0, reset = 0, best = 1 << 30, bestReset = 1 << 30;
+                for (int k = 0; k < n; ++k) {
+                    names.push_back(studio::synth_control_value(model, i, values[k]));
+                    if (std::abs(values[k] - v) < best) { best = std::abs(values[k] - v); at = k; }
+                    if (std::abs(values[k] - def) < bestReset) { bestReset = std::abs(values[k] - def); reset = k; }
+                }
+                if (chooser(c.name, &at, names, reset)) { stored = values[at]; changed = true; }
+                text_tooltip(fmt("%s%s: %s. Click the sides or hold A + Left / Right to step%s.", c.name, hidden.c_str(),
+                                 n == 2 ? "a switch" : "a list", n == 2 ? "" : ", the middle for the whole list"));
+                break;
+            }
+            case studio::ControlKind::CONTINUOUS: {
+                const std::string shown = studio::synth_control_value(model, i, v) + (stored < 0 ? " *" : "");
+                if (knob(c.name, &v, 0, 255, def, shown)) { stored = v; changed = true; }
+                text_tooltip(fmt("%s%s. * = the preset's own value. Right-click returns to it.", c.name, hidden.c_str()));
+                break;
+            }
+        }
+        if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) { stored = -1; changed = true; }
+        ImGui::PopID();
+        knob_next();
+    };
+
+    // The synth's groups, ranked in the order a sound is built: source, filter, envelope, movement, output, space.
+    auto rank = [](std::string g) {
+        std::transform(g.begin(), g.end(), g.begin(), ::tolower);
+        auto has = [&](const char* w) { return g.find(w) != std::string::npos; };
+        if (has("contour") || has("envelope") || has("env")) return 3;
+        if (has("filter")) return 2;
+        if (has("lfo") || has("modulation") || has("motion")) return 4;
+        if (has("output") || has("amp") || has("level")) return 5;
+        if (has("space") || has("reverb") || has("delay") || has("effect") || has("chorus")) return 6;
+        return 1;
+    };
+    const int cc = studio::synth_control_count(model);
+    std::vector<std::string> groups;
+    for (int i = 0; i < cc; ++i) {
+        const std::string g = studio::synth_control(model, i).group;
+        if (std::find(groups.begin(), groups.end(), g) == groups.end()) groups.push_back(g);
+    }
+    std::stable_sort(groups.begin(), groups.end(), [&](const std::string& a, const std::string& b) { return rank(a) < rank(b); });
+    auto synth_groups = [&](int r) {
+        for (const std::string& g : groups) {
+            if (rank(g) != r) continue;
+            ImGui::SeparatorText(g.c_str());
+            group_pictures(lab, s, g);
+            for (int i = 0; i < cc; ++i)
+                if (g == studio::synth_control(model, i).group) control(i);
+            ImGui::NewLine();
+        }
+    };
+    auto ins_knob = [&](const char* label, int* v, int lo, int hi, int reset, const std::string& shown, const char* tip) {
+        if (knob(label, v, lo, hi, reset, shown)) insChanged = true;
+        text_tooltip(tip);
+        knob_next();
+    };
+
+    // 1. Source: the macros, the XY pad, then the engine's own controls.
     if (studio::macro_count(model) > 0) {
-        ImGui::SeparatorText("Macros");
+        ImGui::SeparatorText("Source: macros");
         for (int i = 0; i < studio::macro_count(model); ++i) {
             const std::string name = studio::macro_name(model, i);
             const auto def = studio::preset_macros(studio::preset_code(model, s.variation));
-            if (knob(name.c_str(), &s.macro[i], 0, 255, def[static_cast<size_t>(i)], fmt("%d", s.macro[i]))) {
-                s.custom = true;
-                changed = true;
+            int values[studio::kMaxChoices];
+            const int n = studio::synth_macro_choices(model, i, values);
+            ImGui::PushID(1000 + i);
+            if (n > 0) {   // the engine steps this macro itself (DX patch, chord): pick by name
+                std::vector<std::string> names;
+                int at = 0, reset = 0, best = 1 << 30, bestReset = 1 << 30;
+                for (int k = 0; k < n; ++k) {
+                    names.push_back(studio::synth_macro_choice_name(model, i, k));
+                    if (std::abs(values[k] - s.macro[i]) < best) { best = std::abs(values[k] - s.macro[i]); at = k; }
+                    if (std::abs(values[k] - def[static_cast<size_t>(i)]) < bestReset) { bestReset = std::abs(values[k] - def[static_cast<size_t>(i)]); reset = k; }
+                }
+                if (chooser(name.c_str(), &at, names, reset)) { s.macro[i] = values[at]; s.custom = true; changed = true; }
+                text_tooltip(fmt("Macro %c: %s, a list of %d. Click the sides or hold A + Left / Right to step, the middle for the whole list.",
+                                 'A' + i, name.c_str(), n));
+            } else {
+                if (knob(name.c_str(), &s.macro[i], 0, 255, def[static_cast<size_t>(i)], fmt("%d", s.macro[i]))) {
+                    s.custom = true;
+                    changed = true;
+                }
+                text_tooltip(fmt("Macro %c: %s. Drag up or down, Shift for fine steps, double-click to reset.", 'A' + i, name.c_str()));
             }
-            text_tooltip(fmt("Macro %c: %s. Drag up or down, Shift for fine steps, double-click to reset.", 'A' + i, name.c_str()));
+            ImGui::PopID();
             knob_next();
         }
         if (studio::macro_count(model) >= 2) {
@@ -1105,50 +1289,101 @@ void synth_page(Lab& lab) {
             }
             if (cut >= 0) {
                 const float fc = s.macro[cut] / 255.f, fr = res >= 0 ? s.macro[res] / 255.f : 0.f;
-                const Pictures& p = lab.pics;
                 picture(lab, vis::kSmallW, vis::kSmallH, kSmallScale, "The filter the macros play: the line is the cutoff.",
-                        [&](pt::ui::Canvas& c, int x, int y) { vis::draw_filter(c, x, y, vis::kSmallW, vis::kSmallH, 1, fc, fr, "Filter", p.theme); });
+                        [&](pt::ui::Canvas& c, int x, int y) { vis::draw_filter(c, x, y, vis::kSmallW, vis::kSmallH, 1, fc, fr, "Filter", pics.theme); });
                 knob_next();
             }
         }
         ImGui::NewLine();
     }
-    // Every control, grouped; hidden ones (not on TrackWerk's screens) marked "hidden".
-    const int cc = studio::synth_control_count(model);
-    std::vector<std::string> groups;
-    for (int i = 0; i < cc; ++i) {
-        const std::string g = studio::synth_control(model, i).group;
-        if (std::find(groups.begin(), groups.end(), g) == groups.end()) groups.push_back(g);
+    synth_groups(1);
+
+    // 2. Filter: the synth's own, then the instrument's filter and drive (Studio's Filter / Drive card).
+    synth_groups(2);
+    {
+        ImGui::SeparatorText("Filter and drive (instrument)");
+        static const char* kTypes[] = {"off", "lp", "hp", "bp"};
+        int ft = 0;
+        for (int i = 0; i < 4; ++i) if (in.filterType == kTypes[i]) ft = i;
+        const int type = ft, cut = in.filterCut, res = in.filterRes;
+        picture(lab, vis::kSmallW, vis::kSmallH, kSmallScale, "The instrument filter's response; the line is FREQ.",
+                [&](pt::ui::Canvas& c, int x, int y) { vis::draw_filter(c, x, y, vis::kSmallW, vis::kSmallH, type, cut / 255.f, res / 255.f, "FILTER", pics.theme); });
+        knob_next();
+        if (chooser("FILTER", &ft, {"OFF", "LP", "HP", "BP"}, 0)) { in.filterType = kTypes[ft]; insChanged = true; }
+        text_tooltip("The instrument's filter, after the synth: off, low pass, high pass or band pass. As on INSTRUMENT.");
+        knob_next();
+        ins_knob("FREQ", &in.filterCut, 0, 255, 0, fmt("%02X", in.filterCut), "The instrument filter's cutoff (INSTRUMENT > FREQ).");
+        ins_knob("RES", &in.filterRes, 0, 255, 0, fmt("%02X", in.filterRes), "The instrument filter's resonance (INSTRUMENT > RES).");
+        ins_knob("DRIVE", &in.drive, 0, 255, 0, fmt("%02X", in.drive), "The instrument's drive (INSTRUMENT > DRIVE).");
+        const int drive = in.drive;
+        picture(lab, vis::kSmallW, vis::kSmallH, kSmallScale, "What the instrument's drive does to the wave (in across, out up).",
+                [&](pt::ui::Canvas& c, int x, int y) { vis::draw_shaper(c, x, y, vis::kSmallW, vis::kSmallH, drive / 255.f, false, "DRIVE", pics.theme); });
+        ImGui::NewLine();
     }
-    for (const std::string& g : groups) {
-        ImGui::SeparatorText(g.c_str());
-        group_pictures(lab, s, g);
-        for (int i = 0; i < cc; ++i) {
-            const studio::SynthControl c = studio::synth_control(model, i);
-            if (g != c.group || c.slot < 0 || c.slot >= studio::kSynthParams) continue;
-            int& stored = s.params[static_cast<size_t>(c.slot)];
-            const int def = control_default(s, c);
-            int v = stored < 0 ? def : stored;
-            if (c.role == studio::ControlRole::WAVE_SHAPE) {   // the wave this knob picks, right before it
-                const vis::Wave wave = vis::wave_from_name(studio::synth_control_value(model, i, v));
-                const std::string title = c.name;
-                const Pictures& p = lab.pics;
-                picture(lab, vis::kSmallW, vis::kSmallH, kSmallScale, title + ": the wave it picks.",
-                        [&](pt::ui::Canvas& cv, int x, int y) { vis::draw_wave(cv, x, y, vis::kSmallW, vis::kSmallH, wave, title, p.theme); });
-                knob_next();
+
+    // 3. Envelope: the synth's own, then the volume envelope (Studio's ADSR card: the instrument MOD sent to VOL).
+    synth_groups(3);
+    {
+        ImGui::SeparatorText("Volume envelope (instrument MOD)");
+        amp_picture(lab, s);
+        knob_next();
+        songcore::ModSlot* env = nullptr;
+        int slotNo = -1;
+        for (size_t i = 0; i < in.modSlots.size() && !env; ++i) {
+            songcore::ModSlot& m = in.modSlots[i];
+            if (m.dest == songcore::ModDest::VOLUME && (m.type == songcore::ModType::ADSR || m.type == songcore::ModType::TRIG ||
+                                                        m.type == songcore::ModType::AHD || m.type == songcore::ModType::DRUM)) {
+                env = &m;
+                slotNo = static_cast<int>(i);
             }
-            const std::string shown = studio::synth_control_value(model, i, v) + (stored < 0 ? " *" : "");
-            ImGui::PushID(i);
-            if (knob(c.name, &v, 0, 255, def, shown)) { stored = v; changed = true; }
-            if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) { stored = -1; changed = true; }
-            ImGui::PopID();
-            text_tooltip(fmt("%s%s. * = the preset's own value. Right-click returns to it.", c.name,
-                             c.shown ? "" : " (hidden: not on TrackWerk's screens, saved in the .pti and the song)"));
-            knob_next();
+        }
+        if (env) {
+            const bool ahd = env->type == songcore::ModType::AHD || env->type == songcore::ModType::DRUM;
+            const char* tip = "The volume envelope: the instrument's MOD sent to VOL, in ticks. The Instrument tab's MODS edit the same values.";
+            ins_knob("ATK", &env->attack, 0, 255, 0, fmt("%d ticks", env->attack), tip);
+            if (ahd) ins_knob("HOLD", &env->hold, 0, 255, 0, fmt("%d ticks", env->hold), tip);
+            ins_knob("DEC", &env->decay, 0, 255, 0, fmt("%d ticks", env->decay), tip);
+            if (!ahd) {
+                ins_knob("SUS", &env->sustain, 0, 255, 0x80, fmt("%d %%", env->sustain * 100 / 255), tip);
+                ins_knob("REL", &env->release, 0, 255, 0, fmt("%d ticks", env->release), tip);
+            }
+            ImGui::TextDisabled("MOD %d, %s", slotNo + 1, songcore::mod_type_display_name(env->type));
+        } else {
+            const bool free = std::any_of(in.modSlots.begin(), in.modSlots.end(),
+                                          [](const songcore::ModSlot& m) { return m.type == songcore::ModType::NONE; });
+            ImGui::BeginDisabled(!free);
+            if (ImGui::Button(free ? "Add a volume envelope" : "No free MOD slot", ImVec2(200, 0))) {
+                for (songcore::ModSlot& m : in.modSlots)
+                    if (m.type == songcore::ModType::NONE) {
+                        m = songcore::ModSlot{};
+                        m.type = songcore::ModType::ADSR;
+                        m.dest = songcore::ModDest::VOLUME;
+                        insChanged = true;
+                        break;
+                    }
+            }
+            ImGui::EndDisabled();
+            text_tooltip("Makes the first free MOD an ADSR sent to VOL, as Studio's ADSR envelope page does when you first turn it.");
         }
         ImGui::NewLine();
     }
+
+    // 4. Movement, 5. output (then the instrument's level, pan and tune: Studio's Amplifier / Tune card), 6. space.
+    synth_groups(4);
+    synth_groups(5);
+    {
+        ImGui::SeparatorText("Level, pan and tune (instrument)");
+        ins_knob("LEVEL", &in.volume, 0, 255, 0xFF, fmt("%02X", in.volume), "The instrument's volume (INSTRUMENT > VOL).");
+        const std::string pan = std::abs(in.pan - 128) <= 1 ? "Center" : fmt("%d %% %s", std::abs(in.pan - 128) * 100 / 128, in.pan < 128 ? "L" : "R");
+        ins_knob("PAN", &in.pan, 0, 255, 0x80, pan, "The instrument's pan (INSTRUMENT > PAN).");
+        ins_knob("FINE TUNE", &in.detune, 0, 255, 0x80, fmt("%+.1f ct", 1200.0 * std::log2(songcore::detune_multiplier(in.detune))),
+                 "The instrument's fine tune (INSTRUMENT > DETUNE).");
+        ImGui::NewLine();
+    }
+    synth_groups(6);
+
     if (changed) lab.apply_slot(lab.active);
+    if (insChanged) lab.push_edit(before);
 }
 
 bool hex_slider(const char* label, int* v, pt::ui::HelpTopic topic, int lo = 0, int hi = 255) {
@@ -2334,8 +2569,24 @@ int run_check(Lab& lab, const std::string& root) {
         if (f) std::fprintf(f, "%s: synth visuals (worst animation %.3f ms a frame, five small pictures %.3f ms)\n",
                             visualsOk ? "PASS" : "FAIL", worst, small);
     }
+    bool kindsOk = false;
+    {   // Control kinds: lists, switches and words are drawn as such, and Plaits' DX patch and chord are named lists.
+        using studio::ControlKind;
+        int values[studio::kMaxChoices];
+        const int dx = studio::synth_macro_choices(2, 0, values);
+        const std::string dx1 = studio::synth_macro_choice_name(2, 0, 0), chord = studio::synth_macro_choice_name(14, 0, 10);
+        const int polyphony = studio::synth_control_choices(72, 1, values);
+        kindsOk = studio::synth_control_kind(studio::kSidChipModel, 3) == ControlKind::SWITCH &&
+                  studio::synth_control_kind(studio::kSidChipModel, 2) == ControlKind::LIST &&
+                  studio::synth_control_kind(studio::kSidChipModel, 5) == ControlKind::CONTINUOUS &&
+                  studio::synth_control_kind(studio::kSingFrogModel, studio::kSingLyricParam) == ControlKind::TEXT &&
+                  studio::synth_control_kind(8, 0) == ControlKind::CONTINUOUS && polyphony == 3 &&
+                  dx == 32 && dx1.size() > 2 && chord == "M" && studio::synth_macro_choices(8, 0, values) == 0;
+        if (f) std::fprintf(f, "%s: control kinds (DX patch 1 \"%s\", %d patches; Rings polyphony %d choices)\n",
+                            kindsOk ? "PASS" : "FAIL", dx1.c_str(), dx, polyphony);
+    }
     if (f) std::fclose(f);
-    return same && midiOk && liveOk && capOk && layoutOk && muteOk && folderOk && visualsOk ? 0 : 1;
+    return same && midiOk && liveOk && capOk && layoutOk && muteOk && folderOk && visualsOk && kindsOk ? 0 : 1;
 }
 
 }  // namespace
@@ -2419,14 +2670,14 @@ int main(int argc, char** argv) {
         }
 
         SDL_Window* window = SDL_CreateWindow("TrackWerk Synth Lab", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                                              1400, 900, SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI |
+                                              1400, synthShotDir.empty() ? 900 : 2600, SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI |
                                               (shotDir.empty() && synthShotDir.empty() ? 0 : SDL_WINDOW_HIDDEN));
         if (!shotDir.empty()) lab.set.layout = 1;   // not saved
         int shotFrame = 0;
         std::vector<int> shotModels;
         size_t shotModel = 0;
         if (!synthShotDir.empty()) {
-            const char* names[] = {"P VIRTUAL ANALOG", "S GRAVITY BOUNCE", "S ORBIT BELLS", "S GRAVITY RAIN", "FROGGY", "FM SYSEX",
+            const char* names[] = {"P VIRTUAL ANALOG", "P DX BANK A", "P CHORD", "S GRAVITY BOUNCE", "S ORBIT BELLS", "S GRAVITY RAIN", "FROGGY", "FM SYSEX",
                                    "ACID BOX", "SID CHIP", "SP FREEZE", "G TAPE CLOUD", "R STRING", "E MODAL", "DUB SIREN", "DCO POLY"};
             for (const char* n : names)
                 for (int m = 0; m < studio::model_count(); ++m) if (std::strcmp(studio::model_name(m), n) == 0) shotModels.push_back(m);

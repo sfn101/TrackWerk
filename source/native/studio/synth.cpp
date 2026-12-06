@@ -1159,6 +1159,62 @@ ControlRole synth_macro_role(int model,int index){
  if(model>=kFirstFolderModel){const auto* f=folder_synth(model);if(f&&f->macroRoles[index])return static_cast<ControlRole>(f->macroRoles[index]);}
  return control_role_from_name(macro_name(model,index));
 }
+ControlKind synth_control_kind(int model,int index){
+ if(model==kSingFrogModel&&index==kSingLyricParam)return ControlKind::TEXT;
+ int values[kMaxChoices];
+ const int n=synth_control_choices(model,index,values);
+ return n==2?ControlKind::SWITCH:n>2?ControlKind::LIST:ControlKind::CONTINUOUS;
+}
+int synth_control_choices(int model,int index,int* values){
+ if(index<0||index>=synth_control_count(model))return 0;
+ if(model>=kFirstFolderModel){
+  const int n=folder_synth(model)->controls[index].choices;
+  if(n<2||n>kMaxChoices)return 0;
+  for(int k=0;k<n;++k)values[k]=(k*256+128)/n;
+  return n;
+ }
+ const SynthControl c=synth_control(model,index);
+ if(!c.shown||(model==kSingFrogModel&&index==kSingLyricParam))return 0;
+ // The app steps a listed control one choice a press: walk those steps from the lowest.
+ int v=synth_param_adjust(model,c.slot,0,-1,false),n=0;
+ if(v<0)return 0;
+ while(n<kMaxChoices){
+  values[n++]=v;
+  const int next=synth_param_adjust(model,c.slot,v,1,false);
+  if(next<=v)return n>1?n:0;
+  if(next-v==1&&n>8)return 0;   // single steps: a continuous control
+  v=next;
+ }
+ return 0;
+}
+namespace {
+// Plaits' engines read these macros through a HysteresisQuantizer2 (not symmetric) after `* 1.02`: choice k
+// is centred at (k + .5) / (count * 1.02).
+int quantised_choices(int count,int* values){
+ for(int k=0;k<count;++k)values[k]=std::clamp(static_cast<int>(std::lround((k+.5f)/(count*1.02f)*255.f)),0,255);
+ return count;
+}
+bool plaits_chord_macro(int model,int index){return index==0&&(model==6||model==7||model==14);}
+}
+int synth_macro_choices(int model,int index,int* values){
+ if(model>=2&&model<=4&&index==0)return quantised_choices(32,values);    // DX patch: 32 per bank
+ if(plaits_chord_macro(model,index))return quantised_choices(11,values); // chord_bank.cc's eleven chords
+ return 0;
+}
+std::string synth_macro_choice_name(int model,int index,int choice){
+ if(model>=2&&model<=4&&index==0&&choice>=0&&choice<32){
+  const uint8_t* v=plaits::fm_patches_table[model-2]+choice*128;   // packed DX7 voices, the name at 118
+  std::string name;
+  for(int i=118;i<128;++i){const char ch=static_cast<char>(v[i]);name+=(ch>=32&&ch<127)?ch:'?';}
+  while(!name.empty()&&name.back()==' ')name.pop_back();
+  return std::to_string(choice+1)+" "+name;
+ }
+ if(plaits_chord_macro(model,index)&&choice>=0&&choice<11){
+  static const char* chords[]={"OCT","5","sus4","m","m7","m9","m11","69","M9","M7","M"};
+  return chords[choice];
+ }
+ return {};
+}
 bool plaits_envelope_routed(int model){return (model>=2&&model<=4)||(model>=19&&model<24);}
 int synth_control_count(int model){
  if(model>=kFirstFolderModel){const auto* f=folder_synth(model);return f?f->controlCount:0;}

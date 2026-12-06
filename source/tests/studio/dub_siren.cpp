@@ -109,7 +109,7 @@ int main() {
     for (int v = 0; v < 16; ++v) assert(valid_code(preset_code(kDubSirenModel, v)));
     assert(uri_code(uri(preset_code(kDubSirenModel, 5)).c_str()) == preset_code(kDubSirenModel, 5));
     assert(uri_code(custom_uri(kDubSirenModel, 10, 20, 30).c_str()) == custom_code(kDubSirenModel, 10, 20, 30));
-    assert(!valid_code(preset_code(kReeseBassModel + 1, 0)) && preset_code(kReeseBassModel + 1, 0) == -1);
+    assert(!valid_code(preset_code(200, 0)) && preset_code(200, 0) == -1);   // past the models, not a registered folder synth
     assert(std::fabs(DubSiren::lfo_hz(0.f) - .1f) < 1e-4f && std::fabs(DubSiren::lfo_hz(1.f) - 20.f) < .2f);
 
     // Every named sound plays, stays bounded and is neither silent nor quiet beside the others.

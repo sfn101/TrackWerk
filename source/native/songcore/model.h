@@ -18,6 +18,7 @@
 // For the CC-slot ids `resolve_cc_param` translates; event.h is a leaf, so no cycle.
 #include "event.h"
 #include "program.h"   // PROGRAM_SLOTS — the engine's program table is one row per instrument
+#include "../studio/synth_params.h"
 #include "../studio/sample_granular.h"
 
 namespace songcore {
@@ -377,7 +378,7 @@ struct Instrument {
     int loopStart = 0x00, loopEnd = 0xFF;
     std::optional<std::string> sampleFilePath;   // null
     // -1 keeps the engine's authored factory value; absent in older projects/presets.
-    std::array<int,16> studioSynthParams = []{std::array<int,16> p{};p.fill(-1);return p;}();
+    studio::SynthParams studioSynthParams = studio::default_synth_params();
     // FM SYSEX's own voice, 128 packed bytes in the DX7 bank layout (studio/fm_sysex.h); absent = the
     // built-in banks. Carried by the song so it sounds the same without the .syx file it came from.
     std::optional<std::array<uint8_t,128>> fmVoice;

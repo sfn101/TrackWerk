@@ -1,0 +1,83 @@
+# Folder synths (../folder_synth.h): finds every synths/<name>/synth.h, and those in PT_EXTRA_SYNTH_DIRS
+# (the Synth Lab's candidates), gives each its number from registry.txt (a new folder gets the next one,
+# appended there once), compiles their .cpp files into pt-mutable and writes folder_synths.gen.h.
+set(_reg ${CMAKE_CURRENT_LIST_DIR}/registry.txt)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_reg})
+
+# Re-globbed at every build: a folder moved in or out reconfigures by itself.
+file(GLOB _own CONFIGURE_DEPENDS ${CMAKE_CURRENT_LIST_DIR}/*/synth.h)
+set(_candidates)
+foreach(_dir ${PT_EXTRA_SYNTH_DIRS})
+    file(GLOB _more CONFIGURE_DEPENDS ${_dir}/*/synth.h)
+    list(APPEND _candidates ${_more})
+endforeach()
+
+# The registry: "<number> <folder>" lines.
+set(_reg_numbers)
+set(_reg_folders)
+set(_next 128)
+file(STRINGS ${_reg} _lines REGEX "^[0-9]+ +[a-z0-9_]+ *$")
+foreach(_line ${_lines})
+    string(REGEX MATCH "^([0-9]+) +([a-z0-9_]+)" _m "${_line}")
+    list(APPEND _reg_numbers ${CMAKE_MATCH_1})
+    list(APPEND _reg_folders ${CMAKE_MATCH_2})
+    if(CMAKE_MATCH_1 GREATER_EQUAL _next)
+        math(EXPR _next "${CMAKE_MATCH_1} + 1")
+    endif()
+endforeach()
+
+set(_includes "")
+set(_built "")
+set(_seen)
+foreach(_header ${_own} ${_candidates})
+    get_filename_component(_dir ${_header} DIRECTORY)
+    get_filename_component(_name ${_dir} NAME)
+    if(NOT _name MATCHES "^[a-z][a-z0-9_]*$")
+        message(FATAL_ERROR "Synth folder '${_name}': use lowercase letters, digits and _ (it names namespace tw_synth_${_name})")
+    endif()
+    if(_name IN_LIST _seen)
+        message(FATAL_ERROR "Two synth folders are named '${_name}' (${_dir}); move one out first")
+    endif()
+    list(APPEND _seen ${_name})
+    list(FIND _reg_folders ${_name} _at)
+    if(_at EQUAL -1)
+        if(_next GREATER 255)
+            message(FATAL_ERROR "No synth numbers left (synth codes carry 8 bits)")
+        endif()
+        set(_number ${_next})
+        math(EXPR _next "${_next} + 1")
+        file(APPEND ${_reg} "${_number} ${_name}\n")
+        list(APPEND _reg_numbers ${_number})
+        list(APPEND _reg_folders ${_name})
+        message(STATUS "Synth folder '${_name}' registered as number ${_number}")
+    else()
+        list(GET _reg_numbers ${_at} _number)
+    endif()
+    set(_candidate false)
+    if(_header IN_LIST _candidates)
+        set(_candidate true)
+    endif()
+    file(GLOB_RECURSE _sources CONFIGURE_DEPENDS ${_dir}/*.cpp)
+    target_sources(pt-mutable PRIVATE ${_sources})
+    target_include_directories(pt-mutable PRIVATE ${_dir})
+    if(EXISTS ${_dir}/synth.cmake)   # the folder's own include paths or defines
+        set(SYNTH_DIR ${_dir})
+        include(${_dir}/synth.cmake)
+    endif()
+    string(APPEND _includes "#include \"${_header}\"\n")
+    string(APPEND _built "    {${_number}, ${_candidate}, &tw_synth_${_name}::info},\n")
+endforeach()
+
+set(_registered "")
+foreach(_number ${_reg_numbers})
+    string(APPEND _registered "${_number}, ")
+endforeach()
+
+set(_gen "// Written by synths/folder_synths.cmake at configure time. Don't edit.\n#pragma once\n${_includes}\
+namespace studio::folder_gen {\n\
+struct Built { int number; bool candidate; const FolderSynthInfo& (*info)(); };\n\
+inline const Built kBuilt[] = {\n${_built}    {-1, false, nullptr}};\n\
+inline const int kRegistered[] = {${_registered}-1};\n}\n")
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/folder_synths.gen.h.tmp "${_gen}")
+configure_file(${CMAKE_CURRENT_BINARY_DIR}/folder_synths.gen.h.tmp ${CMAKE_CURRENT_BINARY_DIR}/folder_synths.gen.h COPYONLY)
+target_include_directories(pt-mutable PRIVATE ${CMAKE_CURRENT_BINARY_DIR})

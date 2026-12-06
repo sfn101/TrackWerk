@@ -32,6 +32,7 @@ public:
     struct Settings {
         int wave = 0, lfoShape = 0;
         float cutoff = 1.f, resonance = .2f, sweepSeconds = 1.5f, fineCents = 0.f, ping = 0.f;
+        float pingSeconds = .12f;   // how long the ping rings
     };
 
     // LFO rate in Hz for macro A (0..1).
@@ -87,7 +88,7 @@ public:
         const float k = 2.f - 1.96f * std::clamp(s.resonance, 0.f, 1.f);
         const float a1 = 1.f / (1.f + g * (g + k)), a2 = g * a1, a3 = g * a2;
         const float pingGain = std::clamp(s.ping, 0.f, 1.f) * .6f;
-        const float pingDecay = std::exp(-1.f / (.12f * kRate));
+        const float pingDecay = std::exp(-1.f / (s.pingSeconds * kRate));
         const float pingHz = std::clamp(4.f * hz, 600.f, 3000.f);
 
         for (int i = 0; i < frames; ++i) {
@@ -100,6 +101,7 @@ public:
             const float ramp = std::min(sweepTime_ / sweepSeconds, 1.f);
             sweepTime_ += 1.f / kRate;
             const float octaves = depthOct * lfo + sweepTarget * ramp + fine;
+            lastOctaves_ = octaves;   // the picture only
             const float f = std::clamp(hz * std::exp2(octaves), 8.f, 12000.f);
             const float dt = std::min(f / kRate, .45f);
             phase_ += dt;
@@ -131,6 +133,9 @@ public:
         if (!std::isfinite(ic1_) || !std::isfinite(ic2_)) ic1_ = ic2_ = 0.f;
     }
 
+    // The picture (SynthVisual): v[0] the pitch now in octaves from the note, v[1] the LFO's phase, v[2] the cutoff in Hz.
+    void visual(float* v) const { v[0] = lastOctaves_; v[1] = lfoPhase_; v[2] = cutoffSmooth_ < 0.f ? 0.f : cutoff_hz(cutoffSmooth_); }
+
 private:
     static float wrap(float p) { return p - std::floor(p); }
     // Transparent up to 0.5, then a smooth knee towards 0.9: a plain tone is not distorted at all, and a
@@ -156,6 +161,7 @@ private:
     float phase_ = 0.f, lfoPhase_ = 0.f, sweepTime_ = 0.f, ic1_ = 0.f, ic2_ = 0.f;
     float pingPhase_ = 0.f, pingEnv_ = 1.f, held_ = 0.f, cutoffSmooth_ = -1.f;
     uint32_t noise_ = 0x9E3779B9u;
+    float lastOctaves_ = 0.f;   // the picture only
 };
 
 }  // namespace studio

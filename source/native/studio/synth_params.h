@@ -2,7 +2,11 @@
 #include <array>
 #include <string>
 namespace studio {
-inline constexpr int kSynthParams = 16;
+// Synth-knob slots per instrument. Slots past a model's synth_param_count hold the knobs TrackWerk's
+// screens don't show yet (synth_controls.h lists every one). Files store them in the same
+// studioSynthParams array; a reader that keeps only the first 16 (upstream) just ignores the rest.
+inline constexpr int kSynthParams = 48;
+inline constexpr int kSynthParamsWrittenAlways = 16;   // the array's length in every file written before 48
 using SynthParams = std::array<int, kSynthParams>;
 inline SynthParams default_synth_params() { SynthParams p{};p.fill(-1);return p; }
 

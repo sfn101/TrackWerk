@@ -36,6 +36,8 @@ cmake --build shell/build --config Release
 
 Use the `win-build-loop` skill for the build → fix → run loop.
 
+**Synth Lab** (`source/synthlab/`, `specs/synth-lab.md`, fork-only): configure a separate tree with `-DPT_SYNTH_LAB=ON` (`shell/build-lab`, git-ignored), build target `synthlab`, run `shell/build-lab/synthlab/Release/synthlab.exe` (a `.mid` path as argument opens it). `synthlab.exe --check` runs its self-checks (.pti round trip, MIDI reader) and writes `%USERPROFILE%\Documents\TrackWerk\SynthLab\check.txt`; exit code 0 = pass.
+
 ## Other platforms
 
 - **CI:** `.github/workflows/build.yml` builds the Android APK and the Linux SDL shell, and runs the host checks, on every push to `main` and on every PR. This is how changes made on Windows get verified on Linux and Android, so check the run after pushing (`gh run list`).

@@ -964,8 +964,11 @@ inline void emit_instrument(JsonWriter& w, const Instrument& i) {
     if (i.loopEnd != 0xFF)  w.field_int("loopEnd", i.loopEnd);
     if (i.sampleFilePath)   w.field_string("sampleFilePath", *i.sampleFilePath);
     if (std::any_of(i.studioSynthParams.begin(),i.studioSynthParams.end(),[](int v){return v!=-1;})) {
+        // 16 slots as always, more only when a hidden knob past them is set: files stay as they were.
+        size_t n=i.studioSynthParams.size();
+        while(n>studio::kSynthParamsWrittenAlways&&i.studioSynthParams[n-1]==-1)--n;
         w.key("studioSynthParams");w.begin_array();
-        for(int v:i.studioSynthParams){w.element();w.value_int(std::clamp(v,-1,255));}
+        for(size_t k=0;k<n;++k){w.element();w.value_int(std::clamp(i.studioSynthParams[k],-1,255));}
         w.end_array();
     }
     if (i.fmVoice) w.field_string("fmVoice", studio::fm_sysex::to_hex(*i.fmVoice));

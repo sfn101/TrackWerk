@@ -6,6 +6,7 @@
 #include "studio/punch.h"
 #include "studio/rack.h"
 #include "studio/synth.h"
+#include "studio/folder_synth.h"
 #include <algorithm>
 #include <cctype>
 
@@ -340,6 +341,8 @@ StudioHelpContent studio_help_content(const AppState& s,int topic,int page) {
             const int count=studio_synth_control_count(s),control=s.studioRow-3;
             v={"Engine: "+std::string(studio::model_name(s.studioModel)),"Parameter page: "+studio_synth_page_name(s),
                studio_synth_live(s)?"LIVE: edits update the linked instrument.":"DRAFT: audition first, then Load once to link it."};
+            if(studio::folder_registered(s.studioModel)&&!studio::folder_synth(s.studioModel))
+                v.insert(v.begin()+1,"MISSING SYNTH: this build lacks that added synth. It plays silence; the song keeps it.");
             if(control>=0&&control<count)v.push_back(control_hint(studio_synth_control_label(s,control),s.studioModel));
             for(int i=0;i<count;++i)v.push_back((i==control?"> ":"  ")+studio_synth_control_label(s,i)+" = "+studio_synth_control_value(s,i));
             break;}

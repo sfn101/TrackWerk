@@ -49,6 +49,13 @@ public:
     studio::Rack studioRack;
     std::atomic<int> studioCodes[256];
     studio::Synth studioVoices[MAX_VOICES];
+    // The Studio voices' live pictures (studio::SynthVisual), published after each piece a voice renders, only
+    // while a screen showing them sets studioVisualTap. readStudioVisual is the UI's side (never waits).
+    SeqPublisher<studio::SynthVisual> studioVisual[MAX_VOICES];
+    std::atomic<bool> studioVisualTap{false};
+    bool readStudioVisual(int v, studio::SynthVisual& out, uint32_t& seen) const {
+        return v >= 0 && v < MAX_VOICES && studioVisual[v].read(out, seen);
+    }
     void setSampleGranular(int sampleId,bool enabled,const studio::granular::Parameters&,
                           double sourceRate,uint32_t seed=1);
     // UI-thread request/read; current metadata is refreshed under the sample edit lock.

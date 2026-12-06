@@ -7,6 +7,7 @@
 #include "songcore/project_io.h"
 #include <cstring>
 #include "studio/synth_params.h"
+#include "studio/folder_synth.h"
 #include "songcore/note_tables.h"
 #include "songcore/engine_setup.h"
 #include <algorithm>
@@ -175,7 +176,7 @@ void select_model(AppState& s,songcore::SongcoreHost& host,AudioEngine& engine,i
   if(studio_synth_live(s))s.studioRow=1;
   return;
  }
- if(model<0||model>=studio::model_count())return;
+ if(model<0||(model>=studio::model_count()&&!studio::folder_synth(model)))return;
  if(wasGranular){
   studio_synth_stop_audition(s,host);
   s.sampleGranular.open=false;
@@ -286,14 +287,29 @@ void follow_slot(AppState& s){
 }
 }
 
-const std::array<StudioSynthModelGroup,12>& studio_synth_model_groups(){
+namespace {
+// Folder synths (studio/folder_synth.h) come after the built-in models, in number order.
+int listed_count(){return studio::model_count()+studio::folder_built_count();}
+int listed_model(int i){return i<studio::model_count()?i:studio::folder_built_model(i-studio::model_count());}
+int listed_index(int model){
+ if(model<studio::model_count())return model;
+ for(int i=0;i<studio::folder_built_count();++i)if(studio::folder_built_model(i)==model)return studio::model_count()+i;
+ return 0;
+}
+const int* added_models(){
+ static int models[256]{};
+ for(int i=0;i<studio::folder_built_count()&&i<256;++i)models[i]=studio::folder_built_model(i);
+ return models;
+}
+}
+const std::array<StudioSynthModelGroup,13>& studio_synth_model_groups(){
  constexpr int gravityStart=studio::kOctaveOrbitModel+1;
  constexpr int spectralStart=studio::kSpectralFirstModel;
  // The tabs are for finding a sound, not for remembering where it came from: a sung voice and a croaking frog sit
  // together under Voices, the bass engines under Low End. The model IDs never move; a tab lists them.
  static constexpr int voices[]={studio::kFormantChoirModel,studio::kFrogVoiceModel,studio::kSingFrogModel};
  static constexpr int lowEnd[]={studio::kDubSirenModel,studio::kAcidBoxModel,studio::kReeseBassModel};
- static const std::array<StudioSynthModelGroup,12> groups{{
+ static const std::array<StudioSynthModelGroup,13> groups{{
   {"Sample Granular",kSampleGranularModel,1},
   {"Plaits: Macro",0,24},
   {"Braids: Digital",24,48},
@@ -306,6 +322,7 @@ const std::array<StudioSynthModelGroup,12>& studio_synth_model_groups(){
   {"Voices and Frogs",studio::kFormantChoirModel,3,voices},
   {"Vintage Chips",studio::kSidChipModel,3},
   {"Low End and Sirens",studio::kDubSirenModel,3,lowEnd},
+  {"Added Synths",studio::kFirstFolderModel,studio::folder_built_count(),added_models()},   // hidden while empty
  }};
  return groups;
 }
@@ -719,9 +736,9 @@ void studio_synth_edit(AppState& s,songcore::SongcoreHost& host,AudioEngine& eng
  if(row==0){const bool held=s.studioAuditionHeld;studio_synth_stop_audition(s,host);s.currentInstrument=std::clamp(s.currentInstrument+direction*(coarse?16:1),0,127);studio_synth_sync_target(s);if(held)studio_synth_audition(s,host,true);return;}
  if(row==1){
   // UI-only selector entry0 is Sample Granular. Old oscillator IDs and URIs never move.
-  const bool wasGranular=sample_granular_studio(s);const int old=wasGranular?0:s.studioModel+1;
-  const int selected=coarse&&direction<0?0:std::clamp(old+direction,0,studio::model_count());
-  select_model(s,host,engine,selected-1);return;
+  const bool wasGranular=sample_granular_studio(s);const int old=wasGranular?0:listed_index(s.studioModel)+1;
+  const int selected=coarse&&direction<0?0:std::clamp(old+direction,0,listed_count());
+  select_model(s,host,engine,selected==0?kSampleGranularModel:listed_model(selected-1));return;
  }
  if(sample_granular_studio(s)){sample_granular_edit(s,host,row,direction,coarse);return;}
  if(row==studio_synth_apply_row(s)&&s.studioSynthCompare.focused){

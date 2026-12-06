@@ -1996,6 +1996,10 @@ program `05` plays instrument `05` — until you choose an instrument yourself.
 lets a chord spread over that many tracks, counted rightwards from the cursor's track; each key takes
 the lowest one that is free, and when all are busy the oldest key gives way.
 
+Letting go of a key ends its note the way the instrument does: through its ADSR release if it has one,
+otherwise a short fade for a looped sample or a Studio synth that holds its note. A sample without a loop,
+and a struck synth (drums, plucks, bells), ring out on their own.
+
 The pitch wheel bends the notes by up to 2 semitones, or as far as the sender says — another
 PocketTracker sends its BEND. Controllers 7, 10, 74, 71, 91 and 93 (volume, pan, cutoff, resonance,
 reverb and delay) move the notes of their own channel, and that channel's next notes start where they
@@ -3749,7 +3753,11 @@ Punch changes only what you hear; it never rewrites notes. Help, STOP, a bank ch
 A bar length is counted at the song's tempo, and every take stops at 60 seconds. On the Synth page with the song stopped, L + R + START records the synth sound on its own. The take is saved in the background; the status line says when it is ready. B + UP needs a stopped song and an empty target slot, and refuses while the sample editor holds unsaved edits; the take is kept either way. The last take is still offered after a restart.
 
 
-**Studio > Synth, model picker.** Models are sorted by purpose into tabs (Voices and Frogs, Vintage Chips, Low End and Sirens, Plaits: Macro, Braids: Digital, Rings: Strings, Elements: Modal, Grain Oscillators, Studio DSP, Gravity, Spectral). LEFT/RIGHT changes the tab, UP/DOWN the model, A chooses. The preset row shows the position (for example `4 / 16`).
+**Studio > Synth, model picker.** Models are sorted by purpose into tabs (Voices and Frogs, Vintage Chips, Low End and Sirens, Plaits: Macro, Braids: Digital, Rings: Strings, Elements: Modal, Grain Oscillators, Studio DSP, Gravity, Spectral). LEFT/RIGHT changes the tab, UP/DOWN the model, A chooses. The preset row shows the position (for example `4 / 16`). A build with added synths shows them in an **Added Synths** tab after the others.
+
+**MISSING SYNTH.** A song or preset made with an added synth that this build does not have shows the engine as **MISSING SYNTH** and plays silence on that instrument. Everything else in the song plays. The song keeps the synth and its settings, so opening it in a build that has the synth plays it again; saving does not lose them.
+
+**Settings the screens don't show.** A preset made in the Synth Lab (the fork's tool for trying synths on a PC) may carry values for controls Studio has no row for, such as the envelope amounts of Plaits' struck models. TrackWerk plays them and keeps them when it saves. An older TrackWerk, or upstream's PocketTracker, ignores them and plays the sound without them.
 
 **Froggy (Voices and Frogs).** Each note sings the next syllable of the instrument's lyrics; PLAY starts again at the first syllable.
 

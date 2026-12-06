@@ -14,6 +14,9 @@
 #include "bass_synths.h"
 #include "mic_pitch.h"
 #include "fm_sysex_voice.h"
+#include <cctype>
+#include "folder_synth.h"
+#include "synth_controls.h"
 #include "plaits/resources.h"
 #include <algorithm>
 #include <cmath>
@@ -25,7 +28,10 @@
 #include "plaits/dsp/voice.h"
 #undef LUT_FM_FREQUENCY_QUANTIZER
 #undef LUT_FM_FREQUENCY_QUANTIZER_SIZE
+#include "braids/envelope.h"
 #include "braids/macro_oscillator.h"
+#include "braids/signature_waveshaper.h"
+#include "braids/vco_jitter_source.h"
 #undef LUT_FM_FREQUENCY_QUANTIZER
 #undef LUT_SINE_SIZE
 #undef LUT_SVF_SHIFT
@@ -397,17 +403,28 @@ int gravity_default_scale(int model) {
 }
 bool factory_code_valid(int code) {
  if(code<0 || (code&(1<<30)))return false;
+ // Folder synths always use the extended form, any of their 16 sounds (a missing folder's too).
+ if((code&extendedFlag)&&(code&~(extendedFlag|0xfff))==0&&extended_model(code)>=kFirstFolderModel){
+  const int m=extended_model(code);if(!folder_registered(m))return false;
+  const auto* f=folder_synth(m);return f?(code&15)<f->presetCount:true;
+ }
  if(code&extendedFlag)return (code&~(extendedFlag|0xfff))==0 && extended_model(code)<model_count() && (code&15)>=4 && (code&15)<variation_count();
  return code<model_count()*variations;
 }
 }
 static const char* braidsNames[]={"B CSAW","B MORPH","B SAW SQUARE","B SINE TRIANGLE","B BUZZ","B SQUARE SUB","B SAW SUB","B SQUARE SYNC","B SAW SYNC","B TRIPLE SAW","B TRIPLE SQUARE","B TRIPLE TRIANGLE","B TRIPLE SINE","B TRIPLE RING MOD","B SAW SWARM","B SAW COMB","B TOY","B DIGITAL FILTER LP","B DIGITAL FILTER PK","B DIGITAL FILTER BP","B DIGITAL FILTER HP","B VOSIM","B VOWEL","B VOWEL FOF","B HARMONICS","B FM","B FEEDBACK FM","B CHAOTIC FEEDBACK FM","B PLUCKED","B BOWED","B BLOWN","B FLUTED","B STRUCK BELL","B STRUCK DRUM","B KICK","B CYMBAL","B SNARE","B WAVETABLES","B WAVE MAP","B WAVE LINE","B WAVE PARAPHONIC","B FILTERED NOISE","B TWIN PEAKS NOISE","B CLOCKED NOISE","B GRANULAR CLOUD","B PARTICLE NOISE","B DIGITAL MODULATION","B QUESTION MARK"};
 int model_count(){return legacyModels + additionalModels;}
+namespace {
+// A model a code may name: a built-in one, or a folder synth's number, whether its folder is built or not.
+bool known_model(int m){return (m>=0&&m<model_count())||folder_registered(m);}
+}
 bool synth_needs_strike(int model){
+ if(model>=kFirstFolderModel){const auto* f=folder_synth(model);return f&&f->struck;}
  return (model>=2&&model<=4)||(model>=19&&model<=23)||model==52||(model>=56&&model<=60)||
         (model>=72&&model<=81)||(model>=82&&model<94&&(model-82)%4==2)||model==107;
 }
 const char* model_name(int m){
+ if(m>=kFirstFolderModel){if(const auto* f=folder_synth(m))return f->name;return folder_registered(m)?"MISSING SYNTH":"UNKNOWN";}
  if(m<0||m>=model_count())return "UNKNOWN";
  if(m>=legacyModels)return additionalNames[m-legacyModels];
  if(m<24)return plaitsNames[m];m-=24;
@@ -415,11 +432,13 @@ const char* model_name(int m){
  if(m<6)return ringsNames[m];return elementsNames[m-6];
 }
 int macro_count(int model){
+ if(model>=kFirstFolderModel){const auto* f=folder_synth(model);return f?f->macroCount:0;}
  if(model<0||model>=model_count())return 0;
  return model>=24&&model<24+braidsCount?2:3;
 }
 const char* macro_name(int model,int index){
  if(index<0||index>=macro_count(model))return "";
+ if(model>=kFirstFolderModel)return folder_synth(model)->macros[index];
  // Names follow the parameter derivations in the corresponding Plaits engine*/..._engine.cc.
  // Several macros deliberately span two functions; both are named rather than implying an
  // independent control that the firmware does not expose.
@@ -483,8 +502,8 @@ const char* macro_name(int model,int index){
   if(model==46)return index==0?"Vowel":"Formant shift";
   if(model==48)return index==0?"Harmonic peak":"Spectral width";
   if(model==52)return index==0?"Decay / loss":"Pick position";
-  if(model==56)return index==0?"Partial balance":"Inharmonicity";
-  if(model==57)return index==0?"Partial balance":"Noise / cutoff";
+  if(model==56)return index==0?"Damping":"Inharmonicity";
+  if(model==57)return index==0?"Damping":"Brightness";
   if(model==58)return index==0?"Decay":"Tone";
   if(model==59)return index==0?"Cutoff":"Metal / noise";
   if(model==60)return index==0?"Tone balance":"Snappy / decay";
@@ -501,12 +520,22 @@ const char* macro_name(int model,int index){
 }
 int variation_count(){return static_cast<int>(sizeof(variants)/sizeof(*variants));}
 int preset_code(int model,int variant){
+ if(model>=kFirstFolderModel){
+  const auto* f=folder_synth(model);
+  if(!folder_registered(model)||variant<0||variant>=(f?f->presetCount:16))return -1;
+  return encode_extended(model,variant);
+ }
  if(model<0||model>=model_count()||variant<0||variant>=variation_count())return -1;
  return variant<variations?model*variations+variant:encode_extended(model,variant);
 }
 int preset_model(int code){return (code&kCustomFlag)?custom_model(code):(code&extendedFlag)?extended_model(code):code/variations;}
 int preset_variation(int code){return (code&(1<<30))?0:(code&extendedFlag)?code&15:code%variations;}
 std::array<int,3> preset_macros(int code){
+ if(preset_model(code)>=kFirstFolderModel){
+  const auto* f=folder_synth(preset_model(code));const int v=preset_variation(code);
+  if(!f||v<0||v>=f->presetCount)return {128,128,128};
+  const auto& m=f->presets[v].macros;return {m[0],m[1],m[2]};
+ }
  const int v=std::clamp(preset_variation(code),0,variation_count()-1);
  if(const auto* preset=named_preset(preset_model(code),v))return preset->macros;
  return {static_cast<int>(std::lround(macroA[v]*255)),static_cast<int>(std::lround(macroB[v]*255)),static_cast<int>(std::lround(macroC[v]*255))};
@@ -514,15 +543,19 @@ std::array<int,3> preset_macros(int code){
 std::string preset_name(int code){
  if(!factory_code_valid(code))return "UNKNOWN";
  const int model=preset_model(code),variant=preset_variation(code);
+ if(model>=kFirstFolderModel){
+  const auto* f=folder_synth(model);
+  return std::string(model_name(model))+" / "+(f?f->presets[variant].name:"SOUND "+std::to_string(variant+1));
+ }
  const auto* preset=named_preset(model,variant);
  const char* name=preset?preset->name:variants[variant];
  return std::string(model_name(model))+" / "+name;
 }
 std::string uri(int code){return "/@mutable/"+std::to_string(code)+".wav";}
-int custom_code(int model,int a,int b,int c){return encode_custom(std::clamp(model,0,model_count()-1),std::clamp(a,0,255)/2,std::clamp(b,0,255)/2,std::clamp(c,0,255)/2);}
+int custom_code(int model,int a,int b,int c){return encode_custom(known_model(model)?model:std::clamp(model,0,model_count()-1),std::clamp(a,0,255)/2,std::clamp(b,0,255)/2,std::clamp(c,0,255)/2);}
 std::string custom_uri(int model,int a,int b,int c){return "/@mutable/p"+std::to_string(model)+"-"+std::to_string(a)+"-"+std::to_string(b)+"-"+std::to_string(c)+".wav";}
 int model_id(int code){return preset_model(code);}
-bool valid_code(int code){return code>=0&&(factory_code_valid(code)||((code&kCustomFlag)&&!(code&kExtendedFlag)&&model_id(code)<model_count()));}
+bool valid_code(int code){return code>=0&&(factory_code_valid(code)||((code&kCustomFlag)&&!(code&kExtendedFlag)&&known_model(model_id(code))));}
 namespace {
 bool plaits_lpg(int model){return !(model>=2&&model<=4)&&model<19;}
 bool elements_modal(int model){return model==78||(model>=82&&model<86);}
@@ -537,6 +570,7 @@ int elements_row(int model,int slot){
 }
 
 int synth_param_count(int model){
+ if(model>=kFirstFolderModel){const auto* f=folder_synth(model);return f?f->shownControls:0;}
  if(model<0||model>=model_count())return 0;
  if(is_gravity_model(model))return 3;
  if(model==kSpectralFreezeModel)return 4;
@@ -554,6 +588,7 @@ int synth_param_count(int model){
 }
 const char* synth_param_name(int model,int index){
  if(index<0||index>=synth_param_count(model))return "";
+ if(model>=kFirstFolderModel)return folder_synth(model)->controls[index].name;
  static const char* plaits[]={"Decay","LPG colour","Aux mix","Accent"};
  static const char* braids[]={"Bit depth","Sample rate","Output tone"};
  static const char* rings[]={"Exciter position","Polyphony","Aux mix","Chord"};
@@ -580,6 +615,7 @@ const char* synth_param_name(int model,int index){
 }
 int synth_param_default(int model,int index){
  if(index<0||index>=synth_param_count(model))return 0;
+ if(model>=kFirstFolderModel)return folder_synth(model)->controls[index].def;
  if(is_gravity_model(model)&&index==2)return kGravityScaleValues[gravity_default_scale(model)];
  // SP FREEZE: tone, drive, source slot 00, a little jitter
  if(model==kSpectralFreezeModel){static constexpr int freeze[]={255,0,0,24};return freeze[index];}
@@ -631,6 +667,11 @@ int synth_param_adjust(int model,int index,int value,int direction,bool coarse){
  if(index<0||index>=synth_param_count(model))return -1;
  value=value<0?synth_param_default(model,index):std::clamp(value,0,255);
  const int sign=direction>0?1:direction<0?-1:0;
+ if(model>=kFirstFolderModel){
+  const int n=folder_synth(model)->controls[index].choices;   // one press, one choice (value = choice's middle)
+  if(n>1)return (std::clamp(value*n/256+sign,0,n-1)*256+128)/n;
+  return std::clamp(value+sign*(coarse?16:1),0,255);
+ }
  if(is_gravity_model(model)&&index==2)return kGravityScaleValues[std::clamp(gravity_scale_index(value)+sign,0,3)];
  if(model>=24&&model<72&&index==0){const int bits=std::clamp(4+value*12/255+sign,4,16);return ((bits-4)*255+11)/12;}
  if(model>=24&&model<72&&index==1){const int step=std::clamp((value*8+127)/255+sign,0,8);return (step*255+4)/8;}
@@ -677,6 +718,14 @@ float dco_lfo_hz(int value){return .1f*std::exp2(7.6f*std::clamp(value,0,255)/25
 float dco_vibrato_cents(int value){return 60.f*std::clamp(value,0,255)/255.f;}
 }
 std::string synth_param_value(int model,int index,int value){
+ if(model>=kFirstFolderModel){
+  const auto* f=folder_synth(model);if(!f||index<0||index>=f->controlCount)return "";
+  const auto& c=f->controls[index];if(value<0)value=c.def;value=std::clamp(value,0,255);
+  if(c.choices>1&&c.choiceNames)return c.choiceNames[std::min(value*c.choices/256,c.choices-1)];
+  char text[48];std::snprintf(text,sizeof(text),"%.0f %%",100.f*value/255.f);
+  if(c.unit&&*c.unit&&std::string(c.unit)!="%")std::snprintf(text,sizeof(text),"%d %s",value,c.unit);
+  return text;
+ }
  if(is_gravity_model(model)&&index==2)return kGravityScaleNames[value<0?gravity_default_scale(model):gravity_scale_index(value)];
  if(value<0)return "Factory";
  value=std::clamp(value,0,255);char text[48];
@@ -728,9 +777,88 @@ std::string synth_param_value(int model,int index,int value){
  else std::snprintf(text,sizeof(text),"%.0f %%",100.f*value/255.f);
  return text;
 }
+namespace {
+// Hidden knobs (synth_controls.h): every one plays as today while unset (-1).
+enum HiddenFormat{kSignedPercent,kChoice,kAttackTime,kSeconds,kOctaves,kTimes,kPercent,kBraidsTime};
+struct HiddenKnob{const char* name;const char* group;int slot;int def;int format;int choices;const char* const* names;};
+const char* const kGateNames[]={"Pluck","Held"};
+const char* const kOffOnNames[]={"Off","On"};
+const char* const kSidAttackNames[]={"2 ms","8 ms","16 ms","24 ms","38 ms","56 ms","68 ms","80 ms","100 ms","250 ms","500 ms","800 ms","1 s","3 s","5 s","8 s"};
+const char* const kSidDecayNames[]={"6 ms","24 ms","48 ms","72 ms","114 ms","168 ms","204 ms","240 ms","300 ms","750 ms","1.5 s","2.4 s","3 s","9 s","15 s","24 s"};
+const char* const kSidSustainNames[]={"0","1","2","3","4","5","6","7","8","9","10","11","12","13","14","15"};
+const char* const kPluckNames[]={"Sustain","Pluck"};
+// Braids' AD envelope steps (settings 0-15, firmware index ×8 into lut_env_portamento_increments, 4 kHz blocks).
+constexpr int choice_value(int k,int n){return (k*256+128)/n;}
+const HiddenKnob kPlaitsEnv[]={{"Env to FM","Modulation",kPlaitsEnvFmSlot,128,kSignedPercent,0,nullptr},
+                              {"Env to timbre","Modulation",kPlaitsEnvTimbreSlot,128,kSignedPercent,0,nullptr},
+                              {"Env to morph","Modulation",kPlaitsEnvMorphSlot,128,kSignedPercent,0,nullptr}};
+// Plaits' oscillator engines: Pluck triggers the low-pass gate on every note (the module with its trigger patched),
+// so Decay, LPG colour and the envelope amounts act.
+const HiddenKnob kPlaitsPluck[]={{"Trigger","Envelope",kHiddenSlot0,choice_value(0,2),kChoice,2,kPluckNames},
+                                {"Env to FM","Modulation",kPlaitsEnvFmSlot,128,kSignedPercent,0,nullptr},
+                                {"Env to timbre","Modulation",kPlaitsEnvTimbreSlot,128,kSignedPercent,0,nullptr},
+                                {"Env to morph","Modulation",kPlaitsEnvMorphSlot,128,kSignedPercent,0,nullptr}};
+const HiddenKnob kDx[]={{"Env to FM","Modulation",kPlaitsEnvFmSlot,128,kSignedPercent,0,nullptr},
+                       {"Env to timbre","Modulation",kPlaitsEnvTimbreSlot,128,kSignedPercent,0,nullptr},
+                       {"Env to morph","Modulation",kPlaitsEnvMorphSlot,128,kSignedPercent,0,nullptr},
+                       {"DX gate","Envelope",kHiddenSlot0,choice_value(0,2),kChoice,2,kGateNames}};
+const HiddenKnob kAcid[]={{"Filter attack","Envelope",kHiddenSlot0,0,kAttackTime,0,nullptr},
+                         {"Sweep depth","Envelope",kHiddenSlot0+1,128,kOctaves,0,nullptr}};
+const HiddenKnob kSid[]={{"Attack","Envelope",kHiddenSlot0,choice_value(0,16),kChoice,16,kSidAttackNames},
+                        {"Decay","Envelope",kHiddenSlot0+1,choice_value(0,16),kChoice,16,kSidDecayNames},
+                        {"Sustain","Envelope",kHiddenSlot0+2,choice_value(15,16),kChoice,16,kSidSustainNames},
+                        {"ADSR bug","Envelope",kHiddenSlot0+3,choice_value(0,2),kChoice,2,kOffOnNames},
+                        {"Release","Envelope",kHiddenSlot0+4,choice_value(0,16),kChoice,16,kSidDecayNames}};
+const HiddenKnob kDco[]={{"Filter attack","Envelope",kHiddenSlot0,23,kSeconds,0,nullptr}};
+// Braids' module menu offers 16 steps for its envelope (and 5 for drift and signature); the engine takes more: its
+// envelope reads a 128-entry rate table, and the amounts, drift and signature scale smoothly. So these are knobs over
+// the engine's whole range: 0..255, the envelope times on rate entries 0..127 (v / 2). Decay rests on entry 56, the
+// module's step 7, so an unset knob sounds as before.
+const HiddenKnob kBraids[]={{"Drift","Character",kHiddenSlot0,0,kPercent,0,nullptr},
+                           {"Signature","Character",kHiddenSlot0+1,0,kPercent,0,nullptr},
+                           {"Env attack","Envelope",kHiddenSlot0+2,0,kBraidsTime,0,nullptr},
+                           {"Env decay","Envelope",kHiddenSlot0+3,112,kBraidsTime,0,nullptr},
+                           {"Env to timbre","Envelope",kHiddenSlot0+4,0,kPercent,0,nullptr},
+                           {"Env to color","Envelope",kHiddenSlot0+5,0,kPercent,0,nullptr},
+                           {"Env to pitch","Envelope",kHiddenSlot0+6,0,kPercent,0,nullptr}};
+const HiddenKnob kDub[]={{"Ping length","Sound",kHiddenSlot0,114,kSeconds,0,nullptr}};
+const HiddenKnob kGravity[]={{"Strike decay","Sound",kHiddenSlot0,128,kTimes,0,nullptr}};
+template<size_t N> int knobs(const HiddenKnob (&a)[N],const HiddenKnob** out){*out=a;return int(N);}
+int hidden_knobs(int model,const HiddenKnob** out){
+ *out=nullptr;
+ if(model>=2&&model<=4)return knobs(kDx,out);
+ if(model>=19&&model<24)return knobs(kPlaitsEnv,out);
+ if(model>=0&&model<19)return knobs(kPlaitsPluck,out);
+ if(model>=24&&model<72)return knobs(kBraids,out);
+ if(model==kAcidBoxModel)return knobs(kAcid,out);
+ if(model==kSidChipModel)return knobs(kSid,out);
+ if(model==kDcoPolyModel)return knobs(kDco,out);
+ if(model==kDubSirenModel)return knobs(kDub,out);
+ if(is_gravity_model(model))return knobs(kGravity,out);
+ return 0;
+}
+// The engine's values from a hidden knob's byte (also its text): seconds, octaves, a factor.
+float hidden_attack_seconds(int v){return v<=0?0.f:.001f*std::exp2(11.f*v/255.f);}   // 0 (instant), 1 ms … 2 s
+float hidden_seconds(int v){return .001f*std::exp2(11.f*v/255.f);}                   // 1 ms … 2 s
+float hidden_ping_seconds(int v){return .01f*std::exp2(8.f*v/255.f);}                // 10 ms … 2.56 s
+float hidden_octaves(int v){return v/32.f;}                                          // 0 … 8 octaves
+float hidden_times(int v){return std::exp2((v-128)/64.f);}                           // × 0.25 … 3.9
+int hidden_choice(int v,int n){return std::clamp(v,0,255)*n/256;}
+// Braids' AD envelope: rate entry 0..127 to seconds. Its 32-bit phase grows by the entry once a block (24 samples at
+// 96 kHz), so a segment lasts 2^32 / entry blocks; entry 0, the fastest, is about 0.75 ms.
+float braids_env_seconds(int entry){
+ const uint32_t inc=braids::lut_env_portamento_increments[std::clamp(entry,0,127)];
+ return inc?static_cast<float>(4294967296.0/inc*24.0/96000.0):0.f;
+}
+// The SID's ADSR is on once any of its envelope knobs is set; a DX patch holds its gate when DX gate is Held.
+bool sid_adsr_on(const SynthParams& p){for(int i:{0,1,2,4})if(p[size_t(kHiddenSlot0+i)]>=0)return true;return false;}
+bool dx_held(int model,const SynthParams& p){return model>=2&&model<=4&&p[kHiddenSlot0]>=0&&hidden_choice(p[kHiddenSlot0],2)==1;}
+// A Plaits oscillator engine with Trigger on Pluck: its low-pass gate is struck on every note.
+bool plaits_pluck(int model,const SynthParams& p){return model>=0&&model<19&&!(model>=2&&model<=4)&&p[kHiddenSlot0]>=0&&hidden_choice(p[kHiddenSlot0],2)==1;}
+}
 int uri_code(const char* p){
  int code=-1,n=0,model=0,a=0,b=0,c=0;
- if(p&&std::sscanf(p,"/@mutable/p%d-%d-%d-%d.wav%n",&model,&a,&b,&c,&n)==4&&n>0&&p[n]==0&&model>=0&&model<model_count()&&a>=0&&a<=255&&b>=0&&b<=255&&c>=0&&c<=255)return custom_code(model,a,b,c);
+ if(p&&std::sscanf(p,"/@mutable/p%d-%d-%d-%d.wav%n",&model,&a,&b,&c,&n)==4&&n>0&&p[n]==0&&known_model(model)&&a>=0&&a<=255&&b>=0&&b<=255&&c>=0&&c<=255)return custom_code(model,a,b,c);
  n=0;if(p&&std::sscanf(p,"/@mutable/%d.wav%n",&code,&n)==1&&n>0&&p[n]==0&&factory_code_valid(code))return code;return -1;
 }
 struct Synth::State {
@@ -739,13 +867,22 @@ struct Synth::State {
  uint8_t lyric[sing::kPackedSize]{},defaultLyric[sing::kPackedSize]{}; bool lyricSet=false; uint32_t noteIndex=0; float micSmooth=0.f;
  fm_sysex::PackedVoice fmVoice{}; bool fmVoiceSet=false;
  alignas(8) char memory[65536]{};
+ // The folder synth's voice, made here (placement new) when one of its notes starts; folderModel -1 = none.
+ // Allocated only in builds that carry a folder synth, so TrackWerk without one pays nothing.
+ struct alignas(16) FolderMemory{unsigned char bytes[kFolderVoiceBytes];};
+ std::unique_ptr<FolderMemory> folderMemory{folder_built_count()>0?new FolderMemory:nullptr};
+ FolderVoice* folderVoice=nullptr; int folderModel=-1; int folderControls[kSynthParams]{};
+ void folder_drop(){if(folderVoice){folderVoice->~FolderVoice();folderVoice=nullptr;}folderModel=-1;}
+ ~State(){folder_drop();}
  uint16_t reverbR[32768]{},reverbE[32768]{};
  float out[48]{}, aux[48]{},zero[48]{};
  plaits::Voice::Frame frames[24]{};
  uint8_t sync[48]{}; int16_t shorts[48]{};
  NativeClock clock{24,0}; int size=24; bool strike=false; int triggerBlocks=0;
+ bool released=false,releaseEdge=false;   // the note-off came (Synth::release); this block is its first
  SynthParams params=default_synth_params();
  float lastOutput=0,transitionFrom=0,tone=0,braidsHeld=0;
+ braids::VcoJitterSource braidsJitter; braids::SignatureWaveshaper braidsSignature; braids::Envelope braidsEnv;
  int transitionRemaining=0;float braidsHold=0;
  int silentSamples=0;float lastRate=48000;
  float parameter(int index,float authored) const{return params[index]<0?authored:params[index]/255.f;}
@@ -766,30 +903,69 @@ struct Synth::State {
  // Rings and Elements likewise: OminousVoice::Init leaves damping_ and feedback_ unset, and with a
  // reused heap block the Ominous model read them as garbage (ptperform-check, MallocPreScribble=1).
  State(){sing::pack_lyric("ribbit ribbit quack la la",defaultLyric);std::memset(static_cast<void*>(&braids),0,sizeof(braids));
-  std::memset(static_cast<void*>(&rings),0,sizeof(rings));std::memset(static_cast<void*>(&elements),0,sizeof(elements));stmlib::BufferAllocator a(memory,sizeof(memory));plaits.Init(&a);braids.Init();rings.Init(reverbR);rings.set_polyphony(1);elements.Init(reverbE);}
+  std::memset(static_cast<void*>(&rings),0,sizeof(rings));std::memset(static_cast<void*>(&elements),0,sizeof(elements));stmlib::BufferAllocator a(memory,sizeof(memory));plaits.Init(&a);braids.Init();braidsJitter.Init();braidsEnv.Init();braidsEnv.Trigger(braids::ENV_SEGMENT_DEAD);braidsSignature.Init(0x2B5E1D37u);rings.Init(reverbR);rings.set_polyphony(1);elements.Init(reverbE);}
  void fill(int code,float hz){
   const int model=model_id(code),var=code&(1<<30)?0:preset_variation(code);
   float a=macroA[var],b=macroB[var],c=macroC[var];
   if(code&kCustomFlag){a=custom_macro(code,0)/127.f;b=custom_macro(code,1)/127.f;c=custom_macro(code,2)/127.f;}
   else if(const auto* preset=named_preset(model,var)){const auto& m=preset->macros;a=m[0]/255.f;b=m[1]/255.f;c=m[2]/255.f;}
   float note=69.f+12.f*std::log2(std::max(8.f,hz)/440.f);
+  if(model>=kFirstFolderModel){
+   size=24;
+   const auto* f=folder_synth(model);
+   if(!f){std::fill(out,out+size,0.f);strike=false;return;}   // MISSING SYNTH: silence
+   if(folderModel!=model){folder_drop();std::memset(folderMemory->bytes,0,f->voiceBytes);folderVoice=f->construct(folderMemory->bytes);folderModel=model;strike=true;}
+   const bool named=!(code&kCustomFlag)&&var>=0&&var<f->presetCount;
+   if(named){const auto& m=f->presets[var].macros;a=m[0]/255.f;b=m[1]/255.f;c=m[2]/255.f;}
+   for(int i=0;i<f->controlCount;++i)
+    folderControls[i]=params[i]>=0?params[i]:named&&f->presets[var].controls?f->presets[var].controls[i]:f->controls[i].def;
+   if(strike)folderVoice->start(hz);
+   folderVoice->render(out,size,hz,a,b,c,folderControls);
+   for(int i=0;i<size;++i)out[i]=std::isfinite(out[i])?std::clamp(out[i],-2.f,2.f):0.f;
+   strike=false;return;
+  }
   if(model<24){
    const bool lpg=plaits_lpg(model);
    plaits::Patch p{};p.engine=model;p.note=note;p.harmonics=a;p.timbre=b;p.morph=c;p.decay=lpg?parameter(0,.8f):.8f;p.lpg_colour=lpg?parameter(1,.5f):.5f;
+   // Hidden knobs (synth_controls.h): how much the struck models' internal envelope moves FM, timbre and
+   // morph, as the module's attenuverters. Unset, they stay 0 as before.
+   const auto amount=[&](int slot){return params[slot]<0?0.f:(params[slot]-128)/127.f;};
+   p.frequency_modulation_amount=amount(kPlaitsEnvFmSlot);p.timbre_modulation_amount=amount(kPlaitsEnvTimbreSlot);p.morph_modulation_amount=amount(kPlaitsEnvMorphSlot);
    plaits::Modulations m{};m.trigger=strike?1.f:0.f;// FM velocity LUT interpolates index+1: keep the endpoint below 1.
    m.level=std::min(parameter(lpg?3:1,1.f),std::nextafter(1.f,0.f));
    // Keep oscillator models sustained; struck engines receive their trigger pulse.
-   m.trigger_patched=model>=19||(model>=2&&model<=4);m.level_patched=true;
+   const bool pluck=plaits_pluck(model,params);
+   // Pluck: LEVEL unpatched, so the trigger strikes the low-pass gate (voice.cc ProcessPing) and Accent rests.
+   m.trigger_patched=model>=19||(model>=2&&model<=4)||pluck;m.level_patched=!pluck;
    if(triggerBlocks>0){m.trigger=triggerBlocks==7?0.f:1.f;--triggerBlocks;}
+   else if(dx_held(model,params)&&!released)m.trigger=1.f;   // DX gate: held until the note-off
    plaits.Render(p,m,frames,24);size=24;
    const float auxMix=parameter(lpg?2:0,0);
    for(int i=0;i<size;++i)out[i]=(frames[i].out*(1-auxMix)+frames[i].aux*auxMix)/32768.f;
   }else if(model<24+braidsCount){
    braids.set_shape(static_cast<braids::MacroOscillatorShape>(model-24));
-   braids.set_pitch(static_cast<int16_t>(std::clamp(note*128.f,0.f,16383.f)));
-   braids.set_parameters(static_cast<int16_t>(a*32767),static_cast<int16_t>(b*32767));
+   // Drift (the module's VCO drift: a slow, random pitch wander) and signature (its per-unit waveshaper).
+   // Full scale is the module's top setting (4): drift's pitch wander and signature's mix grow smoothly up to it.
+   const int drift=params[kHiddenSlot0]<0?0:params[kHiddenSlot0],signature=params[kHiddenSlot0+1]<0?0:params[kHiddenSlot0+1];
+   const int jitter=drift>0?braidsJitter.Render(4)*drift/255:0;
+   braids.set_pitch(static_cast<int16_t>(std::clamp(note*128.f+jitter,0.f,16383.f)));
+   // The module's AD envelope (braids.cc RenderBlock): once a block, moving timbre, color and pitch. Unset, it doesn't run.
+   int32_t timbre=static_cast<int32_t>(a*32767),color=static_cast<int32_t>(b*32767);
+   // Amounts 0..255 reach the module's top setting (15) at full scale: ad * 15 >> 5 for timbre and color, >> 7 for pitch.
+   const auto setting=[&](int i,int def){return params[kHiddenSlot0+i]<0?def:params[kHiddenSlot0+i];};
+   const int adTimbre=setting(4,0),adColor=setting(5,0),adPitch=setting(6,0);
+   if(adTimbre||adColor||adPitch){
+    if(strike)braidsEnv.Trigger(braids::ENV_SEGMENT_ATTACK);
+    braidsEnv.Update(setting(2,0)/2,setting(3,112)/2);
+    const int32_t ad=braidsEnv.Render();
+    timbre=std::clamp(timbre+ad*adTimbre*15/(255*32),0,32767);color=std::clamp(color+ad*adColor*15/(255*32),0,32767);
+    braids.set_pitch(static_cast<int16_t>(std::clamp(note*128.f+jitter+float(ad*adPitch*15/(255*128)),0.f,16383.f)));
+   }
+   braids.set_parameters(static_cast<int16_t>(timbre),static_cast<int16_t>(color));
    if(strike)braids.Strike();braids.Render(sync,shorts,24);size=24;
    for(int i=0;i<size;++i){
+    if(signature>0){const int32_t mix=static_cast<int32_t>(int64_t(signature)*signature*65520/65025);const int32_t warped=braidsSignature.Transform(shorts[i]);
+     shorts[i]=static_cast<int16_t>(shorts[i]+((warped-shorts[i])*mix>>16));}
     float sample=shorts[i]/32768.f;
     if(params[0]>=0){const float levels=std::exp2(float(3+params[0]*12/255));sample=std::round(sample*levels)/levels;}
     if(params[1]>=0){if(braidsHold<=0){braidsHeld=sample;braidsHold+=96000.f/braids_rate(params[1]);}braidsHold-=1;sample=braidsHeld;}
@@ -879,6 +1055,8 @@ struct Synth::State {
    };
    AcidBox::Settings set;
    set.wave=std::clamp(ap(2)/64,0,AcidBox::kWaveCount-1);set.decay=ap(3)/255.f;set.accent=ap(4)/255.f;set.drive=ap(5)/255.f;set.sub=ap(6)/255.f;
+   if(params[kHiddenSlot0]>=0)set.attackSeconds=hidden_attack_seconds(params[kHiddenSlot0]);
+   if(params[kHiddenSlot0+1]>=0)set.sweepOctaves=hidden_octaves(params[kHiddenSlot0+1]);
    acid.render(out,24,hz,a,b,c,set);size=24;
   }else if(model==kReeseBassModel){
    if(strike)reese.start();
@@ -945,6 +1123,7 @@ struct Synth::State {
    set.wave=std::clamp(up(2)/64,0,DubSiren::kWaveCount-1);set.lfoShape=std::clamp(up(3)/32,0,DubSiren::kLfoCount-1);
    set.cutoff=up(4)/255.f;set.resonance=up(5)/255.f;set.sweepSeconds=DubSiren::sweep_seconds(up(6)/255.f);
    set.fineCents=(up(7)-128)*50.f/128.f;set.ping=up(8)/255.f;
+   if(params[kHiddenSlot0]>=0)set.pingSeconds=hidden_ping_seconds(params[kHiddenSlot0]);
    dub.render(out,24,hz,a,b,c,set);size=24;
   }else if(model==kDcoPolyModel){
    if(strike)dco.start();
@@ -959,9 +1138,19 @@ struct Synth::State {
    set.saw=dp(2)/255.f;set.pulse=dp(3)/255.f;set.width=dp(4)/255.f;set.pwm=dp(5)/255.f;set.sub=dp(6)/255.f;set.noise=dp(7)/255.f;
    set.hpf=std::clamp(dp(8)/64,0,DcoPoly::kHpfCount-1);set.envAmount=dp(9)/255.f;set.decaySeconds=dco_decay_seconds(dp(10));
    set.sustain=dp(11)/255.f;set.lfoHz=dco_lfo_hz(dp(12));set.vibratoCents=dco_vibrato_cents(dp(13));set.keyFollow=dp(14)/255.f;
+   if(params[kHiddenSlot0]>=0)set.attackSeconds=hidden_seconds(params[kHiddenSlot0]);
    dco.render(out,24,hz,a,b,c,set);size=24;
   }else if(model==kSidChipModel){
+   {   // the chip's ADSR: on once any of its three knobs is set; unset, no envelope as before
+    SidChip::Adsr env;
+    const int* p=params.data()+kHiddenSlot0;
+    env.on=sid_adsr_on(params);
+    env.attack=p[0]<0?0:hidden_choice(p[0],16);env.decay=p[1]<0?0:hidden_choice(p[1],16);
+    env.sustain=p[2]<0?15:hidden_choice(p[2],16);env.bug=p[3]>=0&&hidden_choice(p[3],2)==1;env.release=p[4]<0?0:hidden_choice(p[4],16);
+    sid.set_adsr(env);
+   }
    if(strike)sid.start();
+   if(releaseEdge)sid.release();
    const auto sp=[&](int index){return params[index]<0?synth_param_default(model,index):params[index];};
    // Settings at Factory: the sound's own (a custom macro patch uses the model defaults).
    const bool named=!(code&kCustomFlag)&&var>=0&&var<16;
@@ -981,10 +1170,13 @@ struct Synth::State {
    const int extraModel=model-legacyModels-elementsProfiles;
    if(strike)additional.start(extraModel,a,b,c);
    additional.update(a,b,c,params);
-   if(is_gravity_model(model))additional.set_gravity_scale(params[2]<0?gravity_default_scale(model):gravity_scale_index(params[2]));
+   if(is_gravity_model(model)){
+    additional.set_gravity_scale(params[2]<0?gravity_default_scale(model):gravity_scale_index(params[2]));
+    additional.set_gravity_decay(params[kHiddenSlot0]<0?1.f:hidden_times(params[kHiddenSlot0]));
+   }
    size=24;for(int i=0;i<size;++i)out[i]=additional.next(hz,a,b,c);
   }
-  const int toneIndex=model>=24&&model<72?2:model>=94&&model<102?4:model>=102?0:-1;
+  const int toneIndex=model>=24&&model<72?2:model>=94&&model<102?4:model>=102?0:-1;   // folder synths returned above
   if(toneIndex>=0&&params[toneIndex]>=0&&params[toneIndex]<255){
    const float nativeRate=model<72?96000.f:48000.f;
    const float cutoff=120.f*std::pow((nativeRate*.45f)/120.f,parameter(toneIndex,1));
@@ -992,13 +1184,13 @@ struct Synth::State {
    for(int i=0;i<size;++i){tone+=coefficient*(out[i]-tone);out[i]=tone;}
   }else tone=out[size-1];
   if(model>=102&&params[1]>0){const float drive=1+7*parameter(1,0);for(int i=0;i<size;++i)out[i]=std::tanh(out[i]*drive)/std::tanh(drive);}
-  strike=false;
+  strike=false;releaseEdge=false;
  }
 };
 Synth::Synth():s_(new State){}
 Synth::~Synth()=default;
 void Synth::reset(){s_->~State();new(s_.get()) State;code_=-1;}
-void Synth::start(int code){code_=valid_code(code)?code:-1;s_->clock.restart(s_->size);std::fill(std::begin(s_->out),std::end(s_->out),0.f);s_->strike=true;s_->triggerBlocks=7;s_->transitionRemaining=0;s_->lastOutput=0;s_->silentSamples=0;s_->params=default_synth_params();}
+void Synth::start(int code){code_=valid_code(code)?code:-1;s_->clock.restart(s_->size);std::fill(std::begin(s_->out),std::end(s_->out),0.f);s_->strike=true;s_->triggerBlocks=7;s_->transitionRemaining=0;s_->lastOutput=0;s_->silentSamples=0;s_->released=s_->releaseEdge=false;s_->params=default_synth_params();}
 void Synth::update(int code,const SynthParams& params){
  if(!valid_code(code))return;
  if(code!=code_){
@@ -1040,7 +1232,214 @@ float Synth::next(float hz,float sampleRate){
  s_->lastOutput=output;return output;
 }
 bool Synth::decayed() const{
- return code_>=0&&synth_needs_strike(model_id(code_))&&s_->transitionRemaining==0&&
+ return code_>=0&&(synth_needs_strike(model_id(code_))||s_->released)&&s_->transitionRemaining==0&&
         s_->silentSamples>=static_cast<int>(kDecayedSeconds*s_->lastRate);
+}
+bool Synth::owns_release() const{
+ if(code_<0)return false;
+ const int model=model_id(code_);
+ return (model==kSidChipModel&&sid_adsr_on(s_->params))||dx_held(model,s_->params);
+}
+void Synth::release(){if(!s_->released){s_->released=true;s_->releaseEdge=true;}}
+// The values are the engines' own (their visual() says the layout): the gravity scenes and the granular clouds
+// (extra::Voice), DUB SIREN and ACID BOX. Other models leave kind NONE and their picture follows the output.
+void Synth::visual(SynthVisual& out) const{
+ out=SynthVisual{};
+ if(code_<0)return;
+ const int model=model_id(code_);out.model=model;
+ if(is_gravity_model(model)||(model>=94&&model<102)){
+  const int k=s_->additional.visual(out.v,out.events);
+  out.kind=k==0?SynthVisual::BOUNCE:k==1?SynthVisual::ORBIT:k==2?SynthVisual::RAIN:k==8?SynthVisual::GRAINS:SynthVisual::NONE;
+ }else if(model==kDubSirenModel){s_->dub.visual(out.v);out.kind=SynthVisual::SIREN;}
+ else if(model==kAcidBoxModel){s_->acid.visual(out.v);out.kind=SynthVisual::ACID;}
+}
+}
+
+// ── control lists (synth_controls.h) ─────────────────────────────────────────────────────────────
+namespace studio {
+namespace {
+// Built-in models' shown knobs get a group from their name; a folder synth names its own.
+const char* control_group(const char* name){
+ const std::string n=name;
+ const auto has=[&](const char* w){return n.find(w)!=std::string::npos;};
+ if(n=="Output tone"||n=="Drive"||has("Aux mix")||has("Accent")||has("Bit depth")||has("Sample rate"))return "Output";
+ if(has("Decay")||has("Sustain")||has("Env")||has("envelope")||has("Sweep")||has("Glide")||has("Coda"))return "Envelope";
+ if(has("LFO")||has("Vibrato")||has("Modulation")||has("PWM")||has("Motion")||has("Drift")||has("Arp")||has("Jitter")||has("Shimmer"))return "Modulation";
+ if(has("Cutoff")||has("Resonance")||has("HPF")||has("Filter")||has("colour")||has("Key follow")||has("Formant")||has("Throat"))return "Filter";
+ if(has("Bow")||has("Blow")||has("Strike")||has("Exciter")||has("Excitation"))return "Exciter";
+ if(has("Space")||has("Reverb")||has("Spatial"))return "Space";
+ return "Sound";
+}
+}
+ControlRole control_role_from_name(const char* name){
+ std::string n=name?name:"";
+ for(char& ch:n)ch=static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+ const auto has=[&](const char* w){return n.find(w)!=std::string::npos;};
+ if(has("fold"))return ControlRole::FOLD;
+ if(has("drive")||has("saturat")||has("shaper"))return ControlRole::DRIVE;
+ if(has("lfo")||has("vibrato")){
+  if(has("rate")||has("speed")||has("freq"))return ControlRole::LFO_RATE;
+  if(has("shape")||has("wave"))return ControlRole::LFO_SHAPE;
+  return ControlRole::NONE;
+ }
+ if(has("attack"))return ControlRole::ENV_ATTACK;
+ if(has("hold")&&!has("threshold"))return ControlRole::ENV_HOLD;
+ if(has("release"))return ControlRole::ENV_RELEASE;
+ if(has("sustain"))return ControlRole::ENV_SUSTAIN;
+ if(has("decay")&&!has("switch"))return ControlRole::ENV_DECAY;
+ if(has("cutoff"))return ControlRole::FILTER_CUTOFF;
+ if(has("resonance")||has("emphasis"))return ControlRole::FILTER_RES;
+ if(has("filter type")||has("filter mode"))return ControlRole::FILTER_TYPE;
+ if(has("wave")&&!has("table")&&!has("terrain"))return ControlRole::WAVE_SHAPE;
+ return ControlRole::NONE;
+}
+ControlRole synth_macro_role(int model,int index){
+ if(index<0||index>=macro_count(model))return ControlRole::NONE;
+ if(model>=kFirstFolderModel){const auto* f=folder_synth(model);if(f&&f->macroRoles[index])return static_cast<ControlRole>(f->macroRoles[index]);}
+ return control_role_from_name(macro_name(model,index));
+}
+ControlKind synth_control_kind(int model,int index){
+ if(model==kSingFrogModel&&index==kSingLyricParam)return ControlKind::TEXT;
+ int values[kMaxChoices];
+ const int n=synth_control_choices(model,index,values);
+ return n==2?ControlKind::SWITCH:n>2?ControlKind::LIST:ControlKind::CONTINUOUS;
+}
+int synth_control_choices(int model,int index,int* values){
+ if(index<0||index>=synth_control_count(model))return 0;
+ if(model>=kFirstFolderModel){
+  const int n=folder_synth(model)->controls[index].choices;
+  if(n<2||n>kMaxChoices)return 0;
+  for(int k=0;k<n;++k)values[k]=(k*256+128)/n;
+  return n;
+ }
+ const SynthControl c=synth_control(model,index);
+ if(!c.shown){   // a hidden list knob
+  const HiddenKnob* k;const int n=hidden_knobs(model,&k);const int at=index-synth_param_count(model);
+  if(at<0||at>=n||k[at].format!=kChoice)return 0;
+  for(int i=0;i<k[at].choices;++i)values[i]=choice_value(i,k[at].choices);
+  return k[at].choices;
+ }
+ if(model==kSingFrogModel&&index==kSingLyricParam)return 0;
+ // The app steps a listed control one choice a press: walk those steps from the lowest.
+ int v=synth_param_adjust(model,c.slot,0,-1,false),n=0;
+ if(v<0)return 0;
+ while(n<kMaxChoices){
+  values[n++]=v;
+  const int next=synth_param_adjust(model,c.slot,v,1,false);
+  if(next<=v)return n>1?n:0;
+  if(next-v==1&&n>8)return 0;   // single steps: a continuous control
+  v=next;
+ }
+ return 0;
+}
+namespace {
+// Plaits' engines read these macros through a HysteresisQuantizer2 (not symmetric) after `* 1.02`: choice k
+// is centred at (k + .5) / (count * 1.02).
+int quantised_choices(int count,int* values){
+ for(int k=0;k<count;++k)values[k]=std::clamp(static_cast<int>(std::lround((k+.5f)/(count*1.02f)*255.f)),0,255);
+ return count;
+}
+bool plaits_chord_macro(int model,int index){return index==0&&(model==6||model==7||model==14);}
+}
+int synth_macro_choices(int model,int index,int* values){
+ if(model>=2&&model<=4&&index==0)return quantised_choices(32,values);    // DX patch: 32 per bank
+ if(plaits_chord_macro(model,index))return quantised_choices(11,values); // chord_bank.cc's eleven chords
+ return 0;
+}
+std::string synth_macro_choice_name(int model,int index,int choice){
+ if(model>=2&&model<=4&&index==0&&choice>=0&&choice<32){
+  const uint8_t* v=plaits::fm_patches_table[model-2]+choice*128;   // packed DX7 voices, the name at 118
+  std::string name;
+  for(int i=118;i<128;++i){const char ch=static_cast<char>(v[i]);name+=(ch>=32&&ch<127)?ch:'?';}
+  while(!name.empty()&&name.back()==' ')name.pop_back();
+  return std::to_string(choice+1)+" "+name;
+ }
+ if(plaits_chord_macro(model,index)&&choice>=0&&choice<11){
+  static const char* chords[]={"OCT","5","sus4","m","m7","m9","m11","69","M9","M7","M"};
+  return chords[choice];
+ }
+ return {};
+}
+bool synth_control_active(int model,int slot,const SynthParams& params){
+ if(model>=0&&model<19&&!(model>=2&&model<=4)){   // Plaits' oscillator engines
+  const bool pluck=plaits_pluck(model,params);
+  if(slot==0||slot==kPlaitsEnvFmSlot||slot==kPlaitsEnvTimbreSlot||slot==kPlaitsEnvMorphSlot)return pluck;
+  if(slot==3)return !pluck;                        // Accent: the struck gate sets the level
+ }
+ if(model>=2&&model<=4&&slot==0)return false;     // DX: the aux output is the main one
+ if(model>=24&&model<72&&(slot==kHiddenSlot0+2||slot==kHiddenSlot0+3)){
+  for(int i=4;i<=6;++i)if(params[size_t(kHiddenSlot0+i)]>0)return true;
+  return false;
+ }
+ return true;
+}
+const char* synth_control_inactive_reason(int model,int slot){
+ if(model>=2&&model<=4&&slot==0)return "No effect on the DX engines: their second output is the same sound.";
+ if(model>=0&&model<19&&slot==3)return "With Trigger on Pluck the gate sets the level, so Accent rests.";
+ if(model>=0&&model<19)return "Acts only with Trigger on Pluck.";
+ if(model>=24&&model<72)return "Acts only when the envelope moves something (Env to timbre, color or pitch).";
+ return "";
+}
+
+int synth_control_count(int model){
+ if(model>=kFirstFolderModel){const auto* f=folder_synth(model);return f?f->controlCount:0;}
+ const HiddenKnob* k;return synth_param_count(model)+hidden_knobs(model,&k);
+}
+SynthControl synth_control(int model,int index){
+ SynthControl c;
+ if(index<0||index>=synth_control_count(model))return c;
+ if(model>=kFirstFolderModel){
+  const auto& f=folder_synth(model)->controls[index];
+  c.name=f.name;c.group=f.group;c.slot=index;c.def=f.def;c.shown=index<folder_synth(model)->shownControls;
+  c.role=f.role?static_cast<ControlRole>(f.role):control_role_from_name(f.name);return c;
+ }
+ const int shown=synth_param_count(model);
+ if(index<shown){c.name=synth_param_name(model,index);c.group=control_group(c.name);c.slot=index;c.def=synth_param_default(model,index);c.shown=true;c.role=control_role_from_name(c.name);
+  // Plaits' LPG "Decay" only shapes a level that moves mid-note: a held note is the gate, so no envelope picture.
+  if(model<24&&plaits_lpg(model)&&index==0)c.role=ControlRole::NONE;
+  return c;}
+ const HiddenKnob* k;const int n=hidden_knobs(model,&k);
+ if(index-shown>=n)return c;
+ const HiddenKnob& h=k[index-shown];
+ c.name=h.name;c.group=h.group;c.slot=h.slot;c.def=h.def;c.role=control_role_from_name(h.name);return c;
+}
+std::string synth_control_value(int model,int index,int value){
+ const SynthControl c=synth_control(model,index);
+ if(c.slot<0)return "";
+ if(c.shown||model>=kFirstFolderModel)return synth_param_value(model,c.slot,value);
+ const HiddenKnob* k;const int n=hidden_knobs(model,&k);const int at=index-synth_param_count(model);
+ if(at<0||at>=n)return "";
+ const HiddenKnob& h=k[at];
+ const int v=value<0?h.def:std::clamp(value,0,255);
+ char text[24];
+ switch(h.format){
+  case kChoice:return h.names[hidden_choice(v,h.choices)];
+  case kAttackTime:if(v==0)return "Instant";[[fallthrough]];
+  case kSeconds:{const float t=model==kDubSirenModel?hidden_ping_seconds(v):h.format==kAttackTime?hidden_attack_seconds(v):hidden_seconds(v);
+   if(t<1.f)std::snprintf(text,sizeof(text),"%.0f ms",t*1000.f);else std::snprintf(text,sizeof(text),"%.2f s",t);return text;}
+  case kOctaves:std::snprintf(text,sizeof(text),"%.1f oct",hidden_octaves(v));return text;
+  case kTimes:std::snprintf(text,sizeof(text),"x %.2f",hidden_times(v));return text;
+  case kPercent:std::snprintf(text,sizeof(text),"%.0f %%",v*100.f/255.f);return text;
+  case kBraidsTime:{const float t=braids_env_seconds(v/2);
+   if(t<.01f)std::snprintf(text,sizeof(text),"%.1f ms",t*1000.f);else if(t<1.f)std::snprintf(text,sizeof(text),"%.0f ms",t*1000.f);
+   else std::snprintf(text,sizeof(text),"%.2f s",t);return text;}
+  default:std::snprintf(text,sizeof(text),"%+.0f %%",value<0?0.f:(v-128)*100.f/127.f);return text;
+ }
+}
+int synth_control_adjust(int model,int index,int value,int direction,bool coarse){
+ const SynthControl c=synth_control(model,index);
+ if(c.slot<0)return value;
+ if(model>=kFirstFolderModel&&!c.shown){
+  const auto& f=folder_synth(model)->controls[index];
+  value=value<0?f.def:std::clamp(value,0,255);const int sign=direction>0?1:direction<0?-1:0;
+  if(f.choices>1)return (std::clamp(value*f.choices/256+sign,0,f.choices-1)*256+128)/f.choices;
+  return std::clamp(value+sign*(coarse?16:1),0,255);
+ }
+ if(c.shown)return synth_param_adjust(model,c.slot,value,direction,coarse);
+ value=value<0?c.def:std::clamp(value,0,255);
+ const int sign=direction>0?1:direction<0?-1:0;
+ const HiddenKnob* k;const int n=hidden_knobs(model,&k);const int at=index-synth_param_count(model);
+ if(at>=0&&at<n&&k[at].format==kChoice){const int m=k[at].choices;return choice_value(std::clamp(hidden_choice(value,m)+sign,0,m-1),m);}
+ return std::clamp(value+sign*(coarse?16:1),0,255);
 }
 }

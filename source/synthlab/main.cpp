@@ -202,6 +202,17 @@ struct Player {
     std::atomic<int>  voiceLimit{8};
     const std::atomic<int>* pianoSounding = nullptr;
     std::atomic<int>  muteMask{0}, soloMask{0};   // one bit per MIDI channel; any solo wins over mute
+    // For the parts table's meters: per channel, the notes sounding now and the last note-on's velocity
+    // (the UI takes it and sets 0).
+    std::atomic<int>  chanOn[16] = {}, chanHit[16] = {};
+    void note_seen(int ch, bool on, int vel) {
+        if (on) {
+            chanOn[ch].fetch_add(1, std::memory_order_relaxed);
+            chanHit[ch].store(std::max(vel, 1), std::memory_order_relaxed);
+        } else if (chanOn[ch].load(std::memory_order_relaxed) > 0) {
+            chanOn[ch].fetch_sub(1, std::memory_order_relaxed);
+        }
+    }
     // Audio thread only (or with the hook detached).
     int64_t pos = 0;
     size_t  idx = 0;
@@ -231,11 +242,13 @@ struct Player {
         mainOn[n] = false;
         mainHeld[n] = false;
         mainCount.fetch_sub(1, std::memory_order_relaxed);
+        note_seen(mainChannel.load(std::memory_order_relaxed) & 15, false, 0);
     }
 
     void silence() {
         if (sf) for (int c = 0; c < 16; ++c) tsf_channel_sounds_off_all(sf, c);
         silence_main();
+        for (auto& c : chanOn) c.store(0, std::memory_order_relaxed);
     }
     void dispatch(const lab::MidiEvent& e) {
         const int ch = e.status & 0x0F, hi = e.status & 0xF0;
@@ -260,6 +273,7 @@ struct Player {
                           voiceLimit.load(std::memory_order_relaxed)) return;
             mainOn[e.d1] = on;
             mainHeld[e.d1] = false;
+            note_seen(ch, on, e.d2);
             mainCount.fetch_add(on ? 1 : -1, std::memory_order_relaxed);
             // On channel 1, which plays the instrument under test.
             const uint8_t m[3] = {static_cast<uint8_t>(on ? 0x90 : 0x80), e.d1, e.d2};
@@ -268,8 +282,8 @@ struct Player {
         }
         if (!sf) return;
         switch (hi) {
-            case 0x90: if (e.d2) { tsf_channel_note_on(sf, ch, e.d1, e.d2 / 127.f); break; } [[fallthrough]];
-            case 0x80: tsf_channel_note_off(sf, ch, e.d1); break;
+            case 0x90: if (e.d2) { tsf_channel_note_on(sf, ch, e.d1, e.d2 / 127.f); note_seen(ch, true, e.d2); break; } [[fallthrough]];
+            case 0x80: tsf_channel_note_off(sf, ch, e.d1); note_seen(ch, false, 0); break;
             case 0xB0: tsf_channel_midi_control(sf, ch, e.d1, e.d2); break;
             case 0xC0: tsf_channel_set_presetnumber(sf, ch, e.d1, ch == 9); break;
             case 0xE0: tsf_channel_set_pitchwheel(sf, ch, e.d1 | (e.d2 << 7)); break;
@@ -335,6 +349,7 @@ struct Lab {
     std::map<int, std::vector<int>> down;
     int  refs[128] = {};
     std::atomic<int> sounding{0};
+    bool showMidiTab = false;       // --shot: open the MIDI file tab once
     bool accordionChords = false;   // the split keyboard's buttons: false single notes, true chords
     int scaleRoot = 0, scale = 0;   // single notes: the key (0 = C) and the scale (kScales)
     std::map<int, int> downKey;     // source -> the piano key / button it holds, to light it   // notes the piano holds now (the MIDI player reads it)
@@ -1266,7 +1281,19 @@ void midi_page(Lab& lab) {
         if (ImGui::SmallButton("Clear mutes and solos")) { p.muteMask = 0; p.soloMask = 0; }
     }
     if (!hasFile) { ImGui::TextDisabled("Load a .mid file (H:\\Semple Packs\\MIDI Library has a sorted collection)."); return; }
-    if (ImGui::BeginTable("parts", 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
+    // Each part's meter: jumps to the velocity of every note it starts and falls back over about half a
+    // second; stays faintly lit while it holds notes. Smoothed here, per frame.
+    static float level[16] = {};
+    const float fall = std::exp(-ImGui::GetIO().DeltaTime * 6.f);
+    for (int c = 0; c < 16; ++c) {
+        level[c] *= fall;
+        const int hit = p.chanHit[c].exchange(0, std::memory_order_relaxed);
+        if (hit) level[c] = std::max(level[c], hit / 127.f);
+        if (p.chanOn[c].load(std::memory_order_relaxed) > 0) level[c] = std::max(level[c], .3f);
+        if (!p.playing) level[c] = 0.f;
+    }
+    if (ImGui::BeginTable("parts", 7, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
+        ImGui::TableSetupColumn("Playing", ImGuiTableColumnFlags_WidthFixed, 90);
         ImGui::TableSetupColumn("Main", ImGuiTableColumnFlags_WidthFixed, 50);
         ImGui::TableSetupColumn("Mute", ImGuiTableColumnFlags_WidthFixed, 50);
         ImGui::TableSetupColumn("Solo", ImGuiTableColumnFlags_WidthFixed, 50);
@@ -1276,6 +1303,27 @@ void midi_page(Lab& lab) {
         ImGui::TableHeadersRow();
         for (const auto& part : p.file.parts) {
             ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            {
+                // A dot that lights with each note and a bar as loud as it; the main part's in orange.
+                const float lv = level[part.channel & 15];
+                const bool isMain = p.mainChannel == part.channel;
+                ImDrawList* dl = ImGui::GetWindowDrawList();
+                const ImVec2 o = ImGui::GetCursorScreenPos();
+                const float h = ImGui::GetTextLineHeight();
+                const ImVec4 on = isMain ? ImVec4(1.f, .62f, .2f, 1.f) : ImVec4(.35f, .9f, .45f, 1.f);
+                const ImVec4 off(.25f, .25f, .3f, 1.f);
+                auto mix = [&](float t) {
+                    return ImGui::GetColorU32(ImVec4(off.x + (on.x - off.x) * t, off.y + (on.y - off.y) * t,
+                                                     off.z + (on.z - off.z) * t, 1.f));
+                };
+                dl->AddCircleFilled(ImVec2(o.x + h * .5f, o.y + h * .5f), h * .32f, mix(std::min(1.f, lv * 1.6f)), 16);
+                const float bx = o.x + h * 1.2f, bw = 60.f;
+                dl->AddRectFilled(ImVec2(bx, o.y + h * .3f), ImVec2(bx + bw, o.y + h * .7f), ImGui::GetColorU32(off), 2.f);
+                if (lv > .01f)
+                    dl->AddRectFilled(ImVec2(bx, o.y + h * .3f), ImVec2(bx + bw * lv, o.y + h * .7f), mix(1.f), 2.f);
+                ImGui::Dummy(ImVec2(bx + bw - o.x, h));
+            }
             ImGui::TableNextColumn();
             const bool main = p.mainChannel == part.channel;
             if (ImGui::RadioButton(fmt("##m%d", part.channel).c_str(), main))
@@ -1380,7 +1428,11 @@ void lab_frame(Lab& lab) {
         if (ImGui::BeginTabItem("Synth")) { synth_page(lab); ImGui::EndTabItem(); }
         if (ImGui::BeginTabItem("Instrument")) { instrument_page(lab); ImGui::EndTabItem(); }
         if (ImGui::BeginTabItem("Effects")) { effects_page(lab); ImGui::EndTabItem(); }
-        if (ImGui::BeginTabItem("MIDI file")) { midi_page(lab); ImGui::EndTabItem(); }
+        if (ImGui::BeginTabItem("MIDI file", nullptr, lab.showMidiTab ? ImGuiTabItemFlags_SetSelected : 0)) {
+            midi_page(lab);
+            ImGui::EndTabItem();
+        }
+        lab.showMidiTab = false;
         ImGui::EndTabBar();
     }
     ImGui::EndChild();
@@ -1575,7 +1627,11 @@ int main(int argc, char** argv) {
         return bad ? 1 : 0;
     }
     // --shot <folder>: draws the accordion (notes, then chords) in a hidden window, saves both as BMP, quits.
+    // --shot <folder> [file.mid [seconds]]: with a MIDI file, also plays it and saves midi.bmp of the parts table after
+    // the given seconds (4 by default).
     const std::string shotDir = argc > 2 && std::strcmp(argv[1], "--shot") == 0 ? argv[2] : "";
+    const std::string shotMidi = !shotDir.empty() && argc > 3 ? argv[3] : "";
+    const Uint32 shotWaitMs = argc > 4 ? static_cast<Uint32>(std::clamp(std::atoi(argv[4]), 1, 600)) * 1000u : 4000u;
     SDL_SetMainReady();
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0");
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) return 1;
@@ -1629,6 +1685,13 @@ int main(int argc, char** argv) {
                                               (shotDir.empty() ? 0 : SDL_WINDOW_HIDDEN));
         if (!shotDir.empty()) lab.set.layout = 1;   // not saved
         int shotFrame = 0;
+        Uint32 shotStart = 0;
+        if (!shotMidi.empty()) {
+            lab.load_midi(shotMidi);
+            lab.player.restart = true;
+            lab.player.playing = true;
+            shotStart = SDL_GetTicks();
+        }
         SDL_Renderer* renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_PRESENTVSYNC | SDL_RENDERER_ACCELERATED);
         IMGUI_CHECKVERSION();
         ImGui::CreateContext();
@@ -1742,7 +1805,17 @@ int main(int argc, char** argv) {
                     SDL_SaveBMP(shot, (shotDir + (shotFrame == 10 ? "/notes.bmp" : "/chords.bmp")).c_str());
                 SDL_FreeSurface(shot);
                 lab.accordionChords = true;
-                if (shotFrame == 20) running = false;
+                if (shotFrame == 20 && shotMidi.empty()) running = false;
+                if (shotFrame == 20) lab.showMidiTab = true;
+            }
+            if (!shotMidi.empty() && shotFrame > 20 && SDL_TICKS_PASSED(SDL_GetTicks(), shotStart + shotWaitMs)) {
+                int w = 0, h = 0;
+                SDL_GetRendererOutputSize(renderer, &w, &h);
+                SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+                if (shot && SDL_RenderReadPixels(renderer, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch) == 0)
+                    SDL_SaveBMP(shot, (shotDir + "/midi.bmp").c_str());
+                SDL_FreeSurface(shot);
+                running = false;
             }
             SDL_RenderPresent(renderer);
         }

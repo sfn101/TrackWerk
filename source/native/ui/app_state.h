@@ -20,6 +20,7 @@
 #include "studio_workspace.h"
 #include "ui/folder_config.h"
 #include "ui/fx_helper.h"
+#include "ui/instrument_picker.h"
 #include "ui/map_picker.h"
 #include "ui/modules/audio_drivers.h"
 #include "ui/modules/confirm_dialog.h"
@@ -284,6 +285,7 @@ struct AppState {
 
     FxHelperState fxHelper{};     // ui/fx_helper.h
     MapPickerState mapPicker{};   // ui/map_picker.h
+    InstrumentPickerState instrumentPicker{};   // ui/instrument_picker.h
 
     FileBrowserState fileBrowser{};
 
@@ -494,7 +496,7 @@ inline bool stretch_editor_up(const AppState& s) {
 // The EQ and theme editors replace the module and leave the frame bright, so they are not here.
 inline bool modal_backdrop_active(const AppState& s) {
     // A load is not here: its strip dims nothing.
-    return s.qwerty.isOpen || s.confirm.is_open() || s.fxHelper.isOpen || s.mapPicker.isOpen ||
+    return s.qwerty.isOpen || s.confirm.is_open() || s.fxHelper.isOpen || s.mapPicker.isOpen || s.instrumentPicker.isOpen ||
            s.helpOpen || s.helpFull || s.renderDialog.isOpen || send_editor_drawn(s) ||
            stretch_editor_up(s) || s.audioDrivers.isOpen;
 }

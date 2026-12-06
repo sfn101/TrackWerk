@@ -18,6 +18,7 @@
 #include "ui/clipboard.h"
 #include "ui/helpers.h"
 #include "ui/modules/fx_helper_overlay.h"
+#include "ui/modules/instrument_picker_overlay.h"
 #include "ui/modules/map_picker_overlay.h"
 #include "ui/modules/render_dialog.h"
 #include "ui/song_pointer.h"
@@ -721,6 +722,7 @@ void TrackerLayout::draw_overlays(Canvas& c, const AppState& s) {
     const Theme& t = s.theme;
     draw_fx_helper(c, s.fxHelper, t);
     draw_map_picker(c, s.mapPicker, t);
+    if (s.project) draw_instrument_picker(c, s.instrumentPicker, s.project->instruments, t);
     if (send_editor_drawn(s)) draw_send_editor(c, s.sendEditor, *s.project, t);
     draw_render_dialog(c, s.renderDialog, *s.project, s.isRendering, s.renderProgress, t);
     if (s.qwerty.isOpen) qwerty_.draw(c, s.qwerty, t);

@@ -593,9 +593,15 @@ class InputDispatcher {
     bool on_map_dest_cell() const;
     void apply_map_picker_choice();
 
+    // ── The instrument list over a phrase's instrument cell (ui/dispatch/layers/instrument_picker.cpp)
+    GestureResult instrument_picker_layer(Gesture g);
+    bool on_phrase_instrument_cell() const;
+    void open_instrument_picker();
+
     bool qwerty_open() const { return s_.qwerty.isOpen; }
     bool fx_helper_open() const { return s_.fxHelper.isOpen; }
     bool map_picker_open() const { return s_.mapPicker.isOpen; }
+    bool instrument_picker_open() const { return s_.instrumentPicker.isOpen; }
     bool local_sample_range_open() const { return s_.localSampleRange.isOpen; }
     GestureResult local_sample_range_layer(Gesture g);
     void poll_local_sample_range();

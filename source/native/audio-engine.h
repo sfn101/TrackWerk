@@ -418,8 +418,9 @@ public:
     void clearScheduledNotes();
 
     // Clear notes and kills at or after fromFrame. `trackId >= 0` clears one track — a LIVE launch
-    // rewinds only the track it relaunches.
-    void clearScheduledNotesFrom(int64_t fromFrame, int trackId = -1);
+    // rewinds only the track it relaunches. `resetGranular` false keeps the granular step state, so an
+    // export's tail rings as the song left it.
+    void clearScheduledNotesFrom(int64_t fromFrame, int trackId = -1, bool resetGranular = true);
 
     // 16 rows × 8 bytes: transpose, volume, then three (fxType, fxValue) pairs.
     void loadTable(int tableId, const uint8_t* rowData);

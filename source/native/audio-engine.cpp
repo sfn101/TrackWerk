@@ -414,10 +414,11 @@ void AudioEngine::clearScheduledNotes() {
     granularResetRequest.fetch_add(1, std::memory_order_release);
 }
 
-void AudioEngine::clearScheduledNotesFrom(int64_t fromFrame, int trackId) {
+void AudioEngine::clearScheduledNotesFrom(int64_t fromFrame, int trackId, bool resetGranular) {
     noteQueue.clearFrom(fromFrame, trackId);
     killQueue.clearFrom(fromFrame, trackId);
     paramUpdateQueue.clearFrom(fromFrame, trackId);
+    if (!resetGranular) return;
     if (trackId < 0) {
         for (int t = 0; t < SONG_SAMPLE_VOICES; ++t) scheduleGranularTrackReset(fromFrame, t);
     } else {

@@ -16,9 +16,7 @@ Unique designs:
 
 | Synth | Picture |
 |---|---|
-| S GRAVITY BOUNCE | one ball per sounding voice, at the engine's own height; each bell it strikes spreads a ring on the floor |
-| S ORBIT BELLS | one body per voice at the engine's orbit phase, fastest near the sun; the spoke it crosses lights as it strikes |
-| S GRAVITY RAIN | each voice's streams (1-3, by density); each drop falls as the engine counts its time to landing, and ripples where it lands |
+| S GRAVITY BOUNCE, S ORBIT BELLS, S GRAVITY RAIN | a **strike field**: every bell you hear is a dot where it sounded (time runs to the left, 4 s across), as high as its pitch, as big as it was struck, with a tail that fades exactly as that bell rings out (its own decay); one colour per note held. On the left, small, the scene making the strikes: one ball per voice at the engine's height, one body per voice at its orbit phase, or each voice's 1-3 rain streams with ripples where drops land. The engine has 4 bells per note, so at most 4 tails ring at once per note, as in the sound |
 | FROGGY, CROAKER | the app's frog stage, as it is |
 | DUB SIREN | the pitch the engine plays now (LFO and sweep, in octaves from the note), traced over time |
 | FM SYSEX | the six operators as boxes, brightness from the sound's level |

@@ -79,6 +79,11 @@ struct SceneState {
     float    hit[32] = {};
     float    drop[32][3] = {};
     float    trail[160] = {};    // DUB SIREN: the pitch over the last frames, newest last
+    // Gravity's strike field: each voice's bells as last seen, and the strikes heard (time s, MIDI pitch,
+    // strength, decay per sample, voice slot, alive).
+    float    bell[32][4] = {}, bellRatio[32][4] = {};
+    float    strikes[96][6] = {};
+    int      strikeAt = 0;
 };
 void draw_scene(Canvas& c, int x, int y, int w, int h, const SceneInput& in, SceneState& st, const Theme& t);
 

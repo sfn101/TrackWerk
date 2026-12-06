@@ -123,13 +123,13 @@ public:
 
     // The picture (SynthVisual): v[0] height, v[1] velocity, v[2] orbit phase, v[3] streams; per drop i
     // v[4+3i] time to landing, v[5+3i] its whole fall time, v[6+3i] its height; per bell k v[13+3k] ratio,
-    // v[14+3k] level (envelope x attack), v[15+3k] decay per sample.
+    // v[14+3k] level (its envelope; set to the strike's strength on a strike), v[15+3k] decay per sample.
     void visual(float* v, uint32_t& events) const {
         v[0] = height_; v[1] = velocity_; v[2] = orbit_; v[3] = float(streams_);
         for (int i = 0; i < 3; ++i) { v[4 + 3 * i] = drops_[size_t(i)]; v[5 + 3 * i] = dropTime_[size_t(i)]; v[6 + 3 * i] = dropHeight_[size_t(i)]; }
         for (int k = 0; k < 4; ++k) {
             const Bell& b = bells_[size_t(k)];
-            v[13 + 3 * k] = b.ratio; v[14 + 3 * k] = b.envelope * b.attack; v[15 + 3 * k] = b.decay;
+            v[13 + 3 * k] = b.ratio; v[14 + 3 * k] = b.envelope; v[15 + 3 * k] = b.decay;
         }
         events = strikes_;
     }

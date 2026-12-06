@@ -78,6 +78,7 @@ class SdlAudioEngine : public AudioBackend {
     void*             monitorUser_   = nullptr;
     bool              strictRoute_  = false;
     std::string       openedAudiodev_;
+    bool              lastOpenFailed_ = false;  // the next open's report stays quiet
 };
 
 #endif  // POCKETTRACKER_SDL_AUDIO_ENGINE_H

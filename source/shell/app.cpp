@@ -611,6 +611,7 @@ class FrameLoop {
     void update_skin(bool useTouch, bool padChoice);
     void update_overlay();
     void sync_audio_output(Uint64 now);
+    void output_opened_by_select();
     void poll_audio_drivers_chord(Uint64 now);
     void handle_input(Uint64 now);
     void handle_sdl_event(const SDL_Event& e, Uint64 now);
@@ -744,6 +745,7 @@ class FrameLoop {
     void frame_motion();
 
     Uint64   audioReopenMs = 0;  // when the next reopen attempt may run; 0 = at once
+    bool     reopenFailing = false;
     uint64_t midiSeen      = 0;  // messages the audio thread had handled at the last tick
     Uint64   midiClockPrintMs = 0;   // the trace's once-a-second clock line
     uint64_t midiClockTicks   = 0;
@@ -999,6 +1001,14 @@ void FrameLoop::update_overlay() {
 
 // SETTINGS > AUDIO OUT: the row edits an index, the switch happens here (at boot from the saved NAME).
 // The name is rewritten only when a pick plays, so a driver absent at boot is tried again next launch.
+// Started with no device, an output picked in AUDIO OUT (an ASIO driver) is open now: the reopen
+// loop must not close it again to retry.
+void FrameLoop::output_opened_by_select() {
+    if (!bg.audioClosed || bg.backgrounded) return;
+    bg.audioClosed = false;
+    reopenFailing  = false;
+}
+
 void FrameLoop::sync_audio_output(Uint64 now) {
     if (!cfg.audioOutputs) return;
     cfg.audioOutputs->poll(static_cast<uint64_t>(now));
@@ -1024,6 +1034,7 @@ void FrameLoop::sync_audio_output(Uint64 now) {
         std::string err;
         if (saved > 0 && saved != cfg.audioOutputs->active()) {
             if (cfg.audioOutputs->select(saved, err)) {
+                output_opened_by_select();
                 state.statusMessage = "AUDIO OUT: " + sv.audioOutput;
                 state.statusSuccess = true;
             } else {
@@ -1037,6 +1048,7 @@ void FrameLoop::sync_audio_output(Uint64 now) {
         const std::string& want = outs[static_cast<size_t>(pick)];
         std::string        err;
         if (cfg.audioOutputs->select(pick, err)) {
+            output_opened_by_select();
             sv.audioOutput = want;
             if (shownAudioOut >= 0) {
                 state.statusMessage = "AUDIO OUT: " + want;
@@ -1285,9 +1297,20 @@ void FrameLoop::reopen_audio_if_lost(Uint64 now) {
             derive_midi_auto_offset(audio, engineRef, state);
             host.set_midi_offset_ms(ui::midi_offset_in_force(state.settings, state.midiAutoOffsetMs));
             std::printf("audio:   device reopened\n");
+            if (reopenFailing) {
+                state.statusMessage = "AUDIO OUTPUT OPENED";
+                state.statusSuccess = true;
+            }
+            reopenFailing = false;
         } else {
             audioReopenMs = now + 500;
-            std::printf("audio:   reopen FAILED - retrying\n");
+            // Said once per outage: with no device at all this retries for the whole session.
+            if (!reopenFailing) {
+                std::printf("audio:   reopen FAILED - retrying every 500 ms\n");
+                state.statusMessage = "NO AUDIO OUTPUT";
+                state.statusSuccess = false;
+            }
+            reopenFailing = true;
         }
         std::fflush(stdout);
     }
@@ -1879,6 +1902,7 @@ int run(const AppConfig& cfg) {
     const bool midiInPortWasOpen = cfg.midiIn && cfg.midiIn->is_open();
 
     BackgroundContext bg{&host, &dispatch, &filesystem, &state, &audio, cfg.console, &cfg.background};
+    bg.audioClosed = !cfg.audioOpen;
 
     FrameLoop loop(cfg, host, midiInConsole, state, dispatch, input, screen, bg);
 

@@ -353,10 +353,10 @@ const Named kControlNames[] = {
     {"ADSR bug", "The real chip's bug: a note started too soon after the last one stays silent."},
     {"Release", "The chip's release: how long the note fades after the key is let go."},
     {"Sustain", "The chip's sustain level, 0 to 15."},
-    {"Drift", "The module's VCO drift: a slow, random pitch wander, like an analogue oscillator."},
-    {"Signature", "The module's per-unit waveshaper: the small imperfections that make each Braids sound its own."},
-    {"Env attack", "The module's own envelope: how long it rises."},
-    {"Env decay", "The module's own envelope: how long it falls."},
+    {"Drift", "The module's VCO drift: a slow, random pitch wander, like an analogue oscillator. Full is the module's strongest setting."},
+    {"Signature", "The module's per-unit waveshaper: the small imperfections that make each Braids sound its own. Full is the module's strongest setting."},
+    {"Env attack", "The module's own envelope: how long it rises, from 0.75 ms (the engine's fastest: the envelope steps once per 24-sample block) to 6 s."},
+    {"Env decay", "The module's own envelope: how long it falls, from 0.75 ms to 6 s."},
     {"Env to color", "How far the module's envelope moves Color on each note."},
     {"Env to pitch", "How far the module's envelope bends the pitch up on each note."},
     {"Ping length", "How long the ping rings."},
@@ -392,6 +392,7 @@ std::string synth_control_help(int model, int slot) {
     if (model < 24 && name == "Decay") return "How long the low-pass gate takes to close after each pluck (with Trigger on Pluck).";
     if (model >= 72 && model < 78 && name == "Aux mix") return "Blends the odd output with the even one: odd and even partials, or odd and even strings.";
     if (model < 24 && name == "Aux mix") return std::string("Blends in the engine's second output: ") + kPlaits[model][3] + ".";
+    if (model >= 24 && model < 72 && name == "Env to timbre") return "How far the module's envelope moves Timbre up on each note.";
     if (model == kSidChipModel && name == "Attack") return "The chip's attack: how long the note takes to reach full level.";
     if (model == kSidChipModel && name == "Decay") return "The chip's decay: how long it falls to the sustain level.";
     if (model == kSidChipModel && name == "Wave") return "The chip's wave: triangle, saw, pulse, noise or their mixes.";

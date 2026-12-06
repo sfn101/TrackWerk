@@ -46,3 +46,12 @@ The Synth tab lists everything that belongs to the synth first; the instrument's
 
 - Lab: tooltips on ENGINE/SHAPE, the XY choices, Pluck and the envelope knobs.
 - App, when it moves: `studio_help.cpp` (ENGINE/SHAPE, the XY pad), the manual's Studio section (PLAITS and BRAIDS, their engines by type).
+
+## BRAIDS envelope, drift and signature as knobs (2026-12-06)
+
+The owner: every limit must come from the engine, never from our interface. The first version copied the module's
+menu: 16 steps for the envelope and its amounts, 5 for drift and signature. The engine takes more, so all seven are
+knobs over its whole range: the envelope times on its 128-entry rate table (0.75 ms, the fastest the engine can step
+once per 24-sample block, to 6 s; the menu stopped at 4.6 s), the amounts, drift and signature scaled smoothly up to
+the module's top setting. Unset, each sounds exactly as before (decay rests on the module's step 7, entry 56). True
+0 ms attack is not possible in the engine.

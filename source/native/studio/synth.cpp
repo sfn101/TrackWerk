@@ -779,17 +779,15 @@ std::string synth_param_value(int model,int index,int value){
 }
 namespace {
 // Hidden knobs (synth_controls.h): every one plays as today while unset (-1).
-enum HiddenFormat{kSignedPercent,kChoice,kAttackTime,kSeconds,kOctaves,kTimes};
+enum HiddenFormat{kSignedPercent,kChoice,kAttackTime,kSeconds,kOctaves,kTimes,kPercent,kBraidsTime};
 struct HiddenKnob{const char* name;const char* group;int slot;int def;int format;int choices;const char* const* names;};
 const char* const kGateNames[]={"Pluck","Held"};
 const char* const kOffOnNames[]={"Off","On"};
-const char* const kIntensityNames[]={"Off","1","2","3","4"};
 const char* const kSidAttackNames[]={"2 ms","8 ms","16 ms","24 ms","38 ms","56 ms","68 ms","80 ms","100 ms","250 ms","500 ms","800 ms","1 s","3 s","5 s","8 s"};
 const char* const kSidDecayNames[]={"6 ms","24 ms","48 ms","72 ms","114 ms","168 ms","204 ms","240 ms","300 ms","750 ms","1.5 s","2.4 s","3 s","9 s","15 s","24 s"};
 const char* const kSidSustainNames[]={"0","1","2","3","4","5","6","7","8","9","10","11","12","13","14","15"};
 const char* const kPluckNames[]={"Sustain","Pluck"};
 // Braids' AD envelope steps (settings 0-15, firmware index ×8 into lut_env_portamento_increments, 4 kHz blocks).
-const char* const kBraidsEnvNames[]={"1 ms","3 ms","7 ms","17 ms","35 ms","68 ms","124 ms","212 ms","346 ms","543 ms","825 ms","1.2 s","1.8 s","2.5 s","3.4 s","4.6 s"};
 constexpr int choice_value(int k,int n){return (k*256+128)/n;}
 const HiddenKnob kPlaitsEnv[]={{"Env to FM","Modulation",kPlaitsEnvFmSlot,128,kSignedPercent,0,nullptr},
                               {"Env to timbre","Modulation",kPlaitsEnvTimbreSlot,128,kSignedPercent,0,nullptr},
@@ -812,13 +810,17 @@ const HiddenKnob kSid[]={{"Attack","Envelope",kHiddenSlot0,choice_value(0,16),kC
                         {"ADSR bug","Envelope",kHiddenSlot0+3,choice_value(0,2),kChoice,2,kOffOnNames},
                         {"Release","Envelope",kHiddenSlot0+4,choice_value(0,16),kChoice,16,kSidDecayNames}};
 const HiddenKnob kDco[]={{"Filter attack","Envelope",kHiddenSlot0,23,kSeconds,0,nullptr}};
-const HiddenKnob kBraids[]={{"Drift","Character",kHiddenSlot0,choice_value(0,5),kChoice,5,kIntensityNames},
-                           {"Signature","Character",kHiddenSlot0+1,choice_value(0,5),kChoice,5,kIntensityNames},
-                           {"Env attack","Envelope",kHiddenSlot0+2,choice_value(0,16),kChoice,16,kBraidsEnvNames},
-                           {"Env decay","Envelope",kHiddenSlot0+3,choice_value(7,16),kChoice,16,kBraidsEnvNames},
-                           {"Env to timbre","Envelope",kHiddenSlot0+4,choice_value(0,16),kChoice,16,kSidSustainNames},
-                           {"Env to color","Envelope",kHiddenSlot0+5,choice_value(0,16),kChoice,16,kSidSustainNames},
-                           {"Env to pitch","Envelope",kHiddenSlot0+6,choice_value(0,16),kChoice,16,kSidSustainNames}};
+// Braids' module menu offers 16 steps for its envelope (and 5 for drift and signature); the engine takes more: its
+// envelope reads a 128-entry rate table, and the amounts, drift and signature scale smoothly. So these are knobs over
+// the engine's whole range: 0..255, the envelope times on rate entries 0..127 (v / 2). Decay rests on entry 56, the
+// module's step 7, so an unset knob sounds as before.
+const HiddenKnob kBraids[]={{"Drift","Character",kHiddenSlot0,0,kPercent,0,nullptr},
+                           {"Signature","Character",kHiddenSlot0+1,0,kPercent,0,nullptr},
+                           {"Env attack","Envelope",kHiddenSlot0+2,0,kBraidsTime,0,nullptr},
+                           {"Env decay","Envelope",kHiddenSlot0+3,112,kBraidsTime,0,nullptr},
+                           {"Env to timbre","Envelope",kHiddenSlot0+4,0,kPercent,0,nullptr},
+                           {"Env to color","Envelope",kHiddenSlot0+5,0,kPercent,0,nullptr},
+                           {"Env to pitch","Envelope",kHiddenSlot0+6,0,kPercent,0,nullptr}};
 const HiddenKnob kDub[]={{"Ping length","Sound",kHiddenSlot0,114,kSeconds,0,nullptr}};
 const HiddenKnob kGravity[]={{"Strike decay","Sound",kHiddenSlot0,128,kTimes,0,nullptr}};
 template<size_t N> int knobs(const HiddenKnob (&a)[N],const HiddenKnob** out){*out=a;return int(N);}
@@ -842,6 +844,12 @@ float hidden_ping_seconds(int v){return .01f*std::exp2(8.f*v/255.f);}           
 float hidden_octaves(int v){return v/32.f;}                                          // 0 … 8 octaves
 float hidden_times(int v){return std::exp2((v-128)/64.f);}                           // × 0.25 … 3.9
 int hidden_choice(int v,int n){return std::clamp(v,0,255)*n/256;}
+// Braids' AD envelope: rate entry 0..127 to seconds. Its 32-bit phase grows by the entry once a block (24 samples at
+// 96 kHz), so a segment lasts 2^32 / entry blocks; entry 0, the fastest, is about 0.75 ms.
+float braids_env_seconds(int entry){
+ const uint32_t inc=braids::lut_env_portamento_increments[std::clamp(entry,0,127)];
+ return inc?static_cast<float>(4294967296.0/inc*24.0/96000.0):0.f;
+}
 // The SID's ADSR is on once any of its envelope knobs is set; a DX patch holds its gate when DX gate is Held.
 bool sid_adsr_on(const SynthParams& p){for(int i:{0,1,2,4})if(p[size_t(kHiddenSlot0+i)]>=0)return true;return false;}
 bool dx_held(int model,const SynthParams& p){return model>=2&&model<=4&&p[kHiddenSlot0]>=0&&hidden_choice(p[kHiddenSlot0],2)==1;}
@@ -937,24 +945,26 @@ struct Synth::State {
   }else if(model<24+braidsCount){
    braids.set_shape(static_cast<braids::MacroOscillatorShape>(model-24));
    // Drift (the module's VCO drift: a slow, random pitch wander) and signature (its per-unit waveshaper).
-   const int drift=params[kHiddenSlot0]<0?0:hidden_choice(params[kHiddenSlot0],5),signature=params[kHiddenSlot0+1]<0?0:hidden_choice(params[kHiddenSlot0+1],5);
-   const int jitter=drift>0?braidsJitter.Render(drift):0;
+   // Full scale is the module's top setting (4): drift's pitch wander and signature's mix grow smoothly up to it.
+   const int drift=params[kHiddenSlot0]<0?0:params[kHiddenSlot0],signature=params[kHiddenSlot0+1]<0?0:params[kHiddenSlot0+1];
+   const int jitter=drift>0?braidsJitter.Render(4)*drift/255:0;
    braids.set_pitch(static_cast<int16_t>(std::clamp(note*128.f+jitter,0.f,16383.f)));
    // The module's AD envelope (braids.cc RenderBlock): once a block, moving timbre, color and pitch. Unset, it doesn't run.
    int32_t timbre=static_cast<int32_t>(a*32767),color=static_cast<int32_t>(b*32767);
-   const auto setting=[&](int i,int def){return params[kHiddenSlot0+i]<0?def:hidden_choice(params[kHiddenSlot0+i],16);};
+   // Amounts 0..255 reach the module's top setting (15) at full scale: ad * 15 >> 5 for timbre and color, >> 7 for pitch.
+   const auto setting=[&](int i,int def){return params[kHiddenSlot0+i]<0?def:params[kHiddenSlot0+i];};
    const int adTimbre=setting(4,0),adColor=setting(5,0),adPitch=setting(6,0);
    if(adTimbre||adColor||adPitch){
     if(strike)braidsEnv.Trigger(braids::ENV_SEGMENT_ATTACK);
-    braidsEnv.Update(setting(2,0)*8,setting(3,7)*8);
+    braidsEnv.Update(setting(2,0)/2,setting(3,112)/2);
     const int32_t ad=braidsEnv.Render();
-    timbre=std::clamp(timbre+(ad*adTimbre>>5),0,32767);color=std::clamp(color+(ad*adColor>>5),0,32767);
-    braids.set_pitch(static_cast<int16_t>(std::clamp(note*128.f+jitter+float(ad*adPitch>>7),0.f,16383.f)));
+    timbre=std::clamp(timbre+ad*adTimbre*15/(255*32),0,32767);color=std::clamp(color+ad*adColor*15/(255*32),0,32767);
+    braids.set_pitch(static_cast<int16_t>(std::clamp(note*128.f+jitter+float(ad*adPitch*15/(255*128)),0.f,16383.f)));
    }
    braids.set_parameters(static_cast<int16_t>(timbre),static_cast<int16_t>(color));
    if(strike)braids.Strike();braids.Render(sync,shorts,24);size=24;
    for(int i=0;i<size;++i){
-    if(signature>0){const int32_t mix=signature*signature*4095;const int32_t warped=braidsSignature.Transform(shorts[i]);
+    if(signature>0){const int32_t mix=static_cast<int32_t>(int64_t(signature)*signature*65520/65025);const int32_t warped=braidsSignature.Transform(shorts[i]);
      shorts[i]=static_cast<int16_t>(shorts[i]+((warped-shorts[i])*mix>>16));}
     float sample=shorts[i]/32768.f;
     if(params[0]>=0){const float levels=std::exp2(float(3+params[0]*12/255));sample=std::round(sample*levels)/levels;}
@@ -1358,7 +1368,7 @@ bool synth_control_active(int model,int slot,const SynthParams& params){
  }
  if(model>=2&&model<=4&&slot==0)return false;     // DX: the aux output is the main one
  if(model>=24&&model<72&&(slot==kHiddenSlot0+2||slot==kHiddenSlot0+3)){
-  for(int i=4;i<=6;++i)if(params[size_t(kHiddenSlot0+i)]>=0&&hidden_choice(params[size_t(kHiddenSlot0+i)],16)>0)return true;
+  for(int i=4;i<=6;++i)if(params[size_t(kHiddenSlot0+i)]>0)return true;
   return false;
  }
  return true;
@@ -1409,6 +1419,10 @@ std::string synth_control_value(int model,int index,int value){
    if(t<1.f)std::snprintf(text,sizeof(text),"%.0f ms",t*1000.f);else std::snprintf(text,sizeof(text),"%.2f s",t);return text;}
   case kOctaves:std::snprintf(text,sizeof(text),"%.1f oct",hidden_octaves(v));return text;
   case kTimes:std::snprintf(text,sizeof(text),"x %.2f",hidden_times(v));return text;
+  case kPercent:std::snprintf(text,sizeof(text),"%.0f %%",v*100.f/255.f);return text;
+  case kBraidsTime:{const float t=braids_env_seconds(v/2);
+   if(t<.01f)std::snprintf(text,sizeof(text),"%.1f ms",t*1000.f);else if(t<1.f)std::snprintf(text,sizeof(text),"%.0f ms",t*1000.f);
+   else std::snprintf(text,sizeof(text),"%.2f s",t);return text;}
   default:std::snprintf(text,sizeof(text),"%+.0f %%",value<0?0.f:(v-128)*100.f/127.f);return text;
  }
 }

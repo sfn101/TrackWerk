@@ -7,6 +7,7 @@
 #include "ui/studio_help.h"
 #include "ui/live_resample.h"
 #include "ui/premium.h"
+#include "ui/synth_visuals.h"
 #include "ui/brand_graphics.h"
 #include "ui/punch_graphics.h"
 #include "ui/studio_navigation.h"
@@ -675,18 +676,7 @@ void synth_page(Canvas& c,const AppState& s){
   // scene motion on a ring breathes around it. Hold L and press the D-pad to move it.
   if(frogFirst)frog_stage(c,s,304,254,312,92);
   else if(frogPage)frog_stage(c,s,224,254,392,92);
-  else{
-  const int px=398,py=254,pw=218,ph=92,inner=8;
-  c.panel_rect(px,py,pw,ph,mix(t.rowEvery4th,t.background,.5f),with_alpha(t.rowCursor,.55f),5);
-  for(int g=1;g<4;++g){c.fill_rect(px+inner+g*(pw-2*inner)/4,py+inner,1,ph-2*inner,with_alpha(t.textParam,.18f));c.fill_rect(px+inner,py+inner+g*(ph-2*inner)/4,pw-2*inner,1,with_alpha(t.textParam,.18f));}
-  const int gx=c.tween(0x2100000u,std::clamp(s.studioHarmonics,0,255)),gy=c.tween(0x2100001u,std::clamp(s.studioTimbre,0,255));
-  const int dx=px+inner+gx*(pw-2*inner-1)/255,dy=py+ph-inner-1-gy*(ph-2*inner-1)/255;
-  c.fill_rect(px+inner,dy,pw-2*inner,1,with_alpha(t.rowCursor,.35f));   // the crosshair
-  c.fill_rect(dx,py+inner,1,ph-2*inner,with_alpha(t.rowCursor,.35f));
-  if(s.settings.sceneMotion){const int phase=int((s.animationMs/90)%6);c.stroke_rect(dx-4-phase,dy-4-phase,9+2*phase,9+2*phase,with_alpha(t.rowCursor,.5f-.08f*phase));}
-  c.fill_rect(dx-2,dy-2,5,5,t.rowCursor);
-  label(c,"HOLD L + D-PAD",px+10,py+ph-20,with_alpha(t.textParam,.8f),pw-20,10);
-  }
+  else visuals::draw_xy_pad(c,398,254,218,92,s.studioHarmonics,s.studioTimbre,s.animationMs,s.settings.sceneMotion,"HOLD L + D-PAD",t);
  }
 
  const bool focus=s.studioRow==studio_synth_apply_row(s);
@@ -1060,3 +1050,8 @@ void draw_studio(Canvas& c,const AppState& s){
  label(c,controls,22,458,t.textEmpty,590);
 }
 } // namespace pt::ui
+
+// The frog stage for the synth visuals (synth_visuals.cpp), which draw it as FROGGY's and CROAKER's picture.
+namespace pt::ui::visuals {
+void frog(Canvas& c,const AppState& s,int x,int y,int w,int h){frog_stage(c,s,x,y,w,h);}
+}

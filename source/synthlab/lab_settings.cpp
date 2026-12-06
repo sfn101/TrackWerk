@@ -88,6 +88,7 @@ bool load_settings(const std::string& path, Settings& out) {
         else if (key == "layout") in >> s.layout;
         else if (key == "output_db") in >> s.outputDb;
         else if (key == "scale") in >> s.scaleRoot >> s.scale;
+        else if (key == "visuals") in >> s.visuals;
         else if (key == "audio_out") { std::getline(in >> std::ws, s.audioOut); }
         else if (key == "pad") {   // pad <button> <button that does its job>
             int b = -1, by = -1;
@@ -126,7 +127,7 @@ bool save_settings(const std::string& path, const Settings& s) {
     std::ofstream f(path, std::ios::trunc);
     if (!f) return false;
     f << "device " << s.device << "\noctave " << s.octave << "\nlayout " << s.layout << "\noutput_db " << s.outputDb << "\nsplit_layout " << kSplitLayoutVersion << "\nmidi_in " << s.midiIn
-      << "\nsoundfont " << s.soundfont << "\nscale " << s.scaleRoot << " " << s.scale << "\naudio_out " << s.audioOut << "\n";
+      << "\nsoundfont " << s.soundfont << "\nscale " << s.scaleRoot << " " << s.scale << "\naudio_out " << s.audioOut << "\nvisuals " << (s.visuals ? 1 : 0) << "\n";
     for (int b = 0; b < kPadButtons; ++b) f << "pad " << b << " " << s.pad[static_cast<size_t>(b)] << "\n";
     for (int l = 0; l < kLayouts; ++l) {
         const Layout& lay = s.layouts[static_cast<size_t>(l)];

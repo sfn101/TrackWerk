@@ -34,7 +34,10 @@
 #include "studio/synth.h"
 #include "studio/synth_controls.h"
 #include "studio/folder_synth.h"
+#include "ui/app_state.h"
+#include "ui/canvas.h"
 #include "ui/help_text.h"
+#include "ui/synth_visuals.h"
 #include "ui/project_actions.h"
 #include "ui/std_filesystem.h"
 
@@ -364,6 +367,42 @@ struct Player {
     static void hook(void* self, float* out, int frames, int rate) { static_cast<Player*>(self)->render(out, frames, rate); }
 };
 
+// ── the synth visuals (specs/synth-visuals.md) ──────────────────────────────────────────────
+// Every picture is drawn by the app's own code (ui/synth_visuals.h) on one 640x480 canvas, packed
+// left to right, top to bottom; each is shown as its part of one texture. Redrawn at most 30 times a
+// second; frames in between show the last drawing (the packing is the same every frame).
+struct Pictures {
+    std::unique_ptr<pt::ui::Canvas>   canvas;
+    std::unique_ptr<pt::ui::AppState> app;   // FROGGY's frog stage reads its fields
+    SDL_Texture* tex = nullptr;
+    pt::ui::Theme theme = pt::ui::theme_default();
+    pt::ui::visuals::SceneState scene;
+    std::array<float, 620> wave{};
+    bool   draw = false;
+    Uint64 lastDraw = 0, now = 0;
+    double spent = 0, ms = 0;          // this drawing's time; the smoothed cost, ms
+    int    x = 0, y = 0, rowH = 0;     // the packer
+    Uint64 noteOn = 0, noteOff = 0;    // the instrument's notes: first one down, last one up
+    bool   held = false, played = false;
+    // A place for a w x h picture on the canvas, or false when it is full.
+    bool alloc(int w, int h, int& ox, int& oy) {
+        if (x + w > pt::ui::DESIGN_W) { x = 0; y += rowH + 2; rowH = 0; }
+        if (y + h > pt::ui::DESIGN_H) return false;
+        ox = x; oy = y;
+        x += w + 2;
+        rowH = std::max(rowH, h);
+        return true;
+    }
+    // The playing note's place on an envelope, or -1.
+    float dot(const pt::ui::visuals::Envelope& e) const {
+        if (!played) return -1.f;
+        const float on = static_cast<float>((held ? now : noteOff) - noteOn) / 1000.f;
+        return pt::ui::visuals::envelope_dot(e, on, held ? -1.f : static_cast<float>(now - noteOff) / 1000.f);
+    }
+    // Seconds since the first note went down (LFO phases), 0 when none has.
+    float since_on() const { return played ? static_cast<float>(now - noteOn) / 1000.f : static_cast<float>(now) / 1000.f; }
+};
+
 // ── the Lab ──────────────────────────────────────────────────────────────────────────────────
 // What one of the A/B instruments holds as a synth; the instrument itself lives in the project.
 struct Slot {
@@ -415,6 +454,7 @@ struct Lab {
     bool showSettings = false;
     songcore::Project newSong;   // a new song's shared effects, for "back to defaults"
     Player player;
+    Pictures pics;
 
     // Changes what the callback reads: detach the hook (it waits for the callback), change, attach.
     template <class F> void with_player_stopped(F&& f) {
@@ -772,6 +812,12 @@ void top_bar(Lab& lab) {
     ImGui::TextColored(notes >= lab.voice_limit() ? warn : ok, "Voices %d / %d", notes, lab.voice_limit());
     text_tooltip(fmt("Notes the instrument under test sounds, against TrackWerk's limit (%d).\n"
                      "Engine voices, release tails included: %d.", lab.voice_limit(), voices));
+    if (lab.set.visuals) {
+        ImGui::SameLine(0, 24);
+        ImGui::TextColored(lab.pics.ms > 1.0 ? warn : ok, "Visuals %.2f ms", lab.pics.ms);
+        text_tooltip("Time to draw the synth pictures and send them to the screen, per drawing (30 a second). "
+                     "The budget is about 1 ms. Turn them off in Settings.");
+    }
     if (devWorst >= 100.0) {
         ImGui::SameLine(0, 24);
         ImGui::TextColored(red, "TOO HEAVY: this device would crackle; voices cut to %d", lab.loadCap);
@@ -780,6 +826,139 @@ void top_bar(Lab& lab) {
         ImGui::SameLine(0, 24);
         ImGui::TextColored(warn, "Dropouts on this PC: %lld", static_cast<long long>(timing.lateBlocks));
     }
+}
+
+// Shows one picture: a place on the canvas, `draw(canvas, x, y)` when this frame redraws, and its part of
+// the texture at `scale`. Starts a new row when it would not fit on this one.
+template <class F> void picture(Lab& lab, int w, int h, float scale, const std::string& tip, F&& draw) {
+    Pictures& p = lab.pics;
+    int x = 0, y = 0;
+    if (!lab.set.visuals || !p.canvas || !p.tex || !p.alloc(w, h, x, y)) return;
+    const ImVec2 size(w * scale, h * scale);
+    const float right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
+    if (ImGui::GetCursorScreenPos().x + size.x > right && ImGui::GetCursorScreenPos().x > ImGui::GetWindowPos().x + 30.f)
+        ImGui::NewLine();
+    if (p.draw) {
+        const Uint64 t0 = SDL_GetPerformanceCounter();
+        p.canvas->set_clip(x, y, w, h);
+        draw(*p.canvas, x, y);
+        p.canvas->reset_clip();
+        p.spent += 1000.0 * static_cast<double>(SDL_GetPerformanceCounter() - t0) / static_cast<double>(SDL_GetPerformanceFrequency());
+    }
+    const float W = static_cast<float>(pt::ui::DESIGN_W), H = static_cast<float>(pt::ui::DESIGN_H);
+    ImGui::Image(static_cast<ImTextureID>(reinterpret_cast<intptr_t>(p.tex)), size, ImVec2(x / W, y / H), ImVec2((x + w) / W, (y + h) / H));
+    text_tooltip(tip);
+}
+constexpr float kSmallScale = 1.5f;   // a small picture beside 92-pixel knobs: 225 x 90
+
+// What an unset control plays as: a folder synth's named sound carries its own values.
+int control_default(const Slot& s, const studio::SynthControl& c) {
+    if (const studio::FolderSynthInfo* f = studio::folder_synth(s.model))
+        if (!s.custom && s.variation >= 0 && s.variation < f->presetCount && f->presets[s.variation].controls && c.slot >= 0 && c.slot < f->controlCount)
+            return f->presets[s.variation].controls[c.slot];
+    return c.def;
+}
+int control_value(const Slot& s, const studio::SynthControl& c) {
+    const int v = c.slot >= 0 && c.slot < studio::kSynthParams ? s.params[static_cast<size_t>(c.slot)] : -1;
+    return v >= 0 ? v : control_default(s, c);
+}
+
+// The pictures a group of controls calls for (envelope, filter, LFO, shaper), from its roles.
+void group_pictures(Lab& lab, const Slot& s, const std::string& group) {
+    using studio::ControlRole;
+    namespace vis = pt::ui::visuals;
+    const int model = s.model, cc = studio::synth_control_count(model);
+    float val[16] = {};
+    bool  has[16] = {};
+    int   typeIndex = -1;
+    for (int i = 0; i < cc; ++i) {
+        const studio::SynthControl c = studio::synth_control(model, i);
+        if (group != c.group) continue;
+        const int r = static_cast<int>(c.role);
+        if (r <= 0 || r >= 16 || has[r]) continue;
+        has[r] = true;
+        val[r] = control_value(s, c) / 255.f;
+        if (c.role == ControlRole::FILTER_TYPE) typeIndex = i;
+    }
+    auto on = [&](ControlRole r) { return has[static_cast<int>(r)]; };
+    auto v = [&](ControlRole r) { return val[static_cast<int>(r)]; };
+    const Pictures& p = lab.pics;
+    if (on(ControlRole::ENV_ATTACK) || on(ControlRole::ENV_DECAY) || on(ControlRole::ENV_RELEASE) || on(ControlRole::ENV_SUSTAIN)) {
+        vis::Envelope e;
+        e.attack = v(ControlRole::ENV_ATTACK);
+        e.hold = v(ControlRole::ENV_HOLD);
+        e.decay = v(ControlRole::ENV_DECAY);
+        e.sustains = on(ControlRole::ENV_SUSTAIN) || on(ControlRole::ENV_RELEASE);
+        e.sustain = on(ControlRole::ENV_SUSTAIN) ? v(ControlRole::ENV_SUSTAIN) : 0.f;
+        e.release = v(ControlRole::ENV_RELEASE);
+        const float d = p.dot(e);
+        picture(lab, vis::kSmallW, vis::kSmallH, kSmallScale, group + ": the envelope its knobs draw; the dot is the playing note.",
+                [&](pt::ui::Canvas& c, int x, int y) { vis::draw_envelope(c, x, y, vis::kSmallW, vis::kSmallH, e, d, group, p.theme); });
+        knob_next();
+    }
+    if (on(ControlRole::FILTER_CUTOFF)) {
+        int type = 1;
+        if (typeIndex >= 0) {
+            std::string t = studio::synth_control_value(model, typeIndex, control_value(s, studio::synth_control(model, typeIndex)));
+            std::transform(t.begin(), t.end(), t.begin(), ::tolower);
+            type = t.find("hp") != std::string::npos || t.find("high") != std::string::npos ? 2
+                 : t.find("bp") != std::string::npos || t.find("band") != std::string::npos ? 3 : 1;
+        }
+        const float cut = v(ControlRole::FILTER_CUTOFF), res = v(ControlRole::FILTER_RES);
+        picture(lab, vis::kSmallW, vis::kSmallH, kSmallScale, group + ": the filter's response; the line is the cutoff.",
+                [&](pt::ui::Canvas& c, int x, int y) { vis::draw_filter(c, x, y, vis::kSmallW, vis::kSmallH, type, cut, res, group, p.theme); });
+        knob_next();
+    }
+    if (on(ControlRole::LFO_RATE) || on(ControlRole::LFO_SHAPE)) {
+        const float hz = .1f * std::pow(200.f, v(ControlRole::LFO_RATE));
+        const int shape = on(ControlRole::LFO_SHAPE) ? std::min(9, static_cast<int>(v(ControlRole::LFO_SHAPE) * 10.f)) : 1;
+        const float phase = std::fmod(p.since_on() * hz, 1.f);
+        picture(lab, vis::kSmallW, vis::kSmallH, kSmallScale, group + ": the LFO's shape; the dot is where it is now.",
+                [&](pt::ui::Canvas& c, int x, int y) { vis::draw_lfo(c, x, y, vis::kSmallW, vis::kSmallH, shape, phase, group, p.theme); });
+        knob_next();
+    }
+    if (on(ControlRole::DRIVE) || on(ControlRole::FOLD)) {
+        const bool fold = on(ControlRole::FOLD);
+        const float amount = fold ? v(ControlRole::FOLD) : v(ControlRole::DRIVE);
+        picture(lab, vis::kSmallW, vis::kSmallH, kSmallScale, group + ": what the drive does to the wave (in across, out up).",
+                [&](pt::ui::Canvas& c, int x, int y) { vis::draw_shaper(c, x, y, vis::kSmallW, vis::kSmallH, amount, fold, group, p.theme); });
+        knob_next();
+    }
+}
+
+// The XY pad: macro A across, B up. Mouse: drag; gamepad: hold A on it and press the D-pad.
+bool xy_pad(Lab& lab, Slot& s) {
+    namespace vis = pt::ui::visuals;
+    const int w = 200, h = 96;
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const Pictures& p = lab.pics;
+    const int a = s.macro[0], b = s.macro[1];
+    const Uint64 now = p.now;
+    picture(lab, w, h, kSmallScale, "XY pad: across is macro A, up is macro B. Drag it, or hold A on it and press the D-pad.",
+            [&](pt::ui::Canvas& c, int x, int y) { vis::draw_xy_pad(c, x, y, w, h, a, b, now, true, "", p.theme); });
+    if (!lab.set.visuals) return false;
+    const ImVec2 min = ImGui::GetItemRectMin(), max = ImGui::GetItemRectMax();
+    (void)at;
+    ImGui::SetCursorScreenPos(min);
+    ImGui::InvisibleButton("xy", ImVec2(max.x - min.x, max.y - min.y));
+    bool changed = false;
+    const float inner = 8.f * kSmallScale;
+    if (ImGui::IsItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+        const ImVec2 m = ImGui::GetIO().MousePos;
+        s.macro[0] = std::clamp(static_cast<int>((m.x - min.x - inner) / (max.x - min.x - 2 * inner) * 255.f), 0, 255);
+        s.macro[1] = std::clamp(static_cast<int>((1.f - (m.y - min.y - inner) / (max.y - min.y - 2 * inner)) * 255.f), 0, 255);
+        changed = s.macro[0] != a || s.macro[1] != b;
+    }
+    if (ImGui::IsItemFocused() && ImGui::IsKeyDown(ImGuiKey_GamepadFaceDown)) {
+        const int step = ImGui::IsKeyDown(ImGuiKey_GamepadFaceRight) ? 16 : 4;
+        if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight)) s.macro[0] = std::min(255, s.macro[0] + step);
+        if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft)) s.macro[0] = std::max(0, s.macro[0] - step);
+        if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadUp)) s.macro[1] = std::min(255, s.macro[1] + step);
+        if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadDown)) s.macro[1] = std::max(0, s.macro[1] - step);
+        changed = changed || s.macro[0] != a || s.macro[1] != b;
+    }
+    text_tooltip("XY pad: across is macro A, up is macro B. Drag it, or hold A on it and press the D-pad.");
+    return changed;
 }
 
 void synth_list(Lab& lab) {
@@ -831,6 +1010,40 @@ void synth_page(Lab& lab) {
     }
     text_tooltip("The synth's named sounds. Moving a macro makes the sound CUSTOM.");
 
+    namespace vis = pt::ui::visuals;
+    {   // The big animation: the synth's own picture of its sound.
+        const float avail = ImGui::GetContentRegionAvail().x;
+        const float scale = std::clamp(avail / vis::kSceneW, .8f, 1.6f);
+        int controls[studio::kSynthParams] = {};
+        const int cc = std::min(studio::synth_control_count(model), studio::kSynthParams);
+        for (int i = 0; i < cc; ++i) {
+            const studio::SynthControl c = studio::synth_control(model, i);
+            if (c.slot >= 0 && c.slot < studio::kSynthParams) controls[c.slot] = control_value(s, c);
+        }
+        Pictures& p = lab.pics;
+        if (p.app && p.draw) {
+            p.app->waveform = p.wave.data();
+            p.app->studioHarmonics = s.macro[0];
+            p.app->studioTimbre = s.macro[1];
+            p.app->studioMorph = s.macro[2];
+            p.app->animationMs = p.now;
+            p.app->settings.sceneMotion = true;
+            p.app->studioDraft = lab.ins();
+        }
+        vis::SceneInput in;
+        in.model = model;
+        in.name = studio::model_name(model);
+        in.wave = p.wave.data();
+        in.waveCount = static_cast<int>(p.wave.size());
+        for (int i = 0; i < 3; ++i) in.macro[i] = s.macro[i] / 255.f;
+        in.controls = controls;
+        in.controlCount = cc;
+        in.ms = p.now;
+        in.app = p.app.get();
+        picture(lab, vis::kSceneW, vis::kSceneH, scale, "The synth's sound, live: its own picture, or the wave with macros A, B, C.",
+                [&](pt::ui::Canvas& c, int x, int y) { vis::draw_scene(c, x, y, vis::kSceneW, vis::kSceneH, in, p.scene, p.theme); });
+    }
+
     bool changed = false;
     if (studio::macro_count(model) > 0) {
         ImGui::SeparatorText("Macros");
@@ -844,6 +1057,25 @@ void synth_page(Lab& lab) {
             text_tooltip(fmt("Macro %c: %s. Drag up or down, Shift for fine steps, double-click to reset.", 'A' + i, name.c_str()));
             knob_next();
         }
+        if (studio::macro_count(model) >= 2) {
+            if (xy_pad(lab, s)) { s.custom = true; changed = true; }
+            knob_next();
+        }
+        {   // A filter the macros play (MD's Cutoff and Emphasis).
+            int cut = -1, res = -1;
+            for (int i = 0; i < studio::macro_count(model); ++i) {
+                const studio::ControlRole r = studio::synth_macro_role(model, i);
+                if (r == studio::ControlRole::FILTER_CUTOFF) cut = i;
+                if (r == studio::ControlRole::FILTER_RES) res = i;
+            }
+            if (cut >= 0) {
+                const float fc = s.macro[cut] / 255.f, fr = res >= 0 ? s.macro[res] / 255.f : 0.f;
+                const Pictures& p = lab.pics;
+                picture(lab, vis::kSmallW, vis::kSmallH, kSmallScale, "The filter the macros play: the line is the cutoff.",
+                        [&](pt::ui::Canvas& c, int x, int y) { vis::draw_filter(c, x, y, vis::kSmallW, vis::kSmallH, 1, fc, fr, "Filter", p.theme); });
+                knob_next();
+            }
+        }
         ImGui::NewLine();
     }
     // Every control, grouped; hidden ones (not on TrackWerk's screens) marked "hidden".
@@ -855,14 +1087,24 @@ void synth_page(Lab& lab) {
     }
     for (const std::string& g : groups) {
         ImGui::SeparatorText(g.c_str());
+        group_pictures(lab, s, g);
         for (int i = 0; i < cc; ++i) {
             const studio::SynthControl c = studio::synth_control(model, i);
             if (g != c.group || c.slot < 0 || c.slot >= studio::kSynthParams) continue;
             int& stored = s.params[static_cast<size_t>(c.slot)];
-            int v = stored < 0 ? c.def : stored;
+            const int def = control_default(s, c);
+            int v = stored < 0 ? def : stored;
+            if (c.role == studio::ControlRole::WAVE_SHAPE) {   // the wave this knob picks, right before it
+                const vis::Wave wave = vis::wave_from_name(studio::synth_control_value(model, i, v));
+                const std::string title = c.name;
+                const Pictures& p = lab.pics;
+                picture(lab, vis::kSmallW, vis::kSmallH, kSmallScale, title + ": the wave it picks.",
+                        [&](pt::ui::Canvas& cv, int x, int y) { vis::draw_wave(cv, x, y, vis::kSmallW, vis::kSmallH, wave, title, p.theme); });
+                knob_next();
+            }
             const std::string shown = studio::synth_control_value(model, i, v) + (stored < 0 ? " *" : "");
             ImGui::PushID(i);
-            if (knob(c.name, &v, 0, 255, c.def, shown)) { stored = v; changed = true; }
+            if (knob(c.name, &v, 0, 255, def, shown)) { stored = v; changed = true; }
             if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) { stored = -1; changed = true; }
             ImGui::PopID();
             text_tooltip(fmt("%s%s. * = the preset's own value. Right-click returns to it.", c.name,
@@ -904,6 +1146,13 @@ void instrument_page(Lab& lab) {
     help_tooltip(HelpTopic::INST_FILTER);
     changed |= hex_slider("FREQ", &in.filterCut, HelpTopic::INST_FILTER_FREQ);
     changed |= hex_slider("RES", &in.filterRes, HelpTopic::INST_FILTER_RES);
+    {
+        namespace vis = pt::ui::visuals;
+        const Pictures& p = lab.pics;
+        const int type = ft, cut = in.filterCut, res = in.filterRes;
+        picture(lab, vis::kSmallW, vis::kSmallH, kSmallScale, "The instrument filter's response; the line is FREQ.",
+                [&](pt::ui::Canvas& c, int x, int y) { vis::draw_filter(c, x, y, vis::kSmallW, vis::kSmallH, type, cut / 255.f, res / 255.f, "FILTER", p.theme); });
+    }
 
     ImGui::SeparatorText("Modulation (MODS)");
     for (size_t i = 0; i < in.modSlots.size(); ++i) {
@@ -933,6 +1182,32 @@ void instrument_page(Lab& lab) {
                 case songcore::ModType::TRIG: small("ATK", &m.attack); small("DEC", &m.decay); small("SUS", &m.sustain); small("REL", &m.release); break;
                 case songcore::ModType::LFO: small("OSC", &m.oscShape); small("TRIG", &m.lfoTrigMode); small("FREQ", &m.lfoFreq); break;
                 default: break;
+            }
+            // Its shape, beside it: the envelope with the playing note's dot, or the LFO's cycle.
+            namespace vis = pt::ui::visuals;
+            const Pictures& p = lab.pics;
+            const std::string title = fmt("MOD %d", static_cast<int>(i) + 1);
+            if (m.type == songcore::ModType::LFO) {
+                const float hz = .05f * std::pow(400.f, m.lfoFreq / 255.f);
+                const float phase = std::fmod(p.since_on() * hz, 1.f);
+                const int shape = std::clamp(m.oscShape, 0, 9);
+                ImGui::SameLine();
+                picture(lab, vis::kSmallW, vis::kSmallH, 1.f, title + ": the LFO's shape; the dot is where it is now.",
+                        [&](pt::ui::Canvas& c, int x, int y) { vis::draw_lfo(c, x, y, vis::kSmallW, vis::kSmallH, shape, phase, title, p.theme); });
+            } else if (m.type == songcore::ModType::AHD || m.type == songcore::ModType::DRUM || m.type == songcore::ModType::ADSR ||
+                       m.type == songcore::ModType::TRIG) {
+                const bool adsr = m.type == songcore::ModType::ADSR || m.type == songcore::ModType::TRIG;
+                vis::Envelope e;
+                e.attack = m.attack / 255.f;
+                e.hold = adsr ? 0.f : m.hold / 255.f;
+                e.decay = m.decay / 255.f;
+                e.sustains = adsr;
+                e.sustain = adsr ? m.sustain / 255.f : 0.f;
+                e.release = adsr ? m.release / 255.f : 0.f;
+                const float d = p.dot(e);
+                ImGui::SameLine();
+                picture(lab, vis::kSmallW, vis::kSmallH, 1.f, title + ": the envelope; the dot is the playing note.",
+                        [&](pt::ui::Canvas& c, int x, int y) { vis::draw_envelope(c, x, y, vis::kSmallW, vis::kSmallH, e, d, title, p.theme); });
             }
         }
         ImGui::PopID();
@@ -1371,6 +1646,10 @@ void settings_window(Lab& lab) {
     if (ImGui::Button("Use SoundFont")) { lab.set.soundfont = sfBuf; lab.save_settings(); lab.load_soundfont(); }
     text_tooltip("The .sf2 that plays the parts other than the main part. Empty = GeneralUser GS. "
                  "If the file goes missing, GeneralUser GS plays instead.");
+    ImGui::SeparatorText("Visuals");
+    if (ImGui::Checkbox("Synth pictures", &lab.set.visuals)) lab.save_settings();
+    text_tooltip("The live picture of each synth and the small pictures of its envelopes, filters and shapes. "
+                 "Off: none is drawn and they cost nothing.");
     ImGui::SeparatorText("Audio output");
     ImGui::SetNextItemWidth(380);
     if (ImGui::BeginCombo("Output device", lab.set.audioOut.empty() ? "System default" : lab.set.audioOut.c_str())) {
@@ -1894,8 +2173,51 @@ int run_check(Lab& lab, const std::string& root) {
         folderOk = folderOk && hiddenOk;
         if (f) std::fprintf(f, "%s: Plaits hidden knob changes the sound (diff %.2f)\n", hiddenOk ? "PASS" : "FAIL", diff);
     }
+    // Synth visuals: every synth's animation draws, inside the budget, and MD's knobs name their pictures.
+    bool visualsOk = true;
+    {
+        namespace vis = pt::ui::visuals;
+        pt::ui::Canvas canvas;
+        const pt::ui::Theme theme = pt::ui::theme_default();
+        canvas.set_appearance(theme, 0);
+        float wave[620];
+        for (int i = 0; i < 620; ++i) wave[i] = .5f * std::sin(i * .2f) * (i % 97 < 5 ? 2.f : 1.f);
+        std::vector<int> models;
+        for (int m = 0; m < studio::model_count(); ++m) models.push_back(m);
+        for (int i = 0; i < studio::folder_built_count(); ++i) models.push_back(studio::folder_built_model(i));
+        double worst = 0;
+        for (int m : models) {
+            vis::SceneState st;
+            vis::SceneInput in;
+            in.model = m;
+            in.name = studio::model_name(m);
+            in.wave = wave;
+            in.waveCount = 620;
+            const Uint64 t0 = SDL_GetPerformanceCounter();
+            for (int frame = 0; frame < 10; ++frame) {
+                in.ms = 1000 + frame * 33u;
+                vis::draw_scene(canvas, 0, 0, vis::kSceneW, vis::kSceneH, in, st, theme);   // no AppState: the frog falls back
+            }
+            worst = std::max(worst, 100.0 * static_cast<double>(SDL_GetPerformanceCounter() - t0) / static_cast<double>(SDL_GetPerformanceFrequency()));
+        }
+        const Uint64 t0 = SDL_GetPerformanceCounter();
+        vis::draw_envelope(canvas, 0, 160, vis::kSmallW, vis::kSmallH, vis::Envelope{.2f, 0, .4f, .6f, .5f, true}, .3f, "ENV", theme);
+        vis::draw_filter(canvas, 160, 160, vis::kSmallW, vis::kSmallH, 1, .5f, .7f, "FILTER", theme);
+        vis::draw_lfo(canvas, 320, 160, vis::kSmallW, vis::kSmallH, 1, .25f, "LFO", theme);
+        vis::draw_wave(canvas, 0, 230, vis::kSmallW, vis::kSmallH, vis::Wave::SAW, "WAVE", theme);
+        vis::draw_shaper(canvas, 160, 230, vis::kSmallW, vis::kSmallH, .5f, false, "DRIVE", theme);
+        const double small = 1000.0 * static_cast<double>(SDL_GetPerformanceCounter() - t0) / static_cast<double>(SDL_GetPerformanceFrequency());
+        visualsOk = worst < 1.0 && small < 1.0 && vis::wave_from_name("Wide pulse") == vis::Wave::PULSE &&
+                    studio::control_role_from_name("Filter attack") == studio::ControlRole::ENV_ATTACK &&
+                    studio::control_role_from_name("Emphasis") == studio::ControlRole::FILTER_RES &&
+                    studio::control_role_from_name("Decay switch") == studio::ControlRole::NONE;
+        if (studio::folder_synth(studio::kFirstFolderModel))
+            visualsOk = visualsOk && studio::synth_macro_role(studio::kFirstFolderModel, 0) == studio::ControlRole::FILTER_CUTOFF;
+        if (f) std::fprintf(f, "%s: synth visuals (worst animation %.3f ms a frame, five small pictures %.3f ms)\n",
+                            visualsOk ? "PASS" : "FAIL", worst, small);
+    }
     if (f) std::fclose(f);
-    return same && midiOk && liveOk && capOk && layoutOk && muteOk && folderOk ? 0 : 1;
+    return same && midiOk && liveOk && capOk && layoutOk && muteOk && folderOk && visualsOk ? 0 : 1;
 }
 
 }  // namespace
@@ -1919,6 +2241,9 @@ int main(int argc, char** argv) {
     // --shot <folder>: draws the accordion (notes, then chords) in a hidden window, saves both as BMP, quits.
     // --shot <folder> [file.mid [seconds]]: with a MIDI file, also plays it and saves midi.bmp of the parts table after
     // the given seconds (4 by default).
+    // --shot-synths <folder>: the Synth tab of a set of synths, each with a note playing, as synth-<number>.bmp, then
+    // the Instrument tab as instrument.bmp; quits. Run with SDL_AUDIODRIVER=disk to keep it silent.
+    const std::string synthShotDir = argc > 2 && std::strcmp(argv[1], "--shot-synths") == 0 ? argv[2] : "";
     const std::string shotDir = argc > 2 && std::strcmp(argv[1], "--shot") == 0 ? argv[2] : "";
     const std::string shotMidi = !shotDir.empty() && argc > 3 ? argv[3] : "";
     const Uint32 shotWaitMs = argc > 4 ? static_cast<Uint32>(std::clamp(std::atoi(argv[4]), 1, 600)) * 1000u : 4000u;
@@ -1977,9 +2302,18 @@ int main(int argc, char** argv) {
 
         SDL_Window* window = SDL_CreateWindow("TrackWerk Synth Lab", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                               1400, 900, SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI |
-                                              (shotDir.empty() ? 0 : SDL_WINDOW_HIDDEN));
+                                              (shotDir.empty() && synthShotDir.empty() ? 0 : SDL_WINDOW_HIDDEN));
         if (!shotDir.empty()) lab.set.layout = 1;   // not saved
         int shotFrame = 0;
+        std::vector<int> shotModels;
+        size_t shotModel = 0;
+        if (!synthShotDir.empty()) {
+            const char* names[] = {"P VIRTUAL ANALOG", "S GRAVITY BOUNCE", "S ORBIT BELLS", "S GRAVITY RAIN", "FROGGY", "FM SYSEX",
+                                   "ACID BOX", "SID CHIP", "SP FREEZE", "G TAPE CLOUD", "R STRING", "E MODAL", "DUB SIREN", "DCO POLY"};
+            for (const char* n : names)
+                for (int m = 0; m < studio::model_count(); ++m) if (std::strcmp(studio::model_name(m), n) == 0) shotModels.push_back(m);
+            for (int i = 0; i < studio::folder_built_count(); ++i) shotModels.push_back(studio::folder_built_model(i));
+        }
         Uint32 shotStart = 0;
         if (!shotMidi.empty()) {
             lab.load_midi(shotMidi);
@@ -1998,6 +2332,15 @@ int main(int argc, char** argv) {
         style();
         ImGui_ImplSDL2_InitForSDLRenderer(window, renderer);
         ImGui_ImplSDLRenderer2_Init(renderer);
+        {   // the synth pictures' canvas and texture (640 x 480, the app's own size)
+            Pictures& p = lab.pics;
+            p.canvas = std::make_unique<pt::ui::Canvas>();
+            p.canvas->set_appearance(p.theme, 0);
+            p.app = std::make_unique<pt::ui::AppState>();
+            p.app->theme = p.theme;
+            p.tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, pt::ui::DESIGN_W, pt::ui::DESIGN_H);
+            if (p.tex) SDL_SetTextureBlendMode(p.tex, SDL_BLENDMODE_NONE);
+        }
 
         bool running = true;
         while (running) {
@@ -2086,15 +2429,80 @@ int main(int argc, char** argv) {
             host.set_midi_in_play(lab.active, 0, lab.voice_limit());
             host.poll();
 
+            {   // the pictures: a new packing every frame, a new drawing at most 30 times a second
+                Pictures& p = lab.pics;
+                p.now = SDL_GetTicks64();
+                const int notes = lab.sounding.load() + lab.player.mainCount.load();
+                if (notes > 0 && !p.held) { p.held = p.played = true; p.noteOn = p.now; }
+                if (notes == 0 && p.held) { p.held = false; p.noteOff = p.now; }
+                p.x = p.y = p.rowH = 0;
+                p.draw = lab.set.visuals && p.canvas && p.now - p.lastDraw >= 33;
+                if (p.draw) {
+                    p.lastDraw = p.now;
+                    p.spent = 0;
+                    p.canvas->clear(p.theme.background);
+                    p.canvas->set_clock(p.now, true, 0);
+                    lab.engine->getWaveform(p.wave.data(), static_cast<int>(p.wave.size()));
+                }
+            }
             ImGui_ImplSDLRenderer2_NewFrame();
             ImGui_ImplSDL2_NewFrame();
             ImGui::NewFrame();
             lab_frame(lab);
+            if (lab.pics.draw) {
+                Pictures& p = lab.pics;
+                const Uint64 t0 = SDL_GetPerformanceCounter();
+                SDL_UpdateTexture(p.tex, nullptr, p.canvas->pixels(), p.canvas->pitch_bytes());
+                p.spent += 1000.0 * static_cast<double>(SDL_GetPerformanceCounter() - t0) / static_cast<double>(SDL_GetPerformanceFrequency());
+                p.ms += (p.spent - p.ms) * .1;
+            }
             ImGui::Render();
             SDL_RenderSetScale(renderer, io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y);
             SDL_SetRenderDrawColor(renderer, 20, 20, 24, 255);
             SDL_RenderClear(renderer);
             ImGui_ImplSDLRenderer2_RenderDrawData(ImGui::GetDrawData(), renderer);
+            if (!synthShotDir.empty()) {
+                // 50 frames a synth: pick it at 1 and play a note, save at 45 with the note still down.
+                const int f = ++shotFrame % 50;
+                if (shotModel < shotModels.size()) {
+                    if (f == 1) { lab.tab = 0; lab.pick_model(shotModels[shotModel], 0); lab.key_down(Lab::kTest, 24); }
+                    if (f == 45) {
+                        int w = 0, h = 0;
+                        SDL_GetRendererOutputSize(renderer, &w, &h);
+                        SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+                        if (shot && SDL_RenderReadPixels(renderer, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch) == 0)
+                            SDL_SaveBMP(shot, fmt("%s/synth-%d.bmp", synthShotDir.c_str(), shotModels[shotModel]).c_str());
+                        SDL_FreeSurface(shot);
+                        // and every picture as drawn, below the fold included
+                        SDL_Surface* pics = SDL_CreateRGBSurfaceWithFormatFrom(const_cast<uint32_t*>(lab.pics.canvas->pixels()),
+                            pt::ui::DESIGN_W, pt::ui::DESIGN_H, 32, lab.pics.canvas->pitch_bytes(), SDL_PIXELFORMAT_ARGB8888);
+                        if (pics) SDL_SaveBMP(pics, fmt("%s/pics-%d.bmp", synthShotDir.c_str(), shotModels[shotModel]).c_str());
+                        SDL_FreeSurface(pics);
+                        lab.key_up(Lab::kTest);
+                        ++shotModel;
+                        if (shotModel == shotModels.size()) {   // then the Instrument tab, with an envelope and an LFO
+                            lab.ins().modSlots[0].type = songcore::ModType::ADSR;
+                            lab.ins().modSlots[0].attack = 40; lab.ins().modSlots[0].decay = 90; lab.ins().modSlots[0].release = 120;
+                            lab.ins().modSlots[1].type = songcore::ModType::LFO;
+                            lab.ins().filterType = "lp";
+                            lab.ins().filterRes = 0xC0;
+                            lab.tabStep = 1;
+                        }
+                    }
+                } else if (f == 20) {
+                    int w = 0, h = 0;
+                    SDL_GetRendererOutputSize(renderer, &w, &h);
+                    SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+                    if (shot && SDL_RenderReadPixels(renderer, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch) == 0)
+                        SDL_SaveBMP(shot, (synthShotDir + "/instrument.bmp").c_str());
+                    SDL_FreeSurface(shot);
+                    SDL_Surface* pics = SDL_CreateRGBSurfaceWithFormatFrom(const_cast<uint32_t*>(lab.pics.canvas->pixels()),
+                        pt::ui::DESIGN_W, pt::ui::DESIGN_H, 32, lab.pics.canvas->pitch_bytes(), SDL_PIXELFORMAT_ARGB8888);
+                    if (pics) SDL_SaveBMP(pics, (synthShotDir + "/pics-instrument.bmp").c_str());
+                    SDL_FreeSurface(pics);
+                    running = false;
+                }
+            }
             if (!shotDir.empty() && (++shotFrame == 10 || shotFrame == 20)) {
                 int w = 0, h = 0;
                 SDL_GetRendererOutputSize(renderer, &w, &h);
@@ -2122,6 +2530,7 @@ int main(int argc, char** argv) {
         audio.set_external_audio(nullptr, nullptr);
         if (lab.player.sf) tsf_close(lab.player.sf);
         lab.midiIn.close();
+        if (lab.pics.tex) SDL_DestroyTexture(lab.pics.tex);
         ImGui_ImplSDLRenderer2_Shutdown();
         ImGui_ImplSDL2_Shutdown();
         ImGui::DestroyContext();

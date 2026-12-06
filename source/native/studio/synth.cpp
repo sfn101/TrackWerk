@@ -14,6 +14,7 @@
 #include "bass_synths.h"
 #include "mic_pitch.h"
 #include "fm_sysex_voice.h"
+#include <cctype>
 #include "folder_synth.h"
 #include "synth_controls.h"
 #include "plaits/resources.h"
@@ -1131,6 +1132,33 @@ const char* control_group(const char* name){
  return "Sound";
 }
 }
+ControlRole control_role_from_name(const char* name){
+ std::string n=name?name:"";
+ for(char& ch:n)ch=static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+ const auto has=[&](const char* w){return n.find(w)!=std::string::npos;};
+ if(has("fold"))return ControlRole::FOLD;
+ if(has("drive")||has("saturat")||has("shaper"))return ControlRole::DRIVE;
+ if(has("lfo")||has("vibrato")){
+  if(has("rate")||has("speed")||has("freq"))return ControlRole::LFO_RATE;
+  if(has("shape")||has("wave"))return ControlRole::LFO_SHAPE;
+  return ControlRole::NONE;
+ }
+ if(has("attack"))return ControlRole::ENV_ATTACK;
+ if(has("hold")&&!has("threshold"))return ControlRole::ENV_HOLD;
+ if(has("release"))return ControlRole::ENV_RELEASE;
+ if(has("sustain"))return ControlRole::ENV_SUSTAIN;
+ if(has("decay")&&!has("switch"))return ControlRole::ENV_DECAY;
+ if(has("cutoff"))return ControlRole::FILTER_CUTOFF;
+ if(has("resonance")||has("emphasis"))return ControlRole::FILTER_RES;
+ if(has("filter type")||has("filter mode"))return ControlRole::FILTER_TYPE;
+ if(has("wave")&&!has("table")&&!has("terrain"))return ControlRole::WAVE_SHAPE;
+ return ControlRole::NONE;
+}
+ControlRole synth_macro_role(int model,int index){
+ if(index<0||index>=macro_count(model))return ControlRole::NONE;
+ if(model>=kFirstFolderModel){const auto* f=folder_synth(model);if(f&&f->macroRoles[index])return static_cast<ControlRole>(f->macroRoles[index]);}
+ return control_role_from_name(macro_name(model,index));
+}
 bool plaits_envelope_routed(int model){return (model>=2&&model<=4)||(model>=19&&model<24);}
 int synth_control_count(int model){
  if(model>=kFirstFolderModel){const auto* f=folder_synth(model);return f?f->controlCount:0;}
@@ -1141,10 +1169,11 @@ SynthControl synth_control(int model,int index){
  if(index<0||index>=synth_control_count(model))return c;
  if(model>=kFirstFolderModel){
   const auto& f=folder_synth(model)->controls[index];
-  c.name=f.name;c.group=f.group;c.slot=index;c.def=f.def;c.shown=index<folder_synth(model)->shownControls;return c;
+  c.name=f.name;c.group=f.group;c.slot=index;c.def=f.def;c.shown=index<folder_synth(model)->shownControls;
+  c.role=f.role?static_cast<ControlRole>(f.role):control_role_from_name(f.name);return c;
  }
  const int shown=synth_param_count(model);
- if(index<shown){c.name=synth_param_name(model,index);c.group=control_group(c.name);c.slot=index;c.def=synth_param_default(model,index);c.shown=true;return c;}
+ if(index<shown){c.name=synth_param_name(model,index);c.group=control_group(c.name);c.slot=index;c.def=synth_param_default(model,index);c.shown=true;c.role=control_role_from_name(c.name);return c;}
  static const char* hidden[]={"Env to FM","Env to timbre","Env to morph"};
  c.name=hidden[index-shown];c.group="Modulation";c.slot=kPlaitsEnvFmSlot+index-shown;c.def=128;return c;
 }

@@ -6,13 +6,26 @@
 
 namespace studio {
 
+// What a control does, for the pictures beside it (specs/synth-visuals.md): a group of controls draws
+// the picture its roles call for (an envelope from ENV_*, a filter from FILTER_*...).
+enum class ControlRole {
+    NONE, ENV_ATTACK, ENV_HOLD, ENV_DECAY, ENV_SUSTAIN, ENV_RELEASE,
+    FILTER_CUTOFF, FILTER_RES, FILTER_TYPE, LFO_RATE, LFO_SHAPE, WAVE_SHAPE, DRIVE, FOLD,
+};
+// The role a control's name implies ("Filter attack" -> ENV_ATTACK, "Emphasis" -> FILTER_RES...): the
+// table for the built-in models, and the fallback for a folder synth control that names none.
+ControlRole control_role_from_name(const char* name);
+
 struct SynthControl {
     const char* name = "";
     const char* group = "";
     int  slot = -1;
     int  def = 0;          // 0..255, what -1 plays as
     bool shown = false;    // on TrackWerk's own screens today
+    ControlRole role = ControlRole::NONE;
 };
+// A macro's role (MD's Cutoff and Emphasis make a filter picture beside the macros).
+ControlRole synth_macro_role(int model, int index);
 
 int          synth_control_count(int model);
 SynthControl synth_control(int model, int index);

@@ -495,6 +495,7 @@ add_library(pt-ui STATIC
         ui/sample_granular_presets.cpp
         ui/sample_granular_recording.cpp
         ui/studio_view.cpp
+        ui/synth_visuals.cpp
         ui/drumlab.cpp
         ui/harmony.cpp
         ui/scene_picker.cpp

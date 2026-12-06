@@ -21,6 +21,7 @@ struct FolderControl {
     int         def;                   // 0..255
     int         choices = 0;           // 0: continuous; N: N named choices, value * N / 256
     const char* const* choiceNames = nullptr;
+    int         role = 0;              // a studio::ControlRole (synth_controls.h); 0: from the name
 };
 
 // A named sound: three macro positions and, optionally, every control's value (controlCount entries).
@@ -55,6 +56,7 @@ struct FolderSynthInfo {
     std::size_t voiceBytes;            // at most kFolderVoiceBytes
     std::size_t voiceAlign;            // at most 16
     FolderVoice* (*construct)(void* memory);
+    int         macroRoles[3] = {0, 0, 0};   // studio::ControlRole of each macro; 0: from its name
 };
 
 inline constexpr int kFirstFolderModel = 128;   // built-in models are 0..127

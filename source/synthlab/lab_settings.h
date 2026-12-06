@@ -50,6 +50,7 @@ struct Settings {
     std::string soundfont;   // the MIDI player's other parts; empty = GeneralUser GS
     int outputDb = 0;        // the Lab's output boost, 0 to kMaxOutputDb, after everything else
     int scaleRoot = 0, scale = 0;   // single notes: the Key (0 = C) and the Scale menu's entry
+    bool visuals = true;     // the synth pictures (specs/synth-visuals.md); off: none drawn
     std::string audioOut;    // the audio output device's name, empty = the system's default
     // Gamepad: pad[f] is the button that does button f's job (kPadButtons order); pad[f] == f = as printed.
     std::array<int, 12> pad{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};

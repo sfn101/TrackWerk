@@ -1,0 +1,468 @@
+#include "ui/synth_visuals.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+
+#include "studio/folder_synth.h"
+#include "ui/premium.h"
+
+namespace pt::ui::visuals {
+void frog(Canvas& c, const AppState& s, int x, int y, int w, int h);   // studio_view.cpp: Studio's frog stage
+namespace {
+constexpr float kPi = 3.14159265359f;
+using premium::mix;
+
+// A two-pixel line: the pictures are read at arm's length on a handheld.
+void thick(Canvas& c, int x0, int y0, int x1, int y1, Argb ink) {
+    c.line(x0, y0, x1, y1, ink);
+    c.line(x0, y0 + 1, x1, y1 + 1, ink);
+}
+// The frame and title every small picture shares; returns the drawing area inside it.
+struct Area { int x, y, w, h; };
+Area frame(Canvas& c, int x, int y, int w, int h, const std::string& title, const Theme& t) {
+    c.panel_rect(x, y, w, h, darken(t.vizBackground, .85f), with_alpha(t.textParam, .25f), 5);
+    if (!title.empty()) premium::label(c, title, x + 6, y + 3, with_alpha(t.textParam, .9f), w - 12, 12);
+    return {x + 6, y + 18, w - 12, h - 23};
+}
+// A curve of `n` points (0..1 up) over the area, filled below and stroked.
+void curve(Canvas& c, const Area& a, const float* v, int n, Argb ink) {
+    int px = a.x, py = a.y + a.h - static_cast<int>(std::clamp(v[0], 0.f, 1.f) * a.h);
+    for (int i = 1; i < n; ++i) {
+        const int qx = a.x + i * (a.w - 1) / (n - 1), qy = a.y + a.h - static_cast<int>(std::clamp(v[i], 0.f, 1.f) * a.h);
+        for (int fx = px; fx < qx; ++fx) c.fill_rect(fx, std::min(py, qy), 1, a.y + a.h - std::min(py, qy), with_alpha(ink, .14f));
+        thick(c, px, py, qx, qy, ink);
+        px = qx;
+        py = qy;
+    }
+}
+uint32_t next(uint32_t& seed) { return seed = seed * 1664525u + 1013904223u; }
+float rnd(uint32_t& seed) { return static_cast<float>(next(seed) >> 8 & 0xFFFF) / 65535.f; }
+float hash01(uint32_t k) { k ^= k >> 16; k *= 0x7feb352du; k ^= k >> 15; k *= 0x846ca68bu; k ^= k >> 16; return (k & 0xFFFF) / 65535.f; }
+
+float lfo_value(int shape, float ph, uint32_t& seed, float& walk, int i) {
+    switch (shape) {
+        case 0: return ph < .5f ? ph * 2.f : 2.f - ph * 2.f;
+        case 1: return .5f + .5f * std::sin(2 * kPi * ph);
+        case 2: return ph;
+        case 3: return 1.f - ph;
+        case 4: return ph * ph * ph;
+        case 5: return (1.f - ph) * (1.f - ph) * (1.f - ph);
+        case 6: return ph < .5f ? 1.f : 0.f;
+        case 7: return ph < .5f ? 0.f : 1.f;
+        case 8: if (i % 8 == 0) next(seed); return static_cast<float>(seed >> 8 & 0xFF) / 255.f;
+        default: walk = std::clamp(walk + (static_cast<float>(next(seed) >> 8 & 0xFF) / 255.f - .5f) * .25f, 0.f, 1.f); return walk;
+    }
+}
+float wave_value(Wave w, float ph) {
+    switch (w) {
+        case Wave::SINE: return std::sin(2 * kPi * ph);
+        case Wave::TRIANGLE: return ph < .5f ? 4 * ph - 1 : 3 - 4 * ph;
+        case Wave::SAW: return 1 - 2 * ph;
+        case Wave::RAMP: return 2 * ph - 1;
+        case Wave::SQUARE: return ph < .5f ? 1.f : -1.f;
+        case Wave::PULSE: return ph < .3f ? 1.f : -1.f;
+        case Wave::NARROW: return ph < .12f ? 1.f : -1.f;
+        case Wave::NOISE: return hash01(static_cast<uint32_t>(ph * 977.f) + 11u) * 2 - 1;
+        case Wave::SHARK: return ph < .5f ? std::sin(kPi * ph) * 2 - 1 : 3 - 4 * ph;
+    }
+    return 0.f;
+}
+// The filter's level in dB at position `f` (0..1 over ten octaves) for a cutoff `fc` on the same scale.
+float filter_db(int type, float f, float fc, float res) {
+    const float r = std::pow(2.f, (f - fc) * 10.f), q = .7f + res * 9.f;
+    const float den = std::sqrt((1 - r * r) * (1 - r * r) + (r / q) * (r / q));
+    const float mag = type == 1 ? 1 / den : type == 2 ? r * r / den : (r / q) / den;
+    return 20.f * std::log10(std::max(mag, 1e-4f));
+}
+// Draws the filter response over an area; the shared part of draw_filter and the scenes.
+void filter_curve(Canvas& c, const Area& a, int type, float cutoff, float res, Argb ink, const Theme& t) {
+    c.fill_rect(a.x, a.y + a.h * 20 / 50, a.w, 1, with_alpha(t.textParam, .25f));   // 0 dB
+    if (type <= 0) return;
+    float v[64];
+    for (int i = 0; i < 64; ++i) v[i] = (std::clamp(filter_db(type, i / 63.f, cutoff, res), -30.f, 20.f) + 30.f) / 50.f;
+    curve(c, a, v, 64, ink);
+    const int cx = a.x + static_cast<int>(cutoff * (a.w - 1));
+    c.fill_rect(cx, a.y, 1, a.h, with_alpha(ink, .35f));
+}
+// The live wave, from a rising zero crossing so it stands still, scaled to fill the height (the shape
+// matters here, not the level).
+void live_wave(Canvas& c, const Area& a, const float* s, int n, Argb ink) {
+    if (!s || n < 64) return;
+    float peak = .05f;
+    for (int i = 0; i < n; ++i) if (std::isfinite(s[i])) peak = std::max(peak, std::fabs(s[i]));
+    const float gain = .9f / peak;
+    int start = 0;
+    for (int i = 1; i < n / 2; ++i) if (s[i - 1] < 0 && s[i] >= 0) { start = i; break; }
+    const int span = std::min(n - start, n / 2);
+    int py = 0;
+    for (int i = 0; i < a.w; ++i) {
+        const float v = s[start + i * span / a.w] * gain;
+        const int qy = a.y + a.h / 2 - static_cast<int>(std::clamp(std::isfinite(v) ? v : 0.f, -1.f, 1.f) * (a.h / 2 - 2));
+        if (i) thick(c, a.x + i - 1, py, a.x + i, qy, ink);
+        py = qy;
+    }
+}
+void ellipse(Canvas& c, int cx, int cy, int rx, int ry, Argb ink) {
+    int px = cx + rx, py = cy;
+    for (int i = 1; i <= 32; ++i) {
+        const float a = 2 * kPi * i / 32;
+        const int qx = cx + static_cast<int>(rx * std::cos(a)), qy = cy + static_cast<int>(ry * std::sin(a));
+        c.line(px, py, qx, qy, ink);
+        px = qx;
+        py = qy;
+    }
+}
+bool has(const std::string& s, const char* w) { return s.find(w) != std::string::npos; }
+}  // namespace
+
+// ── small pictures ──────────────────────────────────────────────────────────────────────────────
+void draw_envelope(Canvas& c, int x, int y, int w, int h, const Envelope& e, float dot, const std::string& title, const Theme& t) {
+    const Area a = frame(c, x, y, w, h, title, t);
+    // Segment widths follow the knobs (+ a little, so a zero still shows); a sustain holds for a fixed stretch.
+    const float wa = .04f + e.attack, wh = e.hold > 0 ? .04f + e.hold : 0.f, wd = .04f + e.decay;
+    const float ws = e.sustains ? .35f : 0.f, wr = e.sustains ? .04f + e.release : 0.f;
+    const float total = wa + wh + wd + ws + wr, sus = e.sustains ? std::clamp(e.sustain, 0.f, 1.f) : 0.f;
+    float v[64];
+    for (int i = 0; i < 64; ++i) {
+        const float p = total * i / 63.f;
+        float y01;
+        if (p < wa) y01 = p / wa;
+        else if (p < wa + wh) y01 = 1;
+        else if (p < wa + wh + wd) y01 = 1 - (1 - sus) * (p - wa - wh) / wd;
+        else if (p < wa + wh + wd + ws) y01 = sus;
+        else y01 = sus * (1 - (p - wa - wh - wd - ws) / std::max(wr, 1e-3f));
+        v[i] = y01;
+    }
+    curve(c, a, v, 64, t.rowCursor);
+    if (dot >= 0 && dot <= 1) {
+        const int i = std::clamp(static_cast<int>(dot * 63.f + .5f), 0, 63);
+        const int dx = a.x + i * (a.w - 1) / 63, dy = a.y + a.h - static_cast<int>(v[i] * a.h);
+        c.fill_rect(dx - 3, dy - 3, 7, 7, t.textValue);
+    }
+}
+
+float envelope_dot(const Envelope& e, float held, float released) {
+    auto secs = [](float v) { return .005f + 4.f * v * v; };   // a knob's position as a time, for the dot only
+    const float wa = .04f + e.attack, wh = e.hold > 0 ? .04f + e.hold : 0.f, wd = .04f + e.decay;
+    const float ws = e.sustains ? .35f : 0.f, wr = e.sustains ? .04f + e.release : 0.f, total = wa + wh + wd + ws + wr;
+    const float ta = secs(e.attack), th = e.hold > 0 ? secs(e.hold) : 0.f, td = secs(e.decay);
+    if (released >= 0 && e.sustains) {
+        const float tr = secs(e.release);
+        return released > tr ? -1.f : (wa + wh + wd + ws + wr * released / tr) / total;
+    }
+    float p;
+    if (held < ta) p = wa * held / ta;
+    else if (held < ta + th) p = wa + wh * (held - ta) / th;
+    else if (held < ta + th + td) p = wa + wh + wd * (held - ta - th) / td;
+    else if (!e.sustains) return -1.f;
+    else p = wa + wh + wd + ws * std::min(1.f, (held - ta - th - td) / 2.f);
+    return p / total;
+}
+
+void draw_filter(Canvas& c, int x, int y, int w, int h, int type, float cutoff, float resonance, const std::string& title, const Theme& t) {
+    const Area a = frame(c, x, y, w, h, title, t);
+    filter_curve(c, a, type, std::clamp(cutoff, 0.f, 1.f), std::clamp(resonance, 0.f, 1.f), t.rowCursor, t);
+    if (type <= 0) premium::label(c, "OFF", a.x + a.w / 2 - 10, a.y + a.h / 2 - 14, with_alpha(t.textParam, .6f), 40, 12);
+}
+
+void draw_lfo(Canvas& c, int x, int y, int w, int h, int shape, float phase, const std::string& title, const Theme& t) {
+    const Area a = frame(c, x, y, w, h, title, t);
+    float v[64];
+    uint32_t seed = 0x5EEDu;
+    float walk = .5f;
+    for (int i = 0; i < 64; ++i) v[i] = lfo_value(shape, std::fmod(2.f * i / 63.f, 1.f), seed, walk, i);
+    curve(c, a, v, 64, t.rowCursor);
+    if (phase >= 0) {
+        const int i = std::clamp(static_cast<int>(std::fmod(phase, 1.f) * 31.5f), 0, 63);
+        c.fill_rect(a.x + i * (a.w - 1) / 63 - 3, a.y + a.h - static_cast<int>(v[i] * a.h) - 3, 7, 7, t.textValue);
+    }
+}
+
+Wave wave_from_name(const std::string& raw) {
+    std::string n = raw;
+    std::transform(n.begin(), n.end(), n.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+    if (has(n, "shark")) return Wave::SHARK;
+    if (has(n, "tri")) return Wave::TRIANGLE;
+    if (has(n, "rev") || has(n, "ramp")) return Wave::RAMP;
+    if (has(n, "saw")) return Wave::SAW;
+    if (has(n, "narrow")) return Wave::NARROW;
+    if (has(n, "wide") || has(n, "pulse")) return Wave::PULSE;
+    if (has(n, "square") || has(n, "sqr")) return Wave::SQUARE;
+    if (has(n, "noise")) return Wave::NOISE;
+    return Wave::SINE;
+}
+
+void draw_wave(Canvas& c, int x, int y, int w, int h, Wave wave, const std::string& title, const Theme& t) {
+    const Area a = frame(c, x, y, w, h, title, t);
+    c.fill_rect(a.x, a.y + a.h / 2, a.w, 1, with_alpha(t.textParam, .25f));
+    int py = 0;
+    for (int i = 0; i < a.w; ++i) {
+        const float ph = std::fmod(2.f * i / a.w, 1.f);   // two cycles
+        const int qy = a.y + a.h / 2 - static_cast<int>(wave_value(wave, ph) * (a.h / 2 - 2));
+        if (i) thick(c, a.x + i - 1, py, a.x + i, qy, t.rowCursor);
+        py = qy;
+    }
+}
+
+void draw_shaper(Canvas& c, int x, int y, int w, int h, float drive, bool fold, const std::string& title, const Theme& t) {
+    const Area a = frame(c, x, y, w, h, title, t);
+    const int s = std::min(a.w, a.h), ox = a.x + (a.w - s) / 2;
+    c.stroke_rect(ox, a.y, s, s, with_alpha(t.textParam, .2f));
+    c.line(ox, a.y + s - 1, ox + s - 1, a.y, with_alpha(t.textParam, .3f));   // straight through
+    const float k = 1.f + 9.f * std::clamp(drive, 0.f, 1.f);
+    int py = 0;
+    for (int i = 0; i < s; ++i) {
+        const float in = 2.f * i / (s - 1) - 1.f;
+        const float out = fold ? std::sin(in * (1.f + 3.f * drive) * kPi / 2) : std::tanh(k * in) / std::tanh(k);
+        const int qy = a.y + s / 2 - static_cast<int>(out * (s / 2 - 1));
+        if (i) thick(c, ox + i - 1, py, ox + i, qy, t.rowCursor);
+        py = qy;
+    }
+}
+
+// ── the XY pad (moved from Studio's synth page, which now calls this) ──────────────────────────
+void draw_xy_pad(Canvas& c, int px, int py, int pw, int ph, int a, int b, uint64_t ms, bool motion, const std::string& hint, const Theme& t) {
+    const int inner = 8;
+    c.panel_rect(px, py, pw, ph, mix(t.rowEvery4th, t.background, .5f), with_alpha(t.rowCursor, .55f), 5);
+    for (int g = 1; g < 4; ++g) {
+        c.fill_rect(px + inner + g * (pw - 2 * inner) / 4, py + inner, 1, ph - 2 * inner, with_alpha(t.textParam, .18f));
+        c.fill_rect(px + inner, py + inner + g * (ph - 2 * inner) / 4, pw - 2 * inner, 1, with_alpha(t.textParam, .18f));
+    }
+    const int gx = c.tween(0x2100000u, std::clamp(a, 0, 255)), gy = c.tween(0x2100001u, std::clamp(b, 0, 255));
+    const int dx = px + inner + gx * (pw - 2 * inner - 1) / 255, dy = py + ph - inner - 1 - gy * (ph - 2 * inner - 1) / 255;
+    c.fill_rect(px + inner, dy, pw - 2 * inner, 1, with_alpha(t.rowCursor, .35f));   // the crosshair
+    c.fill_rect(dx, py + inner, 1, ph - 2 * inner, with_alpha(t.rowCursor, .35f));
+    if (motion) {
+        const int phase = static_cast<int>((ms / 90) % 6);
+        c.stroke_rect(dx - 4 - phase, dy - 4 - phase, 9 + 2 * phase, 9 + 2 * phase, with_alpha(t.rowCursor, .5f - .08f * phase));
+    }
+    c.fill_rect(dx - 2, dy - 2, 5, 5, t.rowCursor);
+    if (!hint.empty()) premium::label(c, hint, px + 10, py + ph - 20, with_alpha(t.textParam, .8f), pw - 20, 10);
+}
+
+// ── the big animation ───────────────────────────────────────────────────────────────────────────
+void draw_scene(Canvas& c, int x, int y, int w, int h, const SceneInput& in, SceneState& st, const Theme& t) {
+    if (st.model != in.model) { st = SceneState{}; st.model = in.model; st.lastMs = in.ms; }
+    const float dt = std::clamp((in.ms - st.lastMs) / 1000.f, 0.f, .1f);
+    st.lastMs = in.ms;
+    // The sound's level and its onsets: what makes the pictures strike with the notes.
+    float level = 0;
+    const int n = std::min(in.waveCount, 256);
+    for (int i = in.waveCount - n; i < in.waveCount; ++i) level += std::fabs(in.wave[i]);
+    level = n ? std::min(1.f, std::sqrt(level / n * 4.f)) : 0.f;   // perceptual: quiet notes still move the pictures
+    const bool onset = level > .15f && level > st.slowLevel * 1.3f + .05f;
+    st.slowLevel += (level - st.slowLevel) * std::min(1.f, dt * 4.f);
+    st.level += (level - st.level) * std::min(1.f, dt * 20.f);
+    st.flash = onset ? 1.f : std::max(0.f, st.flash - dt * 3.f);
+    const float A = in.macro[0], B = in.macro[1];
+    const std::string& name = in.name;
+    const Argb ink = t.rowCursor, dim = with_alpha(t.textParam, .35f);
+
+    if ((name == "FROGGY" || name == "CROAKER") && in.app) { frog(c, *in.app, x, y, w, h); return; }
+    c.panel_rect(x, y, w, h, darken(t.vizBackground, .85f), with_alpha(t.rowCursor, .30f), 6);
+    premium::label(c, name, x + 8, y + 4, with_alpha(t.textParam, .9f), w - 16, 12);
+    const Area a{x + 10, y + 20, w - 20, h - 28};
+
+    if (name == "S GRAVITY BOUNCE") {
+        const float g = (5.f + 105.f * A * A) * .08f;
+        st.ballV -= g * dt;
+        st.ballY += st.ballV * dt;
+        if (st.ballY <= 0 || (onset && st.ballY > .3f)) {
+            st.ballY = 0;
+            st.ballV = std::fabs(st.ballV) * (.35f + .6f * B);
+            if (st.ballV < .5f) st.ballV = std::sqrt(2 * g * (.4f + .6f * rnd(st.seed)));
+            st.flash = 1;
+        }
+        const int floorY = a.y + a.h - 6, r = 11, bx = a.x + a.w / 2;
+        const int by = floorY - r - static_cast<int>(std::min(st.ballY, 1.2f) / 1.2f * (a.h - 2 * r - 6));
+        c.fill_rect(a.x, floorY, a.w, 3, mix(dim, ink, st.flash));
+        if (st.flash > 0) c.fill_rect(bx - 60, floorY - 2, 120, 2, with_alpha(ink, st.flash * .6f));
+        const int shadow = 6 + static_cast<int>(24 * (1 - std::min(st.ballY, 1.f)));
+        c.fill_rect(bx - shadow, floorY + 3, 2 * shadow, 2, with_alpha(t.textParam, .3f));
+        premium::disc(c, bx, by, r, ink);
+        return;
+    }
+    if (name == "S ORBIT BELLS") {
+        const float e = .2f + .6f * B, speed = (.3f + 2.f * A) * (1 + e * std::cos(st.orbit)) * (1 + e * std::cos(st.orbit));
+        st.orbit = std::fmod(st.orbit + speed * dt, 2 * kPi);
+        const int cx = a.x + a.w / 2, cy = a.y + a.h / 2, rx = a.h * 3 / 2, ry = a.h / 2 - 4;
+        const int sector = static_cast<int>(st.orbit / (2 * kPi) * 4) & 3;
+        for (int s = 0; s < 4; ++s) {
+            const float ang = s * kPi / 2;
+            c.line(cx, cy, cx + static_cast<int>(rx * std::cos(ang)), cy + static_cast<int>(ry * std::sin(ang)),
+                   s == sector ? mix(dim, ink, std::max(.3f, st.flash)) : dim);
+        }
+        ellipse(c, cx, cy, rx, ry, dim);
+        const int fx = cx - static_cast<int>(rx * e * .8f);
+        premium::disc(c, fx, cy, 9, mix(ink, t.textValue, .3f));
+        const int pxp = cx + static_cast<int>(rx * std::cos(st.orbit)), pyp = cy + static_cast<int>(ry * std::sin(st.orbit));
+        premium::disc(c, pxp, pyp, 6, ink);
+        return;
+    }
+    if (name == "S GRAVITY RAIN") {
+        const int surface = a.y + a.h - 10;
+        const int streaks = 6 + static_cast<int>(B * 18);
+        for (int k = 0; k < streaks; ++k) {   // the rain still falling
+            const float fx = hash01(k * 7u + 1u), off = hash01(k * 13u + 5u);
+            const float yy = std::fmod(in.ms * (.0004f + .0012f * A) + off, 1.f);
+            const int sx = a.x + static_cast<int>(fx * a.w), sy = a.y + static_cast<int>(yy * (surface - a.y));
+            c.fill_rect(sx, sy, 1, 6, dim);
+        }
+        if (onset) {   // a strike: a ripple where a drop lands
+            for (auto& d : st.dots)
+                if (d[2] <= 0) { d[0] = rnd(st.seed); d[2] = 1.f; d[3] = .5f + level; break; }
+        }
+        c.fill_rect(a.x, surface, a.w, 2, dim);
+        for (auto& d : st.dots) {
+            if (d[2] <= 0) continue;
+            const float age = 1 - d[2];
+            const int rx = 4 + static_cast<int>(age * 50 * d[3]), cx = a.x + static_cast<int>(d[0] * a.w);
+            ellipse(c, cx, surface, rx, std::max(2, rx / 5), with_alpha(ink, d[2]));
+            d[2] -= dt * .9f;
+        }
+        return;
+    }
+    if (name == "DUB SIREN") {
+        const float rate = .5f + 6.f * A, depth = .15f + .8f * B;
+        int py = 0;
+        for (int i = 0; i < a.w; ++i) {
+            const float tt = in.ms / 1000.f - (a.w - i) / 200.f;
+            const int qy = a.y + a.h / 2 - static_cast<int>(std::sin(tt * rate * 2 * kPi) * depth * (a.h / 2 - 4));
+            if (i) thick(c, a.x + i - 1, py, a.x + i, qy, i > a.w - 40 ? ink : dim);
+            py = qy;
+        }
+        c.fill_rect(a.x + a.w - 5, py - 4, 9, 9, ink);
+        return;
+    }
+    if (name == "FM SYSEX") {
+        const int bw = 70, bh = 30;
+        for (int op = 0; op < 6; ++op) {
+            const int col = op % 3, row = op / 3;
+            const int bx = a.x + a.w / 2 - 160 + col * 120, by = a.y + 8 + row * 58;
+            const float bright = std::clamp(st.level * (.6f + .4f * std::sin(in.ms * .003f + op)), 0.f, 1.f);
+            c.panel_rect(bx, by, bw, bh, mix(t.rowEvery4th, ink, bright * .8f), with_alpha(ink, .5f), 4);
+            premium::label(c, "OP" + std::to_string(6 - op), bx + 22, by + 8, t.textValue, bw - 10, 12);
+            if (row == 0) c.line(bx + bw / 2, by + bh, bx + bw / 2, by + 58, dim);
+        }
+        return;
+    }
+    if (name == "ACID BOX") {
+        live_wave(c, a, in.wave, in.waveCount, dim);
+        filter_curve(c, a, 1, std::clamp(.2f + .6f * A + st.level * .2f, 0.f, 1.f), B, ink, t);
+        return;
+    }
+    if (name == "MD MINI") {
+        const studio::FolderSynthInfo* f = studio::folder_synth(in.model);
+        const int col = a.w / 4;
+        for (int o = 0; o < 3; ++o) {
+            Wave wv = Wave::SAW;
+            if (f && in.controls && o < f->controlCount && f->controls[o].choices > 0 && f->controls[o].choiceNames)
+                wv = wave_from_name(f->controls[o].choiceNames[std::clamp(in.controls[o] * f->controls[o].choices / 256, 0, f->controls[o].choices - 1)]);
+            const int oy = a.y + o * a.h / 3, oh = a.h / 3 - 6;
+            int py = 0;
+            for (int i = 0; i < col; ++i) {
+                const int qy = oy + oh / 2 - static_cast<int>(wave_value(wv, std::fmod(2.f * i / col, 1.f)) * (oh / 2 - 1));
+                if (i) thick(c, a.x + i - 1, py, a.x + i, qy, ink);
+                py = qy;
+            }
+            c.line(a.x + col + 6, oy + oh / 2, a.x + col + 30, a.y + a.h / 2, dim);   // into the filter
+        }
+        const Area fa{a.x + col + 36, a.y, a.w - col - 36, a.h};
+        live_wave(c, fa, in.wave, in.waveCount, dim);
+        filter_curve(c, fa, 1, A, B, ink, t);
+        return;
+    }
+    if (name == "SID CHIP") {
+        if (!in.wave || in.waveCount < 64) return;
+        const int cols = 48, cw = a.w / cols;
+        float peak = .05f;
+        for (int i = 0; i < in.waveCount; ++i) if (std::isfinite(in.wave[i])) peak = std::max(peak, std::fabs(in.wave[i]));
+        for (int i = 0; i < cols; ++i) {
+            const float v = in.wave[in.waveCount / 2 + i * (in.waveCount / 2) / cols] / peak;
+            const int lvl = static_cast<int>(std::lround(std::clamp(std::isfinite(v) ? v : 0.f, -1.f, 1.f) * 6));
+            const int top = a.y + a.h / 2 - lvl * (a.h / 14);
+            c.fill_rect(a.x + i * cw, std::min(top, a.y + a.h / 2), cw - 1, std::max(2, std::abs(lvl) * (a.h / 14)), ink);
+        }
+        return;
+    }
+    if (name.rfind("SP ", 0) == 0) {
+        // 24 bands by a small direct transform of the newest 256 samples; FREEZE holds them.
+        const bool freeze = name == "SP FREEZE";
+        const int bands = 24, bw = a.w / bands;
+        float mags[24], top = 1e-3f;
+        for (int b = 0; b < bands; ++b) {
+            float re = 0, im = 0;
+            const float k = 2 * kPi * (1 + b * b * .35f) / 256.f;
+            for (int i = 0; i < n; ++i) { const float s = in.wave[in.waveCount - n + i]; re += s * std::cos(k * i); im += s * std::sin(k * i); }
+            mags[b] = std::sqrt(re * re + im * im);
+            top = std::max(top, mags[b]);
+        }
+        for (int b = 0; b < bands; ++b) {   // relative to the strongest band, scaled by the level
+            const float mag = std::sqrt(mags[b] / top) * st.level;
+            st.bars[b] = mag > st.bars[b] ? mag : st.bars[b] - dt * (freeze ? .05f : 1.5f);
+            const int bh2 = static_cast<int>(std::max(0.f, st.bars[b]) * a.h);
+            c.fill_rect(a.x + b * bw, a.y + a.h - bh2, bw - 2, bh2, mix(dim, ink, std::max(0.f, st.bars[b])));
+        }
+        return;
+    }
+    if (name.rfind("G ", 0) == 0) {
+        // Grains: born with the sound, placed by the first macro, spread by the second.
+        const int births = static_cast<int>(st.level * 150.f * dt + rnd(st.seed));
+        for (int b = 0; b < births; ++b)
+            for (auto& d : st.dots)
+                if (d[2] <= 0) {
+                    d[0] = std::clamp(A + (rnd(st.seed) - .5f) * (.2f + .8f * B), 0.f, 1.f);
+                    d[1] = rnd(st.seed);
+                    d[2] = 1.f;
+                    d[3] = 2 + rnd(st.seed) * 4;
+                    break;
+                }
+        for (auto& d : st.dots) {
+            if (d[2] <= 0) continue;
+            const int s = static_cast<int>(d[3]);
+            c.fill_rect(a.x + static_cast<int>(d[0] * (a.w - s)), a.y + static_cast<int>(d[1] * (a.h - s)), s, s, with_alpha(ink, d[2]));
+            d[2] -= dt * 1.5f;
+        }
+        return;
+    }
+    if (name.rfind("R ", 0) == 0 || name == "P STRING" || name == "S KARPLUS NYLON") {
+        const int modes = 1 + static_cast<int>(A * 5), mid = a.y + a.h / 2;
+        const float amp = st.level * (a.h / 2 - 4), wob = std::sin(in.ms * .025f);
+        c.fill_rect(a.x, mid - 8, 3, 17, dim);
+        c.fill_rect(a.x + a.w - 3, mid - 8, 3, 17, dim);
+        int py = mid;
+        for (int i = 0; i < a.w; ++i) {
+            const float u = static_cast<float>(i) / (a.w - 1);
+            const float d = std::sin(kPi * u) * wob + .5f * std::sin(kPi * modes * u) * std::sin(in.ms * .041f);
+            const int qy = mid - static_cast<int>(d * amp * .7f);
+            if (i) thick(c, a.x + i - 1, py, a.x + i, qy, ink);
+            py = qy;
+        }
+        return;
+    }
+    if (name.rfind("E ", 0) == 0) {
+        const int kx = 1 + static_cast<int>(A * 3), ky = 1 + static_cast<int>(B * 2);
+        const float amp = st.level * 14.f * std::sin(in.ms * .02f);
+        for (int gy = 0; gy < 5; ++gy)
+            for (int gx = 0; gx < 13; ++gx) {
+                const float u = gx / 12.f, v = gy / 4.f;
+                const float z = std::sin(kPi * kx * u) * std::sin(kPi * ky * v + kPi / 2) * amp;
+                const int px2 = a.x + 20 + gx * (a.w - 40) / 12, py2 = a.y + 10 + gy * (a.h - 20) / 4 - static_cast<int>(z);
+                c.fill_rect(px2 - 2, py2 - 2, 5, 5, mix(dim, ink, std::min(1.f, std::fabs(z) / 10.f + .3f)));
+            }
+        return;
+    }
+    // Every other synth: the live wave, with the macros as bars at the right.
+    const Area wa{a.x, a.y, a.w - 60, a.h};
+    c.fill_rect(wa.x, wa.y + wa.h / 2, wa.w, 1, dim);
+    live_wave(c, wa, in.wave, in.waveCount, ink);
+    for (int m = 0; m < 3; ++m) {
+        const int bx = a.x + a.w - 52 + m * 18, bh2 = static_cast<int>(std::clamp(in.macro[m], 0.f, 1.f) * (a.h - 14));
+        c.fill_rect(bx, a.y, 12, a.h - 14, with_alpha(t.textParam, .12f));
+        c.fill_rect(bx, a.y + a.h - 14 - bh2, 12, bh2, ink);
+        c.draw_text(std::string(1, static_cast<char>('A' + m)), bx + 1, a.y + a.h - 10, t.textParam, 1, 2);
+    }
+}
+
+}  // namespace pt::ui::visuals

@@ -237,7 +237,11 @@ bool SdlAudioEngine::openStream() {
     // The device may pick the buffer size, nothing else: SDL converts the rate where the device runs
     // another, and format and channels must match or the open is refused below.
     const int allow = SDL_AUDIO_ALLOW_SAMPLES_CHANGE;
-    device_ = SDL_OpenAudioDevice(nullptr, 0, &want, &got, allow);
+    device_ = SDL_OpenAudioDevice(deviceName_.empty() ? nullptr : deviceName_.c_str(), 0, &want, &got, allow);
+    if (device_ == 0 && !deviceName_.empty()) {
+        std::fprintf(stderr, "audio:   device '%s' failed (%s), trying the default device\n", deviceName_.c_str(), SDL_GetError());
+        device_ = SDL_OpenAudioDevice(nullptr, 0, &want, &got, allow);
+    }
 
 #ifndef _WIN32
     // An `hw:` AUDIODEV is exclusive: if something else holds the chip, play through the default

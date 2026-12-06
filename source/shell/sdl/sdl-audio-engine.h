@@ -56,6 +56,9 @@ class SdlAudioEngine : public AudioBackend {
     // Strict: an AUDIODEV that will not open fails the open, instead of the usual quiet retry on the
     // default device (Linux USB outputs: a USB card that fails must not look like it plays).
     void set_strict_route(bool strict) { strictRoute_ = strict; }
+    // The output device to open by SDL's name for it; "" = the default. One that will not open falls
+    // back to the default. Takes effect at the next openStream.
+    void set_device_name(const std::string& name) { deviceName_ = name; }
     // The AUDIODEV the last successful open used ("" = SDL's default device): the route that plays.
     const std::string& opened_audiodev() const { return openedAudiodev_; }
 
@@ -68,6 +71,7 @@ class SdlAudioEngine : public AudioBackend {
     int               channels_     = 0;
     int               bufferFrames_ = 0;  // what the device chose
     int               pinnedRate_   = 0;
+    std::string       deviceName_;
     ExternalAudio     externalAudio_ = nullptr;
     void*             externalUser_ = nullptr;
     ExternalAudio     monitorAudio_  = nullptr;

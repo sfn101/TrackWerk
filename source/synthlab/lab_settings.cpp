@@ -87,6 +87,13 @@ bool load_settings(const std::string& path, Settings& out) {
         else if (key == "octave") in >> s.octave;
         else if (key == "layout") in >> s.layout;
         else if (key == "output_db") in >> s.outputDb;
+        else if (key == "scale") in >> s.scaleRoot >> s.scale;
+        else if (key == "audio_out") { std::getline(in >> std::ws, s.audioOut); }
+        else if (key == "pad") {   // pad <button> <button that does its job>
+            int b = -1, by = -1;
+            in >> b >> by;
+            if (b >= 0 && b < kPadButtons && by >= 0 && by < kPadButtons) s.pad[static_cast<size_t>(b)] = by;
+        }
         else if (key == "split_layout") in >> splitVersion;
         else if (key == "midi_in") { std::getline(in >> std::ws, s.midiIn); }
         else if (key == "soundfont") { std::getline(in >> std::ws, s.soundfont); }
@@ -108,6 +115,8 @@ bool load_settings(const std::string& path, Settings& out) {
     s.device = std::clamp(s.device, 0, device_count() - 1);
     s.octave = std::clamp(s.octave, 0, 6);
     s.outputDb = std::clamp(s.outputDb, 0, kMaxOutputDb);
+    s.scaleRoot = std::clamp(s.scaleRoot, 0, 11);
+    s.scale = std::max(0, s.scale);   // the Lab clamps it to its scale list
     s.layout = std::clamp(s.layout, 0, kLayouts - 1);
     out = s;
     return true;
@@ -117,7 +126,8 @@ bool save_settings(const std::string& path, const Settings& s) {
     std::ofstream f(path, std::ios::trunc);
     if (!f) return false;
     f << "device " << s.device << "\noctave " << s.octave << "\nlayout " << s.layout << "\noutput_db " << s.outputDb << "\nsplit_layout " << kSplitLayoutVersion << "\nmidi_in " << s.midiIn
-      << "\nsoundfont " << s.soundfont << "\n";
+      << "\nsoundfont " << s.soundfont << "\nscale " << s.scaleRoot << " " << s.scale << "\naudio_out " << s.audioOut << "\n";
+    for (int b = 0; b < kPadButtons; ++b) f << "pad " << b << " " << s.pad[static_cast<size_t>(b)] << "\n";
     for (int l = 0; l < kLayouts; ++l) {
         const Layout& lay = s.layouts[static_cast<size_t>(l)];
         f << "octave_keys " << l << " " << lay.octaveDown << " " << lay.octaveUp << "\n";
@@ -133,5 +143,27 @@ int piano_key_for(const Settings& s, int scancode) {
         if (l.keys[static_cast<size_t>(k)] == scancode) return k;
     return -1;
 }
+
+namespace {
+struct PadButton { const char* sdl; const char* label; const char* job; };
+const PadButton kPad[kPadButtons] = {
+    {"a", "A", "press; hold with the D-pad to turn a knob"},
+    {"b", "B", "back; held with A, the D-pad turns a knob in big steps"},
+    {"x", "X", "switch A/B"},
+    {"y", "Y", "test note"},
+    {"leftshoulder", "L", "previous tab"},
+    {"rightshoulder", "R", "next tab"},
+    {"start", "START", "HOLD on or off"},
+    {"back", "SELECT", "STOP all sound"},
+    {"dpup", "D-pad up", "move up"},
+    {"dpdown", "D-pad down", "move down"},
+    {"dpleft", "D-pad left", "move left"},
+    {"dpright", "D-pad right", "move right"},
+};
+const PadButton& pad_at(int i) { return kPad[std::clamp(i, 0, kPadButtons - 1)]; }
+}  // namespace
+const char* pad_button(int index) { return pad_at(index).sdl; }
+const char* pad_label(int index) { return pad_at(index).label; }
+const char* pad_job(int index) { return pad_at(index).job; }
 
 }  // namespace lab

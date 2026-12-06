@@ -230,6 +230,18 @@ SOFTWARE.
 
 ---
 
+## PicoVintageSynthCollection, MD voice — GPL-3.0-or-later (**Synth Lab candidate**: not in the app until its folder moves in)
+
+Used for: the MD MINI folder synth (`source/synthlab/candidates/md/`), the Minimoog Model D voice from
+[Michi71/PicoVintageSynthCollection](https://github.com/Michi71/PicoVintageSynthCollection), commit in
+`upstream/COMMIT`. Copyright 2026 Michi71. Same licence as TrackWerk (GPL-3.0-or-later); `upstream/LICENSE`
+is the governing text. Its ladder filter is Aaron Krajeski's variant of the Huovilainen model from
+BelaMiniMoogEmulation, stated by its author to be under no copyright. Only the voice is built: the
+collection's chorus, delay and reverb are left out. If the folder moves into `native/studio/synths/`, this
+notice ships with the app.
+
+---
+
 ## Soundpipe (pareq) — MIT
 
 Used for: the parametric-EQ biquad (`native/effects/soundpipe/pareq.c`), a stub extracted from

@@ -1,0 +1,73 @@
+#pragma once
+// Folder synths: a synth that lives in its own folder (studio/synths/<name>/, or the Synth Lab's
+// synthlab/candidates/<name>/) and is picked up by the build. Moving it in or out of TrackWerk is moving
+// the folder and rebuilding; synths/README.md says how to write one.
+//
+// Each folder has a synth.h that defines, in namespace tw_synth_<name>, a function
+//   const studio::FolderSynthInfo& info();
+// studio/CMakeLists.txt finds the folders, gives each one its number from synths/registry.txt (a new
+// folder gets the next free number, written there once; a number is never reused) and compiles them in.
+// A song or preset stores a synth by that number, so one whose folder is gone still loads: it shows
+// MISSING SYNTH and plays silence until the folder comes back.
+#include <cstddef>
+
+namespace studio {
+
+// One knob. Values are bytes 0..255, stored in the instrument's synth parameter slots in this order.
+struct FolderControl {
+    const char* name;
+    const char* group;                 // "Oscillators", "Filter", "Envelope"... (pages in the Synth Lab)
+    const char* unit;                  // shown after the value: "", "%", "Hz", "s", "st"...
+    int         def;                   // 0..255
+    int         choices = 0;           // 0: continuous; N: N named choices, value * N / 256
+    const char* const* choiceNames = nullptr;
+};
+
+// A named sound: three macro positions and, optionally, every control's value (controlCount entries).
+struct FolderPreset {
+    const char* name;
+    int         macros[3];
+    const int*  controls = nullptr;
+};
+
+// The voice. Made in the synth's own memory (zeroed, then placement new, no allocation) when a note of
+// the model starts, and used from the audio thread only: no allocation, locks, files or printing.
+class FolderVoice {
+public:
+    virtual ~FolderVoice() = default;
+    // A new note at `hz`.
+    virtual void start(float hz) = 0;
+    // `frames` samples at 48 kHz into `out`, mono, about -1..1. a, b, c: the macros, 0..1.
+    // controls[i]: control i's value, 0..255 (defaults already filled in).
+    virtual void render(float* out, int frames, float hz, float a, float b, float c, const int* controls) = 0;
+};
+
+struct FolderSynthInfo {
+    const char* name;                  // as on screen: "MD MINI"
+    const char* macros[3];
+    int         macroCount;            // 0..3
+    const FolderControl* controls;
+    int         controlCount;          // at most kSynthParams
+    int         shownControls;         // the first ones TrackWerk's screens show; the rest are hidden knobs
+    const FolderPreset* presets;
+    int         presetCount;           // 1..16
+    bool        struck;                // decays on its own (synth_needs_strike)
+    std::size_t voiceBytes;            // at most kFolderVoiceBytes
+    std::size_t voiceAlign;            // at most 16
+    FolderVoice* (*construct)(void* memory);
+};
+
+inline constexpr int kFirstFolderModel = 128;   // built-in models are 0..127
+inline constexpr std::size_t kFolderVoiceBytes = 64 * 1024;
+
+// The synth folder `model` names, or nullptr: not a folder synth, or its folder isn't built.
+const FolderSynthInfo* folder_synth(int model);
+// A number registry.txt gave a folder synth, whether or not its folder is built now.
+bool folder_registered(int model);
+// The built folder synths, in number order.
+int folder_built_count();
+int folder_built_model(int index);
+// Whether `model` is built from the Synth Lab's candidates (never true in TrackWerk itself).
+bool folder_is_candidate(int model);
+
+}  // namespace studio

@@ -62,7 +62,7 @@ Theme synth_theme(const AppState& s){
  Theme t=s.theme;
  // One tint per family after Sample Granular (synth_family). Spectral and Voice were missing before
  // 1.1.0-dev.2 patch 0062: a Spectral model read past the end of this table.
- static constexpr Argb colors[]={0xFF5CD8D0,0xFFB699F3,0xFF78B7EE,0xFFE4BD7A,0xFF8FDEA6,0xFFE89BBE,0xFFE8A37A,0xFF9FC4F8,0xFFF0A0A8,0xFFB8E07A,0xFFFF9A5E};
+ static constexpr Argb colors[]={0xFF5CD8D0,0xFFB699F3,0xFF78B7EE,0xFFE4BD7A,0xFF8FDEA6,0xFFE89BBE,0xFFE8A37A,0xFF9FC4F8,0xFFF0A0A8,0xFFB8E07A,0xFFFF9A5E,0xFFC8C8D8};
  static_assert(std::size(colors)==std::tuple_size_v<std::remove_reference_t<decltype(studio_synth_model_groups())>>-1);
  if(t.name!="MONO"&&t.name.find("OLED")==std::string::npos)
   t.rowCursor=mix(t.rowCursor,colors[synth_family(s.studioModel)],t.name=="STUDIO"||t.name=="GRAPHITE"||t.name=="CARBON"?.52f:.20f);

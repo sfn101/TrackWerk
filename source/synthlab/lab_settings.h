@@ -49,9 +49,19 @@ struct Settings {
     std::string midiIn;      // the MIDI input's name, empty = none
     std::string soundfont;   // the MIDI player's other parts; empty = GeneralUser GS
     int outputDb = 0;        // the Lab's output boost, 0 to kMaxOutputDb, after everything else
+    int scaleRoot = 0, scale = 0;   // single notes: the Key (0 = C) and the Scale menu's entry
+    std::string audioOut;    // the audio output device's name, empty = the system's default
+    // Gamepad: pad[f] is the button that does button f's job (kPadButtons order); pad[f] == f = as printed.
+    std::array<int, 12> pad{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
     Layout&       keys() { return layouts[static_cast<size_t>(layout)]; }
     const Layout& keys() const { return layouts[static_cast<size_t>(layout)]; }
 };
+
+// The gamepad buttons the mapping covers, in Settings::pad order: SDL's mapping names and what each does.
+inline constexpr int kPadButtons = 12;
+const char* pad_button(int index);   // "a", "b", ... "dpright"
+const char* pad_label(int index);    // "A", "B", ... "D-pad right"
+const char* pad_job(int index);      // "press / with D-pad: turn a knob"...
 
 // A missing or unreadable file leaves `out` as it was. Unknown lines are skipped.
 bool load_settings(const std::string& path, Settings& out);

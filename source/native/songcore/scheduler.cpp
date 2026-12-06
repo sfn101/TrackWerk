@@ -853,6 +853,7 @@ int64_t Sequencer::walk_phrase_row(int trackId, int64_t framesPerStep) {
             if (step_fx_type(step, fxSlot) == FX_GRV) {
                 trackState.grooveId = step_fx_value(step, fxSlot);
                 w.localGrooveStep = 0;
+                trackState.grooveCarry = 0;
             }
         }
 
@@ -862,7 +863,8 @@ int64_t Sequencer::walk_phrase_row(int trackId, int64_t framesPerStep) {
 
         // The length comes from `timing.h` — one definition, the one the tools measure.
         if (currentGrooveActive) w.anyGrooveActive = true;
-        int64_t stepDuration = groove_step_duration(currentGroove, w.localGrooveStep, framesPerStep);
+        int64_t stepDuration = groove_step_duration(currentGroove, w.localGrooveStep, framesPerStep,
+                                                    &trackState.grooveCarry);
         const bool projectSwing = groove_follows_project_swing(currentGroove);
         const int swingRatio = trackState.swingShortStep ? trackState.swingRatio
                                                         : clampi(project.swing, 50, 75);

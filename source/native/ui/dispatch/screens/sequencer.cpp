@@ -59,6 +59,23 @@ std::set<int> used_chain_ids(const Project& p) {
     return used;
 }
 
+/** A FREE chain from `from` on, wrapping: blank and referenced nowhere — a blank one the song plays
+ *  is somebody's, a chain typed but not filled yet. −1 when the pool is full. */
+int first_free_chain(const Project& p, int from) {
+    const std::set<int> used = used_chain_ids(p);
+    return first_from_wrapping(from, 256, [&](int i) {
+        return used.count(i) == 0 && chain_is_blank(p.chains[static_cast<size_t>(i)]);
+    });
+}
+
+/** As `first_free_chain` for a phrase (a blank one can be a silent spacer in a pad chain). */
+int first_free_phrase(const Project& p, int from) {
+    const std::set<int> used = used_phrase_ids(p);
+    return first_from_wrapping(from, 256, [&](int i) {
+        return used.count(i) == 0 && phrase_is_blank(p.phrases[static_cast<size_t>(i)]);
+    });
+}
+
 }  // namespace
 
 // ─── The buttons ─────────────────────────────────────────────────────────────────────────────────
@@ -586,9 +603,7 @@ void InputDispatcher::song_insert_next() {
     Project&         p     = host_.edit_project();
     songcore::Track& track = p.tracks[static_cast<size_t>(s_.cursorColumn - 1)];
 
-    const int next = first_from_wrapping(s_.lastEditedChain + 1, 256, [&](int i) {
-        return chain_is_blank(p.chains[static_cast<size_t>(i)]);
-    });
+    const int next = first_free_chain(p, s_.lastEditedChain + 1);
     if (next < 0) return;
 
     while (static_cast<int>(track.chainRefs.size()) <= s_.cursorRow) track.chainRefs.push_back(-1);
@@ -611,9 +626,7 @@ void InputDispatcher::chain_insert_next() {
     Project& p     = host_.edit_project();
     Chain&   chain = p.chains[static_cast<size_t>(s_.currentChain)];
 
-    const int next = first_from_wrapping(s_.lastEditedPhrase + 1, 256, [&](int i) {
-        return phrase_is_blank(p.phrases[static_cast<size_t>(i)]);
-    });
+    const int next = first_free_phrase(p, s_.lastEditedPhrase + 1);
     if (next < 0) return;
 
     chain.phraseRefs[static_cast<size_t>(s_.cursorRow)]      = next;

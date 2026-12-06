@@ -11,6 +11,9 @@ FetchContent_Declare(imgui
 FetchContent_MakeAvailable(imgui)
 
 set(PT_SHELL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../shell")
+# Its own icon (make-icon.py), so the Lab never looks like the app; the app's manifest and version.
+set(LAB_ICON "${CMAKE_CURRENT_SOURCE_DIR}/SynthLab.ico")
+configure_file(synthlab.rc.in "${CMAKE_CURRENT_BINARY_DIR}/synthlab.rc" @ONLY)
 
 add_executable(synthlab
         main.cpp
@@ -25,7 +28,7 @@ add_executable(synthlab
         "${PT_SHELL_DIR}/sdl/sdl-audio-engine.cpp"
         "${PT_SHELL_DIR}/midi/midi-in-base.cpp"
         "${PT_SHELL_DIR}/windows/midi-in-winmm.cpp"
-        ${PT_WIN_RESOURCES}
+        "${CMAKE_CURRENT_BINARY_DIR}/synthlab.rc"
 )
 target_include_directories(synthlab PRIVATE
         "${imgui_SOURCE_DIR}" "${imgui_SOURCE_DIR}/backends" "${PT_SHELL_DIR}")

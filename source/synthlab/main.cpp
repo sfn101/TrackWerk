@@ -206,7 +206,8 @@ bool knob(const char* label, int* v, int lo, int hi, int resetTo, const std::str
 // A list (or, with two names, a switch) in a knob's footprint. Mouse: click the left or right third to step,
 // the middle to pick from the whole list; the wheel steps. Gamepad: hold A and press Left / Right to step,
 // Up / Down to jump eight. Returns true when the choice changed.
-bool chooser(const char* label, int* index, const std::vector<std::string>& names, int resetTo, float width = 92.f) {
+bool chooser(const char* label, int* index, const std::vector<std::string>& names, int resetTo, float width = 92.f,
+             const std::vector<std::string>* groups = nullptr, const std::vector<std::string>* right = nullptr) {
     ImGuiIO& io = ImGui::GetIO();
     ImGui::PushID(label);
     const int n = static_cast<int>(names.size());
@@ -234,8 +235,19 @@ bool chooser(const char* label, int* index, const std::vector<std::string>& name
         if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadDown)) value -= sw ? 1 : 8;
     }
     if (ImGui::BeginPopup("list")) {
-        for (int k = 0; k < n; ++k)
-            if (ImGui::Selectable(names[static_cast<size_t>(k)].c_str(), k == value)) value = k;
+        const float rightW = right ? 70.f : 0.f;
+        for (int k = 0; k < n; ++k) {
+            const size_t i = static_cast<size_t>(k);
+            if (groups && (k == 0 || (*groups)[i] != (*groups)[i - 1]))
+                ImGui::TextColored(ImVec4(.55f, .75f, 1.f, 1.f), "%s", (*groups)[i].c_str());
+            if (groups) ImGui::Indent(10.f);
+            if (ImGui::Selectable(fmt("%s##%d", names[i].c_str(), k).c_str(), k == value, 0, ImVec2(std::max(w, 220.f) + rightW, 0))) value = k;
+            if (right) {
+                ImGui::SameLine(ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x - ImGui::CalcTextSize((*right)[i].c_str()).x);
+                ImGui::TextDisabled("%s", (*right)[i].c_str());
+            }
+            if (groups) ImGui::Unindent(10.f);
+        }
         ImGui::EndPopup();
     }
     value = std::clamp(value, 0, std::max(0, n - 1));
@@ -348,6 +360,12 @@ const Merged kMerged[] = {
     {"BRAIDS", 24, 72, 24, "SHAPE", "shapes", "Macro oscillators"},
     {"RINGS", 72, 78, 72, "RESONATOR", "resonators", "Physical models"},
     {"ELEMENTS", 78, 94, 78, "MODEL", "models", "Physical models"},
+    {"GRANULAR", 94, 102, 94, "CLOUD", "clouds", "Granular"},
+    {"STUDIO", 102, studio::kGravityFirstModel, 102, "ENGINE", "engines", "Studio engines"},
+    {"GRAVITY", studio::kGravityFirstModel, studio::kGravityFirstModel + studio::kGravityModelCount, studio::kGravityFirstModel,
+     "SCENE", "scenes", "Physics"},
+    {"SPECTRAL", studio::kSpectralFirstModel, studio::kSpectralFirstModel + studio::kSpectralModelCount, studio::kSpectralFirstModel,
+     "ENGINE", "engines", "Spectral (FFT)"},
 };
 const Merged* merged_of(int model) {
     for (const Merged& m : kMerged)
@@ -359,7 +377,8 @@ const char* merged_name(int model) { const Merged* m = merged_of(model); return 
 // An engine's own name, without the P / B prefix the app's list uses.
 std::string engine_name(int model) {
     std::string n = studio::model_name(model);
-    if (merged_of(model) && n.size() > 2 && n[1] == ' ') n = n.substr(2);
+    const size_t space = n.find(' ');   // the family's prefix: P, B, R, E, G, S, SP
+    if (merged_of(model) && space != std::string::npos && space <= 2) n = n.substr(space + 1);
     return n;
 }
 // The group a synth shows in in the list: the merged ones are macro oscillators.
@@ -1360,7 +1379,9 @@ void synth_list(Lab& lab) {
             lastGroup = nullptr;
         }
         if (!lastGroup || std::strcmp(group, lastGroup) != 0) {
-            ImGui::TextColored(ImVec4(.55f, .75f, 1.f, 1.f), "%s", group);
+            // A family with one synth needs no type heading under its own.
+            const auto inFamily = std::count_if(entries.begin(), entries.end(), [&](int e) { return std::strcmp(family_of(e), family) == 0; });
+            if (inFamily > 1) ImGui::TextColored(ImVec4(.55f, .75f, 1.f, 1.f), "%s", group);
             lastGroup = group;
         }
         const Slot& s = lab.slot[lab.active];
@@ -1395,17 +1416,19 @@ void synth_page(Lab& lab) {
     const float pickerTop = ImGui::GetCursorPosY();
     if (const Merged* g = merged_of(model)) {   // ENGINE / SHAPE / RESONATOR / MODEL: its first preset loads
         const std::vector<int> engines = engines_of(model);
-        std::vector<std::string> names;
+        std::vector<std::string> names, types, cpu;
         int at = 0, reset = 0;
         for (size_t k = 0; k < engines.size(); ++k) {
-            const bool oneType = std::strcmp(subgroup_of(engines.front()), subgroup_of(engines.back())) == 0;
-            names.push_back(oneType ? engine_name(engines[k]) : fmt("%s  (%s)", engine_name(engines[k]).c_str(), subgroup_of(engines[k])));
+            names.push_back(engine_name(engines[k]));
+            types.push_back(subgroup_of(engines[k]));
+            const float c = gCpu.of(engines[k]);
+            cpu.push_back(c < 0.f ? std::string("...") : fmt("%.2f", c));
             if (engines[k] == model) at = static_cast<int>(k);
             if (engines[k] == g->home) reset = static_cast<int>(k);
         }
-        if (chooser(g->picker, &at, names, reset, 300.f)) lab.pick_model(engines[static_cast<size_t>(at)], 0);
+        if (chooser(g->picker, &at, names, reset, 300.f, &types, &cpu)) lab.pick_model(engines[static_cast<size_t>(at)], 0);
         text_tooltip(fmt("%s: which of its %d %s plays. Each sounds different; the macros, the controls and the presets follow it, "
-                         "and its first preset loads. Grouped by type, lightest CPU first.\n\n"
+                         "and its first preset loads. The list is grouped by type, lightest first, with each one's CPU (one voice, %% of one core).\n\n"
                          "Click the sides or hold A + Left / Right to step, the middle for the whole list.",
                          g->name, static_cast<int>(engines.size()), g->unit));
         // The Preset menu beside it: its label on the picker's label line, the menu centred on the picker's box.
@@ -1623,8 +1646,11 @@ void synth_page(Lab& lab) {
     }
     synth_groups(1);
 
-    // 2. Filter: the synth's own, then the instrument's filter and drive (Studio's Filter / Drive card).
-    synth_groups(2);
+    // 2-6. The synth's own groups: filter, envelope, movement, output, space.
+    for (int r = 2; r <= 6; ++r) synth_groups(r);
+
+    // Then the instrument's, below everything the synth has (owner's rule): filter and drive (Studio's Filter / Drive
+    // card), the volume envelope (Studio's ADSR card: the instrument MOD sent to VOL), level, pan and tune.
     {
         ImGui::SeparatorText("Filter and drive (instrument)");
         static const char* kTypes[] = {"off", "lp", "hp", "bp"};
@@ -1646,8 +1672,6 @@ void synth_page(Lab& lab) {
         ImGui::NewLine();
     }
 
-    // 3. Envelope: the synth's own, then the volume envelope (Studio's ADSR card: the instrument MOD sent to VOL).
-    synth_groups(3);
     {
         ImGui::SeparatorText("Volume envelope (instrument MOD)");
         amp_picture(lab, s);
@@ -1699,9 +1723,6 @@ void synth_page(Lab& lab) {
         ImGui::NewLine();
     }
 
-    // 4. Movement, 5. output (then the instrument's level, pan and tune: Studio's Amplifier / Tune card), 6. space.
-    synth_groups(4);
-    synth_groups(5);
     {
         ImGui::SeparatorText("Level, pan and tune (instrument)");
         ins_knob("LEVEL", &in.volume, 0, 255, 0xFF, fmt("%02X", in.volume), "The instrument's volume (INSTRUMENT > VOL).");
@@ -1711,7 +1732,6 @@ void synth_page(Lab& lab) {
                  "The instrument's fine tune (INSTRUMENT > DETUNE).");
         ImGui::NewLine();
     }
-    synth_groups(6);
 
     if (changed) lab.apply_slot(lab.active);
     if (insChanged) lab.push_edit(before);

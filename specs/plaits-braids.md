@@ -30,6 +30,14 @@ Everything above. Found while building: Plaits strikes its gate only with LEVEL 
 
 The same treatment, owner's request: **RINGS** (6 resonators, picker RESONATOR) and **ELEMENTS** (16 models, picker MODEL) are one synth each, listed with PLAITS and BRAIDS under Mutable (Elements had its own family before), in a Physical models group. Rings' Structure is described per resonator (its manual gives each its own meaning). The Granular osc family is TrackWerk's own, not Mutable's, so it stays as it is. The Preset menu sits beside the picker, its label on the picker's label line.
 
+## The other families (2026-12-06)
+
+Every family whose synths share one set of controls became one synth the same way: **GRANULAR** (8 clouds, picker CLOUD), **STUDIO** (11 engines, ENGINE), **GRAVITY** (3 scenes, SCENE), **SPECTRAL** (3 engines, ENGINE). The Vintage synths (SID CHIP, DCO POLY, FM SYSEX, DUB SIREN, CROAKER, FROGGY, ACID BOX, REESE BASS), FORMANT CHOIR and folder synths each have their own controls, so they stay separate. A family with one synth shows no type heading under its name.
+
+Every picker's list (opened with A or the middle of the box) is grouped by type, lightest first in each type, with each one's CPU beside it, as the synth list is.
+
+The Synth tab lists everything that belongs to the synth first; the instrument's sections (filter and drive, volume envelope, level, pan and tune) come last (owner's rule, 2026-12-06).
+
 ## Out of scope
 
 - Braids' quantizer (the tracker has scales), trigger delay, META mode and VCA setting.

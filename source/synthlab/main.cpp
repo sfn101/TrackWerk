@@ -3419,6 +3419,63 @@ int dump_synths(const char* path) {
     return 0;
 }
 
+// `synthlab --bench <file>`: the CPU reference for the optimisation work (ROADMAP Optimisation 13-16). Every built-in
+// model's first preset, one voice at 220 Hz, as a percentage of one core at 48 kHz: "still" (macros parked) and
+// "moving" (macros A and B sweeping end to end every 2 s, the way a MOD or an XY drag moves them). The best of three
+// half seconds, so a busy moment on the computer doesn't count. Then each device of the CPU limiter: its load for one
+// voice and how many of the app's 8 voices fit under 100 % (the limiter's own estimate: the PC's time x cpuFactor).
+int bench(const char* path) {
+    FILE* f = std::fopen(path, "w");
+    if (!f) return 1;
+    const int devices[] = {0, 3, 8};   // UNLIMITED, RG505 PERFORMANCE, Miyoo Mini
+    std::fprintf(f, "# synthlab --bench: one voice, %% of one PC core at 48 kHz; device = PC x cpuFactor (an estimate)\n");
+    std::fprintf(f, "%-3s %-22s %8s %8s", "#", "model", "still%", "moving%");
+    for (int d : devices) std::fprintf(f, " | %-14.14s %6s %5s", lab::device(d).name, "load%", "fit");
+    std::fprintf(f, "\n");
+    for (int m = 0; m < studio::model_count(); ++m) {
+        const int code = studio::preset_code(m, 0);
+        if (code < 0) continue;
+        const auto def = studio::preset_macros(code);
+        double cost[2];
+        for (int moving = 0; moving < 2; ++moving) {
+            studio::Synth synth;
+            synth.start(code);
+            synth.update(code, studio::default_synth_params());
+            volatile float sink = 0.f;
+            int64_t frame = 0;
+            auto run = [&](int n) {
+                for (int i = 0; i < n; ++i, ++frame) {
+                    if (moving && frame % 64 == 0) {   // a MOD's rate: a new value every 64 samples
+                        const double ph = static_cast<double>(frame % 96000) / 96000.0;
+                        const int a = static_cast<int>(127.5 + 127.5 * std::sin(6.283185307179586 * ph));
+                        const int b = static_cast<int>(127.5 + 127.5 * std::cos(6.283185307179586 * ph));
+                        synth.update(studio::custom_code(m, a, b, def[2]), studio::default_synth_params());
+                    }
+                    sink = sink + synth.next(220.f, 48000.f);
+                }
+            };
+            run(2400);   // past the first blocks' set-up
+            double seconds = 1e9;
+            for (int r = 0; r < 3; ++r) {
+                const auto t0 = std::chrono::steady_clock::now();
+                run(24000);
+                seconds = std::min(seconds, std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
+            }
+            cost[moving] = seconds / 0.5 * 100.0;
+        }
+        std::fprintf(f, "%3d %-22s %8.3f %8.3f", m, studio::model_name(m), cost[0], cost[1]);
+        for (int d : devices) {
+            const double factor = lab::device(d).cpuFactor > 0 ? lab::device(d).cpuFactor : 1.0;
+            const double load = std::max(cost[0], cost[1]) * factor;
+            std::fprintf(f, " | %-14s %6.1f %5d", "", load, std::clamp(static_cast<int>(100.0 / std::max(load, 1e-6)), 0, lab::kAppVoices));
+        }
+        std::fprintf(f, "\n");
+        std::fflush(f);
+    }
+    std::fclose(f);
+    return 0;
+}
+
 // `synthlab --dead-knobs <file>`: every built-in model's controls (macros and parameters, hidden ones included),
 // each moved from its default to both ends; a line for each that changes nothing in two seconds of a note.
 int dead_knobs(const char* path) {
@@ -3464,6 +3521,7 @@ int dead_knobs(const char* path) {
 int main(int argc, char** argv) {
     if (argc > 2 && std::strcmp(argv[1], "--dump-synths") == 0) return dump_synths(argv[2]);
     if (argc > 2 && std::strcmp(argv[1], "--dead-knobs") == 0) return dead_knobs(argv[2]);
+    if (argc > 2 && std::strcmp(argv[1], "--bench") == 0) return bench(argv[2]);
     const bool check = argc > 1 && std::strcmp(argv[1], "--check") == 0;
     if (argc > 2 && std::strcmp(argv[1], "--scan") == 0) {
         // --scan <folder>: which .mid files under it the Lab's reader refuses (one per line), then the counts.

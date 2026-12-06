@@ -100,8 +100,26 @@ void InputDispatcher::on_start() {
 // LIVE mode's chords: SONG's handler answers them. L+START is reserved everywhere else.
 void InputDispatcher::on_l_start() { route(Gesture::L_START); }
 
+// How far into the song row you came through the CHAIN or PHRASE on screen sits: whole phrases before
+// its chain row. 0 when the screen was not reached through that song cell.
+static int steps_into_song_row(const AppState& s) {
+    if (s.currentScreen != ScreenType::CHAIN && s.currentScreen != ScreenType::PHRASE) return 0;
+    const songcore::Project& p = *s.project;
+    if (s.currentChain < 0 || songcore::chain_at(p, pointer_track(s), pointer_song_row(s)) != s.currentChain)
+        return 0;
+    const int row = std::clamp(pointer_chain_row(s), 0, songcore::CHAIN_ROWS - 1);
+    if (s.currentScreen == ScreenType::PHRASE && songcore::phrase_at(p, s.currentChain, row) != s.currentPhrase)
+        return 0;
+    const songcore::Chain& chain = p.chains[static_cast<size_t>(s.currentChain)];
+    int phrases = 0;
+    for (int r = 0; r < row; ++r)
+        if (!songcore::chain_is_empty(chain, r)) ++phrases;
+    return phrases * songcore::PHRASE_ROWS;
+}
+
 // Below SONG, where START plays one chain or phrase, R+START plays every track from the song row you
-// came through. ⚠️ A list, not a default: the chord reaches the browser and the sample editor too.
+// came through — on CHAIN and PHRASE from that chain row's phrase, the other tracks as far in.
+// ⚠️ A list, not a default: the chord reaches the browser and the sample editor too.
 void InputDispatcher::on_r_start() {
     if (route(Gesture::R_START)) return;
     switch (s_.currentScreen) {
@@ -117,9 +135,10 @@ void InputDispatcher::on_r_start() {
                 host_.stop();
             } else if (host_.live_mode()) {
                 // LIVE has no "all eight": the row launches as a scene, an empty cell silent.
-                host_.play_song_live(pointer_song_row(s_), live_row_mask(pointer_song_row(s_)));
+                host_.play_song_live(pointer_song_row(s_), live_row_mask(pointer_song_row(s_)),
+                                     steps_into_song_row(s_));
             } else {
-                host_.play_song(pointer_song_row(s_));
+                host_.play_song(pointer_song_row(s_), steps_into_song_row(s_));
             }
             break;
         default:

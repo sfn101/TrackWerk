@@ -481,7 +481,7 @@ tracks go on playing and feeding it.
 | START on SONG | Play the song from the cursor row |
 | START on CHAIN | Play current chain |
 | START on PHRASE, INSTRUMENT, MODULATION, TABLE | Play current phrase (loops) |
-| R + START on CHAIN, PHRASE, INSTRUMENT, INST.POOL, MODULATION, TABLE, GROOVE, SCALE | Play the whole song from the song row you came through (stops it when playing) |
+| R + START on CHAIN, PHRASE, INSTRUMENT, INST.POOL, MODULATION, TABLE, GROOVE, SCALE | Play the whole song from the song row you came through — on CHAIN and PHRASE from that chain row, every track as far in (stops it when playing) |
 | A + START on INSTRUMENT, MODULATION, TABLE | Preview current instrument |
 | START on SAMPLE EDITOR | Preview edited sample |
 | START on SONG in LIVE mode | Queue the chain under the cursor ([LIVE Mode](#live-mode)) |
@@ -3416,7 +3416,7 @@ exports and sample-editor saves keep their own folders.
 | START on SONG | Play from current row |
 | START on CHAIN | Play current chain |
 | START on PHRASE, INSTRUMENT, MODULATION, TABLE | Play current phrase (loops) |
-| R + START on CHAIN, PHRASE, INSTRUMENT, INST.POOL, MODULATION, TABLE, GROOVE, SCALE | Play the whole song / stop |
+| R + START on CHAIN, PHRASE, INSTRUMENT, INST.POOL, MODULATION, TABLE, GROOVE, SCALE | Play the whole song from where you came through / stop |
 | A + START on INSTRUMENT, MODULATION, TABLE | Preview instrument |
 | START on SAMPLE EDITOR | Preview sample |
 | START in file browser | Preview highlighted WAV |

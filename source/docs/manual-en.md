@@ -374,7 +374,8 @@ Hold **B** and press LEFT/RIGHT to switch between items of the same type without
 | TABLE | Previous / next table (00–7F) |
 | GROOVE | Previous / next groove (00–7F) |
 
-On INSTRUMENT, MODULATION and TABLE, **B + UP/DOWN** jumps 16 at a time and stops at `00` and `7F`.
+On INSTRUMENT, MODULATION and TABLE, **B + UP/DOWN** jumps 16 at a time and stops at `00` and `7F`;
+with `NAV = POOL` it does the same on CHAIN and PHRASE, stopping at `00` and `FF`.
 
 **`SETTINGS → NAV` is `SONG` by default**, and B + D-pad on CHAIN and PHRASE walks the arrangement instead
 of the pools. The cursor becomes a song cell, and the chain or phrase you are looking at is whichever
@@ -481,7 +482,7 @@ tracks go on playing and feeding it.
 | START on SONG | Play the song from the cursor row |
 | START on CHAIN | Play current chain |
 | START on PHRASE, INSTRUMENT, MODULATION, TABLE | Play current phrase (loops) |
-| R + START on CHAIN, PHRASE, INSTRUMENT, INST.POOL, MODULATION, TABLE, GROOVE, SCALE | Play the whole song from the song row you came through (stops it when playing) |
+| R + START on CHAIN, PHRASE, INSTRUMENT, INST.POOL, MODULATION, TABLE, GROOVE, SCALE | Play the whole song from the song row you came through — on CHAIN and PHRASE from that chain row, every track as far in (stops it when playing) |
 | A + START on INSTRUMENT, MODULATION, TABLE | Preview current instrument |
 | START on SAMPLE EDITOR | Preview edited sample |
 | START on SONG in LIVE mode | Queue the chain under the cursor ([LIVE Mode](#live-mode)) |
@@ -601,7 +602,7 @@ When played, the chain loops from slot 00 after the last filled slot.
 | A + UP/DOWN | ±16 (PH) or ±12 semitones (TSP) |
 | A + B | Delete slot |
 | B + LEFT/RIGHT | NAV = SONG (default): the nearest filled song cell left / right on the same song row. NAV = POOL: previous / next chain |
-| B + UP/DOWN | NAV = SONG: the nearest filled song row up / down in this track. NAV = POOL: nothing |
+| B + UP/DOWN | NAV = SONG: the nearest filled song row up / down in this track. NAV = POOL: jump 16 chains |
 | SELECT + UP / DOWN | Undo / redo the last edits on this screen (up to 24; history kept until you open another song) |
 | START | Play the chain from the cursor's row (from the next filled row if that one is empty), then loop it from the top |
 
@@ -625,7 +626,7 @@ The phrase editor has 16 rows (steps 00–0F) and 5 columns:
 |---|---|
 | N | Note (`C-4`, `F#3`, etc.). `---` = no note. |
 | V | Velocity — how hard the note is played (`00`–`7F`). Always set — `7F` = full, applied on top of instrument VOL. |
-| I | Instrument ID (`00`–`7F`). Always set — no empty state. |
+| I | Instrument ID (`00`–`7F`). Always set — no empty state. Tap **A** to pick one from a list of every instrument by name: **UP/DOWN** move, **LEFT/RIGHT** page, **A** chooses, **B** cancels. |
 | FX1/FX2/FX3 | Effect type + value (e.g., `RPT 03`, `ARP 47`) |
 
 Notes are written as pitch + octave: `C-4`, `C#4`, `D-4`, … `G-9`. Range is **C-0 to G-9**. Middle C = `C-4` (MIDI note 60).
@@ -635,13 +636,13 @@ Notes are written as pitch + octave: `C-4`, `C#4`, `D-4`, … `G-9`. Range is **
 | Input | Action |
 |---|---|
 | D-pad | Move cursor |
-| A | On an empty note: insert the last-used note, volume and instrument. On an empty FX type: the last command and its value. Nothing on V, I or an FX value |
+| A | On an empty note: insert the last-used note, volume and instrument. On an empty FX type: the last command and its value. On I: open the instrument list. Nothing on V or an FX value |
 | A + LEFT/RIGHT | +1 / −1 semitone (note — or the next note of the scale, see [section 14](#14-scale-screen)), +1 / −1 (other values) |
 | A + UP/DOWN | ±1 octave (note), ±16 (other values) |
 | A + B | Note: clear it. V: back to `7F`. I: nothing. FX type: clear the command. FX value: `00` |
 | A + B on an empty note | Insert **OFF** — the note sounding on the track is let go |
 | B + LEFT/RIGHT | NAV = SONG (default): the nearest track whose chain has a phrase at this chain row. NAV = POOL: previous / next phrase |
-| B + UP/DOWN | NAV = SONG: the previous / next filled row of the chain; past its last (first) phrase, on into the next (previous) chain of this track, so a whole track can be walked from PHRASE. NAV = POOL: nothing |
+| B + UP/DOWN | NAV = SONG: the previous / next filled row of the chain; past its last (first) phrase, on into the next (previous) chain of this track, so a whole track can be walked from PHRASE. NAV = POOL: jump 16 phrases |
 | L + D-pad | Fill rows from the cell under the cursor — see *Fill* below |
 | SELECT + UP / DOWN | Undo / redo the last edits of this phrase (up to 24) |
 | START | Play the phrase from the cursor's step, then loop it from the top |
@@ -1591,7 +1592,7 @@ Navigate here: **R+DOWN** from MIXER, or **R+DOWN** twice from any Row 2 screen.
 |---|---|
 | *preset name* | The first line of the section. **A + D-pad** on the name walks the built-in presets, from **DEFAULT** through small rooms to long halls and plates. Landing on one sets every cell of the section except EQ. Turn a cell afterwards and a `*` appears in front of the name; `----` is a reverb set by hand that no built-in matches. **A + B** goes back to DEFAULT, the reverb a new project starts with. |
 | SAVE / LOAD | To the right of the name. **SAVE** names the reverb and writes every cell of the section except EQ to `PocketTracker/Presets/Reverbs` as a `.ptr` file; **LOAD** reads one back, into this or any other project. |
-| ALGO | Which reverb the cells below drive: **OLD** (the original), **HALL** (a large space), **ROOM** (a small one), **PLATE** and **FOIL** (metal plates — they have no room, so they ignore SIZE and MOD). Turning it changes no other cell. |
+| ALGO | Which reverb the cells below drive: **DEFAULT** (the original), **HALL** (a large space), **ROOM** (a small one), **PLATE** and **FOIL** (metal plates — they have no room, so they ignore SIZE and MOD). Turning it changes no other cell. |
 | PRE | Pre-delay (`00`–`FF`) — a gap of up to 150 ms before the tail starts, so the sound stays in front of it. `00` starts it immediately. |
 | SIZE | Size of the room (`00`–`FF`) — how far apart its walls are. A bigger room also makes the movement from MOD slower. It does not change how long the tail rings or how loud it is. |
 | DCAY | Length of the reverb tail (`00`–`FF`), from about half a second to about twenty-five, whatever the room. `FF` is a tail that never ends. The level stays where it is as you turn it. |
@@ -3387,6 +3388,7 @@ exports and sample-editor saves keep their own folders.
 | B + UP / DOWN | SONG | Page up / down (16 rows) |
 | B + UP / DOWN | INSTRUMENT, MODULATION | Jump 16 instruments |
 | B + UP / DOWN | TABLE | Jump 16 tables |
+| B + UP / DOWN | CHAIN, PHRASE | NAV = SONG: walk the song or the chain. NAV = POOL: jump 16 chains or phrases |
 
 ---
 
@@ -3415,7 +3417,7 @@ exports and sample-editor saves keep their own folders.
 | START on SONG | Play from current row |
 | START on CHAIN | Play current chain |
 | START on PHRASE, INSTRUMENT, MODULATION, TABLE | Play current phrase (loops) |
-| R + START on CHAIN, PHRASE, INSTRUMENT, INST.POOL, MODULATION, TABLE, GROOVE, SCALE | Play the whole song / stop |
+| R + START on CHAIN, PHRASE, INSTRUMENT, INST.POOL, MODULATION, TABLE, GROOVE, SCALE | Play the whole song from where you came through / stop |
 | A + START on INSTRUMENT, MODULATION, TABLE | Preview instrument |
 | START on SAMPLE EDITOR | Preview sample |
 | START in file browser | Preview highlighted WAV |

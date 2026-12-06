@@ -593,9 +593,15 @@ class InputDispatcher {
     bool on_map_dest_cell() const;
     void apply_map_picker_choice();
 
+    // ── The instrument list over a phrase's instrument cell (ui/dispatch/layers/instrument_picker.cpp)
+    GestureResult instrument_picker_layer(Gesture g);
+    bool on_phrase_instrument_cell() const;
+    void open_instrument_picker();
+
     bool qwerty_open() const { return s_.qwerty.isOpen; }
     bool fx_helper_open() const { return s_.fxHelper.isOpen; }
     bool map_picker_open() const { return s_.mapPicker.isOpen; }
+    bool instrument_picker_open() const { return s_.instrumentPicker.isOpen; }
     bool local_sample_range_open() const { return s_.localSampleRange.isOpen; }
     GestureResult local_sample_range_layer(Gesture g);
     void poll_local_sample_range();
@@ -698,7 +704,7 @@ class InputDispatcher {
     // ── The theme editor (ui/dispatch/layers/theme.cpp), over SETTINGS ──
     // ⚠️ SAVE raises the keyboard on top of it, so QWERTY sits above THEME in the layer stack.
 
-    bool theme_open() const { return s_.themeEditor.isOpen; }
+    bool theme_open() const { return theme_editor_up(s_); }
     GestureResult theme_layer(Gesture g);
 
     // The roll's seed starts from the clock, so each opening walks a different sequence.
@@ -992,8 +998,9 @@ class InputDispatcher {
 
     // B+LEFT/RIGHT under NAV = SONG: step along the song row. False off NAV = SONG (the pool steps instead).
     bool song_relative_b_horizontal(int delta);
-    // B+UP/DOWN under NAV = SONG: CHAIN walks the song column, PHRASE the chain's filled rows.
-    void song_relative_b_vertical(int delta);
+    // B+UP/DOWN under NAV = SONG: CHAIN walks the song column, PHRASE the chain's filled rows. False off
+    // NAV = SONG (the pool pages 16 instead).
+    bool song_relative_b_vertical(int delta);
 
     // LIVE on SONG: START launches the cursor's cell, L+START its row, R+START stops its track. A second
     // press promotes the launch from the chain's end to the next phrase boundary.

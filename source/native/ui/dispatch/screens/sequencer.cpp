@@ -59,6 +59,23 @@ std::set<int> used_chain_ids(const Project& p) {
     return used;
 }
 
+/** A FREE chain from `from` on, wrapping: blank and referenced nowhere — a blank one the song plays
+ *  is somebody's, a chain typed but not filled yet. −1 when the pool is full. */
+int first_free_chain(const Project& p, int from) {
+    const std::set<int> used = used_chain_ids(p);
+    return first_from_wrapping(from, 256, [&](int i) {
+        return used.count(i) == 0 && chain_is_blank(p.chains[static_cast<size_t>(i)]);
+    });
+}
+
+/** As `first_free_chain` for a phrase (a blank one can be a silent spacer in a pad chain). */
+int first_free_phrase(const Project& p, int from) {
+    const std::set<int> used = used_phrase_ids(p);
+    return first_from_wrapping(from, 256, [&](int i) {
+        return used.count(i) == 0 && phrase_is_blank(p.phrases[static_cast<size_t>(i)]);
+    });
+}
+
 }  // namespace
 
 // ─── The buttons ─────────────────────────────────────────────────────────────────────────────────
@@ -137,8 +154,13 @@ GestureResult InputDispatcher::chain_screen(Gesture g) {
             s_.lastEditedChain = s_.currentChain;
             return GestureResult::TAKEN;
         }
-        case Gesture::B_UP:   song_relative_b_vertical(-1); return GestureResult::TAKEN;
-        case Gesture::B_DOWN: song_relative_b_vertical(+1); return GestureResult::TAKEN;
+        // Under NAV = POOL, B+UP/DOWN jumps 16 chains, as on INSTRUMENT and TABLE.
+        case Gesture::B_UP:
+        case Gesture::B_DOWN:
+            if (song_relative_b_vertical((g == Gesture::B_UP) ? -1 : +1)) return GestureResult::TAKEN;
+            s_.currentChain    = page_clamping(s_.currentChain, (g == Gesture::B_UP) ? +1 : -1, 256);
+            s_.lastEditedChain = s_.currentChain;
+            return GestureResult::TAKEN;
 
         case Gesture::L_B_A:
             chain_clone_phrase();
@@ -345,6 +367,10 @@ bool InputDispatcher::on_phrase_history(Button direction, bool reclaimArrow) {
 GestureResult InputDispatcher::phrase_screen(Gesture g) {
     switch (g) {
         case Gesture::A:
+            if (on_phrase_instrument_cell()) {
+                open_instrument_picker();
+                return GestureResult::TAKEN;
+            }
             if (open_sub_screen_at_cursor(/*peek=*/false)) return GestureResult::TAKEN;
             if (fx_insert_last(/*peek=*/false)) return GestureResult::TAKEN;
             phrase_insert();
@@ -371,8 +397,12 @@ GestureResult InputDispatcher::phrase_screen(Gesture g) {
             s_.lastEditedPhrase = s_.currentPhrase;
             return GestureResult::TAKEN;
         }
-        case Gesture::B_UP:   song_relative_b_vertical(-1); return GestureResult::TAKEN;
-        case Gesture::B_DOWN: song_relative_b_vertical(+1); return GestureResult::TAKEN;
+        case Gesture::B_UP:
+        case Gesture::B_DOWN:
+            if (song_relative_b_vertical((g == Gesture::B_UP) ? -1 : +1)) return GestureResult::TAKEN;
+            s_.currentPhrase    = page_clamping(s_.currentPhrase, (g == Gesture::B_UP) ? +1 : -1, 256);
+            s_.lastEditedPhrase = s_.currentPhrase;
+            return GestureResult::TAKEN;
 
         case Gesture::A_B:
             if (phrase_put_note_off()) return GestureResult::TAKEN;
@@ -577,9 +607,7 @@ void InputDispatcher::song_insert_next() {
     Project&         p     = host_.edit_project();
     songcore::Track& track = p.tracks[static_cast<size_t>(s_.cursorColumn - 1)];
 
-    const int next = first_from_wrapping(s_.lastEditedChain + 1, 256, [&](int i) {
-        return chain_is_blank(p.chains[static_cast<size_t>(i)]);
-    });
+    const int next = first_free_chain(p, s_.lastEditedChain + 1);
     if (next < 0) return;
 
     while (static_cast<int>(track.chainRefs.size()) <= s_.cursorRow) track.chainRefs.push_back(-1);
@@ -602,9 +630,7 @@ void InputDispatcher::chain_insert_next() {
     Project& p     = host_.edit_project();
     Chain&   chain = p.chains[static_cast<size_t>(s_.currentChain)];
 
-    const int next = first_from_wrapping(s_.lastEditedPhrase + 1, 256, [&](int i) {
-        return phrase_is_blank(p.phrases[static_cast<size_t>(i)]);
-    });
+    const int next = first_free_phrase(p, s_.lastEditedPhrase + 1);
     if (next < 0) return;
 
     chain.phraseRefs[static_cast<size_t>(s_.cursorRow)]      = next;
@@ -742,11 +768,12 @@ void InputDispatcher::song_clone_chain() {
         if (ref != -1 && std::find(srcPhraseIds.begin(), srcPhraseIds.end(), ref) == srcPhraseIds.end())
             srcPhraseIds.push_back(ref);
 
+    // Each copy lands on the first free slot after its own original, wrapping like the chain.
     std::set<int>      reserved;
     std::map<int, int> phraseMap;
     bool               enoughPhrases = true;
     for (const int pid : srcPhraseIds) {
-        const int slot = first_from_wrapping(0, 256, [&](int i) {
+        const int slot = first_from_wrapping(pid + 1, 256, [&](int i) {
             return reserved.count(i) == 0 && usedPhrases.count(i) == 0 &&
                    phrase_is_blank(p.phrases[static_cast<size_t>(i)]);
         });
@@ -839,9 +866,9 @@ bool InputDispatcher::song_relative_b_horizontal(int delta) {
 }
 
 // On CHAIN it walks the track column to the nearest filled song row, skipping gaps. On PHRASE it walks
-// the chain's own filled rows and never leaves the chain. Off NAV = SONG it does nothing.
-void InputDispatcher::song_relative_b_vertical(int delta) {
-    if (!s_.settings.navSongRelative) return;
+// the chain's own filled rows and never leaves the chain. False off NAV = SONG (the pool pages instead).
+bool InputDispatcher::song_relative_b_vertical(int delta) {
+    if (!s_.settings.navSongRelative) return false;
 
     if (s_.currentScreen == ScreenType::CHAIN) {
         const int track = pointer_track(s_);
@@ -866,6 +893,7 @@ void InputDispatcher::song_relative_b_vertical(int delta) {
         set_pointer_chain_row(s_, row);
     }
     refresh_song_relative_refs(s_);
+    return true;
 }
 
 // ─── LIVE mode ───────────────────────────────────────────────────────────────────────────────────

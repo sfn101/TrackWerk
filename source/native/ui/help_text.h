@@ -466,7 +466,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"MOVE:",
       "B+←/→ track beside (NAV SONG)",
       "B+↑/↓ song row (NAV SONG)",
-      "B+←/→ chain number (NAV POOL)",
+      "B+←/→ chain, ↑/↓ 16 (NAV POOL)",
       "R+→ opens the phrase you are on",
       "R+← goes back to SONG",
       "R+↑/↓ PROJECT / MIXER",
@@ -491,7 +491,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "",
       "PLAY:",
       "START plays from the cursor row",
-      "R+START plays the whole song",
+      "R+START song from this row",
       "",
       "BASICS:",
       "D-PAD moves the cursor",
@@ -512,7 +512,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"MOVE:",
       "↑/↓ past an end: next phrase",
       "B+←/→ track, ↑/↓ row, next chain",
-      "B+←/→ phrase number (NAV POOL)",
+      "B+←/→ phrase, ↑/↓ 16 (NAV POOL)",
       "R+→ instrument, R+← the chain",
       "R+↑/↓ GROOVE / MIXER",
       "",
@@ -544,7 +544,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "A+D-PAD changes marked column",
       "",
       "BASICS:",
-      "START from cursor, R+START song",
+      "START cursor, R+START song here",
       "SELECT opens help",
       "SELECT+START opens the show view",
       "L+SELECT Studio PUNCH (R: SYNTH)",
@@ -1115,7 +1115,8 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "instrument on the INSTRUMENT",
       "screen.",
       PHRASE_OVERVIEW_HELP},
-     {"A+←/→ changes by 1, A+↑/↓ by 16",
+     {"A picks one from the list",
+      "A+←/→ changes by 1, A+↑/↓ by 16",
       "R+→ opens this instrument",
       "L+D-PAD fills the rows below",
       "START plays the phrase"}},
@@ -1840,7 +1841,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
     {"SIZE: how big the room is", "Bigger spreads the echoes out.", "PLATE and FOIL ignore it.",
      {"Bigger spreads the echoes out,",
       "but does not make the reverb",
-      "ring longer. On OLD it also",
+      "ring longer. On DEFAULT it also",
       "slows the movement from MOD.",
       "PLATE and FOIL have no room, so",
       "they ignore it."},
@@ -2896,10 +2897,11 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"A+←/→ changes by 1, A+↑/↓ by 16",
       "A+B sets it back to 10"}},
     /* FX_REVERB_DECAY */
-    {"DCAY: how long it rings", "Higher rings longer. On OLD,", "FF never stops.",
+    {"DCAY: how long it rings", "Higher rings longer. On DEFAULT,", "FF never stops.",
      {"Higher rings longer, and the",
-      "level stays where it is. On OLD,",
-      "FF is a tail that never stops."},
+      "level stays where it is. On",
+      "DEFAULT, FF is a tail that never",
+      "stops."},
      {"A+←/→ changes by 1, A+↑/↓ by 16",
       "A+B sets it back to 60"}},
     /* SE_BIT */
@@ -2912,9 +2914,9 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "depth shown."},
      {"A+D-PAD picks the depth"}},
     /* FX_REVERB_ALGO */
-    {"ALGO: which reverb", "OLD, or a Dragonfly HALL, ROOM,", "PLATE or FOIL.",
-     {"OLD is the original reverb of",
-      "the app. HALL is a large space,",
+    {"ALGO: which reverb", "DEFAULT, or a Dragonfly HALL,", "ROOM, PLATE or FOIL.",
+     {"DEFAULT is the original reverb",
+      "of the app. HALL a large space,",
       "ROOM a small one. PLATE and FOIL",
       "are metal plates with no room,",
       "so they ignore SIZE and MOD."},
@@ -3867,7 +3869,7 @@ inline HelpTopic help_topic(const AppState& s) {
         const HelpTopic eq = detail::eq_cell_topic(s.eq.cursorRow);
         return (eq == HelpTopic::NONE) ? HelpTopic::SCREEN_EQ : eq;
     }
-    if (s.themeEditor.isOpen) {
+    if (theme_editor_up(s)) {
         const HelpTopic th =
             detail::theme_cell_topic(s.themeEditor.cursorRow, s.themeEditor.cursorChannel);
         return (th == HelpTopic::NONE) ? HelpTopic::SCREEN_THEME : th;

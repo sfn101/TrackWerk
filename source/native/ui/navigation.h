@@ -231,6 +231,9 @@ inline void go_to_screen(AppState& s, const NavResult& r) {
                 s.groovePanelRow     = 0;
                 s.groovePanelColumn  = 0;
                 break;
+            case ScreenType::SCALE:
+                s.scaleCursorRow = 0; s.scaleCursorColumn = 0;
+                break;
             case ScreenType::INSTRUMENT:
                 s.instrumentCursorRow = 0; s.instrumentCursorColumn = 1;
                 break;

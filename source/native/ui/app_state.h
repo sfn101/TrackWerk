@@ -20,6 +20,7 @@
 #include "studio_workspace.h"
 #include "ui/folder_config.h"
 #include "ui/fx_helper.h"
+#include "ui/instrument_picker.h"
 #include "ui/map_picker.h"
 #include "ui/modules/audio_drivers.h"
 #include "ui/modules/confirm_dialog.h"
@@ -284,6 +285,7 @@ struct AppState {
 
     FxHelperState fxHelper{};     // ui/fx_helper.h
     MapPickerState mapPicker{};   // ui/map_picker.h
+    InstrumentPickerState instrumentPicker{};   // ui/instrument_picker.h
 
     FileBrowserState fileBrowser{};
 
@@ -386,7 +388,8 @@ struct AppState {
     SendEditorState sendEditor{};
 
     // The theme editor, over SETTINGS; START passes through, so the scope colours can be set against
-    // a moving wave. Edits the live Theme.
+    // a moving wave. Edits the live Theme. ⚠️ It stays open under the browser its LOAD raises — ask
+    // `theme_editor_up`, not `isOpen`.
     ThemeEditorState themeEditor{};
     int scenePicker = -1;
 
@@ -480,6 +483,11 @@ inline bool send_editor_up(const AppState& s) {
 // …and is its box drawn? Not under the EQ editor its INP EQ raises.
 inline bool send_editor_drawn(const AppState& s) { return send_editor_up(s) && !s.eq.isOpen; }
 
+// Does the theme editor hold the buttons and the screen? Not under the file browser its LOAD raises.
+inline bool theme_editor_up(const AppState& s) {
+    return s.themeEditor.isOpen && s.currentScreen != ScreenType::FILE_BROWSER;
+}
+
 inline bool stretch_editor_up(const AppState& s) {
     return s.currentScreen == ScreenType::SAMPLE_EDITOR && s.sampleEditor.stretchOpen;
 }
@@ -488,7 +496,7 @@ inline bool stretch_editor_up(const AppState& s) {
 // The EQ and theme editors replace the module and leave the frame bright, so they are not here.
 inline bool modal_backdrop_active(const AppState& s) {
     // A load is not here: its strip dims nothing.
-    return s.qwerty.isOpen || s.confirm.is_open() || s.fxHelper.isOpen || s.mapPicker.isOpen ||
+    return s.qwerty.isOpen || s.confirm.is_open() || s.fxHelper.isOpen || s.mapPicker.isOpen || s.instrumentPicker.isOpen ||
            s.helpOpen || s.helpFull || s.renderDialog.isOpen || send_editor_drawn(s) ||
            stretch_editor_up(s) || s.audioDrivers.isOpen;
 }

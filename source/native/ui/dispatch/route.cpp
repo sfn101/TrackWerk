@@ -24,6 +24,7 @@ const InputDispatcher::Layer InputDispatcher::LAYERS[] = {
     {&InputDispatcher::stretch_editor_open, &InputDispatcher::stretch_editor_layer},
     {&InputDispatcher::fx_helper_open,     &InputDispatcher::fx_helper_layer},
     {&InputDispatcher::map_picker_open,    &InputDispatcher::map_picker_layer},
+    {&InputDispatcher::instrument_picker_open, &InputDispatcher::instrument_picker_layer},
 };
 
 const InputDispatcher::Layer* InputDispatcher::top_layer() const {
@@ -76,8 +77,10 @@ const GridCursor* InputDispatcher::grid() const {
 
 bool InputDispatcher::route(Gesture g) {
     const Layer* top = top_layer();
-    // The FX helper changes a cell on confirmation only. Other layers own their edits.
-    const bool phraseEdit = top ? top->handle == &InputDispatcher::fx_helper_layer && g == Gesture::A_RELEASE
+    // The FX helper and the instrument list change a cell on confirmation only. Other layers own their edits.
+    const bool phraseEdit = top ? (top->handle == &InputDispatcher::fx_helper_layer && g == Gesture::A_RELEASE) ||
+                                      (top->handle == &InputDispatcher::instrument_picker_layer &&
+                                       (g == Gesture::A || g == Gesture::A_A))
                                 : g == Gesture::A || g == Gesture::A_A || g == Gesture::A_B ||
                                   g == Gesture::L_A || g == Gesture::L_UP || g == Gesture::L_DOWN ||
                                   g == Gesture::L_LEFT || g == Gesture::L_RIGHT;

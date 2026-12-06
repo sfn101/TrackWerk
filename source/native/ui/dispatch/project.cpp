@@ -35,7 +35,7 @@ void InputDispatcher::reset_editing_context() {
     sample_granular_close_preset_picker(s_);
     s_.studioSynthCompare={};
     s_.currentPhrase = s_.currentChain = s_.currentInstrument = 0;
-    s_.currentTable  = s_.currentGroove = 0;
+    s_.currentTable  = s_.currentGroove = s_.currentScale = 0;
     s_.lastEditedPhrase = s_.lastEditedChain = s_.lastEditedTable = 0;
     s_.lastEditedInstrument = s_.lastEditedTranspose = 0;
     s_.lastEditedNote   = songcore::Note::C4();
@@ -52,6 +52,7 @@ void InputDispatcher::reset_editing_context() {
     s_.tableCursorRow = 0; s_.tableCursorColumn = 1;
     s_.grooveCursorRow = 0; s_.grooveCursorColumn = GROOVE_COL_TICK;
     s_.groovePanelRow = 0;  s_.groovePanelColumn  = 0;
+    s_.scaleCursorRow = 0;  s_.scaleCursorColumn  = 0;
     // The quantize pointer is an editing aid, not a setting, so it resets with the project.
     s_.grooveQuantize = 0;
     s_.modCursorRow = 0; s_.modCursorPair = 0; s_.modCursorSide = 0;
@@ -294,6 +295,9 @@ void InputDispatcher::resample_selection(const std::string& customBaseName) {
     if (r.ok) {
         const int instId = create_resampled_instrument(host_, outPath);
         if (instId >= 0) {
+            // Named after its file, as a browsed sample is: a pool of INSTxx is hard to find again.
+            host_.edit_project().instruments[static_cast<size_t>(instId)].name =
+                adopted_name(path_stem(outPath));
             char msg[40];
             // ASCII arrow: the 5×5 font has no →.
             std::snprintf(msg, sizeof(msg), "RESAMPLED -> INST %02X", instId);

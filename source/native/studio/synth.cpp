@@ -799,7 +799,8 @@ const HiddenKnob kAcid[]={{"Filter attack","Envelope",kHiddenSlot0,0,kAttackTime
 const HiddenKnob kSid[]={{"Attack","Envelope",kHiddenSlot0,choice_value(0,16),kChoice,16,kSidAttackNames},
                         {"Decay","Envelope",kHiddenSlot0+1,choice_value(0,16),kChoice,16,kSidDecayNames},
                         {"Sustain","Envelope",kHiddenSlot0+2,choice_value(15,16),kChoice,16,kSidSustainNames},
-                        {"ADSR bug","Envelope",kHiddenSlot0+3,choice_value(0,2),kChoice,2,kOffOnNames}};
+                        {"ADSR bug","Envelope",kHiddenSlot0+3,choice_value(0,2),kChoice,2,kOffOnNames},
+                        {"Release","Envelope",kHiddenSlot0+4,choice_value(0,16),kChoice,16,kSidDecayNames}};
 const HiddenKnob kDco[]={{"Filter attack","Envelope",kHiddenSlot0,23,kSeconds,0,nullptr}};
 const HiddenKnob kBraids[]={{"Drift","Character",kHiddenSlot0,choice_value(0,5),kChoice,5,kIntensityNames},
                            {"Signature","Character",kHiddenSlot0+1,choice_value(0,5),kChoice,5,kIntensityNames}};
@@ -825,6 +826,9 @@ float hidden_ping_seconds(int v){return .01f*std::exp2(8.f*v/255.f);}           
 float hidden_octaves(int v){return v/32.f;}                                          // 0 … 8 octaves
 float hidden_times(int v){return std::exp2((v-128)/64.f);}                           // × 0.25 … 3.9
 int hidden_choice(int v,int n){return std::clamp(v,0,255)*n/256;}
+// The SID's ADSR is on once any of its envelope knobs is set; a DX patch holds its gate when DX gate is Held.
+bool sid_adsr_on(const SynthParams& p){for(int i:{0,1,2,4})if(p[size_t(kHiddenSlot0+i)]>=0)return true;return false;}
+bool dx_held(int model,const SynthParams& p){return model>=2&&model<=4&&p[kHiddenSlot0]>=0&&hidden_choice(p[kHiddenSlot0],2)==1;}
 }
 int uri_code(const char* p){
  int code=-1,n=0,model=0,a=0,b=0,c=0;
@@ -849,6 +853,7 @@ struct Synth::State {
  plaits::Voice::Frame frames[24]{};
  uint8_t sync[48]{}; int16_t shorts[48]{};
  NativeClock clock{24,0}; int size=24; bool strike=false; int triggerBlocks=0;
+ bool released=false,releaseEdge=false;   // the note-off came (Synth::release); this block is its first
  SynthParams params=default_synth_params();
  float lastOutput=0,transitionFrom=0,tone=0,braidsHeld=0;
  braids::VcoJitterSource braidsJitter; braids::SignatureWaveshaper braidsSignature;
@@ -905,7 +910,7 @@ struct Synth::State {
    // Keep oscillator models sustained; struck engines receive their trigger pulse.
    m.trigger_patched=model>=19||(model>=2&&model<=4);m.level_patched=true;
    if(triggerBlocks>0){m.trigger=triggerBlocks==7?0.f:1.f;--triggerBlocks;}
-   else if(model>=2&&model<=4&&params[kHiddenSlot0]>=0&&hidden_choice(params[kHiddenSlot0],2)==1)m.trigger=1.f;   // DX gate: held
+   else if(dx_held(model,params)&&!released)m.trigger=1.f;   // DX gate: held until the note-off
    plaits.Render(p,m,frames,24);size=24;
    const float auxMix=parameter(lpg?2:0,0);
    for(int i=0;i<size;++i)out[i]=(frames[i].out*(1-auxMix)+frames[i].aux*auxMix)/32768.f;
@@ -1098,12 +1103,13 @@ struct Synth::State {
    {   // the chip's ADSR: on once any of its three knobs is set; unset, no envelope as before
     SidChip::Adsr env;
     const int* p=params.data()+kHiddenSlot0;
-    env.on=p[0]>=0||p[1]>=0||p[2]>=0;
+    env.on=sid_adsr_on(params);
     env.attack=p[0]<0?0:hidden_choice(p[0],16);env.decay=p[1]<0?0:hidden_choice(p[1],16);
-    env.sustain=p[2]<0?15:hidden_choice(p[2],16);env.bug=p[3]>=0&&hidden_choice(p[3],2)==1;
+    env.sustain=p[2]<0?15:hidden_choice(p[2],16);env.bug=p[3]>=0&&hidden_choice(p[3],2)==1;env.release=p[4]<0?0:hidden_choice(p[4],16);
     sid.set_adsr(env);
    }
    if(strike)sid.start();
+   if(releaseEdge)sid.release();
    const auto sp=[&](int index){return params[index]<0?synth_param_default(model,index):params[index];};
    // Settings at Factory: the sound's own (a custom macro patch uses the model defaults).
    const bool named=!(code&kCustomFlag)&&var>=0&&var<16;
@@ -1137,13 +1143,13 @@ struct Synth::State {
    for(int i=0;i<size;++i){tone+=coefficient*(out[i]-tone);out[i]=tone;}
   }else tone=out[size-1];
   if(model>=102&&params[1]>0){const float drive=1+7*parameter(1,0);for(int i=0;i<size;++i)out[i]=std::tanh(out[i]*drive)/std::tanh(drive);}
-  strike=false;
+  strike=false;releaseEdge=false;
  }
 };
 Synth::Synth():s_(new State){}
 Synth::~Synth()=default;
 void Synth::reset(){s_->~State();new(s_.get()) State;code_=-1;}
-void Synth::start(int code){code_=valid_code(code)?code:-1;s_->clock.restart(s_->size);std::fill(std::begin(s_->out),std::end(s_->out),0.f);s_->strike=true;s_->triggerBlocks=7;s_->transitionRemaining=0;s_->lastOutput=0;s_->silentSamples=0;s_->params=default_synth_params();}
+void Synth::start(int code){code_=valid_code(code)?code:-1;s_->clock.restart(s_->size);std::fill(std::begin(s_->out),std::end(s_->out),0.f);s_->strike=true;s_->triggerBlocks=7;s_->transitionRemaining=0;s_->lastOutput=0;s_->silentSamples=0;s_->released=s_->releaseEdge=false;s_->params=default_synth_params();}
 void Synth::update(int code,const SynthParams& params){
  if(!valid_code(code))return;
  if(code!=code_){
@@ -1185,9 +1191,15 @@ float Synth::next(float hz,float sampleRate){
  s_->lastOutput=output;return output;
 }
 bool Synth::decayed() const{
- return code_>=0&&synth_needs_strike(model_id(code_))&&s_->transitionRemaining==0&&
+ return code_>=0&&(synth_needs_strike(model_id(code_))||s_->released)&&s_->transitionRemaining==0&&
         s_->silentSamples>=static_cast<int>(kDecayedSeconds*s_->lastRate);
 }
+bool Synth::owns_release() const{
+ if(code_<0)return false;
+ const int model=model_id(code_);
+ return (model==kSidChipModel&&sid_adsr_on(s_->params))||dx_held(model,s_->params);
+}
+void Synth::release(){if(!s_->released){s_->released=true;s_->releaseEdge=true;}}
 }
 
 // ── control lists (synth_controls.h) ─────────────────────────────────────────────────────────────

@@ -39,11 +39,17 @@ Hidden knobs (slots past the 16 the app's screens show), as the Plaits envelope 
 | 6 | DUB SIREN | Ping length | knob | 120 ms |
 | 7 | Gravity / Orbit / Rain | Strike decay | knob | today's decays |
 
-Built in the Synth Lab (2026-12-06): every knob above, in slots 16-19, each a list or switch where the engine steps. With all of them unset, the 128 built-in models' first presets render bit for bit as before (`synthlab --dump-synths`, compared with the previous build); `--check` proves each one changes the sound once set. Not yet: the SID's Release. A synth is never told that its key was let go (the voice runs the instrument's release or a 5 ms fade), so a release inside a synth can't sound; giving synths the note-off is its own decision.
+Built in the Synth Lab (2026-12-06): every knob above, in slots 16-20, each a list or switch where the engine steps. With all of them unset, the 128 built-in models' first presets render bit for bit as before (`synthlab --dump-synths`, compared with the previous build); `--check` proves each one changes the sound once set.
+
+### The note-off
+
+A synth that ends its own notes (`Synth::owns_release`: the SID once any of its ADSR knobs is set, a DX patch with DX gate on Held) is told when its key is let go (`Synth::release`): the SID runs its Release, the DX gate drops so the operators release. The engine then neither fades it nor cuts it; only the instrument's VOL MOD release runs alongside, and the voice is freed once the synth has been silent for 1.5 s (`decayed()`), as a struck model is. This covers a live key let go (KILL_KEY_OFF) and an OFF note (KILL_SOFT). Every other synth ends its notes as before. Checked by the Lab's "synth note-off" check.
 
 Later, as their own Advanced Synth Studio pages: the FM SYSEX operator editor, Rings' string-synth effects. Never exposed: inner workings (chorus rates, HPF corners, smoothing, update intervals, hop sizes, gains).
 
 ### MODS: eight per instrument, three destinations each
+
+Deferred (2026-12-06): built with the app's MODS screen and the Advanced Synth Studio, not in the Synth Lab first, since it gains nothing there until the software changes.
 
 - **Eight MODs** on every instrument type (synth, sampler, SoundFont). The MODS screen shows 1-4 or 5-8; R + Left/Right flips the page, with a page marker. The Lab lists all eight.
 - **Three destinations per MOD:** rows D1, D2, D3, each a destination and its own signed amount, so one LFO can open the filter while it closes a macro. Each row is one line: the destination and the amount side by side. The MOD's header moves onto its TYPE row, so four ADSR MODs still fit one page (17 of 18 rows). An empty row shows `---` and costs nothing; a used one costs one multiply-add a block.

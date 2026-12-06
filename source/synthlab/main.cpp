@@ -2360,6 +2360,12 @@ int run_check(Lab& lab, const std::string& root) {
         for (int i = 0; i < ms / 10; ++i) { lab.host->set_midi_in_play(0, 0, 8); lab.host->poll(); SDL_Delay(10); }
         return lab.engine->getActiveVoiceCount();
     };
+    // In sound time, not wall time: the disk driver of a silent check runs faster than real time.
+    auto settle_audio = [&](int ms) {
+        const int64_t until = lab.engine->getCurrentFrame() + int64_t(ms) * 48;
+        for (int i = 0; i < 20000 && lab.engine->getCurrentFrame() < until; ++i) { lab.host->set_midi_in_play(0, 0, 8); lab.host->poll(); SDL_Delay(1); }
+        return lab.engine->getActiveVoiceCount();
+    };
     lab.active = 0;
     lab.pick_model(8, 0);
     lab.ins().modSlots = std::vector<songcore::ModSlot>(4);   // no envelope: the case that used to ring for ever
@@ -2399,6 +2405,24 @@ int run_check(Lab& lab, const std::string& root) {
     const bool capOk = capNotes == lab::kAppVoices && capVoices <= lab::kAppVoices && lab.sounding.load() == 0;
     if (f) std::fprintf(f, "%s: voice cap (notes %d, engine voices %d, limit %d)\n", capOk ? "PASS" : "FAIL", capNotes, capVoices,
                         lab::kAppVoices);
+
+    // The note-off through the engine: a SID with its Release set keeps ringing after its key is let go, then
+    // its voice is freed once it has fallen silent.
+    lab.pick_model(studio::kSidChipModel, 0);
+    lab.slot[0].params[static_cast<size_t>(studio::kHiddenSlot0 + 4)] = (9 * 256 + 128) / 16;   // Release 750 ms
+    lab.apply_slot(0);
+    settle(100);
+    lab.key_down(6, 24);
+    const int heldVoices = settle(300);
+    lab.key_up(6);
+    const int ringVoices = settle_audio(100), freedVoices = settle_audio(3500);
+    const bool releaseOk = ringVoices >= 1 && freedVoices == 0;
+    lab.panic();
+    lab.slot[0].params = studio::default_synth_params();
+    lab.pick_model(8, 0);
+    settle(100);
+    if (f) std::fprintf(f, "%s: synth note-off (SID release: %d voice held, %d ringing after the key, %d after 3.6 s of sound)\n",
+                        releaseOk ? "PASS" : "FAIL", heldVoices, ringVoices, freedVoices);
 
     // Layouts: the split keyboard is the gaming layer's plain keys (4 = first button; Z and held Shift play nothing); the default plays C on Z.
     lab::Settings ls;
@@ -2636,6 +2660,32 @@ int run_check(Lab& lab, const std::string& root) {
             for (int i = 0; i < 48000; ++i) diff += std::fabs(a.next(pr.hz, 48000.f) - b.next(pr.hz, 48000.f));
             if (!(diff > 1.0)) bad += fmt(" %s/%d", studio::model_name(pr.model), pr.slot);
         }
+        {   // The note-off: the SID's release rings after release() and then falls silent; a held DX patch too.
+            auto rms = [](studio::Synth& sy, int n) { double e = 0; for (int i = 0; i < n; ++i) { const float v = sy.next(220.f, 48000.f); e += v * v; } return std::sqrt(e / n); };
+            studio::SynthParams pp = studio::default_synth_params();
+            pp[studio::kHiddenSlot0 + 4] = (9 * 256 + 128) / 16;   // Release 750 ms
+            const int sid = studio::preset_code(studio::kSidChipModel, 0);
+            studio::Synth a;
+            a.start(sid); a.update(sid, pp);
+            const double held = rms(a, 24000);
+            const bool owns = a.owns_release();
+            a.release();
+            const double ringing = rms(a, 4800), after = (rms(a, 96000), rms(a, 4800));
+            if (!owns || !(ringing > held * .1) || !(after < held * .01)) bad += fmt(" SID release (%.3f %.3f %.4f)", held, ringing, after);
+            studio::SynthParams dx = studio::default_synth_params();
+            dx[studio::kHiddenSlot0] = 192;                         // DX gate: held
+            const int dxCode = studio::preset_code(2, 0);
+            studio::Synth d;
+            d.start(dxCode); d.update(dxCode, dx);
+            const double dxHeld = (rms(d, 24000), rms(d, 4800));
+            const bool dxOwns = d.owns_release();
+            d.release();
+            const double dxAfter = (rms(d, 96000), rms(d, 4800));
+            if (!dxOwns || !(dxHeld > 1e-3) || !(dxAfter < dxHeld * .5)) bad += fmt(" DX release (%.4f %.4f)", dxHeld, dxAfter);
+            studio::Synth plain;   // untouched knobs: no note-off of its own, as before
+            plain.start(sid); plain.update(sid, studio::default_synth_params());
+            if (plain.owns_release()) bad += " SID owns release unset";
+        }
         knobsOk = bad.empty();
         if (f) std::fprintf(f, "%s: new synth knobs change the sound%s\n", knobsOk ? "PASS" : "FAIL", bad.empty() ? "" : (":" + bad).c_str());
     }
@@ -2656,7 +2706,7 @@ int run_check(Lab& lab, const std::string& root) {
                             kindsOk ? "PASS" : "FAIL", dx1.c_str(), dx, polyphony);
     }
     if (f) std::fclose(f);
-    return same && midiOk && liveOk && capOk && layoutOk && muteOk && folderOk && visualsOk && kindsOk && knobsOk ? 0 : 1;
+    return same && midiOk && liveOk && capOk && layoutOk && muteOk && folderOk && visualsOk && kindsOk && knobsOk && releaseOk ? 0 : 1;
 }
 
 }  // namespace

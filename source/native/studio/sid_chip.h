@@ -41,12 +41,13 @@ public:
     static constexpr const char* kModeNames[kModeCount] = {"Low pass", "Band pass", "High pass", "Off"};
     static constexpr int kFrameSamples = 960;   // one PAL frame (50 Hz) at 48 kHz
 
-    // The chip's own envelope (attack, decay, sustain; the release needs the key let go, which a synth isn't told).
+    // The chip's own envelope: attack, decay, sustain, and from release() (the note-off) the release.
     // Off: no envelope, as before. Indices 0..15 into the SID's rate table; sustain 0..15 of full level.
-    struct Adsr { bool on = false; int attack = 0, decay = 0, sustain = 15; bool bug = false; };
+    struct Adsr { bool on = false; int attack = 0, decay = 0, sustain = 15, release = 0; bool bug = false; };
     static constexpr int kAttackMs[16] = {2, 8, 16, 24, 38, 56, 68, 80, 100, 250, 500, 800, 1000, 3000, 5000, 8000};
     static constexpr int kDecayMs[16] = {6, 24, 48, 72, 114, 168, 204, 240, 300, 750, 1500, 2400, 3000, 9000, 15000, 24000};
     void set_adsr(const Adsr& a) { adsr_ = a; }
+    void release() { envAttack_ = false; envReleasing_ = true; envStep_ = 0.f; }
 
     SidChip() {
         tables();   // build the shared Saw+Tri tables here, never on the audio thread
@@ -67,6 +68,7 @@ public:
         envLevel_ = 0.f;
         envStep_ = 0.f;
         envAttack_ = true;
+        envReleasing_ = false;
         // The ADSR bug: the rate counter keeps running between notes; when it has passed the new attack's
         // period, the attack waits for it to wrap (up to ~33 ms of silence).
         const float period = float(kAttackMs[std::clamp(adsr_.attack, 0, 15)]) * kRate / 1000.f / 255.f;
@@ -264,11 +266,12 @@ private:
             while (envStep_ >= period && envLevel_ < 255.f) { envStep_ -= period; envLevel_ += 1.f; }
             if (envLevel_ >= 255.f) { envLevel_ = 255.f; envAttack_ = false; envStep_ = 0.f; }
         } else {
-            const float floor = float(std::clamp(adsr_.sustain, 0, 15) * 17);
+            const float floor = envReleasing_ ? 0.f : float(std::clamp(adsr_.sustain, 0, 15) * 17);
+            const int rate = envReleasing_ ? std::clamp(adsr_.release, 0, 15) : d;
             if (envLevel_ > floor) {
                 const float divider = level >= 94.f ? 1.f : level >= 55.f ? 2.f : level >= 27.f ? 4.f : level >= 15.f ? 8.f : level >= 7.f ? 16.f : 30.f;
                 // The decay times are the chip's to zero: its rate table is the attack's, times three.
-                const float period = float(kDecayMs[d]) * kRate / 1000.f / 255.f / 3.f * divider;
+                const float period = float(kDecayMs[rate]) * kRate / 1000.f / 255.f / 3.f * divider;
                 envStep_ += 1.f;
                 if (envStep_ >= period) { envStep_ -= period; envLevel_ = std::max(floor, envLevel_ - 1.f); }
             }
@@ -369,7 +372,7 @@ private:
     int frameCount_ = 0, arpStep_ = 0, untilFrame_ = 0;
     Adsr adsr_{};
     float envLevel_ = 0.f, envStep_ = 0.f, envDelay_ = 0.f, counter_ = 0.f;
-    bool envAttack_ = true;
+    bool envAttack_ = true, envReleasing_ = false;
 };
 
 }  // namespace studio

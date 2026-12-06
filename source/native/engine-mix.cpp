@@ -814,14 +814,30 @@ void AudioEngine::applyKill(const ScheduledKill& kill, int frame) {
         case KILL_KEY_OFF:
             for (int v = 0; v < MAX_VOICES; v++) {
                 if (!voices[v].isActive || voices[v].trackId != kill.trackId) continue;
-                const bool holds = studioVoices[v].active() &&
+                // A synth that ends its own notes (the SID's ADSR, a held DX gate) gets the note-off and rings
+                // out as a struck one does.
+                const bool own = studioVoices[v].active() && studioVoices[v].owns_release();
+                if (own) { studioVoices[v].release(); voices[v].releaseVolMods(); continue; }   // no fade: it rings out
+                const bool holds = studioVoices[v].active() && !own &&
                                    !studio::synth_needs_strike(studio::preset_model(studioVoices[v].code()));
                 voices[v].keyRelease(frame, holds);
             }
             if (kill.trackId >= 0 && kill.trackId < SF_VOICE_COUNT) voiceKeyRelease(sfVoices[kill.trackId], frame);
             break;
-        // An OFF note: each voice type runs its own release, or fades where it has none.
-        case KILL_SOFT:    forEachVoiceOnTrack(kill.trackId, [&](auto& v) { v.noteOffAt(frame); });       break;
+        // An OFF note: each voice type runs its own release, or fades where it has none; a synth that ends its
+        // own notes plays its release instead of the fade (the instrument's VOL release still runs with it).
+        case KILL_SOFT:
+            for (int v = 0; v < MAX_VOICES; v++) {
+                if (!voices[v].isActive || voices[v].trackId != kill.trackId) continue;
+                if (studioVoices[v].active() && studioVoices[v].owns_release()) {
+                    studioVoices[v].release();
+                    voices[v].releaseVolMods();   // no fade: it rings out, then decayed() frees it
+                } else {
+                    voices[v].noteOffAt(frame);
+                }
+            }
+            if (kill.trackId >= 0 && kill.trackId < SF_VOICE_COUNT) sfVoices[kill.trackId].noteOffAt(frame);
+            break;
         case KILL_CUT:     forEachVoiceOnTrack(kill.trackId, [&](auto& v) { voiceCut(v, frame); });        break;
         default:           forEachVoiceOnTrack(kill.trackId, [&](auto& v) { voiceKill(v, frame); });       break;
     }

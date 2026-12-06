@@ -1337,34 +1337,40 @@ void synth_page(Lab& lab) {
                 slotNo = static_cast<int>(i);
             }
         }
-        if (env) {
-            const bool ahd = env->type == songcore::ModType::AHD || env->type == songcore::ModType::DRUM;
-            const char* tip = "The volume envelope: the instrument's MOD sent to VOL, in ticks. The Instrument tab's MODS edit the same values.";
-            ins_knob("ATK", &env->attack, 0, 255, 0, fmt("%d ticks", env->attack), tip);
-            if (ahd) ins_knob("HOLD", &env->hold, 0, 255, 0, fmt("%d ticks", env->hold), tip);
-            ins_knob("DEC", &env->decay, 0, 255, 0, fmt("%d ticks", env->decay), tip);
-            if (!ahd) {
-                ins_knob("SUS", &env->sustain, 0, 255, 0x80, fmt("%d %%", env->sustain * 100 / 255), tip);
-                ins_knob("REL", &env->release, 0, 255, 0, fmt("%d ticks", env->release), tip);
-            }
-            ImGui::TextDisabled("MOD %d, %s", slotNo + 1, songcore::mod_type_display_name(env->type));
-        } else {
-            const bool free = std::any_of(in.modSlots.begin(), in.modSlots.end(),
-                                          [](const songcore::ModSlot& m) { return m.type == songcore::ModType::NONE; });
-            ImGui::BeginDisabled(!free);
-            if (ImGui::Button(free ? "Add a volume envelope" : "No free MOD slot", ImVec2(200, 0))) {
-                for (songcore::ModSlot& m : in.modSlots)
-                    if (m.type == songcore::ModType::NONE) {
-                        m = songcore::ModSlot{};
-                        m.type = songcore::ModType::ADSR;
-                        m.dest = songcore::ModDest::VOLUME;
-                        insChanged = true;
-                        break;
-                    }
-            }
-            ImGui::EndDisabled();
-            text_tooltip("Makes the first free MOD an ADSR sent to VOL, as Studio's ADSR envelope page does when you first turn it.");
+        // As Studio's ADSR page: the knobs are always there; the first one moved makes the first free MOD an ADSR
+        // sent to VOL. No free MOD: the knobs wait. A+B on the MOD's TYPE (or ---) frees the slot again.
+        const bool ahd = env && (env->type == songcore::ModType::AHD || env->type == songcore::ModType::DRUM);
+        songcore::ModSlot draft;
+        draft.type = songcore::ModType::ADSR;
+        draft.dest = songcore::ModDest::VOLUME;
+        songcore::ModSlot& e = env ? *env : draft;
+        const bool free = env || std::any_of(in.modSlots.begin(), in.modSlots.end(),
+                                             [](const songcore::ModSlot& m) { return m.type == songcore::ModType::NONE; });
+        const char* tip = "The volume envelope: the instrument's MOD sent to VOL, in ticks. Moving one makes the MOD, as in Studio; "
+                          "the Instrument tab's MODS edit the same values.";
+        bool moved = false;
+        ImGui::BeginDisabled(!free);
+        auto env_knob = [&](const char* label, int* v, int reset, const std::string& shown) {
+            if (knob(label, v, 0, 255, reset, env ? shown : "Off")) moved = true;
+            text_tooltip(tip);
+            knob_next();
+        };
+        env_knob("ATK", &e.attack, 0, fmt("%d ticks", e.attack));
+        if (ahd) env_knob("HOLD", &e.hold, 0, fmt("%d ticks", e.hold));
+        env_knob("DEC", &e.decay, 0, fmt("%d ticks", e.decay));
+        if (!ahd) {
+            env_knob("SUS", &e.sustain, 0x80, fmt("%d %%", e.sustain * 100 / 255));
+            env_knob("REL", &e.release, 0, fmt("%d ticks", e.release));
         }
+        ImGui::EndDisabled();
+        if (moved) {
+            insChanged = true;
+            if (!env)
+                for (songcore::ModSlot& m : in.modSlots)
+                    if (m.type == songcore::ModType::NONE) { m = draft; break; }
+        }
+        if (env) ImGui::TextDisabled("MOD %d, %s", slotNo + 1, songcore::mod_type_display_name(env->type));
+        else ImGui::TextDisabled(free ? "Off: moving a knob makes it (the first free MOD)." : "No free MOD slot.");
         ImGui::NewLine();
     }
 

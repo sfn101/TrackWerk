@@ -36,6 +36,17 @@ hardware lets you modulate. Measured on three emulated devices (full PC, RG505 P
   and voices that fit on each emulated device. Baseline `specs/bench/cpu-baseline-2026-12-06.txt`, after
   `specs/bench/cpu-after-13-15-2026-12-06.txt`. The Lab's synth list keeps its "still" figure; the bench is the
   tool for moving costs.
+- **Every synth, not only the heavy ones:** the shared per-sample wrapper does less (inline finite test, rate and
+  note worked out only when they change, Braids' decimation unrolled), and our own synths cache per block what
+  only changes per block (SID, DCO POLY, ACID BOX, REESE, the spectral synths, FORMANT CHOIR, the S synths, the
+  gravity scenes). Sound is bit-identical (`synthlab --dump-synths` / `--dump-moving` against the old build).
+  Plaits now starts from zeroed memory, which also made P FM the same on every run.
+- **Result:** the bench run lasts about 1.5 s, so one run is noisy. Fair figures run both builds alternately ten
+  times and keep each model's fastest run: `cpu-before-best-of-10-2026-12-06.txt` (commit 7b3332c3) and
+  `cpu-after-best-of-10-2026-12-06.txt`. Total -7 %, our own synths -13 to -36 %, Braids -9 %, Plaits -4 %,
+  Rings/Elements -3 %; Miyoo Mini voices 599 -> 650 (counting at most 8 per synth).
+- **What is left is vendor code:** Rings, Elements and Plaits spend 70-95 % of their time inside the Mutable
+  Instruments DSP, which we keep untouched.
 
 ## Device emulation
 

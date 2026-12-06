@@ -58,9 +58,21 @@ void SongcoreHost::reset_midi_in() {
     if (!engine_) midiIn_.service_requests();
 }
 
+namespace {
+
+// A file saved with half a letter in a name still opens: the reader refuses ill-formed UTF-8
+// outright, so a failed parse is retried once with each broken byte made U+FFFD.
+json parse_repairing_utf8(const std::string& blob) {
+    json j = json::parse(blob, /*cb=*/nullptr, /*allow_exceptions=*/false);
+    if (!j.is_discarded()) return j;
+    return json::parse(repair_utf8(blob), /*cb=*/nullptr, /*allow_exceptions=*/false);
+}
+
+}  // namespace
+
 bool SongcoreHost::push_project(const std::string& blob, bool repair) {
     // allow_exceptions=false: a malformed blob leaves the previous project intact.
-    json j = json::parse(blob, /*cb=*/nullptr, /*allow_exceptions=*/false);
+    json j = parse_repairing_utf8(blob);
     projectDamaged_    = true;
     projectRepairable_ = false;
     repairCount_       = 0;
@@ -560,7 +572,7 @@ bool SongcoreHost::last_load_cancelled() const {
 // INSTRUMENT > LOAD and the sound browser's preview, so both refuse the same files. Never throws.
 bool parse_instrument_preset_checked(const std::string& blob, InstrumentPreset& out) {
   try {
-    json j = json::parse(blob, /*cb=*/nullptr, /*allow_exceptions=*/false);
+    json j = parse_repairing_utf8(blob);
     if (j.is_discarded() || !j.is_object()) return false;
     if (check_format(j, INSTRUMENT_FORMAT) != FormatCheck::OK) return false;   // too new, or a broken version
 

@@ -6,11 +6,11 @@
 
 #include <SDL.h>
 
-#include <android/log.h>
 #include <jni.h>
 #include <unistd.h>        // close() — the writers own the descriptor `safOpenFd` detached
 
 #include <algorithm>
+#include <cstdarg>
 #include <cstdio>
 #include <cstring>
 #include <iterator>
@@ -18,13 +18,21 @@
 namespace ptshell {
 namespace {
 
-constexpr const char* kLogTag   = "TrackWerkSDL";
 constexpr const char* kScheme   = "pt://";
 constexpr size_t      kSchemeLen = 5;
 constexpr const char* kRootsPath = "pt://roots";
 
 // The ACTION row in the roots directory. Cannot collide: the roots' children are `pt://<id>`.
 constexpr const char* kAddRootPath = "pt://roots/add";
+
+// Through stdout, which reaches logcat AND the log file a user can send.
+__attribute__((format(printf, 1, 2))) void saf_log(const char* fmt, ...) {
+    va_list args;
+    va_start(args, fmt);
+    std::vprintf(fmt, args);
+    va_end(args);
+    std::putchar('\n');
+}
 
 bool is_pt_path(const std::string& s) {
     return s.compare(0, kSchemeLen, kScheme) == 0;
@@ -39,8 +47,7 @@ struct Env : Attached {
     jmethodID method(const char* name, const char* sig) const {
         const jmethodID m = Attached::method(name, sig);
         if (!m) {
-            __android_log_print(ANDROID_LOG_WARN, kLogTag,
-                                "saf: %s%s not found on the activity - R8 renamed it, or it is not built",
+            saf_log("saf: %s%s not found on the activity - R8 renamed it, or it is not built",
                                 name, sig);
         }
         return m;
@@ -68,6 +75,12 @@ std::string call_string(const char* name, const char* sig, const std::string& a,
 
 // A no-argument String method. ⚠️ Not `call_string` with "": passing an argument to a
 // `()Ljava/lang/String;` signature is undefined behaviour.
+// The document's URI after the rename — it may change — or "" on failure.
+std::string rename_doc(const std::string& uri, const std::string& name) {
+    return call_string("safRename", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", uri,
+                       &name);
+}
+
 std::string call_string0(const char* name) {
     Env e;
     if (!e.ok()) return std::string();
@@ -88,6 +101,12 @@ SafFileSystem* g_instance = nullptr;
 
 SafFileSystem::SafFileSystem(std::string private_root) : priv_(private_root, private_root) {}
 
+SafFileSystem::~SafFileSystem() {
+    if (g_instance != this) return;
+    pt_set_file_hooks(PtFileHooks{});
+    g_instance = nullptr;
+}
+
 extern "C" int saf_open_hook_trampoline(const char* path, const char* mode) {
     if (!g_instance || !path || !mode) return -1;
     return g_instance->open_fd(path, mode);
@@ -105,8 +124,7 @@ extern "C" int saf_rename_hook_trampoline(const char* from, const char* to) {
 
 void SafFileSystem::install_file_hooks() {
     if (g_instance && g_instance != this) {
-        __android_log_print(ANDROID_LOG_ERROR, kLogTag,
-                            "saf: a second SafFileSystem is taking the file hooks - the first one's "
+        saf_log("saf: a second SafFileSystem is taking the file hooks - the first one's "
                             "URIs will stop resolving");
     }
     g_instance = this;
@@ -124,6 +142,7 @@ void SafFileSystem::install_file_hooks() {
 const std::vector<SafFileSystem::Root>& SafFileSystem::roots(bool refresh) {
     if (rootsLoaded_ && !refresh) return roots_;
     rootsLoaded_ = true;
+    ++rootsLoads_;
     roots_.clear();
     homeId_.clear();
 
@@ -166,11 +185,18 @@ const std::vector<SafFileSystem::Root>& SafFileSystem::roots(bool refresh) {
     return roots_;
 }
 
-bool SafFileSystem::has_grant() { return !roots().empty(); }
+bool SafFileSystem::has_grant() {
+    const Lock lock(mu_);
+    return !roots().empty();
+}
 
-int SafFileSystem::root_count() { return static_cast<int>(roots().size()); }
+int SafFileSystem::root_count() {
+    const Lock lock(mu_);
+    return static_cast<int>(roots().size());
+}
 
 std::string SafFileSystem::home_root_path() {
+    const Lock lock(mu_);
     const auto& r = roots();
     // ⚠️ `pt://roots`, not "", when nothing is granted: "" opens an empty browser with no way out;
     // the roots directory offers ADD FOLDER…. Every mutation refuses the roots path.
@@ -187,16 +213,14 @@ std::string SafFileSystem::home_root_path() {
     for (const Root& root : r) {
         if (!root.live) continue;
         if (!homeId_.empty())
-            __android_log_print(ANDROID_LOG_WARN, kLogTag,
-                                "saf: home root '%s' is gone or unreadable - falling back to '%s'",
+            saf_log("saf: home root '%s' is gone or unreadable - falling back to '%s'",
                                 homeId_.c_str(), root.id.c_str());
         return std::string(kScheme) + root.id;
     }
 
     // Granted, but none resolves (a card pulled, every folder deleted): the roots directory says what
     // is granted and offers ADD FOLDER….
-    __android_log_print(ANDROID_LOG_ERROR, kLogTag,
-                        "saf: %d granted folder(s) and NONE of them resolve - the documents are gone",
+    saf_log("saf: %d granted folder(s) and NONE of them resolve - the documents are gone",
                         static_cast<int>(r.size()));
     return kRootsPath;
 }
@@ -204,6 +228,7 @@ std::string SafFileSystem::home_root_path() {
 // ─── path arithmetic ─────────────────────────────────────────────────────────────────────────────
 
 std::string SafFileSystem::parent_path(const std::string& path) {
+    const Lock lock(mu_);
     if (!is_pt_path(path)) return priv_.parent_path(path);
     if (path == kRootsPath) return std::string();          // the top; the browser's ".." stops here
 
@@ -325,6 +350,7 @@ void SafFileSystem::invalidate(const std::string& dirPath) {
 // ─── the seven app folders ───────────────────────────────────────────────────────────────────────
 
 std::string SafFileSystem::ensure_dir(const char* sub) {
+    const Lock lock(mu_);
     const std::string home = home_root_path();
     // Nothing granted: every accessor answers the roots directory, where a folder can be added.
     if (home == kRootsPath) return home;
@@ -369,6 +395,7 @@ std::string SafFileSystem::delays_directory()      { return ensure_dir("Presets/
 std::string SafFileSystem::songs_directory()       { return ensure_dir(songcore::SONGS_FOLDER); }
 
 bool SafFileSystem::activate(const std::string& path) {
+    const Lock lock(mu_);
     if (path != kAddRootPath) return false;
 
     Env e;
@@ -385,6 +412,7 @@ bool SafFileSystem::activate(const std::string& path) {
 }
 
 bool SafFileSystem::set_home_directory(const std::string& path) {
+    const Lock lock(mu_);
     // Only a granted tree can be home: not the roots, not a folder inside a tree.
     if (!is_granted_tree(path)) return false;
 
@@ -410,7 +438,21 @@ bool SafFileSystem::set_home_directory(const std::string& path) {
     return true;
 }
 
+// ⚠️ Never `home_root_path()` on every call: this is polled per frame, and it logs a warning each
+// time a stored home has gone.
+bool SafFileSystem::take_home_changed() {
+    const Lock lock(mu_);
+    if (homeSeenAtLoad_ == rootsLoads_) return false;
+    const bool        first = homeSeenAtLoad_ < 0;
+    const std::string home  = home_root_path();
+    homeSeenAtLoad_ = rootsLoads_;
+    if (home == homeSeen_) return false;
+    homeSeen_ = home;
+    return !first && home != kRootsPath;
+}
+
 bool SafFileSystem::revoke_access(const std::string& path) {
+    const Lock lock(mu_);
     if (!is_granted_tree(path)) return false;
 
     const std::string id = path.substr(kSchemeLen);
@@ -436,6 +478,7 @@ bool SafFileSystem::revoke_access(const std::string& path) {
 }
 
 std::string SafFileSystem::config_path() {
+    const Lock lock(mu_);
     const std::string home = home_root_path();
     // ⚠️ "" with nothing granted — `load_folder_config` reads that as "no config", its common case.
     // Tested against the roots path, which is what `home_root_path` answers then.
@@ -445,6 +488,7 @@ std::string SafFileSystem::config_path() {
 // ─── reading ─────────────────────────────────────────────────────────────────────────────────────
 
 bool SafFileSystem::read_file(const std::string& path, std::string& out) {
+    const Lock lock(mu_);
     if (!is_pt_path(path)) return priv_.read_file(path, out);
 
     const std::string uri = resolve(path);
@@ -469,22 +513,26 @@ bool SafFileSystem::read_file(const std::string& path, std::string& out) {
 }
 
 std::vector<pt::ui::FileInfo> SafFileSystem::list_files(const std::string& directory) {
+    const Lock lock(mu_);
     if (!is_pt_path(directory)) return priv_.list_files(directory);
     const std::vector<pt::ui::FileInfo>* l = listing(directory);
     return l ? *l : std::vector<pt::ui::FileInfo>();
 }
 
 void SafFileSystem::forget_listing(const std::string& directory) {
+    const Lock lock(mu_);
     if (is_pt_path(directory)) forget(directory);
 }
 
 bool SafFileSystem::file_exists(const std::string& path) {
+    const Lock lock(mu_);
     if (!is_pt_path(path)) return priv_.file_exists(path);
     if (path == kRootsPath) return true;
     return !resolve(path).empty();
 }
 
 bool SafFileSystem::is_directory(const std::string& path) {
+    const Lock lock(mu_);
     if (!is_pt_path(path)) return priv_.is_directory(path);
     if (path == kRootsPath) return true;
     if (parent_path(path) == kRootsPath) {
@@ -586,6 +634,7 @@ bool SafFileSystem::write_uri(const std::string& uri, const void* data, size_t l
 // ─── the open hook ───────────────────────────────────────────────────────────────────────────────
 
 int SafFileSystem::open_fd(const std::string& path, const char* mode) {
+    const Lock lock(mu_);
     if (!is_pt_path(path)) return -1;   // a plain path never reaches here — pt_fopen took the fopen branch
 
     const bool append = mode && std::strchr(mode, 'a');
@@ -593,8 +642,7 @@ int SafFileSystem::open_fd(const std::string& path, const char* mode) {
 
     // ⚠️ Append is refused out loud: nothing opens for append, and a bare -1 reads as "not found".
     if (append) {
-        __android_log_print(ANDROID_LOG_WARN, kLogTag,
-                            "saf: open('%s','%s') - append is not implemented", path.c_str(), mode);
+        saf_log("saf: open('%s','%s') - append is not implemented", path.c_str(), mode);
         return -1;
     }
 
@@ -610,11 +658,13 @@ int SafFileSystem::open_fd(const std::string& path, const char* mode) {
 // ─── the remove and rename hooks ─────────────────────────────────────────────────────────────────
 
 int SafFileSystem::hook_remove(const std::string& path) {
+    const Lock lock(mu_);
     if (!is_pt_path(path)) return -1;   // a plain path never reaches here — pt_remove took libc's branch
     return delete_path(path) ? 0 : -1;
 }
 
 int SafFileSystem::hook_rename(const std::string& from, const std::string& to) {
+    const Lock lock(mu_);
     // `pt_rename` refuses a mixed pair, so both ends are `pt://` by the time this is called.
     if (!is_pt_path(from) || !is_pt_path(to)) return -1;
 
@@ -622,37 +672,58 @@ int SafFileSystem::hook_rename(const std::string& from, const std::string& to) {
     // `<path>.tmp` onto `<path>`.
     if (parent_path(from) != parent_path(to)) return move_file(from, to) ? 0 : -1;
 
-    const std::string name = leaf_name(to);
-    if (name.empty()) return -1;
-
     const std::string uri = resolve(from);
     if (uri.empty()) return -1;
+    return replace(from, uri, to) ? 0 : -1;
+}
 
-    // ⚠️ The target must be gone: a rename onto a taken name de-duplicates. Callers `pt_remove` it
-    // first; this is the backstop.
-    const std::string targetUri = resolve(to);
-    if (!targetUri.empty()) {
-        delete_uri(targetUri);
+bool SafFileSystem::replace(const std::string& from, const std::string& fromUri, const std::string& to) {
+    const std::string name = leaf_name(to);
+    if (name.empty()) return false;
+
+    // ⚠️ SAF has no replace, and a rename onto a taken name de-duplicates (`song (1).ptp`). So the old
+    // file steps aside, the new one takes the name, and only then is the old one deleted. Every step
+    // is checked, and a failure puts the old file back: a save never costs the last good copy.
+    const std::string asidePath = to + ".bak";
+    std::string       asideUri;
+    if (const std::string oldUri = resolve(to); !oldUri.empty()) {
+        // A `.bak` an earlier save failed to delete is older than `to`.
+        if (const std::string stale = resolve(asidePath); !stale.empty()) {
+            delete_uri(stale);
+            forget(asidePath);
+        }
+        asideUri = rename_doc(oldUri, leaf_name(asidePath));
         forget(to);
+        if (asideUri.empty()) return false;   // nothing has moved yet
     }
 
-    const std::string renamed = call_string("safRename",
-                                            "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
-                                            uri, &name);
+    const std::string renamed = rename_doc(fromUri, name);
     forget(from);
-    if (renamed.empty()) return -1;
+    if (renamed.empty()) {
+        if (!asideUri.empty() && rename_doc(asideUri, name).empty())
+            saf_log("saf: could not put %s back - the old file is %s", to.c_str(), asidePath.c_str());
+        forget(asidePath);
+        forget(to);
+        return false;
+    }
     uriCache_[to] = renamed;
     invalidate(parent_path(to));
-    return 0;
+
+    if (!asideUri.empty() && !delete_uri(asideUri))
+        saf_log("saf: %s saved, but %s is left behind", to.c_str(), asidePath.c_str());
+    forget(asidePath);
+    return true;
 }
 
 // ─── writing ─────────────────────────────────────────────────────────────────────────────────────
 
 bool SafFileSystem::write_file(const std::string& path, const std::string& content) {
+    const Lock lock(mu_);
     return write_bytes(path, content.data(), content.size());
 }
 
 bool SafFileSystem::write_bytes(const std::string& path, const void* data, size_t len) {
+    const Lock lock(mu_);
     if (!is_pt_path(path)) return priv_.write_bytes(path, data, len);
 
     const std::string name = leaf_name(path);
@@ -670,29 +741,21 @@ bool SafFileSystem::write_bytes(const std::string& path, const void* data, size_
         return false;
     }
 
-    // The target goes first, or the rename de-duplicates into `song (1).ptp`.
-    const std::string targetUri = resolve(path);
-    if (!targetUri.empty()) {
-        delete_uri(targetUri);
-        forget(path);
-    }
+    // The old file stays until the new one has its name; a failed step puts it back.
+    if (replace(tmpPath, tmpUri, path)) return true;
 
-    const std::string renamed = call_string("safRename",
-                                            "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
-                                            tmpUri, &name);
-    forget(tmpPath);
-    if (renamed.empty()) {
-        // ⚠️ The old file is already gone (AUDIT 11): write the data straight to the real path, so
-        // the save still leaves one whole file there, then drop the temp.
+    // ⚠️ AUDIT 11: if nothing is left at the real path (the old file could not be put back, or there
+    // was none), write the data straight there, so the save still leaves one whole file. Then drop
+    // the temp. With the old file back in place the save fails and the old file stays.
+    bool ok = false;
+    if (resolve(path).empty()) {
         const std::string directUri = ensure_file(path);
-        const bool ok = !directUri.empty() && write_uri(directUri, data, len);
-        delete_uri(tmpUri);
-        invalidate(parent_path(path));
-        return ok;
+        ok = !directUri.empty() && write_uri(directUri, data, len);
     }
-    uriCache_[path] = renamed;
+    delete_uri(tmpUri);
+    forget(tmpPath);
     invalidate(parent_path(path));
-    return true;
+    return ok;
 }
 
 bool SafFileSystem::is_granted_tree(const std::string& path) {
@@ -700,6 +763,7 @@ bool SafFileSystem::is_granted_tree(const std::string& path) {
 }
 
 bool SafFileSystem::delete_path(const std::string& path) {
+    const Lock lock(mu_);
     if (!is_pt_path(path)) return priv_.delete_path(path);
 
     // ⚠️ A granted tree is not the app's to delete: `pt://<id>` is the user's whole folder. The browser
@@ -714,6 +778,7 @@ bool SafFileSystem::delete_path(const std::string& path) {
 }
 
 bool SafFileSystem::rename_file(const std::string& path, const std::string& new_base_name) {
+    const Lock lock(mu_);
     if (!is_pt_path(path)) return priv_.rename_file(path, new_base_name);
     if (is_granted_tree(path)) return false;   // see delete_path — the tree itself is the user's
 
@@ -739,9 +804,7 @@ bool SafFileSystem::rename_file(const std::string& path, const std::string& new_
     const std::string uri = resolve(path);
     if (uri.empty()) return false;
 
-    const std::string renamed = call_string("safRename",
-                                            "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
-                                            uri, &finalName);
+    const std::string renamed = rename_doc(uri, finalName);
     if (renamed.empty()) return false;
 
     // ⚠️ The URI may change (the provider may encode the name in the id), so the old path and all
@@ -753,6 +816,7 @@ bool SafFileSystem::rename_file(const std::string& path, const std::string& new_
 }
 
 std::string SafFileSystem::create_folder(const std::string& parent, const std::string& folder_name) {
+    const Lock lock(mu_);
     if (!is_pt_path(parent)) return priv_.create_folder(parent, folder_name);
 
     const std::string safe = pt::ui::path_sanitize(folder_name, /*allow_dot=*/false);
@@ -788,6 +852,7 @@ bool SafFileSystem::copy_tree(const std::string& from, const std::string& to) {
 }
 
 bool SafFileSystem::move_file(const std::string& from, const std::string& to) {
+    const Lock lock(mu_);
     if (!is_pt_path(from) && !is_pt_path(to)) return priv_.move_file(from, to);
     if (is_granted_tree(from)) return false;   // see delete_path — and a move ends in a delete
 
@@ -830,6 +895,7 @@ bool SafFileSystem::move_file(const std::string& from, const std::string& to) {
 }
 
 bool SafFileSystem::copy_file(const std::string& from, const std::string& to) {
+    const Lock lock(mu_);
     if (!is_pt_path(from) && !is_pt_path(to)) return priv_.copy_file(from, to);
     if (file_exists(to)) return false;   // the caller has already de-duplicated the name
     return copy_tree(from, to);

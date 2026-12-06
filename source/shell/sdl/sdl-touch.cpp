@@ -91,7 +91,9 @@ bool SdlTouch::canvas_point(const SDL_Event& e, int& canvasX, int& canvasY) cons
 }
 
 bool SdlTouch::handle_finger(const SDL_Event& e, SdlInput& input, uint64_t now_ms) {
-    if (!active_) return false;
+    // ⚠️ Only a press waits for the buttons: a finger already on one when they go away (a pad plugged
+    // in, a rotation) still lets go, or the button stays held.
+    if (!active_ && e.type == SDL_FINGERDOWN) return false;
 
     // SDL normalises fingers to [0,1] over the window — the output's pixel space on Android.
     const SDL_TouchFingerEvent& t  = e.tfinger;
@@ -116,7 +118,7 @@ bool SdlTouch::handle_finger(const SDL_Event& e, SdlInput& input, uint64_t now_m
         if (it != finger_.end()) {
             consumed = true;
             Button button{};
-            const bool inside = hit_window(px, py, button) && button == it->second;
+            const bool inside = active_ && hit_window(px, py, button) && button == it->second;
             input.touch_release(it->second, !inside);
             emit_feedback(it->second, /*down=*/false);
             if (trace_) std::printf("input:   TOUCH UP                    -> %s\n", pt::ui::button_name(it->second));
@@ -128,7 +130,7 @@ bool SdlTouch::handle_finger(const SDL_Event& e, SdlInput& input, uint64_t now_m
         if (it != finger_.end()) {
             consumed = true;
             Button b{};
-            const bool still = hit_window(px, py, b) && b == it->second;
+            const bool still = active_ && hit_window(px, py, b) && b == it->second;
             if (!still) {
                 input.touch_release(it->second, true);
                 emit_feedback(it->second, /*down=*/false);

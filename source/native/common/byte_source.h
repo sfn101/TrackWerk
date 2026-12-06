@@ -20,7 +20,7 @@ using PtOpenHook = int (*)(const char* path, const char* mode);
 // Delete a URI. 0 on success, as `std::remove`.
 using PtRemoveHook = int (*)(const char* path);
 
-// Rename a URI to another URI. 0 on success, as `std::rename`. Never handed a mixed pair.
+// Rename a URI onto another, replacing what is there. 0 on success. Never handed a mixed pair.
 using PtRenameHook = int (*)(const char* from, const char* to);
 
 // What a host installs. A null member: this host cannot do that to a URI.

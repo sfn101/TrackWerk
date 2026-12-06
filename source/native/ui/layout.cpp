@@ -31,7 +31,7 @@ constexpr int STATUS_MAX_CHARS = 34;   // one line
 // Is an overlay drawn in the editor's place? ⚠️ Mirrors `draw_editor`'s ifs: a new overlay there goes
 // here too, or `has_falling_meters` holds the redraw open for ever.
 bool editor_overlay_up(const AppState& s) {
-    return s.eq.isOpen || s.themeEditor.isOpen;
+    return s.eq.isOpen || theme_editor_up(s);
 }
 
 bool phrase_overview_visible(const AppState& s) {
@@ -322,7 +322,7 @@ void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
     const auto scene = settings ? SceneLayout{} : scene_layout(s.theme);
     // VI fills the whole main area beside the rail (in 4:3 that is the editors' own width). Wide mode's only
     // link to the VI screen (roadmap 3): without VI, `vi` is false and the rest stands as it is.
-    const bool vi = s.currentScreen == ScreenType::VISUALIZER && !s.eq.isOpen && !s.themeEditor.isOpen;
+    const bool vi = s.currentScreen == ScreenType::VISUALIZER && !s.eq.isOpen && !theme_editor_up(s);
     const int editorWidth = vi ? main_area_width() : EDITOR_CLIP_RIGHT - SIDE_SPACER;
     // The editor sits right beside the rail; wide mode's spare space is always on its right.
     const int editorX = scene.railLeft ? (vi ? DESIGN_W : DESIGN_W_4_3) - SIDE_SPACER - editorWidth : SIDE_SPACER;
@@ -336,7 +336,7 @@ void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
     draw_editor(c, s, editorX, editorY, editorWidth);
     // Wide mode's side views (PHRASE: the other tracks; SONG / CHAIN: a peek one level down), in the
     // spare space right of the editor, whichever side the rail is on.
-    if (DESIGN_W > DESIGN_W_4_3 && !s.eq.isOpen && !s.themeEditor.isOpen) {
+    if (DESIGN_W > DESIGN_W_4_3 && !s.eq.isOpen && !theme_editor_up(s)) {
         constexpr int gap = 6;
         const int sideX = editorX + editorWidth + gap;
         const int sideW = (scene.railLeft ? DESIGN_W - SIDE_SPACER : right_bar_x()) - gap - sideX;
@@ -689,7 +689,7 @@ void TrackerLayout::draw_editor(Canvas& c, const AppState& s, int x, int y, int 
         eq_.draw(c, x, y, eq_state(s));
         return;
     }
-    if (s.themeEditor.isOpen) {
+    if (theme_editor_up(s)) {
         themeEditor_.draw(c, x, y, theme_state(s));
         return;
     }

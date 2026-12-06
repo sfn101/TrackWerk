@@ -5,14 +5,26 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include "synth_params.h"
 
 namespace studio {
 namespace extra {
 constexpr float sampleRate = 48000.f;
 inline float wrap(float x) { return x - std::floor(x); }
+inline bool finite_exact(float x) { uint32_t b; std::memcpy(&b, &x, 4); return (b & 0x7f800000u) != 0x7f800000u; }
+// A cache key no note or macro equals. Not NaN: P FM (Plaits) reads memory it never set (its moving-macro hash
+// changes from run to run), and NaN defaults here changed what it read.
+constexpr float kUnset = -1e30f;
 inline float sine(float phase) {
     const float x = 2.f * wrap(phase) - 1.f;
+    const float y = 4.f * x * (1.f - std::fabs(x));
+    return -(y + .225f * (y * std::fabs(y) - y));
+}
+// sine() of a phase wrap() already gave (0 to 1, 1 included): the same bits without a second floor (checked for
+// every float in that range).
+inline float sine_unit(float phase) {
+    const float x = 2.f * phase - 1.f;
     const float y = 4.f * x * (1.f - std::fabs(x));
     return -(y + .225f * (y * std::fabs(y) - y));
 }
@@ -39,7 +51,9 @@ public:
     }
 
     float next(float step, float rate, float spread, float anchor) {
-        position_ += octave_orbit_rate(rate) / sampleRate;
+        if (rate != rateKey_) { rateKey_ = rate; positionStep_ = octave_orbit_rate(rate) / sampleRate; }
+        if (spread != spreadKey_) { spreadKey_ = spread; inverseWidth_ = 1.f / (1.15f + 1.35f * spread); }
+        position_ += positionStep_;
         if (position_ >= 1.f) {
             position_ -= 1.f;
             for (size_t i = phases_.size() - 1; i > 0; --i) phases_[i] = phases_[i - 1];
@@ -49,8 +63,9 @@ public:
             for (size_t i = 0; i + 1 < phases_.size(); ++i) phases_[i] = phases_[i + 1];
             phases_.back() = 0.f;
         }
-        float increment = step * .25f * std::exp2(position_);
-        const float inverseWidth = 1.f / (1.15f + 1.35f * spread);
+        if (position_ != exp2Key_) { exp2Key_ = position_; exp2_ = std::exp2(position_); }   // HOLD keeps position
+        float increment = step * .25f * exp2_;
+        const float inverseWidth = inverseWidth_;
         float level = 0.f, sum = 0.f;
         for (size_t i = 0; i < phases_.size(); ++i) {
             const float distance = std::fabs(float(i) + position_ - 2.5f);
@@ -58,19 +73,21 @@ public:
             const float band = std::clamp((.44f - increment) * 36.f, 0.f, 1.f);
             const float weight = window * window * band;
             phases_[i] = wrap(phases_[i] + increment);
-            if (weight > 0.f) sum += sine(phases_[i]) * weight;
+            if (weight > 0.f) sum += sine_unit(phases_[i]) * weight;
             level += weight;
             increment *= 2.f;
         }
         anchorPhase_ = wrap(anchorPhase_ + step);
         const float rootMix = .75f * anchor;
-        return .56f * ((1.f - rootMix) * sum / std::max(.4f, level) + rootMix * sine(anchorPhase_));
+        return .56f * ((1.f - rootMix) * sum / std::max(.4f, level) + rootMix * sine_unit(anchorPhase_));
     }
 
 private:
     float position_ = 0.f;
     float anchorPhase_ = 0.f;
     std::array<float, 5> phases_{};
+    // Values worked out from their key only when it changes (the macros hold still for a block).
+    float rateKey_ = kUnset, positionStep_ = 0.f, spreadKey_ = kUnset, inverseWidth_ = 0.f, exp2Key_ = kUnset, exp2_ = 1.f;
 };
 
 // Motion determines when each resonator is struck. The played note is the
@@ -97,24 +114,26 @@ public:
             strike(step, 0.f, .7f, .08f + .19f * motion);
             first_ = false;
         }
-        const float acceleration = 5.f + 105.f * force * force;
+        if (force != forceKey_) { forceKey_ = force; acceleration_ = 5.f + 105.f * force * force; accelerationStep_ = acceleration_ / sampleRate; }
+        const float acceleration = acceleration_;
         if (model_ == 0) bounce(step, acceleration, motion, spread);
         else if (model_ == 1) orbit(step, force, motion, spread);
         else rain(step, acceleration, motion, spread);
 
         float sum = 0.f;
         float envelopeSum = 0.f;
+        const float overtoneRatio = model_ == 0 ? 2.01f : model_ == 1 ? 2.756f : 3.51f;
+        const float bright = model_ == 0 ? .21f : model_ == 1 ? .34f : .28f;
         for (auto& bell : bells_) {
             if (bell.envelope < .00012f) continue;
             const float frequency = step * bell.ratio;
-            const float overtone = frequency * (model_ == 0 ? 2.01f : model_ == 1 ? 2.756f : 3.51f);
+            const float overtone = frequency * overtoneRatio;
             bell.phase = wrap(bell.phase + frequency);
             bell.overtonePhase = wrap(bell.overtonePhase + overtone);
             bell.attack = std::min(1.f, bell.attack + 1.f / 132.f);
             const float gain = bell.attack * bell.envelope;
-            const float bright = model_ == 0 ? .21f : model_ == 1 ? .34f : .28f;
             const float overtoneLevel = std::clamp((.44f - overtone) * 36.f, 0.f, 1.f);
-            sum += gain * (sine(bell.phase) + bright * overtoneLevel * sine(bell.overtonePhase));
+            sum += gain * (sine_unit(bell.phase) + bright * overtoneLevel * sine_unit(bell.overtonePhase));
             envelopeSum += gain;
             bell.envelope *= bell.decay;
         }
@@ -181,7 +200,7 @@ private:
     }
 
     void bounce(float step, float acceleration, float rebound, float spread) {
-        velocity_ -= acceleration / sampleRate;
+        velocity_ -= accelerationStep_;   // acceleration / sampleRate
         height_ += velocity_ / sampleRate;
         if (height_ > 0.f) return;
         const float energy = std::min(1.f, -velocity_ / std::sqrt(2.f * acceleration));
@@ -229,6 +248,7 @@ private:
     std::array<float, 3> dropTime_{}, dropHeight_{};
     uint32_t strikes_ = 0;
     int streams_ = 1;
+    float forceKey_ = kUnset, acceleration_ = 0.f, accelerationStep_ = 0.f;
 };
 
 struct Grain {
@@ -279,6 +299,7 @@ public:
         for (int i = 0; i < 3; ++i)
             formantF_[size_t(i)] = 2.f * sine(std::min(.22f, formants[i] / sampleRate * .5f));
         previousA_=a;previousB_=b;previousC_=c;noiseOverride_=-1;
+        blockHz_ = kUnset;
     }
 
     void set_gravity_scale(int scale) { gravity_.set_scale(scale); }
@@ -312,6 +333,7 @@ public:
         }
         if(a!=previousA_||b!=previousB_){
             for(int h=1;h<=12;++h){float gain=std::pow(float(h),-.35f-2.6f*a);if((h&1)==0)gain*=b;partialGain_[size_t(h-1)]=gain;}
+            blockHz_=kUnset;   // the additive sum's weights changed
         }
         if(a!=previousA_||b!=previousB_||c!=previousC_){
             const float frequencies[]={280+a*620,700+b*2100,2700+c*900};
@@ -332,7 +354,7 @@ public:
         // Remove bias introduced by asymmetrical windows, fold bias and comb excitation.
         const float filtered = value - previous_ + .9993f * dc_;
         previous_ = value; dc_ = filtered;
-        return std::isfinite(filtered) ? std::clamp(filtered, -1.4f, 1.4f) : 0.f;
+        return finite_exact(filtered) ? std::clamp(filtered, -1.4f, 1.4f) : 0.f;
     }
 
 private:
@@ -373,7 +395,7 @@ private:
             // Hann window, with an exponential variant for resonant hit clouds.
             float window = .5f - .5f * sine(g.age + .25f);
             if (mode_ == 6) window *= 1.f - .7f * g.age;
-            const float source = mode_ == 6 ? sine(g.phase) : table(g.phase);
+            const float source = mode_ == 6 ? sine_unit(g.phase) : table(g.phase);
             sum += source * window * g.amplitude;
             g.phase = wrap(g.phase + g.increment); g.age += g.ageStep;
             if (g.age >= 1.f) g.amplitude = 0.f;
@@ -387,15 +409,42 @@ private:
         const int i = whole & 4095;
         return delay_[size_t(i)] + (delay_[size_t((i + 1) & 4095)] - delay_[size_t(i)]) * frac;
     }
+    // The wrapper calls next() per sample with the same note and macros for a block: work out what depends
+    // only on them once, with the very expressions the per-sample code used. Only the models that need it call this.
+    void new_block(float hz, float step, float a, float b, float c) {
+        if (hz == blockHz_ && a == blockA_ && b == blockB_ && c == blockC_) return;
+        blockHz_ = hz; blockA_ = a; blockB_ = b; blockC_ = c;
+        if (mode_ == 8) {   // S SUPER SAW
+            for (int i = 0; i < 7; ++i) {
+                const float detune = (i - 3) * (.0006f + a * .006f);
+                blockValue_[size_t(i)] = std::min(.43f, step * (1.f + detune));
+            }
+            blockScale_ = .25f + b * .75f;
+        } else if (mode_ == 12) {   // S ADDITIVE TILT
+            float weight = 0;
+            int h = 1;
+            for (; h <= 12 && h * hz < 21000.f; ++h) {
+                blockValue_[size_t(h - 1)] = c * .12f * h * h;
+                weight += partialGain_[size_t(h - 1)];
+            }
+            blockCount_ = h - 1;
+            blockScale_ = .58f / std::max(weight, 1.f);
+        } else if (mode_ == 13) {   // S KARPLUS NYLON
+            const float damp = .18f + b * .70f;
+            const float coefficient = c * .38f;
+            const float filterDelay = (1.f - damp) / damp + (1.f + coefficient) / (1.f - coefficient);
+            blockScale_ = std::clamp(sampleRate / hz - filterDelay, 3.f, 4093.f);
+        }
+    }
     float oscillator(float hz, float step, float a, float b, float c) {
         float sum = 0;
         switch (mode_ - 8) {
         case 0: { // Seven band-limited detuned saws, variable centre/side balance.
+            new_block(hz, step, a, b, c);
             for (int i = 0; i < 7; ++i) {
-                const float detune = (i - 3) * (.0006f + a * .006f);
-                const float inc = std::min(.43f, step * (1.f + detune));
+                const float inc = blockValue_[size_t(i)];
                 phases_[size_t(i)] = wrap(phases_[size_t(i)] + inc);
-                sum += saw(phases_[size_t(i)], inc) * (i == 3 ? 1.f : .25f + b * .75f);
+                sum += saw(phases_[size_t(i)], inc) * (i == 3 ? 1.f : blockScale_);
             }
             phase_ = wrap(phase_ + step * .5f);
             sum = sum * .16f + sine(phase_) * c * .10f;
@@ -423,19 +472,16 @@ private:
         } break;
         case 4: { // Twelve-partial additive spectrum: tilt, odd/even and phase warp.
             phase_ = wrap(phase_ + step);
-            float weight = 0;
-            for (int h = 1; h <= 12 && h * hz < 21000.f; ++h) {
-                const float gain = partialGain_[size_t(h - 1)];
-                sum += sine(phase_ * h + c * .12f * h * h) * gain;
-                weight += gain;
-            }
-            sum *= .58f / std::max(weight, 1.f);
+            new_block(hz, step, a, b, c);
+            for (int h = 1; h <= blockCount_; ++h)
+                sum += sine(phase_ * h + blockValue_[size_t(h - 1)]) * partialGain_[size_t(h - 1)];
+            sum *= blockScale_;
         } break;
         case 5: { // Fractional-delay Karplus string, variable loss and pick position.
             const float damp = .18f + b * .70f;
             const float coefficient = c * .38f;
-            const float filterDelay = (1.f - damp) / damp + (1.f + coefficient) / (1.f - coefficient);
-            const float length = std::clamp(sampleRate / hz - filterDelay, 3.f, 4093.f);
+            new_block(hz, step, a, b, c);
+            const float length = blockScale_;
             if (pending_) {
                 for (auto& v : delay_) v = noise() * (.28f + .30f * b);
                 low_ = 0;
@@ -507,6 +553,9 @@ private:
     std::array<float, 4096> delay_{};
     std::array<Grain, 16> grains_{};
     float step_ = 0.f;   // the picture only (visual)
+    float blockHz_ = kUnset, blockA_ = kUnset, blockB_ = kUnset, blockC_ = kUnset, blockScale_ = 0.f;
+    int blockCount_ = 0;
+    std::array<float, 12> blockValue_{};
     OctaveOrbit orbit_;
     GravityVoice gravity_;
 };

@@ -1173,7 +1173,10 @@ SynthControl synth_control(int model,int index){
   c.role=f.role?static_cast<ControlRole>(f.role):control_role_from_name(f.name);return c;
  }
  const int shown=synth_param_count(model);
- if(index<shown){c.name=synth_param_name(model,index);c.group=control_group(c.name);c.slot=index;c.def=synth_param_default(model,index);c.shown=true;c.role=control_role_from_name(c.name);return c;}
+ if(index<shown){c.name=synth_param_name(model,index);c.group=control_group(c.name);c.slot=index;c.def=synth_param_default(model,index);c.shown=true;c.role=control_role_from_name(c.name);
+  // Plaits' LPG "Decay" only shapes a level that moves mid-note: a held note is the gate, so no envelope picture.
+  if(model<24&&plaits_lpg(model)&&index==0)c.role=ControlRole::NONE;
+  return c;}
  static const char* hidden[]={"Env to FM","Env to timbre","Env to morph"};
  c.name=hidden[index-shown];c.group="Modulation";c.slot=kPlaitsEnvFmSlot+index-shown;c.def=128;return c;
 }

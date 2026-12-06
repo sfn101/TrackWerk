@@ -37,6 +37,8 @@
 #include "ui/app_state.h"
 #include "ui/canvas.h"
 #include "ui/help_text.h"
+#include "ui/modules/modulation.h"
+#include "songcore/effects.h"
 #include "ui/synth_visuals.h"
 #include "ui/project_actions.h"
 #include "ui/std_filesystem.h"
@@ -926,6 +928,37 @@ void group_pictures(Lab& lab, const Slot& s, const std::string& group) {
     }
 }
 
+// The note's real volume shape. No synth has an amp envelope of its own: a held note is the gate (flat until
+// let go), a struck one rings out by itself; the instrument's first AHD/ADSR MOD sent to VOL shapes it, as in
+// TrackWerk. Without one, letting go is a 5 ms fade.
+void amp_picture(Lab& lab, const Slot& s) {
+    namespace vis = pt::ui::visuals;
+    const Pictures& p = lab.pics;
+    const bool struck = studio::synth_needs_strike(s.model);
+    vis::Envelope e{0.f, 0.f, 0.f, 1.f, 0.f, true};
+    std::string title = struck ? "AMP: RINGS OUT" : "AMP: GATE";
+    std::string tip = struck ? "Volume: this synth is struck, so each note rings out by itself. A MOD set to AHD or ADSR with DEST VOL shapes it further."
+                             : "Volume: this synth has no envelope of its own, so a note holds until let go, then a 5 ms fade. "
+                               "Set a MOD on the Instrument tab to AHD or ADSR and DEST VOL to shape it.";
+    if (struck) { e.decay = .55f; e.sustains = false; e.sustain = 0.f; }
+    for (size_t i = 0; i < lab.ins().modSlots.size(); ++i) {
+        const songcore::ModSlot& m = lab.ins().modSlots[i];
+        if (m.dest != songcore::ModDest::VOLUME) continue;
+        const bool adsr = m.type == songcore::ModType::ADSR || m.type == songcore::ModType::TRIG;
+        const bool ahd = m.type == songcore::ModType::AHD || m.type == songcore::ModType::DRUM;
+        if (!adsr && !ahd) continue;
+        e = vis::Envelope{m.attack / 255.f, ahd ? m.hold / 255.f : 0.f, m.decay / 255.f, adsr ? m.sustain / 255.f : 0.f,
+                          adsr ? m.release / 255.f : 0.f, adsr};
+        title = fmt("AMP: MOD %d", static_cast<int>(i) + 1);
+        tip = fmt("Volume: the instrument's MOD %d (%s to VOL) shapes every note of this synth.", static_cast<int>(i) + 1,
+                  songcore::mod_type_display_name(m.type));
+        break;
+    }
+    const float d = p.dot(e);
+    picture(lab, vis::kSmallW, vis::kSmallH, kSmallScale, tip,
+            [&](pt::ui::Canvas& c, int x, int y) { vis::draw_envelope(c, x, y, vis::kSmallW, vis::kSmallH, e, d, title, p.theme); });
+}
+
 // The XY pad: macro A across, B up. Mouse: drag; gamepad: hold A on it and press the D-pad.
 bool xy_pad(Lab& lab, Slot& s) {
     namespace vis = pt::ui::visuals;
@@ -1044,6 +1077,8 @@ void synth_page(Lab& lab) {
                 [&](pt::ui::Canvas& c, int x, int y) { vis::draw_scene(c, x, y, vis::kSceneW, vis::kSceneH, in, p.scene, p.theme); });
     }
 
+    amp_picture(lab, s);
+
     bool changed = false;
     if (studio::macro_count(model) > 0) {
         ImGui::SeparatorText("Macros");
@@ -1132,7 +1167,18 @@ void instrument_page(Lab& lab) {
     ImGui::SeparatorText("Level and tune");
     changed |= hex_slider("VOLUME", &in.volume, HelpTopic::INST_VOLUME);
     changed |= hex_slider("PAN", &in.pan, HelpTopic::INST_PAN);
+    {   // ROOT: C-0..B-9, as the INSTRUMENT screen steps it
+        int r = std::clamp(in.root.octave * 12 + std::max(in.root.pitch, 0), 0, 119);
+        ImGui::SetNextItemWidth(260);
+        if (ImGui::SliderInt("ROOT", &r, 0, 119, songcore::note_name(songcore::Note{r % 12, r / 12}).c_str())) {
+            in.root = songcore::Note{r % 12, r / 12};
+            changed = true;
+        }
+        help_tooltip(HelpTopic::INST_ROOT);
+    }
     changed |= hex_slider("DETUNE", &in.detune, HelpTopic::INST_DETUNE);
+    changed |= ImGui::Checkbox("TSP", &in.transposeEnabled);
+    help_tooltip(HelpTopic::INST_TRANSPOSE);
     ImGui::SeparatorText("Colour");
     changed |= hex_slider("DRIVE", &in.drive, HelpTopic::INST_DRIVE);
     changed |= hex_slider("CRUSH", &in.crush, HelpTopic::INST_CRUSH, 0, 15);
@@ -1155,17 +1201,23 @@ void instrument_page(Lab& lab) {
     }
 
     ImGui::SeparatorText("Modulation (MODS)");
+    ImGui::TextDisabled("The instrument has no envelope of its own: its volume envelope is a MOD (AHD or ADSR) sent to VOL, as in TrackWerk.");
+    // The types the MODS screen offers (TRACKING and SCALAR are hidden there), by their screen names.
+    const std::vector<songcore::ModType>& types = pt::ui::user_mod_types();
     for (size_t i = 0; i < in.modSlots.size(); ++i) {
         songcore::ModSlot& m = in.modSlots[i];
         ImGui::PushID(static_cast<int>(i));
-        int type = static_cast<int>(m.type), dest = static_cast<int>(m.dest);
         ImGui::SetNextItemWidth(120);
-        if (ImGui::Combo(fmt("MOD %d", static_cast<int>(i) + 1).c_str(), &type, songcore::MOD_TYPE_NAMES,
-                         IM_ARRAYSIZE(songcore::MOD_TYPE_NAMES))) { m.type = static_cast<songcore::ModType>(type); changed = true; }
+        if (ImGui::BeginCombo(fmt("MOD %d", static_cast<int>(i) + 1).c_str(), songcore::mod_type_display_name(m.type))) {
+            for (songcore::ModType t : types)
+                if (ImGui::Selectable(songcore::mod_type_display_name(t), t == m.type)) { m.type = t; changed = true; }
+            ImGui::EndCombo();
+        }
         if (m.type != songcore::ModType::NONE) {
+            int dest = static_cast<int>(m.dest);
             ImGui::SameLine();
-            ImGui::SetNextItemWidth(150);
-            if (ImGui::Combo("DEST", &dest, songcore::MOD_DEST_NAMES, IM_ARRAYSIZE(songcore::MOD_DEST_NAMES))) {
+            ImGui::SetNextItemWidth(110);
+            if (ImGui::Combo("DEST", &dest, songcore::MOD_DEST_DISPLAY_NAMES, IM_ARRAYSIZE(songcore::MOD_DEST_DISPLAY_NAMES))) {
                 m.dest = static_cast<songcore::ModDest>(dest);
                 changed = true;
             }
@@ -1174,13 +1226,25 @@ void instrument_page(Lab& lab) {
                 ImGui::SetNextItemWidth(70);
                 changed |= ImGui::SliderInt(l, v, 0, 255, "%02X");
             };
+            auto named = [&](const char* l, int* v, const std::vector<std::string>& names) {
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(70);
+                const int n = static_cast<int>(names.size());
+                *v = std::clamp(*v, 0, n - 1);
+                changed |= ImGui::SliderInt(l, v, 0, n - 1, names[static_cast<size_t>(*v)].c_str());
+            };
             small("AMT", &m.amount);
             switch (m.type) {
                 case songcore::ModType::AHD:
                 case songcore::ModType::DRUM: small("ATK", &m.attack); small("HOLD", &m.hold); small("DEC", &m.decay); break;
                 case songcore::ModType::ADSR:
                 case songcore::ModType::TRIG: small("ATK", &m.attack); small("DEC", &m.decay); small("SUS", &m.sustain); small("REL", &m.release); break;
-                case songcore::ModType::LFO: small("OSC", &m.oscShape); small("TRIG", &m.lfoTrigMode); small("FREQ", &m.lfoFreq); break;
+                case songcore::ModType::LFO:
+                    named("OSC", &m.oscShape, pt::ui::osc_shapes());
+                    named("TRIG", &m.lfoTrigMode, pt::ui::trig_modes());
+                    small("FREQ", &m.lfoFreq);
+                    break;
+                case songcore::ModType::TRACKING: small("ATK", &m.attack); small("DEC", &m.decay); break;
                 default: break;
             }
             // Its shape, beside it: the envelope with the playing note's dot, or the LFO's cycle.
@@ -1211,6 +1275,60 @@ void instrument_page(Lab& lab) {
             }
         }
         ImGui::PopID();
+    }
+
+    ImGui::SeparatorText("Table");
+    changed |= hex_slider("TIC", &in.tableTicRate, HelpTopic::INST_TIC);
+    {   // The instrument's table (its own number unless the song points it elsewhere), saved in the .pti.
+        songcore::Project& pr = lab.project();
+        const int tid = in.tableId >= 0 && in.tableId < static_cast<int>(pr.tables.size()) ? in.tableId : in.id;
+        if (tid >= 0 && tid < static_cast<int>(pr.tables.size())) {
+            std::vector<songcore::TableRow>& rows = pr.tables[static_cast<size_t>(tid)].rows;
+            ImGui::TextDisabled("Table %02X: TSP, VOL (-1 = none) and three commands each row; played from each note at TIC speed.", tid);
+            if (ImGui::BeginTable("table", 6, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg)) {
+                const char* heads[] = {"ROW", "TSP", "VOL", "FX1", "FX2", "FX3"};
+                for (const char* h : heads) ImGui::TableSetupColumn(h);
+                ImGui::TableHeadersRow();
+                auto hex = [&](const char* id, int* v, int lo, int hi, const char* f) {
+                    ImGui::SetNextItemWidth(56);
+                    changed |= ImGui::DragInt(id, v, .2f, lo, hi, f);
+                };
+                auto fx = [&](const char* id, int* type, int* value) {
+                    ImGui::SetNextItemWidth(64);
+                    if (ImGui::BeginCombo(fmt("##t%s", id).c_str(), *type ? songcore::effect_name(*type).c_str() : "---")) {
+                        if (ImGui::Selectable("---", *type == 0)) { *type = 0; changed = true; }
+                        for (int code = 1; code < 256; ++code) {   // every command the app names
+                            const std::string n = songcore::effect_name(code);
+                            if (n != "---" && ImGui::Selectable(n.c_str(), code == *type)) { *type = code; changed = true; }
+                        }
+                        ImGui::EndCombo();
+                    }
+                    ImGui::SameLine();
+                    hex(fmt("##v%s", id).c_str(), value, 0, 255, "%02X");
+                };
+                for (size_t r = 0; r < rows.size(); ++r) {
+                    songcore::TableRow& row = rows[r];
+                    ImGui::PushID(static_cast<int>(r));
+                    ImGui::TableNextRow();
+                    ImGui::TableNextColumn(); ImGui::Text("%X", static_cast<int>(r));
+                    ImGui::TableNextColumn(); hex("##tsp", &row.transpose, 0, 255, "%02X");
+                    ImGui::TableNextColumn(); hex("##vol", &row.volume, -1, 255, row.volume < 0 ? "--" : "%02X");
+                    ImGui::TableNextColumn(); fx("1", &row.fx1Type, &row.fx1Value);
+                    ImGui::TableNextColumn(); fx("2", &row.fx2Type, &row.fx2Value);
+                    ImGui::TableNextColumn(); fx("3", &row.fx3Type, &row.fx3Value);
+                    ImGui::PopID();
+                }
+                ImGui::EndTable();
+            }
+            help_tooltip(HelpTopic::TABLE_TRANSPOSE);
+        }
+    }
+    ImGui::SeparatorText("EQ");
+    {   // The song's EQ slot this instrument uses; the slot's bands are the song's (not in the .pti).
+        int eq = in.eqSlot;
+        ImGui::SetNextItemWidth(260);
+        if (ImGui::SliderInt("EQ", &eq, -1, songcore::POOL_EQPRESETS - 1, eq < 0 ? "OFF" : "%02X")) { in.eqSlot = eq; changed = true; }
+        help_tooltip(HelpTopic::INST_EQ);
     }
     if (changed) lab.push_edit(before);
 }

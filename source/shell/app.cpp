@@ -1718,7 +1718,7 @@ void print_midi_in_report(MidiInBase* base, SongcoreHost& host, const MidiInCons
 
 int run(const AppConfig& cfg) {
     // The version in the log on every platform — a bug report usually arrives as a log file.
-    std::printf("TrackWerk %s\n", PT_VERSION_STRING);
+    std::printf("TrackWerk DX %s\n", PT_VERSION_STRING);
 
     // Debug and release share a version string but not the developer rows.
     std::printf("build:   %s\n", cfg.caps.debug ? "debug" : "release");
@@ -1801,7 +1801,7 @@ int run(const AppConfig& cfg) {
     }
     Screen screen;
     log_startup_phase("opening video begin");
-    if (!screen.video.open("TrackWerk", ui::DESIGN_W, ui::DESIGN_H, /*fullscreen=*/cfg.fullscreen,
+    if (!screen.video.open("TrackWerk DX", ui::DESIGN_W, ui::DESIGN_H, /*fullscreen=*/cfg.fullscreen,
                            /*resizable=*/cfg.windowed)) {
         return 1;
     }

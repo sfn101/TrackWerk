@@ -514,7 +514,7 @@ void heading(Canvas& c,const AppState& s){
  if(t.sceneChrome&&!s.studioAppearanceSettings){scene_heading(c,s,transport,active);return;}
  brand::mark(c,18,12,27,t.rowCursor,with_alpha(t.textTitle,.42f));
  c.draw_label(kProductName,57,13,t.textTitle,18);
- c.draw_label("Kid Bunka",194,18,t.textParam,12);
+ c.draw_label("Kid Bunka",std::max(194,57+Canvas::label_width(kProductName,18)+10),18,t.textParam,12);
  label(c,"SELECT  HELP",272,18,t.rowCursor,90,12);
  if(!s.studioAppearanceSettings) {
   c.draw_label("B + Select   Sections",365,18,t.textParam,12);

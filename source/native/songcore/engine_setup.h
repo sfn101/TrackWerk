@@ -727,7 +727,10 @@ inline InstrumentPreset make_instrument_preset(const Project& project, int id) {
     const std::vector<TableRow>& rows = project.tables[static_cast<size_t>(tableId)].rows;
     bool hasContent = false;
     for (const TableRow& r : rows)
-        if (r.transpose != 0 || r.volume != -1 || r.fx1Type != 0) { hasContent = true; break; }
+        if (r.transpose != 0 || r.volume != -1 || r.fx1Type != 0 || r.fx2Type != 0 || r.fx3Type != 0) {
+            hasContent = true;
+            break;
+        }
     if (hasContent) ip.tableRows = rows;
 
     return ip;

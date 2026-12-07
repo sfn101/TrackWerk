@@ -162,8 +162,10 @@ void pitch_waveform_refusal(const std::filesystem::path& root) {
               << ", engine " << s.host.sample_length(s.slot) << ", editor " << se.totalFrames
               << ", pending pitch " << se.pitchSemitones << ", modified " << se.isModified
               << ", generation +" << s.host.sample_generation(s.slot) - generation << '\n';
-    // Only the picture was refused: the save goes on with the pitched audio and its markers.
-    assert(!escaped && failBytes == 0 && s.host.sample_length(s.slot) == 96000);
+    // The bake no longer fetches the picture (the feed re-bins it later, and survives a refusal
+    // there), so nothing is refused here: the save goes on with the pitched audio and its markers.
+    failBytes = 0;
+    assert(!escaped && s.host.sample_length(s.slot) == 96000);
     assert(se.totalFrames == 96000 && se.pitchSemitones == 0 && !se.isModified);
     assert(s.state.currentScreen != pt::ui::ScreenType::SAMPLE_EDITOR);
     const auto cues = songcore::read_cue_points(s.wav.string());

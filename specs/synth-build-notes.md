@@ -33,6 +33,10 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 
 _None yet._
 
+## Open core items (found while building)
+
+- **No note-off in `FolderVoice`:** a folder synth can't play its own release stage (mda Release, pad and organ releases); the instrument's envelope plays the release instead. A `release()` hook in `studio/folder_synth.h` (core, its own commit) would bring them back. Decide before the organ, accordion and pad batches (7–9).
+
 ## For the move into the app
 
 - **E.PIANO:** MIT notice for mda (Paul Kellett; JUCE version M.I. Hollemans) in `docs/licenses/THIRD-PARTY-NOTICES.md`; help for Decay, Velocity sense, Fine tune, Random tune and the macros in `synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section; a picture (none yet). Adds 0.8 MB of sample data to the app.

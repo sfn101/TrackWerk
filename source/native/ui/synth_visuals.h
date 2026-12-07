@@ -64,6 +64,7 @@ struct SceneInput {
     // engine itself: one ball, body, stream or cloud per voice. Empty: those designs show no note playing.
     const studio::SynthVisual* voices = nullptr;
     int          voiceCount = 0;
+    const uint8_t* fmVoice = nullptr;  // FM SYSEX: the voice as it plays (studio::fm_playing_voice), for its algorithm
 };
 // What the animation remembers between frames. One per picture shown; zeroed = fresh.
 struct SceneState {

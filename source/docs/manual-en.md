@@ -3706,7 +3706,7 @@ Studio is where sounds are made and shaped: synths, effects, the master stage, P
 
 RECENT holds the last 24 sounds used.
 
-**FM SYSEX (Vintage Chips).** Plays DX7-format voices. The **Bank** row offers three built-in banks, then each `.syx` file in the `SysEx/` folder. **Voice** picks one of the bank's 32 voices. The song keeps a copy of the chosen voice, so it plays the same even without the bank file. Brightness and Envelope sound as stored at their centre; Velocity is the key strength the voice responds to. Only DX7 voice banks are read: other SysEx dumps are skipped.
+**FM SYSEX (Vintage Chips).** Plays DX7-format voices. The **Bank** row offers three built-in banks, then each `.syx` file in the `SysEx/` folder. **Voice** picks one of the bank's 32 voices. The song keeps a copy of the chosen voice, so it plays the same even without the bank file. Brightness and Envelope sound as stored at their centre; Velocity is the key strength the voice responds to. Only DX7 voice banks are read: other SysEx dumps are skipped. Its operator controls change the voice as the DX7's front panel does: **Algorithm** (1 to 32, which operators modulate which), **Feedback** (0 to 7), each operator's **Op level** (0 to 99) and the **Op 1** to **Op 6** switches, which silence an operator. At **Patch** (the start) each plays the voice's own value, so a voice sounds as stored until you turn one. The synth's picture draws the algorithm playing now: the carriers on the bottom row, each modulator above the operator it modulates, the feedback loop, and each operator as bright as its level.
 
 **Low End and Sirens.** Four models, sixteen sounds each:
 

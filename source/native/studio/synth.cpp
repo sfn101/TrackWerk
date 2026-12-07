@@ -779,7 +779,11 @@ std::string synth_param_value(int model,int index,int value){
 }
 namespace {
 // Hidden knobs (synth_controls.h): every one plays as today while unset (-1).
-enum HiddenFormat{kSignedPercent,kChoice,kAttackTime,kSeconds,kOctaves,kTimes};
+enum HiddenFormat{kSignedPercent,kChoice,kAttackTime,kSeconds,kOctaves,kTimes,kFmLevel};
+constexpr int kFmAlgorithmSlot=kHiddenSlot0, kFmLevelSlot=kHiddenSlot0+2, kFmSwitchSlot=kHiddenSlot0+8;
+// An OP LEVEL knob: 0 is Patch, 1..255 the DX7's levels 0..99 (fm_level_value is the lowest byte of each).
+constexpr int fm_level(int v){return (v-1)*99/254;}
+constexpr int fm_level_value(int level){return 1+(level*254+98)/99;}
 // notched: a list whose choices are the clicks of one dial on the hardware (Braids' encoder settings), shown as a
 // knob that turns in those clicks.
 struct HiddenKnob{const char* name;const char* group;int slot;int def;int format;int choices;const char* const* names;bool notched=false;};
@@ -825,6 +829,26 @@ const HiddenKnob kBraids[]={{"Drift","Character",kHiddenSlot0,choice_value(0,5),
                            {"Env to timbre","Envelope",kHiddenSlot0+4,choice_value(0,16),kChoice,16,kSidSustainNames,true},
                            {"Env to color","Envelope",kHiddenSlot0+5,choice_value(0,16),kChoice,16,kSidSustainNames,true},
                            {"Env to pitch","Envelope",kHiddenSlot0+6,choice_value(0,16),kChoice,16,kSidSustainNames,true}};
+// FM SYSEX: the DX7 panel's ALGORITHM, FEEDBACK, each operator's OUTPUT LEVEL and its on/off switch, over the
+// voice. "Patch" (the default) keeps the voice's own value. Off is the panel's switch: level 0, not saved in the voice.
+const char* const kFmAlgorithmNames[]={"Patch","1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16",
+                                       "17","18","19","20","21","22","23","24","25","26","27","28","29","30","31","32"};
+const char* const kFmFeedbackNames[]={"Patch","0","1","2","3","4","5","6","7"};
+const char* const kOnOffNames[]={"On","Off"};
+const HiddenKnob kFm[]={{"Algorithm","Operators",kFmAlgorithmSlot,choice_value(0,33),kChoice,33,kFmAlgorithmNames},
+                       {"Feedback","Operators",kFmAlgorithmSlot+1,choice_value(0,9),kChoice,9,kFmFeedbackNames},
+                       {"Op 1 level","Operators",kFmLevelSlot,0,kFmLevel,0,nullptr},
+                       {"Op 2 level","Operators",kFmLevelSlot+1,0,kFmLevel,0,nullptr},
+                       {"Op 3 level","Operators",kFmLevelSlot+2,0,kFmLevel,0,nullptr},
+                       {"Op 4 level","Operators",kFmLevelSlot+3,0,kFmLevel,0,nullptr},
+                       {"Op 5 level","Operators",kFmLevelSlot+4,0,kFmLevel,0,nullptr},
+                       {"Op 6 level","Operators",kFmLevelSlot+5,0,kFmLevel,0,nullptr},
+                       {"Op 1","Operators",kFmSwitchSlot,choice_value(0,2),kChoice,2,kOnOffNames},
+                       {"Op 2","Operators",kFmSwitchSlot+1,choice_value(0,2),kChoice,2,kOnOffNames},
+                       {"Op 3","Operators",kFmSwitchSlot+2,choice_value(0,2),kChoice,2,kOnOffNames},
+                       {"Op 4","Operators",kFmSwitchSlot+3,choice_value(0,2),kChoice,2,kOnOffNames},
+                       {"Op 5","Operators",kFmSwitchSlot+4,choice_value(0,2),kChoice,2,kOnOffNames},
+                       {"Op 6","Operators",kFmSwitchSlot+5,choice_value(0,2),kChoice,2,kOnOffNames}};
 const HiddenKnob kDub[]={{"Ping length","Sound",kHiddenSlot0,114,kSeconds,0,nullptr}};
 const HiddenKnob kGravity[]={{"Strike decay","Sound",kHiddenSlot0,128,kTimes,0,nullptr}};
 template<size_t N> int knobs(const HiddenKnob (&a)[N],const HiddenKnob** out){*out=a;return int(N);}
@@ -838,6 +862,7 @@ int hidden_knobs(int model,const HiddenKnob** out){
  if(model==kSidChipModel)return knobs(kSid,out);
  if(model==kDcoPolyModel)return knobs(kDco,out);
  if(model==kDubSirenModel)return knobs(kDub,out);
+ if(model==kFmSysexModel)return knobs(kFm,out);
  if(is_gravity_model(model))return knobs(kGravity,out);
  return 0;
 }
@@ -1033,19 +1058,9 @@ struct Synth::State {
    choir.render(out,24,hz,a,b,c,voice,choir_singers(cp(3)),choir_vibrato_cents(cp(4)),choir_vibrato_hz(cp(5)));size=24;
   }else if(model==kFmSysexModel){
    if(strike)fm.start();
-   if(fmVoiceSet)fm.set_voice(fmVoice);
-   else{
-    // No voice of its own: a built-in one — the bank and voice parameters, else the named sound's.
-    const bool named=!(code&kCustomFlag)&&var>=0&&var<16;
-    int bank=0,index=0;
-    if(params[kFmBankParam]>=0||params[kFmVoiceParam]>=0||!named){
-     bank=fm_bank_index(params[kFmBankParam]);index=fm_voice_index(params[kFmVoiceParam]);
-     if(bank>=kFmFactoryBanks)bank=0;   // a file bank without its bytes: nothing to read, built-in A
-    }else{bank=kFmSysexVoices[var][0];index=kFmSysexVoices[var][1];}
-    fm_sysex::PackedVoice builtIn;
-    std::memcpy(builtIn.data(),plaits::fm_patches_table[bank]+index*fm_sysex::kPackedSize,builtIn.size());
-    fm.set_voice(builtIn);
-   }
+   fm_sysex::PackedVoice playing;
+   fm_playing_voice(code,params,fmVoiceSet?fmVoice.data():nullptr,playing.data());
+   fm.set_voice(playing);   // reloads only when the bytes change
    fm.render(out,24,hz,a,b,c);size=24;
   }else if(model==kAcidBoxModel){
    if(strike)acid.start();
@@ -1206,6 +1221,27 @@ std::array<int,2> fm_preset_voice(int variation){
 }
 void fm_builtin_voice(int bank,int voice,uint8_t* out){
  std::memcpy(out,plaits::fm_patches_table[std::clamp(bank,0,kFmFactoryBanks-1)]+std::clamp(voice,0,31)*fm_sysex::kPackedSize,fm_sysex::kPackedSize);
+}
+void fm_playing_voice(int code,const SynthParams& p,const uint8_t* own,uint8_t* out){
+ if(own)std::memcpy(out,own,fm_sysex::kPackedSize);
+ else{
+  // No voice of its own: a built-in one — the bank and voice parameters, else the named sound's.
+  const int var=code<0||(code&kCustomFlag)?-1:preset_variation(code);
+  int bank=0,index=0;
+  if(p[kFmBankParam]>=0||p[kFmVoiceParam]>=0||var<0||var>=16){
+   bank=fm_bank_index(p[kFmBankParam]);index=fm_voice_index(p[kFmVoiceParam]);
+   if(bank>=kFmFactoryBanks)bank=0;   // a file bank without its bytes: nothing to read, built-in A
+  }else{bank=kFmSysexVoices[var][0];index=kFmSysexVoices[var][1];}
+  fm_builtin_voice(bank,index,out);
+ }
+ const auto pick=[&](int slot,int n){return p[size_t(slot)]<0?-1:hidden_choice(p[size_t(slot)],n)-1;};   // -1: Patch
+ if(const int a=pick(kFmAlgorithmSlot,33);a>=0)out[110]=uint8_t(a);
+ if(const int f=pick(kFmAlgorithmSlot+1,9);f>=0)out[111]=uint8_t((out[111]&~7)|f);
+ for(int op=0;op<6;++op){   // knob k is the DX7's OP k+1; the packed voice runs OP6 first
+  uint8_t& level=out[size_t((5-op)*17+14)];
+  if(p[size_t(kFmLevelSlot+op)]>0)level=uint8_t(fm_level(std::min(p[size_t(kFmLevelSlot+op)],255)));
+  if(p[size_t(kFmSwitchSlot+op)]>=0&&hidden_choice(p[size_t(kFmSwitchSlot+op)],2)==1)level=0;
+ }
 }
 void Synth::set_lyric(const uint8_t* packed){
  if(!packed){s_->lyricSet=false;return;}
@@ -1431,6 +1467,7 @@ std::string synth_control_value(int model,int index,int value){
    if(t<1.f)std::snprintf(text,sizeof(text),"%.0f ms",t*1000.f);else std::snprintf(text,sizeof(text),"%.2f s",t);return text;}
   case kOctaves:std::snprintf(text,sizeof(text),"%.1f oct",hidden_octaves(v));return text;
   case kTimes:std::snprintf(text,sizeof(text),"x %.2f",hidden_times(v));return text;
+  case kFmLevel:if(v<=0)return "Patch";std::snprintf(text,sizeof(text),"%d",fm_level(v));return text;
   default:std::snprintf(text,sizeof(text),"%+.0f %%",value<0?0.f:(v-128)*100.f/127.f);return text;
  }
 }
@@ -1448,6 +1485,12 @@ int synth_control_adjust(int model,int index,int value,int direction,bool coarse
  const int sign=direction>0?1:direction<0?-1:0;
  const HiddenKnob* k;const int n=hidden_knobs(model,&k);const int at=index-synth_param_count(model);
  if(at>=0&&at<n&&k[at].format==kChoice){const int m=k[at].choices;return choice_value(std::clamp(hidden_choice(value,m)+sign,0,m-1),m);}
+ if(at>=0&&at<n&&k[at].format==kFmLevel){
+  const int level=value<=0?(sign>0?-1:0):fm_level(value);
+  if(value<=0&&sign<=0)return 0;
+  const int next=level+sign*(coarse?10:1);
+  return next<0?0:fm_level_value(std::min(next,99));
+ }
  return std::clamp(value+sign*(coarse?16:1),0,255);
 }
 // Whether a voice of `code` with these parameters may draw on stmlib::Random (specs/synth-cores.md). From the

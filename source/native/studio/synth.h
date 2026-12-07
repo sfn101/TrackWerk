@@ -96,6 +96,10 @@ std::array<int, 2> fm_preset_voice(int variation);
 // Copies built-in voice `voice` (0…31) of built-in bank `bank` (0…2), 128 packed bytes, into `out`;
 // out-of-range indices are clamped.
 void fm_builtin_voice(int bank, int voice, uint8_t* out);
+// FM SYSEX's voice as it plays, 128 packed bytes into `out`: `own` (the instrument's voice) or the built-in one
+// its bank and voice (else its named sound) pick, with the ALGORITHM, FEEDBACK, OP LEVEL and OP switch knobs
+// over it. The engine plays exactly this; the picture draws its algorithm.
+void fm_playing_voice(int code, const std::array<int, 48>& params, const uint8_t* own, uint8_t* out);
 inline constexpr bool is_vintage_model(int model) {
     return model >= kVintageFirstModel && model < kVintageFirstModel + kVintageModelCount;
 }

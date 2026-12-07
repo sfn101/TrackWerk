@@ -403,6 +403,14 @@ std::string synth_control_help(int model, int slot) {
     if (model == kDubSirenModel && name == "Wave") return "The siren's oscillator wave.";
     if (model == kDubSirenModel && name == "Cutoff") return "The filter's cutoff.";
     if (model == kFmSysexModel && name == "Voice") return "The voice in the bank (32 voices).";
+    if (model == kFmSysexModel && name == "Algorithm")
+        return "The DX7's algorithm, 1 to 32: which operators modulate which, and which ones you hear. Patch plays the voice's own. The picture draws it.";
+    if (model == kFmSysexModel && name == "Feedback")
+        return "The looped operator's feedback, 0 to 7: more turns it from a sine towards a saw, then noise. Patch plays the voice's own.";
+    if (model == kFmSysexModel && name.rfind("Op ", 0) == 0 && name.find("level") != std::string::npos)
+        return "This operator's output level, 0 to 99 as on the DX7: on a carrier its loudness, on a modulator how bright it makes its carrier. Patch plays the voice's own.";
+    if (model == kFmSysexModel && name.rfind("Op ", 0) == 0)
+        return "Switches this operator off, as the DX7's operator buttons do: silent, and its modulation gone. The voice itself keeps its level.";
     if (model == kFormantChoirModel && name == "Voice") return "The voice type: bass, tenor, alto or soprano.";
     if (model == kSingFrogModel && name == "Voice") return "The singing frog's voice.";
     if (model >= 24 && model < 72 && name == "Output tone") return "A low-pass on the output, after the module: darker to the left.";

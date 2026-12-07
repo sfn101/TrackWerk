@@ -1607,6 +1607,12 @@ void synth_page(Lab& lab) {
             if (sv.voice >= 0 && sv.model == model && frameNow - sv.frame < 4800 && in.voiceCount < 8) live[in.voiceCount++] = sv;
         }
         in.voices = live;
+        uint8_t fmPlaying[128];   // FM SYSEX: the voice as it plays, for the algorithm it draws
+        if (model == studio::kFmSysexModel) {
+            const int code = s.custom ? studio::custom_code(model, s.macro[0], s.macro[1], s.macro[2]) : studio::preset_code(model, s.variation);
+            studio::fm_playing_voice(code, s.params, lab.ins().fmVoice ? lab.ins().fmVoice->data() : nullptr, fmPlaying);
+            in.fmVoice = fmPlaying;
+        }
         picture(lab, vis::kSceneW, vis::kSceneH, scale, "The synth's sound, live: its own picture, or the wave with macros A, B, C.",
                 [&](pt::ui::Canvas& c, int x, int y) { vis::draw_scene(c, x, y, vis::kSceneW, vis::kSceneH, in, p.scene, p.theme); });
     }
@@ -3455,8 +3461,54 @@ int run_check(Lab& lab, const std::string& root) {
         if (f) std::fprintf(f, "%s: control kinds (DX patch 1 \"%s\", %d patches; Rings polyphony %d choices)\n",
                             kindsOk ? "PASS" : "FAIL", dx1.c_str(), dx, polyphony);
     }
+    bool fmOk = false;
+    {   // FM SYSEX's operator knobs: at Patch the voice plays as stored; Algorithm, an Op level and an Op switch
+        // change the voice it plays (what the picture draws) and its sound.
+        const int m = studio::kFmSysexModel, code = studio::preset_code(m, 0), at = studio::synth_param_count(m);
+        const studio::SynthParams p = studio::default_synth_params();
+        const auto bv = studio::fm_preset_voice(0);
+        uint8_t stored[128], playing[128];
+        studio::fm_builtin_voice(bv[0], bv[1], stored);
+        studio::fm_playing_voice(code, p, nullptr, playing);
+        const bool patchSame = std::memcmp(stored, playing, sizeof(stored)) == 0;
+        const auto sound = [&](const studio::SynthParams& q) {
+            studio::Synth synth;
+            synth.start(code);
+            synth.update(code, q);
+            uint64_t h = 1469598103934665603ull;
+            for (int i = 0; i < 12000; ++i) {
+                const float v = synth.next(220.f, 48000.f);
+                uint32_t bits;
+                std::memcpy(&bits, &v, 4);
+                h = (h ^ bits) * 1099511628211ull;
+            }
+            return h;
+        };
+        int values[studio::kMaxChoices];
+        studio::SynthParams alg = p, off = p, lvl = p;
+        const int algChoices = studio::synth_control_choices(m, at, values);
+        alg[size_t(studio::kHiddenSlot0)] = values[32];                   // algorithm 32
+        studio::synth_control_choices(m, at + 8, values);
+        int lit = 0;                                                     // the first operator the voice plays
+        while (lit < 5 && stored[(5 - lit) * 17 + 14] == 0) ++lit;
+        off[size_t(studio::kHiddenSlot0 + 8 + lit)] = values[1];          // switched off
+        lvl[size_t(studio::kHiddenSlot0 + 2)] = studio::synth_control_adjust(m, at + 2, -1, 1, true);   // Op 1 level 9
+        studio::fm_playing_voice(code, alg, nullptr, playing);
+        const bool algByte = playing[110] == 31;
+        studio::fm_playing_voice(code, off, nullptr, playing);
+        const bool offByte = playing[(5 - lit) * 17 + 14] == 0 && stored[(5 - lit) * 17 + 14] > 0;
+        const std::string lvlText = studio::synth_control_value(m, at + 2, lvl[size_t(studio::kHiddenSlot0 + 2)]);
+        const uint64_t base = sound(p);
+        fmOk = patchSame && algChoices == 33 && algByte && offByte && lvlText == "9" &&
+               studio::synth_control_value(m, at + 2, -1) == "Patch" &&
+               sound(alg) != base && sound(off) != base && sound(lvl) != base &&
+               !studio::synth_control_help(m, studio::kHiddenSlot0).empty() && !studio::synth_control_help(m, studio::kHiddenSlot0 + 8).empty();
+        if (f) std::fprintf(f, "%s: FM SYSEX operator knobs (Patch as stored %d, algorithm byte %d, op %d off %d, level text \"%s\", %d choices, sound moved %d %d %d)\n",
+                            fmOk ? "PASS" : "FAIL", patchSame, algByte, lit + 1, offByte, lvlText.c_str(), algChoices,
+                            sound(alg) != base, sound(off) != base, sound(lvl) != base);
+    }
     if (f) std::fclose(f);
-    return same && midiOk && liveOk && capOk && layoutOk && muteOk && folderOk && visualsOk && kindsOk && knobsOk && releaseOk && picturesOk && ringCapOk && seqOk && envStopOk ? 0 : 1;
+    return fmOk && same && midiOk && liveOk && capOk && layoutOk && muteOk && folderOk && visualsOk && kindsOk && knobsOk && releaseOk && picturesOk && ringCapOk && seqOk && envStopOk ? 0 : 1;
 }
 
 }  // namespace

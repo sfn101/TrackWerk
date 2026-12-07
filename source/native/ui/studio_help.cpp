@@ -26,6 +26,10 @@ std::string control_hint(std::string name,int model=-1) {
         if(name=="velocity")return "Velocity is the key strength the voice responds to, as on the original keyboard.";
         if(name=="bank")return "Bank: three built-in banks, then the .syx files of the SysEx folder (DX7 format).";
         if(name=="voice")return "Voice picks one of the bank's 32 voices. The song keeps a copy of it.";
+        if(name=="algorithm")return "Algorithm: which operators modulate which. Patch keeps the voice's own.";
+        if(name=="feedback")return "Feedback: the looped operator, from sine to saw to noise. Patch keeps it.";
+        if(name.rfind("op ",0)==0&&name.find("level")!=std::string::npos)return "Op level, 0-99: loudness on a carrier, brightness on a modulator.";
+        if(name.rfind("op ",0)==0)return "Op 1-6 switch an operator off, as the DX7's operator buttons do.";
     }
     // ACID BOX and REESE BASS: the two bass engines.
     if(model==studio::kAcidBoxModel){

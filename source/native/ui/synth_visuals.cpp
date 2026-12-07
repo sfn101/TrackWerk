@@ -242,6 +242,45 @@ void draw_xy_pad(Canvas& c, int px, int py, int pw, int ph, int a, int b, uint64
 }
 
 // ── the big animation ───────────────────────────────────────────────────────────────────────────
+// The DX7's 32 algorithms, decoded from Plaits' operator table (vendor plaits/dsp/fm/algorithms.cc): per operator
+// (OP1..OP6) the operators modulating it (bit k = OP k+1), the carriers, and the feedback loop's source and
+// destination operator.
+struct FmAlgorithm { uint8_t mods[6]; uint8_t carriers, fbSource, fbDest; };
+const FmAlgorithm kFmAlgorithms[32] = {
+    {{2,0,8,16,32,0}, 5, 6, 6},   // 1
+    {{2,0,8,16,32,0}, 5, 2, 2},   // 2
+    {{2,4,0,16,32,0}, 9, 6, 6},   // 3
+    {{2,4,0,16,32,0}, 9, 4, 6},   // 4
+    {{2,0,8,0,32,0}, 21, 6, 6},   // 5
+    {{2,0,8,0,32,0}, 21, 5, 6},   // 6
+    {{2,0,24,0,32,0}, 5, 6, 6},   // 7
+    {{2,0,24,0,32,0}, 5, 4, 4},   // 8
+    {{2,0,24,0,32,0}, 5, 2, 2},   // 9
+    {{2,4,0,48,0,0}, 9, 3, 3},   // 10
+    {{2,4,0,48,0,0}, 9, 6, 6},   // 11
+    {{2,0,56,0,0,0}, 5, 2, 2},   // 12
+    {{2,0,56,0,0,0}, 5, 6, 6},   // 13
+    {{2,0,8,48,0,0}, 5, 6, 6},   // 14
+    {{2,0,8,48,0,0}, 5, 2, 2},   // 15
+    {{22,0,8,0,32,0}, 1, 6, 6},   // 16
+    {{22,0,8,0,32,0}, 1, 2, 2},   // 17
+    {{14,0,0,16,32,0}, 1, 3, 3},   // 18
+    {{2,4,0,32,32,0}, 25, 6, 6},   // 19
+    {{4,4,0,48,0,0}, 11, 3, 3},   // 20
+    {{4,4,0,32,32,0}, 27, 3, 3},   // 21
+    {{2,0,32,32,32,0}, 29, 6, 6},   // 22
+    {{0,4,0,32,32,0}, 27, 6, 6},   // 23
+    {{0,0,32,32,32,0}, 31, 6, 6},   // 24
+    {{0,0,0,32,32,0}, 31, 6, 6},   // 25
+    {{0,4,0,48,0,0}, 11, 6, 6},   // 26
+    {{0,4,0,48,0,0}, 11, 3, 3},   // 27
+    {{2,0,8,16,0,0}, 37, 5, 5},   // 28
+    {{0,0,8,0,32,0}, 23, 6, 6},   // 29
+    {{0,0,8,16,0,0}, 39, 5, 5},   // 30
+    {{0,0,0,0,32,0}, 31, 6, 6},   // 31
+    {{0,0,0,0,0,0}, 63, 6, 6},   // 32
+};
+
 void draw_scene(Canvas& c, int x, int y, int w, int h, const SceneInput& in, SceneState& st, const Theme& t) {
     if (st.model != in.model) { st = SceneState{}; st.model = in.model; st.lastMs = in.ms; }
     const float dt = std::clamp((in.ms - st.lastMs) / 1000.f, 0.f, .1f);
@@ -547,15 +586,75 @@ void draw_scene(Canvas& c, int x, int y, int w, int h, const SceneInput& in, Sce
         return;
     }
     if (name == "FM SYSEX") {
-        const int bw = 70, bh = 30;
-        for (int op = 0; op < 6; ++op) {
-            const int col = op % 3, row = op / 3;
-            const int bx = a.x + a.w / 2 - 160 + col * 120, by = a.y + 8 + row * 58;
-            const float bright = std::clamp(st.level * (.6f + .4f * std::sin(in.ms * .003f + op)), 0.f, 1.f);
-            c.panel_rect(bx, by, bw, bh, mix(t.rowEvery4th, ink, bright * .8f), with_alpha(ink, .5f), 4);
-            premium::label(c, "OP" + std::to_string(6 - op), bx + 22, by + 8, t.textValue, bw - 10, 12);
-            if (row == 0) c.line(bx + bw / 2, by + bh, bx + bw / 2, by + 58, dim);
+        // The voice's algorithm as it plays (the patch, or the Algorithm knob): carriers on the bottom row into the
+        // output, each modulator above what it modulates, the feedback loop. A box is as bright as its operator's
+        // level; an operator at 0 (or switched off) is a dim outline.
+        int algorithm = 0, feedback = 0, opLevel[6] = {99, 99, 99, 99, 99, 99};
+        if (in.fmVoice) {
+            algorithm = std::min(in.fmVoice[110] & 31, 31);
+            feedback = in.fmVoice[111] & 7;
+            for (int op = 0; op < 6; ++op) opLevel[op] = std::min(in.fmVoice[(5 - op) * 17 + 14] & 127, 99);
         }
+        const FmAlgorithm& alg = kFmAlgorithms[algorithm];
+        // Rows: a carrier is row 0, a modulator one above the operator it modulates (its highest).
+        int row[6] = {}, col[6], cols = 0;
+        for (int pass = 0; pass < 6; ++pass)
+            for (int op = 0; op < 6; ++op)
+                for (int m = 0; m < 6; ++m)
+                    if (alg.mods[op] >> m & 1) row[m] = std::max(row[m], row[op] + 1);
+        // Columns: each carrier's tree from the left, a modulator over the first operator it reaches.
+        bool placed[6] = {};
+        const auto place = [&](auto&& self, int op) -> void {
+            placed[op] = true;
+            int sum = 0, count = 0;
+            for (int m = 0; m < 6; ++m)
+                if ((alg.mods[op] >> m & 1) && !placed[m]) { self(self, m); sum += col[m]; ++count; }
+            col[op] = count ? sum / count : 2 * cols++;
+        };
+        for (int op = 0; op < 6; ++op) if ((alg.carriers >> op & 1) && !placed[op]) place(place, op);
+        for (int m = 0; m < 6; ++m) {   // a modulator of several operators sits centred over them
+            int sum = 0, count = 0;
+            for (int op = 0; op < 6; ++op) if (alg.mods[op] >> m & 1) { sum += col[op]; ++count; }
+            if (count > 1) col[m] = sum / count;
+        }
+        int rows = 1;
+        for (int op = 0; op < 6; ++op) rows = std::max(rows, row[op] + 1);
+        const int bw = 46, bh = 18, outY = a.y + a.h - 4;
+        const int rowH = std::min(30, (a.h - 14) / rows), span = std::max(1, 2 * cols - 1);
+        const int left = a.x + 96, wide = std::min(a.w - 120, 2 * cols * 64);
+        int bx[6], by[6];
+        for (int op = 0; op < 6; ++op) {
+            bx[op] = left + (cols == 1 ? wide / 2 : col[op] * (wide - bw) / std::max(1, span - 1)) - (cols == 1 ? bw / 2 : 0);
+            by[op] = outY - 10 - (row[op] + 1) * rowH + (rowH - bh);
+        }
+        for (int op = 0; op < 6; ++op) {
+            for (int m = 0; m < 6; ++m)
+                if (alg.mods[op] >> m & 1) thick(c, bx[m] + bw / 2, by[m] + bh, bx[op] + bw / 2, by[op], dim);
+            if (alg.carriers >> op & 1) c.line(bx[op] + bw / 2, by[op] + bh, bx[op] + bw / 2, outY, dim);
+        }
+        int outL = a.x + a.w, outR = a.x;
+        for (int op = 0; op < 6; ++op)
+            if (alg.carriers >> op & 1) { outL = std::min(outL, bx[op] + bw / 2); outR = std::max(outR, bx[op] + bw / 2); }
+        c.fill_rect(outL, outY, std::max(2, outR - outL + 1), 2, with_alpha(ink, .4f + .6f * st.level));
+        {   // the feedback loop: out of the source's right side, round, into the destination's
+            const int s0 = alg.fbSource - 1, d0 = alg.fbDest - 1;
+            const Argb fc = feedback ? ink : dim;
+            const int sx = bx[s0] + bw, sy = by[s0] + bh / 2, dx = bx[d0] + bw, dy = by[d0] + bh / 2, ex = std::max(sx, dx) + 8;
+            c.line(sx, sy, ex, sy, fc);
+            c.line(ex, std::min(sy, dy - bh / 2 - 3), ex, sy, fc);
+            c.line(dx - bw / 2, dy - bh / 2 - 3, ex, std::min(sy, dy - bh / 2 - 3), fc);
+            c.line(dx - bw / 2, dy - bh / 2 - 3, dx - bw / 2, dy - bh / 2, fc);
+        }
+        for (int op = 0; op < 6; ++op) {
+            const float lv = opLevel[op] / 99.f;
+            const float pulse = .6f + .4f * std::sin(in.ms * .003f + op);
+            const Argb fill = opLevel[op] ? mix(t.rowEvery4th, ink, std::clamp(lv * (.35f + .45f * st.level * pulse), 0.f, 1.f))
+                                          : darken(t.vizBackground, .85f);
+            c.panel_rect(bx[op], by[op], bw, bh, fill, with_alpha(ink, opLevel[op] ? .6f : .2f), 3);
+            premium::label(c, std::to_string(op + 1), bx[op] + bw / 2 - 3, by[op] + 3, opLevel[op] ? t.textValue : dim, bw - 4, 12);
+        }
+        premium::label(c, "ALG " + std::to_string(algorithm + 1), a.x + 2, a.y + 4, t.textValue, 90, 12);
+        premium::label(c, "FEEDBACK " + std::to_string(feedback), a.x + 2, a.y + 20, with_alpha(t.textParam, .8f), 90, 11);
         return;
     }
     if (name == "ACID BOX") {

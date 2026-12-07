@@ -286,6 +286,89 @@ TrackWerk is not a Mutable Instruments product.
 
 ---
 
+## Music Synthesizer for Android (msfa) — Apache-2.0
+
+Used for: the DX7 Studio model's core: operators, envelopes, algorithms, keyboard scaling, pitch
+envelope and LFO (`native/vendor/msfa/`, compiled into `pt-mutable` with the synth folder
+`native/studio/synths/dx7/`, so in **every** artifact). msfa is Google's DX7 engine
+(https://github.com/google/music-synthesizer-for-android, `f67d41d`), the engine Dexed grew from. Taken
+from PocketTracker (conanizer/pockettracker, commit `7c34f266`), which changed it.
+
+```
+Copyright 2012 Google Inc.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+     http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+```
+
+The files are changed; each change is marked in the file and listed in `native/vendor/msfa/CHANGES.md`
+(§4(b)). msfa ships no `NOTICE` file. The full Apache License 2.0 text is reproduced below, under
+Oboe and AndroidX: it travels in every artifact with this file, and covers msfa too.
+
+The DX7 voice around msfa (`native/studio/synths/dx7/fm.cpp`, `fm.h`, `fm_patch.h`, `dx7_patch.h`) is
+PocketTracker's (commit `7c34f266`), GPL-3.0, the same licence as TrackWerk.
+
+---
+
+## ymfm — BSD-3-Clause
+
+Used for: in the DX7 model's voice (`native/studio/synths/dx7/fm.cpp`) and its msfa copy
+(`compute_noise` in `native/vendor/msfa/fm_op_kernel.cc`), the chips' envelope generator and the OPM
+noise follow ymfm (https://github.com/aaronsgiles/ymfm), as PocketTracker wrote them. TrackWerk's DX7
+model plays DX7 voices only, but the code is compiled in.
+
+```
+BSD 3-Clause License
+
+Copyright (c) 2021, Aaron Giles
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+---
+
+## DX7 factory banks
+
+Used for: the DX7 model's built-in banks, `native/studio/dx7_factory.cpp`: the DX7's original factory
+banks ROM1A–ROM4B (Yamaha, 1983), 256 voices, as PocketTracker carries them (commit `7c34f266`, from
+Dave Benson's DX7 page, `sysex.tar`), the voice data unchanged. These voices have been freely shared for
+decades; no licence is stated for them, and none is claimed here.
+
+---
+
 ## skoomaDust — GPL-3.0-or-later (includes APComp, BSD-3-Clause)
 
 Used for: the lo-fi DUST effect chain (`native/effects/modules/dust-chain.{h,cpp}`), contributed by

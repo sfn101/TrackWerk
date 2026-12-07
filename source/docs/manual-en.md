@@ -2980,7 +2980,7 @@ sample — handy for grabbing a sound straight from a clip without a separate co
 
 ### Studio folders
 
-- `SysEx/`: DX7 voice banks (`.syx`) for the FM SYSEX synth. Files are read in name order; up to 29 files are used, unreadable or oversized ones are skipped.
+- `SysEx/`: DX7 voice banks (`.syx`) for the FM SYSEX and DX7 synths. Files are read in name order; up to 29 files are used (DX7 lists the first 24, after its 8 factory banks), unreadable or oversized ones are skipped.
 - `Presets/Lyrics/`: Froggy's lyric templates (`.txt`). The first look at an empty folder writes a few starter lines.
 - `Samples/Resampled/`: live resample takes, named `LiveTake_<time>_<n>.wav`.
 
@@ -3707,6 +3707,8 @@ Studio is where sounds are made and shaped: synths, effects, the master stage, P
 RECENT holds the last 24 sounds used.
 
 **FM SYSEX (Vintage Chips).** Plays DX7-format voices. The **Bank** row offers three built-in banks, then each `.syx` file in the `SysEx/` folder. **Voice** picks one of the bank's 32 voices. The song keeps a copy of the chosen voice, so it plays the same even without the bank file. Brightness and Envelope sound as stored at their centre; Velocity is the key strength the voice responds to. Only DX7 voice banks are read: other SysEx dumps are skipped.
+
+**DX7 (Vintage Chips).** The DX7's own FM engine: msfa, the engine Dexed grew from, with the DX7's envelopes, keyboard scaling, pitch envelope and LFO, beside FM SYSEX (which stays as it is). The **Bank** row offers the DX7's eight factory banks, ROM1A to ROM4B, then the `.syx` files of the `SysEx/` folder; **Voice** picks one of the bank's 32 voices. A factory voice is built into the app; a voice from a file is copied into the song, as with FM SYSEX. The sixteen named sounds are factory voices. **Brightness** turns the modulators up or down (up to about 12 dB), **Envelope** makes every envelope of the voice up to 16 times faster or slower, both as stored at their centre; **Velocity** is the key strength the voice answers (about 80 % is the DX7's neutral). The voice, the macros and the bank are read when a note starts, so a change is heard from the next note. The voice's envelopes hold their sustain for the whole note; the instrument's envelope shapes the release. The operators themselves (algorithm, frequencies, levels, envelopes) can't be edited yet: that comes with the Advanced Synth Studio.
 
 **Low End and Sirens.** Four models, sixteen sounds each:
 

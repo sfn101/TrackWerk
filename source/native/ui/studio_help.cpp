@@ -27,6 +27,14 @@ std::string control_hint(std::string name,int model=-1) {
         if(name=="bank")return "Bank: three built-in banks, then the .syx files of the SysEx folder (DX7 format).";
         if(name=="voice")return "Voice picks one of the bank's 32 voices. The song keeps a copy of it.";
     }
+    // DX7: the same rows as FM SYSEX, on the DX7's own engine; read when a note starts.
+    if(model==studio::kDx7Model){
+        if(name=="brightness")return "Brightness turns the modulators up or down, from the next note.";
+        if(name=="envelope")return "Envelope makes every envelope faster or slower, from the next note.";
+        if(name=="velocity")return "Velocity is the key strength the voice answers. 80 % is neutral.";
+        if(name=="bank")return "Bank: eight DX7 factory banks, then the .syx files of the SysEx folder.";
+        if(name=="voice")return "Voice picks one of the bank's 32 voices. A file voice is kept in the song.";
+    }
     // ACID BOX and REESE BASS: the two bass engines.
     if(model==studio::kAcidBoxModel){
         if(name=="cutoff")return "Cutoff is where the filter starts. The envelope sweeps up from here.";

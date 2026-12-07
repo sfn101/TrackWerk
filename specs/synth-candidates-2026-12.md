@@ -1,36 +1,64 @@
-# Synth candidates (evaluated 2026-12-07)
+# Synth build list (2026-12-07)
 
-The user's list, measured against what TrackWerk has, the roadmap and `specs/synth-guidelines.md`. The next
-step builds the kept ones as Synth Lab candidates, in this order, without moving them into the app first.
+Every synth planned, in one list: the roadmap's synth items and the user's list of 2026-12-07, checked
+against `specs/synth-guidelines.md`. Each one is built first as a Synth Lab candidate (`synthlab/candidates/`),
+not in the app. A **shoot-out** builds the contenders in the Lab, compares them by ear and by CPU, and keeps one.
 
-The first list was cut off after item 12 (amsynth). The rest of it isn't evaluated yet.
+## Already built (not in the list)
 
-## Kept, in build order
+MD (Minimoog, PicoVintage), DX7 (MSFA), ACID BOX, G CHORD SWARM. FM SYSEX is retired into the DX7.
 
-| # | Synth | Licence | Gap it fills | Overlap and how it's settled |
-|---|---|---|---|---|
-| 1 | **mda ePiano** | MIT (or GPL-2+) | A real Rhodes from small built-in samples. Very light. Already agreed on the roadmap. | DX7's E.PIANO voices are FM, a different sound. None. |
-| 2 | **ymfm** (YM2612, YM2151 first; then OPL2/OPL3, OPLL) | BSD-3 | Genesis, arcade and AdLib chip FM, the core tracker sound. Light. Already agreed. | DX7 is 6-op keyboard FM, a different sound. libADLMIDI and microDX21's Nuked OPM are the same chips, so ymfm stands in for them (below). |
-| 3 | **String Machine** (jpcima) | BSL-1.0 | The 70s Solina ensemble with its BBD chorus. Already agreed. | P STRING MACHINE and PicoVintage SM. Lab shoot-out: keep jpcima's only if its ensemble is clearly richer than P STRING MACHINE, and only one of jpcima / SM. |
-| 4 | **2-oscillator poly VA, one slot:** mda **JX10**, **Mika Micro** or **amsynth** | MIT / MIT / GPL-2+ | Two detunable oscillators per voice, poly: brass, sync-like leads, fat pads. DCO POLY has one oscillator plus sub; MD is mono. | All three are the same kind of synth. Lab shoot-out: keep the one with the best sound per CPU. JX10 is the lightest. Mika Micro's source language must be confirmed before it's built. amsynth brings hundreds of presets. |
-| 5 | **DaisySP**, as a parts library, not a synth | MIT | Clean RT-safe filters, envelopes, Karplus string voice, VOSIM and formant parts for synths we design ourselves. | Its Plaits and Rings ports are the same code as our models, so those parts are never used. |
+## The list, in build order
+
+### A. Core gaps: light, ready sources, the tracker's own sounds
+
+| # | Synth | Source, licence | Why |
+|---|---|---|---|
+| 1 | **E.PIANO** and **PIANO** | mda ePiano and mda Piano, MIT | A Rhodes and an acoustic piano from small built-in samples, very light. No model covers them. One source, built together. |
+| 2 | **Yamaha FM chips:** YM2612 (Genesis), YM2151 (arcade, with microDX21's 128 DX21 patches), OPL2/OPL3 (AdLib), OPLL/VRC7 | ymfm, BSD-3 (patches MIT) | Chip FM, a different sound from the DX7. ymfm stands in for libADLMIDI and Nuked OPM (the same chips). |
+| 3 | **Game Boy** and **NES** | Blargg's Gb/Nes_Snd_Emu, LGPL-2.1 | The LSDJ / FamiTracker sound. Very light. Opens the way to LSDJ and FamiTracker import. |
+| 4 | **AY-3-8910** and **SN76489** | ayumi (MIT), emu76489 | ZX Spectrum / Atari ST / Master System. Tiny. |
+| 5 | **Plaits Alt, seven engines:** Analog Clap, Analog Percussion, Shakers, Brass, Undertow, Scanned, Phase Flock | Plaits Palette, MIT | Each fills a gap: 808 percussion, shakers, brass, subharmonics, breathing pads. Written for a 72 MHz chip. |
+| 6 | **STK models:** Saxofony, Clarinet, Flute, ModalBar, Sitar, Mandolin, Wurley | STK, MIT-style | Acoustic instruments, very light. The spec decides whether Plaits Alt's Brass and Shakers come from STK directly, so there's one source. |
+| 7 | **808 BASS** | ChooChooTracker, MIT | Tuned trap / hip-hop 808 with glide (`GLD`). |
+| 8 | **SOPHIE metallic percussion** | DigiSophie, MIT | Metallic hits. Feeds the drum kit instrument. |
+
+### B. Character, pads and keys
+
+| # | Synth | Source, licence | Why |
+|---|---|---|---|
+| 9 | **String machine, shoot-out:** jpcima's String Machine vs PicoVintage SM | BSL-1.0 / GPL-3 | The Solina ensemble. One is kept, and only if its ensemble beats P STRING MACHINE. |
+| 10 | **PADsynth** | ZynAddSubFX, GPL-2+ | Huge, lush pads from one wavetable built off the audio thread. Very light while playing. |
+| 11 | **Poly analogue, shoot-out:** OB-Xf vs mda JX10 vs Mika Micro vs amsynth | GPL-3 / MIT / MIT / GPL-2+ | One 2-oscillator poly synth (brass, stabs, fat pads), which DCO POLY (one oscillator) and MD (mono) can't play. OB-Xf sounds best but costs the most; the keeper gets a light mode for handhelds. |
+| 12 | **VECTOR (Prophet VS)** | PicoVintage VS, GPL-3 | Four waves mixed by a moving point: evolving pads. |
+| 13 | **ORGAN** | setBfree, GPL-2+ | Drawbars and rotary speaker. Checked on the weakest handheld, with a lighter fallback. |
+| 14 | **CLAVINET** | ToneWerk, GPL-3 (bank CC BY 3.0) | Hohner D6, which the user liked. To settle: C++20 against our C++17, and the bank's size. |
+| 15 | **MONK vocal** | MonkSynth, MIT | Chanting 10-voice unison, different from FORMANT CHOIR. Its stereo delay wants synth stereo output. |
+| 16 | **MME cross-modulation** | ChooChooTracker, MIT | Warps' ring mod, folding and vocoder as a voice. Checked against the Warps code we already have, so the code isn't doubled. |
+| 17 | **Acid, shoot-out:** Open303 vs ACID BOX | MIT / ours | The same sound twice today. Keep one: Open303 replaces ACID BOX's core only if it sounds clearly better. |
+
+### C. Last: heavy, large or still undecided
+
+| # | Synth | Source, licence | Why |
+|---|---|---|---|
+| 18 | **MELLOTRON** | PicoVintage MT, GPL-3 (tapes CC BY 4.0) | Tape strings, flutes and choir. 7.8 MB of tapes, an optional download. |
+| 19 | **D500 (D-50 style)** | Donald_D500, AGPL-3 | Candidate: kept only if the Lab shows a sound we lack. |
+| 20 | **DX7 upgrades** (not a new synth) | Dexed, GPL-3 | ENGINE MARK I and OPL cores, operator editing, key sync, mono and portamento (Synth_Dexed's extras). |
+
+**Parts library, not a synth:** DaisySP (MIT), for filters, envelopes and the like inside our own designs.
+Its Plaits and Rings ports are never used.
 
 ## Rejected
 
 | Synth | Why |
 |---|---|
-| **Cinderwave** | A 303 mono voice: ACID BOX plays that sound, and Open303 is already planned. The same sound twice. |
-| **Synth_Dexed** | The same MSFA engine as our DX7. Its extras (mono, portamento, ENGINE MARK I / OPL) go into the DX7 instead. |
-| **MiniDexed** | A Raspberry Pi app built on Synth_Dexed, not an engine. |
-| **mda DX10** | 2-op FM: Braids FM/FBFM, the DX7 and ymfm OPL cover it. |
-| **libADLMIDI** | The OPL3 is the same chip as ymfm's. Its AdLib General MIDI banks may later become presets for ymfm OPL3, if the bank licences allow. |
-| **Cycfi/Q** | C++20; TrackWerk is C++17 on MSVC. Ideas only, no code. |
-| **SonicForge DSP** | Generic parts, no polyphony; DaisySP covers it. |
-| **Maximilian** | A teaching library. Its oscillators and filters are below what we have. |
-| **Teensy Audio Library** | Fixed-point, tuned for ARM. Its wavetable and Karplus voices are below Rings and the planned STK models. |
-| **Tonic** | Allocates in its sound graph (not real-time safe) and unmaintained. |
+| Cinderwave | 303: ACID BOX and Open303 (shoot-out 17) cover it. |
+| Synth_Dexed, MiniDexed | The same MSFA engine as the DX7. Their extras go into item 20. |
+| mda DX10 | 2-op FM: Braids FM, the DX7 and the OPL chips cover it. |
+| libADLMIDI | The same OPL chips as ymfm. Its AdLib banks may become OPL presets if their licences allow. |
+| microDX21 (as an engine) | The YM2151 is in ymfm. Its patches are kept (item 2). |
+| Cycfi/Q | C++20. |
+| SonicForge DSP, Maximilian, Teensy Audio, Tonic | Below what we have, and Tonic isn't real-time safe. |
+| connie (Vox Continental) | Licence unconfirmed. It comes back if the licence is confirmed. |
 
-## Notes
-
-- **Already on the roadmap and not in this list,** these keep their places: mda Piano, setBfree organ, STK acoustic models, PADsynth, Game Boy/NES and AY/SN76489 chips, Plaits Alt engines, the PicoVintage MD/VS/MT, and the ToneWerk clavinet.
-- **microDX21** (4-op DX21 on Nuked OPM): ymfm's YM2151 covers its chip. Its 128 DX21 patches (MIT, plain data) can become ymfm OPM presets.
+The user's first list was cut off after item 12 (amsynth). Anything after it isn't evaluated.

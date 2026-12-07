@@ -6,7 +6,13 @@ not in the app. A **shoot-out** builds the contenders in the Lab, compares them 
 
 ## Decisions (user, 2026-12-07)
 
-- **Poly analogue:** test OB-Xf against mda JX10, keep one. Mika Micro and amsynth dropped. (Open: PicoVintage OB is OB-Xf's own engine made light, see the questions below.)
+- **The Pico rule:** where a PicoVintage engine covers a sound and is the lighter option, it is the one taken. Otherwise the picks below stand.
+- **Poly analogue:** PicoVintage OB (OB-Xf's own engine, made light) replaces OB-Xf, tested against mda JX10; one is kept. Mika Micro and amsynth dropped.
+- **Juno:** PicoVintage J6 (Juno-60) is added. DCO POLY stays, because songs use it.
+- **Organ:** PicoVintage YC replaces setBfree (lighter, five organ types).
+- **4-operator FM:** PicoVintage DX (reface DX) and ymfm's YM2151 both come: a modern keyboard and an 80s chip.
+- **ROM and free versions both come:** D5 (needs the D-50 ROM) beside D500 (no ROM), and RD (needs the MKS-20 ROM) beside mda Piano.
+- **Legal grey area of the M1 and D5 engines** (rebuilt from firmware disassembly): ignored for now. They're built as they are, for testing.
 - **String machine:** PicoVintage SM only. jpcima's is dropped. P STRING MACHINE stays as it is. If SM disappoints, another is looked for later.
 - **Acid:** both stay. ACID BOX is untouched, and Open303 comes as its own synth for authenticity.
 - **Brass and Shakers:** from STK only. No second copy of Mutable code: Plaits Alt keeps its five new engines (Analog Clap, Analog Percussion, Undertow, Scanned, Phase Flock).
@@ -37,9 +43,11 @@ MD (Minimoog, PicoVintage), DX7 (MSFA), ACID BOX, G CHORD SWARM. FM SYSEX is ret
 |---|---|---|---|
 | 9 | **SOLINA (PicoVintage SM)** | GPL-3 | The Solina ensemble, chosen by the user. P STRING MACHINE stays beside it. |
 | 10 | **PADsynth** | ZynAddSubFX, GPL-2+ | Huge, lush pads from one wavetable built off the audio thread. Very light while playing. |
-| 11 | **Poly analogue, shoot-out:** OB-Xf vs mda JX10 | GPL-3 / MIT | One 2-oscillator poly synth (brass, stabs, fat pads), which DCO POLY (one oscillator) and MD (mono) can't play. OB-Xf sounds best but costs the most; the keeper gets a light mode for handhelds. |
+| 11 | **Poly analogue, shoot-out:** PicoVintage OB vs mda JX10 | GPL-3 / MIT | One 2-oscillator poly synth (brass, stabs, fat pads), which DCO POLY (one oscillator) and MD (mono) can't play. OB-Xf sounds best but costs the most; the keeper gets a light mode for handhelds. |
 | 12 | **VECTOR (Prophet VS)** | PicoVintage VS, GPL-3 | Four waves mixed by a moving point: evolving pads. |
-| 13 | **ORGAN** | setBfree, GPL-2+ | Drawbars and rotary speaker. Checked on the weakest handheld, with a lighter fallback. |
+| 12a | **JUNO-60** | PicoVintage J6, GPL-3 | The authentic Juno beside DCO POLY: 48 factory sounds, arpeggiator, chorus. |
+| 12b | **REFACE DX** | PicoVintage DX, GPL-3 | Modern 4-op FM, 12 algorithms, two effects. |
+| 13 | **ORGAN (reface YC)** | PicoVintage YC, GPL-3 | Tonewheel, Vox, Farfisa and two transistor organs, after setBfree's ideas, lighter. |
 | 14 | **CLAVINET** | ToneWerk, GPL-3 (bank CC BY 3.0) | Hohner D6, which the user liked. To settle: C++20 against our C++17, and the bank's size. |
 | 15 | **MONK vocal** | MonkSynth, MIT | Chanting 10-voice unison, different from FORMANT CHOIR. Its stereo delay wants synth stereo output. |
 | 16 | **MME cross-modulation** | ChooChooTracker, MIT | Warps' ring mod, folding and vocoder as a voice. Checked against the Warps code we already have, so the code isn't doubled. |
@@ -70,6 +78,7 @@ Its Plaits and Rings ports are never used.
 | microDX21 (as an engine) | The YM2151 is in ymfm. Its patches are kept (item 2). |
 | Cycfi/Q | C++20. |
 | SonicForge DSP, Maximilian, Teensy Audio, Tonic | Below what we have, and Tonic isn't real-time safe. |
+| OB-Xf (full), setBfree | Replaced by the lighter PicoVintage OB and YC. |
 | connie (Vox Continental) | Licence unconfirmed. It comes back if the licence is confirmed. |
 
 The user's first list was cut off after item 12 (amsynth). Anything after it isn't evaluated.

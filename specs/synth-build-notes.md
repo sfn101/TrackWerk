@@ -10,7 +10,7 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 | Batch | Items (build list numbers) | Status |
 |---|---|---|
 | 1 | mda ePiano + mda Piano (1); a generic Lab check for every folder synth | Done |
-| 2 | ymfm: YM2612, YM2151 (+ DX21 patches), OPL2/OPL3, OPLL/VRC7 (2) | To do |
+| 2 | ymfm: YM2612, YM2151 (+ DX21 patches), OPL2/OPL3, OPLL/VRC7 (2) | Done |
 | 3 | Game Boy, NES (3); AY-3-8910, SN76489 (4) | To do |
 | 4 | Plaits Alt: Analog Clap, Analog Percussion, Undertow, Scanned, Phase Flock (5) | To do |
 | 5 | STK: Saxofony, Clarinet, Flute, ModalBar, Sitar, Mandolin, Wurley, Brass, Shakers, E.GUITAR / E.BASS (6) | To do |
@@ -44,6 +44,7 @@ _None yet._
 - **YM2612:** the ymfm BSD-3 notice (Aaron Giles) in `docs/licenses/THIRD-PARTY-NOTICES.md` (once, for every ymfm synth); help for Algorithm, Feedback, each operator's knobs and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (the algorithm, none yet).
 - **YM2151:** the ymfm notice, and microDX21's MIT notice (Michi71) for the DX21 voices; help for Voice, Algorithm, Feedback, each operator's knobs, Noise and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
 - **OPL3:** the ymfm notice; help for Chip, Algorithm, Feedback, each operator's knobs (the eight waveforms by name) and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
+- **OPLL:** the ymfm notice (it covers the built-in instrument dumps copied from ymfm); help for Chip, Instrument, the modulator and carrier knobs and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
 
 ## Synths
 
@@ -106,3 +107,15 @@ _None yet._
 - **Level:** peak 0.70 on its first sound (AdLib Piano) at 220 Hz, the DX7's level (0.70); the 16 presets peak 0.53–0.88.
 - **Built ahead:** outputs A and B (left and right) both on; nothing stereo yet.
 - **Not proved:** no render against another OPL emulator (Nuked OPL3, DOSBox's); ymfm is MAME's core.
+
+### 135 OPLL (`opll`)
+
+- **Source:** ymfm's `ym2413` (OPLL: MSX-MUSIC, the Master System's FM unit), commit `3057ed73426ab3de76e76e145834002c1a265ca1`, BSD-3, from the core library. The VRC7 (Konami's NES cartridge chip) is the same core with another instrument ROM (ymfm's `ds1001`), so one folder plays both. The 2 × 15 built-in instruments are copied into the adapter from ymfm's source (David Viens' and Hubert Lamontagne's dumps), because ymfm keeps them private.
+- **Port:** one chip per voice (4.8 KB), one channel clocked and heard through ymfm's engine with a channel mask. Chip rate 3.58 MHz / 72 = 49716 Hz, resampled to 48 kHz linearly; the 9-bit DAC kept; the 4 Hz DC blocker. Every instrument plays through the chip's custom slot, loaded with the built-in instrument's eight bytes (the chip reads both alike), so the macros reach the built-in sounds too. Pitch: F-number and block from `hz` on every render.
+- **Controls:** macros A Brightness (the modulator ±18 dB), B Envelope (rates up to 16×), C Velocity (channel volume down to -12 dB, the modulator ±6 dB); centre = as stored. Knobs: Chip (OPLL / VRC7), Instrument (Custom or 1–15, named for both chips), Mod level, Feedback, Mod and Car multiple, Mod and Car wave (sine / half sine) (shown); each operator's attack, decay, sustain level, release, envelope type, key scale rate, key scale level, tremolo and vibrato (hidden). A preset on a built-in instrument carries that instrument's values on the knobs, so Instrument = Custom starts from it.
+- **Kept:** the AM / VIB switches: the OPLL's tremolo and vibrato run at fixed rates inside the chip and are part of its built-in instruments (Violin, Organ...). **Left out:** the rhythm mode's five drums (BD, SD, TOM, CYM, HH: a drum-kit candidate later), the sustain bit (no note-off).
+- **Presets:** 8 YM2413 instruments (Violin, Guitar, Piano, Flute, Clarinet, Trumpet, Organ, Synth Bass), 6 VRC7 ones (Buzzy Bell, Wurly, Synth, Bells, Fretless, Sweep), 2 made for the knobs (Half Lead, Pluck Bass). Every built-in instrument is on the Instrument knob.
+- **CPU:** 0.30 % of a PC core per voice (`--bench`), the lightest of the four, 2× the DX7 (0.15 %). Miyoo Mini estimate 21 %.
+- **Level:** peak 0.65 on its first sound (Violin) at 220 Hz, 0.6 dB under the DX7 (0.70); the 16 presets peak 0.63–1.09 (Trumpet high up is the hottest).
+- **Built ahead:** nothing (the OPLL is mono).
+- **Not proved:** no render against another OPLL emulator (emu2413, Nuked OPLL); ymfm is MAME's core.

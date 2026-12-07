@@ -55,6 +55,8 @@
 // Last: <windows.h> macros (DELETE and friends) break the UI headers above.
 #include "windows/midi-in-winmm.h"
 #include <commdlg.h>
+#include <shlobj.h>
+#undef small   // rpcndr.h defines it as char; the Lab names a variable small
 #include <psapi.h>
 #include <dbghelp.h>
 #include <thread>
@@ -716,6 +718,7 @@ struct Lab {
     ptshell::WinmmMidiIn midiIn;
     std::string status;
     bool showSettings = false;
+    bool showFolders = false;   // the Synth folders window
     songcore::Project newSong;   // a new song's shared effects, for "back to defaults"
     Player player;
     Pictures pics;
@@ -1540,67 +1543,179 @@ void synth_list(Lab& lab) {
     ImGui::EndChild();
 }
 
-// A folder synth's folder name, from the registry the build keeps (native/studio/synths/registry.txt).
-std::string synth_folder_name(int model) {
-    std::ifstream reg(std::filesystem::u8path(PT_SOURCE_ROOT "/native/studio/synths/registry.txt"));
+// ── Synth folders: move a folder synth in or out of TrackWerk, export it as a folder to share, import one ──
+// A folder synth's folder is in the app's synths (native/studio/synths/) or the Lab's candidates
+// (synthlab/candidates/). An exported copy carries its number in synth-number.txt, so an import keeps the
+// number songs made with it store, when this checkout has that number free.
+namespace fs = std::filesystem;
+struct SynthFolder { int number = 0; std::string name; bool inApp = false; };
+fs::path app_synths(const fs::path& root) { return root / "native/studio/synths"; }
+fs::path lab_synths(const fs::path& root) { return root / "synthlab/candidates"; }
+bool synth_folder_name_ok(const std::string& n) {
+    return !n.empty() && n.size() < 64 &&
+           std::all_of(n.begin(), n.end(), [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'; });
+}
+// The registry's number for a folder name (0: none yet, the next build gives it one). `nameOfNumber`: the
+// folder that holds `number`, if any.
+int registry_number(const fs::path& root, const std::string& folder, std::string* nameOfNumber = nullptr, int number = 0) {
+    std::ifstream reg(app_synths(root) / "registry.txt");
     std::string line;
+    int found = 0;
     while (std::getline(reg, line)) {
-        int number = 0;
+        int n = 0;
         char name[64] = {};
-        if (std::sscanf(line.c_str(), "%d %63[a-z0-9_]", &number, name) == 2 && number == model) return name;
+        if (std::sscanf(line.c_str(), "%d %63[a-z0-9_]", &n, name) != 2) continue;
+        if (folder == name) found = n;
+        if (nameOfNumber && n == number) *nameOfNumber = name;
     }
+    return found;
+}
+std::vector<SynthFolder> synth_folders(const fs::path& root) {
+    std::vector<SynthFolder> out;
+    for (bool inApp : {true, false}) {
+        std::error_code ec;
+        for (const auto& e : fs::directory_iterator(inApp ? app_synths(root) : lab_synths(root), ec)) {
+            const std::string name = e.path().filename().u8string();
+            if (e.is_directory(ec) && synth_folder_name_ok(name) && fs::exists(e.path() / "synth.h", ec))
+                out.push_back({registry_number(root, name), name, inApp});
+        }
+    }
+    const auto key = [](const SynthFolder& x) { return x.number ? x.number : 999; };   // new ones last
+    std::sort(out.begin(), out.end(), [&](const SynthFolder& a, const SynthFolder& b) {
+        return key(a) != key(b) ? key(a) < key(b) : a.name < b.name;
+    });
+    return out;
+}
+// Copies the synth's folder to `to`/<name>, with synth-number.txt. Empty when done, else why not.
+std::string synth_folder_export(const fs::path& root, const SynthFolder& f, const fs::path& to) {
+    const fs::path from = (f.inApp ? app_synths(root) : lab_synths(root)) / f.name, dest = to / f.name;
+    std::error_code ec;
+    if (fs::exists(dest, ec)) return dest.u8string() + " already exists";
+    fs::copy(from, dest, fs::copy_options::recursive, ec);
+    if (ec) return ec.message();
+    std::ofstream(dest / "synth-number.txt") << f.number << "\n";
     return {};
 }
-// "Move into the app" / "Move out of the app" for a folder synth: moves its folder between the Lab's
-// candidates (synthlab/candidates/) and the app's synths (native/studio/synths/). It keeps its number, so
-// songs that use it keep working; the move takes effect at the next build of the Lab and the app.
-void synth_move_button(Lab& lab, int model) {
-    if (model < studio::kFirstFolderModel) return;
-    static std::set<int> moved;   // moved this run: the running build still has the old place
-    ImGui::SameLine(0.f, 16.f);
-    if (moved.count(model)) {
-        ImGui::TextColored(ImVec4(1.f, .75f, .3f, 1.f), "Moved: rebuild the Lab to see it in its new place");
-        return;
+// Copies a shared synth folder into the Lab's candidates. Its number joins the registry when it is free;
+// otherwise the next build gives it a new one, and `note` says so. Empty when done, else why not.
+std::string synth_folder_import(const fs::path& root, const fs::path& from, std::string& note) {
+    const std::string name = from.filename().u8string();
+    std::error_code ec;
+    note.clear();
+    if (!synth_folder_name_ok(name)) return "the folder's name must be lowercase letters, digits and _";
+    if (!fs::exists(from / "synth.h", ec)) return "no synth.h in it: not a synth folder";
+    if (fs::exists(app_synths(root) / name, ec) || fs::exists(lab_synths(root) / name, ec)) return "a synth named " + name + " is already here";
+    const fs::path dest = lab_synths(root) / name;
+    fs::create_directories(lab_synths(root), ec);
+    fs::copy(from, dest, fs::copy_options::recursive, ec);
+    if (ec) return ec.message();
+    int number = 0;
+    { std::ifstream(dest / "synth-number.txt") >> number; }
+    fs::remove(dest / "synth-number.txt", ec);
+    if (registry_number(root, name)) return {};   // this checkout knew it already: its number stays
+    std::string taken;
+    registry_number(root, name, &taken, number);
+    if (number >= studio::kFirstFolderModel && number <= 255 && taken.empty())
+        std::ofstream(app_synths(root) / "registry.txt", std::ios::app) << number << " " << name << "\n";
+    else
+        note = number ? fmt("number %d is taken here, so it gets a new one: songs made with it elsewhere won't find it", number)
+                      : "it had no number, so the next build gives it one";
+    return {};
+}
+// A Windows folder box; empty when cancelled.
+std::string folder_dialog(const char* title) {
+    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    const std::wstring wtitle = widen(title);
+    BROWSEINFOW bi{};
+    bi.lpszTitle = wtitle.c_str();
+    bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+    PIDLIST_ABSOLUTE id = SHBrowseForFolderW(&bi);
+    if (!id) return {};
+    wchar_t path[MAX_PATH] = {};
+    const bool ok = SHGetPathFromIDListW(id, path);
+    CoTaskMemFree(id);
+    return ok ? narrow(path) : std::string();
+}
+// The Synth folders window, from the top row's SYNTH FOLDERS button.
+void synth_folders_window(Lab& lab) {
+    if (!lab.showFolders) return;
+    ImGui::SetNextWindowSize(ImVec2(720, 360), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_FirstUseEver, ImVec2(.5f, .5f));
+    if (!ImGui::Begin("Synth folders", &lab.showFolders)) { ImGui::End(); return; }
+    static std::set<std::string> moved;   // moved or imported this run: the running build has the old place
+    const fs::path root = fs::u8path(PT_SOURCE_ROOT);
+    ImGui::TextWrapped("Each synth here is one folder. IN APP: TrackWerk plays it. LAB ONLY: only this Lab plays it. "
+                       "A change takes effect after you rebuild the Lab and the app. Commit it with git.");
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(.1f, .6f, .85f, 1));
+    if (ImGui::Button("Import a synth folder...")) {
+        const std::string from = folder_dialog("Pick a synth folder to import (one with synth.h in it)");
+        if (!from.empty()) {
+            std::string note;
+            const std::string err = synth_folder_import(root, fs::u8path(from), note);
+            const std::string name = fs::u8path(from).filename().u8string();
+            if (err.empty()) moved.insert(name);
+            lab.status = err.empty() ? name + " imported as LAB ONLY: rebuild the Lab to play it" + (note.empty() ? "" : " (" + note + ")")
+                                     : "Not imported: " + err;
+        }
     }
-    const bool candidate = studio::folder_is_candidate(model);
-    const std::string folder = synth_folder_name(model);
-    ImGui::BeginDisabled(folder.empty());
-    if (ImGui::SmallButton(candidate ? "Move into the app" : "Move out of the app")) ImGui::OpenPopup("move synth");
-    ImGui::EndDisabled();
-    text_tooltip(candidate ? "Moves this synth's folder from the Lab's candidates into TrackWerk's own synths. "
-                             "TrackWerk plays it after its next build; it keeps its number, so songs and presets that use it stay the same."
-                           : "Moves this synth's folder out of TrackWerk, back to the Lab's candidates. Only the Lab builds it then: "
-                             "songs that use it show MISSING SYNTH in TrackWerk until it moves back.");
-    if (ImGui::BeginPopup("move synth")) {
-        const std::string name = studio::model_name(model);
-        const std::filesystem::path root = std::filesystem::u8path(PT_SOURCE_ROOT);
-        const std::filesystem::path app = root / "native/studio/synths" / folder, lab_dir = root / "synthlab/candidates" / folder;
-        const std::filesystem::path from = candidate ? lab_dir : app, to = candidate ? app : lab_dir;
-        ImGui::TextUnformatted(candidate ? fmt("Move %s into TrackWerk?", name.c_str()).c_str()
-                                         : fmt("Move %s out of TrackWerk?", name.c_str()).c_str());
-        ImGui::TextDisabled("%s", fmt("%s  ->  %s", from.lexically_relative(root).u8string().c_str(), to.lexically_relative(root).u8string().c_str()).c_str());
-        if (candidate)
-            ImGui::TextWrapped("It ships in the app from then on: its licence notice must be in docs/licenses/THIRD-PARTY-NOTICES.md "
-                               "(the Windows package check fails without it).");
-        if (ImGui::Button("Move")) {
-            std::error_code ec;
-            if (std::filesystem::exists(to, ec)) lab.status = "Not moved: " + to.u8string() + " already exists";
+    ImGui::PopStyleColor();
+    text_tooltip("Copies a shared synth folder into the Lab's candidates (LAB ONLY). Rebuild the Lab to try it.");
+    ImGui::Separator();
+    if (ImGui::BeginTable("folders", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
+        ImGui::TableSetupColumn("Synth");
+        ImGui::TableSetupColumn("Number");
+        ImGui::TableSetupColumn("Where");
+        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 230);
+        ImGui::TableHeadersRow();
+        for (const SynthFolder& f : synth_folders(root)) {
+            ImGui::PushID(f.name.c_str());
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(f.name.c_str());
+            ImGui::TableNextColumn();
+            if (f.number) ImGui::Text("%d", f.number);
+            else ImGui::TextDisabled("new");
+            ImGui::TableNextColumn();
+            if (f.inApp) ImGui::TextColored(ImVec4(.4f, .9f, .5f, 1), "IN APP");
+            else ImGui::TextColored(ImVec4(1.f, .75f, .3f, 1), "LAB ONLY");
+            ImGui::TableNextColumn();
+            if (moved.count(f.name)) ImGui::TextDisabled("rebuild to use");
             else {
-                std::filesystem::create_directories(to.parent_path(), ec);
-                std::filesystem::rename(from, to, ec);
-                if (ec) lab.status = "Not moved: " + ec.message();
-                else {
-                    moved.insert(model);
-                    lab.status = name + (candidate ? " moved into TrackWerk" : " moved out of TrackWerk") +
-                                 ". Rebuild the Lab and the app to use it there; commit the move with git.";
+                ImGui::PushStyleColor(ImGuiCol_Button, f.inApp ? ImVec4(.6f, .38f, .1f, 1) : ImVec4(.1f, .55f, .28f, 1));
+                if (ImGui::SmallButton(f.inApp ? "Move out of app" : "Move into app")) {
+                    const fs::path from = (f.inApp ? app_synths(root) : lab_synths(root)) / f.name;
+                    const fs::path to = (f.inApp ? lab_synths(root) : app_synths(root)) / f.name;
+                    std::error_code ec;
+                    if (fs::exists(to, ec)) lab.status = "Not moved: " + to.u8string() + " already exists";
+                    else {
+                        fs::create_directories(to.parent_path(), ec);
+                        fs::rename(from, to, ec);
+                        if (ec) lab.status = "Not moved: " + ec.message();
+                        else {
+                            moved.insert(f.name);
+                            lab.status = f.name + (f.inApp ? " moved out of TrackWerk" : " moved into TrackWerk") + ": rebuild the Lab and the app.";
+                        }
+                    }
+                }
+                ImGui::PopStyleColor();
+                text_tooltip(f.inApp ? "Only the Lab builds it then. Songs that use it show MISSING SYNTH in TrackWerk until it moves back."
+                                     : "TrackWerk plays it after its next build. It keeps its number, so songs that use it stay the same. "
+                                       "Its licence notice must be in docs/licenses/THIRD-PARTY-NOTICES.md.");
+            }
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Export...")) {
+                const std::string to = folder_dialog("Pick where to save the synth's folder");
+                if (!to.empty()) {
+                    const std::string err = synth_folder_export(root, f, fs::u8path(to));
+                    lab.status = err.empty() ? f.name + " exported to " + (fs::u8path(to) / f.name).u8string() : "Not exported: " + err;
                 }
             }
-            ImGui::CloseCurrentPopup();
+            text_tooltip("Saves a copy of the folder, with its number, to share. Others import it here with Import a synth folder.");
+            ImGui::PopID();
         }
-        ImGui::SameLine();
-        if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
-        ImGui::EndPopup();
+        ImGui::EndTable();
     }
+    ImGui::End();
 }
 
 // DX7: every parameter of the voice, as the DX7's own edit mode has them. It edits the instrument's copy
@@ -1748,7 +1863,6 @@ void synth_page(Lab& lab) {
     else ImGui::Text("%s", studio::model_name(model));
     ImGui::SameLine();
     ImGui::TextDisabled("(model %d, %s, %s)", model, family_of(model), subgroup_of(model));
-    synth_move_button(lab, model);
     const float pickerTop = ImGui::GetCursorPosY();
     if (const Merged* g = merged_of(model)) {   // ENGINE / SHAPE / RESONATOR / MODEL: its first preset loads
         const std::vector<int> engines = engines_of(model);
@@ -3102,6 +3216,12 @@ void lab_frame(Lab& lab) {
     text_tooltip("C-4 for one second, within the voice limit. Gamepad: Y.");
     ImGui::SameLine();
     if (ImGui::Button("Settings")) lab.showSettings = !lab.showSettings;
+    ImGui::SameLine();
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(.1f, .6f, .85f, 1));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(.2f, .72f, .95f, 1));
+    if (ImGui::Button("SYNTH FOLDERS")) lab.showFolders = !lab.showFolders;
+    ImGui::PopStyleColor(2);
+    text_tooltip("Move synths into or out of TrackWerk, export a synth as a folder to share, import one.");
     ImGui::SameLine(0, 30);
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(.75f, .18f, .18f, 1));
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(.9f, .25f, .25f, 1));
@@ -3133,6 +3253,7 @@ void lab_frame(Lab& lab) {
     ImGui::EndChild();
     ImGui::End();
     settings_window(lab);
+    synth_folders_window(lab);
     key_map_window(lab);
 }
 
@@ -3760,16 +3881,43 @@ int run_check(Lab& lab, const std::string& root) {
                             sound(alg) != base, sound(off) != base, sound(lvl) != base);
     }
     bool moveOk = true;
-    {   // The move button finds each folder synth's folder where the build took it from.
+    {   // Synth folders: every built folder synth is listed where the build took it from; md exports with its
+        // number and imports into a scratch checkout: a taken number is noted, a free one kept, a second copy refused.
+        const fs::path root = fs::u8path(PT_SOURCE_ROOT);
+        const auto list = synth_folders(root);
         std::string where;
         for (int i = 0; i < studio::folder_built_count(); ++i) {
             const int m = studio::folder_built_model(i);
-            const std::string dir = std::string(studio::folder_is_candidate(m) ? "/synthlab/candidates/" : "/native/studio/synths/") + synth_folder_name(m);
-            const bool found = std::filesystem::exists(std::filesystem::u8path(PT_SOURCE_ROOT + dir + "/synth.h"));
+            const bool found = std::any_of(list.begin(), list.end(), [&](const SynthFolder& x) {
+                return x.number == m && x.inApp != studio::folder_is_candidate(m);
+            });
             moveOk = moveOk && found;
-            where += fmt(" %d%s", m, found ? dir.c_str() : " (folder not found)");
+            where += fmt(" %d%s", m, found ? "" : " (not found)");
         }
-        if (f) std::fprintf(f, "%s: move button finds the synth folders:%s\n", moveOk ? "PASS" : "FAIL", where.c_str());
+        std::error_code ec;
+        const fs::path tmp = fs::temp_directory_path(ec) / "synthlab-folder-check";
+        fs::remove_all(tmp, ec);
+        fs::create_directories(tmp / "out", ec);
+        fs::create_directories(tmp / "root/native/studio/synths", ec);
+        { std::ofstream(tmp / "root/native/studio/synths/registry.txt") << "128 other\n"; }
+        const auto md = std::find_if(list.begin(), list.end(), [](const SynthFolder& x) { return x.name == "md"; });
+        bool shared = false;
+        if (md != list.end()) {
+            std::string note, note2, note3;
+            const bool exported = synth_folder_export(root, *md, tmp / "out").empty() && fs::exists(tmp / "out/md/synth.h");
+            fs::copy(tmp / "out/md", tmp / "out/md_two", fs::copy_options::recursive, ec);
+            { std::ofstream(tmp / "out/md_two/synth-number.txt") << "200\n"; }
+            const bool taken = synth_folder_import(tmp / "root", tmp / "out/md", note).empty() && !note.empty();   // 128 is "other" there
+            const bool kept = synth_folder_import(tmp / "root", tmp / "out/md_two", note2).empty() && note2.empty() &&
+                              registry_number(tmp / "root", "md_two") == 200 &&
+                              !fs::exists(tmp / "root/synthlab/candidates/md_two/synth-number.txt");
+            const bool refused = !synth_folder_import(tmp / "root", tmp / "out/md", note3).empty();
+            shared = exported && taken && kept && refused;
+            where += fmt("; export %d, taken number noted %d, free number kept %d, second copy refused %d", exported, taken, kept, refused);
+        }
+        fs::remove_all(tmp, ec);
+        moveOk = moveOk && shared;
+        if (f) std::fprintf(f, "%s: synth folders (listed:%s)\n", moveOk ? "PASS" : "FAIL", where.c_str());
     }
     bool dx7Ok = false;
     {   // The DX7 voice editor: every factory voice unpacks and packs back to the same bytes; an edit of the

@@ -5,6 +5,7 @@
 #include "studio/synth.h"
 #include "songcore/chords.h"
 #include "songcore/timing.h"
+#include "songcore/pocket_tracker_import.h"
 
 #include <algorithm>
 #include <cmath>
@@ -99,6 +100,9 @@ bool SongcoreHost::push_project(const std::string& blob, bool repair) {
 
     Project parsed = parse_project(j);
     normalize_and_migrate(parsed);   // pool repair + v0→1 table-volume migration
+    convert_pocket_tracker_song(j, parsed);   // only a file with neither minReader nor kidBunkaStudio
+    if (parsed.fromPocketTracker)
+        std::fprintf(stderr, "PocketTracker song converted\n%s", parsed.pocketTrackerReport.c_str());
     if (engine_) engine_->local_wav_source().close();
     project_ = std::move(parsed);
     clear_master_maximum();

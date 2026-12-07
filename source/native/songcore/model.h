@@ -519,6 +519,10 @@ struct Project {
     // ⚠️ RUNTIME ONLY, never saved: an incoming MIDI clock's tempo while it leads (SYNC IN); 0 = none.
     // A playback path reads `tempo_in_force()`, not `tempo`; an export plays `tempo`.
     int clockTempo = 0;
+    // ⚠️ RUNTIME ONLY, never saved: opened from a PocketTracker file and converted on load
+    // (pocket_tracker_import.h); its first SAVE warns. The report lists what did not carry over.
+    bool fromPocketTracker = false;
+    std::string pocketTrackerReport;
     int transpose = 0;
     int masterVolume = 0xFF;
     std::string m8SourceHex, m8ImportReport;

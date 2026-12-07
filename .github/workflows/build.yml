@@ -113,7 +113,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           build/windows/native/Release/ptsample-interp-check.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          build/windows/native/Release/ptpocket-tracker-imports-check.exe
+          build/windows/native/Release/ptpocket-tracker-imports-check.exe "$env:RUNNER_TEMP/ptpocket-tracker-imports-check"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           build/windows/native/Release/ptoversampled-drive-check.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

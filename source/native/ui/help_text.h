@@ -1535,7 +1535,10 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "with that name asks first. A",
       "locked file is left alone: the",
       "song is saved as NAME-backup."},
-     {"A saves"}},
+     {"A saves",
+      "A PocketTracker song asks first",
+      "A there saves it for TrackWerk,",
+      "B saves nothing: use COPY"}},
     /* PROJECT_LOAD */
     {"LOAD: open another song", "Opens the file browser to", "pick one.",
      {"Opens the file browser on your",

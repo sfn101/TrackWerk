@@ -800,6 +800,7 @@ class InputDispatcher {
     void open_project_loader();
     // SAVE itself, once any question is answered.
     void save_now();
+    void save_to_song_file();
     // First beat's own new project under a free name (FIRSTBEAT, FIRSTBEAT2 …), so SAVE never overwrites.
     void begin_first_beat();
 

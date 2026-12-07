@@ -1716,7 +1716,7 @@ Navigate here: **R+UP** from SONG or CHAIN.
 |---|---|
 | SAVE | Save the song as `<NAME>.ptp`. A song opened from a file saves back into that file's folder; a new, recovered or imported song goes to `Projects/`. If that folder can't be written (read-only, or no permission on Android) it saves in `Projects/` and says `FOLDER READ-ONLY: SAVED IN PROJECTS`. If that file belongs to another song (two songs with the same name), choose REPLACE, NEW COPY (`<NAME>_2`) or CANCEL; the cursor starts on CANCEL. Whatever SAVE replaces is first kept in `<home>/Backups/<NAME>_bak1.ptp` (the last five versions: `_bak1` is the newest); to go back, copy one into `Projects/` and rename it. If the song's file is held by another program (OneDrive or a virus scanner on Windows), the file is left untouched and the song is saved beside it as `<NAME>-backup.ptp`, with `FILE LOCKED: SAVED AS <NAME>-backup.ptp`; load it from LOAD like any song. A later locked save never replaces that backup: it writes `<NAME>-backup-2.ptp`, then `-backup-3`, and so on. |
 | COPY | Save as: save the song under a new name and keep the old file. The keyboard opens on `<NAME>-COPY` (`-COPY-2`, `-COPY-3`… if that is taken too). START saves it beside the old file, and the copy becomes the open song: its NAME changes and the next SAVE writes to the copy. A name you type that is already in use asks `SONG EXISTS - OVERWRITE?` again; it is never numbered for you. SELECT + B cancels and nothing changes. |
-| LOAD | Open file browser to load a project. With unsaved changes, **LOAD PROJECT?** asks first: A opens the browser, B keeps your work. A damaged song asks `FILE DAMAGED - REPAIR?` (see below). |
+| LOAD | Open file browser to load a project. With unsaved changes, **LOAD PROJECT?** asks first: A opens the browser, B keeps your work. A damaged song asks `FILE DAMAGED - REPAIR?` (see below). A PocketTracker song is converted as it opens (see [Opening PocketTracker songs](#opening-pockettracker-songs)). |
 | COLLECT | Copy the song and every sample and SoundFont it plays into `<home>/Songs/ProjectName/`. Move or share that folder and the song opens anywhere. If the folder is already there, choose REPLACE, NEW COPY (`ProjectName_2`) or CANCEL. Two different samples with the same file name are both kept, the second as `kick_2.wav`. |
 | EXPORT — MIX | Open the RENDER panel, set to a stereo WAV (offline, faster than real-time). |
 | EXPORT — STEMS | Open the RENDER panel, set to one stereo WAV stem per active track, plus reverb and delay send returns. |
@@ -1740,6 +1740,17 @@ A file that is not a readable song at all (not valid JSON) can't be repaired and
 **Songs from a newer TrackWerk.** A song saved by a newer TrackWerk that holds things this version doesn't know is not loaded, because saving it here would lose them. The status says `MADE WITH TRACKWERK 1.3.0 - UPDATE TO OPEN` (the version that saved it), or `MADE WITH A NEWER TRACKWERK` when the file doesn't say. The open song stays as it was, and the file is never changed. Update TrackWerk to open it. The same happens to a recovery file from a newer TrackWerk at RESUME: it isn't loaded and isn't deleted.
 
 WAV exports are saved to `<home>/Renders/` — `<home>` being PocketTracker's home folder (section 2) — with auto-incremented filenames (`ProjectName_0001.wav`). Stems are written to a per-project subfolder — `Renders/ProjectName/ProjectName_1.wav`, `_2.wav`, … — plus `_reverb.wav` / `_delay.wav` when those sends are in use.
+
+### Opening PocketTracker songs
+
+LOAD opens songs saved by PocketTracker as well as TrackWerk ones. The app tells them apart by what the file holds: a TrackWerk DX song records the oldest version that can read it, an upstream TrackWerk song has a Studio section, and a file with neither is taken as PocketTracker's and converted as it opens:
+
+- Their LEG command becomes ours (they store it under the number our PRB uses).
+- A DETUNE from a newer PocketTracker (one semitone either way, 1/128 steps) becomes the nearest of our 1/16 steps; ROOT stays as it is.
+- FILTER LD, K35 and NT are the same filters here.
+- What this app can't play (their MACRO and FM instrument types, TMB and CLR, their envelopes timed in milliseconds) is left at our defaults and listed in `Import Reports/<NAME>.txt`. The status says `POCKETTRACKER SONG - SEE IMPORT REPORT`, or `POCKETTRACKER SONG CONVERTED` when everything carried over.
+
+The conversion is only in memory: the file on the card isn't touched. The first SAVE asks `SAVE AS TRACKWERK DX SONG?`, because PocketTracker can't fully read a song saved here. A saves it; B saves nothing (`NOT SAVED`), and COPY saves it under a new name so the PocketTracker file stays as it was. Songs from TrackWerk and upstream TrackWerk open exactly as before.
 
 ### The RENDER panel
 

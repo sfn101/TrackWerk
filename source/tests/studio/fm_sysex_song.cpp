@@ -172,8 +172,7 @@ int main(int argc, char** argv) {
         assert(*back.instruments[2].sampleFilePath == studio::custom_uri(studio::kDx7Model, macros[0], macros[1], macros[2]));
         assert(back.instruments[2].fmVoice && *back.instruments[2].fmVoice == namedPlays);
         assert(!back.instruments[3].fmVoice && back.instruments[3].sampleFilePath == p.instruments[3].sampleFilePath);
-        std::printf("FM SYSEX → DX7: own voice with the Algorithm knob and a named sound, both as they played
-");
+        std::printf("FM SYSEX → DX7: own voice with the Algorithm knob and a named sound, both as they played\n");
     }
 
     // ── The callback plays the instrument's voice ──────────────────────────────────────────────

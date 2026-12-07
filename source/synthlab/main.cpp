@@ -3645,28 +3645,34 @@ int run_check(Lab& lab, const std::string& root) {
     };
     bool folderOk = true;
     const int md = studio::kFirstFolderModel;
-    if (studio::folder_synth(md)) {
-        const float p = peak(studio::preset_code(md, 0), studio::default_synth_params());
-        folderOk = p > .01f && p < 4.f && std::string(studio::model_name(md)) == "MD MINI" &&
+    if (studio::folder_synth(md))
+        folderOk = std::string(studio::model_name(md)) == "MD MINI" &&
                    studio::synth_control_count(md) > studio::kSynthParamsWrittenAlways;
-        // Every preset value is a byte (a table built wrong points at random memory).
-        const auto* fi = studio::folder_synth(md);
+    // Every built folder synth: its first sound plays at a sane level, every preset value is a byte (a table built
+    // wrong points at random memory), and its last knob (hidden when it has any; past the 16 slots upstream reads
+    // when it has that many) survives a .pti save and load.
+    for (int n = 0; n < studio::folder_built_count(); ++n) {
+        const int m = studio::folder_built_model(n);
+        const auto* fi = studio::folder_synth(m);
+        const float p = peak(studio::preset_code(m, 0), studio::default_synth_params());
+        bool ok = p > .01f && p < 4.f && fi->controlCount > 0;
         for (int pr = 0; pr < fi->presetCount; ++pr)
             for (int i = 0; fi->presets[pr].controls && i < fi->controlCount; ++i)
-                folderOk = folderOk && fi->presets[pr].controls[i] >= 0 && fi->presets[pr].controls[i] <= 255;
-        // A hidden knob (past the 16 slots upstream reads) survives a .pti save and load.
+                ok = ok && fi->presets[pr].controls[i] >= 0 && fi->presets[pr].controls[i] <= 255;
+        const int knob = fi->controlCount - 1, var = fi->presetCount > 2 ? 2 : fi->presetCount - 1;
         lab.active = 0;
-        lab.pick_model(md, 2);
-        lab.slot[0].params[40] = 77;
+        lab.pick_model(m, var);
+        lab.slot[0].params[knob] = 77;
         lab.apply_slot(0);
-        folderOk = folderOk && pt::ui::save_instrument_preset(*lab.host, *lab.fs, 0, path) &&
-                   lab.host->load_instrument_preset(1, path);
+        ok = ok && pt::ui::save_instrument_preset(*lab.host, *lab.fs, 0, path) && lab.host->load_instrument_preset(1, path);
         lab.read_slot(1);
-        folderOk = folderOk && lab.slot[1].model == md && lab.slot[1].variation == 2 && lab.slot[1].params[40] == 77;
-        if (f) std::fprintf(f, "%s: folder synth MD (peak %.3f, hidden knob back %d; code %d, model %d var %d)\n",
-                            folderOk ? "PASS" : "FAIL", p, lab.slot[1].params[40], studio::preset_code(md, 0),
+        ok = ok && lab.slot[1].model == m && lab.slot[1].variation == var && lab.slot[1].params[knob] == 77;
+        folderOk = folderOk && ok;
+        if (f) std::fprintf(f, "%s: folder synth %d %s (peak %.3f, %s knob %d back %d; model %d var %d)\n", ok ? "PASS" : "FAIL",
+                            m, fi->name, p, knob >= fi->shownControls ? "hidden" : "shown", knob, lab.slot[1].params[knob],
                             lab.slot[1].model, lab.slot[1].variation);
-    } else if (studio::folder_registered(md)) {
+    }
+    if (!studio::folder_synth(md) && studio::folder_registered(md)) {
         const float p = peak(studio::preset_code(md, 0), studio::default_synth_params());
         folderOk = p == 0.f && std::string(studio::model_name(md)) == "MISSING SYNTH";
         if (f) std::fprintf(f, "%s: missing folder synth is silent (peak %.3f)\n", folderOk ? "PASS" : "FAIL", p);
@@ -4029,10 +4035,18 @@ int fm_compare(const char* syx, const char* path) {
     return 0;
 }
 
+// Every model the dumps and the bench cover: the built-in ones, then the built folder synths.
+std::vector<int> every_model() {
+    std::vector<int> models;
+    for (int m = 0; m < studio::model_count(); ++m) models.push_back(m);
+    for (int i = 0; i < studio::folder_built_count(); ++i) models.push_back(studio::folder_built_model(i));
+    return models;
+}
+
 int dump_synths(const char* path, bool moving = false) {
     FILE* f = std::fopen(path, "w");
     if (!f) return 1;
-    for (int m = 0; m < studio::model_count(); ++m) {
+    for (int m : every_model()) {
         const int code = studio::preset_code(m, 0);
         if (code < 0) continue;
         const auto def = studio::preset_macros(code);
@@ -4184,7 +4198,7 @@ int bench(const char* path) {
     std::fprintf(f, "%-3s %-22s %8s %8s", "#", "model", "still%", "moving%");
     for (int d : devices) std::fprintf(f, " | %-14.14s %6s %5s", lab::device(d).name, "load%", "fit");
     std::fprintf(f, "\n");
-    for (int m = 0; m < studio::model_count(); ++m) {
+    for (int m : every_model()) {
         const int code = studio::preset_code(m, 0);
         if (code < 0) continue;
         const auto def = studio::preset_macros(code);

@@ -9,7 +9,7 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 
 | Batch | Items (build list numbers) | Status |
 |---|---|---|
-| 1 | mda ePiano + mda Piano (1); a generic Lab check for every folder synth | To do |
+| 1 | mda ePiano + mda Piano (1); a generic Lab check for every folder synth | Done |
 | 2 | ymfm: YM2612, YM2151 (+ DX21 patches), OPL2/OPL3, OPLL/VRC7 (2) | To do |
 | 3 | Game Boy, NES (3); AY-3-8910, SN76489 (4) | To do |
 | 4 | Plaits Alt: Analog Clap, Analog Percussion, Undertow, Scanned, Phase Flock (5) | To do |
@@ -26,7 +26,8 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 
 ## Effects kept aside (candidates for the instrument rack)
 
-_None yet._
+- **E.PIANO** (mda ePiano): tremolo / autopan LFO (Modulation, LFO rate): the rack's Tremolo/auto-pan or a mod; Overdrive (soft clip per note): the rack's Distortion; stereo width (per-note pan): comes with stereo output.
+- **PIANO** (mda Piano): the stereo comb of Stereo width (a short delay added to L, taken from R): a stereo-widener effect for the rack; it cancels in mono.
 
 ## Built ahead (not shown yet)
 
@@ -34,8 +35,31 @@ _None yet._
 
 ## For the move into the app
 
-_Per synth, filled as each one is built._
+- **E.PIANO:** MIT notice for mda (Paul Kellett; JUCE version M.I. Hollemans) in `docs/licenses/THIRD-PARTY-NOTICES.md`; help for Decay, Velocity sense, Fine tune, Random tune and the macros in `synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section; a picture (none yet). Adds 0.8 MB of sample data to the app.
+- **PIANO:** the same mda MIT notice; help for Decay, Velocity > hardness, Velocity > muffle, Velocity sense, the hidden tuning / output knobs and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet). Adds 1.2 MB of sample data.
 
 ## Synths
 
-_One block per synth (number and folder, source, commit, licence, CPU, level, effects, built ahead, app move)._
+### 130 E.PIANO (`mda_epiano`)
+
+- **Source:** mda ePiano, Paul Kellett, from `hollance/mda-plugins-juce` commit `552702479a9eac534f3abbf6e878a5eab473e0cb` (`EPiano/Source`), MIT. Only the sample table is compiled; `PluginProcessor.cpp.ref` is the DSP reference (renamed so the build skips its JUCE code).
+- **Port:** one voice = one note: the original's noteOn (keygroup, velocity layer, envelope, decay) and its per-sample loop (table step, linear interpolation, loop, treble boost). The sample table is shared static data, its loops crossfaded once at program start as the original's constructor does. Pitch follows `hz` on every render. Struck: decays on its own.
+- **Controls:** macros A Hardness, B Treble, C Velocity (a folder voice gets no velocity, so C is the strike's velocity: it picks the soft / middle / hard sample and the level). Knobs: Decay, Velocity sense (shown); Fine tune, Random tune (hidden).
+- **Left out:** Release (a folder voice has no note-off: the instrument's envelope plays the release; needs a note-off in `FolderVoice` to come back), Polyphony (TrackWerk's voices), and the effects above.
+- **Presets:** 8: the original's Default, Bright, Mellow (its Autopan and Tremolo need the LFO), plus Soft Touch, Bell Tine, Short Pluck, Long Ballad, Detuned.
+- **CPU:** 0.15 % of a PC core per voice (`--bench`), as light as the DX7 (0.15 %), under DCO POLY (0.33 %) and MD (0.65 %). Miyoo Mini estimate 10.6 %.
+- **Level:** peak 0.30 on its first sound at 220 Hz (velocity 100), about 7.5 dB under the DX7's first sound (0.70) and 6 dB under PIANO (0.59). Kept at the original's level (its 0.2 volume); a trim is a one-line change if the listen says so.
+- **Built ahead:** nothing (the stereo is only a per-note pan).
+- **Not proved:** no side-by-side render against the JUCE original (it needs JUCE). The code follows the original line by line; the listen decides.
+
+### 131 PIANO (`mda_piano`)
+
+- **Source:** mda Piano, Paul Kellett, from `hollance/mda-plugins-juce` commit `552702479a9eac534f3abbf6e878a5eab473e0cb` (`Piano/Source`), MIT. Only the sample table is compiled; `PluginProcessor.cpp.ref` is the DSP reference.
+- **Port:** one voice = one note: the original's noteOn (keygroup with hardness and velocity offset, tuning with random and stretch, muffling filter, envelope, decay) and its per-sample loop (table step, interpolation, loop, the per-note muffling low-pass). Shared static sample table. Pitch follows `hz` on every render. Struck.
+- **Controls:** macros A Hardness, B Muffle (open: higher is brighter, the original's Muffle shown inverted), C Velocity (the strike's velocity: hardness, muffling and level follow it). Knobs: Decay, Velocity > hardness, Velocity > muffle, Velocity sense (shown); Fine tune, Random tune, Stretch tune, Width (level trim), Soft pedal (the original's mod wheel / soft pedal controller) (hidden).
+- **Left out:** Release (no note-off in a folder voice: the instrument's envelope plays it), Polyphony, the stereo comb and per-note pan (the Width knob keeps the original's level trim, which is all of it a mono output hears).
+- **Presets:** the original's 8 factory programs (mda, Plain, Compressed, Dance, Concert, Dark, School, Broken Piano), each at velocity 100.
+- **CPU:** 0.19 % (still) / 0.15 % (moving) of a PC core per voice, like the DX7 (0.15 %), under DCO POLY (0.33 %). Miyoo Mini estimate 13 %.
+- **Level:** peak 0.59 on its first sound at 220 Hz, 1.5 dB under the DX7's first sound (0.70).
+- **Built ahead:** nothing.
+- **Not proved:** no side-by-side render against the JUCE original (it needs JUCE); the code follows it line by line.

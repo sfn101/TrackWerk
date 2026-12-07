@@ -3,3 +3,5 @@
 # reused and songs that use a removed synth show MISSING SYNTH instead of playing another one.
 128 md
 129 dx7
+130 mda_epiano
+131 mda_piano

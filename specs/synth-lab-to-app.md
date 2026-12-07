@@ -25,6 +25,7 @@ Started 2026-12-06. Synth work happens in the Synth Lab first (owner's decision,
 | 12 | What each control does, in one or two sentences, for every built-in synth; Plaits, Braids, Rings and Elements checked against Mutable's manuals | `studio/synth_help.h/.cpp` | Shared | `studio_help.cpp` and the manual take the same text |
 | 13 | `synthlab --dead-knobs <file>`: lists every control that changes nothing at either end | Lab `dead_knobs` | Lab only | Nothing |
 | 14 | The big animation draws the engine's own state, one figure per voice: GRAVITY balls, ORBIT bodies, RAIN drops, granular grains, DUB SIREN's pitch, ACID BOX's cutoff | `studio::SynthVisual`, `Synth::visual`, `AudioEngine::studioVisual` / `studioVisualTap` / `readStudioVisual`, `visuals::SceneInput::voices` | Shared engine and pictures; files unchanged | Studio's synth page reads the voices the same way and sets the tap while it shows the scene; the Visuals setting clears it |
+| 15 | **Move into the app / Move out of the app** on a folder synth's page: moves its folder between `synthlab/candidates/` and `native/studio/synths/` (number kept); takes effect at the next build | Lab `synth_move_button`, `synth_folder_name` | Lab only | Nothing: the app builds whatever folders are in `native/studio/synths/` |
 
 ## Stays in the Lab
 

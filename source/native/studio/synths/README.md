@@ -6,6 +6,9 @@ in `native/studio/synths/<name>/`. Synths being tried out are candidates, in the
 
 ## Moving a synth in or out
 
+- **From the Synth Lab:** the synth's page has **Move into the app** (a candidate) or **Move out of
+  the app** (one of TrackWerk's). It moves the folder as below, after a confirm; rebuild the Lab and the
+  app, then commit the move with git.
 - **In:** move the folder from `synthlab/candidates/` to here and build. CMake finds it on its own.
 - **Out:** move it back, or away. Songs and presets that use it still load: the engine shows
   **MISSING SYNTH** and plays silence until the folder comes back.

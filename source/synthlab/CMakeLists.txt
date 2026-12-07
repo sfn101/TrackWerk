@@ -34,6 +34,8 @@ target_include_directories(synthlab PRIVATE
         "${imgui_SOURCE_DIR}" "${imgui_SOURCE_DIR}/backends" "${PT_SHELL_DIR}"
         "${CMAKE_CURRENT_SOURCE_DIR}/../native/vendor/mutable")   # stmlib's Random, reset by --cores
 target_link_libraries(synthlab PRIVATE pt-ui winmm comdlg32 psapi)
+# The checkout's source folder: the "Move into the app" button moves synth folders inside it.
+target_compile_definitions(synthlab PRIVATE PT_SOURCE_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
 if(TARGET SDL2::SDL2-static)
     target_link_libraries(synthlab PRIVATE SDL2::SDL2-static)
 else()

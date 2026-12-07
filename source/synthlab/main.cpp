@@ -11,6 +11,8 @@
 #include <chrono>
 #include <unordered_map>
 #include <filesystem>
+#include <fstream>
+#include <set>
 #include <array>
 #include <atomic>
 #include <cstdarg>
@@ -1513,6 +1515,69 @@ void synth_list(Lab& lab) {
     ImGui::EndChild();
 }
 
+// A folder synth's folder name, from the registry the build keeps (native/studio/synths/registry.txt).
+std::string synth_folder_name(int model) {
+    std::ifstream reg(std::filesystem::u8path(PT_SOURCE_ROOT "/native/studio/synths/registry.txt"));
+    std::string line;
+    while (std::getline(reg, line)) {
+        int number = 0;
+        char name[64] = {};
+        if (std::sscanf(line.c_str(), "%d %63[a-z0-9_]", &number, name) == 2 && number == model) return name;
+    }
+    return {};
+}
+// "Move into the app" / "Move out of the app" for a folder synth: moves its folder between the Lab's
+// candidates (synthlab/candidates/) and the app's synths (native/studio/synths/). It keeps its number, so
+// songs that use it keep working; the move takes effect at the next build of the Lab and the app.
+void synth_move_button(Lab& lab, int model) {
+    if (model < studio::kFirstFolderModel) return;
+    static std::set<int> moved;   // moved this run: the running build still has the old place
+    ImGui::SameLine(0.f, 16.f);
+    if (moved.count(model)) {
+        ImGui::TextColored(ImVec4(1.f, .75f, .3f, 1.f), "Moved: rebuild the Lab to see it in its new place");
+        return;
+    }
+    const bool candidate = studio::folder_is_candidate(model);
+    const std::string folder = synth_folder_name(model);
+    ImGui::BeginDisabled(folder.empty());
+    if (ImGui::SmallButton(candidate ? "Move into the app" : "Move out of the app")) ImGui::OpenPopup("move synth");
+    ImGui::EndDisabled();
+    text_tooltip(candidate ? "Moves this synth's folder from the Lab's candidates into TrackWerk's own synths. "
+                             "TrackWerk plays it after its next build; it keeps its number, so songs and presets that use it stay the same."
+                           : "Moves this synth's folder out of TrackWerk, back to the Lab's candidates. Only the Lab builds it then: "
+                             "songs that use it show MISSING SYNTH in TrackWerk until it moves back.");
+    if (ImGui::BeginPopup("move synth")) {
+        const std::string name = studio::model_name(model);
+        const std::filesystem::path root = std::filesystem::u8path(PT_SOURCE_ROOT);
+        const std::filesystem::path app = root / "native/studio/synths" / folder, lab_dir = root / "synthlab/candidates" / folder;
+        const std::filesystem::path from = candidate ? lab_dir : app, to = candidate ? app : lab_dir;
+        ImGui::TextUnformatted(candidate ? fmt("Move %s into TrackWerk?", name.c_str()).c_str()
+                                         : fmt("Move %s out of TrackWerk?", name.c_str()).c_str());
+        ImGui::TextDisabled("%s", fmt("%s  ->  %s", from.lexically_relative(root).u8string().c_str(), to.lexically_relative(root).u8string().c_str()).c_str());
+        if (candidate)
+            ImGui::TextWrapped("It ships in the app from then on: its licence notice must be in docs/licenses/THIRD-PARTY-NOTICES.md "
+                               "(the Windows package check fails without it).");
+        if (ImGui::Button("Move")) {
+            std::error_code ec;
+            if (std::filesystem::exists(to, ec)) lab.status = "Not moved: " + to.u8string() + " already exists";
+            else {
+                std::filesystem::create_directories(to.parent_path(), ec);
+                std::filesystem::rename(from, to, ec);
+                if (ec) lab.status = "Not moved: " + ec.message();
+                else {
+                    moved.insert(model);
+                    lab.status = name + (candidate ? " moved into TrackWerk" : " moved out of TrackWerk") +
+                                 ". Rebuild the Lab and the app to use it there; commit the move with git.";
+                }
+            }
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
+}
+
 void synth_page(Lab& lab) {
     Slot& s = lab.slot[lab.active];
     if (!s.isSynth) {
@@ -1524,6 +1589,7 @@ void synth_page(Lab& lab) {
     else ImGui::Text("%s", studio::model_name(model));
     ImGui::SameLine();
     ImGui::TextDisabled("(model %d, %s, %s)", model, family_of(model), subgroup_of(model));
+    synth_move_button(lab, model);
     const float pickerTop = ImGui::GetCursorPosY();
     if (const Merged* g = merged_of(model)) {   // ENGINE / SHAPE / RESONATOR / MODEL: its first preset loads
         const std::vector<int> engines = engines_of(model);
@@ -3515,8 +3581,20 @@ int run_check(Lab& lab, const std::string& root) {
                             fmOk ? "PASS" : "FAIL", patchSame, algByte, lit + 1, offByte, lvlText.c_str(), algChoices,
                             sound(alg) != base, sound(off) != base, sound(lvl) != base);
     }
+    bool moveOk = true;
+    {   // The move button finds each folder synth's folder where the build took it from.
+        std::string where;
+        for (int i = 0; i < studio::folder_built_count(); ++i) {
+            const int m = studio::folder_built_model(i);
+            const std::string dir = std::string(studio::folder_is_candidate(m) ? "/synthlab/candidates/" : "/native/studio/synths/") + synth_folder_name(m);
+            const bool found = std::filesystem::exists(std::filesystem::u8path(PT_SOURCE_ROOT + dir + "/synth.h"));
+            moveOk = moveOk && found;
+            where += fmt(" %d%s", m, found ? dir.c_str() : " (folder not found)");
+        }
+        if (f) std::fprintf(f, "%s: move button finds the synth folders:%s\n", moveOk ? "PASS" : "FAIL", where.c_str());
+    }
     if (f) std::fclose(f);
-    return fmOk && same && midiOk && liveOk && capOk && layoutOk && muteOk && folderOk && visualsOk && kindsOk && knobsOk && releaseOk && picturesOk && ringCapOk && seqOk && envStopOk ? 0 : 1;
+    return moveOk && fmOk && same && midiOk && liveOk && capOk && layoutOk && muteOk && folderOk && visualsOk && kindsOk && knobsOk && releaseOk && picturesOk && ringCapOk && seqOk && envStopOk ? 0 : 1;
 }
 
 }  // namespace

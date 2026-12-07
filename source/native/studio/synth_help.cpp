@@ -404,7 +404,7 @@ std::string synth_control_help(int model, int slot) {
     if (model == kDubSirenModel && name == "Cutoff") return "The filter's cutoff.";
     if (model == kFmSysexModel && name == "Voice") return "The voice in the bank (32 voices).";
     if (model == kFmSysexModel && name == "Algorithm")
-        return "The DX7's algorithm, 1 to 32: which operators modulate which, and which ones you hear. Patch plays the voice's own. The picture draws it.";
+        return "The DX7's algorithm, 1 to 32: which operators modulate which, and which ones you hear. Patch plays the voice's own. The picture draws it. Picking another voice puts every operator control back to Patch.";
     if (model == kFmSysexModel && name == "Feedback")
         return "The looped operator's feedback, 0 to 7: more turns it from a sine towards a saw, then noise. Patch plays the voice's own.";
     if (model == kFmSysexModel && name.rfind("Op ", 0) == 0 && name.find("level") != std::string::npos)

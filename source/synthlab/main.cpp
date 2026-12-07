@@ -1693,6 +1693,10 @@ void synth_page(Lab& lab) {
             }
         }
         if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) { stored = -1; changed = true; }
+        // Another FM voice plays as stored: its own algorithm, feedback and levels (the knobs back to Patch).
+        if (model == studio::kFmSysexModel && (c.slot == studio::kFmBankParam || c.slot == studio::kFmVoiceParam) && stored != v &&
+            !(stored < 0 && v == def))
+            studio::fm_reset_operator_knobs(s.params);
         ImGui::EndDisabled();
         ImGui::PopID();
         knob_next();
@@ -3498,8 +3502,12 @@ int run_check(Lab& lab, const std::string& root) {
         studio::fm_playing_voice(code, off, nullptr, playing);
         const bool offByte = playing[(5 - lit) * 17 + 14] == 0 && stored[(5 - lit) * 17 + 14] > 0;
         const std::string lvlText = studio::synth_control_value(m, at + 2, lvl[size_t(studio::kHiddenSlot0 + 2)]);
+        studio::SynthParams picked = alg;   // another voice picked: the knobs back to Patch
+        picked[size_t(studio::kHiddenSlot0 + 2)] = 40;
+        picked[size_t(studio::kHiddenSlot0 + 13)] = 192;
+        studio::fm_reset_operator_knobs(picked);
         const uint64_t base = sound(p);
-        fmOk = patchSame && algChoices == 33 && algByte && offByte && lvlText == "9" &&
+        fmOk = picked == p && patchSame && algChoices == 33 && algByte && offByte && lvlText == "9" &&
                studio::synth_control_value(m, at + 2, -1) == "Patch" &&
                sound(alg) != base && sound(off) != base && sound(lvl) != base &&
                !studio::synth_control_help(m, studio::kHiddenSlot0).empty() && !studio::synth_control_help(m, studio::kHiddenSlot0 + 8).empty();

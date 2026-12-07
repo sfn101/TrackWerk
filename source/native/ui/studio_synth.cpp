@@ -101,6 +101,7 @@ void fm_step(AppState& s,FileSystem* fs,int param,int direction,bool coarse){
  const int voices=std::max(1,fm_library_voice_count(lib,bank));
  voice=param==studio::kFmVoiceParam?std::clamp(voice+direction*(coarse?8:1),0,voices-1):std::min(voice,voices-1);
  auto& p=s.studioDraft.studioSynthParams;
+ if(studio::fm_index_value(bank)!=p[studio::kFmBankParam]||studio::fm_index_value(voice)!=p[studio::kFmVoiceParam])studio::fm_reset_operator_knobs(p);
  p[studio::kFmBankParam]=studio::fm_index_value(bank);
  p[studio::kFmVoiceParam]=studio::fm_index_value(voice);
  studio::fm_sysex::PackedVoice v{};

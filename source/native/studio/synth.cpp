@@ -1243,6 +1243,7 @@ void fm_playing_voice(int code,const SynthParams& p,const uint8_t* own,uint8_t* 
   if(p[size_t(kFmSwitchSlot+op)]>=0&&hidden_choice(p[size_t(kFmSwitchSlot+op)],2)==1)level=0;
  }
 }
+void fm_reset_operator_knobs(SynthParams& p){for(int i=kFmAlgorithmSlot;i<kFmSwitchSlot+6;++i)p[size_t(i)]=-1;}
 void Synth::set_lyric(const uint8_t* packed){
  if(!packed){s_->lyricSet=false;return;}
  std::memcpy(s_->lyric,packed,sizeof(s_->lyric));

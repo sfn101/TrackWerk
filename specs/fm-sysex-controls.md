@@ -21,6 +21,11 @@ levels. Now the DX7 front panel's main controls work on any voice, and the synth
   bit for bit as before (proved with `--dump-synths` and `--dump-moving`).
 - **Off** works like the DX7's operator buttons: the operator's level goes to 0 while it is off; the voice keeps
   its own level. At level 0 Plaits leaves an operator about 84 dB down, not exactly silent (vendor code unchanged).
+- **Picking another voice** (Bank, Voice or a preset) puts every operator knob back to Patch
+  (`studio::fm_reset_operator_knobs`, called by the Lab and by Studio's bank/voice step), so the new voice plays
+  as stored, its own algorithm included. The knobs never write into the voice: a voice file or the song's copy of
+  it stays as it was. The knob values are saved with the instrument like any synth setting; saving them into a
+  voice (a voice save) is for later, here or in the next FM synth.
 - How it works: `studio::fm_playing_voice` builds the 128 packed bytes the engine plays (the instrument's voice or
   the built-in one) and writes the knobs over bytes 110 (algorithm), 111 bits 0-2 (feedback) and each operator's
   output level. The engine reloads the voice only when those bytes change.

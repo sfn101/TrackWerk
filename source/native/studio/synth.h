@@ -100,6 +100,8 @@ void fm_builtin_voice(int bank, int voice, uint8_t* out);
 // its bank and voice (else its named sound) pick, with the ALGORITHM, FEEDBACK, OP LEVEL and OP switch knobs
 // over it. The engine plays exactly this; the picture draws its algorithm.
 void fm_playing_voice(int code, const std::array<int, 48>& params, const uint8_t* own, uint8_t* out);
+// Puts the operator knobs back to Patch: picking another voice plays it as stored, its own algorithm included.
+void fm_reset_operator_knobs(std::array<int, 48>& params);
 inline constexpr bool is_vintage_model(int model) {
     return model >= kVintageFirstModel && model < kVintageFirstModel + kVintageModelCount;
 }

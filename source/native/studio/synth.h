@@ -4,6 +4,7 @@
 #include <memory>
 #include <string>
 #include "synth_params.h"
+#include "dx7_factory.h"
 namespace studio {
 constexpr int variations = 4; // Legacy URI stride; never change.
 int variation_count();
@@ -86,6 +87,18 @@ std::array<int, 2> fm_preset_voice(int variation);
 // Copies built-in voice `voice` (0…31) of built-in bank `bank` (0…2), 128 packed bytes, into `out`;
 // out-of-range indices are clamped.
 void fm_builtin_voice(int bank, int voice, uint8_t* out);
+// DX7 (studio/synths/dx7/): a folder synth, number 129 in synths/registry.txt. It shares FM SYSEX's bank list
+// and stored voice; its Bank and Voice are its controls 0 and 1, and its first banks are the DX7's eight
+// factory banks (dx7_factory.h) where FM SYSEX has Plaits' three.
+inline constexpr int kDx7Model = 129;
+inline constexpr bool is_fm_bank_model(int model) { return model == kFmSysexModel || model == kDx7Model; }
+inline constexpr int fm_bank_param(int model) { return model == kDx7Model ? 0 : kFmBankParam; }
+inline constexpr int fm_voice_param(int model) { return fm_bank_param(model) + 1; }
+inline constexpr int fm_factory_banks(int model) { return model == kDx7Model ? kDx7FactoryBanks : kFmFactoryBanks; }
+// The bank's built-in voice (Plaits' for FM SYSEX, the DX7's ROMs for DX7), 128 packed bytes; clamped.
+void fm_factory_voice(int model, int bank, int voice, uint8_t* out);
+// The bank and voice of a named sound of FM SYSEX or DX7; {0, 0} otherwise.
+std::array<int, 2> fm_preset_voice(int model, int variation);
 inline constexpr bool is_vintage_model(int model) {
     return model >= kVintageFirstModel && model < kVintageFirstModel + kVintageModelCount;
 }

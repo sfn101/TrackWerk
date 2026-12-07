@@ -44,6 +44,17 @@ void draw_wave(Canvas& c, int x, int y, int w, int h, Wave wave, const std::stri
 // fold: a wavefolder instead of soft clipping. drive 0..1.
 void draw_shaper(Canvas& c, int x, int y, int w, int h, float drive, bool fold, const std::string& title, const Theme& t);
 
+// FM: the algorithm of `voice` (128 packed DX7 bytes, nullptr: algorithm 1) as FM SYSEX's scene draws it.
+void draw_fm_algorithm(Canvas& c, int x, int y, int w, int h, const uint8_t* voice, const std::string& title, const Theme& t);
+// A DX7 envelope (rates and levels 0..99, the voice's order): L4 -> L1 -> L2 -> L3 held -> L4. pitch: a pitch
+// envelope, with its middle (level 50, the note) marked.
+void draw_dx7_envelope(Canvas& c, int x, int y, int w, int h, const uint8_t rate[4], const uint8_t level[4], bool pitch,
+                       const std::string& title, const Theme& t);
+// A DX7 operator's keyboard level scaling: depth and curve (0 -LIN, 1 -EXP, 2 +EXP, 3 +LIN) either side of the
+// break point (0..99, A-1..C8).
+void draw_dx7_scaling(Canvas& c, int x, int y, int w, int h, int breakPoint, int leftDepth, int rightDepth, int leftCurve,
+                      int rightCurve, const std::string& title, const Theme& t);
+
 // ── the XY pad ──────────────────────────────────────────────────────────────────────────────────
 // X is macro A, Y macro B (0..255, up is more). The dot glides (Canvas::tween); with motion a ring breathes.
 void draw_xy_pad(Canvas& c, int x, int y, int w, int h, int a, int b, uint64_t ms, bool motion, const std::string& hint, const Theme& t);

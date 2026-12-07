@@ -1662,16 +1662,30 @@ void dx7_voice_editor(Lab& lab, const Slot& s) {
         for (int i = 0; i < 10; ++i) v[145 + i] = static_cast<uint8_t>(name[i] >= 32 && name[i] < 127 ? name[i] : ' ');
         edited = true;
     }
+    namespace vis = pt::ui::visuals;
+    const pt::ui::Theme& theme = lab.pics.theme;
+    picture(lab, 330, 150, 1.f, "The algorithm: which operators modulate which, and which ones you hear (the bottom row).",
+            [&](pt::ui::Canvas& cv, int x, int y) { vis::draw_fm_algorithm(cv, x, y, 330, 150, packed.data(), "Algorithm", theme); });
+    knob_next();
     param("Algorithm", 134, 0, 31, nullptr, [](int a) { return std::to_string(a + 1); });
     param("Feedback", 135, 0, 7);
-    param("Osc key sync", 136, 0, 1, kOffOn);
+    ImGui::BeginDisabled();   // stored and kept, but this engine does not play it yet
+    param("Key sync (not yet)", 136, 0, 1, kOffOn);
+    ImGui::EndDisabled();
     param("Transpose", 144, 0, 48, nullptr, [&](int t) { return note(t + 36); });   // C1..C5, 24 = C3 (none)
     ImGui::NewLine();
     ImGui::TextDisabled("Pitch envelope (level 50 = the note)");
+    picture(lab, vis::kSmallW, vis::kSmallH, kSmallScale, "The pitch envelope: up is higher, the middle line the note itself.",
+            [&](pt::ui::Canvas& cv, int x, int y) { vis::draw_dx7_envelope(cv, x, y, vis::kSmallW, vis::kSmallH, v + 126, v + 130, true, "Pitch env", theme); });
+    knob_next();
     for (int i = 0; i < 4; ++i) param(fmt("Pitch rate %d", i + 1).c_str(), 126 + i, 0, 99);
     for (int i = 0; i < 4; ++i) param(fmt("Pitch level %d", i + 1).c_str(), 130 + i, 0, 99);
     ImGui::NewLine();
     ImGui::TextDisabled("LFO");
+    static const int kLfoShape[6] = {0, 3, 2, 6, 1, 8};   // the DX7's waves as draw_lfo's shapes
+    picture(lab, vis::kSmallW, vis::kSmallH, kSmallScale, "The LFO's wave.",
+            [&](pt::ui::Canvas& cv, int x, int y) { vis::draw_lfo(cv, x, y, vis::kSmallW, vis::kSmallH, kLfoShape[std::min<int>(v[142], 5)], -1.f, "LFO", theme); });
+    knob_next();
     param("LFO wave", 142, 0, 5, kWaves);
     param("LFO speed", 137, 0, 99);
     param("LFO delay", 138, 0, 99);
@@ -1694,9 +1708,15 @@ void dx7_voice_editor(Lab& lab, const Slot& s) {
         param("Freq fine", b + 19, 0, 99);
         param("Detune", b + 20, 0, 14, nullptr, [](int d) { return fmt("%+d", d - 7); });
         ImGui::NewLine();
+        picture(lab, vis::kSmallW, vis::kSmallH, kSmallScale, "This operator's envelope: rate 1 to level 1, 2 to 2, 3 to 3 (held), 4 back to level 4.",
+                [&](pt::ui::Canvas& cv, int x, int y) { vis::draw_dx7_envelope(cv, x, y, vis::kSmallW, vis::kSmallH, v + b, v + b + 4, false, fmt("OP%d env", op), theme); });
+        knob_next();
         for (int i = 0; i < 4; ++i) param(fmt("EG rate %d", i + 1).c_str(), b + i, 0, 99);
         for (int i = 0; i < 4; ++i) param(fmt("EG level %d", i + 1).c_str(), b + 4 + i, 0, 99);
         ImGui::NewLine();
+        picture(lab, vis::kSmallW, vis::kSmallH, kSmallScale, "Keyboard level scaling: across the keys, how much louder (up) or softer (down) this operator plays either side of the break point.",
+                [&](pt::ui::Canvas& cv, int x, int y) { vis::draw_dx7_scaling(cv, x, y, vis::kSmallW, vis::kSmallH, v[b + 8], v[b + 9], v[b + 10], v[b + 11], v[b + 12], "Key scaling", theme); });
+        knob_next();
         param("Break point", b + 8, 0, 99, nullptr, [&](int p) { return note(p + 21); });   // A-1 .. C8, 39 = C3
         param("Left depth", b + 9, 0, 99);
         param("Right depth", b + 10, 0, 99);
@@ -1862,11 +1882,25 @@ void synth_page(Lab& lab) {
             case studio::ControlKind::LIST:
             case studio::ControlKind::SWITCH: {
                 int values[studio::kMaxChoices];
-                const int n = studio::synth_control_choices(model, i, values);
+                int n = studio::synth_control_choices(model, i, values);
+                // FM SYSEX and DX7: only the banks there are (the built-in ones, then the SysEx folder's files, by
+                // name), and the voices each holds, by name, as Studio steps through them.
+                const bool fmBank = studio::is_fm_bank_model(model) && c.slot == studio::fm_bank_param(model);
+                const bool fmVoice = studio::is_fm_bank_model(model) && c.slot == studio::fm_voice_param(model);
+                const int fmBankNow = studio::fm_bank_index(s.params[static_cast<size_t>(studio::fm_bank_param(model))]);
+                if (fmBank || fmVoice) {
+                    if (!lab.fmLib.scanned) pt::ui::fm_library_scan(lab.fmLib, *lab.fs);
+                    n = std::min(n, fmBank ? pt::ui::fm_library_bank_count(lab.fmLib, model)
+                                           : std::max(1, pt::ui::fm_library_voice_count(lab.fmLib, fmBankNow, model)));
+                }
                 std::vector<std::string> names;
                 int at = 0, reset = 0, best = 1 << 30, bestReset = 1 << 30;
                 for (int k = 0; k < n; ++k) {
-                    names.push_back(studio::synth_control_value(model, i, values[k]));
+                    studio::fm_sysex::PackedVoice fv{};
+                    if (fmBank) names.push_back(pt::ui::fm_library_bank_label(lab.fmLib, k, model));
+                    else if (fmVoice && pt::ui::fm_library_voice(lab.fmLib, fmBankNow, k, fv, model))
+                        names.push_back(std::to_string(k + 1) + " " + studio::fm_sysex::voice_name(fv));
+                    else names.push_back(studio::synth_control_value(model, i, values[k]));
                     if (std::abs(values[k] - v) < best) { best = std::abs(values[k] - v); at = k; }
                     if (std::abs(values[k] - def) < bestReset) { bestReset = std::abs(values[k] - def); reset = k; }
                 }
@@ -3807,6 +3841,44 @@ int run_check(Lab& lab, const std::string& root) {
 // knob unset, one line each. Two builds' files match when a change left every default sound as it was.
 // moving: macros A and B sweep as in --bench (a new value every 64 samples), to prove an optimisation keeps
 // the moving sound bit for bit too.
+// `synthlab --fm-compare <file.syx> <log>`: the file's first voice on FM SYSEX and on DX7, same macros, same
+// notes: each one's render time (best of 5, 10 s of sound), level and brightness (the RMS frequency of the sound,
+// sqrt(mean d^2 / mean x^2), a stand-in for the spectral centroid).
+int fm_compare(const char* syx, const char* path) {
+    std::ifstream in(std::filesystem::u8path(syx), std::ios::binary);
+    const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const studio::fm_sysex::Bank bank = studio::fm_sysex::parse(bytes.data(), bytes.size());
+    FILE* f = std::fopen(path, "w");
+    if (!f || bank.count < 1) { if (f) std::fclose(f); return 1; }
+    const auto& voice = bank.voices[0];
+    for (int model : {studio::kFmSysexModel, studio::kDx7Model}) {
+        const int code = studio::custom_code(model, 128, 128, 200);
+        double best = 1e9, sum2 = 0, diff2 = 0, peak = 0;
+        for (int run = 0; run < 5; ++run) {
+            studio::Synth synth;
+            synth.set_fm_voice(voice.data());
+            const auto t0 = std::chrono::steady_clock::now();
+            float prev = 0;
+            for (int note = 0; note < 10; ++note) {   // ten one-second notes, A2 to C#5 in fourths
+                const float hz = 110.f * std::exp2(note * 5.f / 12.f);
+                synth.start(code);
+                synth.update(code, studio::default_synth_params());
+                for (int i = 0; i < 48000; ++i) {
+                    const float x = synth.next(hz, 48000.f);
+                    if (run == 0) { sum2 += double(x) * x; diff2 += double(x - prev) * (x - prev); peak = std::max(peak, double(std::fabs(x))); }
+                    prev = x;
+                }
+            }
+            best = std::min(best, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+        }
+        const double rms = std::sqrt(sum2 / 480000.0), hz = 48000.0 / (2 * 3.14159265358979) * std::sqrt(diff2 / std::max(sum2, 1e-30));
+        std::fprintf(f, "%-9s render %.1f ms for 10 s (%.2f %% of one core), level %.1f dB RMS (peak %.1f dB), brightness %.0f Hz\n",
+                     studio::model_name(model), best, best / 100.0, 20 * std::log10(std::max(rms, 1e-9)), 20 * std::log10(std::max(peak, 1e-9)), hz);
+    }
+    std::fclose(f);
+    return 0;
+}
+
 int dump_synths(const char* path, bool moving = false) {
     FILE* f = std::fopen(path, "w");
     if (!f) return 1;
@@ -4136,6 +4208,7 @@ int dead_knobs(const char* path) {
 
 int main(int argc, char** argv) {
     if (argc > 2 && std::strcmp(argv[1], "--dump-synths") == 0) return dump_synths(argv[2]);
+    if (argc > 3 && std::strcmp(argv[1], "--fm-compare") == 0) return fm_compare(argv[2], argv[3]);
     if (argc > 2 && std::strcmp(argv[1], "--dead-knobs") == 0) return dead_knobs(argv[2]);
     if (argc > 2 && std::strcmp(argv[1], "--bench") == 0) return bench(argv[2]);
     if (argc > 2 && std::strcmp(argv[1], "--cores") == 0) return cores_test(argv[2]);

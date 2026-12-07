@@ -1,0 +1,8 @@
+ymfm by Aaron Giles
+https://github.com/aaronsgiles/ymfm
+commit 3057ed73426ab3de76e76e145834002c1a265ca1
+licence: BSD-3-Clause (LICENSE)
+
+Only the chip files the Synth Lab's FM chip candidates need, unchanged: the FM core (ymfm.h, ymfm_fm.*),
+OPN (YM2612), OPM (YM2151), OPL (OPL2/OPL3, OPLL/VRC7), and the ADPCM, SSG and PCM files those chip
+sources reference. Left out: OPQ, OPZ, the misc chips, the examples.

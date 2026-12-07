@@ -43,6 +43,7 @@
 #include "studio/synth_help.h"
 #include "studio/folder_synth.h"
 #include "ui/app_state.h"
+#include "ui/fm_library.h"
 #include "ui/canvas.h"
 #include "ui/help_text.h"
 #include "ui/modules/modulation.h"
@@ -1035,6 +1036,27 @@ struct Lab {
         s.isSynth = true;
         return true;
     }
+    // FM SYSEX and DX7: the .syx banks of the SysEx folder (after the built-in ones), as Studio lists them.
+    pt::ui::FmLibrary fmLib;
+    // The instrument's own voice (nullptr: none, the built-in bank plays), to the instrument and the engine.
+    void set_fm_voice(const studio::fm_sysex::PackedVoice* v) {
+        const Slot& s = slot[active];
+        const std::optional<std::array<uint8_t, 128>> voice = v ? std::optional<std::array<uint8_t, 128>>(*v) : std::nullopt;
+        if (host->update_studio_synth(active, uri_of(s), s.params, &voice)) ins().fmVoice = voice;
+    }
+    // After Bank or Voice changed: a file bank's voice is copied into the instrument (the song keeps it, as in
+    // Studio); a built-in one needs no copy. The edits of the voice editor go with the old voice.
+    void load_fm_voice() {
+        const Slot& s = slot[active];
+        const int m = s.model;
+        if (!studio::is_fm_bank_model(m)) return;
+        pt::ui::fm_library_scan(fmLib, *fs);
+        const int bank = studio::fm_bank_index(s.params[static_cast<size_t>(studio::fm_bank_param(m))]);
+        const int voice = studio::fm_voice_index(s.params[static_cast<size_t>(studio::fm_voice_param(m))]);
+        studio::fm_sysex::PackedVoice v{};
+        const bool file = bank >= studio::fm_factory_banks(m) && pt::ui::fm_library_voice(fmLib, bank, voice, v, m);
+        set_fm_voice(file ? &v : nullptr);
+    }
     void pick_model(int model, int variation) {
         Slot& s = slot[active];
         s.model = model;
@@ -1045,6 +1067,7 @@ struct Lab {
         s.params = studio::default_synth_params();   // each model reads its own parameters
         s.xy[0] = s.xy[1] = -1;                      // a new engine: the pad's own defaults
         apply_slot(active);
+        if (studio::is_fm_bank_model(model)) set_fm_voice(nullptr);   // a named sound plays its built-in voice
     }
     // An instrument field changed: the engine and the notes already sounding hear it.
     void push_edit(const Instrument& before) {
@@ -1578,6 +1601,120 @@ void synth_move_button(Lab& lab, int model) {
     }
 }
 
+// DX7: every parameter of the voice, as the DX7's own edit mode has them. It edits the instrument's copy
+// of the voice (Instrument::fmVoice, saved with the song and the .pti): the banks and named sounds never
+// change. Picking another voice or named sound replaces the copy. The engine reads it at the next note.
+void dx7_voice_editor(Lab& lab, const Slot& s) {
+    using studio::fm_sysex::PackedVoice;
+    const int m = s.model;
+    PackedVoice packed{};
+    if (lab.ins().fmVoice) packed = *lab.ins().fmVoice;
+    else {
+        const int code = s.custom ? studio::custom_code(m, s.macro[0], s.macro[1], s.macro[2]) : studio::preset_code(m, s.variation);
+        int bank = studio::fm_bank_index(s.params[static_cast<size_t>(studio::fm_bank_param(m))]);
+        int voice = studio::fm_voice_index(s.params[static_cast<size_t>(studio::fm_voice_param(m))]);
+        if (s.params[static_cast<size_t>(studio::fm_bank_param(m))] < 0 && s.params[static_cast<size_t>(studio::fm_voice_param(m))] < 0 && !s.custom) {
+            const auto named = studio::fm_preset_voice(m, studio::preset_variation(code));
+            bank = named[0];
+            voice = named[1];
+        }
+        studio::fm_factory_voice(m, std::min(bank, studio::fm_factory_banks(m) - 1), voice, packed.data());
+    }
+    uint8_t v[155];
+    studio::fm_sysex::unpack_voice(packed.data(), v);
+    bool edited = false;
+    // One parameter: a knob over lo..hi, or a list when it has names; `text` writes the value.
+    const auto param = [&](const char* label, int at, int lo, int hi, const char* const* names = nullptr,
+                           const std::function<std::string(int)>& text = {}) {
+        int value = std::clamp(static_cast<int>(v[at]), lo, hi);
+        ImGui::PushID(at);
+        bool moved;
+        if (names) {
+            std::vector<std::string> list;
+            for (int k = lo; k <= hi; ++k) list.push_back(names[k - lo]);
+            int index = value - lo;
+            moved = chooser(label, &index, list, index, 120.f);
+            value = index + lo;
+        } else {
+            moved = knob(label, &value, lo, hi, value, text ? text(value) : std::to_string(value));
+        }
+        ImGui::PopID();
+        if (moved) { v[at] = static_cast<uint8_t>(value); edited = true; }
+        knob_next();
+    };
+    static const char* const kOffOn[] = {"Off", "On"};
+    static const char* const kWaves[] = {"Triangle", "Saw down", "Saw up", "Square", "Sine", "Sample & hold"};
+    static const char* const kCurves[] = {"-LIN", "-EXP", "+EXP", "+LIN"};
+    static const char* const kModes[] = {"Ratio", "Fixed"};
+    static const char* const kNotes[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+    const auto note = [](int n) { return fmt("%s%d", kNotes[n % 12], n / 12 - 2); };   // Yamaha's names: middle C is C3
+    char name[11] = {};
+    for (int i = 0; i < 10; ++i) name[i] = static_cast<char>(v[145 + i] >= 32 && v[145 + i] < 127 ? v[145 + i] : ' ');
+
+    ImGui::SeparatorText("DX7 voice: every parameter");
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    ImGui::TextWrapped("%s", fmt("\"%s\"%s. Edits the instrument's copy of the voice (saved with the song and the .pti); "
+                                  "the banks and named sounds never change. Picking another voice starts from it again. "
+                                  "Heard from the next note.", name, lab.ins().fmVoice ? "" : " (built-in)").c_str());
+    ImGui::PopStyleColor();
+    ImGui::SetNextItemWidth(160.f);
+    if (ImGui::InputText("Name", name, sizeof(name))) {
+        for (int i = 0; i < 10; ++i) v[145 + i] = static_cast<uint8_t>(name[i] >= 32 && name[i] < 127 ? name[i] : ' ');
+        edited = true;
+    }
+    param("Algorithm", 134, 0, 31, nullptr, [](int a) { return std::to_string(a + 1); });
+    param("Feedback", 135, 0, 7);
+    param("Osc key sync", 136, 0, 1, kOffOn);
+    param("Transpose", 144, 0, 48, nullptr, [&](int t) { return note(t + 36); });   // C1..C5, 24 = C3 (none)
+    ImGui::NewLine();
+    ImGui::TextDisabled("Pitch envelope (level 50 = the note)");
+    for (int i = 0; i < 4; ++i) param(fmt("Pitch rate %d", i + 1).c_str(), 126 + i, 0, 99);
+    for (int i = 0; i < 4; ++i) param(fmt("Pitch level %d", i + 1).c_str(), 130 + i, 0, 99);
+    ImGui::NewLine();
+    ImGui::TextDisabled("LFO");
+    param("LFO wave", 142, 0, 5, kWaves);
+    param("LFO speed", 137, 0, 99);
+    param("LFO delay", 138, 0, 99);
+    param("Pitch mod depth", 139, 0, 99);
+    param("Amp mod depth", 140, 0, 99);
+    param("LFO key sync", 141, 0, 1, kOffOn);
+    param("Pitch mod sens", 143, 0, 7);
+    ImGui::NewLine();
+    for (int op = 1; op <= 6; ++op) {
+        const int b = (6 - op) * 21;   // the voice keeps OP6 first
+        const std::string mode = v[b + 17] ? "fixed" : "ratio";
+        if (!ImGui::CollapsingHeader(fmt("Operator %d  (level %d, %s)###dx7op%d", op, v[b + 16], mode.c_str(), op).c_str())) continue;
+        ImGui::PushID(op);
+        param("Output level", b + 16, 0, 99);
+        param("Osc mode", b + 17, 0, 1, kModes);
+        param("Freq coarse", b + 18, 0, 31, nullptr, [&](int c) {
+            if (v[b + 17]) return fmt("%d Hz", c % 4 == 0 ? 1 : c % 4 == 1 ? 10 : c % 4 == 2 ? 100 : 1000);
+            return c == 0 ? std::string("0.50") : fmt("%d.00", c);
+        });
+        param("Freq fine", b + 19, 0, 99);
+        param("Detune", b + 20, 0, 14, nullptr, [](int d) { return fmt("%+d", d - 7); });
+        ImGui::NewLine();
+        for (int i = 0; i < 4; ++i) param(fmt("EG rate %d", i + 1).c_str(), b + i, 0, 99);
+        for (int i = 0; i < 4; ++i) param(fmt("EG level %d", i + 1).c_str(), b + 4 + i, 0, 99);
+        ImGui::NewLine();
+        param("Break point", b + 8, 0, 99, nullptr, [&](int p) { return note(p + 21); });   // A-1 .. C8, 39 = C3
+        param("Left depth", b + 9, 0, 99);
+        param("Right depth", b + 10, 0, 99);
+        param("Left curve", b + 11, 0, 3, kCurves);
+        param("Right curve", b + 12, 0, 3, kCurves);
+        ImGui::NewLine();
+        param("Rate scaling", b + 13, 0, 7);
+        param("Amp mod sens", b + 14, 0, 3);
+        param("Velocity sens", b + 15, 0, 7);
+        ImGui::NewLine();
+        ImGui::PopID();
+    }
+    if (edited) {
+        const PackedVoice changed = studio::fm_sysex::pack_voice(v);
+        lab.set_fm_voice(&changed);
+    }
+}
+
 void synth_page(Lab& lab) {
     Slot& s = lab.slot[lab.active];
     if (!s.isSynth) {
@@ -1687,6 +1824,7 @@ void synth_page(Lab& lab) {
     Instrument& in = lab.ins();
     const Instrument before = in;
     bool insChanged = false;               // the instrument's, as Studio's cards reach them (push_edit)
+    bool fmPicked = false;                 // FM SYSEX or DX7: Bank or Voice changed (load_fm_voice)
     const Pictures& pics = lab.pics;
 
     // One synth control, drawn by its kind: a knob, a list, a switch, or FROGGY's words.
@@ -1760,9 +1898,11 @@ void synth_page(Lab& lab) {
         }
         if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) { stored = -1; changed = true; }
         // Another FM voice plays as stored: its own algorithm, feedback and levels (the knobs back to Patch).
-        if (model == studio::kFmSysexModel && (c.slot == studio::kFmBankParam || c.slot == studio::kFmVoiceParam) && stored != v &&
-            !(stored < 0 && v == def))
-            studio::fm_reset_operator_knobs(s.params);
+        if (studio::is_fm_bank_model(model) && (c.slot == studio::fm_bank_param(model) || c.slot == studio::fm_voice_param(model)) &&
+            stored != v && !(stored < 0 && v == def)) {
+            if (model == studio::kFmSysexModel) studio::fm_reset_operator_knobs(s.params);
+            fmPicked = true;
+        }
         ImGui::EndDisabled();
         ImGui::PopID();
         knob_next();
@@ -1858,6 +1998,7 @@ void synth_page(Lab& lab) {
 
     // 2-6. The synth's own groups: filter, envelope, movement, output, space.
     for (int r = 2; r <= 6; ++r) synth_groups(r);
+    if (model == studio::kDx7Model) dx7_voice_editor(lab, s);
 
     // Then the instrument's, below everything the synth has (owner's rule): filter and drive (Studio's Filter / Drive
     // card), the volume envelope (Studio's ADSR card: the instrument MOD sent to VOL), level, pan and tune.
@@ -1944,6 +2085,7 @@ void synth_page(Lab& lab) {
     }
 
     if (changed) lab.apply_slot(lab.active);
+    if (fmPicked) lab.load_fm_voice();
     if (insChanged) lab.push_edit(before);
 }
 
@@ -3593,8 +3735,70 @@ int run_check(Lab& lab, const std::string& root) {
         }
         if (f) std::fprintf(f, "%s: move button finds the synth folders:%s\n", moveOk ? "PASS" : "FAIL", where.c_str());
     }
+    bool dx7Ok = false;
+    {   // The DX7 voice editor: every factory voice unpacks and packs back to the same bytes; an edit of the
+        // instrument's copy changes the DX7's sound; a named sound plays its built-in voice again. TEST.syx
+        // (a copy of ROM1A's E.PIANO 1) loads in DX7 and FM SYSEX alike.
+        using studio::fm_sysex::PackedVoice;
+        int roundTrip = 0, voices = 0;
+        for (int model : {studio::kDx7Model, studio::kFmSysexModel})
+            for (int b = 0; b < studio::fm_factory_banks(model); ++b)
+                for (int k = 0; k < 32; ++k) {
+                    PackedVoice pv{};
+                    uint8_t one[155];
+                    studio::fm_factory_voice(model, b, k, pv.data());
+                    studio::fm_sysex::unpack_voice(pv.data(), one);
+                    // Every parameter comes back (a few ROM voices carry unused bits, which no engine reads).
+                    uint8_t again[155];
+                    studio::fm_sysex::unpack_voice(studio::fm_sysex::pack_voice(one).data(), again);
+                    roundTrip += std::memcmp(one, again, sizeof(one)) == 0;
+                    ++voices;
+                }
+        PackedVoice epiano{};
+        studio::fm_factory_voice(studio::kDx7Model, 0, 10, epiano.data());
+        uint8_t one[155];
+        studio::fm_sysex::unpack_voice(epiano.data(), one);
+        one[134] = 31;   // algorithm 32: six carriers
+        const PackedVoice edited = studio::fm_sysex::pack_voice(one);
+        const int code = studio::preset_code(studio::kDx7Model, 0);   // E.Piano 1
+        const auto sound = [&](const uint8_t* voice) {
+            studio::Synth synth;
+            synth.set_fm_voice(voice);
+            synth.start(code);
+            synth.update(code, studio::default_synth_params());
+            uint64_t h = 1469598103934665603ull;
+            for (int i = 0; i < 12000; ++i) {
+                const float x = synth.next(220.f, 48000.f);
+                uint32_t bits;
+                std::memcpy(&bits, &x, 4);
+                h = (h ^ bits) * 1099511628211ull;
+            }
+            return h;
+        };
+        const bool editHeard = sound(edited.data()) != sound(nullptr) && sound(epiano.data()) == sound(nullptr);
+        lab.active = 0;
+        lab.pick_model(studio::kDx7Model, 0);
+        lab.set_fm_voice(&edited);
+        const bool kept = lab.ins().fmVoice && (*lab.ins().fmVoice)[110] == 31;
+        lab.pick_model(studio::kDx7Model, 0);
+        const bool reset = !lab.ins().fmVoice;
+        pt::ui::fm_library_scan(lab.fmLib, *lab.fs);
+        bool testDx7 = false, testFm = false;
+        for (int model : {studio::kDx7Model, studio::kFmSysexModel})
+            for (int b = studio::fm_factory_banks(model); b < pt::ui::fm_library_bank_count(lab.fmLib, model); ++b) {
+                PackedVoice t{};
+                if (!pt::ui::fm_library_voice(lab.fmLib, b, 0, t, model) || studio::fm_sysex::voice_name(t) != "TEST") continue;
+                PackedVoice same = epiano;
+                for (int i = 0; i < 10; ++i) same[size_t(118 + i)] = static_cast<uint8_t>("TEST      "[i]);
+                (model == studio::kDx7Model ? testDx7 : testFm) = t == same;
+            }
+        dx7Ok = roundTrip == voices && editHeard && kept && reset;   // TEST.syx is the owner's file: reported, not required
+        if (f) std::fprintf(f, "%s: DX7 voice editor (every parameter of %d of %d voices comes back, edit heard %d, kept %d, named sound resets %d; "
+                               "TEST.syx in DX7 %d, in FM SYSEX %d)\n",
+                            dx7Ok ? "PASS" : "FAIL", roundTrip, voices, editHeard, kept, reset, testDx7, testFm);
+    }
     if (f) std::fclose(f);
-    return moveOk && fmOk && same && midiOk && liveOk && capOk && layoutOk && muteOk && folderOk && visualsOk && kindsOk && knobsOk && releaseOk && picturesOk && ringCapOk && seqOk && envStopOk ? 0 : 1;
+    return dx7Ok && moveOk && fmOk && same && midiOk && liveOk && capOk && layoutOk && muteOk && folderOk && visualsOk && kindsOk && knobsOk && releaseOk && picturesOk && ringCapOk && seqOk && envStopOk ? 0 : 1;
 }
 
 }  // namespace

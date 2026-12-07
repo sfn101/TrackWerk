@@ -312,6 +312,33 @@ void seed_factory_files(ui::FileSystem& filesystem) {
                     filesystem.grooves_directory().c_str());
 }
 
+// The release's demo songs and lesson samples, into Projects/ and Samples/ once per content version:
+// content/ beside the program, or assets/content/ in the APK (SDL reads both through SDL_RWFromFile).
+// Again when storage is first granted while running: a version counts as seen only once every file landed.
+void seed_bundled(ui::FileSystem& filesystem, ui::AppState& state) {
+#ifdef __ANDROID__
+    const std::string base = "content/";
+#else
+    char* exeDir = SDL_GetBasePath();
+    const std::string base = std::string(exeDir ? exeDir : "") + "content/";
+    SDL_free(exeDir);
+#endif
+    const int added = ui::seed_bundled_content(filesystem, state.settings.bundledContent,
+                                               [&](const std::string& rel, std::string& out) {
+        SDL_RWops* rw = SDL_RWFromFile((base + rel).c_str(), "rb");
+        if (!rw) return false;
+        const Sint64 n = SDL_RWsize(rw);
+        bool ok = n >= 0 && n <= (Sint64{64} << 20);
+        if (ok) {
+            out.resize(static_cast<size_t>(n));
+            ok = n == 0 || SDL_RWread(rw, out.data(), 1, static_cast<size_t>(n)) == static_cast<size_t>(n);
+        }
+        SDL_RWclose(rw);
+        return ok;
+    });
+    if (added) std::printf("content:  added %d bundled files (demo songs, lesson samples)\n", added);
+}
+
 void load_settings_and_config(ui::FileSystem& filesystem, ui::AppState& state, SdlInput& input) {
     state.settings.keyBar = true;   // SETTINGS > KEY BAR: on unless settings.json says otherwise
 #ifdef PT_HANDHELD
@@ -328,31 +355,7 @@ void load_settings_and_config(ui::FileSystem& filesystem, ui::AppState& state, S
                      filesystem.settings_path().c_str());
     }
 
-    // The release's demo songs and lesson samples, into Projects/ and Samples/ once per content version:
-    // content/ beside the program, or assets/content/ in the APK (SDL reads both through SDL_RWFromFile).
-    {
-#ifdef __ANDROID__
-        const std::string base = "content/";
-#else
-        char* exeDir = SDL_GetBasePath();
-        const std::string base = std::string(exeDir ? exeDir : "") + "content/";
-        SDL_free(exeDir);
-#endif
-        const int added = ui::seed_bundled_content(filesystem, state.settings.bundledContent,
-                                                   [&](const std::string& rel, std::string& out) {
-            SDL_RWops* rw = SDL_RWFromFile((base + rel).c_str(), "rb");
-            if (!rw) return false;
-            const Sint64 n = SDL_RWsize(rw);
-            bool ok = n >= 0 && n <= (Sint64{64} << 20);
-            if (ok) {
-                out.resize(static_cast<size_t>(n));
-                ok = n == 0 || SDL_RWread(rw, out.data(), 1, static_cast<size_t>(n)) == static_cast<size_t>(n);
-            }
-            SDL_RWclose(rw);
-            return ok;
-        });
-        if (added) std::printf("content:  added %d bundled files (demo songs, lesson samples)\n", added);
-    }
+    seed_bundled(filesystem, state);
 
     // config.json: seeded only when absent (the template states every current value). The binding
     // defaults come from here — pt-ui cannot name an SDL key or pad button.
@@ -795,7 +798,10 @@ void FrameLoop::tick() {
     if (frameDue) lay_out_frame(now);
 
     handle_input(now);
-    if (frameDue && bg.filesystem->take_home_changed()) seed_factory_files(*bg.filesystem);
+    if (frameDue && bg.filesystem->take_home_changed()) {
+        seed_factory_files(*bg.filesystem);
+        seed_bundled(*bg.filesystem, *bg.state);
+    }
     reopen_audio_if_lost(now);
     run_scripted_hooks(now);
     pump_midi_and_sequencer(now);

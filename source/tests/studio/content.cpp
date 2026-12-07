@@ -37,6 +37,15 @@ int main(int argc, char** argv) {
         int seen = 0;
         assert(seed_bundled_content(data, seen, read) == files && seen >= 1);
         assert(seed_bundled_content(data, seen, read) == 0);   // once per version
+        {   // A refused file (no storage granted yet) leaves the version unseen, so the next try fills the gap.
+            StdFileSystem late((dir / "content-late").string());
+            auto refuse = [&](const std::string& rel, std::string& out) {
+                return rel.find("SUNSET-DRIVE.ptp") == std::string::npos && read(rel, out);
+            };
+            int lateSeen = 0;
+            assert(seed_bundled_content(late, lateSeen, refuse) == files - 1 && lateSeen == 0);
+            assert(seed_bundled_content(late, lateSeen, read) == 1 && lateSeen >= 1);
+        }
         const std::string demo = data.projects_directory() + "/Demos/SUNSET-DRIVE.ptp";
         assert(data.write_file(demo, "mine"));
         seen = 0;

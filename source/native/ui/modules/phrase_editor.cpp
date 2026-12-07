@@ -324,10 +324,16 @@ void PhraseEditorModule::draw_row(Canvas& c, int x, int y, int index, const Phra
     draw_cell(hex2(step.instrument), instX, 3, cutOff || !hasNote, t.textParam,
               !hasNote && step.instrument == defaults.instrument ? "  " : nullptr);
 
-    // A pair dims when unset, an AUS/AUF when no ramp uses it.
+    // A pair dims when unset, an AUS/AUF when no ramp uses it, and the one of CHD and LEG that MIDI
+    // OUT cannot play beside the other.
+    const bool external = s.project && step.instrument >= 0 &&
+                          step.instrument < static_cast<int>(s.project->instruments.size()) &&
+                          songcore::instrument_routes_external(
+                              s.project->instruments[static_cast<size_t>(step.instrument)]);
+    const int midiInert = external ? songcore::chord_legato_inert_slot(step) : 0;
     const auto fxDim = [&](int type, int slot) {
         if (cutOff && !(index == hopRow && type == songcore::FX_HOP)) return true;
-        return type == 0x00 || !rampCells.active(type, index, slot);
+        return type == 0x00 || !rampCells.active(type, index, slot) || slot == midiInert;
     };
 
     const auto draw_fx = [&](int slot, int nameX, int valueX) {

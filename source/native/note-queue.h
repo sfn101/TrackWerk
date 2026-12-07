@@ -60,6 +60,9 @@ struct ScheduledNote {
 
     int tableStartRow;       // THO: -1 = default (0 or TIC00 continuity), else 0-15
 
+    // LEG: the slide onto the note still sounding, in frames (0 = at once); -1 = a plain note.
+    float legatoFrames = -1.0f;
+
     // SoundFont notes only.
     bool isSoundfont = false;
     int  sfSlot      = -1;      // into soundfonts[]

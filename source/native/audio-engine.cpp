@@ -258,6 +258,7 @@ bool AudioEngine::resolveScheduledNote(ScheduledNote& note) {
         note.vibratoSpeed     = a.vibratoSpeed;
         note.vibratoDepth     = a.vibratoDepth;
         note.tableStartRow    = a.tableStartRow;
+        note.legatoFrames     = a.legatoFrames;
     };
     note.isSoundfont = d.isSoundfont;
     if (d.isSoundfont) {

@@ -301,7 +301,7 @@ int listed_index(int model){
  for(int i=0;i<studio::folder_built_count();++i)if(studio::folder_built_model(i)==model)return studio::model_count()+i;
  return 0;
 }
-// DX7 is a folder synth listed under Vintage Chips, beside FM SYSEX; Added Synths has the others.
+// DX7 is a folder synth listed under Vintage Chips, in FM SYSEX's place; Added Synths has the others.
 bool dx7_built(){return studio::folder_synth(studio::kDx7Model)!=nullptr;}
 int added_count(){return studio::folder_built_count()-(dx7_built()?1:0);}
 const int* added_models(){
@@ -319,7 +319,9 @@ const std::array<StudioSynthModelGroup,13>& studio_synth_model_groups(){
  // together under Voices, the bass engines under Low End. The model IDs never move; a tab lists them.
  static constexpr int voices[]={studio::kFormantChoirModel,studio::kFrogVoiceModel,studio::kSingFrogModel};
  static constexpr int lowEnd[]={studio::kDubSirenModel,studio::kAcidBoxModel,studio::kReeseBassModel};
- static constexpr int vintage[]={studio::kSidChipModel,studio::kDcoPolyModel,studio::kFmSysexModel,studio::kDx7Model};
+ // FM SYSEX retired: songs that use it open with the DX7 (specs/fm-sysex-retire.md); listed only without it.
+ static constexpr int vintage[]={studio::kSidChipModel,studio::kDcoPolyModel,studio::kDx7Model};
+ static constexpr int vintageNoDx7[]={studio::kSidChipModel,studio::kDcoPolyModel,studio::kFmSysexModel};
  static const std::array<StudioSynthModelGroup,13> groups{{
   {"Sample Granular",kSampleGranularModel,1},
   {"Plaits: Macro",0,24},
@@ -331,7 +333,7 @@ const std::array<StudioSynthModelGroup,13>& studio_synth_model_groups(){
   {"Gravity",gravityStart,std::max(0,std::min(studio::model_count(),spectralStart)-gravityStart)},
   {"Spectral",spectralStart,std::max(0,std::min(studio::model_count(),studio::kVoiceFirstModel)-spectralStart)},
   {"Voices and Frogs",studio::kFormantChoirModel,3,voices},
-  {"Vintage Chips",studio::kSidChipModel,dx7_built()?4:3,vintage},
+  {"Vintage Chips",studio::kSidChipModel,3,dx7_built()?vintage:vintageNoDx7},
   {"Low End and Sirens",studio::kDubSirenModel,3,lowEnd},
   {"Added Synths",studio::kFirstFolderModel,added_count(),added_models()},   // hidden while empty
  }};
@@ -748,7 +750,9 @@ void studio_synth_edit(AppState& s,songcore::SongcoreHost& host,AudioEngine& eng
  if(row==1){
   // UI-only selector entry0 is Sample Granular. Old oscillator IDs and URIs never move.
   const bool wasGranular=sample_granular_studio(s);const int old=wasGranular?0:listed_index(s.studioModel)+1;
-  const int selected=coarse&&direction<0?0:std::clamp(old+direction,0,listed_count());
+  int selected=coarse&&direction<0?0:std::clamp(old+direction,0,listed_count());
+  if(selected>0&&dx7_built()&&listed_model(selected-1)==studio::kFmSysexModel)   // retired: stepped over
+   selected=std::clamp(selected+(direction<0?-1:1),0,listed_count());
   select_model(s,host,engine,selected==0?kSampleGranularModel:listed_model(selected-1));return;
  }
  if(sample_granular_studio(s)){sample_granular_edit(s,host,row,direction,coarse);return;}

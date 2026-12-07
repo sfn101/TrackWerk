@@ -11,6 +11,7 @@
 
 #include "../studio/fm_sysex.h"
 #include "../studio/sing_text.h"
+#include "../studio/synth.h"
 #include "midi_map.h"
 #include "model.h"
 #include "../vendor/nlohmann/json.hpp"
@@ -334,6 +335,8 @@ inline Instrument parse_instrument(const json& j, int index) {
         studio::fm_sysex::PackedVoice v{};
         if(studio::fm_sysex::from_hex(it->get<std::string>(),v))i.fmVoice=v;
     }
+    // FM SYSEX opens as the DX7, playing the same voice (specs/fm-sysex-retire.md).
+    if (i.sampleFilePath) studio::fm_sysex_to_dx7(*i.sampleFilePath, i.studioSynthParams, i.fmVoice);
     if (const auto it=j.find("lyric");it!=j.end()&&it->is_string()) {
         i.lyric=it->get<std::string>();
         i.lyric=studio::sing::utf8_cut(i.lyric,120);

@@ -4,7 +4,8 @@
 //
 // It plays the DX7's eight factory banks (studio/dx7_factory.h) or a voice of a .syx bank of the SysEx
 // folder, which the instrument keeps a copy of (songcore Instrument::fmVoice, FolderVoice::set_patch), the
-// same banks and the same copy as FM SYSEX. Beside FM SYSEX, not instead of it: FM SYSEX stays as it is.
+// same banks and the same copy as FM SYSEX. It takes FM SYSEX's place: songs that use FM SYSEX open with it
+// (studio::fm_sysex_to_dx7, specs/fm-sysex-retire.md).
 //   macro A  Brightness  the modulators' levels, ±12 dB; centre = as stored
 //   macro B  Envelope    every envelope up to 16× faster or slower; centre = as stored
 //   macro C  Velocity    the key velocity the voice's sensitivities answer

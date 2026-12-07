@@ -1458,7 +1458,9 @@ void synth_list(Lab& lab) {
     // The entries: every model, except that only the first engine of PLAITS and of BRAIDS stands for its synth.
     std::vector<int> entries;
     for (int m : models)
-        if (!merged_of(m) || m == merged_of(m)->first) entries.push_back(m);
+        if ((!merged_of(m) || m == merged_of(m)->first) &&
+            !(m == studio::kFmSysexModel && studio::folder_synth(studio::kDx7Model)))   // retired: the DX7 plays its songs
+            entries.push_back(m);
     auto range = [&](int m, float* lo, float* hi) {   // a merged entry's cheapest and dearest engine
         *lo = 1e9f; *hi = -1.f;
         const Merged* g = merged_of(m);

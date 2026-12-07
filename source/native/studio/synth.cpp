@@ -1244,6 +1244,18 @@ void fm_playing_voice(int code,const SynthParams& p,const uint8_t* own,uint8_t* 
   if(p[size_t(kFmSwitchSlot+op)]>=0&&hidden_choice(p[size_t(kFmSwitchSlot+op)],2)==1)level=0;
  }
 }
+bool fm_sysex_to_dx7(std::string& uri,SynthParams& params,std::optional<fm_sysex::PackedVoice>& voice){
+ const int code=uri_code(uri.c_str());
+ if(code<0||preset_model(code)!=kFmSysexModel||!folder_synth(kDx7Model))return false;
+ int model=0,a=0,b=0,c=0;
+ if(std::sscanf(uri.c_str(),"/@mutable/p%d-%d-%d-%d.wav",&model,&a,&b,&c)!=4){const auto m=preset_macros(code);a=m[0];b=m[1];c=m[2];}
+ fm_sysex::PackedVoice playing{};
+ fm_playing_voice(code,params,voice?voice->data():nullptr,playing.data());
+ uri=custom_uri(kDx7Model,a,b,c);
+ params=default_synth_params();   // Output tone and Drive have no DX7 knob; the voice holds the rest
+ voice=playing;
+ return true;
+}
 void fm_reset_operator_knobs(SynthParams& p){for(int i=kFmAlgorithmSlot;i<kFmSwitchSlot+6;++i)p[size_t(i)]=-1;}
 void Synth::set_lyric(const uint8_t* packed){
  if(!packed){s_->lyricSet=false;return;}

@@ -1,11 +1,13 @@
-// FM SYSEX in a song: the voice an instrument carries survives saving and loading, reaches the
-// callback through the instrument's synth row, changes a ringing note without allocation, and the
-// Studio's bank list reads .syx files from the SysEx folder. Run directory: argv[1] (made fresh).
+// FM SYSEX in a song: the voice an instrument carries survives saving and loading; an FM SYSEX instrument
+// opens as the DX7 playing the same voice (specs/fm-sysex-retire.md), which the callback plays, a changed
+// voice from the next note without allocation; the Studio's bank list reads .syx files from the SysEx folder.
+// Run directory: argv[1] (made fresh).
 #include "audio-engine.h"
 #include "songcore/host.h"
 #include "songcore/project_io.h"
 #include "studio/fm_sysex.h"
 #include "studio/synth.h"
+#include "studio/synth_controls.h"
 #include "ui/app_state.h"
 #include "ui/fm_library.h"
 #include "ui/studio.h"
@@ -150,6 +152,30 @@ int main(int argc, char** argv) {
         assert(pti.find(studio::fm_sysex::to_hex(octave)) != std::string::npos);
     }
 
+    // ── FM SYSEX opens as the DX7, playing the voice FM SYSEX played ───────────────────────────
+    {
+        auto p = songcore::make_default_project();
+        auto& own = p.instruments[1];      // its own voice, with the Algorithm knob turned
+        own.sampleFilePath = studio::custom_uri(studio::kFmSysexModel, 40, 128, 200);
+        own.fmVoice = octave;
+        own.studioSynthParams[studio::kHiddenSlot0] = 255;   // Algorithm: 32
+        auto& named = p.instruments[2];    // a named sound, no voice of its own
+        named.sampleFilePath = studio::uri(studio::preset_code(studio::kFmSysexModel, 3));
+        PackedVoice ownPlays{}, namedPlays{};
+        studio::fm_playing_voice(studio::custom_code(studio::kFmSysexModel, 40, 128, 200), own.studioSynthParams, octave.data(), ownPlays.data());
+        studio::fm_playing_voice(studio::preset_code(studio::kFmSysexModel, 3), named.studioSynthParams, nullptr, namedPlays.data());
+        const auto back = songcore::parse_project(json::parse(songcore::serialize_project(p)));
+        const auto macros = studio::preset_macros(studio::preset_code(studio::kFmSysexModel, 3));
+        assert(*back.instruments[1].sampleFilePath == studio::custom_uri(studio::kDx7Model, 40, 128, 200));
+        assert(back.instruments[1].fmVoice && *back.instruments[1].fmVoice == ownPlays && ownPlays[110] == 31);
+        assert(back.instruments[1].studioSynthParams == studio::default_synth_params());
+        assert(*back.instruments[2].sampleFilePath == studio::custom_uri(studio::kDx7Model, macros[0], macros[1], macros[2]));
+        assert(back.instruments[2].fmVoice && *back.instruments[2].fmVoice == namedPlays);
+        assert(!back.instruments[3].fmVoice && back.instruments[3].sampleFilePath == p.instruments[3].sampleFilePath);
+        std::printf("FM SYSEX → DX7: own voice with the Algorithm knob and a named sound, both as they played
+");
+    }
+
     // ── The callback plays the instrument's voice ──────────────────────────────────────────────
     double withVoice = 0, builtIn = 0;
     {
@@ -171,17 +197,21 @@ int main(int argc, char** argv) {
         assert(builtIn > 1e-3);   // no voice of its own: the built-in bank still sounds
     }
 
-    // ── Changing the voice of a ringing note: heard at once, no allocation in the callback ──────
+    // ── Changing the voice: the DX7 plays it from the next note, no allocation in the callback ──────
     {
         Fixture f(unison);
+        assert(studio::preset_model(studio::uri_code(f.host.project().instruments[0].sampleFilePath->c_str())) == studio::kDx7Model);
         f.host.play_song(0);
         f.host.poll();
         const double before = frequency(render(*f.engine, 40));
         const std::optional<std::array<uint8_t, 128>> next = octave;
         const auto uri = *f.host.project().instruments[0].sampleFilePath;
         assert(f.host.update_studio_synth(0, uri, f.host.project().instruments[0].studioSynthParams, &next));
+        f.host.stop();
+        f.host.play_song(0);
+        f.host.poll();
         const double after = frequency(render(*f.engine, 40, true));
-        std::printf("Ringing note: %.2f Hz, after the voice change %.2f Hz\n", before, after);
+        std::printf("Next note: %.2f Hz, after the voice change %.2f Hz\n", before, after);
         assert(std::fabs(after / before - 2.0) < .002);
         assert(f.host.project().instruments[0].fmVoice == next);
         // Clearing it (an empty optional) returns to the built-in banks; nullptr leaves it alone.
@@ -243,6 +273,9 @@ int main(int argc, char** argv) {
         const std::filesystem::path sysex = fs.make_app_folder("SysEx");
         write(sysex / "chip-banks.syx", bank_file({unison, octave}));
         Fixture f(std::nullopt);
+        // FM SYSEX itself (a build without the DX7 lists it): set live, as no file opens as FM SYSEX any more.
+        const std::optional<std::array<uint8_t, 128>> none;
+        assert(f.host.update_studio_synth(0, studio::custom_uri(studio::kFmSysexModel, 128, 128, 255), studio::default_synth_params(), &none));
         pt::ui::AppState s;
         s.project = &f.host.edit_project();
         s.studioOpen = true;
@@ -274,7 +307,7 @@ int main(int argc, char** argv) {
     }
 
     std::puts("PASS: FM SYSEX voice saved with the project and .pti (damaged hex dropped or refused), played by the "
-              "callback (octave voice an octave up, built-in banks without one), changed on a ringing note without "
+              "callback (octave voice an octave up, built-in banks without one), opened as the DX7 with the same voice, changed from the next note without "
               "allocation, cleared and kept as asked; SysEx folder banks listed by name, broken files skipped; Studio steps Bank/Voice and copies a file voice into the live instrument, dropping it again for a built-in bank");
     return 0;
 }

@@ -2,6 +2,7 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include "synth_params.h"
 #include "dx7_factory.h"
@@ -113,6 +114,10 @@ std::array<int, 2> fm_preset_voice(int model, int variation);
 // its bank and voice (else its named sound) pick, with the ALGORITHM, FEEDBACK, OP LEVEL and OP switch knobs
 // over it. The engine plays exactly this; the picture draws its algorithm.
 void fm_playing_voice(int code, const std::array<int, 48>& params, const uint8_t* own, uint8_t* out);
+// FM SYSEX retired (specs/fm-sysex-retire.md): an FM SYSEX instrument's synth URI, knobs and voice become the
+// DX7's, playing the bytes FM SYSEX played (fm_playing_voice) as its own voice, the macros kept. False, with
+// nothing changed: not FM SYSEX, or no DX7 in this build.
+bool fm_sysex_to_dx7(std::string& uri, std::array<int, 48>& params, std::optional<std::array<uint8_t, 128>>& voice);
 // Puts the operator knobs back to Patch: picking another voice plays it as stored, its own algorithm included.
 void fm_reset_operator_knobs(std::array<int, 48>& params);
 inline constexpr bool is_vintage_model(int model) {

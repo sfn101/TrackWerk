@@ -161,7 +161,7 @@ bool slider_wheel(int* v, int lo, int hi) {
 bool knob(const char* label, int* v, int lo, int hi, int resetTo, const std::string& valueText, bool notched = false) {
     ImGuiIO& io = ImGui::GetIO();
     ImGui::PushID(label);
-    const float r = 24.f, w = 92.f;
+    const float r = 24.f, w = std::max(92.f, ImGui::CalcTextSize(label).x + 8.f);   // a long name widens the knob, never overlaps
     const ImVec2 p = ImGui::GetCursorScreenPos();
     ImGui::InvisibleButton("knob", ImVec2(w, r * 2.f + 40.f));
     const ImGuiID id = ImGui::GetItemID();
@@ -224,7 +224,7 @@ bool chooser(const char* label, int* index, const std::vector<std::string>& name
     ImGuiIO& io = ImGui::GetIO();
     ImGui::PushID(label);
     const int n = static_cast<int>(names.size());
-    const float w = width, h = 88.f;
+    const float w = std::max(width, ImGui::CalcTextSize(label).x + 8.f), h = 88.f;   // a long name widens it, never overlaps
     const ImVec2 p = ImGui::GetCursorScreenPos();
     ImGui::InvisibleButton("choose", ImVec2(w, h));
     int value = std::clamp(*index, 0, std::max(0, n - 1));

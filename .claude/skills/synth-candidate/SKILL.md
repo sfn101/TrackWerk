@@ -55,4 +55,9 @@ In `specs/synth-build-notes.md`, one block per synth:
 - built ahead (stereo inside, hidden knobs)
 - what the move into the app needs: licence notice, help entries (`synth_help.cpp`, `studio_help.cpp`, `studio_view.cpp` line, manual section), anything left open
 
-Commit each synth (or small group) with a plain message and no co-author line, then push to `fork`. Don't stop for listening: the user listens when the whole list is done.
+**Standalone, easy to roll back (the user's rule):**
+- **One commit per synth:** its folder, its `registry.txt` line and its notes block together, so reverting that commit removes exactly that synth.
+- **No shared code between candidate folders:** two synths that need the same upstream file each get their own copy.
+- **Shared changes in their own commit:** Lab checks or Lab UI.
+- **No mixed commits:** none mixes two synths, or a synth with unrelated changes.
+- Plain messages, no co-author line. A batch session works in its own worktree off `synth-lab`, commits on its branch and doesn't push; the coordinator merges each batch with `--no-ff`, so a whole batch also reverts as one. Don't stop for listening: the user listens when the whole list is done.

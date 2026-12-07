@@ -5,3 +5,4 @@
 129 dx7
 130 mda_epiano
 131 mda_piano
+132 ym2612

@@ -41,6 +41,7 @@ _None yet._
 
 - **E.PIANO:** MIT notice for mda (Paul Kellett; JUCE version M.I. Hollemans) in `docs/licenses/THIRD-PARTY-NOTICES.md`; help for Decay, Velocity sense, Fine tune, Random tune and the macros in `synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section; a picture (none yet). Adds 0.8 MB of sample data to the app.
 - **PIANO:** the same mda MIT notice; help for Decay, Velocity > hardness, Velocity > muffle, Velocity sense, the hidden tuning / output knobs and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet). Adds 1.2 MB of sample data.
+- **YM2612:** the ymfm BSD-3 notice (Aaron Giles) in `docs/licenses/THIRD-PARTY-NOTICES.md` (once, for every ymfm synth); help for Algorithm, Feedback, each operator's knobs and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (the algorithm, none yet).
 
 ## Synths
 
@@ -67,3 +68,15 @@ _None yet._
 - **Level:** peak 0.59 on its first sound at 220 Hz, 1.5 dB under the DX7's first sound (0.70).
 - **Built ahead:** nothing.
 - **Not proved:** no side-by-side render against the JUCE original (it needs JUCE); the code follows it line by line.
+
+### 132 YM2612 (`ym2612`)
+
+- **Source:** ymfm's `ym2612` (OPN2, the Mega Drive / Genesis chip), Aaron Giles, commit `3057ed73426ab3de76e76e145834002c1a265ca1`, BSD-3, in the core library `native/vendor/ymfm` (target `pt-ymfm`). The adapter is ours.
+- **Port:** one chip per voice (2.9 KB), one channel clocked and heard: a small subclass calls ymfm's engine with a channel mask, so the five unused channels cost nothing. Chip rate 7.67 MHz / 144 = 53267 Hz, resampled to 48 kHz linearly. Kept: the 9-bit DAC and the YM2612's crossover step (the "ladder effect", centred so it adds no DC), then a DC blocker at about 4 Hz, the console's output coupling (FM at a 1:1 ratio carries DC). Pitch: F-number and block from `hz` on every render.
+- **Controls:** macros A Brightness (modulators ±18 dB), B Envelope (every rate up to 16× faster or slower), C Velocity (carriers ±12 dB, modulators ±6 dB); centre = as stored. Knobs, in the chip's own numbers: Algorithm (0–7 with its routing), Feedback, Op 1–4 level, Op 1–4 multiple (shown); each operator's attack, decay, sustain level, sustain rate, release, detune, rate scaling and SSG-EG (hidden).
+- **Left out:** the global LFO (with the operators' AM switches and the channel's AMS / PMS: the mods play vibrato and tremolo), channel 3's per-operator frequencies, the DAC sample channel, CSM and the timers. No note-off: the operators hold their sustain; the instrument's envelope plays the release.
+- **Presets:** 16 made for it: Slap Bass, Brass, E.Piano, Saw Lead, Organ, Bell, Strings, Square Lead, Clav, Marimba, Flute, Grit Lead, SSG Wobble, Metal Pad, Pluck, Sub Bass. Not tuned by ear yet. The carriers of the two-carrier sounds sit 6 dB down, so they don't reach the chip's 9-bit channel clip (which every factory sound hit at first); a hotter carrier knob drives into that clip, as on the console.
+- **CPU:** 0.36 % (still) / 0.50 % (moving: a macro that moves rewrites the channel's registers) of a PC core per voice (`--bench`), like DCO POLY (0.34 %), about 2.4× the DX7 (0.15 %). Miyoo Mini estimate 35 %.
+- **Level:** peak 0.72 on its first sound at 220 Hz, the DX7's level (0.70); the 16 sounds peak 0.48–0.86 (a scratch render of each at 55, 220 and 880 Hz).
+- **Built ahead:** the chip's stereo pan is set to both sides; nothing stereo yet.
+- **Not proved:** no render against another YM2612 emulator; ymfm is MAME's core, the adapter only writes registers.

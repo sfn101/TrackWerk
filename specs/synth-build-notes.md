@@ -10,7 +10,7 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 | Batch | Items (build list numbers) | Status |
 |---|---|---|
 | 1 | mda ePiano + mda Piano (1); a generic Lab check for every folder synth | Done |
-| 2 | ymfm: YM2612, YM2151 (+ DX21 patches), OPL2/OPL3, OPLL/VRC7 (2) | To do |
+| 2 | ymfm: YM2612, YM2151 (+ DX21 patches), OPL2/OPL3, OPLL/VRC7 (2) | Done |
 | 3 | Game Boy, NES (3); AY-3-8910, SN76489 (4) | To do |
 | 4 | Plaits Alt: Analog Clap, Analog Percussion, Undertow, Scanned, Phase Flock (5) | To do |
 | 5 | STK: Saxofony, Clarinet, Flute, ModalBar, Sitar, Mandolin, Wurley, Brass, Shakers, E.GUITAR / E.BASS (6) | To do |
@@ -41,6 +41,10 @@ _None yet._
 
 - **E.PIANO:** MIT notice for mda (Paul Kellett; JUCE version M.I. Hollemans) in `docs/licenses/THIRD-PARTY-NOTICES.md`; help for Decay, Velocity sense, Fine tune, Random tune and the macros in `synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section; a picture (none yet). Adds 0.8 MB of sample data to the app.
 - **PIANO:** the same mda MIT notice; help for Decay, Velocity > hardness, Velocity > muffle, Velocity sense, the hidden tuning / output knobs and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet). Adds 1.2 MB of sample data.
+- **YM2612:** the ymfm BSD-3 notice (Aaron Giles) in `docs/licenses/THIRD-PARTY-NOTICES.md` (once, for every ymfm synth); help for Algorithm, Feedback, each operator's knobs and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (the algorithm, none yet).
+- **YM2151:** the ymfm notice, and microDX21's MIT notice (Michi71) for the DX21 voices; help for Voice, Algorithm, Feedback, each operator's knobs, Noise and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
+- **OPL3:** the ymfm notice; help for Chip, Algorithm, Feedback, each operator's knobs (the eight waveforms by name) and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
+- **OPLL:** the ymfm notice (it covers the built-in instrument dumps copied from ymfm); help for Chip, Instrument, the modulator and carrier knobs and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
 
 ## Synths
 
@@ -67,3 +71,51 @@ _None yet._
 - **Level:** peak 0.59 on its first sound at 220 Hz, 1.5 dB under the DX7's first sound (0.70).
 - **Built ahead:** nothing.
 - **Not proved:** no side-by-side render against the JUCE original (it needs JUCE); the code follows it line by line.
+
+### 132 YM2612 (`ym2612`)
+
+- **Source:** ymfm's `ym2612` (OPN2, the Mega Drive / Genesis chip), Aaron Giles, commit `3057ed73426ab3de76e76e145834002c1a265ca1`, BSD-3, in the core library `native/vendor/ymfm` (target `pt-ymfm`). The adapter is ours.
+- **Port:** one chip per voice (2.9 KB), one channel clocked and heard: a small subclass calls ymfm's engine with a channel mask, so the five unused channels cost nothing. Chip rate 7.67 MHz / 144 = 53267 Hz, resampled to 48 kHz linearly. Kept: the 9-bit DAC and the YM2612's crossover step (the "ladder effect", centred so it adds no DC), then a DC blocker at about 4 Hz, the console's output coupling (FM at a 1:1 ratio carries DC). Pitch: F-number and block from `hz` on every render.
+- **Controls:** macros A Brightness (modulators ±18 dB), B Envelope (every rate up to 16× faster or slower), C Velocity (carriers ±12 dB, modulators ±6 dB); centre = as stored. Knobs, in the chip's own numbers: Algorithm (0–7 with its routing), Feedback, Op 1–4 level, Op 1–4 multiple (shown); each operator's attack, decay, sustain level, sustain rate, release, detune, rate scaling and SSG-EG (hidden).
+- **Left out:** the global LFO (with the operators' AM switches and the channel's AMS / PMS: the mods play vibrato and tremolo), channel 3's per-operator frequencies, the DAC sample channel, CSM and the timers. No note-off: the operators hold their sustain; the instrument's envelope plays the release.
+- **Presets:** 16 made for it: Slap Bass, Brass, E.Piano, Saw Lead, Organ, Bell, Strings, Square Lead, Clav, Marimba, Flute, Grit Lead, SSG Wobble, Metal Pad, Pluck, Sub Bass. Not tuned by ear yet. The carriers of the two-carrier sounds sit 6 dB down, so they don't reach the chip's 9-bit channel clip (which every factory sound hit at first); a hotter carrier knob drives into that clip, as on the console.
+- **CPU:** 0.36 % (still) / 0.50 % (moving: a macro that moves rewrites the channel's registers) of a PC core per voice (`--bench`), like DCO POLY (0.34 %), about 2.4× the DX7 (0.15 %). Miyoo Mini estimate 35 %.
+- **Level:** peak 0.72 on its first sound at 220 Hz, the DX7's level (0.70); the 16 sounds peak 0.48–0.86 (a scratch render of each at 55, 220 and 880 Hz).
+- **Built ahead:** the chip's stereo pan is set to both sides; nothing stereo yet.
+- **Not proved:** no render against another YM2612 emulator; ymfm is MAME's core, the adapter only writes registers.
+
+### 133 YM2151 (`ym2151`)
+
+- **Source:** ymfm's `ym2151` (OPM: arcade boards, the X68000; as the YM2164 it is the DX21's chip), commit `3057ed73426ab3de76e76e145834002c1a265ca1`, BSD-3, from the core library. The DX21's 128 factory voices from microDX21 (Michi71), `upstream/patches.h` unchanged, commit `a25e9d67934351f034fb82a2b4cda37215360494`, **MIT** (its LICENSE read in that commit, copied beside it). They are Yamaha's factory voices as data; microDX21 publishes them under MIT.
+- **Port:** one chip per voice (4.7 KB), channel 8 only (the one with the noise generator), clocked through ymfm's engine with a channel mask. Chip rate 3.58 MHz / 64 = 55930 Hz, resampled to 48 kHz linearly. Kept: the YM3012 DAC's 10.3 floating point. Then the same 4 Hz DC blocker as YM2612. Pitch: key code and key fraction (64 steps a semitone) from `hz` on every render. A DX21 voice is converted as microDX21's `applyPatchToVoice` / `applyTL` do: output level to TL, coarse ratio to MUL, detune to DT1, rates, decay level, rate scaling, level scaling at the note's key (above C4), key velocity sensitivity, operator on/off, transpose.
+- **Controls:** macros A Brightness (modulators ±18 dB), B Envelope (rates up to 16×), C Velocity (knobs: carriers ±12 dB, modulators ±6 dB; a DX21 voice: each operator by its own key velocity sensitivity, up to ±21 dB); centre = as stored. Knobs: Voice (Knobs, or one of the 128 DX21 voices by name), Algorithm, Feedback, Op 1–4 level, Op 1–4 multiple (shown); each operator's attack, decay 1, decay 1 level, decay 2, release, detune 1, detune 2 (the OPM's ×1.41 / ×1.57 / ×1.73 ratios), rate scaling; Noise (op 4 becomes the noise generator) and Noise frequency (hidden). While a DX21 voice plays, the operator and noise knobs rest (Voice = Knobs makes them play).
+- **Left out:** the global LFO (with AMS / PMS and each operator's AM switch: the mods do vibrato and tremolo) and so the DX21 voices' LFO settings; the DX21's pitch EG (flat in all 128 factory voices), EG bias, chorus, portamento, mono mode, foot and breath controls; the YM2164's attack-rate plateau (microDX21 models it with an attack skip; ymfm's YM2151 doesn't have it); the DX21's fine ratios (microDX21 maps each coarse ratio to the nearest MUL and so do we; detune 2 could give the in-between ratios); the timers. No note-off: the instrument's envelope plays the release.
+- **Presets:** 14 DX21 voices (Deep Grand, New Electro, Jazz Organ, Strings, Brite Brass, Pluck Guitar, Easy Clav, Tube Bells, Mamarimba, Mono Lead, Claranette, Solid Bass, Fretless, Synvox) and 2 made for the knobs (Arcade Brass, Noise Snare). The other 114 voices are on the Voice knob.
+- **CPU:** 0.48 % (still) / 0.47 % (moving) of a PC core per voice (`--bench`), about 3× the DX7 (0.15 %), a little above DCO POLY (0.34 %). Miyoo Mini estimate 33 %.
+- **Level:** peak 0.50 on its first sound (Deep Grand) at 220 Hz, 3 dB under the DX7 (0.70). The DX21 voices differ in level as on the keyboard: the 16 presets peak 0.12–1.57 (a scratch render of each at 55, 220 and 880 Hz); Mono Lead and Jazz Organ, with three and four loud carriers, are the hottest. Fretless fades out high up: its level scaling, as the DX21 does it.
+- **Built ahead:** the chip's stereo outputs are both on; nothing stereo yet.
+- **Not proved:** no render against microDX21 (it runs Nuked OPM, cycle-exact, on a Raspberry Pi); the conversion follows its code line by line.
+
+### 134 OPL3 (`opl3`)
+
+- **Source:** ymfm's `ymf262` (OPL3: Sound Blaster 16, AdLib Gold), commit `3057ed73426ab3de76e76e145834002c1a265ca1`, BSD-3, from the core library. Plays as an OPL2 too (the AdLib card's YM3812), one folder for both.
+- **Port:** one chip per voice (17 KB, the largest of the four, well inside the 64 KB), channel 1 alone or channels 1 and 4 paired as a 4-operator channel, clocked through ymfm's engine with a channel mask. Chip rate 14.32 MHz / 288 = 49716 Hz, resampled to 48 kHz linearly, then the 4 Hz DC blocker. **Chip OPL2:** the OPL3 in its OPL2 mode (NEW = 0: four waveforms, 2 operators) through the YM3014 DAC's floating-point truncation, as ymfm's YM3812 does it; **chip OPL3:** eight waveforms, the four 4-operator algorithms, 16-bit output. Pitch: F-number and block from `hz` on every render. ymfm pairs the channels at its next clock, so the adapter clocks once after a pairing change before keying on (found by the scratch render: the 4-operator sounds were silent before).
+- **Controls:** macros A Brightness (modulators ±18 dB), B Envelope (rates up to 16×), C Velocity (carriers ±12 dB, modulators ±6 dB); centre = as stored. Knobs: Chip (OPL2 / OPL3), Algorithm (2-op FM, 2-op AM, 4-op FM-FM, AM-FM, FM-AM, AM-AM, with their routing), Feedback, Op 1–4 level, Op 1–4 multiple, Op 1–4 wave (shown); each operator's attack, decay, sustain level, release, key scale level, key scale rate and envelope type (Holds / Decays: the OPL's sustain switch) (hidden). A 4-operator algorithm on chip OPL2 plays operators 1–2 as 2-op FM; waves 4–7 play as 0–3 there, as on the OPL2.
+- **Left out:** the chip's tremolo and vibrato (each operator's AM / VIB switch and the global depths: the mods do them; the 48 knobs couldn't hold them anyway), the rhythm mode's five drums, CSM, the timers. No note-off: an operator set to Holds keeps its sustain level; the instrument's envelope plays the release.
+- **Presets:** 16 made for it: 8 on chip OPL2 (AdLib Piano, Bass, Organ, Brass, Harpsichord, Marimba, Flute, Metal Hit), 8 on OPL3 (Square Lead, Buzz Lead, Bell, Reed, and four 4-operator sounds: E.Piano 4op, Strings 4op, Synth Bass 4op, Pulse Pad 4op). Not tuned by ear yet. libADLMIDI's AdLib banks could add more once their licences are checked (not done here).
+- **CPU:** 0.53 % (still) / 0.54 % (moving) of a PC core per voice (`--bench`, a 2-operator sound), about 3.5× the DX7 (0.15 %), under MD (0.65 %). Miyoo Mini estimate 38 %.
+- **Level:** peak 0.70 on its first sound (AdLib Piano) at 220 Hz, the DX7's level (0.70); the 16 presets peak 0.53–0.88.
+- **Built ahead:** outputs A and B (left and right) both on; nothing stereo yet.
+- **Not proved:** no render against another OPL emulator (Nuked OPL3, DOSBox's); ymfm is MAME's core.
+
+### 135 OPLL (`opll`)
+
+- **Source:** ymfm's `ym2413` (OPLL: MSX-MUSIC, the Master System's FM unit), commit `3057ed73426ab3de76e76e145834002c1a265ca1`, BSD-3, from the core library. The VRC7 (Konami's NES cartridge chip) is the same core with another instrument ROM (ymfm's `ds1001`), so one folder plays both. The 2 × 15 built-in instruments are copied into the adapter from ymfm's source (David Viens' and Hubert Lamontagne's dumps), because ymfm keeps them private.
+- **Port:** one chip per voice (4.8 KB), one channel clocked and heard through ymfm's engine with a channel mask. Chip rate 3.58 MHz / 72 = 49716 Hz, resampled to 48 kHz linearly; the 9-bit DAC kept; the 4 Hz DC blocker. Every instrument plays through the chip's custom slot, loaded with the built-in instrument's eight bytes (the chip reads both alike), so the macros reach the built-in sounds too. Pitch: F-number and block from `hz` on every render.
+- **Controls:** macros A Brightness (the modulator ±18 dB), B Envelope (rates up to 16×), C Velocity (channel volume down to -12 dB, the modulator ±6 dB); centre = as stored. Knobs: Chip (OPLL / VRC7), Instrument (Custom or 1–15, named for both chips), Mod level, Feedback, Mod and Car multiple, Mod and Car wave (sine / half sine) (shown); each operator's attack, decay, sustain level, release, envelope type, key scale rate, key scale level, tremolo and vibrato (hidden). A preset on a built-in instrument carries that instrument's values on the knobs, so Instrument = Custom starts from it.
+- **Kept:** the AM / VIB switches: the OPLL's tremolo and vibrato run at fixed rates inside the chip and are part of its built-in instruments (Violin, Organ...). **Left out:** the rhythm mode's five drums (BD, SD, TOM, CYM, HH: a drum-kit candidate later), the sustain bit (no note-off).
+- **Presets:** 8 YM2413 instruments (Violin, Guitar, Piano, Flute, Clarinet, Trumpet, Organ, Synth Bass), 6 VRC7 ones (Buzzy Bell, Wurly, Synth, Bells, Fretless, Sweep), 2 made for the knobs (Half Lead, Pluck Bass). Every built-in instrument is on the Instrument knob.
+- **CPU:** 0.30 % of a PC core per voice (`--bench`), the lightest of the four, 2× the DX7 (0.15 %). Miyoo Mini estimate 21 %.
+- **Level:** peak 0.65 on its first sound (Violin) at 220 Hz, 0.6 dB under the DX7 (0.70); the 16 presets peak 0.63–1.09 (Trumpet high up is the hottest).
+- **Built ahead:** nothing (the OPLL is mono).
+- **Not proved:** no render against another OPLL emulator (emu2413, Nuked OPLL); ymfm is MAME's core.

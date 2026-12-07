@@ -1,0 +1,8 @@
+microDX21 by Michi71 (the Yamaha DX21's voice engine on Nuked OPM)
+https://github.com/Michi71/microDX21
+commit a25e9d67934351f034fb82a2b4cda37215360494
+licence: MIT (LICENSE, in this commit)
+
+Only src/opm/patches.h, unchanged: the DX21's 128 factory voices as plain data. The chip is ymfm's YM2151
+(native/vendor/ymfm); the voice-to-register conversion follows microDX21's applyPatchToVoice / applyTL
+(src/opm/opmemu.cpp) and is in ../synth.h.

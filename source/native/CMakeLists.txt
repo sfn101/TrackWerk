@@ -23,6 +23,8 @@ else()
         target_compile_options(pt-kissfft PRIVATE -ffast-math)
     endif ()
 endif()
+# Built only when a synth links it (the FM chip folder synths).
+add_subdirectory(vendor/ymfm EXCLUDE_FROM_ALL)
 add_subdirectory(studio)
 
 # Oboe is the ANDROID audio backend only (via Prefab). A desktop build provides its own

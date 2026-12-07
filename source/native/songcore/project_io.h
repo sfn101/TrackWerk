@@ -432,9 +432,12 @@ inline std::vector<T> parse_pool(const json& j, const char* k, F&& parse_elem) {
 // carries data it does not know through SAVE.
 struct FileFormat { int version; int minReader; };
 // 2: PROJECT > LIMITER (specs/master-limiter.md). 3: PROJECT > INTERP (specs/sample-interpolation.md).
+// 4: the LEG command, commands switched off (R+B), FILTER LD/K35/NT (specs/pockettracker-imports.md).
 // A song still saves with the lowest format that holds it: see song_format().
-inline constexpr FileFormat SONG_FORMAT{3, 3};
-inline constexpr FileFormat INSTRUMENT_FORMAT{1, 1};
+inline constexpr FileFormat SONG_FORMAT{4, 4};
+// 2: table rows with LEG or a command switched off, FILTER LD/K35/NT. A preset also saves with the
+// lowest format that holds it: see instrument_preset_format().
+inline constexpr FileFormat INSTRUMENT_FORMAT{2, 2};
 inline constexpr FileFormat SCALE_FORMAT{1, 1};
 inline constexpr FileFormat GROOVE_FORMAT{1, 1};
 inline constexpr FileFormat STUDIO_PRESET_FORMAT{1, 1};
@@ -1098,7 +1101,28 @@ inline void emit_pool(JsonWriter& w, const char* key, const std::vector<T>& pool
 
 // The numbers a song is saved with: the lowest format that holds everything in it, so a song using
 // nothing newer still opens in older apps.
+namespace detail {
+// What format 4 (song) and 2 (instrument) added: older apps would play these wrongly or drop them.
+template <typename Row> bool row_needs_leg_format(const Row& r) {
+    constexpr int kLeg = 0x43;  // FX_LEG, songcore/effects.h
+    return r.fx1Type == kLeg || r.fx2Type == kLeg || r.fx3Type == kLeg ||
+           r.fx1Off || r.fx2Off || r.fx3Off;
+}
+inline bool instrument_needs_new_filter(const Instrument& ins) {
+    return ins.filterType == "ld" || ins.filterType == "k35" || ins.filterType == "nt";
+}
+inline bool song_needs_format_4(const Project& p) {
+    for (const auto& ph : p.phrases)
+        for (const auto& st : ph.steps) if (row_needs_leg_format(st)) return true;
+    for (const auto& t : p.tables)
+        for (const auto& r : t.rows) if (row_needs_leg_format(r)) return true;
+    for (const auto& ins : p.instruments) if (instrument_needs_new_filter(ins)) return true;
+    return false;
+}
+}  // namespace detail
+
 inline FileFormat song_format(const Project& p) {
+    if (detail::song_needs_format_4(p)) return FileFormat{4, 4};
     if (p.interpMode != 1) return FileFormat{3, 3};
     return p.limiterMode != 0 ? FileFormat{2, 2} : FileFormat{1, 1};
 }
@@ -1205,12 +1229,20 @@ inline std::string serialize_project(const Project& p) {
     return std::move(w.out);
 }
 
+// The numbers a preset is saved with: format 2 only when it holds something format 2 added.
+inline FileFormat instrument_preset_format(const InstrumentPreset& ip) {
+    bool needs2 = detail::instrument_needs_new_filter(ip.instrument);
+    if (ip.tableRows)
+        for (const auto& r : *ip.tableRows) needs2 = needs2 || detail::row_needs_leg_format(r);
+    return needs2 ? INSTRUMENT_FORMAT : FileFormat{1, 1};
+}
+
 // Serialize an InstrumentPreset (.pti).
 inline std::string serialize_instrument_preset(const InstrumentPreset& ip) {
     using namespace detail;
     JsonWriter w{JsonLayout::Minified};
     w.begin_object();
-    emit_format(w, INSTRUMENT_FORMAT);
+    emit_format(w, instrument_preset_format(ip));
     w.key("instrument");
     emit_instrument(w, ip.instrument);
     if (ip.tableRows) {

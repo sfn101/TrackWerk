@@ -113,7 +113,8 @@ void fm_step(AppState& s,FileSystem* fs,int param,int direction,bool coarse){
   s.studioMessage+=" ("+std::to_string(lib.skipped)+" unreadable file"+(lib.skipped==1?")":"s)");
 }
 std::string percent(int v){return std::to_string(static_cast<int>(std::lround(v*100./255)))+" %";}
-int filter_index(const songcore::Instrument& ins){return ins.filterType=="lp"?1:ins.filterType=="hp"?2:ins.filterType=="bp"?3:0;}
+// LD, K35 and NT follow the original four; their knob sits at the top.
+int filter_index(const songcore::Instrument& ins){return ins.filterType=="lp"?1:ins.filterType=="hp"?2:ins.filterType=="bp"?3:ins.filterType=="ld"?4:ins.filterType=="k35"?5:ins.filterType=="nt"?6:0;}
 bool publish(AppState& s,songcore::SongcoreHost& host,AudioEngine& engine,bool common,const songcore::Instrument* oldDraft=nullptr){
  if(studio_synth_live(s)){
   const auto before=host.project().instruments[s.currentInstrument];
@@ -595,7 +596,7 @@ int studio_synth_control_level(const AppState& s,int i){
  if(i<0||i>=studio_synth_control_count(s))return 0;const auto& p=s.studioDraft;
  switch(kind(s)){case 0:{const int v[]={s.studioHarmonics,s.studioTimbre,s.studioMorph};return v[i];}
  case 1:{const int x=extra_index(s,i),v=p.studioSynthParams[x];return v<0?studio::synth_param_default(s.studioModel,x):v;}
- case 2:{const int v[]={filter_index(p)*85,p.filterCut,p.filterRes,p.drive};return v[i];}
+ case 2:{const int v[]={std::min(255,filter_index(p)*85),p.filterCut,p.filterRes,p.drive};return v[i];}
  case 3:{const int v[]={p.volume,p.pan,p.detune};return v[i];}
  case 5:{const int v[]={s.studioHarmonics,s.studioTimbre};return v[i];}
  default:{const auto* m=envelope(p);if(!m)return 0;const int v[]={m->attack,m->decay,m->sustain,m->release};return v[i];}}
@@ -617,7 +618,7 @@ std::string studio_synth_control_value(const AppState& s,int i){
   return text.size()>22?text.substr(0,21)+"~":text;
  }
  if(kind(s)==1)return studio::synth_param_value(s.studioModel,extra_index(s,i),s.studioDraft.studioSynthParams[extra_index(s,i)]);
- if(kind(s)==2&&i==0){const char* n[]={"Off","Low pass","High pass","Band pass"};return n[filter_index(s.studioDraft)];}
+ if(kind(s)==2&&i==0){const char* n[]={"Off","Low pass","High pass","Band pass","Ladder","Korg 35","Notch"};return n[filter_index(s.studioDraft)];}
  if(kind(s)==3&&i==1){if(std::abs(v-128)<=1)return "Center";return std::to_string(std::abs(v-128)*100/128)+(v<128?" % L":" % R");}
  if(kind(s)==3&&i==2){char out[32];std::snprintf(out,sizeof(out),"%+.1f cents",1200*std::log2(songcore::detune_multiplier(v)));return out;}
  if(kind(s)==4){if(!envelope(s.studioDraft))return std::any_of(s.studioDraft.modSlots.begin(),s.studioDraft.modSlots.end(),[](const auto& m){return m.type==songcore::ModType::NONE;})?"Off":"No free slot";if(i!=2)return std::to_string(v)+" ticks";}
@@ -769,7 +770,7 @@ void studio_synth_edit(AppState& s,songcore::SongcoreHost& host,AudioEngine& eng
   k2.fieldLabel="LYRICS:";k2.context=QwertyContext::LYRIC_EDIT;k2.insertBefore=s.settings.insertBefore;
   s.studioMessage="Type the words. Each note sings the next syllable.";return;}
  else if(k==1){const int x=extra_index(s,i);p.studioSynthParams[x]=studio::synth_param_adjust(s.studioModel,x,p.studioSynthParams[x],direction,coarse);publish(s,host,engine,false);return;}
- else if(k==2){if(i==0){const char* n[]={"off","lp","hp","bp"};p.filterType=n[std::clamp(filter_index(p)+direction,0,3)];if(p.filterType!="off"&&!p.filterCut)p.filterCut=255;}else{int* v[]={&p.filterCut,&p.filterRes,&p.drive};value=v[i-1];}}
+ else if(k==2){if(i==0){const char* n[]={"off","lp","hp","bp","ld","k35","nt"};p.filterType=n[std::clamp(filter_index(p)+direction,0,6)];if(p.filterType!="off"&&!p.filterCut)p.filterCut=255;}else{int* v[]={&p.filterCut,&p.filterRes,&p.drive};value=v[i-1];}}
  else if(k==3){int* v[]={&p.volume,&p.pan,&p.detune};value=v[i];}
  else if(k==5){int* v[]={&s.studioHarmonics,&s.studioTimbre};value=v[i];s.studioSynthCustom=true;}
  else{auto* m=edit_envelope(p);if(!m){s.studioMessage="All modulation slots are used - free one in MODS for ADSR";return;}int* v[]={&m->attack,&m->decay,&m->sustain,&m->release};value=v[i];}

@@ -1133,6 +1133,8 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "Let go of A to pick one",
       "A on --- repeats the last one",
       "A+B clears the command",
+      "R+B switches it off and on",
+      "L+R switches them all back on",
       "L+D-PAD fills the rows below"}},
     /* PHRASE_FX_VALUE */
     {"FX VALUE: what it is set to", "Set by the command to its left", PHRASE_OVERVIEW_HELP,
@@ -1142,6 +1144,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       PHRASE_OVERVIEW_HELP},
      {"A+←/→ changes by 1, A+↑/↓ by 16",
       "A+B sets it back to 00",
+      "R+B switches the command off",
       "L+D-PAD fills the rows below",
       "START plays the phrase"}},
 
@@ -1176,7 +1179,9 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "Keep A held and move to browse",
       "Let go of A to pick one",
       "A on --- repeats the last one",
-      "A+B clears the command"}},
+      "A+B clears the command",
+      "R+B switches it off and on",
+      "L+R switches them all back on"}},
     /* TABLE_FX_VALUE */
     {"FX VALUE: what it is set to", "What it does depends on the", "command to its left.",
      {"What the number does depends on",
@@ -1184,6 +1189,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "command list explains each one."},
      {"A+←/→ changes by 1, A+↑/↓ by 16",
       "A+B sets it back to 00",
+      "R+B switches the command off",
       "A+START plays the table"}},
 
     // ── INSTRUMENT, on every type ────────────────────────────────────────────────────────────────
@@ -1300,12 +1306,14 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"A+←/→ changes by 1, A+↑/↓ by 16",
       "A+B sets it back to 00"}},
     /* INST_FILTER */
-    {"FILTER: the filter type", "LP keeps the lows, HP the highs,", "BP the middle. OFF: no filter.",
-     {"LP keeps the low sounds and cuts",
-      "the high ones. HP keeps the",
-      "highs. BP keeps a band in the",
-      "middle. FREQ sets where it cuts,",
-      "and RES adds a peak there."},
+    {"FILTER: the filter type", "LP HP BP as ever. LD soft LP,", "K35 raw LP, NT a gap. OFF: none.",
+     {"LP keeps the lows, HP the highs,",
+      "BP a band in the middle.",
+      "LD is like LP, soft and warm.",
+      "K35 is like LP, raw, and growls.",
+      "NT cuts a gap at FREQ.",
+      "FREQ sets where it cuts, RES",
+      "adds a peak there."},
      {"A+D-PAD picks the type"}},
     /* INST_CRUSH */
     {"CRUSH: fewer bits, more grit", "0 is off. Higher values make", "the sound rougher.",
@@ -1335,7 +1343,8 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
     {"RES: filter resonance", "Boosts the sound right at FREQ.", "Works when FILTER is not OFF.",
      {"Boosts the sound right at FREQ.",
       "Low values are smooth, high",
-      "values ring and whistle. Does",
+      "values ring and whistle. On NT",
+      "it narrows the gap. Does",
       "nothing while FILTER is OFF."},
      {"A+←/→ changes by 1, A+↑/↓ by 16",
       "A+B sets it back to 00"}},
@@ -1526,7 +1535,10 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "with that name asks first. A",
       "locked file is left alone: the",
       "song is saved as NAME-backup."},
-     {"A saves"}},
+     {"A saves",
+      "A PocketTracker song asks first",
+      "A there saves it for TrackWerk,",
+      "B saves nothing: use COPY"}},
     /* PROJECT_LOAD */
     {"LOAD: open another song", "Opens the file browser to", "pick one.",
      {"Opens the file browser on your",

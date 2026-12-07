@@ -50,8 +50,19 @@ void InputDispatcher::leave_to(ScreenType back) {
 void InputDispatcher::save_now() {
     before_save();
     const ActionResult r = save_project(host_, fs_, s_);
-    if (r.ok) s_.repairedUnsaved = false;   // the damaged file is gone; later saves don't ask
+    if (r.ok) {
+        s_.repairedUnsaved = false;   // the damaged file is gone; later saves don't ask
+        host_.edit_project().fromPocketTracker = false;   // …nor does a converted PocketTracker song
+    }
     set_status(s_, r.message, r.ok);
+}
+
+// SAVE onto the song's own file; another document's file of this name is never replaced unasked.
+void InputDispatcher::save_to_song_file() {
+    if (save_replaces_other(host_, fs_, s_))
+        s_.confirm.open(ConfirmDialogState::Kind::SAVE_EXISTS, ConfirmDialogState::COLLECT_CANCEL);
+    else
+        save_now();
 }
 
 void InputDispatcher::open_project_loader() {
@@ -69,12 +80,11 @@ void InputDispatcher::project_action() {
 
         case ProjectRow::PROJECT:
             switch (s_.projectCursorColumn) {
-                case 1:     // SAVE — another document's file of this name is never replaced unasked
-                    if (save_replaces_other(host_, fs_, s_))
-                        s_.confirm.open(ConfirmDialogState::Kind::SAVE_EXISTS,
-                                        ConfirmDialogState::COLLECT_CANCEL);
+                case 1:     // SAVE — a converted PocketTracker song warns first (pocket_tracker_import.h)
+                    if (host_.project().fromPocketTracker)
+                        s_.confirm.open(ConfirmDialogState::Kind::SAVE_POCKETTRACKER);
                     else
-                        save_now();
+                        save_to_song_file();
                     break;
                 case 2:     // COPY (save as): the keyboard on <NAME>-COPY
                     open_copy_keyboard(QwertyContext::PROJECT_SAVE_AS, "", host_.project().name);

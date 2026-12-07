@@ -90,7 +90,8 @@ inline std::vector<MidiEvent> track_events(const Project& p, int trackIndex, con
             const int transpose = chain_transpose_semitones(*chain, cr) + project_transpose_semitones(p);
             for (int i = 0; i < PHRASE_ROWS; ++i) {
                 const PhraseStep empty;
-                const PhraseStep& step = i < static_cast<int>(phrase.steps.size()) ? phrase.steps[static_cast<size_t>(i)] : empty;
+                // As played: a command switched off (R+B) is not there.
+                const PhraseStep step = i < static_cast<int>(phrase.steps.size()) ? as_played(phrase.steps[static_cast<size_t>(i)]) : empty;
                 if (step.fx1Type || step.fx2Type || step.fx3Type) ++stepsWithFx;
                 // A row its NTH or PRB holds back on the first pass is not in the sketch (the same draw as in playback).
                 if (!step_plays_on_pass(step, 1, prb_salt(trackIndex, ref, i))) { tick += static_cast<uint32_t>(swing_step_duration(kMidiStepTicks, swing, (i & 1) != 0)); continue; }

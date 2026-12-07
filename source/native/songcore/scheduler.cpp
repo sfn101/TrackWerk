@@ -844,8 +844,9 @@ int64_t Sequencer::walk_phrase_row(int trackId, int64_t framesPerStep) {
         const int stepIndex = w.row;
         // A row its NTH holds back this pass is walked as an empty one: it takes its time, and its
         // note, its commands, its GRV and its HOP are not there.
-        const PhraseStep& candidate = stepIndex >= 0 && stepIndex < static_cast<int>(phrase.steps.size())
-                                      ? phrase.steps[stepIndex] : emptyStep;
+        // A command switched off (R+B) plays as an empty slot.
+        const PhraseStep candidate = stepIndex >= 0 && stepIndex < static_cast<int>(phrase.steps.size())
+                                     ? as_played(phrase.steps[stepIndex]) : emptyStep;
         const PhraseStep& step = step_plays_on_pass(candidate, w.pass, prb_salt(trackId, w.phraseId, stepIndex)) ? candidate : emptyStep;
 
         // Pre-scan GRV so a new groove takes effect on its own step; the last GRV wins.
@@ -1181,6 +1182,13 @@ void Sequencer::resolve_step(StepPlay& s) {
     s.velocityByte = clampi(s.effectiveStep.volume, 0, 127);
     s.velocityGain = (s.velocityByte / 127.0f) * (s.velocityByte / 127.0f);
     s.params = resolve_step_params(s.effectiveStep, s.targetFrame, hex_to_float(instrument.volume));
+    if (instrument_routes_external(instrument)) {
+        const int inert = chord_legato_inert_slot(s.effectiveStep);
+        if (inert > 0) {
+            if (step_fx_type(s.effectiveStep, inert) == FX_CHD) s.params.chordValue.reset();
+            else                                                 s.params.legatoTicks.reset();
+        }
+    }
     s.phraseVol = s.params.volume;
     s.notePan = s.params.panValue.has_value() ? (*s.params.panValue / 255.0f) : hex_to_float(instrument.pan);
 }
@@ -1331,6 +1339,7 @@ void Sequencer::schedule_step_note(StepPlay& s) {
     a.vibSpd = vibratoSpeed; a.vibDep = vibratoDepth;
     a.chord = carry.chord;
     a.strum = carry.strum; a.strumFrames = carry.strumFrames;
+    a.legato = params.legatoTicks.value_or(-1);
     a.granular = params.granular;
     emit_note(a, note, ts);
 

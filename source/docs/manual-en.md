@@ -644,6 +644,8 @@ Notes are written as pitch + octave: `C-4`, `C#4`, `D-4`, … `G-9`. Range is **
 | B + LEFT/RIGHT | NAV = SONG (default): the nearest track whose chain has a phrase at this chain row. NAV = POOL: previous / next phrase |
 | B + UP/DOWN | NAV = SONG: the previous / next filled row of the chain; past its last (first) phrase, on into the next (previous) chain of this track, so a whole track can be walked from PHRASE. NAV = POOL: jump 16 phrases |
 | L + D-pad | Fill rows from the cell under the cursor — see *Fill* below |
+| R + B on a command | Switch it off / on: it stays in its cell, drawn dim, and plays as an empty one. Let go of B before R to switch it back; a selection switches every command in it. Saved with the song; copy and paste carry it |
+| L + R | Switch every command in this phrase back on: one thing per press, most recent first, as with muted tracks |
 | SELECT + UP / DOWN | Undo / redo the last edits of this phrase (up to 24) |
 | START | Play the phrase from the cursor's step, then loop it from the top |
 
@@ -737,7 +739,7 @@ Navigate here with **R+RIGHT** from PHRASE. Use **B+LEFT/RIGHT** to switch betwe
 | LOOP END | 00–FF | Loop end point. `FF` = sample end. Loop region is [LOOP ST, LOOP END] — see below. |
 | REVERSE | OFF / ON | Reverse playback. |
 | SLICE | OFF / CUT / TRU | Slice playback mode (see below). |
-| FILTER | LP / HP / BP / OFF | Resonant SVF filter type. |
+| FILTER | OFF / LP / HP / BP / LD / K35 / NT | Resonant filter type. LP, HP and BP are a state-variable filter. **LD** is a soft, warm ladder low-pass (Moog style); **K35** a raw low-pass (Korg 35 style) that growls as RES rises; **NT** a notch that cuts a gap at CUT, narrower as RES rises. LD and K35 cost a little more processing. The Studio synth and granular pages step through the same list. |
 | CUT | 00–FF | Filter cutoff frequency. `FF` = open. |
 | RES | 00–FF | Filter resonance. `00` = none. |
 | DRIVE | 00–FF | Soft-clipping overdrive. `00` = off. |
@@ -1244,6 +1246,8 @@ By default, instrument N uses table N. Override per-note with the **TBL** phrase
 | A + B | Delete value |
 | B + LEFT/RIGHT | Previous / next table |
 | B + UP/DOWN | Jump 16 tables |
+| R + B on a command | Switch it off / on (same as phrase) |
+| L + R | Switch every command in this table back on (same as phrase) |
 | SELECT + UP / DOWN | Undo / redo the last edits on this screen (up to 24; history kept until you open another song) |
 | L + B / copy / paste | Selection, copy, paste (same as phrase) |
 
@@ -1712,7 +1716,7 @@ Navigate here: **R+UP** from SONG or CHAIN.
 |---|---|
 | SAVE | Save the song as `<NAME>.ptp`. A song opened from a file saves back into that file's folder; a new, recovered or imported song goes to `Projects/`. If that folder can't be written (read-only, or no permission on Android) it saves in `Projects/` and says `FOLDER READ-ONLY: SAVED IN PROJECTS`. If that file belongs to another song (two songs with the same name), choose REPLACE, NEW COPY (`<NAME>_2`) or CANCEL; the cursor starts on CANCEL. Whatever SAVE replaces is first kept in `<home>/Backups/<NAME>_bak1.ptp` (the last five versions: `_bak1` is the newest); to go back, copy one into `Projects/` and rename it. If the song's file is held by another program (OneDrive or a virus scanner on Windows), the file is left untouched and the song is saved beside it as `<NAME>-backup.ptp`, with `FILE LOCKED: SAVED AS <NAME>-backup.ptp`; load it from LOAD like any song. A later locked save never replaces that backup: it writes `<NAME>-backup-2.ptp`, then `-backup-3`, and so on. |
 | COPY | Save as: save the song under a new name and keep the old file. The keyboard opens on `<NAME>-COPY` (`-COPY-2`, `-COPY-3`… if that is taken too). START saves it beside the old file, and the copy becomes the open song: its NAME changes and the next SAVE writes to the copy. A name you type that is already in use asks `SONG EXISTS - OVERWRITE?` again; it is never numbered for you. SELECT + B cancels and nothing changes. |
-| LOAD | Open file browser to load a project. With unsaved changes, **LOAD PROJECT?** asks first: A opens the browser, B keeps your work. A damaged song asks `FILE DAMAGED - REPAIR?` (see below). |
+| LOAD | Open file browser to load a project. With unsaved changes, **LOAD PROJECT?** asks first: A opens the browser, B keeps your work. A damaged song asks `FILE DAMAGED - REPAIR?` (see below). A PocketTracker song is converted as it opens (see [Opening PocketTracker songs](#opening-pockettracker-songs)). |
 | COLLECT | Copy the song and every sample and SoundFont it plays into `<home>/Songs/ProjectName/`. Move or share that folder and the song opens anywhere. If the folder is already there, choose REPLACE, NEW COPY (`ProjectName_2`) or CANCEL. Two different samples with the same file name are both kept, the second as `kick_2.wav`. |
 | EXPORT — MIX | Open the RENDER panel, set to a stereo WAV (offline, faster than real-time). |
 | EXPORT — STEMS | Open the RENDER panel, set to one stereo WAV stem per active track, plus reverb and delay send returns. |
@@ -1736,6 +1740,17 @@ A file that is not a readable song at all (not valid JSON) can't be repaired and
 **Songs from a newer TrackWerk.** A song saved by a newer TrackWerk that holds things this version doesn't know is not loaded, because saving it here would lose them. The status says `MADE WITH TRACKWERK 1.3.0 - UPDATE TO OPEN` (the version that saved it), or `MADE WITH A NEWER TRACKWERK` when the file doesn't say. The open song stays as it was, and the file is never changed. Update TrackWerk to open it. The same happens to a recovery file from a newer TrackWerk at RESUME: it isn't loaded and isn't deleted.
 
 WAV exports are saved to `<home>/Renders/` — `<home>` being PocketTracker's home folder (section 2) — with auto-incremented filenames (`ProjectName_0001.wav`). Stems are written to a per-project subfolder — `Renders/ProjectName/ProjectName_1.wav`, `_2.wav`, … — plus `_reverb.wav` / `_delay.wav` when those sends are in use.
+
+### Opening PocketTracker songs
+
+LOAD opens songs saved by PocketTracker as well as TrackWerk ones. The app tells them apart by what the file holds: a TrackWerk DX song records the oldest version that can read it, an upstream TrackWerk song has a Studio section, and a file with neither is taken as PocketTracker's and converted as it opens:
+
+- Their LEG command becomes ours (they store it under the number our PRB uses).
+- A DETUNE from a newer PocketTracker (one semitone either way, 1/128 steps) becomes the nearest of our 1/16 steps; ROOT stays as it is.
+- FILTER LD, K35 and NT are the same filters here.
+- What this app can't play (their MACRO and FM instrument types, TMB and CLR, their envelopes timed in milliseconds) is left at our defaults and listed in `Import Reports/<NAME>.txt`. The status says `POCKETTRACKER SONG - SEE IMPORT REPORT`, or `POCKETTRACKER SONG CONVERTED` when everything carried over.
+
+The conversion is only in memory: the file on the card isn't touched. The first SAVE asks `SAVE AS TRACKWERK DX SONG?`, because PocketTracker can't fully read a song saved here. A saves it; B saves nothing (`NOT SAVED`), and COPY saves it under a new name so the PocketTracker file stays as it was. Songs from TrackWerk and upstream TrackWerk open exactly as before.
 
 ### The RENDER panel
 
@@ -1979,6 +1994,7 @@ the next note on its track, after the instrument's LEN, at a `KIL` or an `OFF`, 
 | `PAN`, the instrument's PAN | Controller 10 (pan) |
 | `REV` · `DEL` · `CUT` · `RES` · `LPF` · `HPF` · `BPF` · `DRV` · `CRU` · `LPO` | To another TrackWerk only, in a message other gear ignores: it plays them on that note as on its own, and its next note starts from its instrument again |
 | `PSL` · `PBN` · `PVB` · `PVX` · `FIN` | Pitch bend, moving as the command moves the note, scaled to the instrument's BEND |
+| `LEG` | The new note on before the old note off, so a mono synth glides; a slide as pitch bend |
 | `MPG` · `MPB` · `CCA`–`CCD` | A program change, a pitch bend, and the instrument's four controller slots — see [section 23](#23-effects-reference) |
 
 `VOL` lasts for its own note, as in the app's own sound: the next note sends the volume back to full.
@@ -2292,6 +2308,38 @@ Useful for: playing the same phrase at multiple pitch offsets without chain tran
 ### PSL `XX` — Pitch Slide (Portamento)
 
 Slides pitch from the previous note to the current note over `XX` ticks. `PSL 00` = instant.
+
+---
+
+### LEG `XX` — Legato
+
+The row's note does not start the sound over: the note still sounding on the track moves to its
+pitch and carries on. The sample keeps playing from where it is, and the envelopes, LFOs, table
+and filter keep running. `LEG 00` jumps to the new pitch; any other value glides there over `XX`
+ticks, on PSL's scale.
+
+```
+    00    C-3 00  LEG 00
+    01    --- --  ---
+    02    D#3 00  LEG 00      ← jumps to D#, nothing restarts
+    03    G-2 00  LEG 06      ← glides down to G over 6 ticks
+    04    C-3 00              ← a plain note: starts over
+```
+
+- Only the pitch moves: the row's V column, VOL and PAN do not reach the sounding note. Commands that
+  move a playing note (CUT, RES, FIN, DRV, REV and the like) work beside it as on any row.
+- With nothing sounding (the note ran out, an OFF or KIL ended it, it is in its release) or with
+  another instrument sounding, the row plays as a plain note.
+- A chord moves as a whole. With a CHD on the row, each of its notes slides to the new chord's, lowest
+  to lowest. A slice note always plays plain.
+- Studio synths glide too: the synth keeps running and only its pitch moves.
+- On a SoundFont instrument the glide is the pitch wheel, so it reaches four octaves at most.
+- On an EXTERNAL instrument the new note-on goes out before the old note-off, which tells a mono synth
+  to glide or carry on; a slide is sent as pitch bend, scaled to the instrument's BEND. CHD and LEG on one
+  row cannot both act there: the leftmost does, and the other is drawn dimmed.
+- In a phrase only. The MIDI file export writes it as a plain note.
+- PocketTracker saves LEG under another number; a PocketTracker song is converted when it is opened
+  (see [Opening PocketTracker songs](#opening-pockettracker-songs)).
 
 ---
 
@@ -3609,6 +3657,7 @@ Open with **A** on an EQ cell.
 | OFF | Offset | `XX` | Sample start position jump |
 | PIT | Pitch Offset | `XX` signed | 00–7F up, 80–FF down |
 | PSL | Pitch Slide | `XX` ticks | Portamento |
+| LEG | Legato | `XX` ticks | The sounding note moves to this pitch without restarting; `00` = at once. Phrase only |
 | PBN | Pitch Bend | `XX` | 00–7F up, 80–FF down — **persists** |
 | PVB | Vibrato | `XY` | X=speed, Y=depth — **persists** |
 | PVX | Extreme Vibrato | `XY` | 4× deeper, 2× faster than PVB |

@@ -176,6 +176,17 @@ void InputDispatcher::load_project_done(const std::string& path) {
     // ⚠️ The only report of a sample that did not load (no console on the devices), out of memory too.
     const int failed = host_.last_media_load().failed;
     set_status(s_, failed > 0 ? "LOADED: " + std::to_string(failed) + " MISSING" : "LOADED", (failed == 0));
+
+    // A PocketTracker song: what did not carry over goes to Import Reports, as an M8 import's does.
+    const songcore::Project& p = host_.project();
+    if (p.fromPocketTracker && failed == 0) {
+        const std::string folder = p.pocketTrackerReport.empty() ? "" : fs_.make_app_folder("Import Reports");
+        if (!folder.empty())
+            fs_.write_file(folder + "/" + safe_file_name(p.name) + ".txt",
+                           "PocketTracker song: " + path + "\n" + p.pocketTrackerReport);
+        set_status(s_, folder.empty() ? "POCKETTRACKER SONG CONVERTED" : "POCKETTRACKER SONG - SEE IMPORT REPORT",
+                   true);
+    }
 }
 
 void InputDispatcher::repair_pending_song() {

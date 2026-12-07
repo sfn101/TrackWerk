@@ -52,6 +52,7 @@ std::string confirm_dialog_title(ConfirmDialogState::Kind kind, int arg) {
                 default:                             return "SONG EXISTS - OVERWRITE?";
             }
         case ConfirmDialogState::Kind::REPAIR_SONG:    return "FILE DAMAGED - REPAIR?";
+        case ConfirmDialogState::Kind::SAVE_POCKETTRACKER: return "SAVE AS TRACKWERK DX SONG?";
         case ConfirmDialogState::Kind::NONE:        break;
     }
     return "";

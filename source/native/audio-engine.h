@@ -615,6 +615,7 @@ public:
     // Start a resolved note in its voice type's pool. A new voice type gets its own, never an inline arm.
     void triggerSoundfontNote(const ScheduledNote& note, int frame, int64_t currentFrame, float sampleRate);
     void triggerSamplerNote(const ScheduledNote& note, int frame, int64_t currentFrame, float sampleRate);
+    bool legatoSamplerNote(const ScheduledNote& note);
 
     // What one processAudioBlock call's stages share, built per block. Each ramp is a (start, end)
     // pair interpolated per sample across the block.

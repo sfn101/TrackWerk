@@ -10,6 +10,7 @@
 // A song or preset stores a synth by that number, so one whose folder is gone still loads: it shows
 // MISSING SYNTH and plays silence until the folder comes back.
 #include <cstddef>
+#include <cstdint>
 
 namespace studio {
 
@@ -41,6 +42,10 @@ public:
     // `frames` samples at 48 kHz into `out`, mono, about -1..1. a, b, c: the macros, 0..1.
     // controls[i]: control i's value, 0..255 (defaults already filled in).
     virtual void render(float* out, int frames, float hz, float a, float b, float c, const int* controls) = 0;
+    // The instrument's own patch, 128 packed bytes in the DX7 bank layout (songcore Instrument::fmVoice, as
+    // FM SYSEX keeps it), or nullptr: called before every render, the bytes valid until the next call. A synth
+    // that keeps no patch (all but DX7) ignores it.
+    virtual void set_patch(const uint8_t* packed) { (void)packed; }
 };
 
 struct FolderSynthInfo {

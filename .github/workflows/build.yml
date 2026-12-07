@@ -123,6 +123,8 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           build/windows/native/Release/ptkey-bar-check.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          build/windows/native/Release/ptdx7-check.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           build/windows/native/Release/ptshortcut-fixes-check.exe "$env:RUNNER_TEMP/ptshortcut-fixes-check"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           build/windows/native/Release/ptcontent-check.exe "$env:RUNNER_TEMP/ptcontent-check"

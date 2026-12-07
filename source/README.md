@@ -25,4 +25,4 @@ Keep your existing data folder when updating. The Android package remains com.ki
 
 ## Source and credits
 
-TrackWerk is GPL-3.0-or-later. See LICENSE, CREDITS.md, docs/building.md and component notices. PocketTracker by conanizer and contributors is the foundation of its tracker, sampler and button workflow. Selected DSP derives from open Mutable Instruments work by Emilie Gillet and contributors.
+TrackWerk is GPL-3.0-or-later. See LICENSE, CREDITS.md, docs/building.md and component notices. PocketTracker by conanizer and contributors is the foundation of its tracker, sampler and button workflow. Selected DSP derives from open Mutable Instruments work by Emilie Gillet and contributors. The DX7 synth runs msfa, Google's DX7 engine (Apache-2.0), with PocketTracker's FM voice and the DX7 factory banks.

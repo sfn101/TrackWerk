@@ -145,6 +145,7 @@ const char* model_blurb(int model){
  if(model==studio::kSidChipModel)return "8-bit chip: pulse, noise, filter, arp";
  if(model==studio::kDcoPolyModel)return "Warm digital oscillators and a filter";
  if(model==studio::kFmSysexModel)return "FM with DX7 voice banks you can load";
+ if(model==studio::kDx7Model)return "The DX7's own FM engine and factory banks";
  if(model==studio::kDubSirenModel)return "Wailing siren: LFO, sweep and ping";
  if(model==studio::kFrogVoiceModel)return "A croaking frog: ri-bbit, throat size";
  if(model==studio::kSingFrogModel)return "Sings the words you type";
@@ -363,8 +364,8 @@ void frog_stage(Canvas& c,const AppState& s,int x,int y,int w,int h){
 }
 // `live`: the AppState for diagrams that draw the sound's own settings and move (DUB SIREN); null elsewhere.
 void synth_diagram(Canvas& c,int model,int x,int y,Argb color,const AppState* live=nullptr){
- if(model==studio::kFmSysexModel){
-  // FM SYSEX: six operators, a stack of three modulating a carrier beside a second stack.
+ if(model==studio::kFmSysexModel||model==studio::kDx7Model){
+  // FM SYSEX and DX7: six operators, a stack of three modulating a carrier beside a second stack.
   const auto dim=with_alpha(color,.38f);
   static constexpr int ox[]={8,8,8,44,44,44},oy[]={0,7,14,0,7,14};
   for(int i=0;i<6;++i){c.panel_rect(x+ox[i],y+oy[i],14,5,0x17000000u,i==2||i==5?color:dim,1);if(oy[i]<14)c.line(x+ox[i]+7,y+oy[i]+5,x+ox[i]+7,y+oy[i]+7,dim);}

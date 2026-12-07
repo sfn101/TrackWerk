@@ -1073,6 +1073,9 @@ if(PT_STUDIO_CHECK OR PT_SAFETY_CHECK)
  target_link_libraries(pthelp-units-check PRIVATE pt-ui)
  add_executable(ptkey-bar-check ../tests/studio/key_bar.cpp)
  target_link_libraries(ptkey-bar-check PRIVATE pt-ui)
+ # DX7, the Studio's folder synth on MSFA (studio/synths/dx7/): renders, kept voices, save and load.
+ add_executable(ptdx7-check ../tests/studio/dx7.cpp)
+ target_link_libraries(ptdx7-check PRIVATE pt-ui)
  add_executable(ptshortcut-fixes-check ../tests/studio/shortcut_fixes.cpp)
  target_link_libraries(ptshortcut-fixes-check PRIVATE pt-ui)
  # The bundled demo songs and samples (ui/bundled_content.h), read from the tree's content/.

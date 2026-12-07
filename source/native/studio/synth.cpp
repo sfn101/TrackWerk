@@ -919,6 +919,7 @@ struct Synth::State {
    if(named){const auto& m=f->presets[var].macros;a=m[0]/255.f;b=m[1]/255.f;c=m[2]/255.f;}
    for(int i=0;i<f->controlCount;++i)
     folderControls[i]=params[i]>=0?params[i]:named&&f->presets[var].controls?f->presets[var].controls[i]:f->controls[i].def;
+   folderVoice->set_patch(fmVoiceSet?fmVoice.data():nullptr);   // DX7: the voice the instrument keeps
    if(strike)folderVoice->start(hz);
    folderVoice->render(out,size,hz,a,b,c,folderControls);
    for(int i=0;i<size;++i)out[i]=std::isfinite(out[i])?std::clamp(out[i],-2.f,2.f):0.f;
@@ -1212,6 +1213,17 @@ void Synth::set_lyric(const uint8_t* packed){
  s_->lyricSet=true;
 }
 void Synth::set_note_index(uint32_t index){s_->noteIndex=index;}
+void fm_factory_voice(int model,int bank,int voice,uint8_t* out){
+ if(model==kDx7Model)dx7_factory_voice(bank,voice,out);
+ else fm_builtin_voice(bank,voice,out);
+}
+std::array<int,2> fm_preset_voice(int model,int variation){
+ if(model==kFmSysexModel)return fm_preset_voice(variation);
+ const auto* f=model==kDx7Model?folder_synth(model):nullptr;
+ if(!f||variation<0||variation>=f->presetCount||!f->presets[variation].controls||f->controlCount<2)return {{0,0}};
+ const int* c=f->presets[variation].controls;
+ return {{fm_bank_index(c[0]),fm_voice_index(c[1])}};
+}
 void Synth::set_fm_voice(const uint8_t* packed){
  if(!packed){s_->fmVoiceSet=false;return;}
  std::memcpy(s_->fmVoice.data(),packed,s_->fmVoice.size());

@@ -6,3 +6,4 @@
 130 mda_epiano
 131 mda_piano
 132 ym2612
+133 ym2151

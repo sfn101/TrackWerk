@@ -57,7 +57,8 @@ In `specs/synth-build-notes.md`, one block per synth:
 
 **Standalone, easy to roll back (the user's rule):**
 - **One commit per synth:** its folder, its `registry.txt` line and its notes block together, so reverting that commit removes exactly that synth.
-- **No shared code between candidate folders:** two synths that need the same upstream file each get their own copy.
+- **Core vs add-ons:** the core (`native/`, the vendored engines under `native/vendor`, shared helpers) stays as it is, and a synth folder is an add-on. An add-on may reuse and import core code freely: don't rewrite or override what exists. An add-on never depends on another add-on, so removing any synth folder breaks nothing else.
+- **A library several synths share** (STK, ymfm, the PicoVintage common files): add it **once** as a core library in its own commit (`native/vendor/<lib>` with its licence, plus a CMake target), then have each synth import it. Don't make per-folder copies, and don't point one synth folder into another.
 - **Shared changes in their own commit:** Lab checks or Lab UI.
 - **No mixed commits:** none mixes two synths, or a synth with unrelated changes.
 - Plain messages, no co-author line. A batch session works in its own worktree off `synth-lab`, commits on its branch and doesn't push; the coordinator merges each batch with `--no-ff`, so a whole batch also reverts as one. Don't stop for listening: the user listens when the whole list is done.

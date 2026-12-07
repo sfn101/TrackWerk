@@ -4,6 +4,14 @@ Every synth planned, in one list: the roadmap's synth items and the user's list 
 against `specs/synth-guidelines.md`. Each one is built first as a Synth Lab candidate (`synthlab/candidates/`),
 not in the app. A **shoot-out** builds the contenders in the Lab, compares them by ear and by CPU, and keeps one.
 
+## Decisions (user, 2026-12-07)
+
+- **Poly analogue:** test OB-Xf against mda JX10, keep one. Mika Micro and amsynth dropped. (Open: PicoVintage OB is OB-Xf's own engine made light, see the questions below.)
+- **String machine:** PicoVintage SM only. jpcima's is dropped. P STRING MACHINE stays as it is. If SM disappoints, another is looked for later.
+- **Acid:** both stay. ACID BOX is untouched, and Open303 comes as its own synth for authenticity.
+- **Brass and Shakers:** from STK only. No second copy of Mutable code: Plaits Alt keeps its five new engines (Analog Clap, Analog Percussion, Undertow, Scanned, Phase Flock).
+- **PicoVintageSynthCollection:** as much of it as possible, for variety, including the **M1**. ROM engines work with the user's own ROM in a ROMS folder; TrackWerk never ships or downloads one (the ROM rule).
+
 ## Already built (not in the list)
 
 MD (Minimoog, PicoVintage), DX7 (MSFA), ACID BOX, G CHORD SWARM. FM SYSEX is retired into the DX7.
@@ -18,8 +26,8 @@ MD (Minimoog, PicoVintage), DX7 (MSFA), ACID BOX, G CHORD SWARM. FM SYSEX is ret
 | 2 | **Yamaha FM chips:** YM2612 (Genesis), YM2151 (arcade, with microDX21's 128 DX21 patches), OPL2/OPL3 (AdLib), OPLL/VRC7 | ymfm, BSD-3 (patches MIT) | Chip FM, a different sound from the DX7. ymfm stands in for libADLMIDI and Nuked OPM (the same chips). |
 | 3 | **Game Boy** and **NES** | Blargg's Gb/Nes_Snd_Emu, LGPL-2.1 | The LSDJ / FamiTracker sound. Very light. Opens the way to LSDJ and FamiTracker import. |
 | 4 | **AY-3-8910** and **SN76489** | ayumi (MIT), emu76489 | ZX Spectrum / Atari ST / Master System. Tiny. |
-| 5 | **Plaits Alt, seven engines:** Analog Clap, Analog Percussion, Shakers, Brass, Undertow, Scanned, Phase Flock | Plaits Palette, MIT | Each fills a gap: 808 percussion, shakers, brass, subharmonics, breathing pads. Written for a 72 MHz chip. |
-| 6 | **STK models:** Saxofony, Clarinet, Flute, ModalBar, Sitar, Mandolin, Wurley | STK, MIT-style | Acoustic instruments, very light. The spec decides whether Plaits Alt's Brass and Shakers come from STK directly, so there's one source. |
+| 5 | **Plaits Alt, five engines:** Analog Clap, Analog Percussion, Undertow, Scanned, Phase Flock | Plaits Palette, MIT | Each fills a gap: 808 percussion, subharmonics, breathing pads. Brass and Shakers come from STK (item 6). |
+| 6 | **STK models:** Saxofony, Clarinet, Flute, ModalBar, Sitar, Mandolin, Wurley | STK, MIT-style | Acoustic instruments, very light. Plus STK's Brass and Shakers. |
 | 7 | **808 BASS** | ChooChooTracker, MIT | Tuned trap / hip-hop 808 with glide (`GLD`). |
 | 8 | **SOPHIE metallic percussion** | DigiSophie, MIT | Metallic hits. Feeds the drum kit instrument. |
 
@@ -27,15 +35,15 @@ MD (Minimoog, PicoVintage), DX7 (MSFA), ACID BOX, G CHORD SWARM. FM SYSEX is ret
 
 | # | Synth | Source, licence | Why |
 |---|---|---|---|
-| 9 | **String machine, shoot-out:** jpcima's String Machine vs PicoVintage SM | BSL-1.0 / GPL-3 | The Solina ensemble. One is kept, and only if its ensemble beats P STRING MACHINE. |
+| 9 | **SOLINA (PicoVintage SM)** | GPL-3 | The Solina ensemble, chosen by the user. P STRING MACHINE stays beside it. |
 | 10 | **PADsynth** | ZynAddSubFX, GPL-2+ | Huge, lush pads from one wavetable built off the audio thread. Very light while playing. |
-| 11 | **Poly analogue, shoot-out:** OB-Xf vs mda JX10 vs Mika Micro vs amsynth | GPL-3 / MIT / MIT / GPL-2+ | One 2-oscillator poly synth (brass, stabs, fat pads), which DCO POLY (one oscillator) and MD (mono) can't play. OB-Xf sounds best but costs the most; the keeper gets a light mode for handhelds. |
+| 11 | **Poly analogue, shoot-out:** OB-Xf vs mda JX10 | GPL-3 / MIT | One 2-oscillator poly synth (brass, stabs, fat pads), which DCO POLY (one oscillator) and MD (mono) can't play. OB-Xf sounds best but costs the most; the keeper gets a light mode for handhelds. |
 | 12 | **VECTOR (Prophet VS)** | PicoVintage VS, GPL-3 | Four waves mixed by a moving point: evolving pads. |
 | 13 | **ORGAN** | setBfree, GPL-2+ | Drawbars and rotary speaker. Checked on the weakest handheld, with a lighter fallback. |
 | 14 | **CLAVINET** | ToneWerk, GPL-3 (bank CC BY 3.0) | Hohner D6, which the user liked. To settle: C++20 against our C++17, and the bank's size. |
 | 15 | **MONK vocal** | MonkSynth, MIT | Chanting 10-voice unison, different from FORMANT CHOIR. Its stereo delay wants synth stereo output. |
 | 16 | **MME cross-modulation** | ChooChooTracker, MIT | Warps' ring mod, folding and vocoder as a voice. Checked against the Warps code we already have, so the code isn't doubled. |
-| 17 | **Acid, shoot-out:** Open303 vs ACID BOX | MIT / ours | The same sound twice today. Keep one: Open303 replaces ACID BOX's core only if it sounds clearly better. |
+| 17 | **OPEN303** | MIT | The authentic 303, beside ACID BOX (the user keeps both). |
 
 ### C. Last: heavy, large or still undecided
 
@@ -43,6 +51,7 @@ MD (Minimoog, PicoVintage), DX7 (MSFA), ACID BOX, G CHORD SWARM. FM SYSEX is ret
 |---|---|---|---|
 | 18 | **MELLOTRON** | PicoVintage MT, GPL-3 (tapes CC BY 4.0) | Tape strings, flutes and choir. 7.8 MB of tapes, an optional download. |
 | 19 | **D500 (D-50 style)** | Donald_D500, AGPL-3 | Candidate: kept only if the Lab shows a sound we lack. |
+| 21 | **PicoVintage ROM engines:** M1 (Korg M1), JV (JV-880), D5 (D-50), RD (MKS-20 piano), CM (CM-32L / MT-32) | GPL-3; CM is mt32emu, LGPL-2.1+ | Each plays only with the user's own ROM set from a ROMS folder. The M1 first (the user's favourite). |
 | 20 | **DX7 upgrades** (not a new synth) | Dexed, GPL-3 | ENGINE MARK I and OPL cores, operator editing, key sync, mono and portamento (Synth_Dexed's extras). |
 
 **Parts library, not a synth:** DaisySP (MIT), for filters, envelopes and the like inside our own designs.
@@ -52,7 +61,9 @@ Its Plaits and Rings ports are never used.
 
 | Synth | Why |
 |---|---|
-| Cinderwave | 303: ACID BOX and Open303 (shoot-out 17) cover it. |
+| Cinderwave | 303: ACID BOX and Open303 cover it. |
+| jpcima String Machine, Mika Micro, amsynth | Dropped by the user's picks. |
+| PicoVintage CP | It is mda ePiano itself (item 1): the same code. |
 | Synth_Dexed, MiniDexed | The same MSFA engine as the DX7. Their extras go into item 20. |
 | mda DX10 | 2-op FM: Braids FM, the DX7 and the OPL chips cover it. |
 | libADLMIDI | The same OPL chips as ymfm. Its AdLib banks may become OPL presets if their licences allow. |

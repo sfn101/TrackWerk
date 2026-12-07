@@ -230,7 +230,7 @@ constexpr int help_overlay_max_scroll(const HelpEntry& e, const HelpEntry* more 
 // The full help of a cell also lists every key of its screen, below its own (phase B2): that screen's
 // topic, or null where the shown topic is already the screen's or an overlay's own.
 inline const HelpEntry* help_more_entry(const AppState& s, std::string& title) {
-    if (s.qwerty.isOpen || s.confirm.is_open() || s.eq.isOpen || s.themeEditor.isOpen) return nullptr;
+    if (s.qwerty.isOpen || s.confirm.is_open() || s.eq.isOpen || theme_editor_up(s)) return nullptr;
     const HelpTopic screen = help_screen_topic(s.currentScreen);
     if (screen == HelpTopic::NONE || screen == help_topic(s)) return nullptr;
     title = std::string("ALL KEYS ON ") + screen_label(s.currentScreen) + ":";

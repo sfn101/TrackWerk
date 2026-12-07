@@ -44,8 +44,8 @@ BEGIN
         // disagreeing is the classic reason a version tab renders blank.
         BLOCK "040904b0"
         BEGIN
-            VALUE "ProductName",      "TrackWerk"
-            VALUE "FileDescription",  "TrackWerk - a tracker for small screens"
+            VALUE "ProductName",      "TrackWerk DX"
+            VALUE "FileDescription",  "TrackWerk DX - a tracker for small screens"
             VALUE "FileVersion",      "@PT_VERSION@"
             VALUE "ProductVersion",   "@PT_VERSION@"
             VALUE "InternalName",     "pockettracker-sdl"

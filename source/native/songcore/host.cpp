@@ -5,6 +5,7 @@
 #include "studio/synth.h"
 #include "songcore/chords.h"
 #include "songcore/timing.h"
+#include "songcore/pocket_tracker_import.h"
 
 #include <algorithm>
 #include <cmath>
@@ -58,9 +59,21 @@ void SongcoreHost::reset_midi_in() {
     if (!engine_) midiIn_.service_requests();
 }
 
+namespace {
+
+// A file saved with half a letter in a name still opens: the reader refuses ill-formed UTF-8
+// outright, so a failed parse is retried once with each broken byte made U+FFFD.
+json parse_repairing_utf8(const std::string& blob) {
+    json j = json::parse(blob, /*cb=*/nullptr, /*allow_exceptions=*/false);
+    if (!j.is_discarded()) return j;
+    return json::parse(repair_utf8(blob), /*cb=*/nullptr, /*allow_exceptions=*/false);
+}
+
+}  // namespace
+
 bool SongcoreHost::push_project(const std::string& blob, bool repair) {
     // allow_exceptions=false: a malformed blob leaves the previous project intact.
-    json j = json::parse(blob, /*cb=*/nullptr, /*allow_exceptions=*/false);
+    json j = parse_repairing_utf8(blob);
     projectDamaged_    = true;
     projectRepairable_ = false;
     repairCount_       = 0;
@@ -87,6 +100,9 @@ bool SongcoreHost::push_project(const std::string& blob, bool repair) {
 
     Project parsed = parse_project(j);
     normalize_and_migrate(parsed);   // pool repair + v0→1 table-volume migration
+    convert_pocket_tracker_song(j, parsed);   // only a file with neither minReader nor kidBunkaStudio
+    if (parsed.fromPocketTracker)
+        std::fprintf(stderr, "PocketTracker song converted\n%s", parsed.pocketTrackerReport.c_str());
     if (engine_) engine_->local_wav_source().close();
     project_ = std::move(parsed);
     clear_master_maximum();
@@ -96,8 +112,8 @@ bool SongcoreHost::push_project(const std::string& blob, bool repair) {
     return true;
 }
 
-int64_t SongcoreHost::play_song_live(int songRow, int mask) {
-    before_play(); seq_.playSongLive(songRow, mask); return after_play();
+int64_t SongcoreHost::play_song_live(int songRow, int mask, int offsetSteps) {
+    before_play(); seq_.playSongLive(songRow, mask, offsetSteps); return after_play();
 }
 
 int64_t SongcoreHost::play_chain(int chainId, int trackId, int startRow) {
@@ -167,6 +183,11 @@ void SongcoreHost::keep_walking(int64_t aheadMs) {
     sync_clock();
     apply_follow_step(aheadMs);
     seq_.updatePlaybackBuffer(aheadMs);
+    // MUTE/SOLO on the cable: a track the mixer silences, or every track while a return is heard alone.
+    uint32_t muted = 0;
+    for (int t = 0; t < POOL_TRACKS; ++t)
+        if (!dry_audible(project_) || !track_audible(project_, t)) muted |= 1u << t;
+    external_.set_muted_tracks(muted);
     // ⚠️ The MIDI queue is released here (unless a sender thread owns it), even when stopped: a
     // LEN gate and a panic's note-offs are owed after the last note.
     if (!midiPumpExternal_) external_.pump(seq_.clock());
@@ -555,7 +576,7 @@ bool SongcoreHost::last_load_cancelled() const {
 // INSTRUMENT > LOAD and the sound browser's preview, so both refuse the same files. Never throws.
 bool parse_instrument_preset_checked(const std::string& blob, InstrumentPreset& out) {
   try {
-    json j = json::parse(blob, /*cb=*/nullptr, /*allow_exceptions=*/false);
+    json j = parse_repairing_utf8(blob);
     if (j.is_discarded() || !j.is_object()) return false;
     if (check_format(j, INSTRUMENT_FORMAT) != FormatCheck::OK) return false;   // too new, or a broken version
 
@@ -1035,13 +1056,15 @@ void SongcoreHost::sync_clock() {
 void SongcoreHost::before_play() {
     if (engine_) engine_->local_wav_source().close();
     if(beforePlayHook_)beforePlayHook_();
+    // Before the clock is read: it can open files (slow on Android), and a take whose start frame
+    // passed meanwhile plays its first notes late.
+    resync_soundfont_slots();
     sync_clock();
     plan_follow_start();
     if (engine_) engine_->startTake();
 }
 
 int64_t SongcoreHost::after_play() {
-    resync_soundfont_slots();
     flush_trace();
     // Every play verb passes here, so the metronome grid is pinned to the take's start frame.
     if (engine_) engine_->startMetronome(seq_.playback_start_frame(), frames_per_quarter());
@@ -1270,7 +1293,7 @@ void SongcoreHost::arm_midi_in() {
     }
     if (!engine_) return;
     consumer_.push_tables(project_);
-    // ⚠️ A program carries its SF slot and rate ratio, which move (PATCH, load, eviction) without
+    // ⚠️ A program carries its SF slot and rate ratio, which move (PATCH, load) without
     // passing `push_instrument`. A live key gets no per-note re-send, so re-send what moved.
     const int count = std::min(static_cast<int>(project_.instruments.size()), POOL_INSTRUMENTS);
     for (int id = 0; id < count; ++id) {

@@ -299,6 +299,46 @@ void make_app_folders(const AppConfig& cfg, ui::FileSystem& filesystem) {
 }
 
 // settings.json, then config.json and the factory banks.
+// The factory scales and grooves, only into a folder with none, so a user's pruning is kept. At boot,
+// and again when a folder is granted under the running app: on a fresh Android install that is after
+// boot, so boot alone left both folders empty until the next launch.
+void seed_factory_files(ui::FileSystem& filesystem) {
+    if (const int seeded = ui::seed_scale_bank(filesystem); seeded > 0)
+        std::printf("files:   seeded %d factory scales in %s\n", seeded,
+                    filesystem.scales_directory().c_str());
+
+    if (const int seeded = ui::seed_groove_bank(filesystem); seeded > 0)
+        std::printf("files:   seeded %d factory grooves in %s\n", seeded,
+                    filesystem.grooves_directory().c_str());
+}
+
+// The release's demo songs and lesson samples, into Projects/ and Samples/ once per content version:
+// content/ beside the program, or assets/content/ in the APK (SDL reads both through SDL_RWFromFile).
+// Again when storage is first granted while running: a version counts as seen only once every file landed.
+void seed_bundled(ui::FileSystem& filesystem, ui::AppState& state) {
+#ifdef __ANDROID__
+    const std::string base = "content/";
+#else
+    char* exeDir = SDL_GetBasePath();
+    const std::string base = std::string(exeDir ? exeDir : "") + "content/";
+    SDL_free(exeDir);
+#endif
+    const int added = ui::seed_bundled_content(filesystem, state.settings.bundledContent,
+                                               [&](const std::string& rel, std::string& out) {
+        SDL_RWops* rw = SDL_RWFromFile((base + rel).c_str(), "rb");
+        if (!rw) return false;
+        const Sint64 n = SDL_RWsize(rw);
+        bool ok = n >= 0 && n <= (Sint64{64} << 20);
+        if (ok) {
+            out.resize(static_cast<size_t>(n));
+            ok = n == 0 || SDL_RWread(rw, out.data(), 1, static_cast<size_t>(n)) == static_cast<size_t>(n);
+        }
+        SDL_RWclose(rw);
+        return ok;
+    });
+    if (added) std::printf("content:  added %d bundled files (demo songs, lesson samples)\n", added);
+}
+
 void load_settings_and_config(ui::FileSystem& filesystem, ui::AppState& state, SdlInput& input) {
     state.settings.keyBar = true;   // SETTINGS > KEY BAR: on unless settings.json says otherwise
 #ifdef PT_HANDHELD
@@ -315,31 +355,7 @@ void load_settings_and_config(ui::FileSystem& filesystem, ui::AppState& state, S
                      filesystem.settings_path().c_str());
     }
 
-    // The release's demo songs and lesson samples, into Projects/ and Samples/ once per content version:
-    // content/ beside the program, or assets/content/ in the APK (SDL reads both through SDL_RWFromFile).
-    {
-#ifdef __ANDROID__
-        const std::string base = "content/";
-#else
-        char* exeDir = SDL_GetBasePath();
-        const std::string base = std::string(exeDir ? exeDir : "") + "content/";
-        SDL_free(exeDir);
-#endif
-        const int added = ui::seed_bundled_content(filesystem, state.settings.bundledContent,
-                                                   [&](const std::string& rel, std::string& out) {
-            SDL_RWops* rw = SDL_RWFromFile((base + rel).c_str(), "rb");
-            if (!rw) return false;
-            const Sint64 n = SDL_RWsize(rw);
-            bool ok = n >= 0 && n <= (Sint64{64} << 20);
-            if (ok) {
-                out.resize(static_cast<size_t>(n));
-                ok = n == 0 || SDL_RWread(rw, out.data(), 1, static_cast<size_t>(n)) == static_cast<size_t>(n);
-            }
-            SDL_RWclose(rw);
-            return ok;
-        });
-        if (added) std::printf("content:  added %d bundled files (demo songs, lesson samples)\n", added);
-    }
+    seed_bundled(filesystem, state);
 
     // config.json: seeded only when absent (the template states every current value). The binding
     // defaults come from here — pt-ui cannot name an SDL key or pad button.
@@ -354,14 +370,7 @@ void load_settings_and_config(ui::FileSystem& filesystem, ui::AppState& state, S
                                  SdlInput::default_gamepad_bindings()))
         std::printf("config:   wrote %s\n", ui::config_example_path(filesystem).c_str());
 
-    // The factory scales and grooves, only into a folder with none, so a user's pruning is kept.
-    if (const int seeded = ui::seed_scale_bank(filesystem); seeded > 0)
-        std::printf("files:   seeded %d factory scales in %s\n", seeded,
-                    filesystem.scales_directory().c_str());
-
-    if (const int seeded = ui::seed_groove_bank(filesystem); seeded > 0)
-        std::printf("files:   seeded %d factory grooves in %s\n", seeded,
-                    filesystem.grooves_directory().c_str());
+    seed_factory_files(filesystem);
 
     if (ui::load_folder_config(filesystem, state.folderConfig))
         std::printf("config:   %s\n", filesystem.config_path().c_str());
@@ -597,13 +606,15 @@ class FrameLoop {
     // saved after this returns). ⚠️ A kill during the synchronous export is seen only when it ends.
     void run();
 
-    // The progress readout pushed from inside a blocking render.
+    // The progress readout pushed from inside a blocking render or load. ⚠️ Not while backgrounded:
+    // Android has taken the window's surface.
     void repaint() {
+        if (bg.backgrounded) return;
         layout.draw(screen.canvas, state);
         screen.present(state, input);
     }
 
-    bool load_pump();
+    bool pump_events();
 
   private:
     void tick();
@@ -611,15 +622,18 @@ class FrameLoop {
     void update_skin(bool useTouch, bool padChoice);
     void update_overlay();
     void sync_audio_output(Uint64 now);
+    void output_opened_by_select();
     void poll_audio_drivers_chord(Uint64 now);
     void handle_input(Uint64 now);
     void handle_sdl_event(const SDL_Event& e, Uint64 now);
+    void handle_lifecycle_event(const SDL_Event& e);
     void reopen_audio_if_lost(Uint64 now);
     void run_scripted_hooks(Uint64 now);
     void pump_midi_and_sequencer(Uint64 now);
     void play_on_in_background();
     void draw_frame(Uint64 now);
     void print_status(Uint64 now);
+    void log_failed_status();
     void pace_tick();
 
     // A physical pad? The platform's answer where it has one (see app.h), else SDL's count. Cached and
@@ -644,13 +658,19 @@ class FrameLoop {
     ui::EngineFeed    feed;
     ui::MapperState   mapper;
 
-    // Cleared by a quit; also by load_pump, so a quit during a load is not swallowed.
+    // Cleared by a quit, also one seen by pump_events, so a quit during a load is not swallowed.
     bool running = true;
+
+    // Back from the background: the browser re-lists on the next tick, never inside a load's pump.
+    bool browserRefreshOwed = false;
 
     // THRU as last printed; picking a loopback port mid-session changes it.
     bool midiThru;
 
     Uint64 lastStatus = 0;
+
+    // The red status lines as last logged, so each failure is written once.
+    std::string loggedStatus, loggedBrowserStatus;
 
     // Dev only: POCKETTRACKER_AUTOPLAY_MS presses START once, POCKETTRACKER_QUIT_AFTER_MS pushes
     // SDL_QUIT, each n ms after the first frame. One button, no script format: a second input path
@@ -740,6 +760,7 @@ class FrameLoop {
     void frame_motion();
 
     Uint64   audioReopenMs = 0;  // when the next reopen attempt may run; 0 = at once
+    bool     reopenFailing = false;
     uint64_t midiSeen      = 0;  // messages the audio thread had handled at the last tick
     Uint64   midiClockPrintMs = 0;   // the trace's once-a-second clock line
     uint64_t midiClockTicks   = 0;
@@ -777,6 +798,10 @@ void FrameLoop::tick() {
     if (frameDue) lay_out_frame(now);
 
     handle_input(now);
+    if (frameDue && bg.filesystem->take_home_changed()) {
+        seed_factory_files(*bg.filesystem);
+        seed_bundled(*bg.filesystem, *bg.state);
+    }
     reopen_audio_if_lost(now);
     run_scripted_hooks(now);
     pump_midi_and_sequencer(now);
@@ -800,10 +825,11 @@ void FrameLoop::tick() {
     pace_tick();
 }
 
-// Runs instead of the loop during a load: keeps SDL pumping so the background watcher can fire, presses
-// are consumed rather than replayed afterwards, and B cancels. ⚠️ It does not dispatch them (that would
-// re-enter the dispatcher mid-load); SDL_QUIT cancels too.
-bool FrameLoop::load_pump() {
+// Runs instead of the loop during a load or a render: keeps SDL pumping so the background watcher can
+// fire and the window keeps answering, the trip to the background and back is seen, presses are consumed
+// rather than replayed afterwards, and B cancels. ⚠️ It does not dispatch them (that would re-enter the
+// dispatcher mid-load); SDL_QUIT cancels too.
+bool FrameLoop::pump_events() {
     bool cancel = false;
     const Uint64 now = SDL_GetTicks64();
 
@@ -812,6 +838,7 @@ bool FrameLoop::load_pump() {
 
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
+        handle_lifecycle_event(e);
         if (e.type == SDL_QUIT) {
             running = false;
             cancel  = true;
@@ -826,8 +853,17 @@ bool FrameLoop::load_pump() {
 
     // ⚠️ Drained, or a press would fire on the screen underneath afterwards. Only a fresh B cancels.
     ui::ButtonEvent be;
-    while (input.poll(be))
-        if (be.button == ui::Button::B && be.action == ui::ButtonAction::PRESSED) cancel = true;
+    while (input.poll(be)) {
+        if (be.action == ui::ButtonAction::PRESSED) {
+            if (be.button == ui::Button::B) cancel = true;
+            continue;
+        }
+        // ⚠️ A release still clears its held flag: the A that started a load is usually let go during
+        // it, and a lost release left A "held" (its hint up) until the next press; R stayed armed
+        // for MIDI learn.
+        if (be.button == ui::Button::A) dispatch.on_a_held(false);
+        else if (be.button == ui::Button::R_SHIFT) dispatch.on_r_held(false);
+    }
 
     return cancel;
 }
@@ -995,6 +1031,14 @@ void FrameLoop::update_overlay() {
 
 // SETTINGS > AUDIO OUT: the row edits an index, the switch happens here (at boot from the saved NAME).
 // The name is rewritten only when a pick plays, so a driver absent at boot is tried again next launch.
+// Started with no device, an output picked in AUDIO OUT (an ASIO driver) is open now: the reopen
+// loop must not close it again to retry.
+void FrameLoop::output_opened_by_select() {
+    if (!bg.audioClosed || bg.backgrounded) return;
+    bg.audioClosed = false;
+    reopenFailing  = false;
+}
+
 void FrameLoop::sync_audio_output(Uint64 now) {
     if (!cfg.audioOutputs) return;
     cfg.audioOutputs->poll(static_cast<uint64_t>(now));
@@ -1020,6 +1064,7 @@ void FrameLoop::sync_audio_output(Uint64 now) {
         std::string err;
         if (saved > 0 && saved != cfg.audioOutputs->active()) {
             if (cfg.audioOutputs->select(saved, err)) {
+                output_opened_by_select();
                 state.statusMessage = "AUDIO OUT: " + sv.audioOutput;
                 state.statusSuccess = true;
             } else {
@@ -1033,6 +1078,7 @@ void FrameLoop::sync_audio_output(Uint64 now) {
         const std::string& want = outs[static_cast<size_t>(pick)];
         std::string        err;
         if (cfg.audioOutputs->select(pick, err)) {
+            output_opened_by_select();
             sv.audioOutput = want;
             if (shownAudioOut >= 0) {
                 state.statusMessage = "AUDIO OUT: " + want;
@@ -1115,6 +1161,11 @@ void FrameLoop::handle_input(Uint64 now) {
     while (SDL_PollEvent(&e)) handle_sdl_event(e, now);
     input.tick(now);
 
+    if (browserRefreshOwed) {
+        browserRefreshOwed = false;
+        dispatch.refresh_browser_on_foreground();
+    }
+
     dispatch.set_now(static_cast<long long>(now));
 
     ui::ButtonEvent be;
@@ -1170,38 +1221,10 @@ void FrameLoop::handle_input(Uint64 now) {
     if (sawInput) lastInputMs = now;
 }
 
-void FrameLoop::handle_sdl_event(const SDL_Event& e, Uint64 now) {
-    const bool enteringBackground = e.type == SDL_APP_WILLENTERBACKGROUND || e.type == SDL_APP_DIDENTERBACKGROUND;
-    const bool inputInterrupted = enteringBackground || e.type == SDL_CONTROLLERDEVICEREMOVED ||
-        (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST);
-    if (enteringBackground) {
-        ui::source_sampler_stop(state.sourceSampler);
-        if(state.captureBackend) state.captureBackend->stop();
-        if (e.type == SDL_APP_WILLENTERBACKGROUND) input.reset();
-    }
-    if (inputInterrupted) {
-        ui::studio_synth_stop_audition(state,host);
-        state.studioSynthPicker.chooseArmed=false;
-        mapper.shoulderClearPending = false;
-        ui::drumlab_stop(state.drumLab,host,engineRef);
-        engineRef.studioRack.punch.store(0);
-        if(state.studioTab==3)state.studioAUsed=false;
-        ui::live_resample_stop(state,engineRef,*cfg.filesystem);
-        ui::sample_granular_recording_interrupt(state,host,engineRef);
-        dispatch.cancel_midi_test();   // the TEST note's off is not left to a timer that may not run
-        ui::source_sampler_disarm(state.sourceSampler);   // no "A again replaces" across a focus loss
-    }
-    // Any event may change the screen; over-drawing costs one frame, and present() compares pixels.
-    sawInput = true;
-
-    if (e.type == SDL_CONTROLLERDEVICEADDED || e.type == SDL_CONTROLLERDEVICEREMOVED ||
-        e.type == SDL_JOYDEVICEADDED || e.type == SDL_JOYDEVICEREMOVED)
-        padDirty = true;
-
-    if (e.type == SDL_AUDIODEVICEADDED && !e.adevice.iscapture) {
-        audioArrivalMs = now;
-        audioRetries   = 0;
-    }
+// The part of an event that must be seen even during a load or a render (pump_events): the trip to the
+// background and back, and a surface the platform may have blanked. Touches no project or engine state.
+void FrameLoop::handle_lifecycle_event(const SDL_Event& e) {
+    if (e.type == SDL_APP_WILLENTERBACKGROUND) input.reset();
 
     // ⚠️ Force the next present when the platform may have blanked or swapped the surface (resume,
     // short sleep, rotation, device reset), or the identical-frame skip leaves it black. Logged.
@@ -1228,7 +1251,7 @@ void FrameLoop::handle_sdl_event(const SDL_Event& e, Uint64 now) {
 
     // The folder on screen may have changed while away (Android's ADD FOLDER… returns this way).
     if (e.type == SDL_APP_DIDENTERFOREGROUND) {
-        dispatch.refresh_browser_on_foreground();
+        browserRefreshOwed = true;
         // Back on screen; a song that played on no longer needs the service.
         bg.backgrounded = false;
         if (bg.playingInBackground) {
@@ -1236,6 +1259,41 @@ void FrameLoop::handle_sdl_event(const SDL_Event& e, Uint64 now) {
             if (cfg.background.end) cfg.background.end();
         }
     }
+}
+
+void FrameLoop::handle_sdl_event(const SDL_Event& e, Uint64 now) {
+    const bool enteringBackground = e.type == SDL_APP_WILLENTERBACKGROUND || e.type == SDL_APP_DIDENTERBACKGROUND;
+    const bool inputInterrupted = enteringBackground || e.type == SDL_CONTROLLERDEVICEREMOVED ||
+        (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST);
+    if (enteringBackground) {
+        ui::source_sampler_stop(state.sourceSampler);
+        if(state.captureBackend) state.captureBackend->stop();
+    }
+    if (inputInterrupted) {
+        ui::studio_synth_stop_audition(state,host);
+        state.studioSynthPicker.chooseArmed=false;
+        mapper.shoulderClearPending = false;
+        ui::drumlab_stop(state.drumLab,host,engineRef);
+        engineRef.studioRack.punch.store(0);
+        if(state.studioTab==3)state.studioAUsed=false;
+        ui::live_resample_stop(state,engineRef,*cfg.filesystem);
+        ui::sample_granular_recording_interrupt(state,host,engineRef);
+        dispatch.cancel_midi_test();   // the TEST note's off is not left to a timer that may not run
+        ui::source_sampler_disarm(state.sourceSampler);   // no "A again replaces" across a focus loss
+    }
+    // Any event may change the screen; over-drawing costs one frame, and present() compares pixels.
+    sawInput = true;
+
+    if (e.type == SDL_CONTROLLERDEVICEADDED || e.type == SDL_CONTROLLERDEVICEREMOVED ||
+        e.type == SDL_JOYDEVICEADDED || e.type == SDL_JOYDEVICEREMOVED)
+        padDirty = true;
+
+    if (e.type == SDL_AUDIODEVICEADDED && !e.adevice.iscapture) {
+        audioArrivalMs = now;
+        audioRetries   = 0;
+    }
+
+    handle_lifecycle_event(e);
 
     if (e.type == SDL_QUIT) {
         // A window close, or SDL's signal translation where it has one (Windows has none, so main.cpp
@@ -1281,9 +1339,20 @@ void FrameLoop::reopen_audio_if_lost(Uint64 now) {
             derive_midi_auto_offset(audio, engineRef, state);
             host.set_midi_offset_ms(ui::midi_offset_in_force(state.settings, state.midiAutoOffsetMs));
             std::printf("audio:   device reopened\n");
+            if (reopenFailing) {
+                state.statusMessage = "AUDIO OUTPUT OPENED";
+                state.statusSuccess = true;
+            }
+            reopenFailing = false;
         } else {
             audioReopenMs = now + 500;
-            std::printf("audio:   reopen FAILED - retrying\n");
+            // Said once per outage: with no device at all this retries for the whole session.
+            if (!reopenFailing) {
+                std::printf("audio:   reopen FAILED - retrying every 500 ms\n");
+                state.statusMessage = "NO AUDIO OUTPUT";
+                state.statusSuccess = false;
+            }
+            reopenFailing = true;
         }
         std::fflush(stdout);
     }
@@ -1516,7 +1585,19 @@ void FrameLoop::draw_frame(Uint64 now) {
     bannerEdge    = banner;
     sawInput      = false;
 
+    log_failed_status();
     print_status(now);
+}
+
+// A failure the user sees on screen goes into the log too: a bug report then says what failed.
+void FrameLoop::log_failed_status() {
+    const auto log_once = [](const std::string& message, bool ok, std::string& logged) {
+        if (message == logged) return;
+        logged = message;
+        if (!ok && !message.empty()) std::printf("status:  %s\n", message.c_str());
+    };
+    log_once(state.statusMessage, state.statusSuccess, loggedStatus);
+    log_once(state.fileBrowser.statusMessage, state.fileBrowser.statusSuccess, loggedBrowserStatus);
 }
 
 // After an input the next frames keep a fading share of the one before: a cursor jump leaves a short
@@ -1718,7 +1799,7 @@ void print_midi_in_report(MidiInBase* base, SongcoreHost& host, const MidiInCons
 
 int run(const AppConfig& cfg) {
     // The version in the log on every platform — a bug report usually arrives as a log file.
-    std::printf("TrackWerk %s\n", PT_VERSION_STRING);
+    std::printf("TrackWerk DX %s\n", PT_VERSION_STRING);
 
     // Debug and release share a version string but not the developer rows.
     std::printf("build:   %s\n", cfg.caps.debug ? "debug" : "release");
@@ -1801,7 +1882,7 @@ int run(const AppConfig& cfg) {
     }
     Screen screen;
     log_startup_phase("opening video begin");
-    if (!screen.video.open("TrackWerk", ui::DESIGN_W, ui::DESIGN_H, /*fullscreen=*/cfg.fullscreen,
+    if (!screen.video.open("TrackWerk DX", ui::DESIGN_W, ui::DESIGN_H, /*fullscreen=*/cfg.fullscreen,
                            /*resizable=*/cfg.windowed)) {
         return 1;
     }
@@ -1863,6 +1944,7 @@ int run(const AppConfig& cfg) {
     const bool midiInPortWasOpen = cfg.midiIn && cfg.midiIn->is_open();
 
     BackgroundContext bg{&host, &dispatch, &filesystem, &state, &audio, cfg.console, &cfg.background};
+    bg.audioClosed = !cfg.audioOpen;
 
     FrameLoop loop(cfg, host, midiInConsole, state, dispatch, input, screen, bg);
 
@@ -1873,7 +1955,7 @@ int run(const AppConfig& cfg) {
     ui::InputDispatcher::RenderHooks hooks;
     hooks.suspend_audio = [&audio](bool suspend) { audio.setPaused(suspend); };
     hooks.repaint       = [&loop] { loop.repaint(); };
-    hooks.load_pump     = [&loop] { return loop.load_pump(); };
+    hooks.pump          = [&loop] { return loop.pump_events(); };
     dispatch.set_render_hooks(std::move(hooks));
 
     // ⚠️ Installed once. Decoders report load progress through it (nothing installed = tools, offline

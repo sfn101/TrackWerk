@@ -58,6 +58,8 @@ bool InputDispatcher::defer_a_to_release() const {
             break;
         case ScreenType::PHRASE:
         case ScreenType::TABLE:
+            // The instrument cell's list opens on the release, so A+D-pad still steps the number.
+            if (on_phrase_instrument_cell()) return true;
             if (self.fx_insert_last(/*peek=*/true)) return true;
             break;
         default:
@@ -74,9 +76,9 @@ bool InputDispatcher::defer_b_to_release() const {
     // INSTRUMENT from Drumlab: B is both "back to Drumlab" and the instrument-step modifier.
     if (s_.currentScreen == ScreenType::INSTRUMENT && s_.instrumentFromDrumlab) return true;
 
-    // ⚠️ And wherever R+B is a MUTE: a B landing a frame before its R would copy and close the
-    // selection, and the chord would mute one channel instead of eight.
-    return mute_solo_chord_live();
+    // ⚠️ And wherever R+B is a chord: a B landing a frame before its R would copy and close the
+    // selection, and the chord would act on one cell or channel instead of all of them.
+    return mute_solo_chord_live() || fx_off_chord_live();
 }
 
 // ─── Cells that open on release, and the EQ editor ───────────────────────────────────────────────

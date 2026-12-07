@@ -155,6 +155,8 @@ constexpr int cc_slot_index(uint8_t param) {
 //    note itself would sound — which need not be one of them (an inversion moves it up). Already
 //    snapped to the track's scale and merged where two landed on one pitch. A strum delays some of
 //    them: each consumer starts chord[i] strumOrder[i] × strumStep frames after the note-on.
+//  * legato 1 (LEG): a consumer whose track still sounds this instrument moves that note to this
+//    pitch instead of starting one, over legatoTicks; anything else plays it as a plain note.
 struct NoteOnPayload {
     uint8_t  note;        // note      MIDI number (octave+1)*12+pitch, 0-131 practical
     int8_t   velocity;    // vel       -1 | 0-127 (phrase V column)
@@ -178,6 +180,8 @@ struct NoteOnPayload {
     uint8_t  strumOrder[4]; // strum   ARC on the chord's row: chord[i] sounds strumOrder[i] × strumStep
     uint32_t strumStep;   //           frames after the note-on; 0 = all at once (printed only then)
     studio::granular::step::Delta granular; // applied after resolving the actual instrument, before first grain
+    uint8_t  legato;      // leg       0 | 1; the trace prints legatoTicks, and only when legato
+    uint8_t  legatoTicks; //           the slide's length, tics; 0 = at once
 };
 
 // The note's velocity, 0..1. ⚠️ Every consumer reads it here, or a note and its retriggers differ.

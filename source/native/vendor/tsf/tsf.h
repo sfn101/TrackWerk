@@ -234,6 +234,12 @@ TSFDEF int tsf_channel_set_pitchrange(tsf* f, int channel, float pitch_range);
 TSFDEF int tsf_channel_set_tuning(tsf* f, int channel, float tuning);
 TSFDEF int tsf_channel_set_sustain(tsf* f, int channel, int flag_sustain);
 
+/* TrackWerk: (PocketTracker 4e238ecf, their sixth change) re-apply on any tsf update. LEG chords.
+   The pitch of the voices playing `key` on `channel`, in semitones on top of the channel's own wheel
+   and tuning, so the keys of one chord can slide apart. Every note-on starts at 0. Allocates nothing:
+   a channel never set up is left alone. */
+TSFDEF void tsf_channel_set_key_shift(tsf* f, int channel, int key, float semitones);
+
 // Start or stop playing notes on a channel (needs channel preset to be set)
 //   channel: channel number
 //   key: note value between 0 and 127 (60 being middle C)
@@ -275,6 +281,12 @@ TSFDEF float tsf_channel_get_tuning(tsf* f, int channel);
 // If LFO affects the low-pass filter it can be hearable even as low as 8.
 #ifndef TSF_RENDER_EFFECTSAMPLEBLOCK
 #define TSF_RENDER_EFFECTSAMPLEBLOCK 64
+#endif
+
+/* TrackWerk: (PocketTracker a2a9fd41, their seventh change) a one-shot's end fade, in output frames.
+   The includer sets it to the sampler's own length. */
+#ifndef TSF_END_FADE
+#define TSF_END_FADE 64.0
 #endif
 
 // When using tsf_render_short, to do the conversion a buffer of a fixed size is
@@ -503,6 +515,7 @@ struct tsf_voice
 	struct tsf_voice_envelope ampenv, modenv;
 	struct tsf_voice_lowpass lowpass;
 	struct tsf_voice_lfo modlfo, viblfo;
+	float keyShift; /* TrackWerk: LEG (PocketTracker 4e238ecf): tsf_channel_set_key_shift */
 };
 
 struct tsf_channel
@@ -1299,7 +1312,7 @@ static void tsf_voice_calcpitchratio(struct tsf_voice* v, float pitchShift, floa
 {
 	double note = v->playingKey + v->region->transpose + v->region->tune / 100.0;
 	double adjustedPitch = v->region->pitch_keycenter + (note - v->region->pitch_keycenter) * (v->region->pitch_keytrack / 100.0);
-	if (pitchShift) adjustedPitch += pitchShift;
+	adjustedPitch += pitchShift + v->keyShift;   /* TrackWerk: LEG key shift (was: if (pitchShift) adjustedPitch += pitchShift;) */
 	v->pitchInputTimecents = adjustedPitch * 100.0;
 	v->pitchOutputFactor = v->region->sample_rate / (tsf_timecents2Secsd(v->region->pitch_keycenter * 100.0) * outSampleRate);
 }
@@ -1319,6 +1332,10 @@ static void tsf_voice_render(tsf* f, struct tsf_voice* v, float* outputBuffer, i
 	unsigned int tmpLoopStart = v->loopStart, tmpLoopEnd = v->loopEnd;
 	double tmpSampleEndDbl = (double)region->end, tmpLoopEndDbl = (double)tmpLoopEnd + 1.0;
 	double tmpSourceSamplePosition = v->sourceSamplePosition;
+	/* TrackWerk: (PocketTracker a2a9fd41) re-apply on any tsf update.
+	   A sample that is not looping fades over its last TSF_END_FADE output frames, as the sampler's
+	   one-shots do: one cut off while still loud would end on a click. Set per block: the pitch moves. */
+	double tmpEndFadeFrom = tmpSampleEndDbl, tmpEndFadeScale = 0.0;
 	struct tsf_voice_lowpass tmpLowpass = v->lowpass;
 
 	TSF_BOOL dynamicLowpass = (region->modLfoToFilterFc || region->modEnvToFilterFc);
@@ -1360,6 +1377,9 @@ static void tsf_voice_render(tsf* f, struct tsf_voice* v, float* outputBuffer, i
 		if (dynamicGain)
 			noteGain = tsf_decibelsToGain(v->noteGainDB + (v->modlfo.level * tmpModLfoToVolume));
 
+		if (!isLooping && pitchRatio > 0.0)   /* TrackWerk: end fade (PocketTracker a2a9fd41) */
+			tmpEndFadeFrom = tmpSampleEndDbl - TSF_END_FADE * pitchRatio, tmpEndFadeScale = 1.0 / (TSF_END_FADE * pitchRatio);
+
 		/* PocketTracker local addition (fifth) — where a 16-bit sample becomes a float again.
 		   ⚠️ **THE SCALE IS FOLDED INTO THE GAIN, NOT APPLIED TO THE SAMPLE**, so the 16-bit store
 		   costs nothing per output sample: one multiply per BLOCK instead of two per sample. It is
@@ -1389,6 +1409,7 @@ static void tsf_voice_render(tsf* f, struct tsf_voice* v, float* outputBuffer, i
 
 					// Low-pass filter.
 					if (tmpLowpass.active) val = tsf_voice_lowpass_process(&tmpLowpass, val);
+					if (tmpSourceSamplePosition > tmpEndFadeFrom) val *= (float)((tmpSampleEndDbl - tmpSourceSamplePosition) * tmpEndFadeScale);   /* TrackWerk: end fade */
 
 					*outL++ += val * gainLeft;
 					*outL++ += val * gainRight;
@@ -1410,6 +1431,7 @@ static void tsf_voice_render(tsf* f, struct tsf_voice* v, float* outputBuffer, i
 
 					// Low-pass filter.
 					if (tmpLowpass.active) val = tsf_voice_lowpass_process(&tmpLowpass, val);
+					if (tmpSourceSamplePosition > tmpEndFadeFrom) val *= (float)((tmpSampleEndDbl - tmpSourceSamplePosition) * tmpEndFadeScale);   /* TrackWerk: end fade */
 
 					*outL++ += val * gainLeft;
 					*outR++ += val * gainRight;
@@ -1430,6 +1452,7 @@ static void tsf_voice_render(tsf* f, struct tsf_voice* v, float* outputBuffer, i
 
 					// Low-pass filter.
 					if (tmpLowpass.active) val = tsf_voice_lowpass_process(&tmpLowpass, val);
+					if (tmpSourceSamplePosition > tmpEndFadeFrom) val *= (float)((tmpSampleEndDbl - tmpSourceSamplePosition) * tmpEndFadeScale);   /* TrackWerk: end fade */
 
 					*outL++ += val * gainMono;
 
@@ -1714,6 +1737,7 @@ TSFDEF int tsf_note_on(tsf* f, int preset_index, int key, float vel)
 		voice->region = region;
 		voice->playingPreset = preset_index;
 		voice->playingKey = key;
+		voice->keyShift = 0.0f;   /* TrackWerk: LEG */
 		voice->playIndex = voicePlayIndex;
 		voice->heldSustain = 0;
 		voice->noteGainDB = f->globalGainDB - region->attenuation - tsf_gainToDecibels(1.0f / vel);
@@ -2029,6 +2053,23 @@ TSFDEF int tsf_channel_set_pitchwheel(tsf* f, int channel, int pitch_wheel)
 	c->pitchWheel = (unsigned short)pitch_wheel;
 	tsf_channel_applypitch(f, channel, c);
 	return 1;
+}
+
+/* TrackWerk: LEG (PocketTracker 4e238ecf) */
+TSFDEF void tsf_channel_set_key_shift(tsf* f, int channel, int key, float semitones)
+{
+	struct tsf_voice *v, *vEnd;
+	struct tsf_channel *c;
+	float pitchShift;
+	if (!f->channels || channel < 0 || channel >= f->channels->channelNum) return;
+	c = &f->channels->channels[channel];
+	pitchShift = (c->pitchWheel == 8192 ? c->tuning : ((c->pitchWheel / 16383.0f * c->pitchRange * 2.0f) - c->pitchRange + c->tuning));
+	for (v = f->voices, vEnd = v + f->voiceNum; v != vEnd; v++)
+		if (v->playingPreset != -1 && v->playingChannel == channel && v->playingKey == key && v->keyShift != semitones)
+		{
+			v->keyShift = semitones;
+			tsf_voice_calcpitchratio(v, pitchShift, f->outSampleRate);
+		}
 }
 
 TSFDEF int tsf_channel_set_pitchrange(tsf* f, int channel, float pitch_range)

@@ -70,51 +70,55 @@ std::vector<LyricTemplate> lyric_templates(FileSystem* fs){
  std::sort(out.begin(),out.end(),[](const LyricTemplate& a,const LyricTemplate& b){return a.name<b.name;});
  return out;
 }
-// FM SYSEX: the bank and voice the draft plays — its parameters, else its named sound's.
+// FM SYSEX and DX7: the bank and voice the draft plays — its parameters, else its named sound's.
 std::array<int,2> fm_selection(const AppState& s){
  const auto& p=s.studioDraft.studioSynthParams;
- if(p[studio::kFmBankParam]<0&&p[studio::kFmVoiceParam]<0&&!s.studioSynthCustom)return studio::fm_preset_voice(s.studioVariation);
- return {studio::fm_bank_index(p[studio::kFmBankParam]),studio::fm_voice_index(p[studio::kFmVoiceParam])};
+ const int m=s.studioModel,bp=studio::fm_bank_param(m),vp=studio::fm_voice_param(m);
+ if(p[bp]<0&&p[vp]<0&&!s.studioSynthCustom)return studio::fm_preset_voice(m,s.studioVariation);
+ return {studio::fm_bank_index(p[bp]),studio::fm_voice_index(p[vp])};
 }
 // The name stored in the voice the draft plays.
 std::string fm_voice_label(const AppState& s){
  studio::fm_sysex::PackedVoice v{};
  const auto sel=fm_selection(s);
  if(s.studioDraft.fmVoice)v=*s.studioDraft.fmVoice;
- else studio::fm_builtin_voice(sel[0]<studio::kFmFactoryBanks?sel[0]:0,sel[1],v.data());
+ else studio::fm_factory_voice(s.studioModel,sel[0]<studio::fm_factory_banks(s.studioModel)?sel[0]:0,sel[1],v.data());
  return std::to_string(sel[1]+1)+" "+studio::fm_sysex::voice_name(v);
 }
 std::string fm_bank_label(const AppState& s){
- const int bank=fm_selection(s)[0];
- if(bank>=studio::kFmFactoryBanks&&!s.fmLibrary.scanned)return "File bank "+std::to_string(bank-studio::kFmFactoryBanks+1);
- return fm_library_bank_label(s.fmLibrary,bank);
+ const int bank=fm_selection(s)[0],factory=studio::fm_factory_banks(s.studioModel);
+ if(bank>=factory&&!s.fmLibrary.scanned)return "File bank "+std::to_string(bank-factory+1);
+ return fm_library_bank_label(s.fmLibrary,bank,s.studioModel);
 }
 // One step through banks or voices. A file bank's voice is copied into the draft (the song keeps it);
 // a built-in one needs no copy. Rescans the SysEx folder on every bank step, so new files appear.
+// `param`: 0 the bank, 1 the voice.
 void fm_step(AppState& s,FileSystem* fs,int param,int direction,bool coarse){
  auto& lib=s.fmLibrary;
- if(fs&&(!lib.scanned||param==studio::kFmBankParam))fm_library_scan(lib,*fs);
+ const int m=s.studioModel,factory=studio::fm_factory_banks(m);
+ if(fs&&(!lib.scanned||param==0))fm_library_scan(lib,*fs);
  auto sel=fm_selection(s);
- const int banks=fm_library_bank_count(lib);
+ const int banks=fm_library_bank_count(lib,m);
  int bank=std::clamp(sel[0],0,banks-1),voice=sel[1];
- if(param==studio::kFmBankParam)bank=std::clamp(bank+direction*(coarse?4:1),0,banks-1);
- const int voices=std::max(1,fm_library_voice_count(lib,bank));
- voice=param==studio::kFmVoiceParam?std::clamp(voice+direction*(coarse?8:1),0,voices-1):std::min(voice,voices-1);
+ if(param==0)bank=std::clamp(bank+direction*(coarse?4:1),0,banks-1);
+ const int voices=std::max(1,fm_library_voice_count(lib,bank,m));
+ voice=param==1?std::clamp(voice+direction*(coarse?8:1),0,voices-1):std::min(voice,voices-1);
  auto& p=s.studioDraft.studioSynthParams;
- if(studio::fm_index_value(bank)!=p[studio::kFmBankParam]||studio::fm_index_value(voice)!=p[studio::kFmVoiceParam])studio::fm_reset_operator_knobs(p);
- p[studio::kFmBankParam]=studio::fm_index_value(bank);
- p[studio::kFmVoiceParam]=studio::fm_index_value(voice);
+ if(m==studio::kFmSysexModel&&(studio::fm_index_value(bank)!=p[studio::fm_bank_param(m)]||studio::fm_index_value(voice)!=p[studio::fm_voice_param(m)]))studio::fm_reset_operator_knobs(p);
+ p[studio::fm_bank_param(m)]=studio::fm_index_value(bank);
+ p[studio::fm_voice_param(m)]=studio::fm_index_value(voice);
  studio::fm_sysex::PackedVoice v{};
- if(bank<studio::kFmFactoryBanks||!fm_library_voice(lib,bank,voice,v))s.studioDraft.fmVoice.reset();
+ if(bank<factory||!fm_library_voice(lib,bank,voice,v,m))s.studioDraft.fmVoice.reset();
  else s.studioDraft.fmVoice=v;
- s.studioMessage=fm_library_bank_label(lib,bank)+": "+fm_voice_label(s);
- if(banks==studio::kFmFactoryBanks&&param==studio::kFmBankParam&&direction>0)
+ s.studioMessage=fm_library_bank_label(lib,bank,m)+": "+fm_voice_label(s);
+ if(banks==factory&&param==0&&direction>0)
   s.studioMessage="No .syx banks found. Put DX7 bank files into the SysEx folder.";
- else if(lib.skipped>0&&param==studio::kFmBankParam)
+ else if(lib.skipped>0&&param==0)
   s.studioMessage+=" ("+std::to_string(lib.skipped)+" unreadable file"+(lib.skipped==1?")":"s)");
 }
 std::string percent(int v){return std::to_string(static_cast<int>(std::lround(v*100./255)))+" %";}
-int filter_index(const songcore::Instrument& ins){return ins.filterType=="lp"?1:ins.filterType=="hp"?2:ins.filterType=="bp"?3:0;}
+// LD, K35 and NT follow the original four; their knob sits at the top.
+int filter_index(const songcore::Instrument& ins){return ins.filterType=="lp"?1:ins.filterType=="hp"?2:ins.filterType=="bp"?3:ins.filterType=="ld"?4:ins.filterType=="k35"?5:ins.filterType=="nt"?6:0;}
 bool publish(AppState& s,songcore::SongcoreHost& host,AudioEngine& engine,bool common,const songcore::Instrument* oldDraft=nullptr){
  if(studio_synth_live(s)){
   const auto before=host.project().instruments[s.currentInstrument];
@@ -297,9 +301,14 @@ int listed_index(int model){
  for(int i=0;i<studio::folder_built_count();++i)if(studio::folder_built_model(i)==model)return studio::model_count()+i;
  return 0;
 }
+// DX7 is a folder synth listed under Vintage Chips, beside FM SYSEX; Added Synths has the others.
+bool dx7_built(){return studio::folder_synth(studio::kDx7Model)!=nullptr;}
+int added_count(){return studio::folder_built_count()-(dx7_built()?1:0);}
 const int* added_models(){
  static int models[256]{};
- for(int i=0;i<studio::folder_built_count()&&i<256;++i)models[i]=studio::folder_built_model(i);
+ int n=0;
+ for(int i=0;i<studio::folder_built_count()&&n<256;++i)
+  if(studio::folder_built_model(i)!=studio::kDx7Model)models[n++]=studio::folder_built_model(i);
  return models;
 }
 }
@@ -310,6 +319,7 @@ const std::array<StudioSynthModelGroup,13>& studio_synth_model_groups(){
  // together under Voices, the bass engines under Low End. The model IDs never move; a tab lists them.
  static constexpr int voices[]={studio::kFormantChoirModel,studio::kFrogVoiceModel,studio::kSingFrogModel};
  static constexpr int lowEnd[]={studio::kDubSirenModel,studio::kAcidBoxModel,studio::kReeseBassModel};
+ static constexpr int vintage[]={studio::kSidChipModel,studio::kDcoPolyModel,studio::kFmSysexModel,studio::kDx7Model};
  static const std::array<StudioSynthModelGroup,13> groups{{
   {"Sample Granular",kSampleGranularModel,1},
   {"Plaits: Macro",0,24},
@@ -321,9 +331,9 @@ const std::array<StudioSynthModelGroup,13>& studio_synth_model_groups(){
   {"Gravity",gravityStart,std::max(0,std::min(studio::model_count(),spectralStart)-gravityStart)},
   {"Spectral",spectralStart,std::max(0,std::min(studio::model_count(),studio::kVoiceFirstModel)-spectralStart)},
   {"Voices and Frogs",studio::kFormantChoirModel,3,voices},
-  {"Vintage Chips",studio::kSidChipModel,3},
+  {"Vintage Chips",studio::kSidChipModel,dx7_built()?4:3,vintage},
   {"Low End and Sirens",studio::kDubSirenModel,3,lowEnd},
-  {"Added Synths",studio::kFirstFolderModel,studio::folder_built_count(),added_models()},   // hidden while empty
+  {"Added Synths",studio::kFirstFolderModel,added_count(),added_models()},   // hidden while empty
  }};
  return groups;
 }
@@ -596,7 +606,7 @@ int studio_synth_control_level(const AppState& s,int i){
  if(i<0||i>=studio_synth_control_count(s))return 0;const auto& p=s.studioDraft;
  switch(kind(s)){case 0:{const int v[]={s.studioHarmonics,s.studioTimbre,s.studioMorph};return v[i];}
  case 1:{const int x=extra_index(s,i),v=p.studioSynthParams[x];return v<0?studio::synth_param_default(s.studioModel,x):v;}
- case 2:{const int v[]={filter_index(p)*85,p.filterCut,p.filterRes,p.drive};return v[i];}
+ case 2:{const int v[]={std::min(255,filter_index(p)*85),p.filterCut,p.filterRes,p.drive};return v[i];}
  case 3:{const int v[]={p.volume,p.pan,p.detune};return v[i];}
  case 5:{const int v[]={s.studioHarmonics,s.studioTimbre};return v[i];}
  default:{const auto* m=envelope(p);if(!m)return 0;const int v[]={m->attack,m->decay,m->sustain,m->release};return v[i];}}
@@ -610,15 +620,15 @@ std::string studio_synth_control_value(const AppState& s,int i){
   if(rate==0.f)return "Hold";
   char out[32];std::snprintf(out,sizeof(out),"%+.2f oct/s",rate);return out;
  }
- if(kind(s)==1&&s.studioModel==studio::kFmSysexModel&&extra_index(s,i)==studio::kFmBankParam)return fm_bank_label(s);
- if(kind(s)==1&&s.studioModel==studio::kFmSysexModel&&extra_index(s,i)==studio::kFmVoiceParam)return fm_voice_label(s);
+ if(kind(s)==1&&studio::is_fm_bank_model(s.studioModel)&&extra_index(s,i)==studio::fm_bank_param(s.studioModel))return fm_bank_label(s);
+ if(kind(s)==1&&studio::is_fm_bank_model(s.studioModel)&&extra_index(s,i)==studio::fm_voice_param(s.studioModel))return fm_voice_label(s);
  if(kind(s)==1&&s.studioModel==studio::kSingFrogModel&&extra_index(s,i)==studio::kSingLyricParam){
   const std::string& text=s.studioDraft.lyric;
   if(text.empty())return "ribbit ribbit quack...";
   return text.size()>22?text.substr(0,21)+"~":text;
  }
  if(kind(s)==1)return studio::synth_param_value(s.studioModel,extra_index(s,i),s.studioDraft.studioSynthParams[extra_index(s,i)]);
- if(kind(s)==2&&i==0){const char* n[]={"Off","Low pass","High pass","Band pass"};return n[filter_index(s.studioDraft)];}
+ if(kind(s)==2&&i==0){const char* n[]={"Off","Low pass","High pass","Band pass","Ladder","Korg 35","Notch"};return n[filter_index(s.studioDraft)];}
  if(kind(s)==3&&i==1){if(std::abs(v-128)<=1)return "Center";return std::to_string(std::abs(v-128)*100/128)+(v<128?" % L":" % R");}
  if(kind(s)==3&&i==2){char out[32];std::snprintf(out,sizeof(out),"%+.1f cents",1200*std::log2(songcore::detune_multiplier(v)));return out;}
  if(kind(s)==4){if(!envelope(s.studioDraft))return std::any_of(s.studioDraft.modSlots.begin(),s.studioDraft.modSlots.end(),[](const auto& m){return m.type==songcore::ModType::NONE;})?"Off":"No free slot";if(i!=2)return std::to_string(v)+" ticks";}
@@ -750,8 +760,8 @@ void studio_synth_edit(AppState& s,songcore::SongcoreHost& host,AudioEngine& eng
  const int i=row-3;if(i<0||i>=studio_synth_control_count(s))return;int* value=nullptr;auto& p=s.studioDraft;const int k=kind(s);
  const auto previousDraft=p;
  if(k==0){int* v[]={&s.studioHarmonics,&s.studioTimbre,&s.studioMorph};value=v[i];s.studioSynthCustom=true;}
- else if(k==1&&s.studioModel==studio::kFmSysexModel&&(extra_index(s,i)==studio::kFmBankParam||extra_index(s,i)==studio::kFmVoiceParam)){
-  fm_step(s,fs,extra_index(s,i),direction,coarse);publish(s,host,engine,false);return;}
+ else if(k==1&&studio::is_fm_bank_model(s.studioModel)&&(extra_index(s,i)==studio::fm_bank_param(s.studioModel)||extra_index(s,i)==studio::fm_voice_param(s.studioModel))){
+  fm_step(s,fs,extra_index(s,i)-studio::fm_bank_param(s.studioModel),direction,coarse);publish(s,host,engine,false);return;}
  else if(k==1&&s.studioModel==studio::kSingFrogModel&&extra_index(s,i)==studio::kSingLyricParam&&coarse){
   // A + Up / Down: the next or previous template of Presets/Lyrics replaces the words.
   const auto templates=lyric_templates(fs);
@@ -766,11 +776,11 @@ void studio_synth_edit(AppState& s,songcore::SongcoreHost& host,AudioEngine& eng
   // The words are typed on the keyboard; A+D-pad on this row opens it with the current text.
   auto& k2=s.qwerty;k2=QwertyKeyboardState{};k2.isOpen=true;
   k2.text=s.studioDraft.lyric.empty()?std::string("ribbit ribbit quack la la"):s.studioDraft.lyric;
-  k2.maxLength=studio::sing::kMaxTextChars;k2.textCursor=static_cast<int>(k2.text.size());
+  k2.maxLength=studio::sing::kMaxTextChars;k2.textCursor=k2.letter_count();
   k2.fieldLabel="LYRICS:";k2.context=QwertyContext::LYRIC_EDIT;k2.insertBefore=s.settings.insertBefore;
   s.studioMessage="Type the words. Each note sings the next syllable.";return;}
  else if(k==1){const int x=extra_index(s,i);p.studioSynthParams[x]=studio::synth_param_adjust(s.studioModel,x,p.studioSynthParams[x],direction,coarse);publish(s,host,engine,false);return;}
- else if(k==2){if(i==0){const char* n[]={"off","lp","hp","bp"};p.filterType=n[std::clamp(filter_index(p)+direction,0,3)];if(p.filterType!="off"&&!p.filterCut)p.filterCut=255;}else{int* v[]={&p.filterCut,&p.filterRes,&p.drive};value=v[i-1];}}
+ else if(k==2){if(i==0){const char* n[]={"off","lp","hp","bp","ld","k35","nt"};p.filterType=n[std::clamp(filter_index(p)+direction,0,6)];if(p.filterType!="off"&&!p.filterCut)p.filterCut=255;}else{int* v[]={&p.filterCut,&p.filterRes,&p.drive};value=v[i-1];}}
  else if(k==3){int* v[]={&p.volume,&p.pan,&p.detune};value=v[i];}
  else if(k==5){int* v[]={&s.studioHarmonics,&s.studioTimbre};value=v[i];s.studioSynthCustom=true;}
  else{auto* m=edit_envelope(p);if(!m){s.studioMessage="All modulation slots are used - free one in MODS for ADSR";return;}int* v[]={&m->attack,&m->decay,&m->sustain,&m->release};value=v[i];}

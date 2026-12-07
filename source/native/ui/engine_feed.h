@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <new>
 
 #include "audio-engine.h"
 #include "common/platform_memory.h"
@@ -178,10 +179,10 @@ private:
 
     // The MIXER's meters, only on MIXER (the read takes a mutex the audio callback takes).
     // ⚠️ Every 60 ms is a contract: the module's peak hold counts polls via `peaksVersion`.
-    // Stopped, this decays the peaks by hand — one step per 60 ms slot passed, so a fall interrupted by
-    // leaving the screen is finished on return.
+    // Off the screen nothing ages, so a return catches up by the 60 ms slots that passed — two clocks:
+    // the markers age by ALL the time away, playing or not (nothing else moves them); the levels
+    // decay only for the time stopped (playback keeps them current itself).
     void poll_peaks(AudioEngine& engine, AppState& state, long long now_ms) {
-        // On every screen: playback elsewhere wrote the peaks itself and must not replay as decay.
         if (state.isPlaying) peaksLiveMs_ = now_ms;
 
         if (state.currentScreen != ScreenType::MIXER) return;
@@ -189,21 +190,22 @@ private:
         const bool first = (peaksPolledMs_ == 0);
         if (!first && now_ms - peaksPolledMs_ < PEAK_POLL_MS) return;
 
-        // How long the meters have stood still.
-        const long long stale = now_ms - std::max(peaksPolledMs_, peaksLiveMs_);
-        peaksPolledMs_        = now_ms;
-
-        long long steps = (first || stale < PEAK_POLL_MS) ? 1 : stale / PEAK_POLL_MS;
-        if (steps > PEAK_CATCHUP_SLOTS) steps = PEAK_CATCHUP_SLOTS;
+        const auto slots = [&](long long since) {
+            const long long n = (first || now_ms - since < PEAK_POLL_MS) ? 1 : (now_ms - since) / PEAK_POLL_MS;
+            return std::min(n, PEAK_CATCHUP_SLOTS);
+        };
+        const long long held    = slots(peaksPolledMs_);
+        const long long stopped = slots(std::max(peaksPolledMs_, peaksLiveMs_));
+        peaksPolledMs_          = now_ms;
 
         if (!state.isPlaying) {
-            for (long long i = 0; i < steps; ++i) engine.decayPeaks();
+            for (long long i = 0; i < stopped; ++i) engine.decayPeaks();
             engine.decayWaveform();
         }
         engine.getTrackPeaks(state.trackPeaks);
         engine.getMasterPeaks(state.masterPeaks, state.masterMaximum, &state.limiterInputMaximum);
         engine.getSendPeaks(state.sendPeaks);
-        state.peaksVersion += static_cast<unsigned>(steps);
+        state.peaksVersion += static_cast<unsigned>(held);
     }
 
     // The PRESET row's count, index and name. Memoised — finding the index walks the preset list.
@@ -326,17 +328,20 @@ private:
         // A new marker set can leave the index above the ceiling.
         se.sliceIndex = std::clamp(se.sliceIndex, 0, se.slice_index_ceiling());
 
-        // The waveform, re-binned when the window (zoom, scroll) or the channel changes.
+        // The waveform, re-binned when the window (zoom, scroll), the channel or the audio changes.
         const int64_t vs = se.view_start();
         const int64_t ve = se.view_end();
         if (!wfKeyValid_ || vs != wfStart_ || ve != wfEnd_ || se.sourceMode != wfSource_ ||
-            se.totalFrames != wfTotal_ || se.instrumentId != wfInst_) {
+            se.totalFrames != wfTotal_ || se.instrumentId != wfInst_ || se.audioVersion != wfAudio_) {
+          // The picture only: without the memory for it the editor goes on with no waveform.
+          try {
             if (!wfKeyValid_ || se.sourceMode != wfSource_ || se.totalFrames != wfTotal_ ||
-                se.instrumentId != wfInst_ || se.overviewData.empty())
+                se.instrumentId != wfInst_ || se.audioVersion != wfAudio_ || se.overviewData.empty())
                 se.overviewData = host.sample_waveform(se.instrumentId, SampleEditorModule::waveform_w(),
                                                        0, se.totalFrames,
                                                        se.sourceMode == 0 ? 0 : se.sourceMode == 1 ? 1 : 2);
             wfKeyValid_ = true;
+            wfAudio_    = se.audioVersion;
             wfStart_    = vs;
             wfEnd_      = ve;
             wfSource_   = se.sourceMode;
@@ -346,6 +351,10 @@ private:
             const int channel = (se.sourceMode == 0) ? 0 : (se.sourceMode == 1) ? 1 : 2;
             se.waveformData   = host.sample_waveform(se.instrumentId, SampleEditorModule::waveform_w(),
                                                      static_cast<int>(vs), static_cast<int>(ve), channel);
+          } catch (const std::bad_alloc&) {
+            se.waveformData.clear();
+            se.overviewData.clear();
+          }
         }
     }
 
@@ -357,7 +366,7 @@ private:
     // What the sample editor's bins were computed from.
     bool    wfKeyValid_ = false;
     int64_t wfStart_ = 0, wfEnd_ = 0;
-    int     wfSource_ = -1, wfTotal_ = -1, wfInst_ = -1;
+    int     wfSource_ = -1, wfTotal_ = -1, wfInst_ = -1, wfAudio_ = -1;
 
     int         sfCachedId_ = -1, sfCachedBank_ = -1, sfCachedPreset_ = -1;
     bool        sfCachedIsSf_ = false;

@@ -2,6 +2,7 @@
 // master — processAudioBlock, and processLiveBlock, the live entry every backend calls.
 #include "audio-engine.h"
 #include "engine-voice-ops.h"
+#include "effects/primitives/finite.h"
 #include "vendor/tsf/tsf.h"    // TSF API declarations only — TSF_IMPLEMENTATION lives in soundfont-voice.cpp
 #include <cstdint>
 #include <cstring>
@@ -48,6 +49,32 @@ static inline void startNotePitchFx(V& v, const ScheduledNote& note) {
     }
 }
 
+// LEG's pitch on a voice that goes on: `from` = semitones off the new note where the old one sounds
+// now, slid home over the note's legatoFrames, or dropped at once. The row's own PBN or vibrato
+// takes over as on any note; without one, a running vibrato carries on.
+template <typename V>
+static inline void legatoPitchFx(V& v, float from, const ScheduledNote& note) {
+    v.pitchOffset      = 0.0f;
+    v.pitchSlideTarget = 0.0f;
+    v.pitchSlideRate   = 0.0f;
+    v.pitchSliding     = false;
+    if (note.legatoFrames > 0.0f && fabsf(from) > 0.001f) {
+        v.pitchOffset    = from;
+        v.pitchSlideRate = -from / note.legatoFrames;
+        v.pitchSliding   = true;
+    }
+    if (note.pbnRate != 0.0f) {
+        v.pitchSlideRate   = note.pbnRate;
+        v.pitchSlideTarget = (note.pbnRate > 0) ? 127.0f : -127.0f;
+        v.pitchSliding     = true;
+    }
+    if (note.vibratoDepth > 0.01f) {
+        v.vibratoSpeed  = note.vibratoSpeed;
+        v.vibratoDepth  = note.vibratoDepth;
+        v.vibratoActive = true;
+    }
+}
+
 // A SoundFont note onto its track's MIDI channel of the shared tsf* handle, at `frame` inside the
 // current block. Audio thread only; tsf_load_memory() never runs here.
 void AudioEngine::triggerSoundfontNote(const ScheduledNote& note, int frame, int64_t currentFrame,
@@ -60,6 +87,16 @@ void AudioEngine::triggerSoundfontNote(const ScheduledNote& note, int frame, int
     // ⚠️ The handle is not tested here: the UI thread can null it at any moment. `armNote` reads it
     // under the slot's lock and says whether the note is worth setting up.
     SoundfontVoice& sv = sfVoices[t];
+    // LEG: the key stays down, and the wheel takes the channel to the new note.
+    if (note.legatoFrames >= 0.0f && sv.holdsNote(note.sampleId, note.sfSlot)) {
+        const float shift = (float)(note.midiNote - sv.rootNote);
+        legatoPitchFx(sv, sv.legatoShift + sv.pitchOffset - shift, note);
+        sv.legatoShift = shift;
+        // A CHD on the row reshapes a sounding chord, key by key; without one it moves as a whole.
+        if (note.noteOn.chordCount > 0 && sv.chordKeyCount > 0)
+            sv.legatoChord(note.noteOn.chord, std::min<int>(note.noteOn.chordCount, 4), note.legatoFrames);
+        return;
+    }
     // ⚠️ Read before `armNote`, which sets both: is a note still sounding here, and is this the block's
     // first arm? A second one replaces the first, which never sounded.
     const bool wasSounding = sv.isActive;
@@ -85,7 +122,6 @@ void AudioEngine::triggerSoundfontNote(const ScheduledNote& note, int frame, int
         chordWait[k]  = (int)(note.noteOn.strumOrder[k] * note.noteOn.strumStep);
     }
     const float chordGain = 1.0f / sqrtf((float)sv.armChord(chordSemis, chordWait, chordCount));
-    soundfonts[note.sfSlot].lastUsed.store(nextSfUseTick(), std::memory_order_relaxed);  // LRU touch
     trackOnsetFrame[t] = note.targetFrame;   // the authored frame: a late note still pairs with its VTR
     // Mono per track across voice types: an SF note fades a sampler note still sounding here, and
     // the sampler trigger does the reverse. Only after armNote said yes.
@@ -168,8 +204,41 @@ void AudioEngine::triggerSoundfontNote(const ScheduledNote& note, int frame, int
 }
 
 // A sampler note into the voice pool, at `frame` inside the current block. Audio thread only.
+// LEG on the sampler: the voice holding this instrument's note on the track takes the new pitch and
+// goes on — playhead, envelopes, table and chain untouched. False when there is none. A slice is
+// another sound, never a legato.
+bool AudioEngine::legatoSamplerNote(const ScheduledNote& note) {
+    if (note.legatoFrames < 0.0f || note.endPointOverride >= 0 || note.baseFrequency <= 0.0f) return false;
+    for (int i = 0; i < MAX_VOICES; i++) {
+        Voice& v = voices[i];
+        // TrackWerk: a granular voice reads its own pitch, so a LEG there plays as a plain note.
+        if (v.trackId != note.trackId || !v.holdsNote() || v.instrId != note.sampleId ||
+            v.playbackRate <= 0.0f || v.granularMode)
+            continue;
+        // The lowest note is in the rate. A CHD on the row reshapes a sounding chord, note by note;
+        // without one the chord moves as a whole.
+        const songcore::NoteOnPayload& on = note.noteOn;
+        const bool reshape = on.chordCount > 0 && v.chordExtra > 0;
+        const int  low     = reshape ? on.chord[0] : v.chordLow;
+        const float rate = note.frequency / note.baseFrequency * powf(2.0f, (float)low / 12.0f);
+        legatoPitchFx(v, v.pitchOffset + 12.0f * log2f(v.playbackRate / rate), note);
+        if (reshape) v.legatoChord(on.chord, std::min<int>(on.chordCount, 1 + Voice::CHORD_EXTRA), note.legatoFrames);
+        v.chordLow         = low;
+        v.playbackRate     = rate;
+        v.basePlaybackRate = rate;
+        v.baseFrequency    = note.baseFrequency;
+        v.noteOctave = std::max(0, std::min(note.noteOctave, 9));
+        v.notePitch  = std::max(0, std::min(note.notePitch, 11));
+        v.noteKeytrack = (float)((v.noteOctave + 1) * 12 + v.notePitch - 60) / 12.0f;
+        v.modSourceValues[MOD_SRC_KEYTRACK] = v.noteKeytrack;
+        return true;
+    }
+    return false;
+}
+
 void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64_t currentFrame,
                                      float sampleRate) {
+    if (legatoSamplerNote(note)) return;
     // ⚠️ Read before the fade-out below: only a voice still running THIS table hands its rows on — a
     // chain can give the track a different one.
     const TableLane* liveLanes = nullptr;
@@ -1235,7 +1304,7 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
         chord[k]             = ph;
         chord[k].position    = voice.chordPos[k];
         chord[k].loopingBack = voice.chordBack[k];
-        chord[k].rate        = modulatedRate * voice.chordRatio[k];
+        chord[k].rate        = modulatedRate * voice.chordRatioNow(k);
         chordDone[k]         = voice.chordDone[k];
     }
     const float chordIn = voice.chordIn, chordOut = voice.chordOut;
@@ -1341,7 +1410,8 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
             volRoute = volGlideFrom * k + volRoute * (1.0f - k);
         }
         volRouteLast = volRoute;
-        const float trackVol  = (faderFrom + faderStep * tBlock) * (gateFrom + gateStep * tBlock);
+        const float gate      = gateFrom + gateStep * tBlock;
+        const float trackVol  = (faderFrom + faderStep * tBlock) * gate;
         const float antiClick = granular ? fadeIn.next() : antiClickGain(fadeIn, ph);
 
         studio::granular::Frame grainFrame;
@@ -1413,7 +1483,8 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
         }
         if (!stereo) procR = procL;   // a mono sample feeds both lanes
 
-        // Sends are tapped below everything on the instrument and ABOVE the track fader.
+        // Sends are tapped below everything on the instrument and ABOVE the track fader, but below
+        // the mute, so a muted track stops feeding the reverb and delay.
         float scalar = finalVol * volRoute;
         if constexpr (Chord) scalar *= chordOut;
         procL *= scalar;
@@ -1435,12 +1506,12 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
 
         if (toReverb || toDelay) {
             if (toReverb) {
-                const float rev = revLevel.next();
+                const float rev = revLevel.next() * gate;
                 revL[i] += procL * voiceFade * panL * rev;
                 revR[i] += procR * voiceFade * panR * rev;
             }
             if (toDelay) {
-                const float dly = dlyLevel.next();
+                const float dly = dlyLevel.next() * gate;
                 dlyL[i] += procL * voiceFade * panL * dly;
                 dlyR[i] += procR * voiceFade * panR * dly;
             }
@@ -1773,6 +1844,13 @@ void AudioEngine::mixBuses(const BlockMix& b) {
     const auto at = [numFrames](float start, float end, int i) {
         return start + (end - start) * ((float)(i + 1) / (float)numFrames);
     };
+
+    // Every voice's audio meets here, ahead of everything that keeps state across blocks: the delay and
+    // reverb lines, the master EQ, OTT/DUST and the limiter. A non-finite sample past this point would stay
+    // in them until the app restarts.
+    copy_finite(output, output, numFrames * channelCount);
+    copy_finite(revSendBufL, revSendBufL, numFrames); copy_finite(revSendBufR, revSendBufR, numFrames);
+    copy_finite(dlySendBufL, dlySendBufL, numFrames); copy_finite(dlySendBufR, dlySendBufR, numFrames);
 
     // ⚠️ The dry gate, for soloing a send return: every send has already tapped above this
     // multiply, where eight track mutes would also silence what feeds the reverb.

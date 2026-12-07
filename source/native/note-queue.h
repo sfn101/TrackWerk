@@ -12,9 +12,11 @@
 
 struct tsf;   // defined in soundfont-voice.cpp
 
-// One slot per loaded PRESET: eight tracks on eight sounds of one file take eight, plus the preview
-// lane and the file being browsed. ⚠️ `g_sfBig` in soundfont-voice.cpp sizes off this.
-static const int MAX_SOUNDFONTS = 12;
+// One slot per loaded PRESET: every instrument can hold its own, plus a new sound and a background
+// load before the old ones are let go. Memory is the limit, not this. `g_sfBig` in soundfont-voice.cpp
+// sizes off this.
+// ⚠️ Never fewer: a slot given to another sound is played by the instrument still routed to it.
+static const int MAX_SOUNDFONTS = songcore::PROGRAM_SLOTS + 2;
 
 // ⚠️ The audio thread reads `handle` and `gen` only, without a lock: `freeSoundfontSlot` swaps the
 // handle out and waits for the block boundary before closing it. A voice whose slot's `gen` moved
@@ -26,16 +28,9 @@ struct SoundfontEntry {
     // ⚠️ A slot is identified by path AND bank AND preset — one file at two sounds is two slots.
     std::string filePath;
     int bank = -1, preset = -1;
-    std::atomic<uint64_t> lastUsed{0};  // LRU tick; 0 = never used
 };
 
 extern SoundfontEntry soundfonts[MAX_SOUNDFONTS];
-
-// The LRU clock: bumped on load and on every note, so the slot playing now is never the one evicted.
-inline uint64_t nextSfUseTick() {
-    static std::atomic<uint64_t> counter{0};
-    return counter.fetch_add(1, std::memory_order_relaxed) + 1;
-}
 
 // A note at its exact frame; the audio block triggers it there.
 struct ScheduledNote {
@@ -64,6 +59,9 @@ struct ScheduledNote {
     float vibratoDepth;      // PVB/PVX, semitones
 
     int tableStartRow;       // THO: -1 = default (0 or TIC00 continuity), else 0-15
+
+    // LEG: the slide onto the note still sounding, in frames (0 = at once); -1 = a plain note.
+    float legatoFrames = -1.0f;
 
     // SoundFont notes only.
     bool isSoundfont = false;

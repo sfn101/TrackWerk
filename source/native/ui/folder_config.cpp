@@ -155,7 +155,8 @@ std::string config_template_text(FileSystem& fs, const ButtonBindings& keyboardD
         "faster. delay 100-2000, interval 16-500.";
     j["repeat"] = {{"delay", RepeatConfig::DEFAULT_DELAY}, {"interval", RepeatConfig::DEFAULT_INTERVAL}};
 
-    return j.dump(2) + "\n";
+    // `replace`: the default handler THROWS on a folder path that is not whole UTF-8.
+    return j.dump(2, ' ', false, json::error_handler_t::replace) + "\n";
 }
 
 }  // namespace

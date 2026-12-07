@@ -466,7 +466,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"MOVE:",
       "B+←/→ track beside (NAV SONG)",
       "B+↑/↓ song row (NAV SONG)",
-      "B+←/→ chain number (NAV POOL)",
+      "B+←/→ chain, ↑/↓ 16 (NAV POOL)",
       "R+→ opens the phrase you are on",
       "R+← goes back to SONG",
       "R+↑/↓ PROJECT / MIXER",
@@ -491,7 +491,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "",
       "PLAY:",
       "START plays from the cursor row",
-      "R+START plays the whole song",
+      "R+START song from this row",
       "",
       "BASICS:",
       "D-PAD moves the cursor",
@@ -512,7 +512,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"MOVE:",
       "↑/↓ past an end: next phrase",
       "B+←/→ track, ↑/↓ row, next chain",
-      "B+←/→ phrase number (NAV POOL)",
+      "B+←/→ phrase, ↑/↓ 16 (NAV POOL)",
       "R+→ instrument, R+← the chain",
       "R+↑/↓ GROOVE / MIXER",
       "",
@@ -544,7 +544,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "A+D-PAD changes marked column",
       "",
       "BASICS:",
-      "START from cursor, R+START song",
+      "START cursor, R+START song here",
       "SELECT opens help",
       "SELECT+START opens the show view",
       "L+SELECT Studio PUNCH (R: SYNTH)",
@@ -1115,7 +1115,8 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "instrument on the INSTRUMENT",
       "screen.",
       PHRASE_OVERVIEW_HELP},
-     {"A+←/→ changes by 1, A+↑/↓ by 16",
+     {"A picks one from the list",
+      "A+←/→ changes by 1, A+↑/↓ by 16",
       "R+→ opens this instrument",
       "L+D-PAD fills the rows below",
       "START plays the phrase"}},
@@ -1132,6 +1133,8 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "Let go of A to pick one",
       "A on --- repeats the last one",
       "A+B clears the command",
+      "R+B switches it off and on",
+      "L+R switches them all back on",
       "L+D-PAD fills the rows below"}},
     /* PHRASE_FX_VALUE */
     {"FX VALUE: what it is set to", "Set by the command to its left", PHRASE_OVERVIEW_HELP,
@@ -1141,6 +1144,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       PHRASE_OVERVIEW_HELP},
      {"A+←/→ changes by 1, A+↑/↓ by 16",
       "A+B sets it back to 00",
+      "R+B switches the command off",
       "L+D-PAD fills the rows below",
       "START plays the phrase"}},
 
@@ -1175,7 +1179,9 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "Keep A held and move to browse",
       "Let go of A to pick one",
       "A on --- repeats the last one",
-      "A+B clears the command"}},
+      "A+B clears the command",
+      "R+B switches it off and on",
+      "L+R switches them all back on"}},
     /* TABLE_FX_VALUE */
     {"FX VALUE: what it is set to", "What it does depends on the", "command to its left.",
      {"What the number does depends on",
@@ -1183,6 +1189,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "command list explains each one."},
      {"A+←/→ changes by 1, A+↑/↓ by 16",
       "A+B sets it back to 00",
+      "R+B switches the command off",
       "A+START plays the table"}},
 
     // ── INSTRUMENT, on every type ────────────────────────────────────────────────────────────────
@@ -1299,12 +1306,14 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"A+←/→ changes by 1, A+↑/↓ by 16",
       "A+B sets it back to 00"}},
     /* INST_FILTER */
-    {"FILTER: the filter type", "LP keeps the lows, HP the highs,", "BP the middle. OFF: no filter.",
-     {"LP keeps the low sounds and cuts",
-      "the high ones. HP keeps the",
-      "highs. BP keeps a band in the",
-      "middle. FREQ sets where it cuts,",
-      "and RES adds a peak there."},
+    {"FILTER: the filter type", "LP HP BP as ever. LD soft LP,", "K35 raw LP, NT a gap. OFF: none.",
+     {"LP keeps the lows, HP the highs,",
+      "BP a band in the middle.",
+      "LD is like LP, soft and warm.",
+      "K35 is like LP, raw, and growls.",
+      "NT cuts a gap at FREQ.",
+      "FREQ sets where it cuts, RES",
+      "adds a peak there."},
      {"A+D-PAD picks the type"}},
     /* INST_CRUSH */
     {"CRUSH: fewer bits, more grit", "0 is off. Higher values make", "the sound rougher.",
@@ -1334,7 +1343,8 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
     {"RES: filter resonance", "Boosts the sound right at FREQ.", "Works when FILTER is not OFF.",
      {"Boosts the sound right at FREQ.",
       "Low values are smooth, high",
-      "values ring and whistle. Does",
+      "values ring and whistle. On NT",
+      "it narrows the gap. Does",
       "nothing while FILTER is OFF."},
      {"A+←/→ changes by 1, A+↑/↓ by 16",
       "A+B sets it back to 00"}},
@@ -1525,7 +1535,10 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "with that name asks first. A",
       "locked file is left alone: the",
       "song is saved as NAME-backup."},
-     {"A saves"}},
+     {"A saves",
+      "A PocketTracker song asks first",
+      "A there saves it for TrackWerk,",
+      "B saves nothing: use COPY"}},
     /* PROJECT_LOAD */
     {"LOAD: open another song", "Opens the file browser to", "pick one.",
      {"Opens the file browser on your",
@@ -1840,7 +1853,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
     {"SIZE: how big the room is", "Bigger spreads the echoes out.", "PLATE and FOIL ignore it.",
      {"Bigger spreads the echoes out,",
       "but does not make the reverb",
-      "ring longer. On OLD it also",
+      "ring longer. On DEFAULT it also",
       "slows the movement from MOD.",
       "PLATE and FOIL have no room, so",
       "they ignore it."},
@@ -2790,11 +2803,15 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "file."},
      {"A saves, or asks for a new name"}},
     /* SE_OVERWRITE */
-    {"OVERWRITE: replace the file", "Writes over the file this", "sample came from.",
-     {"Writes over the file this sample",
+    {"OVERWRITE: replace the file", "Writes over the WAV this", "sample came from.",
+     {"Writes over the WAV this sample",
       "came from. The first A asks, the",
-      "second writes. The old file is",
-      "gone for good."},
+      "second writes. The old WAV is",
+      "gone for good.",
+      "From an MP3 or any other kind",
+      "of file, the old file stays: a",
+      "new WAV goes beside it, and the",
+      "instrument plays that one."},
      {"A asks, A again overwrites",
       "Anything else takes it back"}},
     /* SE_CHOP */
@@ -2896,10 +2913,11 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"A+←/→ changes by 1, A+↑/↓ by 16",
       "A+B sets it back to 10"}},
     /* FX_REVERB_DECAY */
-    {"DCAY: how long it rings", "Higher rings longer. On OLD,", "FF never stops.",
+    {"DCAY: how long it rings", "Higher rings longer. On DEFAULT,", "FF never stops.",
      {"Higher rings longer, and the",
-      "level stays where it is. On OLD,",
-      "FF is a tail that never stops."},
+      "level stays where it is. On",
+      "DEFAULT, FF is a tail that never",
+      "stops."},
      {"A+←/→ changes by 1, A+↑/↓ by 16",
       "A+B sets it back to 60"}},
     /* SE_BIT */
@@ -2912,9 +2930,9 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "depth shown."},
      {"A+D-PAD picks the depth"}},
     /* FX_REVERB_ALGO */
-    {"ALGO: which reverb", "OLD, or a Dragonfly HALL, ROOM,", "PLATE or FOIL.",
-     {"OLD is the original reverb of",
-      "the app. HALL is a large space,",
+    {"ALGO: which reverb", "DEFAULT, or a Dragonfly HALL,", "ROOM, PLATE or FOIL.",
+     {"DEFAULT is the original reverb",
+      "of the app. HALL a large space,",
       "ROOM a small one. PLATE and FOIL",
       "are metal plates with no room,",
       "so they ignore SIZE and MOD."},
@@ -3867,7 +3885,7 @@ inline HelpTopic help_topic(const AppState& s) {
         const HelpTopic eq = detail::eq_cell_topic(s.eq.cursorRow);
         return (eq == HelpTopic::NONE) ? HelpTopic::SCREEN_EQ : eq;
     }
-    if (s.themeEditor.isOpen) {
+    if (theme_editor_up(s)) {
         const HelpTopic th =
             detail::theme_cell_topic(s.themeEditor.cursorRow, s.themeEditor.cursorChannel);
         return (th == HelpTopic::NONE) ? HelpTopic::SCREEN_THEME : th;

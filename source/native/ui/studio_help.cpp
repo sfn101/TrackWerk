@@ -31,6 +31,14 @@ std::string control_hint(std::string name,int model=-1) {
         if(name.rfind("op ",0)==0&&name.find("level")!=std::string::npos)return "Op level, 0-99: loudness on a carrier, brightness on a modulator.";
         if(name.rfind("op ",0)==0)return "Op 1-6 switch an operator off, as the DX7's operator buttons do.";
     }
+    // DX7: the same rows as FM SYSEX, on the DX7's own engine; read when a note starts.
+    if(model==studio::kDx7Model){
+        if(name=="brightness")return "Brightness turns the modulators up or down, from the next note.";
+        if(name=="envelope")return "Envelope makes every envelope faster or slower, from the next note.";
+        if(name=="velocity")return "Velocity is the key strength the voice answers. 80 % is neutral.";
+        if(name=="bank")return "Bank: eight DX7 factory banks, then the .syx files of the SysEx folder.";
+        if(name=="voice")return "Voice picks one of the bank's 32 voices. A file voice is kept in the song.";
+    }
     // ACID BOX and REESE BASS: the two bass engines.
     if(model==studio::kAcidBoxModel){
         if(name=="cutoff")return "Cutoff is where the filter starts. The envelope sweeps up from here.";

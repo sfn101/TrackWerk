@@ -175,20 +175,23 @@ int main(int argc, char** argv) {
     auto engine = std::make_unique<AudioEngine>();
     log_startup_phase("AudioEngine construction ready");
 
+    // No output device is no reason not to start: the loop keeps trying to open one.
     SdlAudioEngine audio(engine.get());
     log_startup_phase("audio stream open begin");
-    if (!audio.openStream()) {
+    const bool audioOpen = audio.openStream();
+    if (!audioOpen) {
         log_startup_phase("audio stream open failed");
-        SDL_Quit();
-        return 1;
+        std::printf("audio:   NO OUTPUT DEVICE - starting silent\n");
+    } else {
+        log_startup_phase("audio stream open ready");
     }
-    log_startup_phase("audio stream open ready");
 
     ui::StdFileSystem filesystem(appRoot);
 
     ptshell::AppConfig cfg;
     cfg.engine      = engine.get();
     cfg.audio       = &audio;
+    cfg.audioOpen   = audioOpen;
     cfg.appRoot     = appRoot;
     cfg.filesystem  = &filesystem;
     cfg.projectBlob = blob;

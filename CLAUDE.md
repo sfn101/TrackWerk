@@ -1,6 +1,6 @@
-# TrackWerk
+# TrackWerk DX
 
-A music tracker (8 tracks, phrases → chains → song) for Android, Linux handhelds (TrimUI Brick, Miyoo, RGB20S, PortMaster), Linux desktop and Windows. GPL-3.0-or-later. This repo is the fork `sfn101/TrackWerk` of `kidbee85-beep/TrackWerk`, which is itself a fork of PocketTracker.
+A music tracker (8 tracks, phrases → chains → song) for Android, Linux handhelds (TrimUI Brick, Miyoo, RGB20S, PortMaster), Linux desktop and Windows. GPL-3.0-or-later. This repo, `sfn101/TrackWerk`, is **TrackWerk DX**: our own version, split from upstream `kidbee85-beep/TrackWerk` (itself a fork of PocketTracker) on 2026-12-06. The app shows the name "TrackWerk DX"; the data folder (`Documents\TrackWerk`), file formats, package ID and file names keep "TrackWerk" unless the user decides otherwise.
 
 The work here is bug fixes, new features and improvements, **for every platform**. Changes are tested on Windows first and on the other platforms afterwards. Keep diffs small and reviewable.
 
@@ -70,63 +70,47 @@ Every new feature ships with its help in the same branch: its SELECT help entry 
 
 ## Known bugs
 
-`AUDIT.md` (repo root) lists 20 audited findings with file:line and suggested fixes, starting with the song-file crashes and the lost-work paths in LOAD and SAVE. Work through it before adding risky features near those paths. Its findings 3–6 were reported upstream as kidbee85-beep/TrackWerk#2.
+`AUDIT.md` (repo root) lists 20 audited findings with file:line and suggested fixes, starting with the song-file crashes and the lost-work paths in LOAD and SAVE. Work through it before adding risky features near those paths. Its findings 3–6 were reported upstream as kidbee85-beep/TrackWerk#2 (before the split).
 
 ## Git workflow
 
-- **Remotes:** `fork` is `sfn101/TrackWerk`, where all work is pushed; local `main` tracks `fork/main`. `origin` is upstream, `kidbee85-beep/TrackWerk`.
+- **Remotes:** `fork` is `sfn101/TrackWerk`, where all work is pushed; local `main` tracks `fork/main`. `origin` is upstream, `kidbee85-beep/TrackWerk`. `pockettracker` is `conanizer/pockettracker`, the original project upstream forked (fetch only; add it in a new clone with `git remote add pockettracker https://github.com/conanizer/pockettracker.git`).
 - **Day-to-day work:** branch from `main`, commit and push to `fork`.
 - **Pull requests:** never open one, on the fork or upstream, unless the user asks for that PR. To run CI on a branch without a PR: `gh workflow run build.yml -R sfn101/TrackWerk --ref <branch>`.
 - **Commits:** no `Co-Authored-By: Claude` line in commit messages, on any branch. This is the user's own rule, so it overrides the default attribution. Earlier commits keep theirs.
+- **PR descriptions:** no "Generated with Claude Code" line; the description ends with the user's name. The user's own rule, overriding the default attribution.
+- **Hand tests:** when a change has something a person must try in the running app (screens, buttons, sound, files) and is about to be released, stop after the build, give the exact exe and numbered steps (what to press, what to see or hear), and wait for the user's report.
 - **Releases:** publish Windows releases on the fork as unofficial builds, tagged at the exact commit the exe was built from.
 
 ## Working with upstream
 
-The aim is that the fork can always take every upstream release, and that upstream can take any single feature of ours on its own. **Check these rules whenever upstream, a PR, an upstream issue or a merge comes up, and remind the user if a step is being skipped,** even when they ask to skip it, then do what they decide.
+**We are split** (the user's decision, 2026-12-06). TrackWerk DX is our own version. Upstream `kidbee85-beep/TrackWerk` is a source to take from, nothing more. **Remind the user of these rules whenever upstream, a merge or song-file compatibility comes up,** then do what they decide.
 
-**Our fork comes first** (the user's decision, 2026-12-04). TrackWerk is planned as its own version and may split from upstream. Keep checking upstream for the most compatibility we can get, but a feature that clearly improves the experience (a new screen layout, new saved fields such as per-slice settings) goes ahead even when it costs upstream compatibility. Say in one line what it costs: files upstream can't read fully, or a feature upstream couldn't take on its own. Old-app habits don't limit UI design either.
+- **Never send anything upstream:** no PRs, issues or comments on `kidbee85-beep/TrackWerk`, unless the user asks for that exact one and approves its text.
+- **Our fork comes first.** A feature that improves TrackWerk DX goes ahead even when upstream can't read the files or take the feature. Say in one line what it costs (files upstream can't read fully). Old-app habits don't limit UI design.
 
-### Pulling upstream into the fork
+### Taking from upstream
 
-- **Merge each upstream release soon after it appears:** `git fetch origin --tags`, then merge `origin/main` into `main` on a branch. Merge, never rebase: rebasing `main` would rewrite the fork's history.
-- **Their code is the base.** Where both sides built the same thing, keep upstream's version and add back only what ours does extra. Nothing we built or planned may be lost, and the result must keep performance, stability and quality. If it can't, stop and ask.
-- After a merge: build and test on Windows, run CI, and update the roadmap for what upstream now covers.
-- **Keep song files compatible** with upstream:
-  - New phrase-command codes and format version numbers must not collide with upstream's. Before using a new code, `git fetch origin` and check `songcore/effects.h` and the format numbers on `origin/main`, then take a code upstream doesn't use. Right after the command is built, tell the maintainer with a PR for that command, as promised in the message to upstream. The maintainer never has to coordinate codes for us.
-  - Never raise a format number alone without telling the user what it means for files exchanged with upstream.
-- Keep fork-only material in fork-only files (`specs/`, `AUDIT.md`, `CLAUDE.md`, `.claude/`), and touch upstream files no more than a change needs.
+- **Check upstream's releases** (`git fetch origin --tags`) and take what helps us: merge `origin/main` (or a release tag) into `main` on a branch, or cherry-pick a single fix. Merge, never rebase: rebasing `main` would rewrite our history.
+- **Nothing of ours may be lost.** Where both sides built the same thing, keep the better one (upstream's if it's as good, so later merges stay easy) and add back what ours does extra. The result must keep performance, stability and quality. If it can't, stop and ask.
+- After taking anything: build and test on Windows, run CI, and update the roadmap for what upstream now covers.
+- **Song-file compatibility when it's free:** before using a new phrase-command code or format version number, `git fetch origin` and check `songcore/effects.h` and the format numbers on `origin/main`, and take one upstream doesn't use, so their songs keep loading in TrackWerk DX. Never raise a format number without telling the user what it means for files shared with upstream TrackWerk.
+
+### Taking from PocketTracker (the original project)
+
+`conanizer/pockettracker` (remote `pockettracker`, the user's decision 2026-12-06) is where upstream's code came from, and it is still active with a bigger community: bug fixes we haven't noticed, new instruments and features. Watch it like upstream and take what helps us.
+
+- **Priority:** our fork first, then upstream, then PocketTracker. When PocketTracker has a newer version of something upstream hasn't taken, the order is our fork, then PocketTracker, then upstream, as long as they don't conflict.
+- **Conflicts:** tell the user only when there is one, and say where: with our code, with upstream's, or between upstream and PocketTracker, and what each side does. No conflict: nothing to report.
+- **No shared git history:** TrackWerk was published as source snapshots, so PocketTracker can't be merged. Take changes one commit at a time: `git format-patch -1 --stdout <commit> | git apply --3way --directory=source` (their root is our `source/`), or port by hand when it doesn't apply. Checked 2026-12-06: 212 of 492 shared files were still identical, but only 2 of their last 40 commits applied cleanly, so most fixes need some hand work.
+- Never send anything to PocketTracker either, unless the user asks for that exact one and approves its text. Its licence is GPL-3.0-or-later like ours; keep its authors' credit in the README and `CREDITS.md`.
+- After taking anything: build and test on Windows, run CI, and update the roadmap.
 
 ### Drafts are private
 
 Every draft of a message, issue, comment or PR text to someone else stays on this machine only, in `drafts/` at the repo root. It's ignored through `.git/info/exclude`, so never commit, push or publish it. Only the final text goes out, and only after the user has approved it.
 
-### Sending a feature upstream
-
-Steps, in order. Don't skip one without the user's explicit OK:
-
-1. **Ask first.** A new feature goes only after the maintainer has said they want it, in an issue or a reply. Bug fixes may go directly. Never post an issue, comment or PR text before the user has read and approved the exact text. Write it in the user's voice: plain, human, short, no jargon.
-2. **Test on upstream's newest release.** `git fetch origin --tags` first. The PR branch starts from the newest `origin/main`: `git switch -c upstream/<name> origin/main`. Never branch from our `main`.
-3. **Fully self-contained.** The branch has only that feature. It must not need anything upstream doesn't have: none of our unsent features, no fork-only files.
-   - Copy the change with `git cherry-pick`, or rebuild it by hand if its commits mix in other work.
-   - If the feature normally builds on another of ours (wide mode on the VI visualizer or sharp scaling, for example), it must work without it. If it can't yet, stop and tell the user.
-4. **Check it.** Run `git diff origin/main --stat`: every file must belong to the feature. Never include `CLAUDE.md`, `AUDIT.md`, `specs/`, `.claude/` or roadmap commits. Then build that branch, test it by hand on Windows, and run CI on it (`gh workflow run build.yml -R sfn101/TrackWerk --ref upstream/<name>`).
-   - **Hand test by the user, when one is needed.** If the feature has anything a person must try in the running app (screens, buttons, sound, files), stop after the build. Tell the user it's ready, give the exact exe to run, and list numbered steps: what to press and what they should see or hear. Then wait for their report before pushing or opening anything. Skip this pause only when nothing can be checked by hand (a pure build or test fix), and say so.
-5. **Pace and order: the maintainer's method** (his answer on kidbee85-beep/TrackWerk#7, 2026-11-22):
-   - **One PR at a time.** Open the next only after the open one is merged or closed.
-   - **Based on the current upstream `main`**, not the last release tag. If `main` moves before the PR is opened, merge `origin/main` into the branch and retest.
-   - **One focused, independent piece per PR**, with **test notes** in the description: how it was tested (Windows by hand, CI, the host check it adds) and steps a reviewer can repeat.
-   - **Order:** (1) project compatibility checks (`upstream/refuse-newer-files`), (2) durable Windows saves, (3) the small network/audio fixes, each fix its own PR if they're independent. The other ideas are assessed one by one as we go.
-   - **Larger UI or song-format changes** (wide mode, VI full screen, sharp scaling, 16 tracks, chord list, microtones, advanced synth view…) need a short design discussion with him first, in an issue, on compatibility, controls and performance on the small handhelds. No code PR for those before he agrees on the design.
-   - Crash fixes are prioritised separately from the feature list and may go directly.
-6. **Open it only when the user says so.** Push the branch to `fork` and open the PR to `kidbee85-beep/TrackWerk` `main`. The description says what it does for the user, what changed and how it was tested, written from the change itself, not from fork-only notes.
-   - **No "Generated with Claude Code" line** in PR descriptions, upstream or on the fork. The description ends with the user's name. This is the user's own rule, so it overrides the default attribution. (PR #8 has the line and keeps it.)
-7. **Keep the branch.** Review fixes go on the same branch. Don't rebase or force-push it unless the maintainer asks. If upstream releases again before the PR is merged, merge their release into the branch and retest it.
-
 ### History
 
-- PR #3 (Windows build fix) was taken by the maintainer as commit `b34487b` with our authorship, and shipped in 1.3.0.
-- Issue #2's file-validation findings are all fixed upstream.
-- The message offering our features was posted on 2026-11-20 as kidbee85-beep/TrackWerk#7 (local copy: `drafts/upstream-message.md`). The maintainer answered on 2026-11-22: one PR at a time on current `main` (see step 5 above).
-- kidbee85-beep/TrackWerk#8, the Archive search crash fix (branch `upstream/archive-utf8-crash`), was merged on 2026-11-21 after one review fix (`618b5ee`).
-- Open upstream PR: kidbee85-beep/TrackWerk#10, refuse files from a newer TrackWerk (feature 1 of #7, branch `upstream/refuse-newer-files`, on upstream `main` `1d7daae`), sent on 2026-11-23. Next after it's merged or closed: durable Windows saves.
-- Our audit batches 1-2 are not to be sent: upstream fixed those itself.
+- Before the split: PR #3 (Windows build fix, upstream commit `b34487b`, in 1.3.0) and kidbee85-beep/TrackWerk#8 (Archive search crash fix) were merged upstream; issue #2's file-validation findings were all fixed upstream.
+- kidbee85-beep/TrackWerk#10 (refuse files from a newer TrackWerk, branch `upstream/refuse-newer-files`), sent 2026-11-23, had no answer for two weeks; that led to the split. No further upstream PRs.

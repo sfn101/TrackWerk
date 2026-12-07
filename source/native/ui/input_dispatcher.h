@@ -299,10 +299,10 @@ class InputDispatcher {
         std::function<void(bool)> suspend_audio;
         std::function<void()>     repaint;   // draws the progress
 
-        // A load's pump: drain the platform's events; did the user cancel?
-        // ⚠️ Every press but the cancel is consumed, or SDL would replay them onto the next screen.
-        // It is also how the background event (the autosave flush) is seen during a load.
-        std::function<bool()> load_pump;
+        // Drains the platform's events during a load or a render; true when the user cancelled.
+        // ⚠️ Every press is consumed, or SDL would replay them onto the next screen. It is also how
+        // the window stays answering and the trip to the background and back is seen.
+        std::function<bool()> pump;
     };
     void set_render_hooks(RenderHooks hooks) { render_ = std::move(hooks); }
 
@@ -451,6 +451,22 @@ class InputDispatcher {
     void restore_full_playback();
     // Do R+A/R+B mean MUTE/SOLO here — and so must B be held?
     bool mute_solo_chord_live() const;
+
+    // ── R+B on PHRASE and TABLE: switch commands off, held like the MUTE chord (PocketTracker 0c2bece4) ──
+    // The undo is the whole phrase's or table's off flags, as the chord found them.
+    struct FxOffSnapshot {
+        bool live  = false;
+        bool table = false;
+        int  id    = -1;
+        bool off[16][3] = {};
+    };
+    FxOffSnapshot fxOffSnapshot_{};
+    bool fx_off_chord_live() const;
+    // Flips every command under the cursor, or in the selection.
+    void toggle_fx_off();
+    // L+R's rung for them: the open phrase or table only, never another one.
+    bool open_grid_has_fx_off() const;
+    void clear_open_grid_fx_off();
     // L+R's recency flag: the selection's state folded into one number, watched for a change. Run from
     // `set_now()` and at the top of `toggle_mute_solo()`, so the order follows the press.
     unsigned selection_signature() const;
@@ -593,9 +609,15 @@ class InputDispatcher {
     bool on_map_dest_cell() const;
     void apply_map_picker_choice();
 
+    // ── The instrument list over a phrase's instrument cell (ui/dispatch/layers/instrument_picker.cpp)
+    GestureResult instrument_picker_layer(Gesture g);
+    bool on_phrase_instrument_cell() const;
+    void open_instrument_picker();
+
     bool qwerty_open() const { return s_.qwerty.isOpen; }
     bool fx_helper_open() const { return s_.fxHelper.isOpen; }
     bool map_picker_open() const { return s_.mapPicker.isOpen; }
+    bool instrument_picker_open() const { return s_.instrumentPicker.isOpen; }
     bool local_sample_range_open() const { return s_.localSampleRange.isOpen; }
     GestureResult local_sample_range_layer(Gesture g);
     void poll_local_sample_range();
@@ -698,7 +720,7 @@ class InputDispatcher {
     // ── The theme editor (ui/dispatch/layers/theme.cpp), over SETTINGS ──
     // ⚠️ SAVE raises the keyboard on top of it, so QWERTY sits above THEME in the layer stack.
 
-    bool theme_open() const { return s_.themeEditor.isOpen; }
+    bool theme_open() const { return theme_editor_up(s_); }
     GestureResult theme_layer(Gesture g);
 
     // The roll's seed starts from the clock, so each opening walks a different sequence.
@@ -778,6 +800,7 @@ class InputDispatcher {
     void open_project_loader();
     // SAVE itself, once any question is answered.
     void save_now();
+    void save_to_song_file();
     // First beat's own new project under a free name (FIRSTBEAT, FIRSTBEAT2 …), so SAVE never overwrites.
     void begin_first_beat();
 
@@ -792,6 +815,7 @@ class InputDispatcher {
 
     // EXPORT, synchronously; the render hook repaints the progress from inside it.
     void export_song(bool stems);
+    void paint_progress();
 
     // COLLECT into Songs/<folder>, its percentage on the PROJECT screen while it copies.
     void collect_song(const std::string& folder);
@@ -992,8 +1016,9 @@ class InputDispatcher {
 
     // B+LEFT/RIGHT under NAV = SONG: step along the song row. False off NAV = SONG (the pool steps instead).
     bool song_relative_b_horizontal(int delta);
-    // B+UP/DOWN under NAV = SONG: CHAIN walks the song column, PHRASE the chain's filled rows.
-    void song_relative_b_vertical(int delta);
+    // B+UP/DOWN under NAV = SONG: CHAIN walks the song column, PHRASE the chain's filled rows. False off
+    // NAV = SONG (the pool pages 16 instead).
+    bool song_relative_b_vertical(int delta);
 
     // LIVE on SONG: START launches the cursor's cell, L+START its row, R+START stops its track. A second
     // press promotes the launch from the chain's end to the next phrase boundary.

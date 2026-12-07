@@ -519,6 +519,7 @@ add_library(pt-ui STATIC
         ui/dispatch/layers/eq.cpp
         ui/dispatch/layers/fx_helper.cpp
         ui/dispatch/layers/map_picker.cpp
+        ui/dispatch/layers/instrument_picker.cpp
         ui/dispatch/layers/qwerty.cpp
         ui/dispatch/layers/render_dialog.cpp
         ui/dispatch/layers/send_editor.cpp
@@ -553,6 +554,7 @@ add_library(pt-ui STATIC
         ui/modules/file_browser.cpp
         ui/modules/fx_helper_overlay.cpp
         ui/modules/map_picker_overlay.cpp
+        ui/modules/instrument_picker_overlay.cpp
         ui/modules/groove_editor.cpp
         ui/modules/help_overlay.cpp
         ui/modules/help_panel.cpp
@@ -1065,12 +1067,17 @@ if(PT_STUDIO_CHECK OR PT_SAFETY_CHECK)
  target_link_libraries(ptmaster-limiter-check PRIVATE pt-ui)
  add_executable(ptsample-interp-check ../tests/studio/sample_interp.cpp)
  target_link_libraries(ptsample-interp-check PRIVATE pt-ui)
+ add_executable(ptpocket-tracker-imports-check ../tests/studio/pt_imports.cpp)
+ target_link_libraries(ptpocket-tracker-imports-check PRIVATE pt-ui)
  add_executable(ptoversampled-drive-check ../tests/studio/oversampled_drive.cpp)
  target_link_libraries(ptoversampled-drive-check PRIVATE pt-ui)
  add_executable(pthelp-units-check ../tests/studio/help_units.cpp)
  target_link_libraries(pthelp-units-check PRIVATE pt-ui)
  add_executable(ptkey-bar-check ../tests/studio/key_bar.cpp)
  target_link_libraries(ptkey-bar-check PRIVATE pt-ui)
+ # DX7, the Studio's folder synth on MSFA (studio/synths/dx7/): renders, kept voices, save and load.
+ add_executable(ptdx7-check ../tests/studio/dx7.cpp)
+ target_link_libraries(ptdx7-check PRIVATE pt-ui)
  add_executable(ptshortcut-fixes-check ../tests/studio/shortcut_fixes.cpp)
  target_link_libraries(ptshortcut-fixes-check PRIVATE pt-ui)
  # The bundled demo songs and samples (ui/bundled_content.h), read from the tree's content/.

@@ -31,7 +31,8 @@ inline const std::vector<std::string>& slice_modes() {
     return v;
 }
 inline const std::vector<std::string>& filter_types() {
-    static const std::vector<std::string> v{"off", "lp", "hp", "bp"};
+    // LD, K35 and NT (from PocketTracker) follow the original four, so the old ones keep their place.
+    static const std::vector<std::string> v{"off", "lp", "hp", "bp", "ld", "k35", "nt"};
     return v;
 }
 inline const std::vector<std::string>& loop_modes() {

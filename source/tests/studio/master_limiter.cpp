@@ -134,6 +134,7 @@ struct DelayedClick {
     void setInterpMode(int) {}
     void setMasterEqSlot(int) {}
     void setStemsMode(int) {}
+    void clearScheduledNotesFrom(int64_t, int, bool) {}
     void scheduleNoteOffAll(int64_t) {}
     void renderOffline(int n, float* out, int) {
         for (int i = 0; i < n; ++i, ++frame) out[i * 2] = out[i * 2 + 1] = frame == latency ? 0.5f : 0.0f;

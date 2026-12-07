@@ -31,8 +31,9 @@ static_assert(sortRank(EV_NOTE_ON) == 2 && sortRank(EV_NOTE_OFF) == 1 &&
               "canonical sort ranks are frozen");
 
 // Payload shapes: note(1)+vel(1)+pad(2) + 15 × 4-byte fields + the chord (9, padded to 12) + the strum
-// step (4) = 80; schema v3 appends the 7-byte granular delta and 1 byte of padding.
-static_assert(sizeof(NoteOnPayload) == 88, "NoteOnPayload shape changed — schema bump required");
+// step (4) = 80; schema v3 appends the 7-byte granular delta, then LEG (2), padded to 92. LEG was added
+// without a schema bump: the trace prints it only on a LEG note, so every trace without one is unchanged.
+static_assert(sizeof(NoteOnPayload) == 92, "NoteOnPayload shape changed — schema bump required");
 static_assert(sizeof(Event) - sizeof(NoteOnPayload) >= 12, "envelope shape changed");
 // 3 bands × (type, freq, gain, q), one authored hex byte each. A size change moves the trace's k=v
 // order — a schema bump.

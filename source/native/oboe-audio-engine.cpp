@@ -66,11 +66,24 @@ bool OboeAudioEngine::openStreamAttempt(bool forceLegacy) {
     builder.setSampleRate(AudioEngine::SAMPLE_RATE);
 
     // ⚠️ The modern API first (the only way to the low-latency direct path), behind a marker file:
-    // one ROM stalls startup for up to 35 s opening it. The marker is removed only after a quick open
-    // AND start; left behind, the device goes straight to OpenSL ES from then on.
+    // one ROM stalls startup for up to 35 s opening it. The marker is removed by any attempt that
+    // answers quickly; left behind, the device goes straight to OpenSL ES from then on.
     const bool legacyOnly = forceLegacy ||
                            (!slowOpenMarker_.empty() && access(slowOpenMarker_.c_str(), F_OK) == 0);
     const auto t0 = std::chrono::steady_clock::now();
+    // Called on every way out: a quick FAILURE clears the marker too (a disconnected device on a
+    // recreated activity is not a slow ROM), or one bad start pins the device to OpenSL ES for good.
+    const auto settle_marker = [&] {
+        if (legacyOnly || slowOpenMarker_.empty()) return;
+        constexpr long long kSlowOpenMs = 3000;
+        const long long openMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - t0).count();
+        if (openMs < kSlowOpenMs) {
+            std::remove(slowOpenMarker_.c_str());
+        } else {
+            LOGE("openStream: took %lld ms - OpenSL ES only from the next launch", openMs);
+        }
+    };
     oboe::Result result = oboe::Result::ErrorInternal;
     if (!legacyOnly) {
         if (!slowOpenMarker_.empty()) {
@@ -114,6 +127,7 @@ bool OboeAudioEngine::openStreamAttempt(bool forceLegacy) {
 
     if (result != oboe::Result::OK || !stream) {
         LOGE("openStream: all attempts failed: %s", oboe::convertToText(result));
+        settle_marker();
         return false;
     }
 
@@ -155,20 +169,10 @@ bool OboeAudioEngine::openStreamAttempt(bool forceLegacy) {
     result = stream->requestStart();
     if (result != oboe::Result::OK) {
         LOGE("Failed to start: %s", oboe::convertToText(result));
+        settle_marker();
         return false;
     }
-
-    // Timed across open AND start.
-    constexpr long long kSlowOpenMs = 3000;
-    const long long openMs = std::chrono::duration_cast<std::chrono::milliseconds>(
-            std::chrono::steady_clock::now() - t0).count();
-    if (!legacyOnly && !slowOpenMarker_.empty()) {
-        if (openMs < kSlowOpenMs) {
-            std::remove(slowOpenMarker_.c_str());
-        } else {
-            LOGE("openStream: took %lld ms - OpenSL ES only from the next launch", openMs);
-        }
-    }
+    settle_marker();  // timed across open AND start
 
     // After the start: before any frame is presented there is no timestamp.
     const OutputLatency lat = outputLatency();

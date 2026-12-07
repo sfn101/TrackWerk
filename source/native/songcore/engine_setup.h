@@ -233,11 +233,13 @@ bool push_mapped_dest(Engine& engine, const Project& p, MapDestId dest, int scop
             engine.setReverbCharacter(p.reverbPreDelay, p.reverbWidth, p.reverbMod);
             return true;
 
+        // FDBK and WET leave the TIME alone: a TIM may own it, and only a TIME knob takes it back.
         case MapDestId::DLY_TIME:
+            engine.setDelayTime(p.delayTime, p.delaySync, static_cast<float>(tempo_in_force(p)));
+            return true;
         case MapDestId::DLY_FDBK:
         case MapDestId::DLY_WET:
-            engine.setDelayParams(p.delayTime, p.delayFeedback, p.delaySync,
-                                  static_cast<float>(tempo_in_force(p)), p.delayWet);
+            engine.setDelayFeedbackWet(p.delayFeedback, p.delayWet);
             return true;
         case MapDestId::DLY_TONE:
         case MapDestId::DLY_WOBL:
@@ -466,6 +468,10 @@ bool sync_instrument_soundfont(Engine& engine, const Instrument& ins, Routing& r
                                const MediaRoots& roots) {
     if (ins.id < 0 || ins.id >= POOL_INSTRUMENTS) return false;
     if (ins.instrumentType != InstrumentType::SOUNDFONT) return false;
+    // A path stored as it opened needs no probe: every START asks this, for every instrument.
+    if (ins.soundfontPath.has_value() &&
+        engine.soundfontSlotHolds(routing.sfSlot[ins.id], ins.soundfontPath->c_str(), ins.sfBank, ins.sfPreset))
+        return true;
     const std::string resolved = instrument_soundfont_path(ins, roots);
     if (resolved.empty()) return false;
     const char* path = resolved.c_str();
@@ -721,7 +727,10 @@ inline InstrumentPreset make_instrument_preset(const Project& project, int id) {
     const std::vector<TableRow>& rows = project.tables[static_cast<size_t>(tableId)].rows;
     bool hasContent = false;
     for (const TableRow& r : rows)
-        if (r.transpose != 0 || r.volume != -1 || r.fx1Type != 0) { hasContent = true; break; }
+        if (r.transpose != 0 || r.volume != -1 || r.fx1Type != 0 || r.fx2Type != 0 || r.fx3Type != 0) {
+            hasContent = true;
+            break;
+        }
     if (hasContent) ip.tableRows = rows;
 
     return ip;

@@ -5,11 +5,16 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.util.Log
 import android.view.InputDevice
+import android.view.KeyCharacterMap
+import android.view.KeyEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -189,6 +194,26 @@ class MainActivity : SDLActivity() {
         stopPlaybackService()
     }
 
+    // ⚠️ Some pad drivers send the D-pad as BTN_DPAD keys that the system's key map for that pad
+    // does not list (a Switch Pro Controller over Bluetooth on a recent kernel): they arrive with no
+    // keycode and SDL drops them. They go on as keyboard arrows, which the shell reads as the D-pad.
+    // Not as the pad's own buttons: SDL built that pad's layout without a D-pad and would drop them too.
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val arrow = if (event.keyCode == KeyEvent.KEYCODE_UNKNOWN) dpadKeyFor(event.scanCode) else 0
+        if (arrow == 0) return super.dispatchKeyEvent(event)
+        return super.dispatchKeyEvent(KeyEvent(
+            event.downTime, event.eventTime, event.action, arrow, event.repeatCount, event.metaState,
+            KeyCharacterMap.VIRTUAL_KEYBOARD, event.scanCode, event.flags, InputDevice.SOURCE_KEYBOARD))
+    }
+
+    private fun dpadKeyFor(scanCode: Int): Int = when (scanCode) {
+        BTN_DPAD_UP    -> KeyEvent.KEYCODE_DPAD_UP
+        BTN_DPAD_DOWN  -> KeyEvent.KEYCODE_DPAD_DOWN
+        BTN_DPAD_LEFT  -> KeyEvent.KEYCODE_DPAD_LEFT
+        BTN_DPAD_RIGHT -> KeyEvent.KEYCODE_DPAD_RIGHT
+        else           -> 0
+    }
+
     // Harmless when not running. Also called from native when a song stops in the background, so
     // `@Keep` and a `-keep` in `proguard-rules.pro`, like every JNI method resolved by name.
     @Keep
@@ -202,31 +227,56 @@ class MainActivity : SDLActivity() {
 
     // ── A screen recording hears the app ─────────────────────────────────────────────────────────
     //
-    // The fast audio path does not reach a recording, so native leaves it while one shows the app.
-    // ⚠️ Android 15+ only: earlier versions tell the app nothing.
+    // The fast audio path does not reach a recording, so native leaves it while one may be running.
+    // Two signals, either enough: Android 15+ says a recording shows the app; any version lists a
+    // remote-submix output while something captures the device's sound — a screen recording with
+    // sound, or mirroring the screen to another display.
     // ⚠️ Watched only while resumed: leaving the screen also reads as "not recorded", and a song
     // playing on in the background must not have its sound reopened for that.
-    private val recordingCallback = Consumer<Int> { state -> onScreenRecording(state) }
+    private var screenRecorded = false
+    private var soundCaptured  = false
+
+    private val recordingCallback = Consumer<Int> { state ->
+        screenRecorded = state == WindowManager.SCREEN_RECORDING_STATE_VISIBLE
+        onRecordingChanged()
+    }
+    private val captureCallback = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) = recheckCapture()
+        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) = recheckCapture()
+    }
     private val recordingEnded = Runnable { setPlaybackCaptured(false) }
 
+    private fun recheckCapture() {
+        val outputs = getSystemService(AudioManager::class.java)?.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        soundCaptured = outputs?.any { it.type == AudioDeviceInfo.TYPE_REMOTE_SUBMIX } == true
+        onRecordingChanged()
+    }
+
     private fun watchScreenRecording() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
-        try {
-            onScreenRecording(windowManager.addScreenRecordingCallback(mainExecutor, recordingCallback))
-        } catch (e: Exception) {
-            Log.w(TAG, "screen recording state unavailable: $e")
+        // Its first call lists the devices there now, which settles the state on its own.
+        getSystemService(AudioManager::class.java)?.registerAudioDeviceCallback(captureCallback, null)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            try {
+                screenRecorded = windowManager.addScreenRecordingCallback(mainExecutor, recordingCallback) ==
+                    WindowManager.SCREEN_RECORDING_STATE_VISIBLE
+            } catch (e: Exception) {
+                Log.w(TAG, "screen recording state unavailable: $e")
+            }
         }
+        recheckCapture()
     }
 
     private fun unwatchScreenRecording() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
-        try { windowManager.removeScreenRecordingCallback(recordingCallback) } catch (_: Exception) {}
+        getSystemService(AudioManager::class.java)?.unregisterAudioDeviceCallback(captureCallback)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            try { windowManager.removeScreenRecordingCallback(recordingCallback) } catch (_: Exception) {}
+        }
         window.decorView.removeCallbacks(recordingEnded)
     }
 
-    private fun onScreenRecording(state: Int) {
+    private fun onRecordingChanged() {
         window.decorView.removeCallbacks(recordingEnded)
-        if (state == WindowManager.SCREEN_RECORDING_STATE_VISIBLE) {
+        if (screenRecorded || soundCaptured) {
             setPlaybackCaptured(true)
         } else {
             // ⚠️ Late on purpose: a stream reopened while the recorder still holds the sound is
@@ -685,6 +735,12 @@ class MainActivity : SDLActivity() {
 
     private companion object {
         const val TAG = "TrackWerk"
+
+        // Linux input codes (`input-event-codes.h`).
+        const val BTN_DPAD_UP    = 0x220
+        const val BTN_DPAD_DOWN  = 0x221
+        const val BTN_DPAD_LEFT  = 0x222
+        const val BTN_DPAD_RIGHT = 0x223
 
         /** How long an accepted rotation takes, before [portraitCheck] concludes it was refused. */
         const val ORIENTATION_SETTLE_MS = 2000L

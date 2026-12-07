@@ -136,8 +136,7 @@ public:
     // SOUNDFONT BANK
     // ===================================
     // One preset is cut out of the file and loaded, not the whole bank (a file that cannot be cut
-    // loads whole). Slots are keyed by (path, bank, preset); the same sound twice shares one, and
-    // one too many evicts the least recently used.
+    // loads whole). Slots are keyed by (path, bank, preset); the same sound twice shares one.
     int  loadSoundfont(int instrumentId, const char* path, int bank, int preset);   // → slot, or -1
     void unloadSoundfont(int slot);
     void clearAllSoundfonts();
@@ -423,8 +422,9 @@ public:
     void clearScheduledNotes();
 
     // Clear notes and kills at or after fromFrame. `trackId >= 0` clears one track — a LIVE launch
-    // rewinds only the track it relaunches.
-    void clearScheduledNotesFrom(int64_t fromFrame, int trackId = -1);
+    // rewinds only the track it relaunches. `resetGranular` false keeps the granular step state, so an
+    // export's tail rings as the song left it.
+    void clearScheduledNotesFrom(int64_t fromFrame, int trackId = -1, bool resetGranular = true);
 
     // 16 rows × 8 bytes: transpose, volume, then three (fxType, fxValue) pairs.
     void loadTable(int tableId, const uint8_t* rowData);
@@ -620,6 +620,7 @@ public:
     // Start a resolved note in its voice type's pool. A new voice type gets its own, never an inline arm.
     void triggerSoundfontNote(const ScheduledNote& note, int frame, int64_t currentFrame, float sampleRate);
     void triggerSamplerNote(const ScheduledNote& note, int frame, int64_t currentFrame, float sampleRate);
+    bool legatoSamplerNote(const ScheduledNote& note);
 
     // What one processAudioBlock call's stages share, built per block. Each ramp is a (start, end)
     // pair interpolated per sample across the block.

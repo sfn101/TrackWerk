@@ -33,9 +33,19 @@ MD (Minimoog, PicoVintage), DX7 (MSFA), ACID BOX, G CHORD SWARM. FM SYSEX is ret
 | 3 | **Game Boy** and **NES** | Blargg's Gb/Nes_Snd_Emu, LGPL-2.1 | The LSDJ / FamiTracker sound. Very light. Opens the way to LSDJ and FamiTracker import. |
 | 4 | **AY-3-8910** and **SN76489** | ayumi (MIT), emu76489 | ZX Spectrum / Atari ST / Master System. Tiny. |
 | 5 | **Plaits Alt, five engines:** Analog Clap, Analog Percussion, Undertow, Scanned, Phase Flock | Plaits Palette, MIT | Each fills a gap: 808 percussion, subharmonics, breathing pads. Brass and Shakers come from STK (item 6). |
-| 6 | **STK models:** Saxofony, Clarinet, Flute, ModalBar, Sitar, Mandolin, Wurley | STK, MIT-style | Acoustic instruments, very light. Plus STK's Brass and Shakers. |
+| 6 | **STK models:** Saxofony, Clarinet, Flute, ModalBar, Sitar, Mandolin, Wurley, and **E.GUITAR / E.BASS** (STK Guitar and StifKarp with a pickup, amp and cabinet stage of our own) | STK, MIT-style | Acoustic instruments, very light. Plus STK's Brass and Shakers. |
 | 7 | **808 BASS** | ChooChooTracker, MIT | Tuned trap / hip-hop 808 with glide (`GLD`). |
 | 8 | **SOPHIE metallic percussion** | DigiSophie, MIT | Metallic hits. Feeds the drum kit instrument. |
+
+### A2. Gap fills (specs/synth-gap-report-2026-12.md)
+
+| # | Synth | Source, licence | Why |
+|---|---|---|---|
+| 8a | **WARP WAVETABLE** | Ours, on P WAVETABLE's tables | Warp modes (bend, sync, FM, mirror), two oscillators, the user's own tables: dubstep, drum & bass, neuro. Takes over the "your own wavetables" roadmap item. |
+| 8b | **PIPE ORGAN** | Aeolus (Fons Adriaensen), GPL-3+ | A computed church organ, ranks and stops. Only its pipe and rank code. |
+| 8c | **ACCORDION / HARMONICA** | Ours | Beating reed pairs through a formant body: tango, musette, folk, blues. Very light. |
+
+Samples are not part of this list: the app's sample pack is its own roadmap item, for when development is done.
 
 ### B. Character, pads and keys
 

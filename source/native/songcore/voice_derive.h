@@ -116,6 +116,9 @@ inline int filter_type_code(const std::string& type) {
     if (type == "lp") return 1;
     if (type == "hp") return 2;
     if (type == "bp") return 3;
+    if (type == "nt") return 4;    // NOTCH
+    if (type == "k35") return 6;   // FilterModule::TYPE_K35
+    if (type == "ld") return 7;    // FilterModule::TYPE_LADDER
     return 0;
 }
 

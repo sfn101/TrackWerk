@@ -32,7 +32,8 @@ int key(const AppState& s,int control){return page(s)<4&&control>=0&&control<4?p
 const songcore::Instrument* instrument(const AppState& s){
  return s.project&&s.currentInstrument>=0&&s.currentInstrument<int(s.project->instruments.size())?&s.project->instruments[s.currentInstrument]:nullptr;
 }
-int filter(const songcore::Instrument& ins){return ins.filterType=="lp"?1:ins.filterType=="hp"?2:ins.filterType=="bp"?3:0;}
+// LD, K35 and NT follow the original four; their knob sits at the top.
+int filter(const songcore::Instrument& ins){return ins.filterType=="lp"?1:ins.filterType=="hp"?2:ins.filterType=="bp"?3:ins.filterType=="ld"?4:ins.filterType=="k35"?5:ins.filterType=="nt"?6:0;}
 bool preserve_pending_sample_edit(AppState& s){
  const bool overEditor=s.currentScreen==ScreenType::SAMPLE_EDITOR||
    (s.currentScreen==ScreenType::FILE_BROWSER&&s.sampleGranular.browserFromEditor);
@@ -369,7 +370,7 @@ int sample_granular_control_level(const AppState& s,int i){
  if(page(s)<4){const auto& c=controls[key(s,i)];if(c.display==6)return s.sampleGranular.parameters.freeze?255:0;
   return int(std::lround(std::clamp((s.sampleGranular.parameters.*(c.member)-c.lo)/(c.hi-c.lo),0.f,1.f)*255));}
  const auto* ins=instrument(s);if(!ins)return 0;
- if(page(s)==4){const int v[]={filter(*ins)*85,ins->filterCut,ins->filterRes,ins->drive};return v[i];}
+ if(page(s)==4){const int v[]={std::min(255,filter(*ins)*85),ins->filterCut,ins->filterRes,ins->drive};return v[i];}
  const int v[]={ins->volume,ins->pan,ins->reverbSend,ins->delaySend};return v[i];
 }
 std::string sample_granular_control_value(const AppState& s,int i){
@@ -383,7 +384,7 @@ std::string sample_granular_control_value(const AppState& s,int i){
   return out;
  }
  const auto* ins=instrument(s);if(!ins)return "--";
- if(page(s)==4&&i==0){const char* names[]={"Off","Low pass","High pass","Band pass"};return names[filter(*ins)];}
+ if(page(s)==4&&i==0){const char* names[]={"Off","Low pass","High pass","Band pass","Ladder","Korg 35","Notch"};return names[filter(*ins)];}
  const int v=sample_granular_control_level(s,i);
  if(page(s)==5&&i==1){if(std::abs(v-128)<=1)return "Center";std::snprintf(out,sizeof out,"%d %% %c",std::abs(v-128)*100/128,v<128?'L':'R');}
  else std::snprintf(out,sizeof out,"%d %%",int(std::lround(v*100./255.)));return out;
@@ -415,7 +416,7 @@ void sample_granular_edit(AppState& s,songcore::SongcoreHost& host,int row,int d
   publish(s,host,next);return;
  }
  auto& ins=host.edit_project().instruments[s.currentInstrument];const int step=direction*(coarse?16:1);
- if(page(s)==4){if(i==0){const char* types[]={"off","lp","hp","bp"};ins.filterType=types[std::clamp(filter(ins)+direction,0,3)];if(ins.filterType!="off"&&!ins.filterCut)ins.filterCut=255;}
+ if(page(s)==4){if(i==0){const char* types[]={"off","lp","hp","bp","ld","k35","nt"};ins.filterType=types[std::clamp(filter(ins)+direction,0,6)];if(ins.filterType!="off"&&!ins.filterCut)ins.filterCut=255;}
   else{int* values[]={&ins.filterCut,&ins.filterRes,&ins.drive};*values[i-1]=std::clamp(*values[i-1]+step,0,255);}}
  else{int* values[]={&ins.volume,&ins.pan,&ins.reverbSend,&ins.delaySend};*values[i]=std::clamp(*values[i]+step,0,255);}
  host.push_instrument(s.currentInstrument,page(s)==4||i>=2);modified(s);

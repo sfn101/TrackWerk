@@ -10,6 +10,7 @@ native/effects/primitives/daisysp/compressor.h
 native/effects/primitives/daisysp/balance.h
 native/effects/primitives/daisysp/reverbsc.h
 native/effects/primitives/daisysp/bitcrush.h
+native/effects/primitives/daisysp/moogladder.h (added 7 December 2026, the LD filter)
 
 For these copies, we exercise the permission in LGPL version 2.1 section 3
 to apply the ordinary GNU General Public License, version 3 or any later
@@ -22,7 +23,7 @@ are distributed under the same GNU GPL version 3 or later terms here.
 The complete governing GPL text is in LICENSE at the repository root and
 in the license payload of each application package.
 
-Compressor, balance and ReverbSc are used by the application. Bitcrush is
+Compressor, balance, ReverbSc and the Moog ladder are used by the application. Bitcrush is
 retained in the vendored source for completeness. This notice is not a
 claim that every vendored DaisySP module is part of the compiled engine.
 

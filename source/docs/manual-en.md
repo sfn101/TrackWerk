@@ -737,7 +737,7 @@ Navigate here with **R+RIGHT** from PHRASE. Use **B+LEFT/RIGHT** to switch betwe
 | LOOP END | 00–FF | Loop end point. `FF` = sample end. Loop region is [LOOP ST, LOOP END] — see below. |
 | REVERSE | OFF / ON | Reverse playback. |
 | SLICE | OFF / CUT / TRU | Slice playback mode (see below). |
-| FILTER | LP / HP / BP / OFF | Resonant SVF filter type. |
+| FILTER | OFF / LP / HP / BP / LD / K35 / NT | Resonant filter type. LP, HP and BP are a state-variable filter. **LD** is a soft, warm ladder low-pass (Moog style); **K35** a raw low-pass (Korg 35 style) that growls as RES rises; **NT** a notch that cuts a gap at CUT, narrower as RES rises. LD and K35 cost a little more processing. The Studio synth and granular pages step through the same list. |
 | CUT | 00–FF | Filter cutoff frequency. `FF` = open. |
 | RES | 00–FF | Filter resonance. `00` = none. |
 | DRIVE | 00–FF | Soft-clipping overdrive. `00` = off. |

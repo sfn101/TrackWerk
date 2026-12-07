@@ -9,7 +9,7 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 
 | Batch | Items (build list numbers) | Status |
 |---|---|---|
-| 1 | mda ePiano + mda Piano (1); a generic Lab check for every folder synth | To do |
+| 1 | mda ePiano + mda Piano (1); a generic Lab check for every folder synth | Done |
 | 2 | ymfm: YM2612, YM2151 (+ DX21 patches), OPL2/OPL3, OPLL/VRC7 (2) | To do |
 | 3 | Game Boy, NES (3); AY-3-8910, SN76489 (4) | To do |
 | 4 | Plaits Alt: Analog Clap, Analog Percussion, Undertow, Scanned, Phase Flock (5) | To do |

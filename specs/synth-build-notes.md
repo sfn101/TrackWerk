@@ -26,7 +26,7 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 
 ## Effects kept aside (candidates for the instrument rack)
 
-_None yet._
+- **E.PIANO** (mda ePiano): tremolo / autopan LFO (Modulation, LFO rate): the rack's Tremolo/auto-pan or a mod; Overdrive (soft clip per note): the rack's Distortion; stereo width (per-note pan): comes with stereo output.
 
 ## Built ahead (not shown yet)
 
@@ -34,8 +34,18 @@ _None yet._
 
 ## For the move into the app
 
-_Per synth, filled as each one is built._
+- **E.PIANO:** MIT notice for mda (Paul Kellett; JUCE version M.I. Hollemans) in `docs/licenses/THIRD-PARTY-NOTICES.md`; help for Decay, Velocity sense, Fine tune, Random tune and the macros in `synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section; a picture (none yet). Adds 0.8 MB of sample data to the app.
 
 ## Synths
 
-_One block per synth (number and folder, source, commit, licence, CPU, level, effects, built ahead, app move)._
+### 130 E.PIANO (`mda_epiano`)
+
+- **Source:** mda ePiano, Paul Kellett, from `hollance/mda-plugins-juce` commit `552702479a9eac534f3abbf6e878a5eab473e0cb` (`EPiano/Source`), MIT. Only the sample table is compiled; `PluginProcessor.cpp.ref` is the DSP reference (renamed so the build skips its JUCE code).
+- **Port:** one voice = one note: the original's noteOn (keygroup, velocity layer, envelope, decay) and its per-sample loop (table step, linear interpolation, loop, treble boost). The sample table is shared static data, its loops crossfaded once at program start as the original's constructor does. Pitch follows `hz` on every render. Struck: decays on its own.
+- **Controls:** macros A Hardness, B Treble, C Velocity (a folder voice gets no velocity, so C is the strike's velocity: it picks the soft / middle / hard sample and the level). Knobs: Decay, Velocity sense (shown); Fine tune, Random tune (hidden).
+- **Left out:** Release (a folder voice has no note-off: the instrument's envelope plays the release; needs a note-off in `FolderVoice` to come back), Polyphony (TrackWerk's voices), and the effects above.
+- **Presets:** 8: the original's Default, Bright, Mellow (its Autopan and Tremolo need the LFO), plus Soft Touch, Bell Tine, Short Pluck, Long Ballad, Detuned.
+- **CPU:** 0.15 % of a PC core per voice (`--bench`), as light as the DX7 (0.15 %), under DCO POLY (0.33 %) and MD (0.65 %). Miyoo Mini estimate 10.6 %.
+- **Level:** peak 0.30 on its first sound at 220 Hz (velocity 100), about 7.5 dB under the DX7's first sound (0.70) and 6 dB under PIANO (0.59). Kept at the original's level (its 0.2 volume); a trim is a one-line change if the listen says so.
+- **Built ahead:** nothing (the stereo is only a per-note pan).
+- **Not proved:** no side-by-side render against the JUCE original (it needs JUCE). The code follows the original line by line; the listen decides.

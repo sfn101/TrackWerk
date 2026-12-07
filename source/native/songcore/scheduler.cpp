@@ -844,8 +844,9 @@ int64_t Sequencer::walk_phrase_row(int trackId, int64_t framesPerStep) {
         const int stepIndex = w.row;
         // A row its NTH holds back this pass is walked as an empty one: it takes its time, and its
         // note, its commands, its GRV and its HOP are not there.
-        const PhraseStep& candidate = stepIndex >= 0 && stepIndex < static_cast<int>(phrase.steps.size())
-                                      ? phrase.steps[stepIndex] : emptyStep;
+        // A command switched off (R+B) plays as an empty slot.
+        const PhraseStep candidate = stepIndex >= 0 && stepIndex < static_cast<int>(phrase.steps.size())
+                                     ? as_played(phrase.steps[stepIndex]) : emptyStep;
         const PhraseStep& step = step_plays_on_pass(candidate, w.pass, prb_salt(trackId, w.phraseId, stepIndex)) ? candidate : emptyStep;
 
         // Pre-scan GRV so a new groove takes effect on its own step; the last GRV wins.

@@ -644,6 +644,8 @@ Notes are written as pitch + octave: `C-4`, `C#4`, `D-4`, … `G-9`. Range is **
 | B + LEFT/RIGHT | NAV = SONG (default): the nearest track whose chain has a phrase at this chain row. NAV = POOL: previous / next phrase |
 | B + UP/DOWN | NAV = SONG: the previous / next filled row of the chain; past its last (first) phrase, on into the next (previous) chain of this track, so a whole track can be walked from PHRASE. NAV = POOL: jump 16 phrases |
 | L + D-pad | Fill rows from the cell under the cursor — see *Fill* below |
+| R + B on a command | Switch it off / on: it stays in its cell, drawn dim, and plays as an empty one. Let go of B before R to switch it back; a selection switches every command in it. Saved with the song; copy and paste carry it |
+| L + R | Switch every command in this phrase back on: one thing per press, most recent first, as with muted tracks |
 | SELECT + UP / DOWN | Undo / redo the last edits of this phrase (up to 24) |
 | START | Play the phrase from the cursor's step, then loop it from the top |
 
@@ -1244,6 +1246,8 @@ By default, instrument N uses table N. Override per-note with the **TBL** phrase
 | A + B | Delete value |
 | B + LEFT/RIGHT | Previous / next table |
 | B + UP/DOWN | Jump 16 tables |
+| R + B on a command | Switch it off / on (same as phrase) |
+| L + R | Switch every command in this table back on (same as phrase) |
 | SELECT + UP / DOWN | Undo / redo the last edits on this screen (up to 24; history kept until you open another song) |
 | L + B / copy / paste | Selection, copy, paste (same as phrase) |
 

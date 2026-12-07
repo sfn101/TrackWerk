@@ -451,6 +451,22 @@ class InputDispatcher {
     void restore_full_playback();
     // Do R+A/R+B mean MUTE/SOLO here — and so must B be held?
     bool mute_solo_chord_live() const;
+
+    // ── R+B on PHRASE and TABLE: switch commands off, held like the MUTE chord (PocketTracker 0c2bece4) ──
+    // The undo is the whole phrase's or table's off flags, as the chord found them.
+    struct FxOffSnapshot {
+        bool live  = false;
+        bool table = false;
+        int  id    = -1;
+        bool off[16][3] = {};
+    };
+    FxOffSnapshot fxOffSnapshot_{};
+    bool fx_off_chord_live() const;
+    // Flips every command under the cursor, or in the selection.
+    void toggle_fx_off();
+    // L+R's rung for them: the open phrase or table only, never another one.
+    bool open_grid_has_fx_off() const;
+    void clear_open_grid_fx_off();
     // L+R's recency flag: the selection's state folded into one number, watched for a change. Run from
     // `set_now()` and at the top of `toggle_mute_solo()`, so the order follows the press.
     unsigned selection_signature() const;

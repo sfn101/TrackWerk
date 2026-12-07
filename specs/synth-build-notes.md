@@ -43,6 +43,7 @@ _None yet._
 - **PIANO:** the same mda MIT notice; help for Decay, Velocity > hardness, Velocity > muffle, Velocity sense, the hidden tuning / output knobs and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet). Adds 1.2 MB of sample data.
 - **YM2612:** the ymfm BSD-3 notice (Aaron Giles) in `docs/licenses/THIRD-PARTY-NOTICES.md` (once, for every ymfm synth); help for Algorithm, Feedback, each operator's knobs and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (the algorithm, none yet).
 - **YM2151:** the ymfm notice, and microDX21's MIT notice (Michi71) for the DX21 voices; help for Voice, Algorithm, Feedback, each operator's knobs, Noise and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
+- **OPL3:** the ymfm notice; help for Chip, Algorithm, Feedback, each operator's knobs (the eight waveforms by name) and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
 
 ## Synths
 
@@ -93,3 +94,15 @@ _None yet._
 - **Level:** peak 0.50 on its first sound (Deep Grand) at 220 Hz, 3 dB under the DX7 (0.70). The DX21 voices differ in level as on the keyboard: the 16 presets peak 0.12–1.57 (a scratch render of each at 55, 220 and 880 Hz); Mono Lead and Jazz Organ, with three and four loud carriers, are the hottest. Fretless fades out high up: its level scaling, as the DX21 does it.
 - **Built ahead:** the chip's stereo outputs are both on; nothing stereo yet.
 - **Not proved:** no render against microDX21 (it runs Nuked OPM, cycle-exact, on a Raspberry Pi); the conversion follows its code line by line.
+
+### 134 OPL3 (`opl3`)
+
+- **Source:** ymfm's `ymf262` (OPL3: Sound Blaster 16, AdLib Gold), commit `3057ed73426ab3de76e76e145834002c1a265ca1`, BSD-3, from the core library. Plays as an OPL2 too (the AdLib card's YM3812), one folder for both.
+- **Port:** one chip per voice (17 KB, the largest of the four, well inside the 64 KB), channel 1 alone or channels 1 and 4 paired as a 4-operator channel, clocked through ymfm's engine with a channel mask. Chip rate 14.32 MHz / 288 = 49716 Hz, resampled to 48 kHz linearly, then the 4 Hz DC blocker. **Chip OPL2:** the OPL3 in its OPL2 mode (NEW = 0: four waveforms, 2 operators) through the YM3014 DAC's floating-point truncation, as ymfm's YM3812 does it; **chip OPL3:** eight waveforms, the four 4-operator algorithms, 16-bit output. Pitch: F-number and block from `hz` on every render. ymfm pairs the channels at its next clock, so the adapter clocks once after a pairing change before keying on (found by the scratch render: the 4-operator sounds were silent before).
+- **Controls:** macros A Brightness (modulators ±18 dB), B Envelope (rates up to 16×), C Velocity (carriers ±12 dB, modulators ±6 dB); centre = as stored. Knobs: Chip (OPL2 / OPL3), Algorithm (2-op FM, 2-op AM, 4-op FM-FM, AM-FM, FM-AM, AM-AM, with their routing), Feedback, Op 1–4 level, Op 1–4 multiple, Op 1–4 wave (shown); each operator's attack, decay, sustain level, release, key scale level, key scale rate and envelope type (Holds / Decays: the OPL's sustain switch) (hidden). A 4-operator algorithm on chip OPL2 plays operators 1–2 as 2-op FM; waves 4–7 play as 0–3 there, as on the OPL2.
+- **Left out:** the chip's tremolo and vibrato (each operator's AM / VIB switch and the global depths: the mods do them; the 48 knobs couldn't hold them anyway), the rhythm mode's five drums, CSM, the timers. No note-off: an operator set to Holds keeps its sustain level; the instrument's envelope plays the release.
+- **Presets:** 16 made for it: 8 on chip OPL2 (AdLib Piano, Bass, Organ, Brass, Harpsichord, Marimba, Flute, Metal Hit), 8 on OPL3 (Square Lead, Buzz Lead, Bell, Reed, and four 4-operator sounds: E.Piano 4op, Strings 4op, Synth Bass 4op, Pulse Pad 4op). Not tuned by ear yet. libADLMIDI's AdLib banks could add more once their licences are checked (not done here).
+- **CPU:** 0.53 % (still) / 0.54 % (moving) of a PC core per voice (`--bench`, a 2-operator sound), about 3.5× the DX7 (0.15 %), under MD (0.65 %). Miyoo Mini estimate 38 %.
+- **Level:** peak 0.70 on its first sound (AdLib Piano) at 220 Hz, the DX7's level (0.70); the 16 presets peak 0.53–0.88.
+- **Built ahead:** outputs A and B (left and right) both on; nothing stereo yet.
+- **Not proved:** no render against another OPL emulator (Nuked OPL3, DOSBox's); ymfm is MAME's core.

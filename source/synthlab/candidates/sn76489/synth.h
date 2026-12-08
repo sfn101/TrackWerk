@@ -66,8 +66,11 @@ static_assert(kPresets <= 16, "at most 16 presets");
 class Voice final : public studio::FolderVoice {
 public:
     Voice() { for (int& v : last_) v = -1; }
-    void start(float) override {}
+    // The voice is reused for every note: each start() restarts the chip, as a fresh voice (a trigger: envelope,
+    // length counter, sweep and phase from the start).
+    void start(float) override { strike_ = true; }
     void render(float* out, int frames, float hz, float a, float b, float c, const int* controls) override {
+        if (strike_) { strike_ = false; restart(); }
         const int ma = to_byte(a), mb = to_byte(b), mc = to_byte(c);
         bool changed = ma != last_[kCount] || mb != last_[kCount + 1] || mc != last_[kCount + 2];
         for (int i = 0; i < kCount && !changed; ++i) changed = controls[i] != last_[i];
@@ -86,6 +89,11 @@ public:
     }
 
 private:
+    void restart() {
+        clock_ = -1;            // load() resets the chip and sets it up
+        ch_ = -1;               // and pre-charges the DC blocker
+        for (int& v : last_) v = -1;   // load() runs again, from the first-note path
+    }
     static constexpr float kGain = .55f / 2040.f;  // a full-level square ±.55 (level: build notes)
     static constexpr float kLeak = .0005f;         // the DC blocker: about 4 Hz
     static int to_byte(float v) { return static_cast<int>(std::lround((v < 0.f ? 0.f : v > 1.f ? 1.f : v) * 255.f)); }
@@ -161,6 +169,7 @@ private:
     double semis_ = 0.0, cents_ = 0.0;
     bool second_ = false;
     float dc_ = 0.f;
+    bool strike_ = true;
     int last_[kCount + 3];
 };
 

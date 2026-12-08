@@ -17,6 +17,7 @@ configure_file(synthlab.rc.in "${CMAKE_CURRENT_BINARY_DIR}/synthlab.rc" @ONLY)
 
 add_executable(synthlab
         main.cpp
+        accordion.cpp
         lab_settings.cpp
         midi_file.cpp
         builtin_sounds.cpp

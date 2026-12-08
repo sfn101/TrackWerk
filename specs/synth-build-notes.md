@@ -52,6 +52,7 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 - **SN76489:** emu76489's MIT notice (Mitsutaka Okazaki) in `docs/licenses/THIRD-PARTY-NOTICES.md`; help for Channel, Volume, Noise type, Noise pitch, Detune, Clock and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
 - **ANALOG CLAP:** the MIT notice for Plaits Palette (Emilie Gillet; Lyle Mills, Dylan Bolink and contributors) in `docs/licenses/THIRD-PARTY-NOTICES.md` (once, for every Palette synth and the core); help for Hands, Tone, Room, Spread, Accent, Trigger, Out / Aux (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
 - **ANALOG PERC:** the Palette MIT notice; help for Click, Material, Decay, Ratio, Accent, Trigger, Out / Aux (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet). A source for the drum kit instrument.
+- **UNDERTOW:** the Palette MIT notice; help for Register, Colour, Depth, Stretch, Accent, Trigger, LPG decay, LPG colour, Out / Aux (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (the six dividers' levels, none yet).
 
 ## Synths
 
@@ -199,5 +200,17 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 - **CPU:** 0.31 % (still) / 0.34 % (moving) of a PC core per voice (`--bench`), under P KICK (0.45 %). Miyoo Mini estimate 24 %.
 - **Level:** peak 0.58 on its first sound at 220 Hz, 1.6 dB under the DX7 (0.70); the 13 presets peak 0.28–0.74 (scratch render at 55, 220 and 880 Hz; the clicky ones are quieter high up, their decay is in cycles).
 - **Built ahead:** the stereo mode (a detuned twin of the fundamental, the overtone and click spread), off.
+- **Against the first build** (Palette's changed base headers copied, branch `claude/synth-b4-plaits-alt-d12ec8`): the same engine maths; with stock Plaits' pitch reference set to 48 kHz (scratch) every preset renders bit-identical to it. As built, notes are up to 0.2 cent apart, so the waves drift apart in phase; peaks within 0.04.
+- **Not proved:** no render against Palette's own desktop host; the engine is Palette's file, the host follows Plaits' `voice.cc`.
+
+### 142 UNDERTOW (`undertow`)
+
+- **Source:** the Undertow engine, Lyle Mills, from Plaits Palette (Plaits alt firmware), `lylepmills/eurorack` commit `0f5d155fcc3fb67753b4a4fc0217556a98b827d6`, **MIT** (each file's SPDX line; the repository's README: STM32F code MIT).
+- **Port:** one engine per voice on stock Plaits through the Palette core's shim (`native/vendor/plaits_palette`): Palette's `engine2` files in `upstream/`, compiled in the folder's `engine.cpp` only. 48 kHz, blocks of 12, the note from `hz` on every block (within 0.2 cent: stock Plaits' pitch table, as models 0–23). `start()` resets the engine, the low-pass gate, the limiter and the voice's noise generator: every note starts as a fresh voice. Registry: OUT and AUX at 0.7, through the low-pass gate when struck. Held (Trigger = Free run by default: it sounds while the note does, like the stock oscillator models); Strike resets the dividers' phases and pings the low-pass gate with LPG decay and colour, as the module with TRIG patched and LEVEL unpatched.
+- **Controls:** macros A Register (five registrations of the anchor and its five undertones, 1/2 .. 1/6, crossfaded), B Colour (each divider's wave: triangle, saw, then a narrowing pulse; band-limited on the two brightest), C Depth (the anchor against the undertones). Knobs: Stretch (the lattice's deep end contracts or expands, slow beating; centre = exact integer dividers) (Palette's fourth knob, TWIST; centre = the stock sound), Accent (the module's LEVEL: the strike's level; 80 % = LEVEL unpatched) (shown); Trigger (Strike = TRIG patched, a rising edge at the note; Free run = TRIG unpatched), LPG decay, LPG colour, Out / Aux (hidden). Out / Aux: AUX is the lattice without its anchor, dividers in alternating polarity (hollow).
+- **Presets:** 12: Undertone Organ, Deep Bass, Trautonium, Subharmonicon, Soft Flutes, Pulse Lattice, Beating Drone, Hollow Lattice (AUX), Shrunk Lattice, Struck Bass and Pluck Organ (struck), Saw Stack. Not tuned by ear yet.
+- **CPU:** 0.21 % of a PC core per voice (`--bench`), the lightest of the five, under P SPEECH (0.22 %). Miyoo Mini estimate 15 %.
+- **Level:** peak 0.70 on its first sound at 220 Hz, the DX7's level; the 12 presets peak 0.27–0.77 (scratch render; the struck ones are the quietest, the low-pass gate's ping).
+- **Built ahead:** the stereo mode (each divider at its own pan), off.
 - **Against the first build** (Palette's changed base headers copied, branch `claude/synth-b4-plaits-alt-d12ec8`): the same engine maths; with stock Plaits' pitch reference set to 48 kHz (scratch) every preset renders bit-identical to it. As built, notes are up to 0.2 cent apart, so the waves drift apart in phase; peaks within 0.04.
 - **Not proved:** no render against Palette's own desktop host; the engine is Palette's file, the host follows Plaits' `voice.cc`.

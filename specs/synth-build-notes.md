@@ -63,6 +63,7 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 - **MANDOLIN:** the STK notice; help for Pluck, Pick position, Sustain, Body size, Detune, Body and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet). Adds 24 KB of body impulses (in the STK core).
 - **MODAL BAR:** the STK notice; help for Bar (the nine by name), Stick hardness, Strike position, Strike, Direct and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
 - **SAX:** the STK notice; help for Breath, Reed stiffness, Blow position, Breath noise, Vibrato, Vibrato rate, Attack, Reed aperture and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
+- **SHAKERS:** the STK notice; help for Instrument (the 23 by name), Energy, Decay, Objects, Resonance, Tune and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
 
 ## Synths
 
@@ -325,3 +326,13 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 - **Level:** peak 0.57 on its first sound at 220 Hz, 1.8 dB under the DX7 (0.70); the presets peak 0.27–0.78 (Lab, first and second note).
 - **Kept:** the breath vibrato and noise (STK's own).
 - **Not proved:** no render against STK's own demo program; the classes are STK's files, unchanged except the core's marked lines.
+
+### 152 SHAKERS (`stk_shakers`)
+
+- **Source:** STK, the Synthesis ToolKit in C++ 5.0.0 (and later fixes), Perry R. Cook and Gary P. Scavone, `thestk/stk` commit `6aacd357d76250bb7da2b1ddf675651828784bbc`, **MIT-style** (its LICENSE), through the STK core library (`native/vendor/stk`, target `pt-stk`).
+- **Port:** STK's Shakers (PhISEM and PhOLIES) unchanged, in a `tw_stk::Voice` (`tw_stk_folder.h`): one STK object per voice, made in the voice's constructor (the folder voice's placement-new), STK at 48 kHz set once. Shakers allocates when its type changes, so the voice keeps one Shakers object per instrument (23), each set to its type in the constructor. Its random numbers come from a generator per object (the core's change to STK's global `rand()`), reset at every note with the filters: every shake of a preset is the same shake and the second note equals a fresh voice (d = 0.0000). Struck: one shake per note.
+- **Controls:** macros A Energy (how hard; the guiro's and wrench's number of scrapes), B Decay, C Objects (sparse to dense). Knobs: Instrument (STK's 23, maraca to wrench), Energy, Decay, Objects, Resonance, Tune (Fixed: the instrument's own frequencies; Note: the resonances follow the note).
+- **Presets:** 16: Maraca, Cabasa, Sekere, Tambourine, Sleigh Bells, Bamboo Chimes, Sand Paper, Coke Can, Sticks, Crunch, Little Rocks, Coin Mug, Guiro, Wrench, Water Drops, Tuned Bamboo. Not tuned by ear yet.
+- **CPU:** 0.10 % (still) / 0.11 % (moving) of a PC core per voice (`--bench`; DX7 0.18 %, E.PIANO 0.17 %). Miyoo Mini estimate 8 %. The lightest of the batch.
+- **Level:** peak 0.60 on its first sound at 220 Hz, 1.3 dB under the DX7 (0.70); the presets peak 0.15–0.60 (Lab, first and second note). STK's instruments differ by 8 dB, so each has its own trim (0.6 over its measured peak); Water Drops (sparse: few drops in the Lab's window) is the quiet one.
+- **Not proved:** no render against STK's own demo program; the classes are STK's files, unchanged except the core's marked lines. Water Drops' level is a guess (too sparse to measure in the Lab's window). A drum-kit source like ANALOG PERC.

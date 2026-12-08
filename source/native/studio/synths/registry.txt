@@ -25,3 +25,4 @@
 149 stk_mandolin
 150 stk_modalbar
 151 stk_sax
+152 stk_shakers

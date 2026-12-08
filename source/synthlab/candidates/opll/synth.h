@@ -111,7 +111,8 @@ public:
         chip_.reset();
         for (int& v : last_) v = -1;
     }
-    void start(float) override {}
+    // A new note: key off for one chip sample, so the next key-on restarts the envelope (a chip keys on at the edge).
+    void start(float) override { strike_ = true; }
     void render(float* out, int frames, float hz, float a, float b, float c, const int* controls) override {
         const int ma = to_byte(a), mb = to_byte(b), mc = to_byte(c);
         bool changed = ma != last_[kCount] || mb != last_[kCount + 1] || mc != last_[kCount + 2];
@@ -121,6 +122,7 @@ public:
             last_[kCount] = ma; last_[kCount + 1] = mb; last_[kCount + 2] = mc;
             load(controls, ma, mb, mc);
         }
+        if (strike_) { strike_ = false; write(0x20, 0x00); chip_.tick(); freq_ = -1; }
         pitch(hz);
         for (int i = 0; i < frames; ++i) {
             while (phase_ >= 1.f) { prev_ = cur_; cur_ = chip_.tick(); phase_ -= 1.f; }
@@ -184,6 +186,7 @@ private:
     Chip chip_;
     float phase_ = 1.f, prev_ = 0.f, cur_ = 0.f, x1_ = 0.f, dc_ = 0.f;
     int freq_ = -1;
+    bool strike_ = false;
     int last_[kCount + 3];
 };
 

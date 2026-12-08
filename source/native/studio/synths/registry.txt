@@ -11,3 +11,4 @@
 135 opll
 136 gameboy
 137 nes
+138 ay8910

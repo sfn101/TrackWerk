@@ -13,3 +13,8 @@
 137 nes
 138 ay8910
 139 sn76489
+140 analog_clap
+141 analog_perc
+142 undertow
+143 scanned
+144 phase_flock

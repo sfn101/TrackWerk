@@ -1,0 +1,6 @@
+Plaits Palette (Plaits alt firmware), https://github.com/lylepmills/eurorack
+commit 0f5d155fcc3fb67753b4a4fc0217556a98b827d6 (2026-12-07)
+Files: plaits/dsp/engine2/scanned_engine.h, scanned_engine.cc, unchanged but one marked edit (// TrackWerk:) in
+scanned_engine.cc: the physics rate uses kSampleRate (48 kHz) where Palette has kCorrectedSampleRate.
+Author: Lyle Mills. Licence: MIT (SPDX-License-Identifier in each file; the repository's README: STM32F code MIT).
+Built on stock Plaits (vendor/mutable) through the shim in native/vendor/plaits_palette; no stock file copied.

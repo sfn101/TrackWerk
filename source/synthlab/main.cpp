@@ -3671,6 +3671,32 @@ int run_check(Lab& lab, const std::string& root) {
         if (f) std::fprintf(f, "%s: folder synth %d %s (peak %.3f, %s knob %d back %d; model %d var %d)\n", ok ? "PASS" : "FAIL",
                             m, fi->name, p, knob >= fi->shownControls ? "hidden" : "shown", knob, lab.slot[1].params[knob],
                             lab.slot[1].model, lab.slot[1].variation);
+        // A second note restarts the sound: after 2 s, a new note (another pitch, as in an arpeggio) starts as loud
+        // as the first did, for every preset (a chip that keys on only at the edge faded note after note).
+        for (int pr = 0; pr < fi->presetCount; ++pr) {
+            studio::Synth syn;
+            const int code = studio::preset_code(m, pr);
+            syn.start(code);
+            syn.update(code, studio::default_synth_params());
+            float p1 = 0.f, p2 = 0.f;
+            for (int i = 0; i < 96000; ++i) { const float v = std::fabs(syn.next(220.f, 48000.f)); if (i < 12000) p1 = std::max(p1, v); }
+            syn.start(code);
+            syn.update(code, studio::default_synth_params());
+            // A struck synth's note sounds the same whatever played before it (no state left from the last note).
+            studio::Synth fresh;
+            fresh.start(code);
+            fresh.update(code, studio::default_synth_params());
+            float d = 0.f;
+            for (int i = 0; i < 12000; ++i) {
+                const float v = syn.next(330.f, 48000.f);
+                p2 = std::max(p2, std::fabs(v));
+                d = std::max(d, std::fabs(v - fresh.next(330.f, 48000.f)));
+            }
+            const bool again = (p1 < .01f || p2 > p1 * .5f) && (!fi->struck || d < .01f);
+            folderOk = folderOk && again;
+            if (f && !again) std::fprintf(f, "FAIL: folder synth %d %s preset %d: second note %.3f, first %.3f, off a fresh one by %.4f\n",
+                                          m, fi->name, pr, p2, p1, d);
+        }
     }
     if (!studio::folder_synth(md) && studio::folder_registered(md)) {
         const float p = peak(studio::preset_code(md, 0), studio::default_synth_params());

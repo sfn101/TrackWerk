@@ -8,7 +8,7 @@ $to = Join-Path ([Environment]::GetFolderPath("MyDocuments")) "TrackWerk\Sounds\
 New-Item -ItemType Directory -Force $to | Out-Null
 Copy-Item (Join-Path $PSScriptRoot "*.sounds.txt") $to -Force
 # Multi-instrument banks only: large single-instrument banks are never shipped.
-$banks = "GeneralUser-GS\GeneralUser-GS.sf2", "MuseScore_General.sf3", "MS_Basic-v2.0.0.sf3", "FF14-c3c6-fixed.sf2"
+$banks = "GeneralUser-GS\GeneralUser-GS.sf2", "MS_Basic-v2.0.0.sf3", "FF14-c3c6-fixed.sf2"
 foreach ($b in $banks) {
     $src = Join-Path $From $b
     $dst = Join-Path $to (Split-Path $b -Leaf)

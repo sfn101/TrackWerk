@@ -3691,7 +3691,7 @@ void style() {
 // `synthlab --check`: a custom synth saved as .pti through the app's writer and loaded into B
 // through the app's reader comes back the same. Exit code 0 = passed; the log says what differed.
 // SoundFont modulators (tsf.h, TrackWerk): a made-up bank whose 1 kHz tone sits behind a low-pass shut at 19 Hz,
-// which only a preset modulator (velocity -> cutoff, +12000 cents) opens, as MuseScore's pianos do. At full velocity
+// which only a preset modulator (velocity -> cutoff, +12000 cents) opens, as MS Basic's pianos do. At full velocity
 // it must play as loud as the same tone with no filter (within 1 dB); at velocity 1 it must stay shut (20 dB down).
 // Before tsf read modulators, both were silent.
 std::vector<uint8_t> tiny_sf2(bool shut) {

@@ -499,7 +499,7 @@ struct tsf_region
 	int freqVibLFO, vibLfoToPitch;
 	/* TrackWerk: the zone's SF2 modulators whose sources are fixed for a note (velocity, key number), applied
 	   to a copy of the region at note-on (tsf_region_apply_mods). Upstream ignores every modulator, so banks
-	   that open their filter or shape their envelopes with one (MuseScore's pianos) played dull or silent. */
+	   that open their filter or shape their envelopes with one (MS Basic's pianos) played dull or silent. */
 	unsigned char modNum;
 	struct tsf_region_mod mods[8];
 };

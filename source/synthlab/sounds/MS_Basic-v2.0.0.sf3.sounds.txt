@@ -1,4 +1,4 @@
-# MS Basic 2.0.0 (MuseScore), MIT. The same preset list as MuseScore General; Expr. copies left out.
+# MS Basic 2.0.0 (MuseScore), MIT. Expr. copies left out.
 # 309 presets. Curated by name, General MIDI role and the bank's documentation, without listening (nobody could
 # listen during the build): weak or duplicate patches left out (noVel, Mono, bank 120 copies); All patches keeps every one.
 # group | name | bank:preset | A Tone, B Attack, C Release (128 = as the bank plays it) | GM order (optional)

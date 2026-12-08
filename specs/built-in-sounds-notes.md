@@ -5,7 +5,7 @@ app needs. Built 2026-12-08.
 
 ## Trying it
 
-1. `powershell -ExecutionPolicy Bypass -File source/synthlab/sounds/install-sounds.ps1` copies the four indexes from
+1. `powershell -ExecutionPolicy Bypass -File source/synthlab/sounds/install-sounds.ps1` copies the three indexes from
    `source/synthlab/sounds/` and the banks from `H:\Semple Packs\sfzs` (copied, never moved) into
    `Documents\TrackWerk\Sounds\Built-in`. The banks are never in git (`sounds/.gitignore`).
 2. Run the Lab. The list on the left starts with SOUNDS (the 8 groups, each with its count) and SOUNDFONT FILE, then the
@@ -25,28 +25,27 @@ private bytes while one sound is loaded; heap reuse makes the small values read 
 | FF14 (`FF14-c3c6-fixed.sf2`) | FF14 | 13.2 MB | 28 | 27 | 1 ms / 3 ms | 0.24 MB / 2.9 MB (Grand Piano) |
 | GeneralUser GS 2.0.3 (`GeneralUser-GS.sf2`) | GU | 30.8 MB | 287 | 164 | 2 ms / 9 ms | 0.49 MB / 4.5 MB (Full Orchestra) |
 | MS Basic 2.0.0 (`MS_Basic-v2.0.0.sf3`) | MSB | 38.1 MB | 309 | 161 | 48 ms / 928 ms (Honky-Tonk Piano) | 4.0 MB / 96 MB (Mellow Grand Piano) |
-| MuseScore General (`MuseScore_General.sf3`) | MSG | 38.1 MB | 309 | 161 | 45 ms / 911 ms (Mellow Grand Piano) | 4.1 MB / 97 MB (Grand Piano) |
 
 Every curated sound of every bank loads (0 failed). Each bank also has its All patches entry.
 
-- **The MuseScore pianos are the cost to watch.** Decoded, one grand piano holds about 96 MB and takes 0.9 s here: on a
+- **The MS Basic pianos are the cost to watch.** Decoded, one grand piano holds about 96 MB and takes 0.9 s here: on a
   handheld that is several seconds and a large share of its memory. SF2 banks hold their samples as they are (GU's
   largest sound 4.5 MB). The Lab shows LOADING and the old sound plays meanwhile; the audio thread never waits.
-- MS Basic and MuseScore General have **the same preset list**; MS Basic is the newer MuseScore 4 bank. Both are indexed
-  alike so the shoot-out compares them sound for sound.
+- **MuseScore General was dropped** after the first listen: it has the same preset list as MS Basic (the newer
+  MuseScore 4 bank) and sounded the same, so only MS Basic stays.
 
 ## Curation
 
 Nobody could listen during the build, so the indexes are curated by name, General MIDI role and the banks' own
-documentation (GeneralUser's README and LICENSE; the MuseScore banks' preset names). Each index says so at its top.
+documentation (GeneralUser's README and LICENSE; MS Basic's preset names). Each index says so at its top.
 
 - **Left out as weak or niche by GM role:** 15 Dulcimer, 31 Guitar Harmonics, 37 Slap Bass 2 (a second slap), 76 Bottle
   Blow, 82 Calliope, 83 Chiff, 84 Charang, 101 Goblin, 102 Echo Drops, 103 Star Theme, 112 Tinker Bell, 118 Synth Drum,
   120 Fret Noise, 121 Breath Noise, 124 Telephone, 127 Gun Shot.
-- **Left out as duplicates:** GU's `noVel` and `Mono` copies and its bank 120 (the bank 128 kits again); the MuseScore
-  banks' `Expr.` copies (they follow CC11 expression, which TrackWerk does not send).
+- **Left out as duplicates:** GU's `noVel` and `Mono` copies and its bank 120 (the bank 128 kits again); MS Basic's
+  `Expr.` copies (they follow CC11 expression, which TrackWerk does not send).
 - **Added beyond GM:** each bank's useful variations: GU's Ukulele, Mandolin, 12-String, Funk and Wah guitars, Acid, FM,
-  Techno and Pulse basses, Full Orchestra, Solo French Horn, Tin Whistle, Rain, Thunder…; the MuseScore banks' string
+  Techno and Pulse basses, Full Orchestra, Solo French Horn, Tin Whistle, Rain, Thunder…; MS Basic's string
   sections (Violins, Violas, Celli, Basses: fast, slow, pizzicato), Temple Blocks and the marching kit.
 - **FF14** is in GM numbering, so its sounds sort with the others; its Fiddle (preset 45) sorts with the fiddles (order
   110). 0:31 "Special" is left out: its role can't be told from the name. All patches keeps it.
@@ -105,7 +104,7 @@ every SoundFont in the app and the Lab:
 ## For the move into the app
 
 - **Licences** (`docs/licenses/THIRD-PARTY-NOTICES.md`, only for the banks that ship):
-  - MuseScore General and MS Basic: MIT (MuseScore). Copy the licence text that comes with each bank's release.
+  - MS Basic: MIT (MuseScore). Copy the licence text that comes with the bank's release.
   - GeneralUser GS 2.0.3: its own licence (`GeneralUser-GS/documentation/LICENSE.txt` in the owner's copy): free use in
     music and in software, modifying and repackaging allowed; please don't hotlink the author's downloads. Credit
     S. Christian Collins.

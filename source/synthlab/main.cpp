@@ -32,6 +32,7 @@
 #include "builtin_sounds.h"
 #include "songcore/media_path.h"
 #include "songcore/wav_writer.h"
+#include "accordion.h"
 #include "lab_settings.h"
 #include "midi_file.h"
 #include "vendor/tsf/tsf.h"
@@ -700,7 +701,18 @@ struct Lab {
     int  refs[128] = {};
     std::atomic<int> sounding{0};
     bool showMidiTab = false;       // --shot: open the MIDI file tab once
-    bool accordionChords = false;   // the split keyboard's buttons: false single notes, true chords
+    // The accordion (specs/accessible-accordion.md); its switches are kept in `set` (acc*).
+    static constexpr int kLatch = 100005, kSustain = 100006;   // sources holding let-go notes
+    static constexpr uint32_t kStrumMs = 30;
+    uint32_t now = 0;   // SDL ticks, set every frame (--check sets it): Strum and Arp timing
+    bool sustainHeld = false, colourHeld = false, melodyUp = false;   // Shift, Ctrl, Alt held
+    lab::Chord lastChord;            // the chord last played (the right hand's Strum plays its notes)
+    bool haveChord = false;
+    std::vector<int> lastVoicing;    // its notes without the bass, for voice leading
+    int chordSource = -1, chordKey = -1;   // who holds the chord last played, and its button (lit)
+    struct Pending { uint32_t at; int source, note; };
+    std::vector<Pending> pending;    // Strum: notes still to start
+    struct Arp { int owner = -1; std::vector<int> notes; size_t step = 0; uint32_t next = 0; int note = -1; } arp;
     int scaleRoot = 0, scale = 0;   // single notes: the key (0 = C) and the scale (kScales)
     std::map<int, int> downKey;     // source -> the piano key / button it holds, to light it   // notes the piano holds now (the MIDI player reads it)
     uint32_t testOffAt = 0;         // when the test note lets go (SDL ticks), 0 = none
@@ -998,9 +1010,7 @@ struct Lab {
     }
     int midi_of(int pianoKey) const { return 12 * (set.octave + 1) + pianoKey; }
     bool accordion() const { return set.layout == 1; }
-    // Single notes on the split keyboard, "in key" as on a pad controller: every button is a note
-    // of the scale, so nothing sounds wrong. Along a row, the scale climbs left to right across both
-    // hands; the row above is the same notes an octave up (chromatic: carries on instead).
+    // The accordion's buttons, "in key" as on a pad controller, so nothing sounds wrong.
     struct Scale { const char* name; std::vector<int> steps; };
     static const std::vector<Scale>& scales() {
         static const std::vector<Scale> k = {
@@ -1012,41 +1022,136 @@ struct Lab {
         };
         return k;
     }
+    const std::vector<int>& scale_steps() const {
+        return scales()[static_cast<size_t>(std::clamp(scale, 0, static_cast<int>(scales().size()) - 1))].steps;
+    }
+    // A button's note column, 0..7 left to right across both hands; -1 for the pinky columns.
+    static int note_col(int key) {
+        const int c = key / lab::kAccordionRows - 1;
+        return key >= 0 && c >= 0 && c < 8 ? c : -1;
+    }
+    // The chord a button plays (false: it plays a melody note). Split: the left hand. Both hands with
+    // chords: the left hand, and the same grid an octave up on the right (by finger: c2 is the ring finger).
+    bool button_chord(int key, lab::Chord* c, int* up) const {
+        const int col = note_col(key), row = key % lab::kAccordionRows;
+        if (col < 0) return false;
+        const bool right = col >= 4;
+        if (set.accSplit ? right : !set.accChords) return false;
+        if (c) *c = lab::grid_chord(scale_steps(), scaleRoot, row, right ? 7 - col : col, set.accColour || colourHeld);
+        if (up) *up = right ? 12 : 0;
+        return true;
+    }
+    // A melody button's note, or -1. Split: the right hand's 12 buttons climb from the bottom row, an octave
+    // above the chords: the scale, or (Strum) the last chord's notes. Both hands: a row climbs the scale across
+    // both hands and the row above is an octave up (chromatic: carries on). Alt held: an octave up.
     int button_note(int key) const {
-        const int col = key / lab::kAccordionRows - 1, row = key % lab::kAccordionRows;   // column 0 has no keys
-        if (col < 0 || col >= lab::kAccordionCols - 1) return -1;
-        const std::vector<int>& steps = scales()[static_cast<size_t>(std::clamp(scale, 0, static_cast<int>(scales().size()) - 1))].steps;
-        const int n = static_cast<int>(steps.size());
-        const int perRow = lab::kAccordionCols - 1;
-        const int degree = col + row * (n <= perRow ? n : perRow);
-        const int midi = 12 * (set.octave + 1) + scaleRoot + 12 * (degree / n) + steps[static_cast<size_t>(degree % n)];
+        const int col = note_col(key), row = key % lab::kAccordionRows;
+        if (col < 0 || button_chord(key, nullptr, nullptr)) return -1;
+        const std::vector<int>& steps = scale_steps();
+        const int n = static_cast<int>(steps.size()), up = melodyUp ? 12 : 0;
+        int midi;
+        if (set.accSplit) {
+            const int i = col - 4 + 4 * row, base = 12 * (set.octave + 2) + up;
+            if (set.accRightStrum) {
+                const lab::Chord ch = haveChord ? lastChord : lab::grid_chord(steps, scaleRoot, 1, 0, false);
+                const int m = static_cast<int>(ch.iv.size());
+                midi = base + ch.root + 12 * (i / m) + ch.iv[static_cast<size_t>(i % m)];
+            } else {
+                midi = base + scaleRoot + 12 * (i / n) + steps[static_cast<size_t>(i % n)];
+            }
+        } else {
+            const int degree = col + row * (n <= 8 ? n : 8);
+            midi = 12 * (set.octave + 1) + scaleRoot + up + 12 * (degree / n) + steps[static_cast<size_t>(degree % n)];
+        }
         return midi >= 0 && midi < 128 ? midi : -1;
     }
-    // Accordion chord buttons, as on a Stradella bass: columns go round the circle of fifths with C
-    // under the left index finger and G under the right; home row major, bottom minor, top 7th.
-    static int accordion_root(int key) {
-        static const int kFifths[lab::kAccordionCols] = {8, 3, 10, 5, 0, 7, 2, 9, 4, 11};   // Ab Eb Bb F C | G D A E B
-        return kFifths[std::clamp(key / lab::kAccordionRows, 0, lab::kAccordionCols - 1)];
+    bool voice_free(int n) const { return refs[n] > 0 || sounding + player.mainCount.load() < voice_limit(); }
+    uint32_t arp_ms() const { return 15000u / static_cast<uint32_t>(std::clamp(seq.bpm, 40, 240)); }   // a sixteenth at SEQ's BPM
+    void stop_arp() {
+        if (arp.note >= 0) end_note(arp.note);
+        arp = Arp{};
     }
-    static std::string accordion_chord_name(int key) {
-        static const char* kType[lab::kAccordionRows] = {"m", "", "7"};
-        static const char* kRoot[lab::kAccordionCols] = {"Ab", "Eb", "Bb", "F", "C", "G", "D", "A", "E", "B"};
-        return std::string(kRoot[std::clamp(key / lab::kAccordionRows, 0, lab::kAccordionCols - 1)]) + kType[key % lab::kAccordionRows];
+    // A chord button: voice-led from the last chord, with its bass; together, strummed or arpeggiated.
+    void chord_press(int source, int key, const lab::Chord& c, int up) {
+        if (down.count(source)) return;
+        key_up(kLatch);   // the next chord ends the latched one
+        stop_arp();
+        std::vector<int> notes;
+        for (int n : lab::voice_chord(c, lastVoicing, 12 * (set.octave + 1) - 5 + up, &lastVoicing))
+            if (n >= 0 && n < 128) notes.push_back(n);
+        lastChord = c;
+        haveChord = true;
+        chordSource = source;
+        chordKey = key;
+        if (notes.empty()) return;
+        if (set.accStrum == 2) {
+            down[source] = {};
+            arp.owner = source;
+            arp.notes = notes;
+            arp.next = now;
+            tick();
+        } else if (set.accStrum == 1) {
+            press(source, {notes[0]});
+            if (down.count(source))
+                for (size_t i = 1; i < notes.size(); ++i) pending.push_back({now + kStrumMs * static_cast<uint32_t>(i), source, notes[i]});
+        } else {
+            press(source, notes);
+        }
     }
-    std::vector<int> accordion_chord(int key) const {
-        int root = accordion_root(key);
-        if (root > 6) root -= 12;   // roots stay within a fifth of C, so neighbouring chords sit close
-        const int base = 12 * (set.octave + 1) + root;
-        static const std::vector<int> kShapes[lab::kAccordionRows] = {{0, 3, 7}, {0, 4, 7}, {0, 4, 7, 10}};
-        std::vector<int> out;
-        for (int i : kShapes[key % lab::kAccordionRows]) if (base + i >= 0 && base + i < 128) out.push_back(base + i);
-        return out;
+    // Every frame: Strum's waiting notes, and Arp's next step.
+    void tick() {
+        for (size_t i = 0; i < pending.size();) {
+            const Pending p = pending[i];
+            if (static_cast<int32_t>(now - p.at) < 0) { ++i; continue; }
+            pending.erase(pending.begin() + static_cast<std::ptrdiff_t>(i));
+            auto d = down.find(p.source);
+            if (d == down.end() || !voice_free(p.note)) continue;
+            start_note(p.note);
+            d->second.push_back(p.note);
+        }
+        if (arp.owner >= 0 && !arp.notes.empty() && static_cast<int32_t>(now - arp.next) >= 0) {
+            if (arp.note >= 0) end_note(arp.note);
+            const int n = arp.notes[arp.step++ % arp.notes.size()];
+            arp.note = -1;
+            if (voice_free(n)) { start_note(n); arp.note = n; }
+            const int32_t late = static_cast<int32_t>(now - arp.next);
+            arp.next = late > static_cast<int32_t>(arp_ms()) ? now + arp_ms() : arp.next + arp_ms();
+        }
+    }
+    // The accordion's function keys and held modifiers (specs/accessible-accordion.md "Function keys").
+    // Returns true when the key was one of them. Taps act on key down: the board sends them on release.
+    bool accordion_key(int sc, bool isDown) {
+        if (!accordion()) return false;
+        switch (sc) {
+        case SDL_SCANCODE_LSHIFT: sustainHeld = isDown; if (!isDown) key_up(kSustain); return true;
+        case SDL_SCANCODE_LCTRL: colourHeld = isDown; return true;
+        case SDL_SCANCODE_LALT: melodyUp = isDown; return true;
+        case SDL_SCANCODE_RSHIFT: case SDL_SCANCODE_RCTRL: case SDL_SCANCODE_RALT:
+        case SDL_SCANCODE_LGUI: case SDL_SCANCODE_RGUI: return true;   // play and trigger nothing
+        default: break;
+        }
+        if (!isDown) return false;
+        const int nScales = static_cast<int>(scales().size());
+        switch (sc) {
+        case SDL_SCANCODE_Z: set.accLatch = !set.accLatch; if (!set.accLatch) key_up(kLatch); break;
+        case SDL_SCANCODE_V: set.accStrum = (set.accStrum + 1) % 3; stop_arp(); key_up(kLatch); break;
+        case SDL_SCANCODE_5: set.accSplit = !set.accSplit; break;
+        case SDL_SCANCODE_I: scale = set.scale = (std::clamp(scale, 0, nScales - 1) + 1) % nScales; break;
+        case SDL_SCANCODE_M: scaleRoot = set.scaleRoot = (scaleRoot + 1) % 12; break;
+        case SDL_SCANCODE_P: panic(); return true;
+        case SDL_SCANCODE_X: if (set.accSplit) set.accRightStrum = !set.accRightStrum; else set.accChords = !set.accChords; break;
+        case SDL_SCANCODE_TAB: set.accColour = !set.accColour; break;
+        default: return false;
+        }
+        save_settings();
+        return true;
     }
     void key_down(int source, int pianoKey) {
         if (accordion()) {
-            if (pianoKey < lab::kAccordionRows || pianoKey >= lab::kAccordionKeys) return;   // column 0: no keys
-            if (accordionChords) press(source, accordion_chord(pianoKey));
-            else if (button_note(pianoKey) >= 0) press(source, notes_for(button_note(pianoKey)));
+            lab::Chord c;
+            int up = 0;
+            if (button_chord(pianoKey, &c, &up)) chord_press(source, pianoKey, c, up);
+            else if (button_note(pianoKey) >= 0) press(source, {button_note(pianoKey)});
         } else {
             const int midi = midi_of(pianoKey);
             if (midi < 0 || midi > 127) return;
@@ -1095,6 +1200,25 @@ struct Lab {
     void key_up(int source) {
         auto it = down.find(source);
         if (it == down.end()) return;
+        if (accordion()) {
+            int to = -1;
+            if (source == chordSource && set.accLatch && source != kLatch && source != kSustain) to = kLatch;
+            else if (sustainHeld && source != kSustain) to = kSustain;
+            if (to >= 0) {   // the notes (and their Strum and Arp) carry on, held by Latch or Sustain
+                const std::vector<int> notes = std::move(it->second);
+                down.erase(it);
+                downKey.erase(source);
+                std::vector<int>& dst = down[to];
+                dst.insert(dst.end(), notes.begin(), notes.end());
+                for (Pending& p : pending) if (p.source == source) p.source = to;
+                if (arp.owner == source) arp.owner = to;
+                if (chordSource == source) chordSource = to;
+                return;
+            }
+        }
+        pending.erase(std::remove_if(pending.begin(), pending.end(), [&](const Pending& p) { return p.source == source; }), pending.end());
+        if (arp.owner == source) stop_arp();
+        if (chordSource == source) chordSource = chordKey = -1;
         for (int n : it->second) {
             if (hold) held.push_back(n);
             else end_note(n);
@@ -1110,6 +1234,10 @@ struct Lab {
         down.clear();
         downKey.clear();
         held.clear();
+        pending.clear();
+        arp = Arp{};
+        chordSource = chordKey = -1;
+        lastVoicing.clear();
         for (int n = 0; n < 128; ++n) if (refs[n] > 0) { refs[n] = 0; send(0x80, static_cast<uint8_t>(n), 0); }
         sounding = 0;
         testOffAt = 0;
@@ -3019,9 +3147,11 @@ int draw_keys(Lab& lab, const char* id, float height, bool mapping, bool* held, 
 }
 
 // The split keyboard as accordion buttons, in the board's own shape: two hands of 5 columns x 3
-// rows with its column stagger, and the thumbs below. Returns the button under the mouse (0..29),
-// Lab::kAssignOctaveDown/Up over the octave thumbs, or -1; `held`: the left button is down.
-// Outside `mapping`, clicking the thumbs switches notes / chords and moves the octave.
+// rows with its column stagger, and the thumbs below (specs/accessible-accordion.md "On screen").
+// Chord buttons show their chord, melody buttons their note; the key's root is light, what sounds is
+// blue. The pinky columns and thumbs show their function and its state; held ones turn orange.
+// Returns the note button under the mouse (0..29), Lab::kAssignOctaveDown/Up over the octave thumbs,
+// or -1; `held`: the left button is down. Outside `mapping`, clicking a function key or thumb does its tap.
 int draw_accordion(Lab& lab, const char* id, float height, bool mapping, bool* held) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 origin = ImGui::GetCursorScreenPos();
@@ -3050,40 +3180,65 @@ int draw_accordion(Lab& lab, const char* id, float height, bool mapping, bool* h
         dl->AddText(ImVec2(c.x - ts.x * .5f, c.y + dy * ts.y), col, s);
     };
     const lab::Layout& l = lab.set.keys();
+    const lab::Settings& st = lab.set;
     std::array<bool, lab::kAccordionKeys> lit{};
     for (const auto& dk : lab.downKey)
         if (dk.second >= 0 && dk.second < lab::kAccordionKeys) lit[static_cast<size_t>(dk.second)] = true;
-    if (!lab.accordionChords)
-        for (int n : lab.held) {   // HOLD keeps single notes sounding: light their buttons too
-            for (int k = 0; k < lab::kAccordionKeys; ++k) if (lab.button_note(k) == n) lit[static_cast<size_t>(k)] = true;
-        }
+    if (lab.chordKey >= 0 && lab.chordKey < lab::kAccordionKeys) lit[static_cast<size_t>(lab.chordKey)] = true;
+    for (int k = 0; k < lab::kAccordionKeys; ++k) {   // melody notes still sounding (HOLD, Sustain)
+        const int n = lab.button_note(k);
+        if (n >= 0 && lab.refs[n] > 0) lit[static_cast<size_t>(k)] = true;
+    }
     const ImU32 ink = IM_COL32(20, 20, 26, 255), inkLight = IM_COL32(235, 235, 240, 255);
+    const ImU32 fnFill = IM_COL32(170, 110, 40, 255), onFill = IM_COL32(40, 150, 120, 255), heldFill = IM_COL32(240, 140, 30, 255);
     int hover = -1;
+    // The pinky columns: col 0 the left (Z/Shift, V/Ctrl, 5/Alt), col 9 the right (I, M, P), by row.
+    static const char* kScaleShort[] = {"Major", "Minor", "Dorian", "Mixolyd.", "Harm. min", "Maj pent", "Min pent", "Blues", "Chromatic"};
+    static const char* kStrum[3] = {"Together", "Strum", "Arp"};
+    struct Fn { const char* label; const char* key; int sc; bool on, isHeld; };
+    const std::string keyLabel = fmt("Key %s", kNoteNames[std::clamp(lab.scaleRoot, 0, 11)]);
+    const Fn fns[2][3] = {
+        {{st.accSplit ? "Split" : "Both", "5 / Alt", SDL_SCANCODE_5, false, lab.melodyUp},
+         {kStrum[std::clamp(st.accStrum, 0, 2)], "V / Ctrl", SDL_SCANCODE_V, st.accStrum != 0, lab.colourHeld},
+         {st.accLatch ? "Latch ON" : "Latch", "Z / Shift", SDL_SCANCODE_Z, st.accLatch, lab.sustainHeld}},
+        {{"STOP", "P", SDL_SCANCODE_P, false, false},
+         {keyLabel.c_str(), "M", SDL_SCANCODE_M, false, false},
+         {kScaleShort[std::clamp(lab.scale, 0, 8)], "I", SDL_SCANCODE_I, false, false}},
+    };
     for (int col = 0; col < lab::kAccordionCols; ++col)
         for (int row = 0; row < lab::kAccordionRows; ++row) {
             const int k = col * lab::kAccordionRows + row;
             const ImVec2 c = centre(col, row);
-            if (col == 0) {   // the left pinky column: its keys hold modifiers, so it plays nothing
-                dl->AddCircle(c, r, IM_COL32(60, 60, 70, 255), 32, 1.f);
+            if (col == 0 || col == 9) {
+                const Fn& f = fns[col ? 1 : 0][row];
+                const ImU32 fill = f.isHeld ? heldFill : f.on ? onFill : f.sc == SDL_SCANCODE_P ? IM_COL32(170, 50, 50, 255) : fnFill;
+                dl->AddCircleFilled(c, r, mapping ? IM_COL32(60, 60, 70, 255) : fill, 32);
+                centred(c, -.75f, inkLight, f.label);
+                centred(c, .3f, IM_COL32(240, 215, 170, 255), f.key);
+                if (!mapping && clicked && over(c, r)) lab.accordion_key(f.sc, true);
                 continue;
             }
             if (over(c, r)) hover = k;
             std::string label;
             ImU32 fill;
             bool dark = false;
-            if (lab.accordionChords) {
+            lab::Chord ch;
+            if (lab.button_chord(k, &ch, nullptr)) {
                 static const ImU32 kRow[lab::kAccordionRows] = {IM_COL32(150, 165, 200, 255), IM_COL32(235, 235, 240, 255),
                                                                 IM_COL32(225, 195, 140, 255)};
-                label = Lab::accordion_chord_name(k);
-                fill = kRow[row];
+                label = lab::chord_name(ch);
+                // The key's own chord (I, the home row's first finger) is the root: it stands out.
+                fill = row == 1 && !ch.borrowed && ch.root == lab.scaleRoot ? IM_COL32(255, 235, 120, 255) : kRow[row];
             } else {
                 const int midi = lab.button_note(k);
-                const int pc = midi >= 0 ? (midi - lab.scaleRoot + 12) % 12 : -1;
+                const int pc = midi >= 0 ? (midi - lab.scaleRoot + 120) % 12 : -1;
                 dark = pc != 0;   // the key's root notes stand out, the other scale notes are dark
-                label = midi >= 0 ? fmt("%s%d", kNoteNames[midi % 12], midi / 12 - 1) : std::string();
+                static const char* kFlatNames[12] = {"C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"};
+                const bool flat = lab::grid_chord(lab.scale_steps(), lab.scaleRoot, 1, 0, false).flat;   // as the chords name them
+                label = midi >= 0 ? fmt("%s%d", (flat ? kFlatNames : kNoteNames)[midi % 12], midi / 12 - 1) : std::string();
                 fill = dark ? IM_COL32(45, 45, 54, 255) : IM_COL32(235, 235, 240, 255);
             }
-            if (lit[static_cast<size_t>(k)]) { fill = IM_COL32(90, 165, 245, 255); dark = false; }
+            if (!mapping && lit[static_cast<size_t>(k)]) { fill = IM_COL32(90, 165, 245, 255); dark = false; }
             dl->AddCircleFilled(c, r, fill, 32);
             dl->AddCircle(c, r, IM_COL32(70, 70, 80, 255), 32, 1.5f);
             centred(c, -.75f, dark ? inkLight : ink, label.c_str());
@@ -3093,31 +3248,41 @@ int draw_accordion(Lab& lab, const char* id, float height, bool mapping, bool* h
             if ((mapping && lab.assigning == k) || (!mapping && lab.padPiano && lab.padKey == k))
                 dl->AddCircle(c, r + 3, mapping ? IM_COL32(255, 160, 0, 255) : IM_COL32(0, 200, 220, 255), 32, 4.f);
         }
-    // Thumbs, smaller, fanning down toward the split: left X, C, Space; right outer Esc (STOP).
-    struct Thumb { ImVec2 c; const char* label; int code; const char* key; ImU32 fill; };
+    // Thumbs, smaller, fanning down toward the split: left X, C, Space; right Tab (Colour) and Esc (STOP).
+    struct Thumb { ImVec2 c; std::string label; int code; int sc; const char* key; ImU32 fill; };
     auto name = [](int sc) { return sc > 0 ? SDL_GetScancodeName(static_cast<SDL_Scancode>(sc)) : ""; };
     const float ty = origin.y + 3.75f * cell;
-    const Thumb thumbs[4] = {
-        {ImVec2(centre(2, 0).x, ty + .1f * cell), lab.accordionChords ? "Chords" : "Notes", -1, "X", IM_COL32(170, 110, 40, 255)},
-        {ImVec2(centre(3, 0).x + .15f * cell, ty + .3f * cell), "Oct -", Lab::kAssignOctaveDown, name(l.octaveDown), IM_COL32(170, 110, 40, 255)},
-        {ImVec2(centre(4, 0).x + .3f * cell, ty + .55f * cell), "Oct +", Lab::kAssignOctaveUp, name(l.octaveUp), IM_COL32(170, 110, 40, 255)},
-        {ImVec2(centre(7, 0).x, ty + .1f * cell), "STOP", -2, "Esc", IM_COL32(170, 50, 50, 255)},
+    const bool colour = st.accColour || lab.colourHeld;
+    const Thumb thumbs[5] = {
+        {ImVec2(centre(2, 0).x, ty + .1f * cell),
+         st.accSplit ? (st.accRightStrum ? "R: Strum" : "R: Scale") : (st.accChords ? "Chords" : "Notes"), -1, SDL_SCANCODE_X, "X",
+         st.accSplit ? (st.accRightStrum ? onFill : fnFill) : (st.accChords ? onFill : fnFill)},
+        {ImVec2(centre(3, 0).x + .15f * cell, ty + .3f * cell), fmt("Oct %d -", st.octave), Lab::kAssignOctaveDown, 0, name(l.octaveDown), fnFill},
+        {ImVec2(centre(4, 0).x + .3f * cell, ty + .55f * cell), fmt("Oct %d +", st.octave), Lab::kAssignOctaveUp, 0, name(l.octaveUp), fnFill},
+        {ImVec2(centre(6, 0).x - .15f * cell, ty + .3f * cell), colour ? "Colour ON" : "Colour", -1, SDL_SCANCODE_TAB, "Tab",
+         lab.colourHeld ? heldFill : colour ? onFill : fnFill},
+        {ImVec2(centre(7, 0).x, ty + .1f * cell), "STOP", -1, SDL_SCANCODE_ESCAPE, "Esc", IM_COL32(170, 50, 50, 255)},
     };
     const float tr = r * .8f;
     for (const Thumb& t : thumbs) {
         if (over(t.c, tr)) {
             if (t.code >= 0) hover = t.code;
             if (clicked && !mapping) {
-                if (t.code == -1) lab.accordionChords = !lab.accordionChords;
-                else if (t.code == -2) lab.panic();
-                else lab.set.octave = std::clamp(lab.set.octave + (t.code == Lab::kAssignOctaveDown ? -1 : 1), 0, 6);
+                if (t.sc == SDL_SCANCODE_ESCAPE) lab.panic();
+                else if (t.sc) lab.accordion_key(t.sc, true);
+                else { lab.set.octave = std::clamp(lab.set.octave + (t.code == Lab::kAssignOctaveDown ? -1 : 1), 0, 6); lab.save_settings(); }
             }
         }
-        dl->AddCircleFilled(t.c, tr, t.fill, 32);
+        dl->AddCircleFilled(t.c, tr, mapping && t.code < 0 ? IM_COL32(60, 60, 70, 255) : t.fill, 32);
         if (mapping && t.code >= 0 && lab.assigning == t.code) dl->AddCircle(t.c, tr + 3, IM_COL32(255, 160, 0, 255), 32, 4.f);
-        centred(t.c, -.75f, inkLight, t.label);
+        centred(t.c, -.75f, inkLight, t.label.c_str());
         centred(t.c, .3f, IM_COL32(240, 215, 170, 255), t.key);
     }
+    // In the gap between the hands: what the held modifiers do now.
+    const ImVec2 gap(x0 + 6.f * cell, origin.y + .6f * cell);
+    if (!mapping && lab.sustainHeld) centred(gap, 0.f, heldFill, "Sustain");
+    if (!mapping && lab.colourHeld) centred(gap, 1.2f, heldFill, "Colour");
+    if (!mapping && lab.melodyUp) centred(gap, 2.4f, heldFill, "Melody +1 oct");
     return hover;
 }
 
@@ -3150,18 +3315,30 @@ void piano(Lab& lab) {
     if (lab.accordion()) {
         // The split keyboard's accordion. The mouse plays one button at a time, like the piano.
         ImGui::SameLine(0, 24);
-        ImGui::TextUnformatted("Buttons:");
+        if (ImGui::RadioButton("Split", lab.set.accSplit)) { lab.set.accSplit = true; lab.save_settings(); }
+        text_tooltip("Split: the left hand plays chords, the right hand the melody, at the same time. Tap 5 to switch.\n"
+                     "Chords (left hand), in the key and scale, so every chord fits:\n"
+                     "  home row  I  IV  V  vi       (C major: C F G Am)\n"
+                     "  top row   ii iii vii bVII    (Dm Em B\xC2\xB0 Bb; in minor V major instead of bVII)\n"
+                     "  bottom    Imaj7 IVmaj7 V7 vi7\n"
+                     "Each chord takes the inversion nearest the last one, with its root an octave down as the bass.\n"
+                     "Right hand: X switches Scale (12 notes climbing the scale) and Strum (the last chord's notes).");
         ImGui::SameLine();
-        if (ImGui::RadioButton("Single notes", !lab.accordionChords)) lab.accordionChords = false;
-        text_tooltip("Each button plays a note of the chosen key and scale, so nothing sounds wrong. A row climbs the scale "
-                     "left to right across both hands; the row above is the same notes an octave up. Light buttons are the "
-                     "key's root. PC key X switches.");
+        if (ImGui::RadioButton("Both hands", !lab.set.accSplit)) { lab.set.accSplit = false; lab.save_settings(); }
+        text_tooltip("Both hands: all 24 buttons play the melody; a row climbs the scale across both hands and the row above "
+                     "is an octave up. X switches them to chords: the chord grid on the left, an octave up on the right.");
         ImGui::SameLine();
-        if (ImGui::RadioButton("Chords", lab.accordionChords)) lab.accordionChords = true;
-        text_tooltip("Each button plays a chord, as on an accordion's bass side: columns go round the circle of fifths "
-                     "(C under the left index finger, G under the right), home row major, bottom row minor, top row 7th. "
-                     "PC key X switches.");
-        if (!lab.accordionChords) {
+        ImGui::TextDisabled("(keys)");
+        text_tooltip("The function keys (tap / hold on your board):\n"
+                     "  Z / Shift: Latch on or off (a chord sounds until the next chord or STOP) / Sustain while held\n"
+                     "  V / Ctrl: Together, Strum (30 ms low to high) or Arp (sixteenths at SEQ's BPM) / Colour while held\n"
+                     "  5 / Alt: Split or Both hands / the melody an octave up while held\n"
+                     "  I: next scale   M: next key   P: STOP (every note off, latch released)\n"
+                     "  Thumbs: X right hand Scale/Strum (Both hands: notes/chords), C octave down, Space octave up,\n"
+                     "  Tab Colour on or off (add9, sus4 on V), Esc STOP.\n"
+                     "Latch, Strum/Arp, Colour, the hands, the key, the scale and the octave are remembered.\n"
+                     "Click a function key or thumb in the picture to do its tap.");
+        {
             ImGui::SameLine(0, 24);
             ImGui::SetNextItemWidth(70);
             if (ImGui::BeginCombo("Key", kNoteNames[lab.scaleRoot])) {
@@ -3176,7 +3353,9 @@ void piano(Lab& lab) {
                     if (ImGui::Selectable(Lab::scales()[static_cast<size_t>(i)].name, i == lab.scale)) { lab.all_off(); lab.scale = lab.set.scale = i; lab.save_settings(); }
                 ImGui::EndCombo();
             }
-            text_tooltip("Chromatic plays every note: the rows carry on from each other instead of repeating an octave up.");
+            text_tooltip("Chromatic plays every note: the rows carry on from each other instead of repeating an octave up. "
+                         "Pentatonic, blues and chromatic take their chords from their major or minor parent scale. "
+                         "Your board: I next scale, M next key.");
         }
         bool held = false;
         const int k = draw_accordion(lab, "accordion", std::max(90.f, ImGui::GetContentRegionAvail().y - 4.f), false, &held);
@@ -3446,10 +3625,12 @@ void settings_window(Lab& lab) {
         ImGui::EndCombo();
     }
     text_tooltip("Default: two rows like most trackers, the number row for the black keys of the upper octave.\n"
-                 "My split keyboard: your 36-key board in gaming mode (Esc + X), played as buttons; the piano becomes your board's "
-                 "shape. Only plain keys play (not the left pinky column or the right thumbs). Single notes: the key and scale you "
-                 "choose, a row climbs the scale across both hands, the row above is an octave up. Chords: the circle of fifths, "
-                 "home row major, bottom minor, top 7th. Thumbs: X notes/chords, C octave down, Space octave up, Esc STOP.\nBoth can be changed key by key, and each keeps its own changes.");
+                 "My split keyboard: your 36-key board in gaming mode (Esc + X), played as an accessible accordion "
+                 "(specs/accessible-accordion.md): 4 note columns per hand, every note and chord in the key you choose. Split: "
+                 "left hand in-key chords, right hand melody; Both hands: all 24 buttons. The pinky columns and thumbs are "
+                 "function keys: Z Latch / Shift Sustain, V Strum or Arp / Ctrl Colour, 5 Split or Both / Alt melody up, "
+                 "I scale, M key, P STOP; thumbs X right hand Scale/Strum, C and Space octave, Tab Colour, Esc STOP.\n"
+                 "Both can be changed key by key, and each keeps its own changes.");
     ImGui::SameLine();
     if (ImGui::Button("Edit piano keys...")) lab.showKeyMap = true;
 
@@ -3990,6 +4171,240 @@ bool check_sound_ref(Lab& lab, std::FILE* f, const std::string& root) {
     return ok;
 }
 
+// `--check`: the accessible accordion (specs/accessible-accordion.md), without real keys. Function keys go
+// through Lab::accordion_key as the board's keys would; the settings they save go to a check file.
+bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
+    const lab::Settings savedSet = lab.set;
+    const std::string savedPath = lab.settingsPath;
+    const int savedRoot = lab.scaleRoot, savedScale = lab.scale, savedBpm = lab.seq.bpm;
+    const std::string iniPath = root + "/SynthLab/check-accordion.ini";
+    lab.settingsPath = iniPath;
+    auto report = [&](const std::string& what, bool ok) {
+        if (f) std::fprintf(f, "%s: accordion %s\n", ok ? "PASS" : "FAIL", what.c_str());
+        return ok;
+    };
+    auto fresh = [&]() {
+        lab.all_off();
+        lab.set.layout = 1;
+        lab.set.octave = 3;
+        lab.set.accSplit = true;
+        lab.set.accRightStrum = lab.set.accChords = lab.set.accLatch = lab.set.accColour = false;
+        lab.set.accStrum = 0;
+        lab.sustainHeld = lab.colourHeld = lab.melodyUp = false;
+        lab.haveChord = false;
+        lab.scaleRoot = 0;
+        lab.scale = 0;
+        lab.now = 1000;
+    };
+    fresh();
+    const std::vector<int>& major = Lab::scales()[0].steps;
+    const int nScales = static_cast<int>(Lab::scales().size());
+    // Buttons: col * 3 + row (row 0 bottom, 1 home, 2 top). Left c2 home = 4 (A), c3 home = 7 (S); right c5 home = 16 (G).
+    const int kA = 4, kS = 7, kG = 16;
+
+    // The grid, home / top / bottom rows, c2..c5.
+    auto names = [&](int key, int scale, bool colour) {
+        std::string s;
+        for (int row : {1, 2, 0})
+            for (int col = 0; col < 4; ++col)
+                s += lab::chord_name(lab::grid_chord(Lab::scales()[static_cast<size_t>(scale)].steps, key, row, col, colour)) + " ";
+        return s;
+    };
+    const std::string cMajor = names(0, 0, false), aMinor = names(9, 1, false);
+    const lab::Chord g7 = lab::grid_chord(major, 0, 0, 2, false);
+    bool ok = report("chord grid in C major (" + cMajor + ") and A minor (" + aMinor + ")",
+                     cMajor == "C F G Am Dm Em B\xC2\xB0 Bb Cmaj7 Fmaj7 G7 Am7 " &&
+                     aMinor == "Am Dm Em F B\xC2\xB0 C G E Am7 Dm7 Em7 Fmaj7 " &&
+                     g7.root == 7 && g7.iv == std::vector<int>{0, 4, 7, 10} &&
+                     names(0, 5, false) == cMajor && names(9, 7, false) == aMinor);   // pentatonic, blues: the parent's chords
+
+    // Every button lands in the scale (chords: in the chord scale; the borrowed 12th chord is out of it on purpose).
+    bool inScale = true;
+    for (int sc = 0; sc < nScales; ++sc)
+        for (int key = 0; key < 12; ++key)
+            for (int mode = 0; mode < 3; ++mode)
+                for (int colour = 0; colour < 2; ++colour) {
+                    lab.scale = sc;
+                    lab.scaleRoot = key;
+                    lab.set.accSplit = mode == 0;
+                    lab.set.accChords = mode == 2;
+                    lab.set.accColour = colour == 1;
+                    const std::vector<int>& steps = Lab::scales()[static_cast<size_t>(sc)].steps;
+                    const std::vector<int> parent = lab::chord_scale(steps);
+                    auto has = [](const std::vector<int>& v, int pc) { return std::find(v.begin(), v.end(), (pc + 120) % 12) != v.end(); };
+                    int playing = 0;
+                    for (int k = 0; k < lab::kAccordionKeys; ++k) {
+                        lab::Chord c;
+                        if (lab.button_chord(k, &c, nullptr)) {
+                            ++playing;
+                            if (!c.borrowed) for (int i : c.iv) inScale = inScale && has(parent, c.root + i - key);
+                        } else if (lab.button_note(k) >= 0) {
+                            ++playing;
+                            inScale = inScale && has(steps, lab.button_note(k) - key);
+                        }
+                    }
+                    inScale = inScale && playing == 24;
+                }
+    fresh();
+    ok = report("every Split and Both-hands button in the scale (24 buttons each)", inScale) && ok;
+
+    // Voice leading: consecutive chords move little, the bass is the root an octave below the voiced root.
+    {
+        static const int kOrder[][2] = {{1, 0}, {1, 3}, {1, 1}, {1, 2}, {1, 0}, {2, 0}, {0, 2}, {0, 0}, {2, 1}, {1, 3},
+                                        {2, 3}, {2, 2}, {0, 1}, {0, 3}, {1, 2}, {1, 0}};
+        std::vector<int> prev;
+        int worst = 0;
+        bool shapeOk = true;
+        for (int scale : {0, 1})
+            for (const auto& rc : kOrder) {
+                const lab::Chord c = lab::grid_chord(Lab::scales()[static_cast<size_t>(scale)].steps, 0, rc[0], rc[1], false);
+                std::vector<int> voiced;
+                const std::vector<int> out = lab::voice_chord(c, prev, 43, &voiced);
+                shapeOk = shapeOk && out.size() == voiced.size() + 1 && voiced.back() - voiced.front() < 12 &&
+                          (out[0] + 120) % 12 == c.root && out[0] + 12 > voiced.front() - 1 && out[0] < voiced.front() &&
+                          voiced.front() >= 43 && voiced.front() < 55;
+                for (int a : voiced) {
+                    int d = 99;
+                    for (int b : prev) d = std::min(d, std::abs(a - b));
+                    if (!prev.empty()) worst = std::max(worst, d);
+                }
+                prev = voiced;
+            }
+        ok = report(fmt("voice leading (largest move %d semitones)", worst), shapeOk && worst <= 4) && ok;
+    }
+
+    // Latch keeps a chord after its key; the next chord replaces it; Sustain holds notes; Stop clears everything.
+    {
+        fresh();
+        lab.accordion_key(SDL_SCANCODE_Z, true);   // Latch on
+        lab.key_down(SDL_SCANCODE_A, kA);          // C: bass C2, C3 E3 G3
+        const int c = lab.sounding;
+        lab.key_up(SDL_SCANCODE_A);
+        const bool kept = lab.set.accLatch && c == 4 && lab.sounding == 4 && lab.refs[52] > 0 && lab.chordKey == kA;
+        lab.key_down(SDL_SCANCODE_S, kS);          // F: voiced near C, E gone
+        lab.key_up(SDL_SCANCODE_S);
+        const bool next = lab.sounding == 4 && lab.refs[52] == 0 && lab.refs[53] > 0 && lab.chordKey == kS && lab.down.count(Lab::kLatch);
+        lab.accordion_key(SDL_SCANCODE_Z, true);   // Latch off lets it go
+        const bool off = lab.sounding == 0 && !lab.set.accLatch;
+        lab.accordion_key(SDL_SCANCODE_LSHIFT, true);   // Sustain
+        lab.key_down(SDL_SCANCODE_G, kG);
+        lab.key_up(SDL_SCANCODE_G);
+        const bool sus = lab.sounding == 1;
+        lab.accordion_key(SDL_SCANCODE_LSHIFT, false);
+        const bool susOff = lab.sounding == 0;
+        lab.accordion_key(SDL_SCANCODE_Z, true);
+        lab.set.accStrum = 2;
+        lab.key_down(SDL_SCANCODE_A, kA);
+        lab.key_up(SDL_SCANCODE_A);
+        lab.key_down(SDL_SCANCODE_G, kG);   // a melody note held, an arpeggio latched
+        lab.accordion_key(SDL_SCANCODE_P, true);   // STOP
+        const bool stop = lab.sounding == 0 && lab.down.empty() && lab.pending.empty() && lab.arp.owner < 0 &&
+                          lab.chordKey < 0 && lab.set.accLatch;
+        lab.key_up(SDL_SCANCODE_G);
+        ok = report(fmt("latch (kept %d, next %d, off %d), sustain (%d, %d), stop %d", kept, next, off, sus, susOff, stop),
+                    kept && next && off && sus && susOff && stop) && ok;
+    }
+
+    // Strum: 30 ms between notes, low to high. Arp: one note at a time, a sixteenth at SEQ's BPM.
+    {
+        fresh();
+        lab.set.accStrum = 1;
+        lab.key_down(SDL_SCANCODE_A, kA);
+        int s[5];
+        s[0] = lab.refs[36] > 0 && lab.sounding == 1;
+        lab.now = 1029; lab.tick(); s[1] = lab.sounding == 1;
+        lab.now = 1030; lab.tick(); s[2] = lab.sounding == 2 && lab.refs[48] > 0;
+        lab.now = 1095; lab.tick(); s[3] = lab.sounding == 4;
+        lab.key_up(SDL_SCANCODE_A);
+        lab.now = 2000;
+        lab.key_down(SDL_SCANCODE_A, kA);
+        lab.key_up(SDL_SCANCODE_A);   // let go before the strum ends: the rest never starts
+        lab.now = 2100; lab.tick(); s[4] = lab.sounding == 0 && lab.pending.empty();
+        const bool strumOk = s[0] && s[1] && s[2] && s[3] && s[4];
+        lab.set.accStrum = 2;
+        lab.seq.bpm = 120;   // 125 ms
+        lab.now = 3000;
+        lab.key_down(SDL_SCANCODE_A, kA);
+        const std::vector<int> notes = lab.arp.notes;
+        bool arpOk = notes == std::vector<int>{36, 48, 52, 55} && lab.sounding == 1 && lab.refs[36] > 0;
+        lab.now = 3124; lab.tick(); arpOk = arpOk && lab.refs[36] > 0 && lab.sounding == 1;
+        lab.now = 3125; lab.tick(); arpOk = arpOk && lab.refs[48] > 0 && lab.refs[36] == 0 && lab.sounding == 1;
+        lab.now = 3250; lab.tick(); arpOk = arpOk && lab.refs[52] > 0;
+        lab.now = 3375; lab.tick(); lab.now = 3500; lab.tick(); arpOk = arpOk && lab.refs[36] > 0;   // round again
+        lab.key_up(SDL_SCANCODE_A);
+        arpOk = arpOk && lab.sounding == 0 && lab.arp.owner < 0;
+        lab.seq.bpm = 60;    // 250 ms
+        lab.now = 5000;
+        lab.key_down(SDL_SCANCODE_A, kA);
+        lab.now = 5249; lab.tick(); arpOk = arpOk && lab.refs[36] > 0;
+        lab.now = 5250; lab.tick(); arpOk = arpOk && lab.refs[48] > 0;
+        lab.accordion_key(SDL_SCANCODE_Z, true);   // with Latch it keeps going after the key
+        lab.key_up(SDL_SCANCODE_A);
+        lab.now = 5500; lab.tick(); arpOk = arpOk && lab.refs[52] > 0 && lab.sounding == 1;
+        ok = report(fmt("strum (%d %d %d %d %d) and arp with the tempo", s[0], s[1], s[2], s[3], s[4]), strumOk && arpOk) && ok;
+    }
+
+    // Colour: add9 on major and minor chords, sus4 on V and V7; held (Ctrl) or switched (Tab).
+    {
+        fresh();
+        const std::string colour = names(0, 0, true);
+        bool colourOk = colour == "Cadd9 Fadd9 Gsus4 Amadd9 Dmadd9 Esus4 B\xC2\xB0 Bbadd9 Cmaj9 Fmaj9 G7sus4 Am9 ";
+        lab.accordion_key(SDL_SCANCODE_LCTRL, true);
+        lab.key_down(SDL_SCANCODE_A, kA);
+        colourOk = colourOk && lab.refs[50] > 0 && lab.sounding == 5;   // C D E G and the bass
+        lab.key_up(SDL_SCANCODE_A);
+        lab.accordion_key(SDL_SCANCODE_LCTRL, false);
+        lab.key_down(SDL_SCANCODE_A, kA);
+        colourOk = colourOk && lab.refs[50] == 0;
+        lab.key_up(SDL_SCANCODE_A);
+        lab.accordion_key(SDL_SCANCODE_TAB, true);
+        lab.key_down(SDL_SCANCODE_A, kA);
+        colourOk = colourOk && lab.set.accColour && lab.refs[50] > 0;
+        lab.key_up(SDL_SCANCODE_A);
+        ok = report("colour (" + colour + ")", colourOk) && ok;
+    }
+
+    // The settings round trip, and bad values left at their defaults or clamped.
+    {
+        lab::Settings a;
+        a.accSplit = false;
+        a.accRightStrum = a.accChords = a.accLatch = a.accColour = true;
+        a.accStrum = 2;
+        a.scaleRoot = 11;
+        a.scale = 7;
+        a.octave = 5;
+        lab::Settings b;
+        bool setOk = lab::save_settings(iniPath, a) && lab::load_settings(iniPath, b) && !b.accSplit && b.accRightStrum &&
+                     b.accChords && b.accLatch && b.accColour && b.accStrum == 2 && b.scaleRoot == 11 && b.scale == 7 && b.octave == 5;
+        {
+            std::ofstream bad(iniPath, std::ios::trunc);
+            bad << "accordion 7 -1 1 x 1 1\nscale 99 -4\noctave 50\n";
+        }
+        lab::Settings c;
+        setOk = setOk && lab::load_settings(iniPath, c) && c.accSplit && !c.accRightStrum && c.accChords && !c.accLatch &&
+                !c.accColour && c.accStrum == 0 && c.scaleRoot == 11 && c.scale == 0 && c.octave == 6;
+        {
+            std::ofstream bad(iniPath, std::ios::trunc);
+            bad << "accordion 1 0 0 1 1 9\n";
+        }
+        lab::Settings d;
+        setOk = setOk && lab::load_settings(iniPath, d) && d.accLatch && d.accColour && d.accStrum == 0;
+        ok = report(fmt("settings round trip and bad values (b %d%d%d%d%d %d %d %d %d, c %d%d%d%d%d %d %d %d %d)", b.accSplit, b.accRightStrum,
+                        b.accChords, b.accLatch, b.accColour, b.accStrum, b.scaleRoot, b.scale, b.octave, c.accSplit, c.accRightStrum,
+                        c.accChords, c.accLatch, c.accColour, c.accStrum, c.scaleRoot, c.scale, c.octave), setOk) && ok;
+    }
+
+    lab.all_off();
+    lab.set = savedSet;
+    lab.settingsPath = savedPath;
+    lab.scaleRoot = savedRoot;
+    lab.scale = savedScale;
+    lab.seq.bpm = savedBpm;
+    lab.sustainHeld = lab.colourHeld = lab.melodyUp = lab.haveChord = false;
+    lab.now = 0;
+    return ok;
+}
+
 int run_check(Lab& lab, const std::string& root) {
     const std::string path = root + "/SynthLab/check.pti";
     lab.active = 0;
@@ -4234,7 +4649,8 @@ int run_check(Lab& lab, const std::string& root) {
     ls.layout = 1;
     const bool splitOk = lab::piano_key_for(ls, SDL_SCANCODE_Z) == -1 && lab::piano_key_for(ls, SDL_SCANCODE_LSHIFT) == -1 &&
                          lab::piano_key_for(ls, SDL_SCANCODE_4) == 3 && lab::piano_key_for(ls, SDL_SCANCODE_A) == 4 &&
-                         lab::piano_key_for(ls, SDL_SCANCODE_I) == 29 && ls.keys().octaveUp == SDL_SCANCODE_SPACE;
+                         lab::piano_key_for(ls, SDL_SCANCODE_I) == -1 && lab::piano_key_for(ls, SDL_SCANCODE_P) == -1 &&
+                         lab::piano_key_for(ls, SDL_SCANCODE_K) == 25 && ls.keys().octaveUp == SDL_SCANCODE_SPACE;
     ls.layout = 0;
     // Mute and solo: a mute leaves its channel out; any solo plays only the soloed channels.
     lab.player.muteMask = 1 << 2;
@@ -4305,22 +4721,28 @@ int run_check(Lab& lab, const std::string& root) {
                             bent, rest);
         lab.audio->set_external_audio(&Player::hook, &pl);
     }
-    // Accordion chords: the left index finger's column is C; home C major, top C7, bottom of the next column G minor.
-    lab.set.octave = 3;
-    lab.set.layout = 1;
-    lab.scaleRoot = 0;
-    lab.scale = 0;   // C major: 4 = C3, A (row above) = C4, 3 = D3, 6 (right index) = G3; G minor pentatonic: 4 = G3, 3 = A#3
-    bool scaleOk = lab.button_note(3) == 48 && lab.button_note(4) == 60 && lab.button_note(6) == 50 && lab.button_note(15) == 55 &&
-                   lab.button_note(0) == -1;
-    lab.scaleRoot = 7;
-    lab.scale = 6;
-    scaleOk = scaleOk && lab.button_note(3) == 55 && lab.button_note(6) == 58;
-    lab.scale = 8;   // chromatic: the row above carries on 9 semitones up
-    scaleOk = scaleOk && lab.button_note(4) == 55 + 9;
-    lab.set.layout = 0;
-    const bool chordsOk = scaleOk && lab.accordion_chord(13) == std::vector<int>{48, 52, 55} &&
-                          lab.accordion_chord(14) == std::vector<int>{48, 52, 55, 58} &&
-                          lab.accordion_chord(15) == std::vector<int>{43, 46, 50} && Lab::accordion_chord_name(15) == "Gm";
+    // The accordion; Both hands' single notes as before: C major 4 = C3, A (row above) = C4, 3 = D3, 6 (right index) = G3.
+    bool chordsOk = check_accordion(lab, root, f);
+    {
+        const lab::Settings saved = lab.set;
+        lab.set.octave = 3;
+        lab.set.layout = 1;
+        lab.set.accSplit = lab.set.accChords = false;
+        lab.scaleRoot = 0;
+        lab.scale = 0;
+        bool scaleOk = lab.button_note(3) == 48 && lab.button_note(4) == 60 && lab.button_note(6) == 50 &&
+                       lab.button_note(15) == 55 && lab.button_note(0) == -1 && lab.button_note(27) == -1;
+        lab.scale = 8;   // chromatic: the row above carries on 8 semitones up
+        scaleOk = scaleOk && lab.button_note(4) == 48 + 8;
+        lab.set.accSplit = true;   // Split: C major from C4 on the right hand's bottom row (6 = 15)
+        lab.scale = 0;
+        scaleOk = scaleOk && lab.button_note(15) == 60 && lab.button_note(18) == 62 && lab.button_note(16) == 67 && lab.button_note(3) == -1;
+        lab.set = saved;
+        lab.scaleRoot = lab.set.scaleRoot;
+        lab.scale = lab.set.scale;
+        chordsOk = chordsOk && scaleOk;
+        if (f) std::fprintf(f, "%s: accordion single notes\n", scaleOk ? "PASS" : "FAIL");
+    }
     // A split-layout edit survives save and load.
     ls.layouts[1].keys[2] = SDL_SCANCODE_P;
     ls.scaleRoot = 7;
@@ -5404,14 +5826,27 @@ int main(int argc, char** argv) {
         bool running = true;
         while (running) {
             SDL_Event e;
+            lab.now = SDL_GetTicks();
             while (SDL_PollEvent(&e)) {
-                ImGui_ImplSDL2_ProcessEvent(&e);
+                // The accordion's held Shift, Ctrl and Alt are its Sustain, Colour and Melody up: ImGui never
+                // sees them, so they can't turn a click into Ctrl+click or the like. (SDL already keeps a held
+                // Alt from opening the window menu: SDL_HINT_WINDOWS_ENABLE_MENU_MNEMONICS is off by default.)
+                SDL_Event ie = e;
+                bool toImGui = true;
+                if ((e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) && lab.accordion() && !io.WantTextInput) {
+                    const SDL_Keycode kc = e.key.keysym.sym;
+                    toImGui = kc != SDLK_LSHIFT && kc != SDLK_RSHIFT && kc != SDLK_LCTRL && kc != SDLK_RCTRL &&
+                              kc != SDLK_LALT && kc != SDLK_RALT && kc != SDLK_LGUI && kc != SDLK_RGUI;
+                    ie.key.keysym.mod = KMOD_NONE;
+                }
+                if (toImGui) ImGui_ImplSDL2_ProcessEvent(&ie);
                 if (e.type == SDL_QUIT) running = false;
                 if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
+                    lab.sustainHeld = lab.colourHeld = lab.melodyUp = false;   // their key-ups go to the other window
                     for (auto it = lab.down.begin(); it != lab.down.end();) {
                         const int src = it->first;
                         ++it;
-                        lab.key_up(src);
+                        if (src != Lab::kLatch) lab.key_up(src);   // a latched chord stays latched
                     }
                 }
                 if (e.type == SDL_KEYDOWN && !e.key.repeat) {
@@ -5431,11 +5866,11 @@ int main(int argc, char** argv) {
                         lab.assigning = -1;
                         lab.save_settings();
                     } else if (!io.WantTextInput && !lab.showKeyMap) {
-                        if (sc == SDL_SCANCODE_ESCAPE) lab.panic();
+                        // shortcut: the accordion's function keys are fixed; make them assignable if anyone remaps them.
+                        if (lab.accordion_key(sc, true)) {}
+                        else if (sc == SDL_SCANCODE_ESCAPE) lab.panic();
                         else if (sc == lay.octaveUp || sc == SDL_SCANCODE_PAGEUP) { lab.set.octave = std::min(6, lab.set.octave + 1); lab.save_settings(); }
                         else if (sc == lay.octaveDown || sc == SDL_SCANCODE_PAGEDOWN) { lab.set.octave = std::max(0, lab.set.octave - 1); lab.save_settings(); }
-                        // shortcut: X is the accordion's mode thumb, fixed; make it assignable if anyone remaps it.
-                        else if (lab.accordion() && sc == SDL_SCANCODE_X) lab.accordionChords = !lab.accordionChords;
                         else if (sc == SDL_SCANCODE_SPACE && !lab.accordion()) lab.chord_down(Lab::kChordPlay);
                         else {
                             const int k = lab::piano_key_for(lab.set, sc);
@@ -5443,7 +5878,8 @@ int main(int argc, char** argv) {
                         }
                     }
                 }
-                if (e.type == SDL_KEYUP) lab.key_up(e.key.keysym.scancode == SDL_SCANCODE_SPACE ? Lab::kChordPlay : e.key.keysym.scancode);
+                if (e.type == SDL_KEYUP && !lab.accordion_key(e.key.keysym.scancode, false))
+                    lab.key_up(e.key.keysym.scancode == SDL_SCANCODE_SPACE ? Lab::kChordPlay : e.key.keysym.scancode);
                 // Holding L2 turns the D-pad and face buttons into the piano: LEFT/RIGHT move the cursor a
                 // note, UP/DOWN an octave, A plays the note, X picks it for the chord, Y plays the chord.
                 if (e.type == SDL_CONTROLLERAXISMOTION && e.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT) {
@@ -5484,6 +5920,8 @@ int main(int argc, char** argv) {
                 }
             }
             if (lab.testOffAt && SDL_TICKS_PASSED(SDL_GetTicks(), lab.testOffAt)) { lab.key_up(Lab::kTest); lab.testOffAt = 0; }
+            lab.now = SDL_GetTicks();
+            lab.tick();   // the accordion's Strum and Arp
             lab.player.voiceLimit = lab.voice_limit();
             host.set_midi_in_play(lab.active, 0, lab.voice_limit());
             host.poll();
@@ -5610,7 +6048,8 @@ int main(int argc, char** argv) {
                 if (shot && SDL_RenderReadPixels(renderer, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch) == 0)
                     SDL_SaveBMP(shot, (shotDir + (shotFrame == 10 ? "/notes.bmp" : "/chords.bmp")).c_str());
                 SDL_FreeSurface(shot);
-                lab.accordionChords = true;
+                lab.set.accSplit = false;   // the second picture: Both hands, all chords
+                lab.set.accChords = true;
                 if (shotFrame == 20 && shotMidi.empty()) running = false;
                 if (shotFrame == 20) lab.showMidiTab = true;
             }

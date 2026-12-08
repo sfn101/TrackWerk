@@ -34,9 +34,10 @@ struct Layout {
 };
 inline constexpr int kLayouts = 2;
 // Raised when the split layout's defaults change, so saved edits of the old one are dropped.
-inline constexpr int kSplitLayoutVersion = 5;
-// The split keyboard plays as a button accordion: 10 columns (left to right on the desk, both
-// hands) of 3 buttons (0 bottom, 1 home, 2 top). Button `col * 3 + row` is piano key `col * 3 + row`.
+inline constexpr int kSplitLayoutVersion = 6;
+// The split keyboard plays as a button accordion (specs/accessible-accordion.md): 10 columns (left to
+// right on the desk, both hands) of 3 buttons (0 bottom, 1 home, 2 top). Button `col * 3 + row` is piano
+// key `col * 3 + row`. Columns 1..8 play notes; the pinky columns 0 and 9 are function keys.
 inline constexpr int kAccordionCols = 10, kAccordionRows = 3, kAccordionKeys = kAccordionCols * kAccordionRows;
 const char* layout_name(int index);   // 0 the default (most keyboards), 1 the user's split keyboard
 Layout      default_layout(int index);
@@ -57,6 +58,13 @@ struct Settings {
     std::string audioOut;    // the audio output device's name, empty = the system's default
     // Gamepad: pad[f] is the button that does button f's job (kPadButtons order); pad[f] == f = as printed.
     std::array<int, 12> pad{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
+    // The accordion's switches (specs/accessible-accordion.md).
+    bool accSplit = true;        // Split (left chords, right melody), else Both hands
+    bool accRightStrum = false;  // Split: the right hand plays the last chord's notes instead of the scale
+    bool accChords = false;      // Both hands: every button a chord
+    bool accLatch = false;       // a chord keeps sounding after its key is let go
+    bool accColour = false;      // add9 / sus4 chords
+    int  accStrum = 0;           // 0 together, 1 strum, 2 arp
     Layout&       keys() { return layouts[static_cast<size_t>(layout)]; }
     const Layout& keys() const { return layouts[static_cast<size_t>(layout)]; }
 };

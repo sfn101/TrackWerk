@@ -64,6 +64,7 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 - **MODAL BAR:** the STK notice; help for Bar (the nine by name), Stick hardness, Strike position, Strike, Direct and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
 - **SAX:** the STK notice; help for Breath, Reed stiffness, Blow position, Breath noise, Vibrato, Vibrato rate, Attack, Reed aperture and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
 - **SHAKERS:** the STK notice; help for Instrument (the 23 by name), Energy, Decay, Objects, Resonance, Tune and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
+- **SITAR:** the STK notice; help for Pluck, Sustain, Bend, Pluck length and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
 
 ## Synths
 
@@ -336,3 +337,13 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 - **CPU:** 0.10 % (still) / 0.11 % (moving) of a PC core per voice (`--bench`; DX7 0.18 %, E.PIANO 0.17 %). Miyoo Mini estimate 8 %. The lightest of the batch.
 - **Level:** peak 0.60 on its first sound at 220 Hz, 1.3 dB under the DX7 (0.70); the presets peak 0.15–0.60 (Lab, first and second note). STK's instruments differ by 8 dB, so each has its own trim (0.6 over its measured peak); Water Drops (sparse: few drops in the Lab's window) is the quiet one.
 - **Not proved:** no render against STK's own demo program; the classes are STK's files, unchanged except the core's marked lines. Water Drops' level is a guess (too sparse to measure in the Lab's window). A drum-kit source like ANALOG PERC.
+
+### 153 SITAR (`stk_sitar`)
+
+- **Source:** STK, the Synthesis ToolKit in C++ 5.0.0 (and later fixes), Perry R. Cook and Gary P. Scavone, `thestk/stk` commit `6aacd357d76250bb7da2b1ddf675651828784bbc`, **MIT-style** (its LICENSE), through the STK core library (`native/vendor/stk`, target `pt-stk`).
+- **Port:** STK's Sitar unchanged, in a `tw_stk::Voice` (`tw_stk_folder.h`): one STK object per voice, made in the voice's constructor (the folder voice's placement-new), STK at 48 kHz set once. `start()` clears the string and plays the pluck (enveloped noise) from its start, the pitch starting off by Bend and gliding to the note: the second note equals a fresh voice (d = 0.0000). Struck.
+- **Controls:** macros A Pluck (the noise burst's level), B Sustain (centre = STK's: it rings longer high up), C Bend (how far off pitch the pluck starts; STK's 5 % at the centre). Knobs: Pluck, Sustain, Bend, Pluck length.
+- **Presets:** 8: Sitar, Long Drone, Short Pluck, Deep Bend, Straight, Soft Tanpura, Hard Strike, Noisy Buzz. Not tuned by ear yet.
+- **CPU:** 0.16 % (still) / 0.14 % (moving) of a PC core per voice (`--bench`; DX7 0.18 %, E.PIANO 0.17 %). Miyoo Mini estimate 11 %.
+- **Level:** peak 0.56 on its first sound at 220 Hz, 1.9 dB under the DX7 (0.70); the presets peak 0.38–0.75 (Lab, first and second note).
+- **Not proved:** no render against STK's own demo program; the classes are STK's files, unchanged except the core's marked lines. STK's Sitar is a simple model (one string, no sympathetic strings, no real jawari buzz): the bend is the sitar's most of it.

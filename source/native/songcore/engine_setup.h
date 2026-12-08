@@ -693,6 +693,7 @@ bool apply_instrument_preset(Engine* engine, Project& project, int id, const Ins
 
         // The .pti's own preset, if the file still has it.
         Instrument& ins = project.instruments[static_cast<size_t>(id)];
+        if (!builtin_sound_bank(*src.soundfontPath).empty()) ins.soundfontPath = src.soundfontPath;
         if (engine && ins.soundfontPath.has_value() &&
             engine->getSoundfontFilePresetName(sfPath.c_str(), src.sfBank, src.sfPreset) != "---") {
             ins.sfBank   = src.sfBank;

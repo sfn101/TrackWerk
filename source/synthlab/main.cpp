@@ -671,6 +671,12 @@ struct Slot {
     int  macro[3] = {128, 128, 128};
     studio::SynthParams params = studio::default_synth_params();
     int  xy[2] = {-1, -1};   // the XY pad's axes (xy_targets); -1 = the synth's default
+    // A built-in sound (specs/built-in-sounds.md): a bank in Sounds/Built-in and its preset, shaped by the macros
+    // (A Tone, B Attack, C Release: lab::shape_of). Stored in the instrument as /@sounds/<bank>.
+    bool isSound = false;
+    std::string bank;
+    int  sfBank = 0, sfPreset = 0;
+    bool missing = false;    // the bank is not on this computer: MISSING SOUND, and silence
 };
 
 struct Lab {
@@ -724,6 +730,130 @@ struct Lab {
     songcore::Project newSong;   // a new song's shared effects, for "back to defaults"
     Player player;
     Pictures pics;
+
+    // ── the built-in sounds and SoundFont files ──
+    lab::SoundCatalog sounds;   // read once at the start (scan_sounds)
+    std::string soundsDir;      // <app folder>/Sounds/Built-in
+    int  soundView = -1;        // the Synth tab: -1 the synth, 0..7 a group of built-in sounds, 8 SOUNDFONT FILE
+    // A SoundFont instrument's load, off the audio thread (the host's worker): to ask for, then being decoded.
+    bool sfAsk[2] = {}, sfWait[2] = {};
+    Uint32 sfStart[2] = {};
+    std::vector<pt::SfPreset> userPresets;   // SOUNDFONT FILE: the loaded file's PATCH list
+    std::string userPath;
+    std::string allBank;                     // All patches: the bank whose whole list is open
+
+    bool sound_loading(int id) const { return sfAsk[id] || sfWait[id]; }
+    bool bank_present(const std::string& bank) const {
+        std::error_code ec;
+        return std::filesystem::is_regular_file(std::filesystem::u8path(soundsDir + "/" + bank), ec);
+    }
+    // The macros onto the instrument: the filter and the ADSR overrides (lab::shape_of).
+    static void shape_sound(Instrument& in, const Slot& s) {
+        const lab::SoundShape sh = lab::shape_of(s.macro[0], s.macro[1], s.macro[2]);
+        in.filterType = sh.filterType;
+        in.filterCut = sh.filterCut;
+        in.sfOverrides.ampAttack = sh.attack;
+        in.sfOverrides.ampRelease = sh.release;
+    }
+    // Puts the slot's built-in sound on its instrument and asks for its load (poll_sounds). `fresh`: the old load
+    // is let go first, so the bank's own envelope comes back (an override, once applied, stays in a loaded sound).
+    void apply_sound(int id, bool fresh = false) {
+        Slot& s = slot[id];
+        Instrument& in = project().instruments[static_cast<size_t>(id)];
+        if (fresh) host->set_instrument_type(id, songcore::InstrumentType::SAMPLER);
+        host->set_instrument_type(id, songcore::InstrumentType::SOUNDFONT);   // frees a synth or a sample
+        in.soundfontPath = std::string(songcore::BUILTIN_SOUNDS_PREFIX) + s.bank;
+        in.sfBank = s.sfBank;
+        in.sfPreset = s.sfPreset;
+        shape_sound(in, s);
+        s.missing = !bank_present(s.bank);
+        host->push_instrument(id);
+        sfAsk[id] = !s.missing;   // a missing bank plays silence
+        sfWait[id] = false;
+        sfStart[id] = SDL_GetTicks();
+    }
+    // A built-in sound on the lit instrument: its starting macros, the hidden knobs back to the bank's own.
+    void pick_sound(const std::string& bank, int sfBank, int sfPreset, const int macro[3], const std::string& name) {
+        Slot& s = slot[active];
+        Instrument& in = ins();
+        const songcore::SFOverrides none{};
+        const bool fresh = in.instrumentType == songcore::InstrumentType::SOUNDFONT && in.sfOverrides != none;
+        s.isSynth = false;
+        s.isSound = true;
+        s.custom = false;
+        s.bank = bank;
+        s.sfBank = sfBank;
+        s.sfPreset = sfPreset;
+        for (int i = 0; i < 3; ++i) s.macro[i] = std::clamp(macro[i], 0, 255);
+        s.xy[0] = s.xy[1] = -1;
+        in.sfOverrides = none;
+        in.filterRes = 0;
+        in.name = name;
+        apply_sound(active, fresh);
+    }
+    // Your own .sf2 / .sf3, the classic way: the file, on its first preset (PATCH picks another).
+    bool load_user_soundfont(const std::string& path) {
+        std::vector<pt::SfPreset> list;
+        if (!pt::sf_read_preset_list(path.c_str(), list) || list.empty()) { status = "Not a SoundFont this player reads: " + path; return false; }
+        userPresets = list;
+        userPath = path;
+        Slot& s = slot[active];
+        s.isSynth = s.isSound = false;
+        Instrument& in = ins();
+        host->set_instrument_type(active, songcore::InstrumentType::SOUNDFONT);
+        in.soundfontPath = path;
+        in.sfBank = list[0].bank;
+        in.sfPreset = list[0].preset;
+        in.name = list[0].name;
+        in.filterType = "off";
+        in.sfOverrides = songcore::SFOverrides{};
+        host->push_instrument(active);
+        sfAsk[active] = true;
+        sfWait[active] = false;
+        sfStart[active] = SDL_GetTicks();
+        return true;
+    }
+    // Once a frame: the host's worker loads the sound, the old one plays until it is ready (the audio thread never waits).
+    void poll_sounds() {
+        host->poll_sf_load();
+        for (int id = 0; id < 2; ++id) {
+            if (sfAsk[id] && host->request_sf_preset(id)) { sfAsk[id] = false; sfWait[id] = true; }
+            if (sfWait[id] && !engine->soundfontLoadPending()) {
+                sfWait[id] = false;
+                host->push_instrument(id);   // a note reads its slot when it is scheduled
+                status = fmt("%s ready in %u ms", project().instruments[static_cast<size_t>(id)].name.c_str(),
+                             static_cast<unsigned>(SDL_GetTicks() - sfStart[id]));
+            }
+        }
+    }
+    // A .pti into instrument `id`. One naming a built-in sound whose bank is not here still loads, as a song does:
+    // MISSING SOUND, silent until the bank is back.
+    bool load_pti(int id, const std::string& path) {
+        if (host->load_instrument_preset(id, path)) {
+            read_slot(id);
+            if (project().instruments[static_cast<size_t>(id)].instrumentType == songcore::InstrumentType::SOUNDFONT) {
+                sfAsk[id] = true;
+                sfStart[id] = SDL_GetTicks();
+            }
+            return true;
+        }
+        std::string blob;
+        songcore::InstrumentPreset ip;
+        if (!pt_read_file(path.c_str(), blob) || !songcore::parse_instrument_preset_checked(blob, ip) ||
+            ip.instrument.instrumentType != songcore::InstrumentType::SOUNDFONT || !ip.instrument.soundfontPath ||
+            songcore::builtin_sound_bank(*ip.instrument.soundfontPath).empty())
+            return false;
+        host->set_instrument_type(id, songcore::InstrumentType::SOUNDFONT);
+        Instrument& in = project().instruments[static_cast<size_t>(id)];
+        Instrument copy = ip.instrument;
+        copy.id = in.id;
+        copy.sampleId = in.sampleId;
+        copy.sampleFilePath.reset();
+        in = copy;
+        host->push_instrument(id);
+        read_slot(id);
+        return true;
+    }
 
     // Changes what the callback reads: detach the hook (it waits for the callback), change, attach.
     template <class F> void with_player_stopped(F&& f) {
@@ -999,6 +1129,18 @@ struct Lab {
         Slot& s = slot[id];
         const Instrument& in = project().instruments[static_cast<size_t>(id)];
         s.isSynth = false;
+        s.isSound = s.missing = false;
+        if (in.instrumentType == songcore::InstrumentType::SOUNDFONT && in.soundfontPath) {
+            s.bank = songcore::builtin_sound_bank(*in.soundfontPath);
+            if (s.bank.empty()) return;   // your own file (SOUNDFONT FILE)
+            s.isSound = true;
+            s.sfBank = in.sfBank;
+            s.sfPreset = in.sfPreset;
+            lab::macros_of(in.filterType, in.filterCut, in.sfOverrides.ampAttack, in.sfOverrides.ampRelease, s.macro);
+            s.xy[0] = s.xy[1] = -1;
+            s.missing = !bank_present(s.bank);
+            return;
+        }
         if (!in.sampleFilePath) return;
         const int code = studio::uri_code(in.sampleFilePath->c_str());
         if (code < 0) return;
@@ -1064,6 +1206,14 @@ struct Lab {
     }
     void pick_model(int model, int variation) {
         Slot& s = slot[active];
+        soundView = -1;
+        if (ins().instrumentType == songcore::InstrumentType::SOUNDFONT) {   // a synth over a SoundFont: let it go
+            host->set_instrument_type(active, songcore::InstrumentType::SAMPLER);
+            if (s.isSound) { ins().filterType = "off"; ins().filterCut = 0; }   // the filter the Tone macro set
+            ins().sfOverrides = songcore::SFOverrides{};
+            sfAsk[active] = sfWait[active] = false;
+        }
+        s.isSound = false;
         s.model = model;
         s.variation = variation;
         s.custom = false;
@@ -3339,6 +3489,61 @@ bool check_sound_index(std::FILE* f, const std::string& root) {
     return ok && back && shipped;
 }
 
+// The /@sounds/ reference (specs/built-in-sounds.md, Saving): bank names that leave the folder refused; a .pti and a
+// song keep naming the sound, not a path; a missing bank loads as MISSING SOUND; a present one plays its preset.
+bool check_sound_ref(Lab& lab, std::FILE* f, const std::string& root) {
+    using songcore::builtin_sound_name_ok;
+    const bool names = builtin_sound_name_ok("GeneralUser-GS.sf2") && builtin_sound_name_ok("a b.SF3") &&
+                       !builtin_sound_name_ok("../x.sf2") && !builtin_sound_name_ok("a/b.sf2") && !builtin_sound_name_ok("a\\b.sf2") &&
+                       !builtin_sound_name_ok("C:x.sf2") && !builtin_sound_name_ok(".sf2") && !builtin_sound_name_ok("..x.sf2") &&
+                       !builtin_sound_name_ok("x.wav") && !builtin_sound_name_ok("") && !builtin_sound_name_ok(std::string(200, 'a') + ".sf2") &&
+                       songcore::builtin_sound_bank("/@sounds/../../secret.sf2").empty() &&
+                       songcore::resolve_media_path("/@sounds/../x.sf2", "", root) == "/@sounds/../x.sf2" &&
+                       songcore::resolve_media_path("/@sounds/x.sf2", lab.host->media_roots()) == songcore::resolve_case_insensitive(root + "/Sounds/Built-in/x.sf2");
+    // A missing bank: picked, saved, loaded into A, and through a song.
+    const int abc[3] = {40, 200, 90};
+    lab.active = 1;
+    lab.pick_sound("check-missing-bank.sf2", 0, 73, abc, "Flute");
+    const std::string pti = root + "/SynthLab/check-sound.pti";
+    bool missing = pt::ui::save_instrument_preset(*lab.host, *lab.fs, 1, pti) && lab.load_pti(0, pti);
+    const Slot& a = lab.slot[0];
+    const Instrument& ia = lab.project().instruments[0];
+    missing = missing && a.isSound && a.missing && a.bank == "check-missing-bank.sf2" && a.sfPreset == 73 && a.macro[0] == 40 &&
+              a.macro[1] == 200 && a.macro[2] == 90 && ia.soundfontPath && *ia.soundfontPath == "/@sounds/check-missing-bank.sf2" &&
+              !lab.sound_loading(0);
+    // A present bank (the first there is): its first preset round trips, still a reference, read through it.
+    std::string present = "no bank in Sounds/Built-in, not tried";
+    bool presentOk = true;
+    if (!lab.sounds.banks.empty()) {
+        const lab::SoundBank& b = lab.sounds.banks[0];
+        const pt::SfPreset& p = b.presets.back();
+        lab.active = 1;
+        lab.pick_sound(b.file, p.bank, p.preset, abc, p.name);
+        for (int i = 0; i < 3000 && lab.sound_loading(1); ++i) { lab.poll_sounds(); SDL_Delay(5); }
+        const Uint32 ms = SDL_GetTicks() - lab.sfStart[1];
+        presentOk = !lab.sound_loading(1) && pt::ui::save_instrument_preset(*lab.host, *lab.fs, 1, pti) && lab.load_pti(0, pti);
+        for (int i = 0; i < 3000 && lab.sound_loading(0); ++i) { lab.poll_sounds(); SDL_Delay(5); }
+        const Instrument& i0 = lab.project().instruments[0];
+        presentOk = presentOk && lab.slot[0].isSound && !lab.slot[0].missing && i0.soundfontPath &&
+                    *i0.soundfontPath == "/@sounds/" + b.file && i0.sfPreset == p.preset && lab.host->sf_preset_name(0) == p.name;
+        present = fmt("%s %d:%d \"%s\" loaded in %u ms, read back as \"%s\"", b.file.c_str(), p.bank, p.preset, p.name.c_str(), ms,
+                      lab.host->sf_preset_name(0).c_str());
+    }
+    // A song naming the missing bank: it keeps the reference, and the instrument shows MISSING SOUND.
+    lab.active = 1;
+    lab.pick_sound("check-missing-bank.sf2", 0, 73, abc, "Flute");
+    const std::string song = songcore::serialize_project(lab.project());
+    lab.host->load_project_blob(song, root + "/SynthLab/check-sound.ptp", root + "/SynthLab");
+    lab.read_slot(1);
+    const Instrument& i1 = lab.project().instruments[1];
+    const bool songOk = lab.slot[1].isSound && lab.slot[1].missing && i1.soundfontPath && *i1.soundfontPath == "/@sounds/check-missing-bank.sf2" &&
+                        i1.sfPreset == 73 && lab.slot[1].macro[1] == 200;
+    const bool ok = names && missing && presentOk && songOk;
+    if (f) std::fprintf(f, "%s: built-in sound reference (names %d, missing bank via .pti %d, song %d; present bank %d: %s)\n",
+                        ok ? "PASS" : "FAIL", names, missing, songOk, presentOk, present.c_str());
+    return ok;
+}
+
 int run_check(Lab& lab, const std::string& root) {
     const std::string path = root + "/SynthLab/check.pti";
     lab.active = 0;
@@ -4092,7 +4297,8 @@ int run_check(Lab& lab, const std::string& root) {
                                "TEST.syx in DX7 %d, in FM SYSEX %d)\n",
                             dx7Ok ? "PASS" : "FAIL", roundTrip, voices, editHeard, kept, reset, testDx7, testFm);
     }
-    const bool soundsOk = check_sound_index(f, root);
+    const bool indexOk = check_sound_index(f, root);
+    const bool soundsOk = check_sound_ref(lab, f, root) && indexOk;   // last: it loads a song
     if (f) std::fclose(f);
     return soundsOk && dx7Ok && moveOk && fmOk && same && midiOk && liveOk && capOk && layoutOk && muteOk && folderOk && visualsOk && kindsOk && knobsOk && releaseOk && picturesOk && ringCapOk && seqOk && envStopOk ? 0 : 1;
 }
@@ -4552,6 +4758,14 @@ int main(int argc, char** argv) {
         lab.player.sink = &host.midi_in_sink();
         lab.player.pianoSounding = &lab.sounding;
         lab.load_soundfont();
+        lab.soundsDir = root + "/" + songcore::BUILTIN_SOUNDS_FOLDER;
+        lab.sounds = lab::scan_sounds(lab.soundsDir);
+        if (std::FILE* log = std::fopen((root + "/SynthLab/sounds-log.txt").c_str(), "w")) {
+            std::fprintf(log, "Built-in sounds in %s: %d banks, %d sounds\n", lab.soundsDir.c_str(),
+                         static_cast<int>(lab.sounds.banks.size()), static_cast<int>(lab.sounds.sounds.size()));
+            for (const std::string& p : lab.sounds.problems) std::fprintf(log, "skipped: %s\n", p.c_str());
+            std::fclose(log);
+        }
         if (argc > 1 && !check) lab.load_midi(argv[1]);   // a .mid dropped on the exe
         // A and B start as the first synth's first preset.
         for (int i = 0; i < 2; ++i) {

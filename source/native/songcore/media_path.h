@@ -170,6 +170,11 @@ inline std::string builtin_sound_bank(const std::string& path) {
 inline std::string resolve_media_path(const std::string& path, const std::string& base_dir,
                                       const std::string& app_root) {
     if (path.empty() || path.rfind("/@mutable/",0)==0) return path;
+    if (path.rfind(BUILTIN_SOUNDS_PREFIX, 0) == 0) {   // a bad name stays as stored: it opens nothing
+        const std::string bank = builtin_sound_bank(path);
+        if (bank.empty() || app_root.empty()) return path;
+        return resolve_case_insensitive(app_root + "/" + BUILTIN_SOUNDS_FOLDER + "/" + bank);
+    }
     const bool absolute = path_is_absolute(path);
 
     std::string resolved = (!absolute && !base_dir.empty()) ? base_dir + "/" + path : path;
@@ -217,7 +222,8 @@ struct MediaRoots {
 // project, under the app folder, then in the song's Songs/ folder.
 inline std::string resolve_media_path(const std::string& path, const MediaRoots& roots) {
     const std::string first = resolve_media_path(path, roots.baseDir, roots.appRoot);
-    if (path.empty() || media_present(first)) return first;
+    // A built-in sound is only ever in Sounds/Built-in: missing there, it is missing (MISSING SOUND).
+    if (path.empty() || media_present(first) || path.rfind(BUILTIN_SOUNDS_PREFIX, 0) == 0) return first;
 
     const std::string rel = collected_media_path(path);
     std::vector<std::string> candidates;

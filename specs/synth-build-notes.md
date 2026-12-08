@@ -28,7 +28,6 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 
 - **E.PIANO** (mda ePiano): tremolo / autopan LFO (Modulation, LFO rate): the rack's Tremolo/auto-pan or a mod; Overdrive (soft clip per note): the rack's Distortion; stereo width (per-note pan): comes with stereo output.
 - **PIANO** (mda Piano): the stereo comb of Stereo width (a short delay added to L, taken from R): a stereo-widener effect for the rack; it cancels in mono.
-- **WURLEY** (STK Wurley): the Wurlitzer's tremolo (Tremolo, Tremolo rate: STK's controls 1 and 11), a hidden knob at 0: the rack's Tremolo or a mod.
 - **STK** (core): its effects were left out of the core (JCRev, NRev, PRCRev, FreeVerb, Chorus, Echo, PitShift, LentPitShift): the rack's reverb, chorus and delay do them.
 
 ## Built ahead (not shown yet)
@@ -61,7 +60,6 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 - **SCANNED:** the Palette MIT notice; help for Hammer, Timbre, Ring, Speed, Accent, Trigger, LPG decay, LPG colour, Out / Aux (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (the 64 masses, live and cheap: the obvious one, none yet). Decide the level trim at the listen.
 - **PHASE FLOCK:** the Palette MIT notice; help for Spread, Pull, Groups, Wave, Accent, Trigger, LPG decay, LPG colour, Out / Aux (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (the seven phases on a circle, none yet).
 - **SHAKERS:** the STK notice; help for Instrument (the 23 by name), Energy, Decay, Objects, Resonance, Tune and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
-- **WURLEY:** the STK notice; help for Velocity, Bark, Tine, Decay and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
 
 ## Synths
 
@@ -292,14 +290,7 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 
 ### 154 WURLEY (`stk_wurley`)
 
-- **Source:** STK, the Synthesis ToolKit in C++ 5.0.0 (and later fixes), Perry R. Cook and Gary P. Scavone, `thestk/stk` commit `6aacd357d76250bb7da2b1ddf675651828784bbc`, **MIT-style** (its LICENSE), through the STK core library (`native/vendor/stk`, target `pt-stk`).
-- **Port:** STK's Wurley (FM) unchanged, in a `tw_stk::Voice` (`tw_stk_folder.h`): one STK object per voice, made in the voice's constructor (the folder voice's placement-new), STK at 48 kHz set once. Its waves (sinewave, fwavblnk) are compiled in and shared (MemLoop). `start()` resets the four envelopes (and their times: `setValue` moves the sustain level), the waves' phases, the filter and the tremolo: the second note equals a fresh voice (d = 0.0000). Struck.
-- **Controls:** macros A Bark (the 1:4 pair's index: round to biting), B Tine (the fixed 510 Hz pair against the note's), C Velocity. Knobs: Velocity, Bark, Tine, Decay (the envelopes' decays, ¼–4× STK's) (shown); Tremolo (0), Tremolo rate (hidden).
-- **Presets:** 8: Wurlitzer, Soft Keys, Barking, Mellow Ballad, Bell Tine, Short Stab, Long Sustain, Dirty Reed. Not tuned by ear yet.
-- **CPU:** 0.27 % (still) / 0.28 % (moving) of a PC core per voice (`--bench`; DX7 0.18 %, E.PIANO 0.17 %). Miyoo Mini estimate 19 %.
-- **Level:** peak 0.44 on its first sound at 220 Hz, 4.0 dB under the DX7 (0.70); the presets peak 0.44–0.76 (Lab, first and second note).
-- **Effect kept aside:** the Wurlitzer's tremolo (STK's vibrato on the output), off and hidden.
-- **Not proved:** no render against STK's own demo program; the classes are STK's files, unchanged except the core's marked lines. Close to E.PIANO's ground; the listen decides whether both stay.
+- **Removed on 2026-12-08:** replaced by the built-in General MIDI sounds. Its number stays in `registry.txt` (numbers are never reused).
 
 ### 155 808 BASS (`bass_808`)
 

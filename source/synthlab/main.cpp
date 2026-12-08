@@ -736,7 +736,9 @@ struct Lab {
     // ── the built-in sounds and SoundFont files ──
     lab::SoundCatalog sounds;   // read once at the start (scan_sounds)
     std::string soundsDir;      // <app folder>/Sounds/Built-in
-    int  soundView = -1;        // the Synth tab: -1 the synth, 0..7 a group of built-in sounds, 8 SOUNDFONT FILE
+    // The Synth tab: -1 the synth, 0..7 a REAL INSTRUMENTS category's sounds, 8 SOUNDFONT FILE, 9 the categories.
+    static constexpr int kSoundFontFile = 8, kCategories = 9;
+    int  soundView = -1;
     // A SoundFont instrument's load, off the audio thread (the host's worker): to ask for, then being decoded.
     bool sfAsk[2] = {}, sfWait[2] = {};
     Uint32 sfStart[2] = {};
@@ -1623,9 +1625,49 @@ const char* const kSoundGroupInfo[lab::kSoundGroups] = {
     "Vibes, marimba, xylophone, bells, timpani, steel drums, world percussion, drum kits.",
     "The banks' synth leads, pads and sound effects; at the end, each bank's All patches."};
 
-// The groups, then SOUNDFONT FILE: picking one shows its list on the Sound tab.
-void sounds_list(Lab& lab) {
-    ImGui::SeparatorText("SOUNDS");
+// The catalog's entry for the slot's sound (its starting macros, its group), or nullptr (an All patches pick).
+const lab::Sound* sound_entry(const Lab& lab, const Slot& s) {
+    for (const lab::Sound& e : lab.sounds.sounds)
+        if (!e.all && e.bankFile == s.bank && e.sfBank == s.sfBank && e.sfPreset == s.sfPreset) return &e;
+    return nullptr;
+}
+
+// REAL INSTRUMENTS (the built-in sounds: its categories, then a category's list on the Sound tab) and SOUNDFONT
+// FILE, two entries at the top of the synth list. `f`: the search, upper case.
+void sound_entries(Lab& lab, const std::string& f) {
+    const bool real = f.empty() || std::string("REAL INSTRUMENTS").find(f) != std::string::npos;
+    const bool file = f.empty() || std::string("SOUNDFONT FILE").find(f) != std::string::npos;
+    if (!real && !file) return;
+    ImGui::SeparatorText("SAMPLED");
+    auto open = [&](int view) {
+        lab.soundView = view;
+        lab.tabStep = -lab.tab;   // to the Sound tab
+    };
+    const Slot& s = lab.slot[lab.active];
+    ImGui::Indent(10.f);
+    if (real) {
+        const bool on = lab.soundView == Lab::kCategories || (lab.soundView >= 0 && lab.soundView < lab::kSoundGroups) ||
+                        (lab.soundView < 0 && s.isSound);
+        // Picked again while on: back to the categories.
+        if (ImGui::Selectable("     REAL INSTRUMENTS##real", on)) open(Lab::kCategories);
+        text_tooltip("Realistic instruments from the built-in General MIDI banks: pick a category (Keys, Guitar, Strings...), "
+                     "then a sound, ordered by instrument.");
+        const std::string c = fmt("%d", static_cast<int>(std::count_if(lab.sounds.sounds.begin(), lab.sounds.sounds.end(),
+                                                                         [](const lab::Sound& e) { return !e.all; })));
+        ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(c.c_str()).x);
+        ImGui::TextDisabled("%s", c.c_str());
+    }
+    if (file) {
+        if (ImGui::Selectable("     SOUNDFONT FILE##file", lab.soundView == Lab::kSoundFontFile)) open(Lab::kSoundFontFile);
+        text_tooltip("Your own .sf2 or .sf3, the classic way: load the file, then pick the instrument inside it on PATCH. "
+                     "Kept apart from the built-in sounds.");
+    }
+    ImGui::Unindent(10.f);
+}
+
+// REAL INSTRUMENTS' 8 categories, each with its count; the problems the index scan skipped, if any.
+void sound_categories(Lab& lab) {
+    ImGui::SeparatorText("Categories");
     if (!lab.sounds.problems.empty()) {
         ImGui::SameLine();
         ImGui::TextColored(ImVec4(1.f, .8f, .3f, 1.f), "(%d skipped)", static_cast<int>(lab.sounds.problems.size()));
@@ -1633,24 +1675,19 @@ void sounds_list(Lab& lab) {
         for (size_t i = 0; i < lab.sounds.problems.size() && i < 20; ++i) all += lab.sounds.problems[i] + "\n";
         text_tooltip("Index lines or banks left out, never trusted (all of them in SynthLab\\sounds-log.txt):\n\n" + all);
     }
-    auto open = [&](int view) {
-        lab.soundView = view;
-        lab.tabStep = -lab.tab;   // to the Sound tab
-    };
+    if (lab.sounds.banks.empty()) { ImGui::TextDisabled("No banks in Sounds\\Built-in yet."); return; }
+    const Slot& s = lab.slot[lab.active];
+    const lab::Sound* playing = s.isSound ? sound_entry(lab, s) : nullptr;
     for (int g = 0; g < lab::kSoundGroups; ++g) {
         int n = 0;
-        for (const lab::Sound& s : lab.sounds.sounds) n += s.group == g;
-        if (ImGui::Selectable(fmt("%s##sg%d", lab::kSoundGroupNames[g], g).c_str(), lab.soundView == g)) open(g);
-        text_tooltip(fmt("%s\n\nRealistic instruments from the built-in General MIDI banks, one list ordered by instrument.", kSoundGroupInfo[g]));
+        for (const lab::Sound& e : lab.sounds.sounds) n += e.group == g;
+        if (ImGui::Selectable(fmt("%s##sg%d", lab::kSoundGroupNames[g], g).c_str(), playing && playing->group == g))
+            lab.soundView = g;
+        text_tooltip(kSoundGroupInfo[g]);
         const std::string c = fmt("%d", n);
         ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(c.c_str()).x);
         ImGui::TextDisabled("%s", c.c_str());
     }
-    if (lab.sounds.banks.empty()) ImGui::TextDisabled("No banks in Sounds\\Built-in yet");
-    ImGui::Spacing();
-    if (ImGui::Selectable("SOUNDFONT FILE", lab.soundView == 8)) open(8);
-    text_tooltip("Your own .sf2 or .sf3, the classic way: load the file, then pick the instrument inside it on PATCH. "
-                 "Kept apart from the built-in groups.");
 }
 
 // A macro's position as heard: what the instrument does there.
@@ -1660,13 +1697,6 @@ std::string sound_macro_text(int i, int v) {
     if (i == 0) return fmt(std::strcmp(s.filterType, "lp") == 0 ? "darker %02X" : "thinner %02X", s.filterCut);
     const double secs = 0.001 * std::pow(10000.0, (i == 1 ? s.attack : s.release) / 255.0);   // tsf_ovr_to_secs
     return secs < 1.0 ? fmt("%.0f ms", secs * 1000.0) : fmt("%.1f s", secs);
-}
-
-// The catalog's entry for the slot's sound (its starting macros, its group), or nullptr (an All patches pick).
-const lab::Sound* sound_entry(const Lab& lab, const Slot& s) {
-    for (const lab::Sound& e : lab.sounds.sounds)
-        if (!e.all && e.bankFile == s.bank && e.sfBank == s.sfBank && e.sfPreset == s.sfPreset) return &e;
-    return nullptr;
 }
 
 // SOUNDFONT FILE: your own .sf2 / .sf3, as on INSTRUMENT: LOAD the file, then the instrument inside it on PATCH.
@@ -1738,17 +1768,26 @@ void sounds_page(Lab& lab) {
     int group = lab.soundView;
     if (group < 0) {
         const lab::Sound* e = s.isSound ? sound_entry(lab, s) : nullptr;
-        group = e ? e->group : s.isSound ? lab::kSoundGroups - 1 : 8;
+        group = e ? e->group : s.isSound ? lab::kSoundGroups - 1 : Lab::kSoundFontFile;
     }
-    if (group >= lab::kSoundGroups) {
+    if (group == Lab::kSoundFontFile) {
         ImGui::SeparatorText("SOUNDFONT FILE");
         user_soundfont_view(lab);
         return;
     }
-    ImGui::SeparatorText(lab::kSoundGroupNames[group]);
-    const std::vector<lab::ListedSound> list = lab::group_list(lab.sounds, group);
+    // Where you are: REAL INSTRUMENTS > the category, and one click back to the categories.
+    const bool categories = group == Lab::kCategories;
+    ImGui::BeginDisabled(categories);
+    if (ImGui::Button("< CATEGORIES")) lab.soundView = Lab::kCategories;
+    ImGui::EndDisabled();
+    text_tooltip("Back to REAL INSTRUMENTS' categories. Picking REAL INSTRUMENTS in the list does the same.");
+    ImGui::SameLine();
+    if (categories) ImGui::TextUnformatted("REAL INSTRUMENTS");
+    else ImGui::Text("REAL INSTRUMENTS  >  %s", lab::kSoundGroupNames[group]);
     ImGui::BeginChild("soundlist", ImVec2(300, std::max(240.f, ImGui::GetContentRegionAvail().y)), ImGuiChildFlags_Borders);
-    if (list.empty()) ImGui::TextDisabled(lab.sounds.banks.empty() ? "No banks in Sounds\\Built-in yet." : "No sounds in this group.");
+    const std::vector<lab::ListedSound> list = categories ? std::vector<lab::ListedSound>() : lab::group_list(lab.sounds, group);
+    if (categories) sound_categories(lab);
+    else if (list.empty()) ImGui::TextDisabled(lab.sounds.banks.empty() ? "No banks in Sounds\\Built-in yet." : "No sounds in this category.");
     for (const lab::ListedSound& l : list) {
         const lab::Sound& e = *l.sound;
         const bool sel = e.all ? lab.allBank == e.bankFile
@@ -1882,7 +1921,6 @@ void synth_list(Lab& lab) {
         return ca < cb;
     });
 
-    sounds_list(lab);
     ImGui::SeparatorText("SYNTHS");
     ImGui::SetNextItemWidth(-1);
     ImGui::InputTextWithHint("##filter", "Search synths", lab.filter, sizeof lab.filter);
@@ -1897,6 +1935,7 @@ void synth_list(Lab& lab) {
     std::string f = lab.filter;
     std::transform(f.begin(), f.end(), f.begin(), ::toupper);
     auto upper = [](std::string t) { std::transform(t.begin(), t.end(), t.begin(), ::toupper); return t; };
+    sound_entries(lab, f);
     for (size_t k : order) {
         const int m = entries[k];
         const char* merged = merged_name(m);
@@ -5144,7 +5183,8 @@ int main(int argc, char** argv) {
     // the Instrument tab as instrument.bmp; quits. Run with SDL_AUDIODRIVER=disk to keep it silent.
     const std::string synthShotDir = argc > 2 && std::strcmp(argv[1], "--shot-synths") == 0 ? argv[2] : "";
     const std::string shotDir = argc > 2 && std::strcmp(argv[1], "--shot") == 0 ? argv[2] : "";
-    // --shot-sounds <folder>: the Sound tab in a hidden window: a Winds sound loading, loaded, a missing bank, SOUNDFONT FILE.
+    // --shot-sounds <folder>: the Sound tab in a hidden window: a Winds sound loading, loaded (Tone down, a note held), the
+    // categories, a missing bank, SOUNDFONT FILE.
     const std::string soundShotDir = argc > 2 && std::strcmp(argv[1], "--shot-sounds") == 0 ? argv[2] : "";
     const std::string shotMidi = !shotDir.empty() && argc > 3 ? argv[3] : "";
     const Uint32 shotWaitMs = argc > 4 ? static_cast<Uint32>(std::clamp(std::atoi(argv[4]), 1, 600)) * 1000u : 4000u;
@@ -5437,8 +5477,15 @@ int main(int argc, char** argv) {
                         }
                     step = 1;
                 } else if (step == 1 && shotFrame == 5) { save("sounds-loading.bmp"); step = 2; }
-                else if (step == 2 && !lab.sound_loading(lab.active)) { lab.slot[lab.active].macro[0] = 70; lab.key_down(Lab::kTest, 24); step = 3; shotFrame = 0; }
-                else if (step == 3 && shotFrame == 30) { save("sounds-winds.bmp"); lab.key_up(Lab::kTest); step = 4; }
+                else if (step == 2 && !lab.sound_loading(lab.active)) {   // Tone down: a darker wave, a low-pass picture
+                    lab.slot[lab.active].macro[0] = 70;
+                    Lab::shape_sound(lab.ins(), lab.slot[lab.active]);
+                    lab.host->push_instrument(lab.active);
+                    lab.key_down(Lab::kTest, 24);
+                    step = 3; shotFrame = 0;
+                }
+                else if (step == 3 && shotFrame == 30) { save("sounds-winds.bmp"); lab.key_up(Lab::kTest); lab.soundView = Lab::kCategories; step = 7; shotFrame = 0; }
+                else if (step == 7 && shotFrame == 5) { save("sounds-categories.bmp"); step = 4; }
                 else if (step == 4) {
                     const int mid[3] = {128, 128, 128};
                     lab.soundView = 7;

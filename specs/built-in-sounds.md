@@ -30,10 +30,15 @@ the SoundFont player TrackWerk already has: SF2 and SF3, with only the chosen in
 
 ## Browsing
 
-- **Groups first.** Picking a sound, in the Lab now and in the Studio later, starts with a group.
+- **One entry: REAL INSTRUMENTS.** The built-in sounds are one entry among the synths, so the main
+  list stays short. SOUNDFONT FILE (your own .sf2 / .sf3) is its own entry next to it, picked the
+  classic way.
+- **Categories first.** Picking REAL INSTRUMENTS, in the Lab now and in the Studio later, opens its
+  categories. A line above the list always says where you are ("REAL INSTRUMENTS > Winds") and what
+  plays, and one click (< CATEGORIES, or REAL INSTRUMENTS again) goes back to the categories.
   There are 8, kept few on purpose:
 
-  | Group | Inside |
+  | Category | Inside |
   |---|---|
   | Keys | Pianos, electric pianos, organs, harpsichord, clavinet |
   | Guitar & Plucked | Guitars (acoustic, nylon, clean, jazz, overdrive, distortion), harp, banjo, sitar, koto, ukulele, mandolin |
@@ -44,7 +49,7 @@ the SoundFont player TrackWerk already has: SF2 and SF3, with only the chosen in
   | Percussion | Vibes, marimba, xylophone, bells, timpani, steel drums, world percussion, drum kits |
   | Synth & FX | The banks' synth leads, pads and sound effects |
 
-- **Then one scrolling list** of every sound in the group, ordered by instrument, so all the flutes
+- **Then one scrolling list** of every sound in the category, ordered by instrument, so all the flutes
   sit together, then the recorders, then the pan pipes.
 - **Names say what the sound is** ("Alto Sax", "Nylon Guitar"). When two banks have the same
   instrument, a short bank tag tells them apart: "Flute", "Flute · FF14", "Flute · GU".

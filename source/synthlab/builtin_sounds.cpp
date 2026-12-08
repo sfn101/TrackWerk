@@ -157,6 +157,10 @@ std::vector<ListedSound> group_list(const SoundCatalog& c, int group) {
     for (const Sound& s : c.sounds) if (s.group == group) out.push_back({&s, s.name});
     std::stable_sort(out.begin(), out.end(), [&](const ListedSound& a, const ListedSound& b) {
         if (a.sound->order != b.sound->order) return a.sound->order < b.sound->order;
+        // A GS variation (bank 8: Italian Accordion) after every bank's main one, so the same sounds sit together.
+        if (a.sound->sfBank != b.sound->sfBank) return a.sound->sfBank < b.sound->sfBank;
+        // Two banks with different sounds on one number (kit 56: SFX Kit, Marching Snare): each sound's banks together.
+        if (lower(a.sound->name) != lower(b.sound->name)) return lower(a.sound->name) < lower(b.sound->name);
         return bankOrder[a.sound->bankFile] < bankOrder[b.sound->bankFile];
     });
     // The same name from another bank (or All patches, one per bank): the later ones say whose they are.

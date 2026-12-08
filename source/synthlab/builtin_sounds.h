@@ -54,7 +54,7 @@ std::string parse_sound_index(const std::string& text, const std::string& indexN
 SoundCatalog scan_sounds(const std::string& dir);
 
 // One group's list, ordered by instrument (the General MIDI number, so flutes sit together, then recorders),
-// then by bank. Each label says what the sound is, with the bank's tag when another bank has the same name.
+// then the bank's variation number (main sounds before GS variations), then by bank. Each label says what the sound is, with the bank's tag when another bank has the same name.
 struct ListedSound { const Sound* sound; std::string label; };
 std::vector<ListedSound> group_list(const SoundCatalog& c, int group);
 

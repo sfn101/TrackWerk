@@ -13,3 +13,4 @@
 137 nes
 138 ay8910
 139 sn76489
+140 analog_clap

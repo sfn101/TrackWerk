@@ -31,7 +31,7 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 
 ## Built ahead (not shown yet)
 
-_None yet._
+- **ANALOG CLAP, ANALOG PERC, UNDERTOW, SCANNED, PHASE FLOCK** (Palette engines): each engine's stereo mode (OUT / AUX as L / R) is built in and off; a stereo output sets `EngineParameters::stereo`.
 
 ## Open core items (found while building)
 
@@ -50,6 +50,7 @@ _None yet._
 - **NES:** the same LGPL-2.1 notice as GAME BOY (Nes_Snd_Emu, Blip_Buffer); help for Channel, Duty, Volume, Envelope, Env speed, the sweep and noise knobs, Length, Clock and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
 - **AY-3-8910:** ayumi's MIT notice (Peter Sovietov) in `docs/licenses/THIRD-PARTY-NOTICES.md`; help for Chip, Mixer, Volume, Envelope, Env shape, Env pitch, Noise period, Env time, Clock and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (the envelope shape, none yet). Keep `/Gy-` on `ayumi_build.cpp` when it moves (its `synth.cmake` goes with the folder).
 - **SN76489:** emu76489's MIT notice (Mitsutaka Okazaki) in `docs/licenses/THIRD-PARTY-NOTICES.md`; help for Channel, Volume, Noise type, Noise pitch, Detune, Clock and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
+- **ANALOG CLAP:** the MIT notice for Plaits Palette (Emilie Gillet; Lyle Mills, Dylan Bolink and contributors) in `docs/licenses/THIRD-PARTY-NOTICES.md` (once, for every Palette synth and the core); help for Hands, Tone, Room, Spread, Accent, Trigger, Out / Aux (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
 
 ## Synths
 
@@ -174,3 +175,16 @@ _None yet._
 - **Level:** peak 0.48 on its first sound (Square Lead) at 220 Hz, 3.3 dB under the DX7 (0.70), its RMS (0.44) beside the other chips' squares. The 14 presets peak 0.15–1.04 at 220 Hz (scratch render at 55, 220 and 880 Hz; the periodic-noise bass, a 1-in-16 pulse, is one-sided and the highest).
 - **Built ahead:** nothing (the Game Gear's stereo is there in the core for later).
 - **Not proved:** no render against another SN76489 emulator (MAME's, Maxim's SMS Power core). Not compiled with GCC or Clang here (`emu76489.c` builds as C on both; the C++ build and the namespace are ours and use nothing MSVC-only).
+
+### 140 ANALOG CLAP (`analog_clap`)
+
+- **Source:** the Clap engine, Dylan Bolink, from Plaits Palette (Plaits alt firmware), `lylepmills/eurorack` commit `0f5d155fcc3fb67753b4a4fc0217556a98b827d6`, **MIT** (each file's SPDX line; the repository's README: STM32F code MIT).
+- **Port:** one engine per voice on stock Plaits through the Palette core's shim (`native/vendor/plaits_palette`): Palette's `engine2` files in `upstream/`, compiled in the folder's `engine.cpp` only. 48 kHz, blocks of 12, the note from `hz` on every block (within 0.2 cent: stock Plaits' pitch table, as models 0–23). `start()` resets the engine, the low-pass gate, the limiter and the voice's noise generator: every note starts as a fresh voice. Self-enveloped (Palette's registry: `already_enveloped`, OUT and AUX at 0.8), so the low-pass gate never runs. Struck. The engine's noise comes from the voice's own generator (stmlib's LCG, seeded at every note), so every clap of a preset is the same hit; on the module the noise runs on and each hit differs a little (a struck folder synth must not depend on the last note: the Lab check).
+- **Controls:** macros A Hands (1–7, centre the 808's four), B Tone (the band's width around its centre), C Room (each slap's length and the room tail). The note places the band (C4 = the 808's). Knobs: Spread (below centre the slaps tighten to 4 ms; above, the hands loosen: uneven gaps, levels and lengths) (Palette's fourth knob, TWIST; centre = the stock sound), Accent (the module's LEVEL: the strike's level; 80 % = LEVEL unpatched) (shown); Trigger (Strike = TRIG patched, a rising edge at the note; Free run = TRIG unpatched), LPG decay, LPG colour, Out / Aux (hidden). Free run: claps keep coming at random, Hands their density. Out / Aux: AUX is the hands alone (no room), the band's top an octave up. LPG decay and colour do nothing here (self-enveloped).
+- **Kept:** the room tail: the 808 clap's own reverb circuit (a filtered noise tail), part of the sound, not an effect the rack would add.
+- **Presets:** 11: 808 Clap, Tight Clap, Snap, Two Hands, Loose Crowd, Big Room, Dark Clap, Bright Clap, Dry Hands (AUX), Soft Clap, Applause (free run). Not tuned by ear yet.
+- **CPU:** 0.32 % (still) / 0.33 % (moving) of a PC core per voice (`--bench`), under P SNARE (0.39 %), twice the DX7 (0.15 %). Miyoo Mini estimate 23 %.
+- **Level:** peak 0.49 on its first sound at 220 Hz, 3.1 dB under the DX7 (0.70); the 11 presets peak 0.38–0.74 (scratch render at 55, 220 and 880 Hz).
+- **Built ahead:** the engine's stereo mode (each hand panned, the room in the middle), off: a stereo output only sets `EngineParameters::stereo`.
+- **Against the first build** (Palette's changed base headers copied, branch `claude/synth-b4-plaits-alt-d12ec8`): the same engine maths; with stock Plaits' pitch reference set to 48 kHz (scratch) every preset renders bit-identical to it. As built, notes are up to 0.2 cent apart, so the waves drift apart in phase; peaks within 0.04.
+- **Not proved:** no render against Palette's own desktop host; the engine is Palette's file, the host follows Plaits' `voice.cc`.

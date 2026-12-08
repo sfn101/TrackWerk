@@ -56,6 +56,7 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 - **SCANNED:** the Palette MIT notice; help for Hammer, Timbre, Ring, Speed, Accent, Trigger, LPG decay, LPG colour, Out / Aux (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (the 64 masses, live and cheap: the obvious one, none yet). Decide the level trim at the listen.
 - **PHASE FLOCK:** the Palette MIT notice; help for Spread, Pull, Groups, Wave, Accent, Trigger, LPG decay, LPG colour, Out / Aux (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (the seven phases on a circle, none yet).
 - **CLARINET:** STK's MIT-style notice (Perry R. Cook, Gary P. Scavone) in `docs/licenses/THIRD-PARTY-NOTICES.md` (once, for every STK synth and the core); help for Breath, Reed stiffness, Breath noise, Vibrato, Vibrato rate, Attack, Reed aperture and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
+- **BRASS:** the STK notice; help for Breath, Lip tension, Slide, Vibrato, Vibrato rate, Attack and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
 
 ## Synths
 
@@ -252,3 +253,14 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 - **Level:** peak 0.51 on its first sound at 220 Hz, 2.8 dB under the DX7 (0.70); the presets peak 0.22–0.65 (Lab, first and second note).
 - **Kept:** the breath vibrato and noise: part of the player's breath (STK's own), not a rack effect.
 - **Not proved:** no render against STK's own demo program; the classes are STK's files, unchanged except the core's marked lines.
+
+### 146 BRASS (`stk_brass`)
+
+- **Source:** STK, the Synthesis ToolKit in C++ 5.0.0 (and later fixes), Perry R. Cook and Gary P. Scavone, `thestk/stk` commit `6aacd357d76250bb7da2b1ddf675651828784bbc`, **MIT-style** (its LICENSE), through the STK core library (`native/vendor/stk`, target `pt-stk`).
+- **Port:** STK's Brass unchanged, in a `tw_stk::Voice` (`tw_stk_folder.h`): one STK object per voice, made in the voice's constructor (the folder voice's placement-new), STK at 48 kHz set once. `start()` clears the bore and the lip filter, resets the envelope (and puts STK's ADSR times back: `ADSR::setValue` changes the sustain level), the vibrato: the second note equals a fresh voice (d = 0.0000). Lip tension and slide are set again after every pitch change (STK's `setFrequency` retunes the lips to the note). Blown: holds while the note does.
+- **Controls:** macros A Breath (soft to brassy), B Lips (the lip tension against the note: low, a lower mode or a growl; high, it jumps up a mode), C Vibrato. Knobs: Breath, Lip tension, Slide, Vibrato, Vibrato rate (shown); Attack (hidden).
+- **Presets:** 9: Trumpet, Soft Horn, Bright Brass, Trombone, Growl, Muted Lips, Vibrato Lead, Swell Section, Overtone. Not tuned by ear yet.
+- **CPU:** 0.18 % (still) / 0.18 % (moving) of a PC core per voice (`--bench`; DX7 0.18 %, E.PIANO 0.17 %). Miyoo Mini estimate 13 %.
+- **Level:** peak 0.34 on its first sound at 220 Hz, 6.3 dB under the DX7 (0.70); the presets peak 0.14–1.01 (Lab, first and second note). STK's Brass is quiet (about 0.02), so the voice's gain is 16. **Hot:** Growl peaks at 1.01 (a growl is a lip-mode fight, it swings); Swell Section first clipped at 330 Hz (its slow attack let the lips lock high); a shorter Attack tamed it.
+- **Kept:** the breath vibrato (STK's own).
+- **Not proved:** no render against STK's own demo program; the classes are STK's files, unchanged except the core's marked lines. The lips can lock onto a different mode than the note (a brass player's cracked note): some Lip tension and note pairs sound an octave or a fifth off. That's the model; the presets keep to tensions that speak at the note.

@@ -1,0 +1,21 @@
+STK, the Synthesis ToolKit in C++ 5.0.0 (and later fixes), Perry R. Cook and Gary P. Scavone
+https://github.com/thestk/stk
+commit 6aacd357d76250bb7da2b1ddf675651828784bbc
+licence: MIT-style (LICENSE, read in that commit). Its request to send modifications to the authors is, in its own
+words, not a binding provision.
+
+Only the classes the Synth Lab's STK synths need, unchanged in include/ and src/ except where marked `// TrackWerk:`
+behind TW_STK (defined by the pt-stk target):
+- Noise, Shakers: a random generator per object (STK uses the C library's global rand(), and Noise's default seed
+  reads the clock), so a voice's sound doesn't depend on other voices or other code, and a voice can reseed at a note.
+- ModalBar, Mandolin, Wurley: their rawwaves (marmstk1, mand1..12, sinewave, fwavblnk) come from memory, not files.
+Ours (GPL-3.0-or-later): include/tw_stk.h, src/tw_stk.cpp (STK's set-up at 48 kHz without printing; MemWvIn and
+MemLoop, FileWvIn and FileLoop on a compiled-in table, shared by every voice), src/tw_rawwaves.cpp (the rawwave data,
+generated from STK's rawwaves/ in that commit, same licence as STK).
+
+Left out: STK's effects (reverbs, chorus, echo, pitch shift), its audio and MIDI I/O, file writing, the other
+instruments. FileWvIn, FileLoop and FileRead are compiled because the instruments' classes derive from them; no file is
+ever opened.
+
+Real time: STK objects allocate (delay lines, filter coefficients, the sample-rate alert list) when they are made, and
+never while they tick. Shakers allocates when its type changes, so a voice keeps one per type.

@@ -10,3 +10,4 @@
 134 opl3
 135 opll
 136 gameboy
+137 nes

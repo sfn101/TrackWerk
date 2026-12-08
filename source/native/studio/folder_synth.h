@@ -46,6 +46,10 @@ public:
     // FM SYSEX keeps it), or nullptr: called before every render, the bytes valid until the next call. A synth
     // that keeps no patch (all but DX7) ignores it.
     virtual void set_patch(const uint8_t* packed) { (void)packed; }
+    // The note-off, before the next render, for a synth whose info says ownsRelease: it plays its own release
+    // from here (a pipe dying away, a pad fading) and must then fall silent; the host neither fades nor cuts it.
+    // Without ownsRelease it is never called and the instrument's envelope ends the note.
+    virtual void release() {}
 };
 
 struct FolderSynthInfo {
@@ -62,6 +66,7 @@ struct FolderSynthInfo {
     std::size_t voiceAlign;            // at most 16
     FolderVoice* (*construct)(void* memory);
     int         macroRoles[3] = {0, 0, 0};   // studio::ControlRole of each macro; 0: from its name
+    bool        ownsRelease = false;         // ends its own notes: gets FolderVoice::release() at the note-off
 };
 
 inline constexpr int kFirstFolderModel = 128;   // built-in models are 0..127

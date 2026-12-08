@@ -182,7 +182,7 @@ public:
  static constexpr float kDecayedSeconds = 1.5f;
  bool decayed() const;
  // The note-off. A synth that ends its own notes (owns_release: the SID with its ADSR on, a DX patch with
- // its gate held) plays its release from here and rings out like a struck model; the host then neither
+ // its gate held, a folder synth with ownsRelease) plays its release from here and rings out like a struck model; the host then neither
  // fades it nor cuts it, and frees the voice once decayed(). Audio thread.
  bool owns_release() const;
  void release();

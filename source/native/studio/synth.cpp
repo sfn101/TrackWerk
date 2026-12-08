@@ -950,9 +950,10 @@ struct Synth::State {
     folderControls[i]=params[i]>=0?params[i]:named&&f->presets[var].controls?f->presets[var].controls[i]:f->controls[i].def;
    folderVoice->set_patch(fmVoiceSet?fmVoice.data():nullptr);   // DX7: the voice the instrument keeps
    if(strike)folderVoice->start(hz);
+   if(releaseEdge&&f->ownsRelease)folderVoice->release();
    folderVoice->render(out,size,hz,a,b,c,folderControls);
    for(int i=0;i<size;++i)out[i]=std::isfinite(out[i])?std::clamp(out[i],-2.f,2.f):0.f;
-   strike=false;return;
+   strike=false;releaseEdge=false;return;
   }
   if(model<24){
    const bool lpg=plaits_lpg(model);
@@ -1307,6 +1308,7 @@ bool Synth::decayed() const{
 bool Synth::owns_release() const{
  if(code_<0)return false;
  const int model=model_id(code_);
+ if(model>=kFirstFolderModel){const auto* f=folder_synth(model);return f&&f->ownsRelease;}
  return (model==kSidChipModel&&sid_adsr_on(s_->params))||dx_held(model,s_->params);
 }
 void Synth::release(){if(!s_->released){s_->released=true;s_->releaseEdge=true;}}

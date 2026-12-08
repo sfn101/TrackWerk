@@ -3810,6 +3810,20 @@ int run_check(Lab& lab, const std::string& root) {
             d.release();
             const double dxAfter = (rms(d, 96000), rms(d, 4800));
             if (!dxOwns || !(dxHeld > 1e-3) || !(dxAfter < dxHeld * .5)) bad += fmt(" DX release (%.4f %.4f)", dxHeld, dxAfter);
+            // Folder synths with their own release: they still sound after the note-off, then fall silent.
+            for (int n = 0; n < studio::folder_built_count(); ++n) {
+                const int m = studio::folder_built_model(n);
+                const auto* fi = studio::folder_synth(m);
+                const int code = studio::preset_code(m, 0);
+                studio::Synth s;
+                s.start(code); s.update(code, studio::default_synth_params());
+                if (s.owns_release() != fi->ownsRelease) bad += fmt(" folder %d owns_release", m);
+                if (!fi->ownsRelease || fi->struck) continue;
+                const double on = rms(s, 24000);
+                s.release();
+                const double tail = rms(s, 480), end = (rms(s, 480000), rms(s, 4800));
+                if (!(tail > on * .05) || !(end < on * .01)) bad += fmt(" folder %d release (%.3f %.3f %.4f)", m, on, tail, end);
+            }
             studio::Synth plain;   // untouched knobs: no note-off of its own, as before
             plain.start(sid); plain.update(sid, studio::default_synth_params());
             if (plain.owns_release()) bad += " SID owns release unset";

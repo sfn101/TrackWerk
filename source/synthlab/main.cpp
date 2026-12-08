@@ -4953,7 +4953,57 @@ int dead_knobs(const char* path) {
     return 0;
 }
 
+// `synthlab --sound-report <file>`: the built-in banks' numbers for specs/built-in-sounds-notes.md: size, presets, curated
+// sounds, skipped lines; then every curated sound loaded as the app loads it (one preset cut out of the bank, then
+// tsf_load_memory, as AudioEngine::parseSoundfont), timed, with the memory it holds (the process's private bytes
+// while it is loaded). SF3 decodes its samples here: the slowest is what a handheld waits for, several times longer.
+int sound_report(const char* out) {
+    std::FILE* f = std::fopen(out, "w");
+    if (!f) return 1;
+    const std::string dir = pt::ui::default_app_root() + "/" + songcore::BUILTIN_SOUNDS_FOLDER;
+    const lab::SoundCatalog c = lab::scan_sounds(dir);
+    std::fprintf(f, "Built-in sounds in %s: %d banks, %d sounds\n", dir.c_str(), static_cast<int>(c.banks.size()),
+                 static_cast<int>(c.sounds.size()));
+    for (const std::string& p : c.problems) std::fprintf(f, "skipped: %s\n", p.c_str());
+    auto privateBytes = [] {
+        PROCESS_MEMORY_COUNTERS_EX m{};
+        GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&m), sizeof m);
+        return static_cast<double>(m.PrivateUsage);
+    };
+    for (const lab::SoundBank& b : c.banks) {
+        const std::string path = dir + "/" + b.file;
+        double total = 0, slowest = 0, memTotal = 0, memMost = 0;
+        std::string slowName, bigName;
+        int n = 0, failed = 0;
+        for (const lab::Sound& s : c.sounds) {
+            if (s.bankFile != b.file || s.all) continue;
+            const double before = privateBytes();
+            const auto t0 = std::chrono::steady_clock::now();
+            std::vector<uint8_t> trimmed;
+            tsf* h = pt::sf_build_trimmed_font(path.c_str(), s.sfBank, s.sfPreset, trimmed) && trimmed.size() < 0x7FFFFFFF
+                         ? tsf_load_memory(trimmed.data(), static_cast<int>(trimmed.size())) : nullptr;
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+            std::vector<uint8_t>().swap(trimmed);
+            const double mb = (privateBytes() - before) / 1048576.0;
+            if (!h) { ++failed; std::fprintf(f, "  FAILED %s %d:%d %s\n", b.file.c_str(), s.sfBank, s.sfPreset, s.name.c_str()); continue; }
+            tsf_close(h);
+            ++n;
+            total += ms;
+            memTotal += mb;
+            if (ms > slowest) { slowest = ms; slowName = s.name; }
+            if (mb > memMost) { memMost = mb; bigName = s.name; }
+        }
+        std::fprintf(f, "\n%s (tag %s): %.1f MB, %d presets, %d curated (+ All patches)\n", b.file.c_str(), b.tag.c_str(),
+                     b.bytes / 1048576.0, static_cast<int>(b.presets.size()), b.curated);
+        if (n) std::fprintf(f, "  load: %.0f ms average, slowest %.0f ms (%s); memory: %.2f MB average, most %.2f MB (%s); %d failed\n",
+                            total / n, slowest, slowName.c_str(), memTotal / n, memMost, bigName.c_str(), failed);
+    }
+    std::fclose(f);
+    return 0;
+}
+
 int main(int argc, char** argv) {
+    if (argc > 2 && std::strcmp(argv[1], "--sound-report") == 0) return sound_report(argv[2]);
     if (argc > 2 && std::strcmp(argv[1], "--dump-synths") == 0) return dump_synths(argv[2]);
     if (argc > 3 && std::strcmp(argv[1], "--fm-compare") == 0) return fm_compare(argv[2], argv[3]);
     if (argc > 2 && std::strcmp(argv[1], "--dead-knobs") == 0) return dead_knobs(argv[2]);

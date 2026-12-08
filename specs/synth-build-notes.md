@@ -11,7 +11,7 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 |---|---|---|
 | 1 | mda ePiano + mda Piano (1); a generic Lab check for every folder synth | Done |
 | 2 | ymfm: YM2612, YM2151 (+ DX21 patches), OPL2/OPL3, OPLL/VRC7 (2) | Done |
-| 3 | Game Boy, NES (3); AY-3-8910, SN76489 (4) | To do |
+| 3 | Game Boy, NES (3); AY-3-8910, SN76489 (4); a Blip_Buffer core library | Done |
 | 4 | Plaits Alt: Analog Clap, Analog Percussion, Undertow, Scanned, Phase Flock (5) | To do |
 | 5 | STK: Saxofony, Clarinet, Flute, ModalBar, Sitar, Mandolin, Wurley, Brass, Shakers, E.GUITAR / E.BASS (6) | To do |
 | 6 | 808 BASS (7), SOPHIE (8), OPEN303 (17) | To do |
@@ -48,6 +48,7 @@ _None yet._
 - **GAME BOY:** the LGPL-2.1 notice for Blargg's Gb_Snd_Emu and Blip_Buffer (Shay Green, via libgme) in `docs/licenses/THIRD-PARTY-NOTICES.md` (once for GAME BOY and NES; LGPL-2.1-or-later code may be used under GPL-3), and the source offer the LGPL asks for (the app's source is public, so the GPL's own offer covers it); help for Channel, Duty, Volume, the envelope, wave and Wave RAM, the noise and sweep knobs and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (the wave RAM or the duty, none yet).
 - **NES:** the same LGPL-2.1 notice as GAME BOY (Nes_Snd_Emu, Blip_Buffer); help for Channel, Duty, Volume, Envelope, Env speed, the sweep and noise knobs, Length, Clock and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
 - **AY-3-8910:** ayumi's MIT notice (Peter Sovietov) in `docs/licenses/THIRD-PARTY-NOTICES.md`; help for Chip, Mixer, Volume, Envelope, Env shape, Env pitch, Noise period, Env time, Clock and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (the envelope shape, none yet). Keep `/Gy-` on `ayumi_build.cpp` when it moves (its `synth.cmake` goes with the folder).
+- **SN76489:** emu76489's MIT notice (Mitsutaka Okazaki) in `docs/licenses/THIRD-PARTY-NOTICES.md`; help for Channel, Volume, Noise type, Noise pitch, Detune, Clock and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
 
 ## Synths
 
@@ -160,3 +161,15 @@ _None yet._
 - **Level:** peak 0.49 on its first sound (Square Lead) at 220 Hz, 3.1 dB under the DX7 (0.70); its RMS (0.40) a little under GAME BOY's and NES's squares. The 16 presets peak 0.28–1.03 at 220 Hz (scratch render at 55, 220 and 880 Hz): the envelope-as-waveform sounds (Buzz Bass, Sync Buzz, Kick) are spiky through the AY's exponential DAC.
 - **Built ahead:** nothing (mono; ayumi's stereo panning is there for later, at twice the cost).
 - **Not proved:** no render against another AY emulator (MAME's, Ay_Apu); ayumi is the reference most AY players use. Not compiled with GCC or Clang here (`ayumi.c` builds as C on both; the C++ build and the namespace are ours and use nothing MSVC-only).
+
+### 139 SN76489 (`sn76489`)
+
+- **Source:** emu76489 1.24, Mitsutaka Okazaki, commit `bf4ac14ac580d6276341b3b821636d2c1d1b3c52`, **MIT** (its LICENSE read in that commit), `emu76489.c` / `.h` unchanged in `upstream/`. `emu76489_build.cpp` compiles the C file as C++ inside namespace `tw_emu76489`.
+- **Port:** one chip per voice (256 bytes: the chip is its state), set up as `SNG_new()` does but in the voice (no malloc). Tone 1 plays the note, or the noise does; tone 2 can double the note detuned (Master System tunes do this); tone 3 stays silent and, in the noise's Note mode, drives the noise at the note (the tuned-noise trick: periodic noise loops 16 shifts, so its pitch is clock / 256n; white noise shifts at 32× the note). emu76489's quality mode steps the chip at clock / 16 and averages down to 48 kHz (its own one-pole smoothing per channel). The same pre-charged 4 Hz DC blocker as the other chips (a tone or white noise is on half the time, periodic noise one shift in 16). Pitch: the 10-bit period from `hz` on every render. The chip has no envelope: the 16 levels of 2 dB are the whole of its dynamics.
+- **Controls:** macros A Noise (following the note ±12 semitones, or the fixed rate ±1), B Detune (the second tone ±25 cents; from Off it turns the second tone on), C Volume (±8 steps of 2 dB); centre = as stored. Knobs: Channel (Tone / Noise), Volume, Noise type (Periodic / White), Noise pitch (Note (tone 3), High, Mid, Low), Detune (Off, 2–50 cents) (shown); Clock (NTSC 3.58 MHz, PAL 3.55 MHz, BBC Micro 4 MHz) (hidden). With the second tone on, each tone is 6 dB down, so the pair is as loud as one.
+- **Left out:** the Game Gear's stereo register (mono output), the chip variants' noise taps (emu76489 has the Master System's; the BBC Micro's SN76489 differs a little), save / load state.
+- **Presets:** 14: Square Lead, Detuned Lead, Chorus Pad, Soft Square, Periodic Bass, Buzz Lead, Tuned Noise, Noise Hat, Noise Snare, Noise Rumble, Periodic Hum, PAL Lead, BBC Beep, BBC Chorus. Not tuned by ear yet.
+- **CPU:** 0.26 % (still) / 0.27 % (moving) of a PC core per voice (`--bench`), under DCO POLY (0.33 %), 1.7× the DX7 (0.16 %). Miyoo Mini estimate 19 %.
+- **Level:** peak 0.48 on its first sound (Square Lead) at 220 Hz, 3.3 dB under the DX7 (0.70), its RMS (0.44) beside the other chips' squares. The 14 presets peak 0.15–1.04 at 220 Hz (scratch render at 55, 220 and 880 Hz; the periodic-noise bass, a 1-in-16 pulse, is one-sided and the highest).
+- **Built ahead:** nothing (the Game Gear's stereo is there in the core for later).
+- **Not proved:** no render against another SN76489 emulator (MAME's, Maxim's SMS Power core). Not compiled with GCC or Clang here (`emu76489.c` builds as C on both; the C++ build and the namespace are ours and use nothing MSVC-only).

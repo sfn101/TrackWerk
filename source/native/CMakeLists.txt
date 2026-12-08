@@ -25,6 +25,8 @@ else()
 endif()
 # Built only when a synth links it (the FM chip folder synths).
 add_subdirectory(vendor/ymfm EXCLUDE_FROM_ALL)
+# Built only when a synth links it (the Game Boy and NES folder synths).
+add_subdirectory(vendor/blip_buffer EXCLUDE_FROM_ALL)
 add_subdirectory(studio)
 
 # Oboe is the ANDROID audio backend only (via Prefab). A desktop build provides its own

@@ -9,3 +9,7 @@
 133 ym2151
 134 opl3
 135 opll
+136 gameboy
+137 nes
+138 ay8910
+139 sn76489

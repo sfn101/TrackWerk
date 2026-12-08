@@ -1,0 +1,10 @@
+Blip_Buffer 0.4.1 and the blargg_* support headers by Shay Green (Blargg), from libgme (Game_Music_Emu 0.6.6)
+https://github.com/libgme/game-music-emu
+commit 579fc3b64ae20fe3c1adbd4561c44c9f222136b9
+licence: LGPL-2.1-or-later (LICENSE; each file's header says "version 2.1 of the License, or (at your option) any
+later version")
+
+Only Blip_Buffer (band-limited synthesis at the output rate) and the headers the chip files need, unchanged. The
+chip cores themselves (Gb_Apu, Nes_Apu...) live in the synth folders that use them. Blip_Buffer allocates its sample
+buffer in set_sample_rate(); a voice on the audio thread gives it a fixed buffer of its own instead (fixed_blip.h,
+ours, GPL-3.0-or-later), so this code stays unchanged.

@@ -1,0 +1,10 @@
+ayumi by Peter Sovietov
+https://github.com/true-grue/ayumi
+commit 07c08b4874c359169e4a028edf73f046d8b763e2
+licence: MIT (LICENSE)
+
+Only ayumi.c and ayumi.h, unchanged. ../ayumi_build.cpp compiles ayumi.c as C++ inside namespace tw_ayumi (its
+update_envelope() isn't static, so the namespace keeps it from meeting another one). Not used: ayumi_remove_dc()
+(a 1024-sample moving average; the adapter has its own DC blocker), the text and file players.
+ayumi_build.cpp also adds ayumi_process_left(), ayumi_process() for one side only (the voice is mono), and
+../synth.cmake compiles it with /Gy- on MSVC (see there: identical-code folding).

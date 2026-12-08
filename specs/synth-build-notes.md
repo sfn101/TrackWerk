@@ -12,7 +12,7 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 | 1 | mda ePiano + mda Piano (1); a generic Lab check for every folder synth | Done |
 | 2 | ymfm: YM2612, YM2151 (+ DX21 patches), OPL2/OPL3, OPLL/VRC7 (2) | Done |
 | 3 | Game Boy, NES (3); AY-3-8910, SN76489 (4); a Blip_Buffer core library | Done |
-| 4 | Plaits Alt: Analog Clap, Analog Percussion, Undertow, Scanned, Phase Flock (5) | To do |
+| 4 | Plaits Alt: Analog Clap, Analog Percussion, Undertow, Scanned, Phase Flock (5); a Plaits Palette core | Done |
 | 5 | STK: Saxofony, Clarinet, Flute, ModalBar, Sitar, Mandolin, Wurley, Brass, Shakers, E.GUITAR / E.BASS (6) | To do |
 | 6 | 808 BASS (7), SOPHIE (8), OPEN303 (17) | To do |
 | 7 | WARP WAVETABLE (8a), ACCORDION / HARMONICA (8c): our own | To do |
@@ -54,6 +54,7 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 - **ANALOG PERC:** the Palette MIT notice; help for Click, Material, Decay, Ratio, Accent, Trigger, Out / Aux (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet). A source for the drum kit instrument.
 - **UNDERTOW:** the Palette MIT notice; help for Register, Colour, Depth, Stretch, Accent, Trigger, LPG decay, LPG colour, Out / Aux (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (the six dividers' levels, none yet).
 - **SCANNED:** the Palette MIT notice; help for Hammer, Timbre, Ring, Speed, Accent, Trigger, LPG decay, LPG colour, Out / Aux (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (the 64 masses, live and cheap: the obvious one, none yet). Decide the level trim at the listen.
+- **PHASE FLOCK:** the Palette MIT notice; help for Spread, Pull, Groups, Wave, Accent, Trigger, LPG decay, LPG colour, Out / Aux (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (the seven phases on a circle, none yet).
 
 ## Synths
 
@@ -225,5 +226,17 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 - **CPU:** 0.24 % (still) / 0.26 % (moving) of a PC core per voice (`--bench`), under P STRING (0.41 %). Miyoo Mini estimate 18 %. A fast Speed steps the string more often (2560 steps a second at the top, still small).
 - **Level:** peak 0.47 on its first sound (Breathing Pad) at 220 Hz, 3.5 dB under the DX7 (0.70). **Hot:** the limiter drives it to full scale as on the module, so Drone Strings, Noise Wind, Slope Read, Bell Strike and Thud peak at 1.0 (clipped at ±1, the module's DAC), about 3 dB over the DX7. Kept faithful; a trim (out gain 0.7 after the limiter) is a small change in the core host if the listen says so.
 - **Built ahead:** the stereo mode (a second pickup a quarter of the string away), off.
+- **Against the first build** (Palette's changed base headers copied, branch `claude/synth-b4-plaits-alt-d12ec8`): the same engine maths; with stock Plaits' pitch reference set to 48 kHz (scratch) every preset renders bit-identical to it. As built, notes are up to 0.2 cent apart, so the waves drift apart in phase; peaks within 0.04.
+- **Not proved:** no render against Palette's own desktop host; the engine is Palette's file, the host follows Plaits' `voice.cc`.
+
+### 144 PHASE FLOCK (`phase_flock`)
+
+- **Source:** the Phase Flock engine, Lyle Mills, from Plaits Palette (Plaits alt firmware), `lylepmills/eurorack` commit `0f5d155fcc3fb67753b4a4fc0217556a98b827d6`, **MIT** (each file's SPDX line; the repository's README: STM32F code MIT).
+- **Port:** one engine per voice on stock Plaits through the Palette core's shim (`native/vendor/plaits_palette`): Palette's `engine2` files in `upstream/`, compiled in the folder's `engine.cpp` only. 48 kHz, blocks of 12, the note from `hz` on every block (within 0.2 cent: stock Plaits' pitch table, as models 0–23). `start()` resets the engine, the low-pass gate, the limiter and the voice's noise generator: every note starts as a fresh voice. Registry: OUT and AUX at 0.7, through the low-pass gate when struck. Held (Free run by default); Strike scatters the seven phases at the note and pings the low-pass gate. Its random "life" draws from the voice's own generator.
+- **Controls:** macros A Spread (the detune and the random life that keeps the flock moving), B Pull (the Kuramoto coupling: free, captured, locked into one wave), C Groups (1–4 clusters: the octave, fifth and their harmonics). Knobs: Wave (triangle, saw at centre, square; band-limited) (Palette's fourth knob, TWIST; centre = the stock sound), Accent (the module's LEVEL: the strike's level; 80 % = LEVEL unpatched) (shown); Trigger (Strike = TRIG patched, a rising edge at the note; Free run = TRIG unpatched), LPG decay, LPG colour, Out / Aux (hidden). Out / Aux: AUX is the same seven phases as sines.
+- **Presets:** 11: Flock Pad, Unison Lead, Wide Detune, Octave Flock, Fifth Swarm, Four Clusters, Triangle Choir, Square Bass, Sine Flock (AUX), Pluck Flock (struck), Drifting Pulse. Not tuned by ear yet.
+- **CPU:** 0.47 % (still) / 0.62 % (moving) of a PC core per voice (`--bench`), the heaviest of the five (seven band-limited oscillators, the coupling every 4 samples), above P SWARM (0.40 %), near P PARTICLES (0.59 %). Miyoo Mini estimate 43 %: the one to watch on handhelds.
+- **Level:** peak 0.70 on its first sound at 220 Hz, the DX7's level; the 11 presets peak 0.34–0.70 (its own soft limiter tops it at 0.7).
+- **Built ahead:** the stereo mode (the seven voices panned in detune order: locking collapses the width), off.
 - **Against the first build** (Palette's changed base headers copied, branch `claude/synth-b4-plaits-alt-d12ec8`): the same engine maths; with stock Plaits' pitch reference set to 48 kHz (scratch) every preset renders bit-identical to it. As built, notes are up to 0.2 cent apart, so the waves drift apart in phase; peaks within 0.04.
 - **Not proved:** no render against Palette's own desktop host; the engine is Palette's file, the host follows Plaits' `voice.cc`.

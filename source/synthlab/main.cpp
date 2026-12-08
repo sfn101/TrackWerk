@@ -29,6 +29,8 @@
 #include "imgui_impl_sdlrenderer2.h"
 
 #include "audio-engine.h"
+#include "builtin_sounds.h"
+#include "songcore/media_path.h"
 #include "lab_settings.h"
 #include "midi_file.h"
 #include "vendor/tsf/tsf.h"
@@ -3281,6 +3283,62 @@ void style() {
 
 // `synthlab --check`: a custom synth saved as .pti through the app's writer and loaded into B
 // through the app's reader comes back the same. Exit code 0 = passed; the log says what differed.
+// The built-in sounds' index (builtin_sounds.h) on made-up lines: the good ones kept with their values, every bad one
+// skipped and reported (a missing preset, an unknown group, values out of range, a broken field); then the shipped
+// indexes against the banks there are, which must read without one problem.
+bool check_sound_index(std::FILE* f, const std::string& root) {
+    const std::vector<pt::SfPreset> presets = {{0, 0, "Piano"}, {0, 73, "Flute"}, {128, 0, "Standard"}};
+    const std::string text =
+        "# comment\n"
+        "tag | T1\n"
+        "Winds | Flute | 0:73 | 100 128 200\n"           // good
+        "Percussion | Kit | 128:0 | 128 128 128 # end\n" // good, with a comment after it
+        "Synth & FX | All patches | all | 128 128 128\n" // good
+        "Winds | Alto Sax | 0:65 | 128 128 128\n"        // the bank has no 0:65
+        "Woodwinds | Flute | 0:73 | 128 128 128\n"       // no such group
+        "Winds | Flute | 0:73 | 128 128 256\n"           // out of range
+        "Winds | Flute | 0:73 | 128 128\n"               // two values
+        "Winds | Flute | 0:999 | 128 128 128\n"          // preset past 127
+        "Winds | Flute | -1:73 | 128 128 128\n"          // not a number
+        "Winds | | 0:73 | 128 128 128\n"                 // no name
+        "Winds | Flute | 0:73\n"                         // too few fields
+        "Winds | Flute | 0:73 | 128 128 128 | 300\n";    // order past 255
+    std::vector<lab::Sound> sounds;
+    std::vector<std::string> problems;
+    const std::string tag = lab::parse_sound_index(text, "t.sounds.txt", "t.sf2", presets, sounds, problems);
+    bool ok = tag == "T1" && sounds.size() == 3 && problems.size() == 9 && sounds[0].group == 5 && sounds[0].name == "Flute" &&
+              sounds[0].sfPreset == 73 && sounds[0].macro[0] == 100 && sounds[0].macro[2] == 200 && sounds[0].order == 73 &&
+              sounds[1].order == 128 && sounds[2].all && sounds[2].order == 1000 &&
+              problems[0].find("t.sounds.txt:6: preset 0:65 is not in t.sf2") == 0;
+    if (f) {
+        std::fprintf(f, "%s: sound index (%d kept, %d skipped)\n", ok ? "PASS" : "FAIL", static_cast<int>(sounds.size()),
+                     static_cast<int>(problems.size()));
+        for (const std::string& p : problems) std::fprintf(f, "      %s\n", p.c_str());
+    }
+    // The macros' mapping comes back from the values it writes (a loaded song shows its knobs where they were).
+    bool back = true;
+    for (int v = 0; v < 256; ++v) {
+        const lab::SoundShape s = lab::shape_of(v, v, v);
+        int m[3];
+        lab::macros_of(s.filterType, s.filterCut, s.attack, s.release, m);
+        const lab::SoundShape t = lab::shape_of(m[0], m[1], m[2]);
+        back = back && std::strcmp(t.filterType, s.filterType) == 0 && t.filterCut == s.filterCut && t.attack == s.attack && t.release == s.release;
+    }
+    const lab::SoundShape mid = lab::shape_of(128, 128, 128);
+    back = back && std::strcmp(mid.filterType, "off") == 0 && mid.attack == -1 && mid.release == -1;
+    if (f) std::fprintf(f, "%s: sound macros (128 = as the bank plays it; every position read back from its values)\n", back ? "PASS" : "FAIL");
+    // The shipped indexes, for the banks this computer has.
+    const lab::SoundCatalog c = lab::scan_sounds(root + "/" + songcore::BUILTIN_SOUNDS_FOLDER);
+    bool shipped = true;
+    for (const std::string& p : c.problems) shipped = shipped && p.find(".sounds.txt:") == std::string::npos;
+    if (f) {
+        std::fprintf(f, "%s: built-in indexes (%d banks, %d sounds)\n", shipped ? "PASS" : "FAIL", static_cast<int>(c.banks.size()),
+                     static_cast<int>(c.sounds.size()));
+        for (const std::string& p : c.problems) std::fprintf(f, "      %s\n", p.c_str());
+    }
+    return ok && back && shipped;
+}
+
 int run_check(Lab& lab, const std::string& root) {
     const std::string path = root + "/SynthLab/check.pti";
     lab.active = 0;
@@ -4034,8 +4092,9 @@ int run_check(Lab& lab, const std::string& root) {
                                "TEST.syx in DX7 %d, in FM SYSEX %d)\n",
                             dx7Ok ? "PASS" : "FAIL", roundTrip, voices, editHeard, kept, reset, testDx7, testFm);
     }
+    const bool soundsOk = check_sound_index(f, root);
     if (f) std::fclose(f);
-    return dx7Ok && moveOk && fmOk && same && midiOk && liveOk && capOk && layoutOk && muteOk && folderOk && visualsOk && kindsOk && knobsOk && releaseOk && picturesOk && ringCapOk && seqOk && envStopOk ? 0 : 1;
+    return soundsOk && dx7Ok && moveOk && fmOk && same && midiOk && liveOk && capOk && layoutOk && muteOk && folderOk && visualsOk && kindsOk && knobsOk && releaseOk && picturesOk && ringCapOk && seqOk && envStopOk ? 0 : 1;
 }
 
 }  // namespace

@@ -143,6 +143,28 @@ inline bool media_present(const std::string& path) {
     return path_exists(path) || is_wav_file(path + ".ptbak");
 }
 
+// A built-in sound (specs/built-in-sounds.md) is stored as "/@sounds/<bank file>": a bank in the app
+// folder's Sounds/Built-in, so a song opens on any device that has the same bank.
+inline constexpr const char* BUILTIN_SOUNDS_PREFIX = "/@sounds/";
+inline constexpr const char* BUILTIN_SOUNDS_FOLDER = "Sounds/Built-in";
+
+// The bank name is untrusted (song files): a plain .sf2/.sf3 file name, never a path that leaves the folder.
+inline bool builtin_sound_name_ok(const std::string& name) {
+    if (name.size() < 5 || name.size() > 128 || name[0] == '.' || name[0] == ' ') return false;
+    for (const char c : name)
+        if (c == '/' || c == '\\' || c == ':' || static_cast<unsigned char>(c) < 32) return false;
+    const std::string ext = to_lower_ascii(name.substr(name.size() - 4));
+    return ext == ".sf2" || ext == ".sf3";
+}
+
+// The bank file a "/@sounds/" reference names, or empty when `path` is none (or names no valid bank).
+inline std::string builtin_sound_bank(const std::string& path) {
+    const size_t n = std::strlen(BUILTIN_SOUNDS_PREFIX);
+    if (path.compare(0, n, BUILTIN_SOUNDS_PREFIX) != 0) return std::string();
+    const std::string name = path.substr(n);
+    return builtin_sound_name_ok(name) ? name : std::string();
+}
+
 // Absolute wins; relative resolves against base_dir. A missing absolute path from another install is
 // re-rooted onto `app_root` (empty: never). The stored string is never rewritten.
 inline std::string resolve_media_path(const std::string& path, const std::string& base_dir,

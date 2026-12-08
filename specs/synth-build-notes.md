@@ -13,7 +13,7 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 | 2 | ymfm: YM2612, YM2151 (+ DX21 patches), OPL2/OPL3, OPLL/VRC7 (2) | Done |
 | 3 | Game Boy, NES (3); AY-3-8910, SN76489 (4); a Blip_Buffer core library | Done |
 | 4 | Plaits Alt: Analog Clap, Analog Percussion, Undertow, Scanned, Phase Flock (5); a Plaits Palette core | Done |
-| 5 | STK: Saxofony, Clarinet, Flute, ModalBar, Sitar, Mandolin, Wurley, Brass, Shakers, E.GUITAR / E.BASS (6) | To do |
+| 5 | STK: Saxofony, Clarinet, Flute, ModalBar, Sitar, Mandolin, Wurley, Brass, Shakers, E.GUITAR / E.BASS (6) | | Done |
 | 6 | 808 BASS (7), SOPHIE (8), OPEN303 (17) | To do |
 | 7 | WARP WAVETABLE (8a), ACCORDION / HARMONICA (8c): our own | To do |
 | 8 | PIPE ORGAN, Aeolus (8b); PADsynth (10) | To do |
@@ -29,6 +29,8 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 - **E.PIANO** (mda ePiano): tremolo / autopan LFO (Modulation, LFO rate): the rack's Tremolo/auto-pan or a mod; Overdrive (soft clip per note): the rack's Distortion; stereo width (per-note pan): comes with stereo output.
 - **PIANO** (mda Piano): the stereo comb of Stereo width (a short delay added to L, taken from R): a stereo-widener effect for the rack; it cancels in mono.
 - **MODAL BAR** (STK ModalBar): the vibraphone's motor tremolo (Tremolo, Tremolo rate: STK's controls 1 and 11), a hidden knob at 0: the rack's Tremolo or a mod.
+- **WURLEY** (STK Wurley): the Wurlitzer's tremolo (Tremolo, Tremolo rate: STK's controls 1 and 11), a hidden knob at 0: the rack's Tremolo or a mod.
+- **STK** (core): its effects were left out of the core (JCRev, NRev, PRCRev, FreeVerb, Chorus, Echo, PitShift, LentPitShift): the rack's reverb, chorus and delay do them.
 
 ## Built ahead (not shown yet)
 
@@ -38,6 +40,8 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 
 - **No note-off in `FolderVoice`:** a folder synth can't play its own release stage (mda Release, pad and organ releases); the instrument's envelope plays the release instead. A `release()` hook in `studio/folder_synth.h` (core, its own commit) would bring them back. Decide before the organ, accordion and pad batches (7–9).
 - **Plaits Palette core** (`native/vendor/plaits_palette`, batch 4): Palette's engines are built on our stock Plaits (`vendor/mutable`), with no stock file copied or changed. Palette added a fourth knob and three fields to `EngineParameters` and a matching `Render` to `Engine`; `palette_host.h` adds them beside stock's as derived classes (`PaletteParameters`, `PaletteEngine`), with Palette's two helpers (`ApplyMacro`, `StereoPanGains`) and its build switches, and an engine's own `engine.cpp` compiles its `.cc` with `Engine` / `EngineParameters` defined to those names (`palette_engine_begin.h` / `_end.h`). Only Palette's two new headers are copied, unchanged (`extended_tzfm.h`, `wave_scroll.h`). Models 0–23 are untouched (the still / moving dumps are identical). The host plays an engine as Plaits' voice does (trigger, low-pass gate, output gain or limiter, OUT / AUX) and gives each voice its own copy of stmlib's noise generator, seeded at every note, so a struck note doesn't depend on what played before (stmlib's is one global). Tuning: stock Plaits' pitch reference is the module's 47872 Hz and its pitch table steps in 1/256 semitone, so a note is at most 0.2 cent off equal temperament, as on models 0–23; Palette's desktop host (48 kHz reference) is exactly in tune. With stock's reference set to 48 kHz (a scratch test) the 59 presets rendered bit-identical to the first build (branch `claude/synth-b4-plaits-alt-d12ec8`, which copied Palette's changed base headers). `palette_folder.h` makes the folder synth (knobs, presets) from a small traits struct.
+- **STK core** (`native/vendor/stk`, batch 5): STK objects allocate when they are made (delay lines, filter tables, Shakers per type) and never while they tick. The Lab makes a folder voice on the audio thread when the model changes (placement-new in `synth.cpp` fill()), so a model switch allocates there; every STK synth (and the mda ones) needs the voice made off the audio thread before the move into the app (the same issue the core's FolderVoice has).
+- **STK's sample-rate alert list:** `Stk::alertList_` is one static vector that some STK objects add themselves to when made and remove when destroyed: allocation and an unlocked shared list. Harmless while voices are made one at a time; made on two threads at once it would race. Fix with the item above (make voices on one thread), or turn the alerts off in the core.
 
 ## For the move into the app
 
@@ -65,6 +69,7 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 - **SAX:** the STK notice; help for Breath, Reed stiffness, Blow position, Breath noise, Vibrato, Vibrato rate, Attack, Reed aperture and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
 - **SHAKERS:** the STK notice; help for Instrument (the 23 by name), Energy, Decay, Objects, Resonance, Tune and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
 - **SITAR:** the STK notice; help for Pluck, Sustain, Bend, Pluck length and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
+- **WURLEY:** the STK notice; help for Velocity, Bark, Tine, Decay and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
 
 ## Synths
 
@@ -347,3 +352,14 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 - **CPU:** 0.16 % (still) / 0.14 % (moving) of a PC core per voice (`--bench`; DX7 0.18 %, E.PIANO 0.17 %). Miyoo Mini estimate 11 %.
 - **Level:** peak 0.56 on its first sound at 220 Hz, 1.9 dB under the DX7 (0.70); the presets peak 0.38–0.75 (Lab, first and second note).
 - **Not proved:** no render against STK's own demo program; the classes are STK's files, unchanged except the core's marked lines. STK's Sitar is a simple model (one string, no sympathetic strings, no real jawari buzz): the bend is the sitar's most of it.
+
+### 154 WURLEY (`stk_wurley`)
+
+- **Source:** STK, the Synthesis ToolKit in C++ 5.0.0 (and later fixes), Perry R. Cook and Gary P. Scavone, `thestk/stk` commit `6aacd357d76250bb7da2b1ddf675651828784bbc`, **MIT-style** (its LICENSE), through the STK core library (`native/vendor/stk`, target `pt-stk`).
+- **Port:** STK's Wurley (FM) unchanged, in a `tw_stk::Voice` (`tw_stk_folder.h`): one STK object per voice, made in the voice's constructor (the folder voice's placement-new), STK at 48 kHz set once. Its waves (sinewave, fwavblnk) are compiled in and shared (MemLoop). `start()` resets the four envelopes (and their times: `setValue` moves the sustain level), the waves' phases, the filter and the tremolo: the second note equals a fresh voice (d = 0.0000). Struck.
+- **Controls:** macros A Bark (the 1:4 pair's index: round to biting), B Tine (the fixed 510 Hz pair against the note's), C Velocity. Knobs: Velocity, Bark, Tine, Decay (the envelopes' decays, ¼–4× STK's) (shown); Tremolo (0), Tremolo rate (hidden).
+- **Presets:** 8: Wurlitzer, Soft Keys, Barking, Mellow Ballad, Bell Tine, Short Stab, Long Sustain, Dirty Reed. Not tuned by ear yet.
+- **CPU:** 0.27 % (still) / 0.28 % (moving) of a PC core per voice (`--bench`; DX7 0.18 %, E.PIANO 0.17 %). Miyoo Mini estimate 19 %.
+- **Level:** peak 0.44 on its first sound at 220 Hz, 4.0 dB under the DX7 (0.70); the presets peak 0.44–0.76 (Lab, first and second note).
+- **Effect kept aside:** the Wurlitzer's tremolo (STK's vibrato on the output), off and hidden.
+- **Not proved:** no render against STK's own demo program; the classes are STK's files, unchanged except the core's marked lines. Close to E.PIANO's ground; the listen decides whether both stay.

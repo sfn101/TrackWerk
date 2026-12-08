@@ -1477,6 +1477,72 @@ void amp_picture(Lab& lab, const Slot& s) {
             [&](pt::ui::Canvas& c, int x, int y) { vis::draw_envelope(c, x, y, vis::kSmallW, vis::kSmallH, e, d, title, p.theme); });
 }
 
+// REAL INSTRUMENTS' pictures, the synths' own (ui/synth_visuals.h): the live wave (draw_scene's wave design, the
+// macros as bars), the volume envelope from Attack, Release and the hidden DEC / SUS, and the filter Tone moves.
+constexpr int kSoundSceneModel = -1000;   // not a synth: draw_scene's plain live-wave design
+struct SoundPictures {
+    std::string name;                  // the scene's title
+    pt::ui::visuals::Envelope env;
+    bool bankTimes = false;            // a part of the envelope is the bank's own (drawn as a typical shape)
+    int filterType = 0;                // draw_filter: 0 off, 1 low pass, 2 high pass
+    float cut = 1.f, res = 0.f;
+};
+SoundPictures sound_pictures(const Instrument& in) {
+    SoundPictures p;
+    p.name = "REAL INSTRUMENTS: " + in.name;
+    // An override's time (tsf_ovr_to_secs) as the knob position envelope pictures draw (envelope_dot: .005 + 4 v^2 s).
+    auto pos = [&](int v, float bank) {
+        if (v < 0) { p.bankTimes = true; return bank; }
+        const float secs = 0.001f * std::pow(10000.f, v / 255.f);
+        return std::clamp(std::sqrt(std::max(0.f, secs - .005f) / 4.f), 0.f, 1.f);
+    };
+    // shortcut: the bank's own times are not read from the loaded sound (tsf keeps them private, the audio thread's);
+    // a typical shape stands in for them. Read them through an engine call if the picture must match the bank.
+    p.env.attack = pos(in.sfOverrides.ampAttack, .05f);
+    p.env.decay = pos(in.sfOverrides.ampDecay, .35f);
+    p.env.sustain = in.sfOverrides.ampSustain < 0 ? (p.bankTimes = true, .7f) : in.sfOverrides.ampSustain / 255.f;
+    p.env.release = pos(in.sfOverrides.ampRelease, .3f);
+    p.env.sustains = true;
+    p.filterType = in.filterType == "lp" ? 1 : in.filterType == "hp" ? 2 : 0;
+    p.cut = in.filterCut / 255.f;
+    p.res = in.filterRes / 255.f;
+    return p;
+}
+
+// The live wave of what plays, full width, as the synths' big picture.
+void sound_scene(Lab& lab, const Slot& s) {
+    namespace vis = pt::ui::visuals;
+    Pictures& p = lab.pics;
+    const SoundPictures sp = sound_pictures(lab.ins());
+    vis::SceneInput in;
+    in.model = kSoundSceneModel;
+    in.name = sp.name;
+    in.wave = p.wave.data();
+    in.waveCount = static_cast<int>(p.wave.size());
+    for (int i = 0; i < 3; ++i) in.macro[i] = s.macro[i] / 255.f;
+    in.ms = p.now;
+    // Beside the list: as wide as the column, at most life size, so the list keeps its height.
+    const float scale = std::clamp(ImGui::GetContentRegionAvail().x / vis::kSceneW, .6f, 1.f);
+    picture(lab, vis::kSceneW, vis::kSceneH, scale, "The sound, live: the wave you hear (Tone changes its shape), with macros A, B, C.",
+            [&](pt::ui::Canvas& c, int x, int y) { vis::draw_scene(c, x, y, vis::kSceneW, vis::kSceneH, in, p.scene, p.theme); });
+}
+
+// The envelope and the filter, beside the macros.
+void sound_small_pictures(Lab& lab) {
+    namespace vis = pt::ui::visuals;
+    const Pictures& p = lab.pics;
+    const SoundPictures sp = sound_pictures(lab.ins());
+    const float d = p.dot(sp.env);
+    picture(lab, vis::kSmallW, vis::kSmallH, kSmallScale,
+            sp.bankTimes ? "Volume: Attack, the hidden DEC and SUS, and Release. Parts left at \"bank\" are drawn as a typical shape; "
+                           "the dot is the playing note."
+                         : "Volume: Attack, the hidden DEC and SUS, and Release; the dot is the playing note.",
+            [&](pt::ui::Canvas& c, int x, int y) { vis::draw_envelope(c, x, y, vis::kSmallW, vis::kSmallH, sp.env, d, "AMP", p.theme); });
+    knob_next();
+    picture(lab, vis::kSmallW, vis::kSmallH, kSmallScale, "Tone's filter: lower is a low-pass (darker), higher a high-pass (thinner); RES is its resonance.",
+            [&](pt::ui::Canvas& c, int x, int y) { vis::draw_filter(c, x, y, vis::kSmallW, vis::kSmallH, sp.filterType, sp.cut, sp.res, "TONE", p.theme); });
+}
+
 // The XY pad's targets: continuous controls only. 0-2 = macro A-C, 100 + slot = an engine control.
 const char* const kSoundMacros[3] = {"TONE", "ATTACK", "RELEASE"};
 
@@ -1810,6 +1876,7 @@ void sounds_page(Lab& lab) {
     ImGui::EndChild();
     ImGui::SameLine();
     ImGui::BeginGroup();
+    sound_scene(lab, s);
     if (!lab.allBank.empty() && group == lab::kSoundGroups - 1) {   // All patches: the bank's whole list
         for (const lab::SoundBank& b : lab.sounds.banks) {
             if (b.file != lab.allBank) continue;
@@ -1847,6 +1914,8 @@ void sounds_page(Lab& lab) {
             ImGui::PopID();
             knob_next();
         }
+        sound_small_pictures(lab);
+        knob_next();
         if (xy_pad(lab, s)) changed = true;
         ImGui::NewLine();
         ImGui::SeparatorText("Hidden knobs (saved with the sound)");
@@ -4400,14 +4469,53 @@ int run_check(Lab& lab, const std::string& root) {
         vis::draw_wave(canvas, 0, 230, vis::kSmallW, vis::kSmallH, vis::Wave::SAW, "WAVE", theme);
         vis::draw_shaper(canvas, 160, 230, vis::kSmallW, vis::kSmallH, .5f, false, "DRIVE", theme);
         const double small = 1000.0 * static_cast<double>(SDL_GetPerformanceCounter() - t0) / static_cast<double>(SDL_GetPerformanceFrequency());
-        visualsOk = worst < 1.0 && small < 1.0 && vis::wave_from_name("Wide pulse") == vis::Wave::PULSE &&
+        // REAL INSTRUMENTS: its live wave, envelope and filter (sound_pictures), from the macros as the page sets them.
+        // Each position's three pictures inside the budget; the filter follows Tone and the envelope Attack and Release.
+        double soundWorst = 0;
+        bool soundShapes = true;
+        {
+            const int tones[3] = {70, 128, 200}, times[2] = {40, 220};
+            SoundPictures got[3][2];
+            for (int ti = 0; ti < 3; ++ti)
+                for (int ai = 0; ai < 2; ++ai) {
+                    Slot sl;
+                    sl.isSound = true;
+                    sl.macro[0] = tones[ti];
+                    sl.macro[1] = sl.macro[2] = times[ai];
+                    Instrument ins;
+                    ins.name = "Flute GU";
+                    Lab::shape_sound(ins, sl);
+                    got[ti][ai] = sound_pictures(ins);
+                    const SoundPictures& sp = got[ti][ai];
+                    vis::SceneState st;
+                    vis::SceneInput in;
+                    in.model = kSoundSceneModel;
+                    in.name = sp.name;
+                    in.wave = wave;
+                    in.waveCount = 620;
+                    const Uint64 s0 = SDL_GetPerformanceCounter();
+                    for (int frame = 0; frame < 10; ++frame) {
+                        in.ms = 1000 + frame * 33u;
+                        vis::draw_scene(canvas, 0, 0, vis::kSceneW, vis::kSceneH, in, st, theme);
+                        vis::draw_envelope(canvas, 0, 160, vis::kSmallW, vis::kSmallH, sp.env, .3f, "AMP", theme);
+                        vis::draw_filter(canvas, 160, 160, vis::kSmallW, vis::kSmallH, sp.filterType, sp.cut, sp.res, "TONE", theme);
+                    }
+                    soundWorst = std::max(soundWorst, 100.0 * static_cast<double>(SDL_GetPerformanceCounter() - s0) /
+                                                          static_cast<double>(SDL_GetPerformanceFrequency()));
+                }
+            soundShapes = got[0][0].filterType == 1 && got[1][0].filterType == 0 && got[2][0].filterType == 2 &&
+                          got[1][0].env.attack < got[1][1].env.attack && got[1][0].env.release < got[1][1].env.release &&
+                          got[1][0].bankTimes;   // DEC and SUS are left at the bank's own: drawn as a typical shape
+        }
+        visualsOk = worst < 1.0 && small < 1.0 && soundWorst < 1.0 && soundShapes && vis::wave_from_name("Wide pulse") == vis::Wave::PULSE &&
                     studio::control_role_from_name("Filter attack") == studio::ControlRole::ENV_ATTACK &&
                     studio::control_role_from_name("Emphasis") == studio::ControlRole::FILTER_RES &&
                     studio::control_role_from_name("Decay switch") == studio::ControlRole::NONE;
         if (studio::folder_synth(studio::kFirstFolderModel))
             visualsOk = visualsOk && studio::synth_macro_role(studio::kFirstFolderModel, 0) == studio::ControlRole::FILTER_CUTOFF;
-        if (f) std::fprintf(f, "%s: synth visuals (worst animation %.3f ms a frame, five small pictures %.3f ms)\n",
-                            visualsOk ? "PASS" : "FAIL", worst, small);
+        if (f) std::fprintf(f, "%s: synth visuals (worst animation %.3f ms a frame, five small pictures %.3f ms; REAL INSTRUMENTS' "
+                               "wave, envelope and filter %.3f ms a frame, shapes follow the macros %d)\n",
+                            visualsOk ? "PASS" : "FAIL", worst, small, soundWorst, soundShapes);
     }
     bool knobsOk = true;
     {   // The new hidden knobs (specs/synth-envelopes-and-mods.md) each change the sound once set.

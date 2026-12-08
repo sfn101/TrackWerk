@@ -8,8 +8,8 @@ app needs. Built 2026-12-08.
 1. `powershell -ExecutionPolicy Bypass -File source/synthlab/sounds/install-sounds.ps1` copies the three indexes from
    `source/synthlab/sounds/` and the banks from `H:\Semple Packs\sfzs` (copied, never moved) into
    `Documents\TrackWerk\Sounds\Built-in`. The banks are never in git (`sounds/.gitignore`).
-2. Run the Lab. The list on the left starts with SOUNDS (the 8 groups, each with its count) and SOUNDFONT FILE, then the
-   synths. A group opens the Sound tab.
+2. Run the Lab. The list on the left starts with SAMPLED: REAL INSTRUMENTS (the built-in sounds, with their count) and
+   SOUNDFONT FILE, then the synths. REAL INSTRUMENTS opens its 8 categories on the Sound tab; a category, its sounds.
 3. `synthlab --sound-report <file>` writes the numbers below; `--shot-sounds <folder>` draws the Sound tab in a hidden
    window (loading, loaded, missing bank, SOUNDFONT FILE). The Lab's log of skipped index lines is
    `Documents\TrackWerk\SynthLab\sounds-log.txt`.
@@ -79,6 +79,22 @@ documentation (GeneralUser's README and LICENSE; MS Basic's preset names). Each 
 - **Loading** goes through the host's worker (`request_sf_preset` / `poll_sf_load`), for built-in sounds and SOUNDFONT
   FILE alike; the Lab's SOUNDFONT FILE uses that path rather than the synchronous `load_soundfont`, the only change from
   the app's classic way.
+
+## REAL INSTRUMENTS: one entry, and its pictures
+
+- **One entry.** After the first listen the 8 groups left the synth list: REAL INSTRUMENTS is one entry at its top
+  (with SOUNDFONT FILE, picked the classic way), and opens its categories on the Sound tab. A line over the list says
+  REAL INSTRUMENTS > category; < CATEGORIES, or the entry picked again, goes back. The sound playing is on the line
+  above (name, bank, preset).
+- **Pictures, the synths' own** (`ui/synth_visuals`, no new drawing code): the live wave of what plays, beside the list
+  (`draw_scene`'s plain wave design, macros A, B, C as bars), so Tone visibly smooths or thins it; AMP, the volume
+  envelope from Attack, Release and the hidden DEC and SUS, with the playing note's dot; TONE, the filter curve Tone
+  and RES set (off at 128, low-pass below, high-pass above). `sound_pictures` turns the instrument into all three,
+  for the page and for `--check`.
+- **The bank's own times are not drawn:** an envelope part left at "bank" is drawn as a typical shape (the tooltip says
+  so). tsf keeps the loaded regions private to the audio thread; reading them would need an engine call.
+- **Cost:** the three pictures take 0.16 ms a frame in `--check` (budget 1 ms); the Lab showed 0.26 ms for every
+  picture on screen with a note held.
 
 ## SoundFont modulators (the quiet MS Basic pianos)
 

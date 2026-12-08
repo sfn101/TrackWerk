@@ -79,6 +79,7 @@ private:
         if (velocity > 48) kg++;
         if (velocity > 80) kg++;
         frac_ = 0;
+        filt_ = 0.f;   // each note starts clean (the original's filter sat on the mix of every note: here the last note is cut)
         pos_ = kKeygroups[kg].pos;
         end_ = kKeygroups[kg].end - 1;
         loop_ = kKeygroups[kg].loop;

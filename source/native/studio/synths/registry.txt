@@ -18,3 +18,13 @@
 142 undertow
 143 scanned
 144 phase_flock
+145 stk_clarinet
+146 stk_brass
+147 stk_eguitar
+148 stk_flute
+149 stk_mandolin
+150 stk_modalbar
+151 stk_sax
+152 stk_shakers
+153 stk_sitar
+154 stk_wurley

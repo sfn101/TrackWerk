@@ -140,3 +140,17 @@ The Lab's button picture shows:
 - A SELECT help entry for the accordion layout.
 - A manual section with the button map, the chord grid and the function keys.
 - Info text on the Lab's button picture.
+
+## Built (2026-12-08): choices the design left open
+
+- **The 12th chord in minor:** where the scale already has bVII (natural minor, Dorian, Mixolydian), the
+  top-row c5 chord is V major instead (A minor: E), so the grid never repeats a chord. In C major it stays Bb.
+- **Colour where add9 would leave the key:** iii in major gets sus4 (Esus4), and diminished chords stay as
+  they are, so Colour never plays a wrong note.
+- **Registers:** chords are voiced with their lowest note from G2 to F#3 (octave 3), the bass an octave
+  below; the right hand's melody starts an octave above the chords (C4 in C).
+- **Both hands with chords:** the right hand repeats the grid by finger (the ring finger plays the c2
+  column on both hands), an octave up.
+- **Arp tempo:** sixteenths at the SEQ tab's BPM.
+- **Taps act on key down,** which the board sends when the key is let go; held Shift, Ctrl and Alt never
+  reach ImGui while the accordion layout is on.

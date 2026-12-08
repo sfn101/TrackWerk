@@ -33,20 +33,20 @@ Layout default_layout(int index) {
     Layout l;
     if (index == 1) {
         // The owner's 36-key split board in its gaming mode, layer 7 (Esc + X)
-        // (my_notes/split-keyboard-reference.md). Only plain keys play: the left pinky column
-        // (Z, V, 5: tap or Shift/Ctrl/Alt) and the right thumbs (Enter, Tab, Esc: tap or layer) are
-        // left out, so button column 0 has no keys. Buttons are numbered col * 3 + row.
-        //   top:     -  Q  W  E  R  |  T  Y  U  O  I
-        //   home:    -  A  S  D  F  |  G  H  J  K  M
-        //   bottom:  -  4  3  2  1  |  6  7  9  0  P
-        //   thumbs:  X = notes / chords, C = octave down, Space = octave up
+        // (my_notes/split-keyboard-reference.md). Notes are 4 columns per hand; the pinky columns are
+        // function keys (left Z, V, 5: tap or Shift/Ctrl/Alt; right I, M, P), so button columns 0 and 9
+        // have no notes. Buttons are numbered col * 3 + row.
+        //   top:     -  Q  W  E  R  |  T  Y  U  O  -
+        //   home:    -  A  S  D  F  |  G  H  J  K  -
+        //   bottom:  -  4  3  2  1  |  6  7  9  0  -
+        //   thumbs:  X = right hand scale / strum, C = octave down, Space = octave up
         const SDL_Scancode grid[kAccordionRows][kAccordionCols] = {
             {SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_4, SDL_SCANCODE_3, SDL_SCANCODE_2, SDL_SCANCODE_1,
-             SDL_SCANCODE_6, SDL_SCANCODE_7, SDL_SCANCODE_9, SDL_SCANCODE_0, SDL_SCANCODE_P},
+             SDL_SCANCODE_6, SDL_SCANCODE_7, SDL_SCANCODE_9, SDL_SCANCODE_0, SDL_SCANCODE_UNKNOWN},
             {SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_A, SDL_SCANCODE_S, SDL_SCANCODE_D, SDL_SCANCODE_F,
-             SDL_SCANCODE_G, SDL_SCANCODE_H, SDL_SCANCODE_J, SDL_SCANCODE_K, SDL_SCANCODE_M},
+             SDL_SCANCODE_G, SDL_SCANCODE_H, SDL_SCANCODE_J, SDL_SCANCODE_K, SDL_SCANCODE_UNKNOWN},
             {SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_Q, SDL_SCANCODE_W, SDL_SCANCODE_E, SDL_SCANCODE_R,
-             SDL_SCANCODE_T, SDL_SCANCODE_Y, SDL_SCANCODE_U, SDL_SCANCODE_O, SDL_SCANCODE_I},
+             SDL_SCANCODE_T, SDL_SCANCODE_Y, SDL_SCANCODE_U, SDL_SCANCODE_O, SDL_SCANCODE_UNKNOWN},
         };
         for (int c = 0; c < kAccordionCols; ++c)
             for (int r = 0; r < kAccordionRows; ++r) l.keys[static_cast<size_t>(c * kAccordionRows + r)] = grid[r][c];
@@ -98,6 +98,16 @@ bool load_settings(const std::string& path, Settings& out) {
             if (b >= 0 && b < kPadButtons && by >= 0 && by < kPadButtons) s.pad[static_cast<size_t>(b)] = by;
         }
         else if (key == "split_layout") in >> splitVersion;
+        else if (key == "accordion") {   // accordion <split> <right strum> <chords> <latch> <colour> <strum 0-2>
+            bool* flags[5] = {&s.accSplit, &s.accRightStrum, &s.accChords, &s.accLatch, &s.accColour};
+            for (bool* b : flags) {
+                int v = -1;
+                if (!(in >> v)) break;
+                if (v == 0 || v == 1) *b = v == 1;   // anything else keeps the default
+            }
+            int v = -1;
+            if (in >> v && v >= 0 && v <= 2) s.accStrum = v;
+        }
         else if (key == "midi_in") { std::getline(in >> std::ws, s.midiIn); }
         else if (key == "soundfont") { std::getline(in >> std::ws, s.soundfont); }
         else if (key == "key") {   // key <layout> <piano key> <scancode>
@@ -131,6 +141,8 @@ bool save_settings(const std::string& path, const Settings& s) {
     if (!f) return false;
     f << "device " << s.device << "\noctave " << s.octave << "\nlayout " << s.layout << "\noutput_db " << s.outputDb << "\nsplit_layout " << kSplitLayoutVersion << "\nmidi_in " << s.midiIn
       << "\nsoundfont " << s.soundfont << "\nscale " << s.scaleRoot << " " << s.scale << "\naudio_out " << s.audioOut << "\nvisuals " << (s.visuals ? 1 : 0) << "\nwheel_edits " << (s.wheelEdits ? 1 : 0) << "\nsynth_cores " << s.synthCores << "\n";
+    f << "accordion " << s.accSplit << " " << s.accRightStrum << " " << s.accChords << " " << s.accLatch << " " << s.accColour << " "
+      << s.accStrum << "\n";
     for (int b = 0; b < kPadButtons; ++b) f << "pad " << b << " " << s.pad[static_cast<size_t>(b)] << "\n";
     for (int l = 0; l < kLayouts; ++l) {
         const Layout& lay = s.layouts[static_cast<size_t>(l)];

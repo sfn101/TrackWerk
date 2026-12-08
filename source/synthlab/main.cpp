@@ -3686,13 +3686,20 @@ int run_check(Lab& lab, const std::string& root) {
             studio::Synth fresh;
             fresh.start(code);
             fresh.update(code, studio::default_synth_params());
+            // variesPerNote: its noise is seeded by the voice's note count, so the fresh voice plays a short first note
+            // too; its second note then has the same seed and must match this one (a shake's loudness itself varies).
+            if (fi->variesPerNote) {
+                for (int i = 0; i < 480; ++i) fresh.next(220.f, 48000.f);
+                fresh.start(code);
+                fresh.update(code, studio::default_synth_params());
+            }
             float d = 0.f;
             for (int i = 0; i < 12000; ++i) {
                 const float v = syn.next(330.f, 48000.f);
                 p2 = std::max(p2, std::fabs(v));
                 d = std::max(d, std::fabs(v - fresh.next(330.f, 48000.f)));
             }
-            const bool again = (p1 < .01f || p2 > p1 * .5f) && (!fi->struck || d < .01f);
+            const bool again = (fi->variesPerNote || p1 < .01f || p2 > p1 * .5f) && (!fi->struck || d < .01f);
             folderOk = folderOk && again;
             if (f && !again) std::fprintf(f, "FAIL: folder synth %d %s preset %d: second note %.3f, first %.3f, off a fresh one by %.4f\n",
                                           m, fi->name, pr, p2, p1, d);

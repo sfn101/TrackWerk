@@ -24,12 +24,12 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 | 13 | Instrument effects rack in the Lab (spec `specs/instrument-effects.md`: 10 effects, 4 slots, per track and instrument, stereo, FX1–FX4 commands at the app move) | To do |
 | 14 | Pass over every synth: drop internal effects the rack now covers, check none are doubled | To do |
 
+Batch 5's STK models were removed on 2026-12-08 except SHAKERS: TrackWerk will ship built-in General MIDI SoundFont sounds (real recordings of sax, clarinet, flute, guitars, basses, mallets, sitar, mandolin and electric pianos), which replace them, and E.PIANO / DX7 already cover the Wurlitzer. BRASS also couldn't sustain at 48 kHz. SHAKERS stays: its PhISEM shakers (23 instruments, a fresh shake each hit) aren't replaceable by samples. Their registry numbers (145–151, 153, 154) stay unused.
+
 ## Effects kept aside (candidates for the instrument rack)
 
 - **E.PIANO** (mda ePiano): tremolo / autopan LFO (Modulation, LFO rate): the rack's Tremolo/auto-pan or a mod; Overdrive (soft clip per note): the rack's Distortion; stereo width (per-note pan): comes with stereo output.
 - **PIANO** (mda Piano): the stereo comb of Stereo width (a short delay added to L, taken from R): a stereo-widener effect for the rack; it cancels in mono.
-- **MODAL BAR** (STK ModalBar): the vibraphone's motor tremolo (Tremolo, Tremolo rate: STK's controls 1 and 11), a hidden knob at 0: the rack's Tremolo or a mod.
-- **WURLEY** (STK Wurley): the Wurlitzer's tremolo (Tremolo, Tremolo rate: STK's controls 1 and 11), a hidden knob at 0: the rack's Tremolo or a mod.
 - **STK** (core): its effects were left out of the core (JCRev, NRev, PRCRev, FreeVerb, Chorus, Echo, PitShift, LentPitShift): the rack's reverb, chorus and delay do them.
 
 ## Built ahead (not shown yet)
@@ -40,8 +40,9 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 
 - **Note-off in `FolderVoice` (added 2026-12-08):** a synth that sets `ownsRelease` in its info gets `FolderVoice::release()` at the note-off and plays its own release; the host then neither fades nor cuts it and frees the voice once it is silent. Synths without the flag keep the instrument's envelope release, as before. The Lab check plays every `ownsRelease` synth's release and requires it to ring and then fall silent. Batches 7–9 (accordion, organ, pads) use it; E.PIANO and PIANO could get their Release back with it.
 - **Plaits Palette core** (`native/vendor/plaits_palette`, batch 4): Palette's engines are built on our stock Plaits (`vendor/mutable`), with no stock file copied or changed. Palette added a fourth knob and three fields to `EngineParameters` and a matching `Render` to `Engine`; `palette_host.h` adds them beside stock's as derived classes (`PaletteParameters`, `PaletteEngine`), with Palette's two helpers (`ApplyMacro`, `StereoPanGains`) and its build switches, and an engine's own `engine.cpp` compiles its `.cc` with `Engine` / `EngineParameters` defined to those names (`palette_engine_begin.h` / `_end.h`). Only Palette's two new headers are copied, unchanged (`extended_tzfm.h`, `wave_scroll.h`). Models 0–23 are untouched (the still / moving dumps are identical). The host plays an engine as Plaits' voice does (trigger, low-pass gate, output gain or limiter, OUT / AUX) and gives each voice its own copy of stmlib's noise generator, seeded at every note, so a struck note doesn't depend on what played before (stmlib's is one global). Tuning: stock Plaits' pitch reference is the module's 47872 Hz and its pitch table steps in 1/256 semitone, so a note is at most 0.2 cent off equal temperament, as on models 0–23; Palette's desktop host (48 kHz reference) is exactly in tune. With stock's reference set to 48 kHz (a scratch test) the 59 presets rendered bit-identical to the first build (branch `claude/synth-b4-plaits-alt-d12ec8`, which copied Palette's changed base headers). `palette_folder.h` makes the folder synth (knobs, presets) from a small traits struct.
-- **STK core** (`native/vendor/stk`, batch 5): STK objects allocate when they are made (delay lines, filter tables, Shakers per type) and never while they tick. The Lab makes a folder voice on the audio thread when the model changes (placement-new in `synth.cpp` fill()), so a model switch allocates there; every STK synth (and the mda ones) needs the voice made off the audio thread before the move into the app (the same issue the core's FolderVoice has).
+- **STK core** (`native/vendor/stk`, batch 5; trimmed 2026-12-08 to SHAKERS' four classes: Stk, Instrmnt, Shakers, SKINImsg): STK objects allocate when they are made (Shakers' filters, one Shakers per type) and never while they tick. The Lab makes a folder voice on the audio thread when the model changes (placement-new in `synth.cpp` fill()), so a model switch allocates there; SHAKERS (and the mda synths) need the voice made off the audio thread before the move into the app (the same issue the core's FolderVoice has).
 - **STK's sample-rate alert list:** `Stk::alertList_` is one static vector that some STK objects add themselves to when made and remove when destroyed: allocation and an unlocked shared list. Harmless while voices are made one at a time; made on two threads at once it would race. Fix with the item above (make voices on one thread), or turn the alerts off in the core.
+- **Notes that differ (added 2026-12-08):** `FolderSynthInfo::variesPerNote`. A struck synth that seeds its noise from the voice's own note count (never the clock or a global) sets it, so a repeated hit isn't sample-identical. The Lab's check then compares its second note with a fresh voice's second note (after a short first note, so the seed is the same): any other state left over still fails, and so does a second note that comes out weaker. It skips the "at least half as loud as the first" rule, because a shake's loudness varies note to note (SHAKERS over 24 notes: Maraca 0.31–1.06, Coke Can 0.30–1.07, Water Drops 0.006–2.0), as in STK. SHAKERS uses it (`tw_stk::Voice::seed()`).
 
 ## For the move into the app
 
@@ -60,16 +61,7 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 - **UNDERTOW:** the Palette MIT notice; help for Register, Colour, Depth, Stretch, Accent, Trigger, LPG decay, LPG colour, Out / Aux (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (the six dividers' levels, none yet).
 - **SCANNED:** the Palette MIT notice; help for Hammer, Timbre, Ring, Speed, Accent, Trigger, LPG decay, LPG colour, Out / Aux (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (the 64 masses, live and cheap: the obvious one, none yet). Decide the level trim at the listen.
 - **PHASE FLOCK:** the Palette MIT notice; help for Spread, Pull, Groups, Wave, Accent, Trigger, LPG decay, LPG colour, Out / Aux (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (the seven phases on a circle, none yet).
-- **CLARINET:** STK's MIT-style notice (Perry R. Cook, Gary P. Scavone) in `docs/licenses/THIRD-PARTY-NOTICES.md` (once, for every STK synth and the core); help for Breath, Reed stiffness, Breath noise, Vibrato, Vibrato rate, Attack, Reed aperture and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
-- **BRASS:** the STK notice; help for Breath, Lip tension, Slide, Vibrato, Vibrato rate, Attack and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
-- **E.GUITAR:** the STK notice; help for Model, Chord, Palm mute, Drive, Feedback, Pickup, Tone, Cabinet, Level, the hidden string knobs and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
-- **FLUTE:** the STK notice; help for Breath, Jet delay, Breath noise, Vibrato, Vibrato rate, Attack, Jet reflection, End reflection and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
-- **MANDOLIN:** the STK notice; help for Pluck, Pick position, Sustain, Body size, Detune, Body and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet). Adds 24 KB of body impulses (in the STK core).
-- **MODAL BAR:** the STK notice; help for Bar (the nine by name), Stick hardness, Strike position, Strike, Direct and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
-- **SAX:** the STK notice; help for Breath, Reed stiffness, Blow position, Breath noise, Vibrato, Vibrato rate, Attack, Reed aperture and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
-- **SHAKERS:** the STK notice; help for Instrument (the 23 by name), Energy, Decay, Objects, Resonance, Tune and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
-- **SITAR:** the STK notice; help for Pluck, Sustain, Bend, Pluck length and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
-- **WURLEY:** the STK notice; help for Velocity, Bark, Tine, Decay and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
+- **SHAKERS:** STK's MIT-style notice (Perry R. Cook, Gary P. Scavone) in `docs/licenses/THIRD-PARTY-NOTICES.md`; help for Instrument (the 23 by name), Energy, Decay, Objects, Resonance, Tune and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
 
 ## Synths
 
@@ -258,80 +250,31 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 
 ### 145 CLARINET (`stk_clarinet`)
 
-- **Source:** STK, the Synthesis ToolKit in C++ 5.0.0 (and later fixes), Perry R. Cook and Gary P. Scavone, `thestk/stk` commit `6aacd357d76250bb7da2b1ddf675651828784bbc`, **MIT-style** (its LICENSE), through the STK core library (`native/vendor/stk`, target `pt-stk`).
-- **Port:** STK's Clarinet unchanged, in a `tw_stk::Voice` (`tw_stk_folder.h`): one STK object per voice, made in the voice's constructor (the folder voice's placement-new), STK at 48 kHz set once. `start()` clears every delay line and filter and resets the envelopes, the vibrato and the noise seed: the second note of the Lab check equals a fresh voice (d = 0.0000). Blown: it holds while the note does (not struck); the breath rises at the attack rate (`startBlowing`) and a moved Breath glides there, without a new attack. The instrument's envelope plays the release.
-- **Controls:** macros A Breath (soft and airy to overblown), B Reed (the reed's stiffness: bright and buzzy to soft and dark), C Vibrato (the breath vibrato's depth). Knobs: Breath, Reed stiffness, Breath noise, Vibrato, Vibrato rate (shown); Attack, Reed aperture (hidden). Centres are STK's own values (its controlChange numbers in the source).
-- **Presets:** 8: Clarinet, Soft Chalumeau, Bright Reed, Breathy, Klezmer, Straight, Swell, Overblown. Some reed settings don't speak at all (the reed table never lets the bore start); the presets keep to ones that do. Not tuned by ear yet.
-- **CPU:** 0.15 % (still) / 0.19 % (moving) of a PC core per voice (`--bench`; DX7 0.18 %, E.PIANO 0.17 %). Miyoo Mini estimate 13 %.
-- **Level:** peak 0.51 on its first sound at 220 Hz, 2.8 dB under the DX7 (0.70); the presets peak 0.22–0.65 (Lab, first and second note).
-- **Kept:** the breath vibrato and noise: part of the player's breath (STK's own), not a rack effect.
-- **Not proved:** no render against STK's own demo program; the classes are STK's files, unchanged except the core's marked lines.
+- **Removed on 2026-12-08:** replaced by the built-in General MIDI sounds. Its number stays in `registry.txt` (numbers are never reused).
 
 ### 146 BRASS (`stk_brass`)
 
-- **Source:** STK, the Synthesis ToolKit in C++ 5.0.0 (and later fixes), Perry R. Cook and Gary P. Scavone, `thestk/stk` commit `6aacd357d76250bb7da2b1ddf675651828784bbc`, **MIT-style** (its LICENSE), through the STK core library (`native/vendor/stk`, target `pt-stk`).
-- **Port:** STK's Brass unchanged, in a `tw_stk::Voice` (`tw_stk_folder.h`): one STK object per voice, made in the voice's constructor (the folder voice's placement-new), STK at 48 kHz set once. `start()` clears the bore and the lip filter, resets the envelope (and puts STK's ADSR times back: `ADSR::setValue` changes the sustain level), the vibrato: the second note equals a fresh voice (d = 0.0000). Lip tension and slide are set again after every pitch change (STK's `setFrequency` retunes the lips to the note). Blown: holds while the note does.
-- **Controls:** macros A Breath (soft to brassy), B Lips (the lip tension against the note: low, a lower mode or a growl; high, it jumps up a mode), C Vibrato. Knobs: Breath, Lip tension, Slide, Vibrato, Vibrato rate (shown); Attack (hidden).
-- **Presets:** 9: Trumpet, Soft Horn, Bright Brass, Trombone, Growl, Muted Lips, Vibrato Lead, Swell Section, Overtone. Not tuned by ear yet.
-- **CPU:** 0.18 % (still) / 0.18 % (moving) of a PC core per voice (`--bench`; DX7 0.18 %, E.PIANO 0.17 %). Miyoo Mini estimate 13 %.
-- **Level:** peak 0.34 on its first sound at 220 Hz, 6.3 dB under the DX7 (0.70); the presets peak 0.14–1.01 (Lab, first and second note). STK's Brass is quiet (about 0.02), so the voice's gain is 16. **Hot:** Growl peaks at 1.01 (a growl is a lip-mode fight, it swings); Swell Section first clipped at 330 Hz (its slow attack let the lips lock high); a shorter Attack tamed it.
-- **Kept:** the breath vibrato (STK's own).
-- **Not proved:** no render against STK's own demo program; the classes are STK's files, unchanged except the core's marked lines. The lips can lock onto a different mode than the note (a brass player's cracked note): some Lip tension and note pairs sound an octave or a fifth off. That's the model; the presets keep to tensions that speak at the note.
+- **Removed on 2026-12-08:** replaced by the built-in General MIDI sounds; also, STK's Brass can't sustain at 48 kHz (every note a 20 ms click, its pitch following the lips). Its number stays in `registry.txt` (numbers are never reused).
 
 ### 147 E.GUITAR (`stk_eguitar`)
 
-- **Source:** STK, the Synthesis ToolKit in C++ 5.0.0 (and later fixes), Perry R. Cook and Gary P. Scavone, `thestk/stk` commit `6aacd357d76250bb7da2b1ddf675651828784bbc`, **MIT-style** (its LICENSE), through the STK core library (`native/vendor/stk`, target `pt-stk`). Pickup, amp, cabinet and feedback are ours (GPL-3.0-or-later).
-- **Port:** STK's Guitar (3 strings) and StifKarp unchanged, in a `tw_stk::Voice` (`tw_stk_folder.h`): one STK object per voice, made in the voice's constructor (the folder voice's placement-new), STK at 48 kHz set once. Model picks Guitar or Bass (StifKarp, 20 Hz lowest). `start()` clears the strings, pickup, amp, cabinet and feedback line: the second note equals a fresh voice (d = 0.0000). Struck (a feedback note sustains on its own).
-- **Signal chain (part of the voice, not rack effects: an electric guitar's own sound):** strings (Chord: one string, a fifth, fifth + octave, octave; Pick softness re-filters the pick's saved noise burst) → pickup (a comb at 0.25 / 0.16 / 0.08 of the period: neck, middle, bridge; then the coil's resonant low-pass at 2.8 / 3.5 / 4.3 kHz, Q 1.8–2.6, moved by Tone and darkened by Palm mute) → amp (drive 0.5–80× into a soft, slightly asymmetric rational-tanh clipper at twice the rate, a DC blocker) → cabinet (Off = DI, Combo 1x12, Stack 4x12, Bass 1x15: a high-pass and two low-passes) → Level. Feedback: the amp's output back into the guitar strings 10 ms later (480 samples), gain 0.08·fb².
-- **Controls:** macros A Palm mute (the strings damped: short and dark), B Drive (clean, crunch, high gain), C Feedback. Knobs: Model, Chord, Palm mute, Drive, Feedback, Pickup, Tone, Cabinet, Level (shown); Pluck, Pick position, Sustain, Pick softness, Body coupling, Coupling tone, Stiffness (hidden). Level is drive-compensated (the clipper's gain divided out), so clean and high gain sit near each other.
-- **Presets:** 16: Crunch, Clean Neck, Funk Chop, Power Chord, Chug, Metal Octaves, Lead, Feedback Lead, Blues Neck, Octave Clean, DI Pluck; bass: Finger Bass, Pick Bass, Muted Bass, Fuzz Bass, Stiff Bass DI. Not tuned by ear yet.
-- **CPU:** 0.44 % (still) / 0.43 % (moving) of a PC core per voice (`--bench`; DX7 0.18 %, E.PIANO 0.17 %). Miyoo Mini estimate 31 %. The heaviest of the batch (three strings, the 2× clipper, comb, cabinet).
-- **Level:** peak 0.37 on its first sound at 220 Hz, 5.5 dB under the DX7 (0.70); the presets peak 0.26–0.94 (Lab, first and second note).
-- **Open:** the clipper's 2× oversampling is crude (linear up, average down): some aliasing at high drive on high notes; a better half-band filter is a small change if the listen hears it. The bass has no feedback (StifKarp has no input; Feedback does nothing on Model = Bass).
-- **Not proved:** no render against STK's demo; the pickup, amp and cabinet are ours, tuned by numbers only.
+- **Removed on 2026-12-08:** replaced by the built-in General MIDI sounds. Its number stays in `registry.txt` (numbers are never reused).
 
 ### 148 FLUTE (`stk_flute`)
 
-- **Source:** STK, the Synthesis ToolKit in C++ 5.0.0 (and later fixes), Perry R. Cook and Gary P. Scavone, `thestk/stk` commit `6aacd357d76250bb7da2b1ddf675651828784bbc`, **MIT-style** (its LICENSE), through the STK core library (`native/vendor/stk`, target `pt-stk`).
-- **Port:** STK's Flute unchanged, in a `tw_stk::Voice` (`tw_stk_folder.h`): one STK object per voice, made in the voice's constructor (the folder voice's placement-new), STK at 48 kHz set once. `start()` clears every delay line and filter and resets the envelopes, the vibrato and the noise seed: the second note of the Lab check equals a fresh voice (d = 0.0000). Breath sets the maximum pressure directly, so a moved Breath needs no new attack. Blown: holds while the note does.
-- **Controls:** macros A Breath (pressure past the jet's limit overblows), B Jet (the jet delay against the bore: octave jumps and edge tones at its ends), C Vibrato. Knobs: Breath, Jet delay, Breath noise, Vibrato, Vibrato rate (shown); Attack, Jet reflection, End reflection (hidden).
-- **Presets:** 8: Flute, Breathy Flute, Pan Pipe, Shakuhachi, Piccolo Edge, Soft Recorder, Overblown, Ocarina. Not tuned by ear yet.
-- **CPU:** 0.18 % (still) / 0.18 % (moving) of a PC core per voice (`--bench`; DX7 0.18 %, E.PIANO 0.17 %). Miyoo Mini estimate 13 %.
-- **Level:** peak 0.57 on its first sound at 220 Hz, 1.8 dB under the DX7 (0.70); the presets peak 0.43–0.78 (Lab, first and second note).
-- **Kept:** the breath vibrato and noise (STK's own).
-- **Not proved:** no render against STK's own demo program; the classes are STK's files, unchanged except the core's marked lines. STK's flute plays overblown by default (an octave up at some jet settings); kept as STK has it.
+- **Removed on 2026-12-08:** replaced by the built-in General MIDI sounds. Its number stays in `registry.txt` (numbers are never reused).
 
 ### 149 MANDOLIN (`stk_mandolin`)
 
-- **Source:** STK, the Synthesis ToolKit in C++ 5.0.0 (and later fixes), Perry R. Cook and Gary P. Scavone, `thestk/stk` commit `6aacd357d76250bb7da2b1ddf675651828784bbc`, **MIT-style** (its LICENSE), through the STK core library (`native/vendor/stk`, target `pt-stk`).
-- **Port:** STK's Mandolin unchanged, in a `tw_stk::Voice` (`tw_stk_folder.h`): one STK object per voice, made in the voice's constructor (the folder voice's placement-new), STK at 48 kHz set once. Its twelve body impulses (mand1..12) are compiled in and shared by every voice (the core's MemWvIn: no file I/O). `start()` clears the strings and plays the body impulse from its start: the second note equals a fresh voice (d = 0.0000). Struck.
-- **Controls:** macros A Position (where the strings are plucked), B Sustain (string damping, loop gain 0.97–1), C Pluck (the body impulse's level). Knobs: Pluck, Pick position, Sustain, Body size (the impulse's playback rate), Detune (the two strings), Body (one of 12 recorded bodies).
-- **Presets:** 9: Mandolin, Bright Pick, Round Tremolo, Bouzouki, Small Body, Big Body, Muted, Chorus Strings, Harp Pluck. Not tuned by ear yet.
-- **CPU:** 0.21 % (still) / 0.29 % (moving) of a PC core per voice (`--bench`; DX7 0.18 %, E.PIANO 0.17 %). Miyoo Mini estimate 20 %.
-- **Level:** peak 0.45 on its first sound at 220 Hz, 3.8 dB under the DX7 (0.70); the presets peak 0.41–0.85 (Lab, first and second note).
-- **Not proved:** no render against STK's own demo program; the classes are STK's files, unchanged except the core's marked lines.
+- **Removed on 2026-12-08:** replaced by the built-in General MIDI sounds. Its number stays in `registry.txt` (numbers are never reused).
 
 ### 150 MODAL BAR (`stk_modalbar`)
 
-- **Source:** STK, the Synthesis ToolKit in C++ 5.0.0 (and later fixes), Perry R. Cook and Gary P. Scavone, `thestk/stk` commit `6aacd357d76250bb7da2b1ddf675651828784bbc`, **MIT-style** (its LICENSE), through the STK core library (`native/vendor/stk`, target `pt-stk`).
-- **Port:** STK's ModalBar unchanged, in a `tw_stk::Voice` (`tw_stk_folder.h`): one STK object per voice, made in the voice's constructor (the folder voice's placement-new), STK at 48 kHz set once. Its mallet (marmstk1) is compiled in and shared. `setPreset` runs only when Bar changes (it resets the modes). `start()` clears the modes, the envelope and the tremolo, then strikes: the second note equals a fresh voice (d = 0.0000). Struck.
-- **Controls:** macros A Hardness (soft yarn to hard plastic: the mallet played faster), B Position (where the bar is struck: the modes' mix), C Strike (level and brightness). Knobs: Bar (STK's nine: Marimba, Vibraphone, Agogo, Wood 1, Reso, Wood 2, Beats, Two fixed, Clump), Stick hardness, Strike position, Strike, Direct (the mallet heard directly) (shown); Tremolo (0), Tremolo rate (hidden).
-- **Presets:** 12: Marimba, Vibraphone, Agogo, Wood Block, Reso Bar, Log Drum, Fixed Modes, Clump, Soft Marimba, Hard Xylo, Bowl Vibes, Kalimba. A Beating Bell preset (bar Beats) was dropped: its close modes cancel at 330 Hz, so the Lab's second note fell under half the first. Not tuned by ear yet.
-- **CPU:** 0.22 % (still) / 0.23 % (moving) of a PC core per voice (`--bench`; DX7 0.18 %, E.PIANO 0.17 %). Miyoo Mini estimate 16 %.
-- **Level:** peak 0.62 on its first sound at 220 Hz, 1.1 dB under the DX7 (0.70); the presets peak 0.23–0.70 (Lab, first and second note).
-- **Effect kept aside:** the vibraphone's motor tremolo (STK's vibrato on the output), off and hidden.
-- **Not proved:** no render against STK's own demo program; the classes are STK's files, unchanged except the core's marked lines.
+- **Removed on 2026-12-08:** replaced by the built-in General MIDI sounds. Its number stays in `registry.txt` (numbers are never reused).
 
 ### 151 SAX (`stk_sax`)
 
-- **Source:** STK, the Synthesis ToolKit in C++ 5.0.0 (and later fixes), Perry R. Cook and Gary P. Scavone, `thestk/stk` commit `6aacd357d76250bb7da2b1ddf675651828784bbc`, **MIT-style** (its LICENSE), through the STK core library (`native/vendor/stk`, target `pt-stk`).
-- **Port:** STK's Saxofony unchanged, in a `tw_stk::Voice` (`tw_stk_folder.h`): one STK object per voice, made in the voice's constructor (the folder voice's placement-new), STK at 48 kHz set once. `start()` clears every delay line and filter and resets the envelopes, the vibrato and the noise seed: the second note of the Lab check equals a fresh voice (d = 0.0000). Blown: holds while the note does; a moved Breath glides without a new attack.
-- **Controls:** macros A Breath, B Position (where along the bore it is blown: hollow to reedy), C Vibrato. Knobs: Breath, Reed stiffness, Blow position, Breath noise, Vibrato, Vibrato rate (shown); Attack, Reed aperture (hidden).
-- **Presets:** 9: Alto Sax, Tenor Growl, Soft Subtone, Bright Soprano, Smooth Jazz, Honker, Hollow Reed, Straight Tone, Soft Swell. As with the clarinet, some reed and position pairs never speak; the presets keep to ones that do. Not tuned by ear yet.
-- **CPU:** 0.22 % (still) / 0.17 % (moving) of a PC core per voice (`--bench`; DX7 0.18 %, E.PIANO 0.17 %). Miyoo Mini estimate 15 %.
-- **Level:** peak 0.57 on its first sound at 220 Hz, 1.8 dB under the DX7 (0.70); the presets peak 0.27–0.78 (Lab, first and second note).
-- **Kept:** the breath vibrato and noise (STK's own).
-- **Not proved:** no render against STK's own demo program; the classes are STK's files, unchanged except the core's marked lines.
+- **Removed on 2026-12-08:** replaced by the built-in General MIDI sounds. Its number stays in `registry.txt` (numbers are never reused).
 
 ### 152 SHAKERS (`stk_shakers`)
 
@@ -342,27 +285,15 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 - **CPU:** 0.10 % (still) / 0.11 % (moving) of a PC core per voice (`--bench`; DX7 0.18 %, E.PIANO 0.17 %). Miyoo Mini estimate 8 %. The lightest of the batch.
 - **Level:** peak 0.60 on its first sound at 220 Hz, 1.3 dB under the DX7 (0.70); the presets peak 0.15–0.60 (Lab, first and second note). STK's instruments differ by 8 dB, so each has its own trim (0.6 over its measured peak); Water Drops (sparse: few drops in the Lab's window) is the quiet one.
 - **Not proved:** no render against STK's own demo program; the classes are STK's files, unchanged except the core's marked lines. Water Drops' level is a guess (too sparse to measure in the Lab's window). A drum-kit source like ANALOG PERC.
+- **Fixed 2026-12-08 (fidelity audit against the full upstream STK):** Decay and Objects reached the wrong controls (STK's comments in Shakers.cpp swap them; `__SK_ModFrequency_` 11 is the decay, `__SK_FootControl_` 4 the number of objects), so the two knobs and macros B / C did each other's job; at the centre the sound was nearly the same. Each shake's collisions are now seeded from the voice's note count (`variesPerNote`): a repeated hit differs a little, as on STK where the noise runs on; still the same in every render. Maraca's default peak 0.68; a shake's peak varies note to note (24 notes: Maraca 0.31–1.06, Coke Can 0.30–1.07, Water Drops 0.006–2.0, which clips on its loudest drips at its preset's 255s).
 
 ### 153 SITAR (`stk_sitar`)
 
-- **Source:** STK, the Synthesis ToolKit in C++ 5.0.0 (and later fixes), Perry R. Cook and Gary P. Scavone, `thestk/stk` commit `6aacd357d76250bb7da2b1ddf675651828784bbc`, **MIT-style** (its LICENSE), through the STK core library (`native/vendor/stk`, target `pt-stk`).
-- **Port:** STK's Sitar unchanged, in a `tw_stk::Voice` (`tw_stk_folder.h`): one STK object per voice, made in the voice's constructor (the folder voice's placement-new), STK at 48 kHz set once. `start()` clears the string and plays the pluck (enveloped noise) from its start, the pitch starting off by Bend and gliding to the note: the second note equals a fresh voice (d = 0.0000). Struck.
-- **Controls:** macros A Pluck (the noise burst's level), B Sustain (centre = STK's: it rings longer high up), C Bend (how far off pitch the pluck starts; STK's 5 % at the centre). Knobs: Pluck, Sustain, Bend, Pluck length.
-- **Presets:** 8: Sitar, Long Drone, Short Pluck, Deep Bend, Straight, Soft Tanpura, Hard Strike, Noisy Buzz. Not tuned by ear yet.
-- **CPU:** 0.16 % (still) / 0.14 % (moving) of a PC core per voice (`--bench`; DX7 0.18 %, E.PIANO 0.17 %). Miyoo Mini estimate 11 %.
-- **Level:** peak 0.56 on its first sound at 220 Hz, 1.9 dB under the DX7 (0.70); the presets peak 0.38–0.75 (Lab, first and second note).
-- **Not proved:** no render against STK's own demo program; the classes are STK's files, unchanged except the core's marked lines. STK's Sitar is a simple model (one string, no sympathetic strings, no real jawari buzz): the bend is the sitar's most of it.
+- **Removed on 2026-12-08:** replaced by the built-in General MIDI sounds. Its number stays in `registry.txt` (numbers are never reused).
 
 ### 154 WURLEY (`stk_wurley`)
 
-- **Source:** STK, the Synthesis ToolKit in C++ 5.0.0 (and later fixes), Perry R. Cook and Gary P. Scavone, `thestk/stk` commit `6aacd357d76250bb7da2b1ddf675651828784bbc`, **MIT-style** (its LICENSE), through the STK core library (`native/vendor/stk`, target `pt-stk`).
-- **Port:** STK's Wurley (FM) unchanged, in a `tw_stk::Voice` (`tw_stk_folder.h`): one STK object per voice, made in the voice's constructor (the folder voice's placement-new), STK at 48 kHz set once. Its waves (sinewave, fwavblnk) are compiled in and shared (MemLoop). `start()` resets the four envelopes (and their times: `setValue` moves the sustain level), the waves' phases, the filter and the tremolo: the second note equals a fresh voice (d = 0.0000). Struck.
-- **Controls:** macros A Bark (the 1:4 pair's index: round to biting), B Tine (the fixed 510 Hz pair against the note's), C Velocity. Knobs: Velocity, Bark, Tine, Decay (the envelopes' decays, ¼–4× STK's) (shown); Tremolo (0), Tremolo rate (hidden).
-- **Presets:** 8: Wurlitzer, Soft Keys, Barking, Mellow Ballad, Bell Tine, Short Stab, Long Sustain, Dirty Reed. Not tuned by ear yet.
-- **CPU:** 0.27 % (still) / 0.28 % (moving) of a PC core per voice (`--bench`; DX7 0.18 %, E.PIANO 0.17 %). Miyoo Mini estimate 19 %.
-- **Level:** peak 0.44 on its first sound at 220 Hz, 4.0 dB under the DX7 (0.70); the presets peak 0.44–0.76 (Lab, first and second note).
-- **Effect kept aside:** the Wurlitzer's tremolo (STK's vibrato on the output), off and hidden.
-- **Not proved:** no render against STK's own demo program; the classes are STK's files, unchanged except the core's marked lines. Close to E.PIANO's ground; the listen decides whether both stay.
+- **Removed on 2026-12-08:** replaced by the built-in General MIDI sounds. Its number stays in `registry.txt` (numbers are never reused).
 
 ### 155 808 BASS (`bass_808`)
 

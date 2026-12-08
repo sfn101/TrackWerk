@@ -67,6 +67,9 @@ struct FolderSynthInfo {
     FolderVoice* (*construct)(void* memory);
     int         macroRoles[3] = {0, 0, 0};   // studio::ControlRole of each macro; 0: from its name
     bool        ownsRelease = false;         // ends its own notes: gets FolderVoice::release() at the note-off
+    bool        variesPerNote = false;       // its noise is seeded per note (the voice's own note count), so a
+                                             // struck note differs a little from the last: the Lab's check matches
+                                             // its second note with a fresh voice's second note (the same seed)
 };
 
 inline constexpr int kFirstFolderModel = 128;   // built-in models are 0..127

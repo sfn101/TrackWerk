@@ -4,7 +4,9 @@
 #ifndef TW_STK_FOLDER_H
 #define TW_STK_FOLDER_H
 #include <cmath>
+#include <cstdint>
 #include <new>
+#include <type_traits>
 #include "studio/folder_synth.h"
 #include "studio/synth_params.h"
 #include "tw_stk.h"
@@ -44,7 +46,7 @@ template <class D>
 class Voice : public studio::FolderVoice {
 public:
     Voice() { for (int& v : last_) v = -1; }
-    void start(float) override { strike_ = true; }
+    void start(float) override { strike_ = true; ++notes_; }
     void render(float* out, int frames, float hz, float a, float b, float c, const int* controls) override {
         D& d = static_cast<D&>(*this);
         double f = hz;
@@ -72,17 +74,31 @@ public:
     }
 
 protected:
+    // This note's noise seed: differs note by note (the voice's own note count, hashed), the same in every render,
+    // never 0. A synth that uses it sets kVariesPerNote.
+    unsigned seed() const {
+        uint32_t x = notes_ * 2654435761u + 0x9E3779B9u;
+        x ^= x >> 16;
+        x *= 0x85EBCA6Bu;
+        x ^= x >> 13;
+        return x ? x : 1u;
+    }
     Init init_;   // first: STK at 48 kHz before any STK member is made
     double hz_ = 0.0;
     bool strike_ = true;
+    uint32_t notes_ = 0;
 
 private:
     static int byte(float v) { return static_cast<int>(std::lround(clamp01(v) * 255.0)); }
     int last_[kMaxKnobs + 3];
 };
 
+// Optional trait kVariesPerNote: its noise is seeded per note (seed()); false when a synth doesn't give it.
+template <class S, class = void> struct varies_per_note : std::false_type {};
+template <class S> struct varies_per_note<S, std::void_t<decltype(S::kVariesPerNote)>> : std::bool_constant<S::kVariesPerNote> {};
+
 // The synth's info, its tables built in place. S gives: kName, kMacros[3], kKnobs[], kCount, kShown, kPresets[],
-// kPresetCount, kStruck, and the voice type S::V.
+// kPresetCount, kStruck, and the voice type S::V; optionally kVariesPerNote.
 template <class S>
 const studio::FolderSynthInfo& folder_info() {
     static_assert(S::kCount <= kMaxKnobs && S::kCount <= studio::kSynthParams, "too many knobs");
@@ -116,6 +132,7 @@ const studio::FolderSynthInfo& folder_info() {
         S::kName, {S::kMacros[0], S::kMacros[1], S::kMacros[2]}, 3, t.controls, S::kCount, S::kShown, t.presets,
         S::kPresetCount, S::kStruck, sizeof(typename S::V), alignof(typename S::V),
         [](void* memory) -> studio::FolderVoice* { return new (memory) typename S::V; },
+        {0, 0, 0}, false, varies_per_note<S>::value,
     };
     return i;
 }

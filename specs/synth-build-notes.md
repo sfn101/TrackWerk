@@ -363,3 +363,16 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 - **Level:** peak 0.44 on its first sound at 220 Hz, 4.0 dB under the DX7 (0.70); the presets peak 0.44–0.76 (Lab, first and second note).
 - **Effect kept aside:** the Wurlitzer's tremolo (STK's vibrato on the output), off and hidden.
 - **Not proved:** no render against STK's own demo program; the classes are STK's files, unchanged except the core's marked lines. Close to E.PIANO's ground; the listen decides whether both stay.
+
+### 155 808 BASS (`bass_808`)
+
+- **Source:** ChooChooTracker's "Fatty" 808 bass voice (`chipnomad_lib/synth/bass808_voice.*`), ChipNomad and paiheulevrai, `paiheulevrai/Choochootracker` commit `2555cda582e7e5de1c32c8d2b57baed59c0a4941`, **MIT** (its LICENSE read in that commit). In `upstream/` as the reference (`bass808_voice.cpp.ref`, not compiled): the voice is small, so the adapter is the port.
+- **No double code:** Fatty is ChooChooTracker's own (no Plaits, Braids or ACID BOX code in it; its kick-drum models are separate). Its raw phase-accumulator shapes are replaced by what we already have: triangle, saw and square from Plaits' band-limited `Oscillator`, the sine from Plaits' sine table (`vendor/mutable`), so nothing aliases high up. Not a copy of an existing engine: no model plays a sustained, tuned 808 with sub and drive.
+- **Port:** one oscillator (Sine, Triangle, Saw, Square), a sub an octave down (Off or the same four), the tanh drive normalised to unity at every drive (`1 + d · 5.5`, Fatty's), Fatty's 0.70 calibration, and its de-click ramp at the note's start (3/4 of a period, 2–12 ms). Pitch: the glide is Fatty's one-pole on the pitch (off at 0, 5 ms .. 1.05 s on a log scale), run per 24 samples, toward `hz` read on every render: TrackWerk's `GLD` and slides move hz, Glide smooths every move. `start()` resets both oscillators, the glide and the ramp: every note starts as a fresh voice. Held (not struck): Fatty's ADSR and filter are its tracker's shared post stage, the instrument's envelope and filter here (Fatty's TRIG one-shot is that envelope's job too).
+- **Kept:** the drive. It shapes the oscillator before the amp (sine to grinding 808), on a constant-level wave, which the rack's Distortion (after the envelope) can't do the same way.
+- **Controls:** macros A Drive, B Sub level, C Glide (centre = as stored). Knobs: Wave, Sub wave, Sub level, Drive, Glide (all shown).
+- **Presets:** 10: Clean 808 (Fatty's default: sine, drive 24), Warm 808, Grit 808, Distorted 808, Slide 808, Long Glide, Sub Stack, Triangle 808, Saw Growl, Square Buzz. Not tuned by ear yet.
+- **CPU:** 0.16 % (still) / 0.15 % (moving) of a PC core per voice (`--bench`), as light as ACID BOX (0.17 %) and the DX7 (0.15 %), under P KICK (0.42 %). Miyoo Mini estimate 11 %.
+- **Level:** peak 0.70 on every preset (Fatty's calibration: the DX7's 0.70); a held sine, so its RMS (0.50–0.70) is about 10 dB over ACID BOX's (peak 0.30, RMS 0.16–0.18, decaying) and P KICK's (peak 0.48). The instrument's envelope brings it down where a decay is wanted; a trim is a one-line change if the listen says so.
+- **Built ahead:** nothing (mono).
+- **Not proved:** no render against ChooChooTracker; the voice is 60 lines, followed line by line, except the band-limited shapes and the glide run per 24 samples instead of per sample.

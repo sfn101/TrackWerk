@@ -28,3 +28,4 @@
 152 stk_shakers
 153 stk_sitar
 154 stk_wurley
+155 bass_808

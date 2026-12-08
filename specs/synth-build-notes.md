@@ -61,7 +61,6 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 - **UNDERTOW:** the Palette MIT notice; help for Register, Colour, Depth, Stretch, Accent, Trigger, LPG decay, LPG colour, Out / Aux (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (the six dividers' levels, none yet).
 - **SCANNED:** the Palette MIT notice; help for Hammer, Timbre, Ring, Speed, Accent, Trigger, LPG decay, LPG colour, Out / Aux (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (the 64 masses, live and cheap: the obvious one, none yet). Decide the level trim at the listen.
 - **PHASE FLOCK:** the Palette MIT notice; help for Spread, Pull, Groups, Wave, Accent, Trigger, LPG decay, LPG colour, Out / Aux (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (the seven phases on a circle, none yet).
-- **CLARINET:** STK's MIT-style notice (Perry R. Cook, Gary P. Scavone) in `docs/licenses/THIRD-PARTY-NOTICES.md` (once, for every STK synth and the core); help for Breath, Reed stiffness, Breath noise, Vibrato, Vibrato rate, Attack, Reed aperture and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
 - **BRASS:** the STK notice; help for Breath, Lip tension, Slide, Vibrato, Vibrato rate, Attack and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
 - **E.GUITAR:** the STK notice; help for Model, Chord, Palm mute, Drive, Feedback, Pickup, Tone, Cabinet, Level, the hidden string knobs and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
 - **FLUTE:** the STK notice; help for Breath, Jet delay, Breath noise, Vibrato, Vibrato rate, Attack, Jet reflection, End reflection and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
@@ -259,14 +258,7 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 
 ### 145 CLARINET (`stk_clarinet`)
 
-- **Source:** STK, the Synthesis ToolKit in C++ 5.0.0 (and later fixes), Perry R. Cook and Gary P. Scavone, `thestk/stk` commit `6aacd357d76250bb7da2b1ddf675651828784bbc`, **MIT-style** (its LICENSE), through the STK core library (`native/vendor/stk`, target `pt-stk`).
-- **Port:** STK's Clarinet unchanged, in a `tw_stk::Voice` (`tw_stk_folder.h`): one STK object per voice, made in the voice's constructor (the folder voice's placement-new), STK at 48 kHz set once. `start()` clears every delay line and filter and resets the envelopes, the vibrato and the noise seed: the second note of the Lab check equals a fresh voice (d = 0.0000). Blown: it holds while the note does (not struck); the breath rises at the attack rate (`startBlowing`) and a moved Breath glides there, without a new attack. The instrument's envelope plays the release.
-- **Controls:** macros A Breath (soft and airy to overblown), B Reed (the reed's stiffness: bright and buzzy to soft and dark), C Vibrato (the breath vibrato's depth). Knobs: Breath, Reed stiffness, Breath noise, Vibrato, Vibrato rate (shown); Attack, Reed aperture (hidden). Centres are STK's own values (its controlChange numbers in the source).
-- **Presets:** 8: Clarinet, Soft Chalumeau, Bright Reed, Breathy, Klezmer, Straight, Swell, Overblown. Some reed settings don't speak at all (the reed table never lets the bore start); the presets keep to ones that do. Not tuned by ear yet.
-- **CPU:** 0.15 % (still) / 0.19 % (moving) of a PC core per voice (`--bench`; DX7 0.18 %, E.PIANO 0.17 %). Miyoo Mini estimate 13 %.
-- **Level:** peak 0.51 on its first sound at 220 Hz, 2.8 dB under the DX7 (0.70); the presets peak 0.22–0.65 (Lab, first and second note).
-- **Kept:** the breath vibrato and noise: part of the player's breath (STK's own), not a rack effect.
-- **Not proved:** no render against STK's own demo program; the classes are STK's files, unchanged except the core's marked lines.
+- **Removed on 2026-12-08:** replaced by the built-in General MIDI sounds. Its number stays in `registry.txt` (numbers are never reused).
 
 ### 146 BRASS (`stk_brass`)
 

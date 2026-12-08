@@ -479,6 +479,9 @@ struct tsf_voice_envelope { unsigned char segment, segmentIsExponential : 1, isA
 struct tsf_voice_lowpass { double QInv, a0, a1, b1, b2, z1, z2; TSF_BOOL active; };
 struct tsf_voice_lfo { int samplesUntil; float level, delta; };
 
+/* TrackWerk: one SF2 modulator (see tsf_region::mods). */
+struct tsf_region_mod { tsf_u16 src, dest, amtSrc, trans; tsf_s16 amount; };
+
 struct tsf_region
 {
 	int loop_mode;
@@ -494,6 +497,11 @@ struct tsf_region
 	int freqModLFO, modLfoToPitch;
 	float delayVibLFO;
 	int freqVibLFO, vibLfoToPitch;
+	/* TrackWerk: the zone's SF2 modulators whose sources are fixed for a note (velocity, key number), applied
+	   to a copy of the region at note-on (tsf_region_apply_mods). Upstream ignores every modulator, so banks
+	   that open their filter or shape their envelopes with one (MS Basic's pianos) played dull or silent. */
+	unsigned char modNum;
+	struct tsf_region_mod mods[8];
 };
 
 struct tsf_preset
@@ -516,6 +524,9 @@ struct tsf_voice
 	struct tsf_voice_lowpass lowpass;
 	struct tsf_voice_lfo modlfo, viblfo;
 	float keyShift; /* TrackWerk: LEG (PocketTracker 4e238ecf): tsf_channel_set_key_shift */
+	/* TrackWerk: the region as this note's modulators left it; `region` points here when regionIsCopy. */
+	struct tsf_region modRegion;
+	int regionIsCopy;
 };
 
 struct tsf_channel
@@ -762,6 +773,108 @@ static void tsf_region_envtosecs(struct tsf_envelope* p, TSF_BOOL sustainIsGain)
 	else p->sustain = 1.0f - (p->sustain / 1000.0f);
 }
 
+/* TrackWerk: SF2 modulators (SF2.04 section 8). Kept: those whose sources are fixed for a note (none, note-on
+   velocity, key number) on a destination tsf_region_apply_mods knows. Skipped: MIDI-controller sources (CCs,
+   wheel, pressure: TrackWerk drives those itself) and the two velocity defaults (velocity to attenuation is
+   tsf's own gain curve; velocity to cutoff tsf never applied), so banks without modulators play as before. */
+static int tsf_mod_source_ok(tsf_u16 s) { int i = s & 0x7F; return !(s & 0x80) && (s >> 10) <= 3 && (i == 0 || i == 2 || i == 3); }
+static int tsf_mod_dest_ok(tsf_u16 d)
+{
+	return (d >= 5 && d <= 11) || d == 13 || d == 17 || (d >= 25 && d <= 30) || (d >= 33 && d <= 38) || d == 48 || d == 51 || d == 52;
+}
+
+/* Adds one level's modulators (its global zone's, then the zone's own: an identical one replaces the
+   global's) to the region. `table` is a pmod or imod table; the two records have the same layout. */
+static void tsf_region_add_mods(struct tsf_region* r, const struct tsf_hydra_pmod* table, int tableNum,
+                                int globalLo, int globalHi, int lo, int hi)
+{
+	struct tsf_region_mod list[8];
+	int n = 0, i, j, pass;
+	for (pass = 0; pass < 2; pass++)
+	{
+		int a = (pass ? lo : globalLo), b = (pass ? hi : globalHi);
+		if (b > tableNum) b = tableNum; // indexes come from the file
+		for (i = a; i >= 0 && i < b; i++)
+		{
+			const struct tsf_hydra_pmod* m = &table[i];
+			if (!tsf_mod_source_ok(m->modSrcOper) || !tsf_mod_source_ok(m->modAmtSrcOper) || !tsf_mod_dest_ok(m->modDestOper)) continue;
+			if (m->modAmtSrcOper == 0 && ((m->modSrcOper == 0x0502 && m->modDestOper == 48) || (m->modSrcOper == 0x0102 && m->modDestOper == 8))) continue;
+			for (j = 0; j < n; j++)
+				if (list[j].src == m->modSrcOper && list[j].dest == m->modDestOper && list[j].amtSrc == m->modAmtSrcOper && list[j].trans == m->modTransOper) break;
+			if (j == n) { if (n == 8) continue; n++; }
+			list[j].src = m->modSrcOper; list[j].dest = m->modDestOper; list[j].amtSrc = m->modAmtSrcOper;
+			list[j].trans = m->modTransOper; list[j].amount = m->modAmount;
+		}
+	}
+	for (j = 0; j < n; j++)
+		if (list[j].amount && r->modNum < 8) r->mods[r->modNum++] = list[j];
+}
+
+// A modulator source's value for this note (SF2.04 8.2): 0..1, or -1..1 when bipolar.
+static float tsf_mod_source_value(tsf_u16 s, int key, int vel)
+{
+	int idx = s & 0x7F, curve = s >> 10, bipolar = (s & 0x200) != 0;
+	float x, y, t;
+	if (idx == 0) return 1.0f; // "no controller" counts as 1
+	x = (float)(idx == 2 ? vel : key) / 127.0f;
+	if (x > 1.0f) x = 1.0f;
+	if (s & 0x100) x = 1.0f - x;
+	t = (bipolar ? (x < 0.5f ? 1.0f - 2.0f * x : 2.0f * x - 1.0f) : x);
+	switch (curve)
+	{
+		case 1:  y = (t >= 0.999f ? 1.0f : -(5.0f / 6.0f) * (float)TSF_LOG10(1.0f - t)); break;        // concave
+		case 2:  y = (t <= 0.001f ? 0.0f : 1.0f + (5.0f / 6.0f) * (float)TSF_LOG10(t)); break;          // convex
+		case 3:  y = (t >= 0.5f ? 1.0f : 0.0f); break;                                                  // switch
+		default: y = t; break;                                                                          // linear
+	}
+	if (y < 0.0f) y = 0.0f; else if (y > 1.0f) y = 1.0f;
+	return (bipolar && x < 0.5f ? -y : y);
+}
+
+static void tsf_region_apply_mods(struct tsf_region* r, int key, int vel)
+{
+	float sum[53];
+	int i;
+	for (i = 0; i < 53; i++) sum[i] = 0.0f;
+	for (i = 0; i < r->modNum; i++)
+	{
+		const struct tsf_region_mod* m = &r->mods[i];
+		float v = m->amount * tsf_mod_source_value(m->src, key, vel) * tsf_mod_source_value(m->amtSrc, key, vel);
+		if (m->trans == 2 && v < 0.0f) v = -v;
+		if (m->dest < 53) sum[m->dest] += v;
+	}
+	#define TSF_MODINT(GEN, FIELD, LO, HI) if (sum[GEN] != 0.0f) { int x = r->FIELD + (int)sum[GEN]; r->FIELD = (x < LO ? LO : (x > HI ? HI : x)); }
+	TSF_MODINT( 5, modLfoToPitch, -12000, 12000)
+	TSF_MODINT( 6, vibLfoToPitch, -12000, 12000)
+	TSF_MODINT( 7, modEnvToPitch, -12000, 12000)
+	TSF_MODINT( 8, initialFilterFc, 1500, 13500)
+	TSF_MODINT( 9, initialFilterQ, 0, 960)
+	TSF_MODINT(10, modLfoToFilterFc, -12000, 12000)
+	TSF_MODINT(11, modEnvToFilterFc, -12000, 12000)
+	TSF_MODINT(13, modLfoToVolume, -960, 960)
+	TSF_MODINT(51, transpose, -120, 120)
+	TSF_MODINT(52, tune, -9999, 9999)
+	#undef TSF_MODINT
+	if (sum[17] != 0.0f) { r->pan += sum[17] * 0.001f; if (r->pan < -0.5f) r->pan = -0.5f; else if (r->pan > 0.5f) r->pan = 0.5f; }
+	if (sum[48] != 0.0f) { r->attenuation += sum[48] * 0.01f; if (r->attenuation < 0.0f) r->attenuation = 0.0f; else if (r->attenuation > 14.4f) r->attenuation = 14.4f; }
+	// Envelope times are in seconds here (tsf_region_envtosecs): timecents scale them. Hold and decay stay in
+	// timecents while a keynumTo* generator is set.
+	#define TSF_MODTIME(GEN, FIELD, KEEPCENTS) if (sum[GEN] != 0.0f) { if (KEEPCENTS) r->FIELD += sum[GEN]; else r->FIELD *= tsf_timecents2Secsf(sum[GEN]); }
+	TSF_MODTIME(25, modenv.delay, 0)
+	TSF_MODTIME(26, modenv.attack, 0)
+	TSF_MODTIME(27, modenv.hold, r->modenv.keynumToHold != 0.0f)
+	TSF_MODTIME(28, modenv.decay, r->modenv.keynumToDecay != 0.0f)
+	TSF_MODTIME(30, modenv.release, 0)
+	TSF_MODTIME(33, ampenv.delay, 0)
+	TSF_MODTIME(34, ampenv.attack, 0)
+	TSF_MODTIME(35, ampenv.hold, r->ampenv.keynumToHold != 0.0f)
+	TSF_MODTIME(36, ampenv.decay, r->ampenv.keynumToDecay != 0.0f)
+	TSF_MODTIME(38, ampenv.release, 0)
+	#undef TSF_MODTIME
+	if (sum[29] != 0.0f) { r->modenv.sustain -= sum[29] / 1000.0f; if (r->modenv.sustain < 0.0f) r->modenv.sustain = 0.0f; else if (r->modenv.sustain > 1.0f) r->modenv.sustain = 1.0f; }
+	if (sum[37] != 0.0f) { r->ampenv.sustain *= tsf_decibelsToGain(-sum[37] / 10.0f); if (r->ampenv.sustain > 1.0f) r->ampenv.sustain = 1.0f; }
+}
+
 static int tsf_load_presets(tsf* res, struct tsf_hydra *hydra, unsigned int fontSampleCount)
 {
 	enum { GenInstrument = 41, GenKeyRange = 43, GenVelRange = 44, GenSampleID = 53 };
@@ -778,6 +891,7 @@ static int tsf_load_presets(tsf* res, struct tsf_hydra *hydra, unsigned int font
 		struct tsf_preset* preset;
 		struct tsf_hydra_pbag *ppbag, *ppbagEnd;
 		struct tsf_region globalRegion;
+		int presetGlobalModLo = 0, presetGlobalModHi = 0; /* TrackWerk: the preset global zone's modulators */
 		for (otherphdr = hydra->phdrs; otherphdr != pphdrMax; otherphdr++)
 		{
 			if (otherphdr == pphdr || otherphdr->bank > pphdr->bank) continue;
@@ -845,6 +959,7 @@ static int tsf_load_presets(tsf* res, struct tsf_hydra *hydra, unsigned int font
 					tsf_u16 whichInst = ppgen->genAmount.wordAmount;
 					if (whichInst >= hydra->instNum) continue;
 
+					int instGlobalModLo = 0, instGlobalModHi = 0; /* TrackWerk: the instrument global zone's modulators */
 					tsf_region_clear(&instRegion, TSF_FALSE);
 					pinst = &hydra->insts[whichInst];
 					for (pibag = hydra->ibags + pinst->instBagNdx, pibagEnd = hydra->ibags + pinst[1].instBagNdx; pibag != pibagEnd; pibag++)
@@ -891,6 +1006,13 @@ static int tsf_load_presets(tsf* res, struct tsf_hydra *hydra, unsigned int font
 								if (zoneRegion.end && zoneRegion.end < fontSampleCount) zoneRegion.end++;
 								else zoneRegion.end = fontSampleCount;
 
+								/* TrackWerk: the instrument's modulators, then the preset's, which add to them. */
+								zoneRegion.modNum = 0;
+								tsf_region_add_mods(&zoneRegion, (const struct tsf_hydra_pmod*)hydra->imods, hydra->imodNum,
+									instGlobalModLo, instGlobalModHi, pibag->instModNdx, pibag[1].instModNdx);
+								tsf_region_add_mods(&zoneRegion, hydra->pmods, hydra->pmodNum,
+									presetGlobalModLo, presetGlobalModHi, ppbag->modNdx, ppbag[1].modNdx);
+
 								preset->regions[region_index] = zoneRegion;
 								region_index++;
 								hadSampleID = 1;
@@ -900,7 +1022,10 @@ static int tsf_load_presets(tsf* res, struct tsf_hydra *hydra, unsigned int font
 
 						// Handle instrument's global zone.
 						if (pibag == hydra->ibags + pinst->instBagNdx && !hadSampleID)
+						{
 							instRegion = zoneRegion;
+							instGlobalModLo = pibag->instModNdx; instGlobalModHi = pibag[1].instModNdx; /* TrackWerk */
+						}
 
 						// Modulators (TODO)
 						//if (ibag->instModNdx < ibag[1].instModNdx) addUnsupportedOpcode("any modulator");
@@ -915,7 +1040,10 @@ static int tsf_load_presets(tsf* res, struct tsf_hydra *hydra, unsigned int font
 
 			// Handle preset's global zone.
 			if (ppbag == hydra->pbags + pphdr->presetBagNdx && !hadGenInstrument)
+			{
 				globalRegion = presetRegion;
+				presetGlobalModLo = ppbag->modNdx; presetGlobalModHi = ppbag[1].modNdx; /* TrackWerk */
+			}
 		}
 	}
 	return 1;
@@ -1660,6 +1788,14 @@ TSFDEF void tsf_set_volume(tsf* f, float global_volume)
 	f->globalGainDB = (global_volume == 1.0f ? 0 : -tsf_gainToDecibels(1.0f / global_volume));
 }
 
+/* TrackWerk: the voices array moved (realloc): a voice playing its own region copy points at the new place. */
+static void tsf_voices_moved(tsf* f, int oldNum)
+{
+	int i;
+	for (i = 0; i < oldNum; i++)
+		if (f->voices[i].regionIsCopy) f->voices[i].region = &f->voices[i].modRegion;
+}
+
 TSFDEF int tsf_set_max_voices(tsf* f, int max_voices)
 {
 	int i = f->voiceNum;
@@ -1667,9 +1803,10 @@ TSFDEF int tsf_set_max_voices(tsf* f, int max_voices)
 	struct tsf_voice *newVoices = (struct tsf_voice*)TSF_REALLOC(f->voices, newVoiceNum * sizeof(struct tsf_voice));
 	if (!newVoices) return 0;
 	f->voices = newVoices;
+	tsf_voices_moved(f, i); /* TrackWerk */
 	f->voiceNum = f->maxVoiceNum = newVoiceNum;
 	for (; i < max_voices; i++)
-		f->voices[i].playingPreset = -1;
+		f->voices[i].playingPreset = -1, f->voices[i].regionIsCopy = 0; /* TrackWerk */
 	return 1;
 }
 
@@ -1687,6 +1824,7 @@ TSFDEF int tsf_note_on(tsf* f, int preset_index, int key, float vel)
 	for (region = f->presets[preset_index].regions, regionEnd = region + f->presets[preset_index].regionNum; region != regionEnd; region++)
 	{
 		struct tsf_voice *voice, *v, *vEnd; TSF_BOOL doLoop; float lowpassFilterQDB, lowpassFc;
+		struct tsf_region* loopRegion; /* TrackWerk */
 		if (key < region->lokey || key > region->hikey || midiVelocity < region->lovel || midiVelocity > region->hivel) continue;
 
 		voice = TSF_NULL, v = f->voices, vEnd = v + f->voiceNum;
@@ -1729,12 +1867,23 @@ TSFDEF int tsf_note_on(tsf* f, int preset_index, int key, float vel)
 				newVoices = (struct tsf_voice*)TSF_REALLOC(f->voices, f->voiceNum * sizeof(struct tsf_voice));
 				if (!newVoices) return 0;
 				f->voices = newVoices;
+				tsf_voices_moved(f, f->voiceNum - 4); /* TrackWerk */
 				voice = &f->voices[f->voiceNum - 4];
 				voice[1].playingPreset = voice[2].playingPreset = voice[3].playingPreset = -1;
 			}
 		}
 
 		voice->region = region;
+		/* TrackWerk: a region with modulators plays from the voice's own copy, set for this key and velocity. The
+		   loop's place is kept in loopRegion (nothing below continues the loop early). */
+		voice->regionIsCopy = (region->modNum != 0);
+		loopRegion = region;
+		if (voice->regionIsCopy)
+		{
+			voice->modRegion = *region;
+			tsf_region_apply_mods(&voice->modRegion, key, midiVelocity);
+			voice->region = region = &voice->modRegion;
+		}
 		voice->playingPreset = preset_index;
 		voice->playingKey = key;
 		voice->keyShift = 0.0f;   /* TrackWerk: LEG */
@@ -1777,6 +1926,7 @@ TSFDEF int tsf_note_on(tsf* f, int preset_index, int key, float vel)
 		// Setup LFO filters.
 		tsf_voice_lfo_setup(&voice->modlfo, region->delayModLFO, region->freqModLFO, f->outSampleRate);
 		tsf_voice_lfo_setup(&voice->viblfo, region->delayVibLFO, region->freqVibLFO, f->outSampleRate);
+		region = loopRegion; /* TrackWerk */
 	}
 	return 1;
 }

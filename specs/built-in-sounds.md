@@ -19,11 +19,10 @@ the SoundFont player TrackWerk already has: SF2 and SF3, with only the chosen in
   | Bank | Size | Licence |
   |---|---|---|
   | GeneralUser GS 2.0.3 | 31 MB SF2 | The author's own: free use, bundling allowed |
-  | MuseScore General | 38 MB SF3 | MIT |
   | MS Basic 2.0.0 | 38 MB SF3 | MIT |
   | FF14 (`FF14-c3c6-fixed.sf2`) | 13 MB SF2 | CC0. Made by the user from CC0 sources; not from the game. |
 
-- **Shoot-out:** all four load in the Lab and are compared by ear and by size. The user decides what
+- **Shoot-out:** all of them load in the Lab and are compared by ear and by size. The user decides what
   ships.
 - **Every bank can live beside every other.** Nothing in the design assumes a single bank: the list,
   the names, the saving and the index all work with any number of built-in banks at once.
@@ -108,7 +107,7 @@ instrument preset (`.pti`).
 ## Licences
 
 The shipped banks' notices go in `docs/licenses/THIRD-PARTY-NOTICES.md`:
-- MIT for MuseScore General and MS Basic
+- MIT for MS Basic
 - GeneralUser GS's own licence text
 - CC0 for FF14
 

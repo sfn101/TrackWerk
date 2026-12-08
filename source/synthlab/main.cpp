@@ -31,6 +31,7 @@
 #include "audio-engine.h"
 #include "builtin_sounds.h"
 #include "songcore/media_path.h"
+#include "songcore/wav_writer.h"
 #include "lab_settings.h"
 #include "midi_file.h"
 #include "vendor/tsf/tsf.h"
@@ -3689,6 +3690,72 @@ void style() {
 
 // `synthlab --check`: a custom synth saved as .pti through the app's writer and loaded into B
 // through the app's reader comes back the same. Exit code 0 = passed; the log says what differed.
+// SoundFont modulators (tsf.h, TrackWerk): a made-up bank whose 1 kHz tone sits behind a low-pass shut at 19 Hz,
+// which only a preset modulator (velocity -> cutoff, +12000 cents) opens, as MS Basic's pianos do. At full velocity
+// it must play as loud as the same tone with no filter (within 1 dB); at velocity 1 it must stay shut (20 dB down).
+// Before tsf read modulators, both were silent.
+std::vector<uint8_t> tiny_sf2(bool shut) {
+    std::vector<uint8_t> out;
+    auto u16 = [](std::vector<uint8_t>& b, int v) { b.push_back(uint8_t(v)); b.push_back(uint8_t(v >> 8)); };
+    auto u32 = [&](std::vector<uint8_t>& b, uint32_t v) { u16(b, int(v & 0xFFFF)); u16(b, int(v >> 16)); };
+    auto name = [](std::vector<uint8_t>& b, const char* n) { for (int i = 0; i < 20; ++i) b.push_back(uint8_t(i < int(std::strlen(n)) ? n[i] : 0)); };
+    auto chunk = [&](std::vector<uint8_t>& b, const char* id, const std::vector<uint8_t>& body) {
+        b.insert(b.end(), id, id + 4); u32(b, uint32_t(body.size())); b.insert(b.end(), body.begin(), body.end());
+    };
+    auto list = [&](std::vector<uint8_t>& b, const char* type, const std::vector<uint8_t>& body) {
+        std::vector<uint8_t> l(type, type + 4); l.insert(l.end(), body.begin(), body.end()); chunk(b, "LIST", l);
+    };
+    std::vector<uint8_t> info, sdta, smpl, pdta, phdr, pbag, pmod, pgen, inst, ibag, imod, igen, shdr;
+    u16(info, 2); u16(info, 1);
+    for (int i = 0; i < 480 + 46; ++i) u16(smpl, i < 480 ? int(std::lround(16000 * std::sin(i * 2 * 3.14159265358979 / 48))) & 0xFFFF : 0);
+    name(phdr, "Shut"); u16(phdr, 0); u16(phdr, 0); u16(phdr, 0); u32(phdr, 0); u32(phdr, 0); u32(phdr, 0);
+    name(phdr, "EOP"); u16(phdr, 0); u16(phdr, 0); u16(phdr, 1); u32(phdr, 0); u32(phdr, 0); u32(phdr, 0);
+    u16(pbag, 0); u16(pbag, 0); u16(pbag, 1); u16(pbag, shut ? 1 : 0);
+    if (shut) { u16(pmod, 2); u16(pmod, 8); u16(pmod, 12000); u16(pmod, 0); u16(pmod, 0); }   // velocity -> initialFilterFc
+    for (int i = 0; i < 5; ++i) u16(pmod, 0);
+    u16(pgen, 41); u16(pgen, 0); u16(pgen, 0); u16(pgen, 0);
+    name(inst, "Tone"); u16(inst, 0); name(inst, "EOI"); u16(inst, 1);
+    u16(ibag, 0); u16(ibag, 0); u16(ibag, shut ? 3 : 2); u16(ibag, 0);
+    for (int i = 0; i < 5; ++i) u16(imod, 0);
+    if (shut) { u16(igen, 8); u16(igen, 1500); }   // initialFilterFc: 19 Hz
+    u16(igen, 54); u16(igen, 1);                   // sampleModes: loop
+    u16(igen, 53); u16(igen, 0);                   // sampleID
+    u16(igen, 0); u16(igen, 0);
+    name(shdr, "Sine"); u32(shdr, 0); u32(shdr, 480); u32(shdr, 0); u32(shdr, 480); u32(shdr, 48000);
+    shdr.push_back(60); shdr.push_back(0); u16(shdr, 0); u16(shdr, 1);
+    name(shdr, "EOS"); for (int i = 0; i < 5; ++i) u32(shdr, 0); shdr.push_back(0); shdr.push_back(0); u16(shdr, 0); u16(shdr, 0);
+    chunk(sdta, "smpl", smpl);
+    chunk(pdta, "phdr", phdr); chunk(pdta, "pbag", pbag); chunk(pdta, "pmod", pmod); chunk(pdta, "pgen", pgen);
+    chunk(pdta, "inst", inst); chunk(pdta, "ibag", ibag); chunk(pdta, "imod", imod); chunk(pdta, "igen", igen); chunk(pdta, "shdr", shdr);
+    std::vector<uint8_t> body = {'s', 'f', 'b', 'k'}, i2;
+    chunk(i2, "ifil", info);
+    list(body, "INFO", i2); list(body, "sdta", sdta); list(body, "pdta", pdta);
+    chunk(out, "RIFF", body);
+    return out;
+}
+
+bool check_sf_modulators(std::FILE* f) {
+    auto peak = [](bool shut, float vel) {
+        const std::vector<uint8_t> bank = tiny_sf2(shut);
+        tsf* h = tsf_load_memory(bank.data(), int(bank.size()));
+        if (!h) return -1.0;
+        tsf_set_output(h, TSF_MONO, 48000, 0.f);
+        tsf_note_on(h, 0, 60, vel);
+        std::vector<float> buf(9600);
+        tsf_render_float(h, buf.data(), int(buf.size()), 0);
+        tsf_close(h);
+        double p = 0;
+        for (size_t i = 4800; i < buf.size(); ++i) p = std::max(p, double(std::fabs(buf[i])));   // after the attack
+        return p;
+    };
+    const double open = peak(false, 1.f), full = peak(true, 1.f), soft = peak(true, 1.f / 127.f);
+    const double fullDb = 20 * std::log10(std::max(full, 1e-9) / std::max(open, 1e-9)), softDb = 20 * std::log10(std::max(soft, 1e-9) / std::max(open, 1e-9));
+    const bool ok = open > 0.1 && std::fabs(fullDb) < 1.0 && softDb < -20.0;
+    if (f) std::fprintf(f, "%s: SoundFont modulators (velocity opens a shut filter: full velocity %.1f dB, velocity 1 %.1f dB, against the open tone)\n",
+                        ok ? "PASS" : "FAIL", fullDb, softDb);
+    return ok;
+}
+
 // The built-in sounds' index (builtin_sounds.h) on made-up lines: the good ones kept with their values, every bad one
 // skipped and reported (a missing preset, an unknown group, values out of range, a broken field); then the shipped
 // indexes against the banks there are, which must read without one problem.
@@ -4568,7 +4635,7 @@ int run_check(Lab& lab, const std::string& root) {
                                "TEST.syx in DX7 %d, in FM SYSEX %d)\n",
                             dx7Ok ? "PASS" : "FAIL", roundTrip, voices, editHeard, kept, reset, testDx7, testFm);
     }
-    const bool indexOk = check_sound_index(f, root);
+    const bool indexOk = check_sound_index(f, root) & check_sf_modulators(f);
     const bool soundsOk = check_sound_ref(lab, f, root) && indexOk;   // last: it loads a song
     if (f) std::fclose(f);
     return soundsOk && dx7Ok && moveOk && fmOk && same && midiOk && liveOk && capOk && layoutOk && muteOk && folderOk && visualsOk && kindsOk && knobsOk && releaseOk && picturesOk && ringCapOk && seqOk && envStopOk ? 0 : 1;
@@ -5002,7 +5069,49 @@ int sound_report(const char* out) {
     return 0;
 }
 
+// `synthlab --sf-compare <folder>`: one note (C4, velocity 100, 2 s) of a bank's presets through tsf, from the one-preset
+// font the app loads (sf_build_trimmed_font) and from the whole bank: peak and RMS of each, and the WAVs.
+// Arguments after the folder: <bank file> <bank:preset>... (banks in Sounds/Built-in).
+int sf_compare(int argc, char** argv) {
+    const std::string out = argv[2];
+    std::FILE* f = std::fopen((out + "/compare.txt").c_str(), "w");
+    if (!f) return 1;
+    const std::string dir = pt::ui::default_app_root() + "/" + songcore::BUILTIN_SOUNDS_FOLDER;
+    std::string bank;
+    for (int a = 3; a < argc; ++a) {
+        int b = 0, pr = 0;
+        if (std::sscanf(argv[a], "%d:%d", &b, &pr) != 2) { bank = argv[a]; continue; }
+        const std::string path = dir + "/" + bank;
+        for (int way = 0; way < 2; ++way) {
+            std::vector<uint8_t> trimmed;
+            tsf* h = way == 0 ? (pt::sf_build_trimmed_font(path.c_str(), b, pr, trimmed) ? tsf_load_memory(trimmed.data(), static_cast<int>(trimmed.size())) : nullptr)
+                              : tsf_load_filename(path.c_str());
+            if (!h) { std::fprintf(f, "%s %d:%d %s: no font\n", bank.c_str(), b, pr, way ? "whole" : "trimmed"); continue; }
+            tsf_set_output(h, TSF_STEREO_INTERLEAVED, 48000, 0.f);
+            const int idx = tsf_get_presetindex(h, b, pr);
+            tsf_note_on(h, idx, 60, 100.f / 127.f);
+            std::vector<float> buf(2 * 96000);
+            tsf_render_float(h, buf.data(), 96000, 0);
+            double peak = 0, sum = 0;
+            std::vector<float> l(96000), r(96000);
+            for (int i = 0; i < 96000; ++i) {
+                l[i] = buf[2 * i]; r[i] = buf[2 * i + 1];
+                peak = std::max(peak, static_cast<double>(std::max(std::fabs(l[i]), std::fabs(r[i]))));
+                sum += l[i] * l[i] + r[i] * r[i];
+            }
+            const double rms = std::sqrt(sum / (2 * 96000));
+            std::fprintf(f, "%-24s %3d:%-3d %-7s idx %3d peak %7.4f (%6.1f dB) rms %7.4f (%6.1f dB)\n", bank.c_str(), b, pr, way ? "whole" : "trimmed",
+                         idx, peak, 20 * std::log10(std::max(peak, 1e-9)), rms, 20 * std::log10(std::max(rms, 1e-9)));
+            songcore::write_wav(fmt("%s/%s-%d-%d-%s.wav", out.c_str(), bank.c_str(), b, pr, way ? "whole" : "trimmed"), l, r, 48000);
+            tsf_close(h);
+        }
+    }
+    std::fclose(f);
+    return 0;
+}
+
 int main(int argc, char** argv) {
+    if (argc > 3 && std::strcmp(argv[1], "--sf-compare") == 0) return sf_compare(argc, argv);
     if (argc > 2 && std::strcmp(argv[1], "--sound-report") == 0) return sound_report(argv[2]);
     if (argc > 2 && std::strcmp(argv[1], "--dump-synths") == 0) return dump_synths(argv[2]);
     if (argc > 3 && std::strcmp(argv[1], "--fm-compare") == 0) return fm_compare(argv[2], argv[3]);

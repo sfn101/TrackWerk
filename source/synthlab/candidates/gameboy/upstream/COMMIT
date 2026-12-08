@@ -1,0 +1,7 @@
+Gb_Snd_Emu 0.1.5 (Gb_Apu, Gb_Oscs) by Shay Green (Blargg), from libgme (Game_Music_Emu 0.6.6)
+https://github.com/libgme/game-music-emu (gme/)
+commit 579fc3b64ae20fe3c1adbd4561c44c9f222136b9
+licence: LGPL-2.1-or-later (LICENSE; the .cpp headers say "version 2.1 of the License, or (at your option) any
+later version")
+
+Unchanged. Blip_Buffer and the blargg_* headers they include are the core library native/vendor/blip_buffer.

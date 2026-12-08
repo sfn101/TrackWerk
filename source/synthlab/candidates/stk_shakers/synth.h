@@ -38,7 +38,7 @@ public:
     }
     void restart(double hz) {
         hz_ = hz;
-        s_[type_].restart();
+        s_[type_].restart(seed());
         push();
         s_[type_].shake(energy_);
     }
@@ -46,12 +46,13 @@ public:
     stk::StkFloat tick() { return s_[type_].tick() * kTrim[type_]; }
 
 private:
-    // The knobs through STK's controls: decay (4), objects (11), resonance (1, ±2 octaves; Tune = Note moves it with
-    // the note, C4 = the instrument's own).
+    // The knobs through STK's controls: decay (11, __SK_ModFrequency_), objects (4, __SK_FootControl_; STK's own
+    // comments in Shakers.cpp swap the two), resonance (1, ±2 octaves; Tune = Note moves it with the note, C4 = the
+    // instrument's own).
     void push() {
         Shaker& s = s_[type_];
-        s.controlChange(4, 128.0 * decay_);
-        s.controlChange(11, 128.0 * objects_);
+        s.controlChange(11, 128.0 * decay_);
+        s.controlChange(4, 128.0 * objects_);
         double v = resonance_;
         if (note_) v += std::log(hz_ / 261.6255653) / std::log(4.0);
         s.controlChange(1, 128.0 * v);
@@ -60,14 +61,14 @@ private:
         void type(int t) { setType(t); }
         static void clear(BiQuad& f) { for (int i = 0; i < 3; ++i) f.inputs[i] = f.outputs[i] = 0.0; }
         // A fresh instrument: its type set up again (filter gains, ratchet) and every state cleared.
-        void restart() {
+        void restart(unsigned seed) {
             const int t = shakerType_;
             shakerType_ = -1;
             setType(t);
             for (unsigned int i = 0; i < nResonances_; ++i) clear(filters_[i]);
             clear(equalizer_);
             lastFrame_[0] = 0.0;
-            twState_ = 1u;
+            twState_ = seed;   // this shake's collisions: differ note by note, the same in every render
         }
         // Shakers::noteOn's shake without its pitch-to-instrument mapping. The guiro and wrench scrape: 2..16 ratchets,
         // as its energy control does.
@@ -125,6 +126,7 @@ struct Synth {
     };
     static constexpr int kPresetCount = static_cast<int>(sizeof(kPresets) / sizeof(kPresets[0]));
     static constexpr bool kStruck = true;
+    static constexpr bool kVariesPerNote = true;   // each shake's noise, seeded per note
 };
 
 inline const studio::FolderSynthInfo& info() { return tw_stk::folder_info<Synth>(); }

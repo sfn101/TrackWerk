@@ -59,7 +59,7 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 - **UNDERTOW:** the Palette MIT notice; help for Register, Colour, Depth, Stretch, Accent, Trigger, LPG decay, LPG colour, Out / Aux (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (the six dividers' levels, none yet).
 - **SCANNED:** the Palette MIT notice; help for Hammer, Timbre, Ring, Speed, Accent, Trigger, LPG decay, LPG colour, Out / Aux (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (the 64 masses, live and cheap: the obvious one, none yet). Decide the level trim at the listen.
 - **PHASE FLOCK:** the Palette MIT notice; help for Spread, Pull, Groups, Wave, Accent, Trigger, LPG decay, LPG colour, Out / Aux (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (the seven phases on a circle, none yet).
-- **SHAKERS:** the STK notice; help for Instrument (the 23 by name), Energy, Decay, Objects, Resonance, Tune and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
+- **SHAKERS:** STK's MIT-style notice (Perry R. Cook, Gary P. Scavone) in `docs/licenses/THIRD-PARTY-NOTICES.md`; help for Instrument (the 23 by name), Energy, Decay, Objects, Resonance, Tune and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
 
 ## Synths
 
@@ -283,6 +283,7 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 - **CPU:** 0.10 % (still) / 0.11 % (moving) of a PC core per voice (`--bench`; DX7 0.18 %, E.PIANO 0.17 %). Miyoo Mini estimate 8 %. The lightest of the batch.
 - **Level:** peak 0.60 on its first sound at 220 Hz, 1.3 dB under the DX7 (0.70); the presets peak 0.15–0.60 (Lab, first and second note). STK's instruments differ by 8 dB, so each has its own trim (0.6 over its measured peak); Water Drops (sparse: few drops in the Lab's window) is the quiet one.
 - **Not proved:** no render against STK's own demo program; the classes are STK's files, unchanged except the core's marked lines. Water Drops' level is a guess (too sparse to measure in the Lab's window). A drum-kit source like ANALOG PERC.
+- **Fixed 2026-12-08 (fidelity audit against the full upstream STK):** Decay and Objects reached the wrong controls (STK's comments in Shakers.cpp swap them; `__SK_ModFrequency_` 11 is the decay, `__SK_FootControl_` 4 the number of objects), so the two knobs and macros B / C did each other's job; at the centre the sound was nearly the same. Each shake's collisions are now seeded from the voice's note count (`variesPerNote`): a repeated hit differs a little, as on STK where the noise runs on; still the same in every render. Maraca's default peak 0.68; a shake's peak varies note to note (24 notes: Maraca 0.31–1.06, Coke Can 0.30–1.07, Water Drops 0.006–2.0, which clips on its loudest drips at its preset's 255s).
 
 ### 153 SITAR (`stk_sitar`)
 

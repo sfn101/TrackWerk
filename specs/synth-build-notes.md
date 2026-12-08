@@ -62,6 +62,7 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 - **FLUTE:** the STK notice; help for Breath, Jet delay, Breath noise, Vibrato, Vibrato rate, Attack, Jet reflection, End reflection and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
 - **MANDOLIN:** the STK notice; help for Pluck, Pick position, Sustain, Body size, Detune, Body and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet). Adds 24 KB of body impulses (in the STK core).
 - **MODAL BAR:** the STK notice; help for Bar (the nine by name), Stick hardness, Strike position, Strike, Direct and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
+- **SAX:** the STK notice; help for Breath, Reed stiffness, Blow position, Breath noise, Vibrato, Vibrato rate, Attack, Reed aperture and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
 
 ## Synths
 
@@ -312,4 +313,15 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 - **CPU:** 0.22 % (still) / 0.23 % (moving) of a PC core per voice (`--bench`; DX7 0.18 %, E.PIANO 0.17 %). Miyoo Mini estimate 16 %.
 - **Level:** peak 0.62 on its first sound at 220 Hz, 1.1 dB under the DX7 (0.70); the presets peak 0.23–0.70 (Lab, first and second note).
 - **Effect kept aside:** the vibraphone's motor tremolo (STK's vibrato on the output), off and hidden.
+- **Not proved:** no render against STK's own demo program; the classes are STK's files, unchanged except the core's marked lines.
+
+### 151 SAX (`stk_sax`)
+
+- **Source:** STK, the Synthesis ToolKit in C++ 5.0.0 (and later fixes), Perry R. Cook and Gary P. Scavone, `thestk/stk` commit `6aacd357d76250bb7da2b1ddf675651828784bbc`, **MIT-style** (its LICENSE), through the STK core library (`native/vendor/stk`, target `pt-stk`).
+- **Port:** STK's Saxofony unchanged, in a `tw_stk::Voice` (`tw_stk_folder.h`): one STK object per voice, made in the voice's constructor (the folder voice's placement-new), STK at 48 kHz set once. `start()` clears every delay line and filter and resets the envelopes, the vibrato and the noise seed: the second note of the Lab check equals a fresh voice (d = 0.0000). Blown: holds while the note does; a moved Breath glides without a new attack.
+- **Controls:** macros A Breath, B Position (where along the bore it is blown: hollow to reedy), C Vibrato. Knobs: Breath, Reed stiffness, Blow position, Breath noise, Vibrato, Vibrato rate (shown); Attack, Reed aperture (hidden).
+- **Presets:** 9: Alto Sax, Tenor Growl, Soft Subtone, Bright Soprano, Smooth Jazz, Honker, Hollow Reed, Straight Tone, Soft Swell. As with the clarinet, some reed and position pairs never speak; the presets keep to ones that do. Not tuned by ear yet.
+- **CPU:** 0.22 % (still) / 0.17 % (moving) of a PC core per voice (`--bench`; DX7 0.18 %, E.PIANO 0.17 %). Miyoo Mini estimate 15 %.
+- **Level:** peak 0.57 on its first sound at 220 Hz, 1.8 dB under the DX7 (0.70); the presets peak 0.27–0.78 (Lab, first and second note).
+- **Kept:** the breath vibrato and noise (STK's own).
 - **Not proved:** no render against STK's own demo program; the classes are STK's files, unchanged except the core's marked lines.

@@ -13,7 +13,7 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 | 2 | ymfm: YM2612, YM2151 (+ DX21 patches), OPL2/OPL3, OPLL/VRC7 (2) | Done |
 | 3 | Game Boy, NES (3); AY-3-8910, SN76489 (4); a Blip_Buffer core library | Done |
 | 4 | Plaits Alt: Analog Clap, Analog Percussion, Undertow, Scanned, Phase Flock (5); a Plaits Palette core | Done |
-| 5 | STK: Saxofony, Clarinet, Flute, ModalBar, Sitar, Mandolin, Wurley, Brass, Shakers, E.GUITAR / E.BASS (6) | | Done |
+| 5 | STK: Saxofony, Clarinet, Flute, ModalBar, Sitar, Mandolin, Wurley, Brass, Shakers, E.GUITAR / E.BASS (6) | Done |
 | 6 | 808 BASS (7), SOPHIE (8), OPEN303 (17) | To do |
 | 7 | WARP WAVETABLE (8a), ACCORDION / HARMONICA (8c): our own | To do |
 | 8 | PIPE ORGAN, Aeolus (8b); PADsynth (10) | To do |

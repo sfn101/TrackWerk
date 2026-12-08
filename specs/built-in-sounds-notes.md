@@ -1,0 +1,99 @@
+# Built-in sounds: build notes (Synth Lab)
+
+What was built from `specs/built-in-sounds.md` in the Synth Lab, the numbers for the shoot-out, and what the move into the
+app needs. Built 2026-12-08.
+
+## Trying it
+
+1. `powershell -ExecutionPolicy Bypass -File source/synthlab/sounds/install-sounds.ps1` copies the four indexes from
+   `source/synthlab/sounds/` and the banks from `H:\Semple Packs\sfzs` (copied, never moved) into
+   `Documents\TrackWerk\Sounds\Built-in`. The banks are never in git (`sounds/.gitignore`).
+2. Run the Lab. The list on the left starts with SOUNDS (the 8 groups, each with its count) and SOUNDFONT FILE, then the
+   synths. A group opens the Sound tab.
+3. `synthlab --sound-report <file>` writes the numbers below; `--shot-sounds <folder>` draws the Sound tab in a hidden
+   window (loading, loaded, missing bank, SOUNDFONT FILE). The Lab's log of skipped index lines is
+   `Documents\TrackWerk\SynthLab\sounds-log.txt`.
+
+## The banks
+
+Measured with `--sound-report` on the owner's desktop. Load = one preset cut out of the bank and parsed, as the app's
+worker does it (`sf_build_trimmed_font` + `tsf_load_memory`); SF3 decodes its Ogg samples there. Memory = the process's
+private bytes while one sound is loaded; heap reuse makes the small values read low, so take the averages as rough.
+
+| Bank | Tag | Size | Presets | Curated | Load avg / slowest | Memory avg / most |
+|---|---|---|---|---|---|---|
+| FF14 (`FF14-c3c6-fixed.sf2`) | FF14 | 13.2 MB | 28 | 27 | 1 ms / 3 ms | 0.24 MB / 2.9 MB (Grand Piano) |
+| GeneralUser GS 2.0.3 (`GeneralUser-GS.sf2`) | GU | 30.8 MB | 287 | 164 | 2 ms / 9 ms | 0.49 MB / 4.5 MB (Full Orchestra) |
+| MS Basic 2.0.0 (`MS_Basic-v2.0.0.sf3`) | MSB | 38.1 MB | 309 | 161 | 48 ms / 928 ms (Honky-Tonk Piano) | 4.0 MB / 96 MB (Mellow Grand Piano) |
+| MuseScore General (`MuseScore_General.sf3`) | MSG | 38.1 MB | 309 | 161 | 45 ms / 911 ms (Mellow Grand Piano) | 4.1 MB / 97 MB (Grand Piano) |
+
+Every curated sound of every bank loads (0 failed). Each bank also has its All patches entry.
+
+- **The MuseScore pianos are the cost to watch.** Decoded, one grand piano holds about 96 MB and takes 0.9 s here: on a
+  handheld that is several seconds and a large share of its memory. SF2 banks hold their samples as they are (GU's
+  largest sound 4.5 MB). The Lab shows LOADING and the old sound plays meanwhile; the audio thread never waits.
+- MS Basic and MuseScore General have **the same preset list**; MS Basic is the newer MuseScore 4 bank. Both are indexed
+  alike so the shoot-out compares them sound for sound.
+
+## Curation
+
+Nobody could listen during the build, so the indexes are curated by name, General MIDI role and the banks' own
+documentation (GeneralUser's README and LICENSE; the MuseScore banks' preset names). Each index says so at its top.
+
+- **Left out as weak or niche by GM role:** 15 Dulcimer, 31 Guitar Harmonics, 37 Slap Bass 2 (a second slap), 76 Bottle
+  Blow, 82 Calliope, 83 Chiff, 84 Charang, 101 Goblin, 102 Echo Drops, 103 Star Theme, 112 Tinker Bell, 118 Synth Drum,
+  120 Fret Noise, 121 Breath Noise, 124 Telephone, 127 Gun Shot.
+- **Left out as duplicates:** GU's `noVel` and `Mono` copies and its bank 120 (the bank 128 kits again); the MuseScore
+  banks' `Expr.` copies (they follow CC11 expression, which TrackWerk does not send).
+- **Added beyond GM:** each bank's useful variations: GU's Ukulele, Mandolin, 12-String, Funk and Wah guitars, Acid, FM,
+  Techno and Pulse basses, Full Orchestra, Solo French Horn, Tin Whistle, Rain, Thunder…; the MuseScore banks' string
+  sections (Violins, Violas, Celli, Basses: fast, slow, pizzicato), Temple Blocks and the marching kit.
+- **FF14** is in GM numbering, so its sounds sort with the others; its Fiddle (preset 45) sorts with the fiddles (order
+  110). 0:31 "Special" is left out: its role can't be told from the name. All patches keeps it.
+- All macros start at 128 (as the bank plays it): without listening there was no reason to move one.
+
+## How it works, and where it differs from the spec
+
+- **Index:** `group | name | bank:preset | A B C [| order]`, plus `tag | GU`. The optional order is the GM program a sound
+  sorts as; the parser range-checks every field against the bank's real preset list (`sf_read_preset_list`), and a bad
+  line is skipped and logged. Indexes over 1 MB or 2000 sounds are cut off.
+- **Order in a group:** GM program, then the bank's variation number (main sounds before GS variations), then the name,
+  then the bank (by file name). Drum kits sort after every program. The check proves the same sound from every bank sits
+  together.
+- **Bank tags:** as in the spec, the first bank (by file name) shows the bare name, the others "Name · TAG". The tooltip
+  names the bank file and the preset's own name. The instrument's name is "Name TAG" (ASCII), so A and B tell apart.
+- **A Tone differs from the spec:** the spec named the SoundFont filter cutoff override, but `SFOverrides::filterCut` and
+  `filterRes` are stored and never read by the engine. A SoundFont voice does run through the instrument's own filter
+  (`engine-mix.cpp`), so Tone moves that: 128 = off, lower closes a low-pass (darker), higher opens a high-pass up to 0x96
+  (thinner). RES is the instrument's RES.
+- **B Attack, C Release:** the ADSR overrides, which are absolute times (`tsf_ovr_to_secs`), not scales. 128 = the bank's
+  own (-1); lower = 1–18 ms attack, 2–160 ms release; higher = 53 ms–5 s attack, 0.2–7 s release.
+  A loaded sound keeps the last override it was given, so a knob moved back to "bank" reloads the sound (`apply_sound`
+  with `fresh`). The app has the same flaw on INSTRUMENT (ATK/DEC/SUS/REL back to `--` keeps the old value until the
+  sound is loaded again).
+- **Velocity response** is listed as a hidden knob in the spec, but the instrument has no such field; left out.
+- **Saving:** `/@sounds/<bank file>` (`media_path.h`: `BUILTIN_SOUNDS_PREFIX`, `builtin_sound_name_ok`,
+  `builtin_sound_bank`). Every SoundFont path already goes through `resolve_media_path`, which now maps the reference to
+  `<app folder>/Sounds/Built-in/<bank>`; a name with a path in it, a drive, a leading dot, control characters or another
+  extension opens nothing. A `.pti` keeps the reference (`apply_instrument_preset`), not the path it opened on. The macro
+  positions are not stored: they are read back from the filter and override values (`macros_of`), exactly.
+- **Loading** goes through the host's worker (`request_sf_preset` / `poll_sf_load`), for built-in sounds and SOUNDFONT
+  FILE alike; the Lab's SOUNDFONT FILE uses that path rather than the synchronous `load_soundfont`, the only change from
+  the app's classic way.
+
+## For the move into the app
+
+- **Licences** (`docs/licenses/THIRD-PARTY-NOTICES.md`, only for the banks that ship):
+  - MuseScore General and MS Basic: MIT (MuseScore). Copy the licence text that comes with each bank's release.
+  - GeneralUser GS 2.0.3: its own licence (`GeneralUser-GS/documentation/LICENSE.txt` in the owner's copy): free use in
+    music and in software, modifying and repackaging allowed; please don't hotlink the author's downloads. Credit
+    S. Christian Collins.
+  - FF14: CC0, the owner's own bank from CC0 sources (not taken from the game). A credit line is enough.
+- **App code still to reach:** COLLECT (`project_actions.cpp`) and the source credits (`source_credits.cpp`) skip only
+  `/@mutable/`; a `/@sounds/` instrument must be skipped too (the bank ships with the app, it is never copied into a
+  song folder). The Studio's built-in sounds screen, the SELECT help (`studio_help.cpp`), the manual section and the
+  picker's info text, as the spec's Help section lists.
+- **Two instruments on one sound** share one loaded slot (the engine's de-dup), so their envelope overrides are applied
+  to the same regions in turn. Pre-existing; worth fixing before the Studio offers A/B-style comparisons.
+- **Files upstream can't read fully:** a song with `/@sounds/` opens in upstream TrackWerk with that instrument silent
+  (an unresolvable path), nothing worse.

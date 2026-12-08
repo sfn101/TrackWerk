@@ -19,6 +19,7 @@ add_executable(synthlab
         main.cpp
         lab_settings.cpp
         midi_file.cpp
+        builtin_sounds.cpp
         "${imgui_SOURCE_DIR}/imgui.cpp"
         "${imgui_SOURCE_DIR}/imgui_draw.cpp"
         "${imgui_SOURCE_DIR}/imgui_tables.cpp"

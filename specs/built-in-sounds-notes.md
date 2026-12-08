@@ -81,6 +81,27 @@ documentation (GeneralUser's README and LICENSE; the MuseScore banks' preset nam
   FILE alike; the Lab's SOUNDFONT FILE uses that path rather than the synchronous `load_soundfont`, the only change from
   the app's classic way.
 
+## SoundFont modulators (the quiet MS Basic pianos)
+
+The MS Basic pianos played almost mute: C4 at velocity 100 peaked at -24 dB (RMS -42 dB) on the Grand Piano, against
+-6.7 dB (RMS -20 dB) on GeneralUser's. Trimming was not the cause (the whole bank played the same). The bank sets a
+low-pass at about 300 Hz on each piano zone (initialFilterFc 6237 cents, modEnvToFilterFc -2350) and opens it with a
+preset modulator, velocity to modEnvToFilterFc (+10000 cents), plus key number to cutoff and to the release times.
+tsf, the SoundFont player TrackWerk uses, ignored every modulator, so the filter stayed shut. A SoundFont player is
+expected to apply them (FluidSynth does), so the fix is ours, in `native/vendor/tsf/tsf.h` (marked `TrackWerk:`), for
+every SoundFont in the app and the Lab:
+
+- Each region keeps up to 8 of its zone's modulators whose sources are fixed for a note (none, velocity, key number),
+  on the destinations that matter (cutoff, Q, the envelope and LFO depths, attenuation, pan, tuning, envelope
+  times). They are applied to the voice's own copy of the region at note-on.
+- Skipped: MIDI-controller sources (TrackWerk sends its own CC, wheel and pressure), and the two velocity defaults
+  (velocity to attenuation is tsf's own curve; velocity to cutoff tsf never applied), so banks without modulators,
+  and every test fixture, play exactly as before.
+- After: MS Basic Grand Piano -4.2 dB peak, RMS -21.8 dB; its other pianos -2.6 to -7.5 dB. GeneralUser and FF14 are
+  unchanged. `--check` proves it on a made-up bank whose tone only a velocity modulator lets through.
+- `synthlab --sf-compare <folder> <bank> <bank:preset>...` renders C4 at velocity 100 for 2 s from the trimmed and the
+  whole bank and writes the levels and WAVs.
+
 ## For the move into the app
 
 - **Licences** (`docs/licenses/THIRD-PARTY-NOTICES.md`, only for the banks that ship):

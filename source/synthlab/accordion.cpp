@@ -223,6 +223,25 @@ int chord_type_of(const std::string& name) {
     return -1;
 }
 
+Chord flip_quality(const Chord& c) {
+    const bool major = has(c.iv, 4), minor = has(c.iv, 3), dim = minor && has(c.iv, 6) && !major;
+    if (major == minor) return c;   // sus (no third), or both: nothing to flip
+    Chord f = c;
+    const bool maj7 = major && has(c.iv, 11);   // maj7 -> 7: its third stays major, the seventh drops
+    f.iv = {0, major && !maj7 ? 3 : 4, !dim && has(c.iv, 8) ? 8 : 7};
+    if (has(c.iv, 11)) f.iv.push_back(maj7 ? 10 : 11);          // minor-major 7 stays
+    else if (has(c.iv, 10) || has(c.iv, 9)) f.iv.push_back(10);  // 7 -> m7, m7 -> 7, m7b5 and dim7 -> 7
+    if (has(c.iv, 2)) f.iv.push_back(2);                         // an added ninth stays
+    std::sort(f.iv.begin(), f.iv.end());
+    return f;
+}
+
+void add_colour(Chord& c) {
+    if (c.iv == std::vector<int>{0, 4, 7} || c.iv == std::vector<int>{0, 3, 7}) c.iv.push_back(2);
+    else if (c.iv == std::vector<int>{0, 4, 7, 10}) c.iv[1] = 5;
+    std::sort(c.iv.begin(), c.iv.end());
+}
+
 int set_slot(int row, int col) {
     static const int kRowStart[3] = {8, 0, 4};   // bottom, home, top
     return kRowStart[std::clamp(row, 0, 2)] + std::clamp(col, 0, 3);
@@ -234,11 +253,7 @@ Chord set_chord(const SetChord& s, int key, const std::vector<int>& steps, bool 
     c.root = pc_of(key + s.root);
     c.iv = kTypeIv[s.type];
     c.flat = s.flat || key_is_flat(key, steps);
-    if (colour) {
-        if (s.type == kMaj || s.type == kMin) c.iv.push_back(2);
-        else if (s.type == kDom7) c.iv[1] = 5;
-        std::sort(c.iv.begin(), c.iv.end());
-    }
+    if (colour) add_colour(c);
     return c;
 }
 
@@ -336,7 +351,7 @@ ChordSet parse_chord_set(const std::string& text, std::vector<std::string>* prob
             std::string type, extra;
             if (!(ls >> slot >> root >> type)) { bad("needs: chord <slot 1-12> <root 0-11> <type>"); continue; }
             if (ls >> extra && extra != "flat") { bad("more than a slot, a root, a type and \"flat\""); continue; }
-            if (slot < 1 || slot > kSetSlots) { bad("slot " + std::to_string(slot) + " is not 1-12"); continue; }
+            if (slot < 1 || slot > kSetSlots) { bad("slot " + std::to_string(slot) + " is not 1-24"); continue; }
             if (root < 0 || root > 11) { bad("root " + std::to_string(root) + " is not 0-11"); continue; }
             const int t = chord_type_of(type);
             if (t < 0) { bad("unknown chord type \"" + type.substr(0, 20) + "\""); continue; }
@@ -351,7 +366,7 @@ ChordSet parse_chord_set(const std::string& text, std::vector<std::string>* prob
 }
 
 std::string write_chord_set(const ChordSet& s) {
-    std::string out = "# TrackWerk Synth Lab chord set. chord <slot 1-12> <root: semitones above KEY, 0-11> <type> [flat]\n";
+    std::string out = "# TrackWerk Synth Lab chord set. chord <slot 1-24, 13-24 page 2> <root: semitones above KEY, 0-11> <type> [flat]\n";
     out += "name " + s.name + "\n";
     for (int k = 0; k < kSetSlots; ++k)
         if (s.slots[k].root >= 0)

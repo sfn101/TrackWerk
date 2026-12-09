@@ -1,7 +1,8 @@
 # The accessible accordion keyboard
 
 Agreed with the user on 2026-12-08 (all ten design answers). Synth Lab first (`source/synthlab`, the split
-keyboard layout, `lab_settings.*` and the accordion code in `main.cpp`); the move into the app comes later.
+keyboard layout, `lab_settings.*` and the accordion code in `main.cpp`). The accordion stays in the Synth Lab
+(the user's decision, 2026-12-09).
 
 ## Goal
 
@@ -72,6 +73,42 @@ The chords follow the chosen scale and key, so every chord fits.
 - In Both hands with chords on, 24 buttons are chord buttons: the same 12-chord grid on the left,
   repeated an octave up on the right by finger (c2..c5 on both hands). The right pinky plays nothing then,
   so both hands have the same 4 x 3 grid.
+
+## Chord sets (round 8)
+
+The left hand's 12 chord buttons can play a **chord set** instead of the in-key grid.
+
+- **CHORD SET** is a big clickable box on the map, under the key, scale and octave boxes. It shows the set in
+  use ("In key" by default) and opens the **Chord sets** picker in the Lab window.
+- **In key** is the first entry: the 12-chord grid above, unchanged.
+- **Presets, by genre:** 65 common progressions in Pop, Rock, Blues, Jazz, Classical, Folk & Country,
+  Latin, Arabic & Flamenco, Film & Epic, EDM, Gospel & Soul and J-pop / Anime (the list is in
+  `accordion.cpp`, `kPresets`). They are written in Roman numerals against KEY's major scale (bVII is a
+  whole step under KEY), so a preset follows the KEY setting. A major or minor preset suits a matching
+  scale; with another scale the numerals stay literal against KEY's root. A chord that comes back in a
+  progression gets one button. Hovering a preset shows its info and its chords in the current key. The
+  Arabic presets are 12-tone equal temperament only, with no quarter tones, as their info says. Sets have no
+  slash chords: Gospel's I-IV/I plays a plain IV.
+- **Buttons:** a set fills the buttons in order: the home row left to right (A S D F), then the top row,
+  then the bottom row; up to 12 chords. Unused buttons are blank on the map and silent.
+- Voice leading, Latch, Strum/Arp, Colour (add9 on major and minor triads, sus4 on dominant sevenths), the
+  chord octave, Both hands with chords and Follow all work with set chords. Follow needs only the chord's
+  root and third.
+- **EDIT** opens the set in use (or the In key grid) in an editor: a name, and for each of the 12 slots a
+  root and a type. Roots are **relative to KEY** (I, bII, II ... VII, each shown with its note in the current
+  key), so a user set follows KEY too. Types: maj, min, 7, maj7, m7, dim, dim7, m7b5, aug, sus2, sus4, add9,
+  6, m6, 9, or the slot empty.
+- **Save to My sets** writes a plain-text file to `Documents\TrackWerk\SynthLab\chord-sets\<name>.txt` and
+  plays it. User sets are listed under **My sets**. Editing a preset saves a copy ("<name> (mine)"):
+  built-in presets are never overwritten. A user set with the same name is replaced. **Delete** sends a user
+  set's file to the recycle bin, never a permanent delete.
+- **The file:** `name <text>` and `chord <slot 1-12> <root 0-11, semitones above KEY> <type> [flat]` lines,
+  with `#` comments. Files are untrusted: every field is range-checked, and a bad line is skipped and listed
+  with its reason in the picker. A file is read up to 64 KB, and its name must be plain (letters, digits,
+  space, `- _ ( )`, ending in `.txt`).
+- **Saved:** the set in use is saved in the Lab settings (`chord_set preset:<name>` or `chord_set
+  user:<file>`). A missing or unreadable user set falls back to In key.
+- **Not yet:** chord pages (more than 12 chords, switched with a key the user is still choosing).
 
 ## The right hand in Split (Q4)
 
@@ -166,17 +203,15 @@ The Lab's button picture shows:
 
 ## Out of scope (now)
 
-- The app's own keyboard and buttons, which come at the move.
 - Recording what is played into a phrase.
-- Chord progressions played automatically.
-- More than 12 chords.
+- Chord progressions played automatically (a chord set only puts a progression's chords on the buttons).
+- More than 12 chords (chord pages come later).
 - Velocity: every note plays at the Lab's velocity.
 
-## Help (for the move into the app)
+## Help
 
-- A SELECT help entry for the accordion layout.
-- A manual section with the button map, the chord grid and the function keys.
-- Info text on the Lab's button picture.
+- Info text on the Lab's button picture, the Split and keys tooltips (the chord grid, CHORD SET, the
+  function keys) and the Chord sets picker's own text and tooltips.
 
 ## Built (2026-12-08): choices the design left open
 

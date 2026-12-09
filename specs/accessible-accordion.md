@@ -39,8 +39,11 @@ A tap on 5 switches between them. **Split** is the default.
 - **Split:**
   - The left hand's 12 buttons are chords.
   - The right hand's 15 buttons play the melody, at the same time.
-- **Both hands:** all 27 buttons play the melody, or chords when X switches them. A row of 9 climbs the
-  scale across both hands, and each row starts an octave above the one below (Chromatic carries on).
+- **Both hands:** all 27 buttons play the melody, or chords when X switches them. Round 4: as on an accordion
+  row, each row's tonic sits on the right index finger (6, G, T); the right hand climbs from it and the
+  left hand's 4 columns play the scale's 4 notes just below it, rising left to right. C major reads
+  F G A B | C D E F G, the major pentatonic D E G A | C D E G A. Each row is an octave above the one below
+  (notes may overlap between rows).
 
 ## Chords: in key, smooth (Q3, Q7)
 
@@ -79,9 +82,10 @@ A tap on X switches between:
   each row goes on where the one below ended, with no repeats. A 7-note scale gives two octaves and the
   top tonic; a pentatonic gives exactly three octaves, each row starting on the tonic.
 - **Strum:** only the notes of the chord the left hand last played, like the Omnichord's strum plate.
-  Every button fits. Round 3: the chord's tones from the first one at or above the melody's C up to two
-  octaves above it, spread evenly over the 15 buttons (neighbouring buttons may repeat a tone), so the
-  strum stays beside the scale it replaces and never climbs out of reach.
+  Every button fits. Round 4: one tone per button again. 15 different chord tones climb button by button
+  in the melody's fill order, from the chord's first tone at or above two octaves below the melody's C
+  (MELODY C4 and a C triad: C2 up to G6, centred on the melody). It follows MELODY and Alt; if the top
+  would pass MIDI 127, the whole run moves down an octave rather than repeating a note.
 - **The hands are independent (round 2):** the melody has its own voices (MIDI channel 2), so when both
   hands sound the same pitch, two copies sound and each stops when its own hand lets go.
 

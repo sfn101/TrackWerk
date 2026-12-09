@@ -34,10 +34,10 @@ struct Layout {
 };
 inline constexpr int kLayouts = 2;
 // Raised when the split layout's defaults change, so saved edits of the old one are dropped.
-inline constexpr int kSplitLayoutVersion = 6;
+inline constexpr int kSplitLayoutVersion = 7;
 // The split keyboard plays as a button accordion (specs/accessible-accordion.md): 10 columns (left to
 // right on the desk, both hands) of 3 buttons (0 bottom, 1 home, 2 top). Button `col * 3 + row` is piano
-// key `col * 3 + row`. Columns 1..8 play notes; the pinky columns 0 and 9 are function keys.
+// key `col * 3 + row`. Columns 1..9 play notes; the left pinky column 0 holds the function keys.
 inline constexpr int kAccordionCols = 10, kAccordionRows = 3, kAccordionKeys = kAccordionCols * kAccordionRows;
 const char* layout_name(int index);   // 0 the default (most keyboards), 1 the user's split keyboard
 Layout      default_layout(int index);

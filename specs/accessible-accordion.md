@@ -24,12 +24,13 @@ thumbs            X    C  Space       |  Shift/Enter  Tab  Esc
 - The left pinky column is tap/hold: a tap sends Z, V or 5 **when the key is released** (up to 400 ms
   later); a hold sends Shift, Ctrl or Alt. So holds are for "while held" effects, taps for switches.
   Notes are never on a tap/hold key.
-- The right pinky column (I, M, P) is plain keys.
+- The right pinky column (I, M, P) is plain keys, so it plays notes.
 
-## Note columns: 8 (Q1)
+## Note columns: 9 (Q1, round 2)
 
-The pinky columns no longer play notes. The notes are **4 columns per hand**: left c2..c5, right c5..c2.
-Columns run left to right across both hands. Rows: bottom 0, home 1, top 2.
+The left pinky column doesn't play notes. The notes are **4 columns on the left hand** (c2..c5) and
+**5 on the right** (c5..c1, the pinky included). Columns run left to right across both hands. Rows:
+bottom 0, home 1, top 2.
 
 ## Two layouts (Q2)
 
@@ -37,9 +38,9 @@ A tap on 5 switches between them. **Split** is the default.
 
 - **Split:**
   - The left hand's 12 buttons are chords.
-  - The right hand's 12 buttons play the melody, at the same time.
-- **Both hands:** today's layout on 8 columns. All 24 buttons play the melody, or chords when X switches
-  them. Along a row the scale climbs across both hands, and each row is an octave above the one below.
+  - The right hand's 15 buttons play the melody, at the same time.
+- **Both hands:** all 27 buttons play the melody, or chords when X switches them. A row of 9 climbs the
+  scale across both hands, and each row starts an octave above the one below (Chromatic carries on).
 
 ## Chords: in key, smooth (Q3, Q7)
 
@@ -58,18 +59,29 @@ The chords follow the chosen scale and key, so every chord fits.
 - The grid is built from the scale's own degrees, so in a minor scale I is minor and so on. Scales with
   fewer than 7 notes (pentatonic, blues) and Chromatic use their parent major or minor scale for the chord
   grid. The melody keeps the chosen scale.
+- **Scales for the melody only (round 2):** Melodic minor (0 2 3 5 7 9 11), Phrygian dominant / Hijaz
+  (0 1 4 5 7 8 10), Whole tone, Diminished whole-half (0 2 3 5 6 8 9 11) and Hirajoshi (0 2 3 7 8). Their
+  chord grid is the parent major or minor, chosen by the scale's third. They come after the first nine in
+  the list, so saved scale numbers load the same scale. Quarter-tone maqams (Rast, Bayati) wait for
+  microtones.
 - **Voice leading (always on):** each chord takes the inversion and octave closest to the one before it,
   so chords move smoothly. The root also sounds an octave lower as a bass note.
-- In Both hands with chords on, all 24 buttons are chord buttons: the same 12-chord grid on the left,
-  repeated an octave up on the right.
+- In Both hands with chords on, 24 buttons are chord buttons: the same 12-chord grid on the left,
+  repeated an octave up on the right by finger (c2..c5 on both hands). The right pinky plays nothing then,
+  so both hands have the same 4 x 3 grid.
 
 ## The right hand in Split (Q4)
 
 A tap on X switches between:
 
-- **Scale:** in-key notes, 12 buttons climbing the scale from the key's root.
-- **Strum:** only the notes of the chord the left hand last played, climbing the buttons over the octaves,
-  like the Omnichord's strum plate. Every button fits.
+- **Scale:** in-key notes, 15 buttons climbing the scale from the key's root, an octave above the chords.
+  The lowest row is the bottom row; within a row the notes rise from the index finger to the pinky, and
+  each row goes on where the one below ended, with no repeats. A 7-note scale gives two octaves and the
+  top tonic; a pentatonic gives exactly three octaves, each row starting on the tonic.
+- **Strum:** only the notes of the chord the left hand last played, climbing the same 15 buttons over the
+  octaves, like the Omnichord's strum plate. Every button fits.
+- **The hands are independent (round 2):** the melody has its own voices (MIDI channel 2), so when both
+  hands sound the same pitch, two copies sound and each stops when its own hand lets go.
 
 ## Holding without effort (Q5, Q6, Q10)
 
@@ -96,12 +108,16 @@ A tap on X switches between:
 | Left pinky top (Z / Shift) | Latch on / off | Sustain |
 | Left pinky home (V / Ctrl) | Strum / Arp mode | Colour |
 | Left pinky bottom (5 / Alt) | Split / Both hands | Melody up an octave |
-| Right pinky top (I) | Next scale | – |
-| Right pinky home (M) | Next key (C, C#, D …) | – |
-| Right pinky bottom (P) | **Stop**: every note off, latch released | – |
 | Thumb X | Split: right hand Scale / Strum. Both hands: notes / chords | – |
 | Thumb Tab (tap) | Colour on / off | (layer 2, the board's own) |
 | Thumb C / Space | Octave down / up | – |
+| Thumb Esc (tap) | **Stop**: every note off, latch released | (layer 6, the board's own) |
+| Thumb Shift/Enter | Nothing | Nothing |
+
+- **Key and scale (round 2)** leave the keyboard: the Key and Scale boxes between the hands on the screen
+  change them with a click (a right-click goes back one).
+- While the accordion layout is on and nothing is being typed, the keys belong to the instrument: Tab
+  only toggles Colour (it never switches the Lab's tabs), Esc only stops, Enter does nothing.
 
 ## On screen (Q9)
 
@@ -110,6 +126,7 @@ The Lab's button picture shows:
 - what every key plays right now: chord names on the left, note names on the right
 - the root highlighted and the sounding chord lit
 - the function keys with their state: Latch, Strum/Arp, Colour, Split or Both, scale, key and octave
+- the Key and Scale boxes between the hands, which a click changes
 
 ## Accessibility rules (Q10)
 

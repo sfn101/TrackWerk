@@ -53,6 +53,24 @@ Chord grid_chord(const std::vector<int>& steps, int key, int row, int col, bool 
     return c;
 }
 
+std::vector<int> follow_mode(const std::vector<int>& steps, int key, const Chord& c) {
+    const std::vector<int> s = chord_scale(steps);
+    key = pc_of(key);
+    // The root's scale degree; a root outside the scale is a degree flattened (Bb: B) or else sharpened.
+    int d = 0;
+    for (int k = 0; k < 7; ++k) if (pc_of(key + s[static_cast<size_t>(k)]) == c.root) d = k + 8;
+    if (d == 0) for (int k = 0; k < 7; ++k) if (pc_of(key + s[static_cast<size_t>(k)]) == pc_of(c.root + 1)) d = k + 8;
+    if (d == 0) for (int k = 0; k < 7; ++k) if (pc_of(key + s[static_cast<size_t>(k)]) == pc_of(c.root - 1)) d = k + 8;
+    d = d ? d - 8 : 0;
+    std::vector<int> m(7);
+    for (int k = 0; k < 7; ++k) m[static_cast<size_t>(k)] = pc_of(key + s[static_cast<size_t>((d + k) % 7)] - c.root);
+    // Each chord tone takes its degree's place: 2nd (add9), 3rd, 4th (sus4), 5th (b5, #5), 7th.
+    static const int kSlot[12] = {0, 1, 1, 2, 2, 3, 4, 4, 4, 5, 6, 6};
+    for (int iv : c.iv) m[static_cast<size_t>(kSlot[pc_of(iv)])] = pc_of(iv);
+    std::sort(m.begin(), m.end());
+    return m;
+}
+
 std::string chord_name(const Chord& c) {
     static const char* kSharp[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
     static const char* kFlat[12] = {"C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"};

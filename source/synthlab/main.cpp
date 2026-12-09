@@ -710,7 +710,7 @@ struct Lab {
     static constexpr uint32_t kStrumMs = 30;
     uint32_t now = 0;   // SDL ticks, set every frame (--check sets it): Strum and Arp timing
     bool sustainHeld = false, colourHeld = false, melodyUp = false;   // Shift, Ctrl, Alt held
-    lab::Chord lastChord;            // the chord last played (the right hand's Strum plays its notes)
+    lab::Chord lastChord;            // the chord last played (the right hand's Follow fits the scale to it)
     bool haveChord = false;
     std::vector<int> lastVoicing;    // its notes without the bass, for voice leading
     int chordSource = -1, chordKey = -1;   // who holds the chord last played, and its button (lit)
@@ -1057,11 +1057,13 @@ struct Lab {
     }
     // A melody button's note, or -1. Split: the right hand's 15 buttons (3 rows x 5, the pinky included)
     // climb from the bottom row, index finger to pinky, each row going on where the one below ended, an
-    // octave above the chords: the scale, or (Strum) the last chord's notes. Both hands: a row of 9 climbs
+    // octave above the chords: the scale, or (Follow) the scale fitted to the last chord, from its root. Both hands: a row of 9 climbs
     // the scale across both hands with the tonic on the right index finger, the row above an octave up. Alt held:
-    // an octave up. (Strum: 15 chord tones, one per button, centred on the melody: see below.)
+    // an octave up.
     // Octaves. Split: each hand its own (the melody's from C/Space, the chords' low / middle / high from
     // Enter); Both hands and the piano: one octave, `set.octave`, moving every button together.
+    // The right hand's Follow, once a chord has been played (before that it plays the scale).
+    bool following() const { return set.accSplit && set.accRightFollow && haveChord; }
     bool split_octaves() const { return accordion() && set.accSplit; }
     int melody_c() const { return 12 * (std::clamp(set.accMelodyOct, lab::kMelodyOctMin, lab::kMelodyOctMax) + 1); }
     // The lowest note a chord's voicing may start on. Split: C2, G2 or G3 (the bass, an octave below, never
@@ -1084,20 +1086,14 @@ struct Lab {
         int midi;
         if (set.accSplit) {
             const int i = col - 4 + 5 * row, base = melody_c() + up;
-            if (set.accRightStrum) {
-                // 15 of the chord's tones, one per button, climbing in the melody's order from the first one at
-                // or above the melody's C (its own octave, never the chords'). Past MIDI's top, the whole run
-                // goes down an octave at a time.
-                const lab::Chord ch = haveChord ? lastChord : lab::grid_chord(chord_steps(), scaleRoot, 1, 0, false);
-                auto nth = [&ch](int from, int k) {   // the k-th chord tone at or above `from`
-                    for (int p = from; p < from + 120; ++p)
-                        for (int iv : ch.iv)
-                            if (((p - ch.root - iv) % 12 + 12) % 12 == 0) { if (k-- == 0) return p; break; }
-                    return 999;
-                };
-                int from = base;
-                while (from >= 12 && nth(from, 14) > 127) from -= 12;
-                midi = nth(from, i);
+            if (following()) {
+                // Follow: every row from the chord's root to its fifth, in the scale fitted to the chord; the
+                // root nearest the melody's C (-6..+5), lower only to stay within MIDI.
+                const std::vector<int> m = lab::follow_mode(steps, scaleRoot, lastChord);
+                int root = base + ((lastChord.root - base) % 12 + 12) % 12;
+                if (root - base > 5) root -= 12;
+                while (root + 24 + m[4] > 127) root -= 12;
+                midi = root + 12 * row + m[static_cast<size_t>(col - 4)];
             } else {
                 midi = base + scaleRoot + 12 * (i / n) + steps[static_cast<size_t>(i % n)];
             }
@@ -1181,7 +1177,7 @@ struct Lab {
         case SDL_SCANCODE_Z: set.accLatch = !set.accLatch; if (!set.accLatch) key_up(kLatch); break;
         case SDL_SCANCODE_V: set.accStrum = (set.accStrum + 1) % 3; stop_arp(); key_up(kLatch); break;
         case SDL_SCANCODE_5: set.accSplit = !set.accSplit; break;
-        case SDL_SCANCODE_X: if (set.accSplit) set.accRightStrum = !set.accRightStrum; else set.accChords = !set.accChords; break;
+        case SDL_SCANCODE_X: if (set.accSplit) set.accRightFollow = !set.accRightFollow; else set.accChords = !set.accChords; break;
         case SDL_SCANCODE_TAB: set.accColour = !set.accColour; break;
         case SDL_SCANCODE_ESCAPE: panic(); return true;   // STOP: every note off, the latch released
         case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER:   // the right thumb's tap: Split, the chords' octave
@@ -3276,11 +3272,17 @@ int draw_accordion(Lab& lab, const char* id, float height, bool mapping, bool* h
             } else {
                 const int midi = lab.button_note(k);
                 const int pc = midi >= 0 ? (midi - lab.scaleRoot + 120) % 12 : -1;
-                dark = pc != 0;   // the key's root notes stand out, the other scale notes are dark
+                // Follow: the chord's own tones (the strong notes) stand out in green; else the key's root notes.
+                const bool follow = lab.following() && Lab::note_col(k) >= 4;
+                bool tone = false;
+                if (follow && midi >= 0)
+                    for (int iv : lab.lastChord.iv) tone = tone || (midi - lab.lastChord.root - iv + 120) % 12 == 0;
+                dark = follow ? !tone : pc != 0;
                 static const char* kFlatNames[12] = {"C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"};
-                const bool flat = lab::grid_chord(lab.chord_steps(), lab.scaleRoot, 1, 0, false).flat;   // as the chords name them
+                const bool flat = follow ? lab.lastChord.flat   // as the chords name them
+                                         : lab::grid_chord(lab.chord_steps(), lab.scaleRoot, 1, 0, false).flat;
                 label = midi >= 0 ? fmt("%s%d", (flat ? kFlatNames : kNoteNames)[midi % 12], midi / 12 - 1) : std::string();
-                fill = dark ? IM_COL32(45, 45, 54, 255) : IM_COL32(235, 235, 240, 255);
+                fill = tone ? IM_COL32(120, 215, 150, 255) : dark ? IM_COL32(45, 45, 54, 255) : IM_COL32(235, 235, 240, 255);
             }
             if (!mapping && lit[static_cast<size_t>(k)]) { fill = IM_COL32(90, 165, 245, 255); dark = false; }
             dl->AddCircleFilled(c, r, fill, 32);
@@ -3299,8 +3301,8 @@ int draw_accordion(Lab& lab, const char* id, float height, bool mapping, bool* h
     const bool colour = st.accColour || lab.colourHeld;
     const Thumb thumbs[5] = {
         {ImVec2(centre(2, 0).x, ty + .1f * cell),
-         st.accSplit ? (st.accRightStrum ? "R: Strum" : "R: Scale") : (st.accChords ? "Chords" : "Notes"), -1, SDL_SCANCODE_X, "X",
-         st.accSplit ? (st.accRightStrum ? onFill : fnFill) : (st.accChords ? onFill : fnFill)},
+         st.accSplit ? (st.accRightFollow ? "R: Follow" : "R: Scale") : (st.accChords ? "Chords" : "Notes"), -1, SDL_SCANCODE_X, "X",
+         st.accSplit ? (st.accRightFollow ? onFill : fnFill) : (st.accChords ? onFill : fnFill)},
         {ImVec2(centre(3, 0).x + .15f * cell, ty + .3f * cell), st.accSplit ? fmt("Mel %d -", st.accMelodyOct) : fmt("Oct %d -", st.octave),
          Lab::kAssignOctaveDown, 0, name(l.octaveDown), fnFill},
         {ImVec2(centre(4, 0).x + .3f * cell, ty + .55f * cell), st.accSplit ? fmt("Mel %d +", st.accMelodyOct) : fmt("Oct %d +", st.octave),
@@ -3398,8 +3400,9 @@ void piano(Lab& lab) {
                      "Each chord takes the inversion nearest the last one, with its root an octave down as the bass.\n"
                      "Right hand: 15 buttons, its pinky included. They climb from the bottom row, index finger to pinky, each row "
                      "going on where the one below ended (a 7-note scale: two octaves and the top tonic; a pentatonic: three "
-                     "octaves). X switches Scale and Strum: the last chord's notes, one per button, climbing from the "
-                     "MELODY octave's C.");
+                     "octaves). X switches Scale and Follow: the scale fitted to the last chord (C major over Bb: B becomes "
+                     "Bb), every row from the chord's root (index finger) to its fifth (pinky), the root nearest the MELODY "
+                     "octave's C; its chord tones show green. Before any chord, Follow plays the scale.");
         ImGui::SameLine();
         if (ImGui::RadioButton("Both hands", !lab.set.accSplit)) { lab.set.accSplit = false; lab.save_settings(); }
         text_tooltip("Both hands: all 27 buttons play the melody, as on an accordion row: each row's tonic is on the right index "
@@ -4282,7 +4285,7 @@ bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
         lab.set.layout = 1;
         lab.set.octave = 3;
         lab.set.accSplit = true;
-        lab.set.accRightStrum = lab.set.accChords = lab.set.accLatch = lab.set.accColour = false;
+        lab.set.accRightFollow = lab.set.accChords = lab.set.accLatch = lab.set.accColour = false;
         lab.set.accStrum = 0;
         lab.set.accChordOct = 0;
         lab.set.accMelodyOct = 4;
@@ -4497,48 +4500,60 @@ bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
                     splitOk && inRange && bothOk) && ok;
     }
 
-    // The right hand's Strum: 15 of the last chord's tones, one per button, each the next tone up, from the
-    // first one at or above the melody's C (whole octaves lower past MIDI's top), at every melody octave and Alt.
+    // The right hand's Follow over C, Dm, G and Bb in C major and E in A minor: every button in the scale fitted to
+    // the chord (no clash), each row's first button the root, its 3rd and 5th the chord's third and fifth, the
+    // root within -6..+5 of the melody's C; with no chord, Follow is Scale.
     {
         fresh();
-        lab.set.accRightStrum = true;
-        bool strumOk = true;
-        int shifted = 0;
-        for (int oct = lab::kMelodyOctMin; oct <= lab::kMelodyOctMax; ++oct)
-            for (int up = 0; up < 2; ++up)
-                for (int row = 0; row < 3; ++row)
-                    for (int col = 0; col < 4; ++col)
-                        for (int colour = 0; colour < 2; ++colour) {
-                            lab.set.accMelodyOct = oct;
-                            lab.melodyUp = up == 1;
-                            lab.lastChord = lab::grid_chord(Lab::chord_steps_of(0), 11, row, col, colour == 1);
-                            lab.haveChord = true;
-                            const lab::Chord& ch = lab.lastChord;
-                            auto isTone = [&ch](int p) {
-                                for (int iv : ch.iv) if ((p - ch.root - iv + 120) % 12 == 0) return true;
-                                return false;
-                            };
-                            const int start = lab.melody_c() + (up ? 12 : 0);
-                            int prev = -1;
-                            for (int r = 0; r < 3; ++r)
-                                for (int c = 5; c <= 9; ++c) {
-                                    const int n = lab.button_note(c * 3 + r);
-                                    bool next = n > prev && isTone(n) && n <= 127;
-                                    if (prev < 0) {   // the first: the first tone at or above the start (or whole octaves lower)
-                                        int first = start;
-                                        while (!isTone(first)) ++first;
-                                        if (n < first) ++shifted;
-                                        next = next && n <= first && (first - n) % 12 == 0;
-                                    } else {
-                                        for (int p = prev + 1; p < n; ++p) next = next && !isTone(p);   // no tone skipped
-                                    }
-                                    strumOk = strumOk && next;
-                                    prev = n;
-                                }
+        bool followOk = true;
+        std::vector<int> scaleNotes;
+        for (int k = 0; k < lab::kAccordionKeys; ++k) scaleNotes.push_back(lab.button_note(k));
+        lab.set.accRightFollow = true;
+        for (int k = 0; k < lab::kAccordionKeys; ++k) followOk = followOk && lab.button_note(k) == scaleNotes[static_cast<size_t>(k)];
+        struct Case { int scale, key, root; std::vector<int> iv, fitted; };   // fitted: the scale's pitch classes over the chord
+        const Case cases[] = {
+            {0, 0, 0, {0, 4, 7}, {0, 2, 4, 5, 7, 9, 11}},     // C in C major
+            {0, 0, 2, {0, 3, 7}, {0, 2, 4, 5, 7, 9, 11}},     // Dm
+            {0, 0, 7, {0, 4, 7}, {0, 2, 4, 5, 7, 9, 11}},     // G
+            {0, 0, 10, {0, 4, 7}, {0, 2, 4, 5, 7, 9, 10}},    // Bb: B becomes Bb
+            {1, 9, 4, {0, 4, 7}, {9, 11, 0, 2, 4, 5, 8}},     // E in A minor: G becomes G#
+            {5, 0, 10, {0, 4, 7}, {0, 2, 4, 5, 7, 9, 10}},    // pentatonic: its parent major, over Bb
+        };
+        int placed = 0;
+        for (const Case& t : cases) {
+            for (int iv : t.iv)   // no clash: every chord tone is in the fitted scale (so it replaced its neighbour)
+                followOk = followOk && std::find(t.fitted.begin(), t.fitted.end(), (t.root + iv) % 12) != t.fitted.end();
+            for (int oct = lab::kMelodyOctMin; oct <= lab::kMelodyOctMax; ++oct)
+                for (int up = 0; up < 2; ++up) {
+                    lab.scale = t.scale;
+                    lab.scaleRoot = t.key;
+                    lab.set.accMelodyOct = oct;
+                    lab.melodyUp = up == 1;
+                    lab.lastChord = lab::Chord{};
+                    lab.lastChord.root = t.root;
+                    lab.lastChord.iv = t.iv;
+                    lab.haveChord = true;
+                    const int c = lab.melody_c() + (up ? 12 : 0);
+                    for (int row = 0; row < 3; ++row) {
+                        auto at = [&](int i) { return lab.button_note((5 + i) * 3 + row); };
+                        const int root = at(0);
+                        followOk = followOk && root >= 0 && (root - t.root + 120) % 12 == 0 && at(2) == root + t.iv[1] &&
+                                   at(4) == root + t.iv[2];
+                        if (row == 0 && root + 36 <= 127) {   // within reach of MIDI's top: beside the melody's C
+                            followOk = followOk && root - c >= -6 && root - c <= 5;
+                            ++placed;
                         }
+                        for (int i = 0; i < 5; ++i) {
+                            const int n = at(i);
+                            followOk = followOk && n >= 0 && n <= 127 && (i == 0 || n > at(i - 1)) &&
+                                       std::find(t.fitted.begin(), t.fitted.end(), n % 12) != t.fitted.end();
+                        }
+                    }
+                }
+        }
         lab.melodyUp = false;
-        ok = report(fmt("strum hand: 15 tones one per button from the melody's C (%d runs moved down for MIDI's top)", shifted),
-                    strumOk) && ok;
+        ok = report(fmt("Follow: the scale fitted to C, Dm, G, Bb (C major) and E (A minor), from the root (%d beside the melody C), "
+                        "Scale with no chord", placed), followOk) && ok;
     }
 
     // Strum: 30 ms between notes, low to high. Arp: one note at a time, a sixteenth at SEQ's BPM.
@@ -4626,7 +4641,7 @@ bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
     {
         lab::Settings a;
         a.accSplit = false;
-        a.accRightStrum = a.accChords = a.accLatch = a.accColour = true;
+        a.accRightFollow = a.accChords = a.accLatch = a.accColour = true;
         a.accStrum = 2;
         a.scaleRoot = 11;
         a.scale = 7;
@@ -4634,7 +4649,7 @@ bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
         a.accChordOct = -1;
         a.accMelodyOct = 5;
         lab::Settings b;
-        bool setOk = lab::save_settings(iniPath, a) && lab::load_settings(iniPath, b) && !b.accSplit && b.accRightStrum &&
+        bool setOk = lab::save_settings(iniPath, a) && lab::load_settings(iniPath, b) && !b.accSplit && b.accRightFollow &&
                      b.accChords && b.accLatch && b.accColour && b.accStrum == 2 && b.scaleRoot == 11 && b.scale == 7 && b.octave == 5 &&
                      b.accChordOct == -1 && b.accMelodyOct == 5;
         {
@@ -4642,7 +4657,7 @@ bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
             bad << "accordion 7 -1 1 x 1 1\nscale 99 -4\noctave 50\n";
         }
         lab::Settings c;
-        setOk = setOk && lab::load_settings(iniPath, c) && c.accSplit && !c.accRightStrum && c.accChords && !c.accLatch &&
+        setOk = setOk && lab::load_settings(iniPath, c) && c.accSplit && !c.accRightFollow && c.accChords && !c.accLatch &&
                 !c.accColour && c.accStrum == 0 && c.scaleRoot == 11 && c.scale == 0 && c.octave == 6;
         {
             std::ofstream bad(iniPath, std::ios::trunc);
@@ -4657,8 +4672,14 @@ bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
         }
         lab::Settings e;
         setOk = setOk && lab::load_settings(iniPath, e) && e.accChordOct == -1 && e.accMelodyOct == 4;
-        ok = report(fmt("settings round trip and bad values (b %d%d%d%d%d %d %d %d %d, c %d%d%d%d%d %d %d %d %d)", b.accSplit, b.accRightStrum,
-                        b.accChords, b.accLatch, b.accColour, b.accStrum, b.scaleRoot, b.scale, b.octave, c.accSplit, c.accRightStrum,
+        {   // a file saved with the right hand's old Strum on: it loads as Follow
+            std::ofstream old(iniPath, std::ios::trunc);
+            old << "accordion 1 1 0 0 0 0\n";
+        }
+        lab::Settings g;
+        setOk = setOk && lab::load_settings(iniPath, g) && g.accSplit && g.accRightFollow;
+        ok = report(fmt("settings round trip and bad values (b %d%d%d%d%d %d %d %d %d, c %d%d%d%d%d %d %d %d %d)", b.accSplit, b.accRightFollow,
+                        b.accChords, b.accLatch, b.accColour, b.accStrum, b.scaleRoot, b.scale, b.octave, c.accSplit, c.accRightFollow,
                         c.accChords, c.accLatch, c.accColour, c.accStrum, c.scaleRoot, c.scale, c.octave), setOk) && ok;
     }
 
@@ -4999,7 +5020,7 @@ int run_check(Lab& lab, const std::string& root) {
         const lab::Settings saved = lab.set;
         lab.set.octave = 3;
         lab.set.layout = 1;
-        lab.set.accSplit = lab.set.accChords = lab.set.accRightStrum = false;
+        lab.set.accSplit = lab.set.accChords = lab.set.accRightFollow = false;
         lab.set.accMelodyOct = 4;   // Split's melody from C4
         lab.scaleRoot = 0;
         lab.scale = 0;

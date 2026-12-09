@@ -22,6 +22,10 @@ std::vector<int> chord_scale(const std::vector<int>& steps);
 // `steps` (any scale) in `key`. `colour`: add9 on major and minor chords, sus4 on V and V7.
 Chord grid_chord(const std::vector<int>& steps, int key, int row, int col, bool colour);
 std::string chord_name(const Chord& c);
+// Follow (the right hand's chord-scale): the 7 notes from the chord's root up, as intervals above it
+// (0 first, ascending), from `steps`' parent 7-note scale in `key`, each note that clashes with a chord
+// tone swapped for it (C major over Bb: B becomes Bb). The 3rd and 5th are the chord's third and fifth.
+std::vector<int> follow_mode(const std::vector<int>& steps, int key, const Chord& c);
 // Voice leading: the chord's inversion with its lowest note in [low, low + 12) closest to `prev`
 // (root position when `prev` is empty), ascending, with the root an octave below the voiced root
 // first as the bass. `voiced` gets the notes without the bass (the next chord's `prev`).

@@ -72,6 +72,7 @@ struct Settings {
     int  accMelodyOct = 4;
     // The left hand's chord set: empty for "In key" (the grid), "preset:<name>" or "user:<file name>".
     std::string accChordSet;
+    int  accPage = 0;            // the chord page: 0 (page 1) or 1 (page 2), Enter switches
     Layout&       keys() { return layouts[static_cast<size_t>(layout)]; }
     const Layout& keys() const { return layouts[static_cast<size_t>(layout)]; }
 };

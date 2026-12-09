@@ -113,6 +113,11 @@ bool load_settings(const std::string& path, Settings& out) {
             if (c >= -1 && c <= 1) s.accChordOct = c;
             if (m >= kMelodyOctMin && m <= kMelodyOctMax) s.accMelodyOct = m;
         }
+        else if (key == "chord_page") {   // chord_page <1|2>; anything else is page 1
+            int p = 0;
+            in >> p;
+            s.accPage = p == 2 ? 1 : 0;
+        }
         else if (key == "chord_set") {   // chord_set <preset:name | user:file>; anything else is In key
             std::string v;
             std::getline(in >> std::ws, v);
@@ -154,6 +159,7 @@ bool save_settings(const std::string& path, const Settings& s) {
     f << "accordion " << s.accSplit << " " << s.accRightFollow << " " << s.accChords << " " << s.accLatch << " " << s.accColour << " "
       << s.accStrum << "\naccordion_octaves " << s.accChordOct << " " << s.accMelodyOct << "\n";
     if (!s.accChordSet.empty()) f << "chord_set " << s.accChordSet << "\n";
+    f << "chord_page " << (s.accPage == 1 ? 2 : 1) << "\n";
     for (int b = 0; b < kPadButtons; ++b) f << "pad " << b << " " << s.pad[static_cast<size_t>(b)] << "\n";
     for (int l = 0; l < kLayouts; ++l) {
         const Layout& lay = s.layouts[static_cast<size_t>(l)];

@@ -90,7 +90,8 @@ The left hand's 12 chord buttons can play a **chord set** instead of the in-key 
   Arabic presets are 12-tone equal temperament only, with no quarter tones, as their info says. Sets have no
   slash chords: Gospel's I-IV/I plays a plain IV.
 - **Buttons:** a set fills the buttons in order: the home row left to right (A S D F), then the top row,
-  then the bottom row; up to 12 chords. Unused buttons are blank on the map and silent.
+  then the bottom row; 12 chords a page, up to 24 (slots 13-24 are page 2, see Chord pages). Presets with
+  more than 12 chords would spill onto page 2. Unused buttons are blank on the map and silent.
 - Voice leading, Latch, Strum/Arp, Colour (add9 on major and minor triads, sus4 on dominant sevenths), the
   chord octave, Both hands with chords and Follow all work with set chords. Follow needs only the chord's
   root and third.
@@ -108,7 +109,26 @@ The left hand's 12 chord buttons can play a **chord set** instead of the in-key 
   space, `- _ ( )`, ending in `.txt`).
 - **Saved:** the set in use is saved in the Lab settings (`chord_set preset:<name>` or `chord_set
   user:<file>`). A missing or unreadable user set falls back to In key.
-- **Not yet:** chord pages (more than 12 chords, switched with a key the user is still choosing).
+
+## Chord pages (round 9)
+
+- **Enter** (tap) turns the chord page, 1 <-> 2. The map shows **PAGE 1** or **PAGE 2** (green) in a box
+  beside KEY, which a click also turns, and every chord button's name redraws. The page is saved in the
+  Lab settings (`chord_page 1` or `2`). A chord held while the page turns keeps sounding until let go.
+- **In key's page 2** has the same places with the opposite quality, so muscle memory carries over: every
+  major chord becomes minor and every minor chord major (C major: C -> Cm, Dm -> D, Em -> E, F -> Fm,
+  G -> Gm, Am -> A, Bb -> Bbm); diminished becomes the major chord on its root (B° -> B); sevenths: maj7
+  -> 7 (Cmaj7 -> C7), 7 -> m7 (G7 -> Gm7), m7 -> 7 (Am7 -> A7). Colour still applies on page 2 (add9 on
+  major and minor triads, sus4 on dominant sevenths). C major's page 2 reads Cm Fm Gm A / D E B Bbm /
+  C7 F7 Gm7 A7 (home, top, bottom); A minor's A D E Fm / B Cm Gm Em / A7 D7 E7 F7.
+- **Chord sets** hold up to 24 chords: slots 13-24 are page 2, filled in the same order. The editor
+  shows both pages (P1 and P2 rows), and the file's `chord` lines take slots 1-24 (range-checked).
+  Blank slots stay silent.
+- **The left pinky's bottom key (5)** tap now cycles the chords' octave, low / middle / high (Split; Both
+  hands has one octave, so it does nothing there): the job Enter had. Its hold (Alt, melody up) is
+  unchanged. Its circle on the map shows "Chords Low / Mid / High".
+- **Split / Both hands** left the keyboard: the **HANDS** button under the left hand on the map switches
+  it with a click.
 
 ## The right hand in Split (Q4)
 
@@ -157,16 +177,17 @@ A tap on X switches between:
 |---|---|---|
 | Left pinky top (Z / Shift) | Latch on / off | Sustain |
 | Left pinky home (V / Ctrl) | Strum / Arp mode | Colour |
-| Left pinky bottom (5 / Alt) | Split / Both hands | Melody up an octave |
+| Left pinky bottom (5 / Alt) | Split: the chords' octave, low / middle / high (round 9) | Melody up an octave |
 | Thumb X | Split: right hand Scale / Follow. Both hands: notes / chords | – |
 | Thumb Tab (tap) | Colour on / off | (layer 2, the board's own) |
 | Thumb C / Space | Octave down / up (Split: the melody's octave only) | – |
 | Thumb Esc (tap) | **Stop**: every note off, latch released | (layer 6, the board's own) |
-| Thumb Shift/Enter | Split: the chords' octave, low / middle / high. Both hands: nothing | Nothing |
+| Thumb Shift/Enter | Chord page 1 / 2 (round 9) | Nothing |
 
 - **Octaves (round 3).** Split has one octave per hand, both kept in the Lab settings: the melody's
   first C, C2 to C5 (C4 by default, an octave above the chords), from C / Space; the chords low / middle
-  / high, from Enter (their lowest note from C2, G2 or G3, the bass an octave below, never under C1). The
+  / high, from 5 since round 9 (their lowest note from C2, G2 or G3, the bass an octave below, never under
+  C1). The
   map shows a CHORDS box and a MELODY box (click up, right-click down), and the controls row's Octave
   field is hidden. Both hands is one keyboard with one octave: C / Space move every button, and the map
   shows one OCTAVE box. Each mode keeps its own values. Melody up never goes past MIDI's top note.
@@ -174,7 +195,7 @@ A tap on X switches between:
 - **Key and scale (round 2)** leave the keyboard: the Key and Scale boxes between the hands on the screen
   change them with a click (a right-click goes back one).
 - While the accordion layout is on and nothing is being typed, the keys belong to the instrument: Tab
-  only toggles Colour (it never switches the Lab's tabs), Esc only stops, Enter does nothing.
+  only toggles Colour (it never switches the Lab's tabs), Esc only stops, Enter only turns the chord page.
 
 ## On screen (Q9)
 
@@ -205,7 +226,7 @@ The Lab's button picture shows:
 
 - Recording what is played into a phrase.
 - Chord progressions played automatically (a chord set only puts a progression's chords on the buttons).
-- More than 12 chords (chord pages come later).
+- More than 24 chords (two pages).
 - Velocity: every note plays at the Lab's velocity.
 
 ## Help

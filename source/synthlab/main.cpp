@@ -1085,9 +1085,15 @@ struct Lab {
         if (set.accSplit) {
             const int i = col - 4 + 5 * row, base = melody_c() + up;
             if (set.accRightStrum) {
+                // The chord's tones from the melody's C to two octaves above it, spread evenly over the 15
+                // buttons (neighbours may repeat a tone), so the strum stays beside the scale it replaces.
                 const lab::Chord ch = haveChord ? lastChord : lab::grid_chord(chord_steps(), scaleRoot, 1, 0, false);
-                const int m = static_cast<int>(ch.iv.size());
-                midi = base + ch.root + 12 * (i / m) + ch.iv[static_cast<size_t>(i % m)];
+                int tones[25], t = 0;
+                for (int p = base; p <= base + 24; ++p)
+                    for (int iv : ch.iv)
+                        if (((p - ch.root - iv) % 12 + 12) % 12 == 0) { tones[t++] = p; break; }
+                if (t == 0) return -1;
+                midi = tones[i * (t - 1) / 14];
             } else {
                 midi = base + scaleRoot + 12 * (i / n) + steps[static_cast<size_t>(i % n)];
             }
@@ -3385,7 +3391,8 @@ void piano(Lab& lab) {
                      "Each chord takes the inversion nearest the last one, with its root an octave down as the bass.\n"
                      "Right hand: 15 buttons, its pinky included. They climb from the bottom row, index finger to pinky, each row "
                      "going on where the one below ended (a 7-note scale: two octaves and the top tonic; a pentatonic: three "
-                     "octaves). X switches Scale and Strum (the last chord's notes).");
+                     "octaves). X switches Scale and Strum: the last chord's notes, spread over the 15 buttons from the melody's "
+                     "octave up to two octaves above it.");
         ImGui::SameLine();
         if (ImGui::RadioButton("Both hands", !lab.set.accSplit)) { lab.set.accSplit = false; lab.save_settings(); }
         text_tooltip("Both hands: all 27 buttons play the melody; a row of 9 climbs the scale across both hands and the row "
@@ -4477,6 +4484,39 @@ bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
                             lab.set.accMelodyOct == 4;
         ok = report(fmt("octaves (Split hands apart %d, range %d, Both hands one %d)", splitOk, inRange, bothOk),
                     splitOk && inRange && bothOk) && ok;
+    }
+
+    // The right hand's Strum: only the last chord's tones, rising over the 15 buttons from the first of them at
+    // or above the melody's C, never more than two octaves above it, at every melody octave (Alt held too).
+    {
+        fresh();
+        lab.set.accRightStrum = true;
+        bool strumOk = true;
+        int worst = 0;
+        for (int oct = lab::kMelodyOctMin; oct <= lab::kMelodyOctMax; ++oct)
+            for (int up = 0; up < 2; ++up)
+                for (int row = 0; row < 3; ++row)
+                    for (int col = 0; col < 4; ++col)
+                        for (int colour = 0; colour < 2; ++colour) {
+                            lab.set.accMelodyOct = oct;
+                            lab.melodyUp = up == 1;
+                            lab.lastChord = lab::grid_chord(Lab::chord_steps_of(0), 11, row, col, colour == 1);
+                            lab.haveChord = true;
+                            const int lo = lab.melody_c() + (up ? 12 : 0);
+                            int prev = -1;
+                            for (int r = 0; r < 3; ++r)
+                                for (int c = 5; c <= 9; ++c) {
+                                    const int n = lab.button_note(c * 3 + r);
+                                    bool tone = false;
+                                    for (int iv : lab.lastChord.iv) tone = tone || (n - lab.lastChord.root - iv + 120) % 12 == 0;
+                                    worst = std::max(worst, n - lo);
+                                    strumOk = strumOk && tone && n >= prev && n >= (up && lo + 24 > 127 ? lo - 12 : lo) && n <= 127 &&
+                                              (prev >= 0 || n - lo < 12);
+                                    prev = n;
+                                }
+                        }
+        lab.melodyUp = false;
+        ok = report(fmt("strum hand within two octaves (highest %d semitones over the melody's C)", worst), strumOk && worst <= 24) && ok;
     }
 
     // Strum: 30 ms between notes, low to high. Arp: one note at a time, a sixteenth at SEQ's BPM.

@@ -107,6 +107,11 @@ bool load_settings(const std::string& path, Settings& out) {
             }
             int v = -1;
             if (in >> v && v >= 0 && v <= 2) s.accStrum = v;
+        } else if (key == "accordion_octaves") {   // accordion_octaves <chords -1..1> <melody>; out of range keeps the default
+            int c = 99, m = 99;
+            in >> c >> m;
+            if (c >= -1 && c <= 1) s.accChordOct = c;
+            if (m >= kMelodyOctMin && m <= kMelodyOctMax) s.accMelodyOct = m;
         }
         else if (key == "midi_in") { std::getline(in >> std::ws, s.midiIn); }
         else if (key == "soundfont") { std::getline(in >> std::ws, s.soundfont); }
@@ -142,7 +147,7 @@ bool save_settings(const std::string& path, const Settings& s) {
     f << "device " << s.device << "\noctave " << s.octave << "\nlayout " << s.layout << "\noutput_db " << s.outputDb << "\nsplit_layout " << kSplitLayoutVersion << "\nmidi_in " << s.midiIn
       << "\nsoundfont " << s.soundfont << "\nscale " << s.scaleRoot << " " << s.scale << "\naudio_out " << s.audioOut << "\nvisuals " << (s.visuals ? 1 : 0) << "\nwheel_edits " << (s.wheelEdits ? 1 : 0) << "\nsynth_cores " << s.synthCores << "\n";
     f << "accordion " << s.accSplit << " " << s.accRightStrum << " " << s.accChords << " " << s.accLatch << " " << s.accColour << " "
-      << s.accStrum << "\n";
+      << s.accStrum << "\naccordion_octaves " << s.accChordOct << " " << s.accMelodyOct << "\n";
     for (int b = 0; b < kPadButtons; ++b) f << "pad " << b << " " << s.pad[static_cast<size_t>(b)] << "\n";
     for (int l = 0; l < kLayouts; ++l) {
         const Layout& lay = s.layouts[static_cast<size_t>(l)];

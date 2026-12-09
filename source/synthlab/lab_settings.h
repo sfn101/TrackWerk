@@ -42,6 +42,7 @@ inline constexpr int kAccordionCols = 10, kAccordionRows = 3, kAccordionKeys = k
 const char* layout_name(int index);   // 0 the default (most keyboards), 1 the user's split keyboard
 Layout      default_layout(int index);
 
+inline constexpr int kMelodyOctMin = 2, kMelodyOctMax = 5;   // the melody from C2 to C5: its 15 notes stay in MIDI range
 inline constexpr int kMaxOutputDb = 24;
 struct Settings {
     std::array<Layout, kLayouts> layouts{default_layout(0), default_layout(1)};
@@ -65,6 +66,10 @@ struct Settings {
     bool accLatch = false;       // a chord keeps sounding after its key is let go
     bool accColour = false;      // add9 / sus4 chords
     int  accStrum = 0;           // 0 together, 1 strum, 2 arp
+    // Split's own octaves (Both hands uses `octave`): the chords low / middle / high (-1, 0, 1), and the
+    // melody's first C (C<accMelodyOct>, kMelodyOctMin..kMelodyOctMax), an octave above the chords by default.
+    int  accChordOct = 0;
+    int  accMelodyOct = 4;
     Layout&       keys() { return layouts[static_cast<size_t>(layout)]; }
     const Layout& keys() const { return layouts[static_cast<size_t>(layout)]; }
 };

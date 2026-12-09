@@ -53,22 +53,21 @@ Chord grid_chord(const std::vector<int>& steps, int key, int row, int col, bool 
     return c;
 }
 
-std::vector<int> follow_mode(const std::vector<int>& steps, int key, const Chord& c) {
-    const std::vector<int> s = chord_scale(steps);
-    key = pc_of(key);
-    // The root's scale degree; a root outside the scale is a degree flattened (Bb: B) or else sharpened.
-    int d = 0;
-    for (int k = 0; k < 7; ++k) if (pc_of(key + s[static_cast<size_t>(k)]) == c.root) d = k + 8;
-    if (d == 0) for (int k = 0; k < 7; ++k) if (pc_of(key + s[static_cast<size_t>(k)]) == pc_of(c.root + 1)) d = k + 8;
-    if (d == 0) for (int k = 0; k < 7; ++k) if (pc_of(key + s[static_cast<size_t>(k)]) == pc_of(c.root - 1)) d = k + 8;
-    d = d ? d - 8 : 0;
-    std::vector<int> m(7);
-    for (int k = 0; k < 7; ++k) m[static_cast<size_t>(k)] = pc_of(key + s[static_cast<size_t>((d + k) % 7)] - c.root);
-    // Each chord tone takes its degree's place: 2nd (add9), 3rd, 4th (sus4), 5th (b5, #5), 7th.
-    static const int kSlot[12] = {0, 1, 1, 2, 2, 3, 4, 4, 4, 5, 6, 6};
-    for (int iv : c.iv) m[static_cast<size_t>(kSlot[pc_of(iv)])] = pc_of(iv);
-    std::sort(m.begin(), m.end());
-    return m;
+std::vector<int> follow_steps(const std::vector<int>& steps, const Chord& c) {
+    const bool major = has(c.iv, 4), minor = has(c.iv, 3);   // diminished counts as minor
+    if (major == minor) return steps;                       // sus, or both: no third to follow
+    // {minor, major} partners; melodic minor's major is Major (listed after Minor, so Major's minor stays Minor).
+    static const std::vector<int> kPairs[][2] = {
+        {{0, 2, 3, 5, 7, 8, 10}, {0, 2, 4, 5, 7, 9, 11}},    // Minor, Major
+        {{0, 3, 5, 7, 10}, {0, 2, 4, 7, 9}},                // minor and major pentatonic
+        {{0, 2, 3, 5, 7, 9, 10}, {0, 2, 4, 5, 7, 9, 10}},    // Dorian, Mixolydian
+        {{0, 2, 3, 5, 7, 8, 11}, {0, 1, 4, 5, 7, 8, 10}},    // Harmonic minor, Phrygian dominant
+        {{0, 3, 5, 6, 7, 10}, {0, 2, 3, 4, 7, 9}},          // Blues, major blues
+        {{0, 2, 3, 5, 7, 9, 11}, {0, 2, 4, 5, 7, 9, 11}},    // Melodic minor, Major
+    };
+    for (const auto& p : kPairs)
+        if (steps == p[major ? 0 : 1]) return p[major ? 1 : 0];
+    return steps;
 }
 
 std::string chord_name(const Chord& c) {

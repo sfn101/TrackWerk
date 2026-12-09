@@ -710,7 +710,7 @@ struct Lab {
     static constexpr uint32_t kStrumMs = 30;
     uint32_t now = 0;   // SDL ticks, set every frame (--check sets it): Strum and Arp timing
     bool sustainHeld = false, colourHeld = false, melodyUp = false;   // Shift, Ctrl, Alt held
-    lab::Chord lastChord;            // the chord last played (the right hand's Follow fits the scale to it)
+    lab::Chord lastChord;            // the chord last played (the right hand's Follow moves the key to it)
     bool haveChord = false;
     std::vector<int> lastVoicing;    // its notes without the bass, for voice leading
     int chordSource = -1, chordKey = -1;   // who holds the chord last played, and its button (lit)
@@ -1057,7 +1057,7 @@ struct Lab {
     }
     // A melody button's note, or -1. Split: the right hand's 15 buttons (3 rows x 5, the pinky included)
     // climb from the bottom row, index finger to pinky, each row going on where the one below ended, an
-    // octave above the chords: the scale, or (Follow) the scale fitted to the last chord, from its root. Both hands: a row of 9 climbs
+    // octave above the chords: the scale, or (Follow) the scale moved to the last chord's root. Both hands: a row of 9 climbs
     // the scale across both hands with the tonic on the right index finger, the row above an octave up. Alt held:
     // an octave up.
     // Octaves. Split: each hand its own (the melody's from C/Space, the chords' low / middle / high from
@@ -1087,13 +1087,14 @@ struct Lab {
         if (set.accSplit) {
             const int i = col - 4 + 5 * row, base = melody_c() + up;
             if (following()) {
-                // Follow: Scale's fill, but in the scale fitted to the chord and from the chord's root, the root
-                // nearest the melody's C (-6..+5), lower only to stay within MIDI.
-                const std::vector<int> m = lab::follow_mode(steps, scaleRoot, lastChord);
+                // Follow: the key follows the chord. Scale's fill, from the chord's root (nearest the melody's
+                // C, -6..+5, lower only to stay within MIDI), the scale switched to the chord's major or minor.
+                const std::vector<int> m = lab::follow_steps(steps, lastChord);
+                const int fn = static_cast<int>(m.size());
                 int root = base + ((lastChord.root - base) % 12 + 12) % 12;
                 if (root - base > 5) root -= 12;
-                while (root + 24 > 127) root -= 12;   // the top button is the root two octaves up
-                midi = root + 12 * (i / 7) + m[static_cast<size_t>(i % 7)];
+                while (root + 12 * (14 / fn) + m[static_cast<size_t>(14 % fn)] > 127) root -= 12;
+                midi = root + 12 * (i / fn) + m[static_cast<size_t>(i % fn)];
             } else {
                 midi = base + scaleRoot + 12 * (i / n) + steps[static_cast<size_t>(i % n)];
             }
@@ -3400,9 +3401,10 @@ void piano(Lab& lab) {
                      "Each chord takes the inversion nearest the last one, with its root an octave down as the bass.\n"
                      "Right hand: 15 buttons, its pinky included. They climb from the bottom row, index finger to pinky, each row "
                      "going on where the one below ended (a 7-note scale: two octaves and the top tonic; a pentatonic: three "
-                     "octaves). X switches Scale and Follow: the scale fitted to the last chord (C major over Bb: B becomes "
-                     "Bb), filled as Scale but from the chord's root, the root nearest the MELODY "
-                     "octave's C; its chord tones show green. Before any chord, Follow plays the scale.");
+                     "octaves). X switches Scale and Follow: the key follows the chord. The same buttons, as if KEY were the last "
+                     "chord's root, the scale turned major or minor to match the chord (Major / Minor, the pentatonics, "
+                     "Mixolydian / Dorian, Phrygian dominant / Harmonic minor, Blues / major blues); the root nearest the "
+                     "MELODY octave's C; its chord tones show green. Before any chord, Follow plays the scale.");
         ImGui::SameLine();
         if (ImGui::RadioButton("Both hands", !lab.set.accSplit)) { lab.set.accSplit = false; lab.save_settings(); }
         text_tooltip("Both hands: all 27 buttons play the melody, as on an accordion row: each row's tonic is on the right index "
@@ -4500,10 +4502,9 @@ bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
                     splitOk && inRange && bothOk) && ok;
     }
 
-    // The right hand's Follow over C, Dm, G and Bb in C major and E in A minor: Scale's fill (bottom row first,
-    // index to pinky, no restart) in the scale fitted to the chord (no clash), from the root (the 3rd and 5th
-    // buttons its third and fifth, the 8th and 15th the root an octave and two up), the root within -6..+5 of
-    // the melody's C; with no chord, Follow is Scale.
+    // The right hand's Follow, "the key follows the chord": over every grid chord in C major and A minor the right
+    // hand is Major (major chord) or Minor (minor, diminished) from the chord's root, in Scale's positions; major
+    // pentatonic over Dm is D minor pentatonic; the root within -6..+5 of the melody's C; with no chord, Scale.
     {
         fresh();
         bool followOk = true;
@@ -4511,48 +4512,50 @@ bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
         for (int k = 0; k < lab::kAccordionKeys; ++k) scaleNotes.push_back(lab.button_note(k));
         lab.set.accRightFollow = true;
         for (int k = 0; k < lab::kAccordionKeys; ++k) followOk = followOk && lab.button_note(k) == scaleNotes[static_cast<size_t>(k)];
-        struct Case { int scale, key, root; std::vector<int> iv, fitted; };   // fitted: the scale's pitch classes over the chord
-        const Case cases[] = {
-            {0, 0, 0, {0, 4, 7}, {0, 2, 4, 5, 7, 9, 11}},     // C in C major
-            {0, 0, 2, {0, 3, 7}, {0, 2, 4, 5, 7, 9, 11}},     // Dm
-            {0, 0, 7, {0, 4, 7}, {0, 2, 4, 5, 7, 9, 11}},     // G
-            {0, 0, 10, {0, 4, 7}, {0, 2, 4, 5, 7, 9, 10}},    // Bb: B becomes Bb
-            {1, 9, 4, {0, 4, 7}, {9, 11, 0, 2, 4, 5, 8}},     // E in A minor: G becomes G#
-            {5, 0, 10, {0, 4, 7}, {0, 2, 4, 5, 7, 9, 10}},    // pentatonic: its parent major, over Bb
+        const std::vector<int> kMajor = {0, 2, 4, 5, 7, 9, 11}, kMinor = {0, 2, 3, 5, 7, 8, 10}, kMinPent = {0, 3, 5, 7, 10};
+        int placed = 0, chords = 0;
+        auto expect = [&](const lab::Chord& ch, const std::vector<int>& want) {
+            lab.lastChord = ch;
+            lab.haveChord = true;
+            const int n = static_cast<int>(want.size()), c = lab.melody_c() + (lab.melodyUp ? 12 : 0);
+            auto at = [&](int i) { return lab.button_note((5 + i % 5) * 3 + i / 5); };   // in fill order
+            const int root = at(0);
+            bool good = root >= 0 && (root - ch.root + 120) % 12 == 0;
+            for (int i = 0; i < 15; ++i) good = good && at(i) == root + 12 * (i / n) + want[static_cast<size_t>(i % n)];
+            if (root + 36 <= 127) {   // within reach of MIDI's top: beside the melody's C
+                good = good && root - c >= -6 && root - c <= 5;
+                ++placed;
+            }
+            return good;
         };
-        int placed = 0;
-        for (const Case& t : cases) {
-            for (int iv : t.iv)   // no clash: every chord tone is in the fitted scale (so it replaced its neighbour)
-                followOk = followOk && std::find(t.fitted.begin(), t.fitted.end(), (t.root + iv) % 12) != t.fitted.end();
+        for (int scale : {0, 1})
             for (int oct = lab::kMelodyOctMin; oct <= lab::kMelodyOctMax; ++oct)
-                for (int up = 0; up < 2; ++up) {
-                    lab.scale = t.scale;
-                    lab.scaleRoot = t.key;
-                    lab.set.accMelodyOct = oct;
-                    lab.melodyUp = up == 1;
-                    lab.lastChord = lab::Chord{};
-                    lab.lastChord.root = t.root;
-                    lab.lastChord.iv = t.iv;
-                    lab.haveChord = true;
-                    const int c = lab.melody_c() + (up ? 12 : 0);
-                    auto at = [&](int i) { return lab.button_note((5 + i % 5) * 3 + i / 5); };   // in fill order
-                    const int root = at(0);
-                    followOk = followOk && root >= 0 && (root - t.root + 120) % 12 == 0 && at(2) == root + t.iv[1] &&
-                               at(4) == root + t.iv[2] && at(7) == root + 12 && at(14) == root + 24;
-                    if (root + 24 <= 115) {   // within reach of MIDI's top: beside the melody's C
-                        followOk = followOk && root - c >= -6 && root - c <= 5;
-                        ++placed;
-                    }
-                    for (int i = 0; i < 15; ++i) {
-                        const int n = at(i);
-                        followOk = followOk && n >= 0 && n <= 127 && (i == 0 || n > at(i - 1)) &&
-                                   std::find(t.fitted.begin(), t.fitted.end(), n % 12) != t.fitted.end();
-                    }
-                }
-        }
+                for (int up = 0; up < 2; ++up)
+                    for (int row = 0; row < 3; ++row)
+                        for (int col = 0; col < 4; ++col) {
+                            if (row == 2 && col == 3) continue;   // the borrowed chord: below
+                            lab.scale = scale;
+                            lab.scaleRoot = scale == 0 ? 0 : 9;
+                            lab.set.accMelodyOct = oct;
+                            lab.melodyUp = up == 1;
+                            const lab::Chord ch = lab::grid_chord(Lab::chord_steps_of(scale), lab.scaleRoot, row, col, false);
+                            followOk = followOk && expect(ch, std::find(ch.iv.begin(), ch.iv.end(), 4) != ch.iv.end() ? kMajor : kMinor);
+                            ++chords;
+                        }
         lab.melodyUp = false;
-        ok = report(fmt("Follow: the scale fitted to C, Dm, G, Bb (C major) and E (A minor), from the root (%d beside the melody C), "
-                        "Scale with no chord", placed), followOk) && ok;
+        lab.set.accMelodyOct = 4;
+        lab.scale = 0;
+        lab.scaleRoot = 0;
+        followOk = followOk && expect(lab::grid_chord(Lab::chord_steps_of(0), 0, 2, 3, false), kMajor) &&   // Bb in C major: Bb major
+                   lab.lastChord.root == 10;
+        lab.scale = 5;   // major pentatonic over Dm: D minor pentatonic, the root on the first column of every row
+        followOk = followOk && expect(lab::grid_chord(Lab::chord_steps_of(5), 0, 2, 0, false), kMinPent) &&
+                   lab.button_note(15) % 12 == 2 && lab.button_note(16) % 12 == 2 && lab.button_note(17) % 12 == 2;
+        lab.scale = 13;   // Hirajoshi just moves to the chord's root
+        followOk = followOk && expect(lab::grid_chord(Lab::chord_steps_of(13), 0, 1, 1, false), {0, 2, 3, 7, 8});
+        lab.melodyUp = false;
+        ok = report(fmt("Follow: the key follows the chord (%d chords in C major and A minor, Bb, pentatonic over Dm, "
+                        "Hirajoshi; %d beside the melody C), Scale with no chord", chords, placed), followOk) && ok;
     }
 
     // Strum: 30 ms between notes, low to high. Arp: one note at a time, a sixteenth at SEQ's BPM.

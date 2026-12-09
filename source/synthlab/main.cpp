@@ -1147,6 +1147,7 @@ struct Lab {
         case SDL_SCANCODE_X: if (set.accSplit) set.accRightStrum = !set.accRightStrum; else set.accChords = !set.accChords; break;
         case SDL_SCANCODE_TAB: set.accColour = !set.accColour; break;
         case SDL_SCANCODE_ESCAPE: panic(); return true;   // STOP: every note off, the latch released
+        case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: return true;   // the right thumb's tap: nothing
         default: return false;
         }
         save_settings();
@@ -4193,6 +4194,17 @@ bool check_sound_ref(Lab& lab, std::FILE* f, const std::string& root) {
     return ok;
 }
 
+// Whether ImGui gets an event. With the accordion layout on and no text being typed, the keys are the
+// instrument's: no key-down reaches ImGui, so Tab can't switch the Lab's tabs or move the focus, Esc and
+// Enter can't close or press anything, and the held Shift, Ctrl and Alt (Sustain, Colour, Melody up) can't
+// turn a click into Ctrl+click. Key-ups still go, without modifiers, so nothing ImGui saw stays held.
+// (SDL keeps a held Alt from opening the window menu: SDL_HINT_WINDOWS_ENABLE_MENU_MNEMONICS is off.)
+bool imgui_gets(SDL_Event& e, bool accordion, bool typing) {
+    if ((e.type != SDL_KEYDOWN && e.type != SDL_KEYUP) || !accordion || typing) return true;
+    e.key.keysym.mod = KMOD_NONE;
+    return e.type == SDL_KEYUP;
+}
+
 // `--check`: the accessible accordion (specs/accessible-accordion.md), without real keys. Function keys go
 // through Lab::accordion_key as the board's keys would; the settings they save go to a check file.
 bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
@@ -4401,6 +4413,28 @@ bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
         colourOk = colourOk && lab.set.accColour && lab.refs[50] > 0;
         lab.key_up(SDL_SCANCODE_A);
         ok = report("colour (" + colour + ")", colourOk) && ok;
+    }
+
+    // The keys are the instrument's: with the layout on and nothing typed, Tab, Esc and Enter never reach
+    // ImGui (key-ups do, without modifiers); Enter does nothing; typing in a field still works.
+    {
+        auto key = [](Uint32 type, SDL_Scancode sc, SDL_Keycode kc, Uint16 mod) {
+            SDL_Event e{};
+            e.type = type;
+            e.key.keysym.scancode = sc;
+            e.key.keysym.sym = kc;
+            e.key.keysym.mod = mod;
+            return e;
+        };
+        SDL_Event tab = key(SDL_KEYDOWN, SDL_SCANCODE_TAB, SDLK_TAB, KMOD_LCTRL), esc = key(SDL_KEYDOWN, SDL_SCANCODE_ESCAPE, SDLK_ESCAPE, 0),
+                  ret = key(SDL_KEYDOWN, SDL_SCANCODE_RETURN, SDLK_RETURN, 0), up = key(SDL_KEYUP, SDL_SCANCODE_TAB, SDLK_TAB, KMOD_LSHIFT),
+                  typed = key(SDL_KEYDOWN, SDL_SCANCODE_TAB, SDLK_TAB, 0), piano = key(SDL_KEYDOWN, SDL_SCANCODE_TAB, SDLK_TAB, 0);
+        fresh();
+        const bool keysOk = !imgui_gets(tab, true, false) && !imgui_gets(esc, true, false) && !imgui_gets(ret, true, false) &&
+                            imgui_gets(up, true, false) && up.key.keysym.mod == KMOD_NONE && imgui_gets(typed, true, true) &&
+                            imgui_gets(piano, false, false) && lab.accordion_key(SDL_SCANCODE_RETURN, true) && lab.sounding == 0 &&
+                            lab.accordion_key(SDL_SCANCODE_TAB, true) && lab.set.accColour;
+        ok = report("keys stay with the instrument (Tab, Esc, Enter)", keysOk) && ok;
     }
 
     // The settings round trip, and bad values left at their defaults or clamped.
@@ -5876,18 +5910,8 @@ int main(int argc, char** argv) {
             SDL_Event e;
             lab.now = SDL_GetTicks();
             while (SDL_PollEvent(&e)) {
-                // The accordion's held Shift, Ctrl and Alt are its Sustain, Colour and Melody up: ImGui never
-                // sees them, so they can't turn a click into Ctrl+click or the like. (SDL already keeps a held
-                // Alt from opening the window menu: SDL_HINT_WINDOWS_ENABLE_MENU_MNEMONICS is off by default.)
                 SDL_Event ie = e;
-                bool toImGui = true;
-                if ((e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) && lab.accordion() && !io.WantTextInput) {
-                    const SDL_Keycode kc = e.key.keysym.sym;
-                    toImGui = kc != SDLK_LSHIFT && kc != SDLK_RSHIFT && kc != SDLK_LCTRL && kc != SDLK_RCTRL &&
-                              kc != SDLK_LALT && kc != SDLK_RALT && kc != SDLK_LGUI && kc != SDLK_RGUI;
-                    ie.key.keysym.mod = KMOD_NONE;
-                }
-                if (toImGui) ImGui_ImplSDL2_ProcessEvent(&ie);
+                if (imgui_gets(ie, lab.accordion(), io.WantTextInput)) ImGui_ImplSDL2_ProcessEvent(&ie);
                 if (e.type == SDL_QUIT) running = false;
                 if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
                     lab.sustainHeld = lab.colourHeld = lab.melodyUp = false;   // their key-ups go to the other window

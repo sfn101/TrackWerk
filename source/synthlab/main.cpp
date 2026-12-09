@@ -1015,20 +1015,28 @@ struct Lab {
     int midi_of(int pianoKey) const { return 12 * (set.octave + 1) + pianoKey; }
     bool accordion() const { return set.layout == 1; }
     // The accordion's buttons, "in key" as on a pad controller, so nothing sounds wrong.
-    struct Scale { const char* name; std::vector<int> steps; };
+    // `chords`: the scale the chord grid is built from, when not `steps` itself (lab::chord_scale picks the
+    // parent of scales with fewer or more than 7 notes). New scales go at the end: settings keep the index.
+    struct Scale { const char* name; std::vector<int> steps; std::vector<int> chords; };
     static const std::vector<Scale>& scales() {
+        static const std::vector<int> major = {0, 2, 4, 5, 7, 9, 11}, minor = {0, 2, 3, 5, 7, 8, 10};
         static const std::vector<Scale> k = {
-            {"Major", {0, 2, 4, 5, 7, 9, 11}},          {"Minor", {0, 2, 3, 5, 7, 8, 10}},
-            {"Dorian", {0, 2, 3, 5, 7, 9, 10}},         {"Mixolydian", {0, 2, 4, 5, 7, 9, 10}},
-            {"Harmonic minor", {0, 2, 3, 5, 7, 8, 11}}, {"Major pentatonic", {0, 2, 4, 7, 9}},
-            {"Minor pentatonic", {0, 3, 5, 7, 10}},     {"Blues", {0, 3, 5, 6, 7, 10}},
-            {"Chromatic", {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}},
+            {"Major", major, {}},                          {"Minor", minor, {}},
+            {"Dorian", {0, 2, 3, 5, 7, 9, 10}, {}},        {"Mixolydian", {0, 2, 4, 5, 7, 9, 10}, {}},
+            {"Harmonic minor", {0, 2, 3, 5, 7, 8, 11}, {}}, {"Major pentatonic", {0, 2, 4, 7, 9}, {}},
+            {"Minor pentatonic", {0, 3, 5, 7, 10}, {}},    {"Blues", {0, 3, 5, 6, 7, 10}, {}},
+            {"Chromatic", {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}, {}},
+            // The melody only: the chords come from the major or minor parent, by the scale's third.
+            {"Melodic minor", {0, 2, 3, 5, 7, 9, 11}, minor}, {"Phrygian dominant", {0, 1, 4, 5, 7, 8, 10}, major},
+            {"Whole tone", {0, 2, 4, 6, 8, 10}, major},    {"Diminished", {0, 2, 3, 5, 6, 8, 9, 11}, minor},
+            {"Hirajoshi", {0, 2, 3, 7, 8}, minor},
         };
         return k;
     }
-    const std::vector<int>& scale_steps() const {
-        return scales()[static_cast<size_t>(std::clamp(scale, 0, static_cast<int>(scales().size()) - 1))].steps;
-    }
+    static const Scale& scale_at(int i) { return scales()[static_cast<size_t>(std::clamp(i, 0, static_cast<int>(scales().size()) - 1))]; }
+    static const std::vector<int>& chord_steps_of(int i) { return scale_at(i).chords.empty() ? scale_at(i).steps : scale_at(i).chords; }
+    const std::vector<int>& scale_steps() const { return scale_at(scale).steps; }
+    const std::vector<int>& chord_steps() const { return chord_steps_of(scale); }
     // A button's note column, 0..8 left to right across both hands (0..3 the left hand, 4..8 the right,
     // its pinky included); -1 for the left pinky column, whose keys are Shift, Ctrl and Alt.
     static int note_col(int key) {
@@ -1043,7 +1051,7 @@ struct Lab {
         if (col < 0) return false;
         const bool right = col >= 4;
         if (col == 8 || (set.accSplit ? right : !set.accChords)) return false;
-        if (c) *c = lab::grid_chord(scale_steps(), scaleRoot, row, right ? 7 - col : col, set.accColour || colourHeld);
+        if (c) *c = lab::grid_chord(chord_steps(), scaleRoot, row, right ? 7 - col : col, set.accColour || colourHeld);
         if (up) *up = right ? 12 : 0;
         return true;
     }
@@ -1062,7 +1070,7 @@ struct Lab {
         if (set.accSplit) {
             const int i = col - 4 + 5 * row, base = 12 * (set.octave + 2) + up;
             if (set.accRightStrum) {
-                const lab::Chord ch = haveChord ? lastChord : lab::grid_chord(steps, scaleRoot, 1, 0, false);
+                const lab::Chord ch = haveChord ? lastChord : lab::grid_chord(chord_steps(), scaleRoot, 1, 0, false);
                 const int m = static_cast<int>(ch.iv.size());
                 midi = base + ch.root + 12 * (i / m) + ch.iv[static_cast<size_t>(i % m)];
             } else {
@@ -3238,7 +3246,7 @@ int draw_accordion(Lab& lab, const char* id, float height, bool mapping, bool* h
                 const int pc = midi >= 0 ? (midi - lab.scaleRoot + 120) % 12 : -1;
                 dark = pc != 0;   // the key's root notes stand out, the other scale notes are dark
                 static const char* kFlatNames[12] = {"C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"};
-                const bool flat = lab::grid_chord(lab.scale_steps(), lab.scaleRoot, 1, 0, false).flat;   // as the chords name them
+                const bool flat = lab::grid_chord(lab.chord_steps(), lab.scaleRoot, 1, 0, false).flat;   // as the chords name them
                 label = midi >= 0 ? fmt("%s%d", (flat ? kFlatNames : kNoteNames)[midi % 12], midi / 12 - 1) : std::string();
                 fill = dark ? IM_COL32(45, 45, 54, 255) : IM_COL32(235, 235, 240, 255);
             }
@@ -3376,7 +3384,8 @@ void piano(Lab& lab) {
                 ImGui::EndCombo();
             }
             text_tooltip("Chromatic plays every note: the rows carry on from each other instead of repeating an octave up. "
-                         "Pentatonic, blues and chromatic take their chords from their major or minor parent scale. "
+                         "Pentatonic, blues, chromatic, melodic minor, Phrygian dominant (Hijaz), whole tone, diminished and Hirajoshi "
+                         "change the melody only: their chords come from the major or minor scale with the same third. "
                          "Or click the Key and Scale boxes between the hands.");
         }
         bool held = false;
@@ -4241,7 +4250,7 @@ bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
         std::string s;
         for (int row : {1, 2, 0})
             for (int col = 0; col < 4; ++col)
-                s += lab::chord_name(lab::grid_chord(Lab::scales()[static_cast<size_t>(scale)].steps, key, row, col, colour)) + " ";
+                s += lab::chord_name(lab::grid_chord(Lab::chord_steps_of(scale), key, row, col, colour)) + " ";
         return s;
     };
     const std::string cMajor = names(0, 0, false), aMinor = names(9, 1, false);
@@ -4251,6 +4260,13 @@ bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
                      aMinor == "Am Dm Em F B\xC2\xB0 C G E Am7 Dm7 Em7 Fmaj7 " &&
                      g7.root == 7 && g7.iv == std::vector<int>{0, 4, 7, 10} &&
                      names(0, 5, false) == cMajor && names(9, 7, false) == aMinor);   // pentatonic, blues: the parent's chords
+    // The scales added later keep the old ones' places (saved settings); their chords are their parent's.
+    const bool newScales = Lab::scales().size() == 14 && std::strcmp(Lab::scales()[8].name, "Chromatic") == 0 &&
+                           std::strcmp(Lab::scales()[13].name, "Hirajoshi") == 0 && names(9, 9, false) == aMinor &&
+                           names(0, 10, false) == cMajor && names(0, 11, false) == cMajor && names(9, 12, false) == aMinor &&
+                           names(9, 13, false) == aMinor;
+    ok = report("new scales (melodic minor, Phrygian dominant, whole tone, diminished, Hirajoshi) at the end, parent chords",
+                newScales) && ok;
 
     // Every button lands in the scale (chords: in the chord scale; the borrowed 12th chord is out of it on purpose).
     bool inScale = true;
@@ -4264,7 +4280,7 @@ bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
                     lab.set.accChords = mode == 2;
                     lab.set.accColour = colour == 1;
                     const std::vector<int>& steps = Lab::scales()[static_cast<size_t>(sc)].steps;
-                    const std::vector<int> parent = lab::chord_scale(steps);
+                    const std::vector<int> parent = lab::chord_scale(Lab::chord_steps_of(sc));
                     auto has = [](const std::vector<int>& v, int pc) { return std::find(v.begin(), v.end(), (pc + 120) % 12) != v.end(); };
                     int playing = 0;
                     for (int k = 0; k < lab::kAccordionKeys; ++k) {

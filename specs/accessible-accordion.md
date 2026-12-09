@@ -83,9 +83,9 @@ A tap on X switches between:
   top tonic; a pentatonic gives exactly three octaves, each row starting on the tonic.
 - **Strum:** only the notes of the chord the left hand last played, like the Omnichord's strum plate.
   Every button fits. Round 4: one tone per button again. 15 different chord tones climb button by button
-  in the melody's fill order, from the chord's first tone at or above two octaves below the melody's C
-  (MELODY C4 and a C triad: C2 up to G6, centred on the melody). It follows MELODY and Alt; if the top
-  would pass MIDI 127, the whole run moves down an octave rather than repeating a note.
+  in the melody's fill order, from the chord's first tone at or above the MELODY octave's C. The right hand
+  depends only on its own MELODY octave and Alt, never on the chords' octave, so it may sit below the
+  chords. If the top would pass MIDI 127, the whole run moves down an octave rather than repeating a note.
 - **The hands are independent (round 2):** the melody has its own voices (MIDI channel 2), so when both
   hands sound the same pitch, two copies sound and each stops when its own hand lets go.
 

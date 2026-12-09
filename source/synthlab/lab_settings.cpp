@@ -113,6 +113,11 @@ bool load_settings(const std::string& path, Settings& out) {
             if (c >= -1 && c <= 1) s.accChordOct = c;
             if (m >= kMelodyOctMin && m <= kMelodyOctMax) s.accMelodyOct = m;
         }
+        else if (key == "chord_set") {   // chord_set <preset:name | user:file>; anything else is In key
+            std::string v;
+            std::getline(in >> std::ws, v);
+            if (v.size() <= 200 && (v.rfind("preset:", 0) == 0 || v.rfind("user:", 0) == 0)) s.accChordSet = v;
+        }
         else if (key == "midi_in") { std::getline(in >> std::ws, s.midiIn); }
         else if (key == "soundfont") { std::getline(in >> std::ws, s.soundfont); }
         else if (key == "key") {   // key <layout> <piano key> <scancode>
@@ -148,6 +153,7 @@ bool save_settings(const std::string& path, const Settings& s) {
       << "\nsoundfont " << s.soundfont << "\nscale " << s.scaleRoot << " " << s.scale << "\naudio_out " << s.audioOut << "\nvisuals " << (s.visuals ? 1 : 0) << "\nwheel_edits " << (s.wheelEdits ? 1 : 0) << "\nsynth_cores " << s.synthCores << "\n";
     f << "accordion " << s.accSplit << " " << s.accRightFollow << " " << s.accChords << " " << s.accLatch << " " << s.accColour << " "
       << s.accStrum << "\naccordion_octaves " << s.accChordOct << " " << s.accMelodyOct << "\n";
+    if (!s.accChordSet.empty()) f << "chord_set " << s.accChordSet << "\n";
     for (int b = 0; b < kPadButtons; ++b) f << "pad " << b << " " << s.pad[static_cast<size_t>(b)] << "\n";
     for (int l = 0; l < kLayouts; ++l) {
         const Layout& lay = s.layouts[static_cast<size_t>(l)];

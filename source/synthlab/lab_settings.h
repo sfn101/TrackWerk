@@ -70,6 +70,8 @@ struct Settings {
     // melody's first C (C<accMelodyOct>, kMelodyOctMin..kMelodyOctMax), an octave above the chords by default.
     int  accChordOct = 0;
     int  accMelodyOct = 4;
+    // The left hand's chord set: empty for "In key" (the grid), "preset:<name>" or "user:<file name>".
+    std::string accChordSet;
     Layout&       keys() { return layouts[static_cast<size_t>(layout)]; }
     const Layout& keys() const { return layouts[static_cast<size_t>(layout)]; }
 };

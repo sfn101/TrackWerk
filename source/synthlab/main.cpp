@@ -1087,13 +1087,13 @@ struct Lab {
         if (set.accSplit) {
             const int i = col - 4 + 5 * row, base = melody_c() + up;
             if (following()) {
-                // Follow: every row from the chord's root to its fifth, in the scale fitted to the chord; the
-                // root nearest the melody's C (-6..+5), lower only to stay within MIDI.
+                // Follow: Scale's fill, but in the scale fitted to the chord and from the chord's root, the root
+                // nearest the melody's C (-6..+5), lower only to stay within MIDI.
                 const std::vector<int> m = lab::follow_mode(steps, scaleRoot, lastChord);
                 int root = base + ((lastChord.root - base) % 12 + 12) % 12;
                 if (root - base > 5) root -= 12;
-                while (root + 24 + m[4] > 127) root -= 12;
-                midi = root + 12 * row + m[static_cast<size_t>(col - 4)];
+                while (root + 24 > 127) root -= 12;   // the top button is the root two octaves up
+                midi = root + 12 * (i / 7) + m[static_cast<size_t>(i % 7)];
             } else {
                 midi = base + scaleRoot + 12 * (i / n) + steps[static_cast<size_t>(i % n)];
             }
@@ -3401,7 +3401,7 @@ void piano(Lab& lab) {
                      "Right hand: 15 buttons, its pinky included. They climb from the bottom row, index finger to pinky, each row "
                      "going on where the one below ended (a 7-note scale: two octaves and the top tonic; a pentatonic: three "
                      "octaves). X switches Scale and Follow: the scale fitted to the last chord (C major over Bb: B becomes "
-                     "Bb), every row from the chord's root (index finger) to its fifth (pinky), the root nearest the MELODY "
+                     "Bb), filled as Scale but from the chord's root, the root nearest the MELODY "
                      "octave's C; its chord tones show green. Before any chord, Follow plays the scale.");
         ImGui::SameLine();
         if (ImGui::RadioButton("Both hands", !lab.set.accSplit)) { lab.set.accSplit = false; lab.save_settings(); }
@@ -4500,9 +4500,10 @@ bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
                     splitOk && inRange && bothOk) && ok;
     }
 
-    // The right hand's Follow over C, Dm, G and Bb in C major and E in A minor: every button in the scale fitted to
-    // the chord (no clash), each row's first button the root, its 3rd and 5th the chord's third and fifth, the
-    // root within -6..+5 of the melody's C; with no chord, Follow is Scale.
+    // The right hand's Follow over C, Dm, G and Bb in C major and E in A minor: Scale's fill (bottom row first,
+    // index to pinky, no restart) in the scale fitted to the chord (no clash), from the root (the 3rd and 5th
+    // buttons its third and fifth, the 8th and 15th the root an octave and two up), the root within -6..+5 of
+    // the melody's C; with no chord, Follow is Scale.
     {
         fresh();
         bool followOk = true;
@@ -4534,20 +4535,18 @@ bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
                     lab.lastChord.iv = t.iv;
                     lab.haveChord = true;
                     const int c = lab.melody_c() + (up ? 12 : 0);
-                    for (int row = 0; row < 3; ++row) {
-                        auto at = [&](int i) { return lab.button_note((5 + i) * 3 + row); };
-                        const int root = at(0);
-                        followOk = followOk && root >= 0 && (root - t.root + 120) % 12 == 0 && at(2) == root + t.iv[1] &&
-                                   at(4) == root + t.iv[2];
-                        if (row == 0 && root + 36 <= 127) {   // within reach of MIDI's top: beside the melody's C
-                            followOk = followOk && root - c >= -6 && root - c <= 5;
-                            ++placed;
-                        }
-                        for (int i = 0; i < 5; ++i) {
-                            const int n = at(i);
-                            followOk = followOk && n >= 0 && n <= 127 && (i == 0 || n > at(i - 1)) &&
-                                       std::find(t.fitted.begin(), t.fitted.end(), n % 12) != t.fitted.end();
-                        }
+                    auto at = [&](int i) { return lab.button_note((5 + i % 5) * 3 + i / 5); };   // in fill order
+                    const int root = at(0);
+                    followOk = followOk && root >= 0 && (root - t.root + 120) % 12 == 0 && at(2) == root + t.iv[1] &&
+                               at(4) == root + t.iv[2] && at(7) == root + 12 && at(14) == root + 24;
+                    if (root + 24 <= 115) {   // within reach of MIDI's top: beside the melody's C
+                        followOk = followOk && root - c >= -6 && root - c <= 5;
+                        ++placed;
+                    }
+                    for (int i = 0; i < 15; ++i) {
+                        const int n = at(i);
+                        followOk = followOk && n >= 0 && n <= 127 && (i == 0 || n > at(i - 1)) &&
+                                   std::find(t.fitted.begin(), t.fitted.end(), n % 12) != t.fitted.end();
                     }
                 }
         }

@@ -85,8 +85,9 @@ A tap on X switches between:
   grid, fill order and its own MELODY octave, but plays the key's scale fitted to the chord the left hand
   last played: a scale note that clashes with a chord tone gives way to it (C major over Bb: B becomes Bb;
   A minor over E: G becomes G#). Pentatonic, blues and Chromatic use the parent 7-note scale the chord grid
-  uses. Every row starts on the chord's root (index finger) and climbs root, 2nd, 3rd, 4th, 5th, so the
-  3rd and 5th buttons are the chord's third and fifth; each row is an octave above the one below. The root
+  uses. Round 6: it fills exactly as Scale does (bottom row first, index finger to pinky, each row going on
+  where the one below ended), but from the chord's root, so a 7-note scale gives two octaves and the top
+  root, the 3rd and 5th buttons are the chord's third and fifth, and later rows need not start on it. The root
   sits nearest the MELODY octave's C (-6 to +5 semitones), so the hand stays in its octave; only MIDI's top
   pushes it an octave down. Alt still lifts it an octave. Before any chord, Follow plays the scale. A new
   chord changes the grid from the next press; held notes sound on until let go. The map names the current

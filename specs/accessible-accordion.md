@@ -81,11 +81,17 @@ A tap on X switches between:
   The lowest row is the bottom row; within a row the notes rise from the index finger to the pinky, and
   each row goes on where the one below ended, with no repeats. A 7-note scale gives two octaves and the
   top tonic; a pentatonic gives exactly three octaves, each row starting on the tonic.
-- **Strum:** only the notes of the chord the left hand last played, like the Omnichord's strum plate.
-  Every button fits. Round 4: one tone per button again. 15 different chord tones climb button by button
-  in the melody's fill order, from the chord's first tone at or above the MELODY octave's C. The right hand
-  depends only on its own MELODY octave and Alt, never on the chords' octave, so it may sit below the
-  chords. If the top would pass MIDI 127, the whole run moves down an octave rather than repeating a note.
+- **Follow (round 5, replacing the old Strum plate):** chord-scale playing. The right hand keeps its 3x5
+  grid, fill order and its own MELODY octave, but plays the key's scale fitted to the chord the left hand
+  last played: a scale note that clashes with a chord tone gives way to it (C major over Bb: B becomes Bb;
+  A minor over E: G becomes G#). Pentatonic, blues and Chromatic use the parent 7-note scale the chord grid
+  uses. Every row starts on the chord's root (index finger) and climbs root, 2nd, 3rd, 4th, 5th, so the
+  3rd and 5th buttons are the chord's third and fifth; each row is an octave above the one below. The root
+  sits nearest the MELODY octave's C (-6 to +5 semitones), so the hand stays in its octave; only MIDI's top
+  pushes it an octave down. Alt still lifts it an octave. Before any chord, Follow plays the scale. A new
+  chord changes the grid from the next press; held notes sound on until let go. The map names the current
+  notes and shows the chord's own tones (the strong notes) in green; the X thumb reads "R: Follow". A
+  saved Strum setting loads as Follow.
 - **The hands are independent (round 2):** the melody has its own voices (MIDI channel 2), so when both
   hands sound the same pitch, two copies sound and each stops when its own hand lets go.
 
@@ -114,7 +120,7 @@ A tap on X switches between:
 | Left pinky top (Z / Shift) | Latch on / off | Sustain |
 | Left pinky home (V / Ctrl) | Strum / Arp mode | Colour |
 | Left pinky bottom (5 / Alt) | Split / Both hands | Melody up an octave |
-| Thumb X | Split: right hand Scale / Strum. Both hands: notes / chords | – |
+| Thumb X | Split: right hand Scale / Follow. Both hands: notes / chords | – |
 | Thumb Tab (tap) | Colour on / off | (layer 2, the board's own) |
 | Thumb C / Space | Octave down / up (Split: the melody's octave only) | – |
 | Thumb Esc (tap) | **Stop**: every note off, latch released | (layer 6, the board's own) |

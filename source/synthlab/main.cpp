@@ -1029,33 +1029,38 @@ struct Lab {
     const std::vector<int>& scale_steps() const {
         return scales()[static_cast<size_t>(std::clamp(scale, 0, static_cast<int>(scales().size()) - 1))].steps;
     }
-    // A button's note column, 0..7 left to right across both hands; -1 for the pinky columns.
+    // A button's note column, 0..8 left to right across both hands (0..3 the left hand, 4..8 the right,
+    // its pinky included); -1 for the left pinky column, whose keys are Shift, Ctrl and Alt.
     static int note_col(int key) {
         const int c = key / lab::kAccordionRows - 1;
-        return key >= 0 && c >= 0 && c < 8 ? c : -1;
+        return key >= 0 && c >= 0 && c < 9 ? c : -1;
     }
-    // The chord a button plays (false: it plays a melody note). Split: the left hand. Both hands with
-    // chords: the left hand, and the same grid an octave up on the right (by finger: c2 is the ring finger).
+    // The chord a button plays (false: it plays a melody note or nothing). Split: the left hand. Both hands
+    // with chords: the left hand, and the same grid an octave up on the right (by finger: c2 is the ring
+    // finger; the right pinky plays nothing, so both hands have the same 4 x 3 grid).
     bool button_chord(int key, lab::Chord* c, int* up) const {
         const int col = note_col(key), row = key % lab::kAccordionRows;
         if (col < 0) return false;
         const bool right = col >= 4;
-        if (set.accSplit ? right : !set.accChords) return false;
+        if (col == 8 || (set.accSplit ? right : !set.accChords)) return false;
         if (c) *c = lab::grid_chord(scale_steps(), scaleRoot, row, right ? 7 - col : col, set.accColour || colourHeld);
         if (up) *up = right ? 12 : 0;
         return true;
     }
-    // A melody button's note, or -1. Split: the right hand's 12 buttons climb from the bottom row, an octave
-    // above the chords: the scale, or (Strum) the last chord's notes. Both hands: a row climbs the scale across
-    // both hands and the row above is an octave up (chromatic: carries on). Alt held: an octave up.
+    // A melody button's note, or -1. Split: the right hand's 15 buttons (3 rows x 5, the pinky included)
+    // climb from the bottom row, index finger to pinky, each row going on where the one below ended, an
+    // octave above the chords: the scale, or (Strum) the last chord's notes. Both hands: a row of 9 climbs
+    // the scale across both hands and the row above starts an octave up (chromatic: carries on). Alt held:
+    // an octave up.
     int button_note(int key) const {
         const int col = note_col(key), row = key % lab::kAccordionRows;
         if (col < 0 || button_chord(key, nullptr, nullptr)) return -1;
+        if (!set.accSplit && set.accChords) return -1;   // Both hands' chords: the right pinky is silent
         const std::vector<int>& steps = scale_steps();
         const int n = static_cast<int>(steps.size()), up = melodyUp ? 12 : 0;
         int midi;
         if (set.accSplit) {
-            const int i = col - 4 + 4 * row, base = 12 * (set.octave + 2) + up;
+            const int i = col - 4 + 5 * row, base = 12 * (set.octave + 2) + up;
             if (set.accRightStrum) {
                 const lab::Chord ch = haveChord ? lastChord : lab::grid_chord(steps, scaleRoot, 1, 0, false);
                 const int m = static_cast<int>(ch.iv.size());
@@ -1064,7 +1069,7 @@ struct Lab {
                 midi = base + scaleRoot + 12 * (i / n) + steps[static_cast<size_t>(i % n)];
             }
         } else {
-            const int degree = col + row * (n <= 8 ? n : 8);
+            const int degree = col + row * (n <= 9 ? n : 9);
             midi = 12 * (set.octave + 1) + scaleRoot + up + 12 * (degree / n) + steps[static_cast<size_t>(degree % n)];
         }
         return midi >= 0 && midi < 128 ? midi : -1;
@@ -1135,14 +1140,10 @@ struct Lab {
         default: break;
         }
         if (!isDown) return false;
-        const int nScales = static_cast<int>(scales().size());
         switch (sc) {
         case SDL_SCANCODE_Z: set.accLatch = !set.accLatch; if (!set.accLatch) key_up(kLatch); break;
         case SDL_SCANCODE_V: set.accStrum = (set.accStrum + 1) % 3; stop_arp(); key_up(kLatch); break;
         case SDL_SCANCODE_5: set.accSplit = !set.accSplit; break;
-        case SDL_SCANCODE_I: scale = set.scale = (std::clamp(scale, 0, nScales - 1) + 1) % nScales; break;
-        case SDL_SCANCODE_M: scaleRoot = set.scaleRoot = (scaleRoot + 1) % 12; break;
-        case SDL_SCANCODE_P: panic(); return true;
         case SDL_SCANCODE_X: if (set.accSplit) set.accRightStrum = !set.accRightStrum; else set.accChords = !set.accChords; break;
         case SDL_SCANCODE_TAB: set.accColour = !set.accColour; break;
         default: return false;
@@ -3197,26 +3198,21 @@ int draw_accordion(Lab& lab, const char* id, float height, bool mapping, bool* h
     const ImU32 ink = IM_COL32(20, 20, 26, 255), inkLight = IM_COL32(235, 235, 240, 255);
     const ImU32 fnFill = IM_COL32(170, 110, 40, 255), onFill = IM_COL32(40, 150, 120, 255), heldFill = IM_COL32(240, 140, 30, 255);
     int hover = -1;
-    // The pinky columns: col 0 the left (Z/Shift, V/Ctrl, 5/Alt), col 9 the right (I, M, P), by row.
-    static const char* kScaleShort[] = {"Major", "Minor", "Dorian", "Mixolyd.", "Harm. min", "Maj pent", "Min pent", "Blues", "Chromatic"};
+    // The left pinky column's function keys (Z/Shift, V/Ctrl, 5/Alt), by row.
     static const char* kStrum[3] = {"Together", "Strum", "Arp"};
     struct Fn { const char* label; const char* key; int sc; bool on, isHeld; };
-    const std::string keyLabel = fmt("Key %s", kNoteNames[std::clamp(lab.scaleRoot, 0, 11)]);
-    const Fn fns[2][3] = {
-        {{st.accSplit ? "Split" : "Both", "5 / Alt", SDL_SCANCODE_5, false, lab.melodyUp},
-         {kStrum[std::clamp(st.accStrum, 0, 2)], "V / Ctrl", SDL_SCANCODE_V, st.accStrum != 0, lab.colourHeld},
-         {st.accLatch ? "Latch ON" : "Latch", "Z / Shift", SDL_SCANCODE_Z, st.accLatch, lab.sustainHeld}},
-        {{"STOP", "P", SDL_SCANCODE_P, false, false},
-         {keyLabel.c_str(), "M", SDL_SCANCODE_M, false, false},
-         {kScaleShort[std::clamp(lab.scale, 0, 8)], "I", SDL_SCANCODE_I, false, false}},
+    const Fn fns[3] = {
+        {st.accSplit ? "Split" : "Both", "5 / Alt", SDL_SCANCODE_5, false, lab.melodyUp},
+        {kStrum[std::clamp(st.accStrum, 0, 2)], "V / Ctrl", SDL_SCANCODE_V, st.accStrum != 0, lab.colourHeld},
+        {st.accLatch ? "Latch ON" : "Latch", "Z / Shift", SDL_SCANCODE_Z, st.accLatch, lab.sustainHeld},
     };
     for (int col = 0; col < lab::kAccordionCols; ++col)
         for (int row = 0; row < lab::kAccordionRows; ++row) {
             const int k = col * lab::kAccordionRows + row;
             const ImVec2 c = centre(col, row);
-            if (col == 0 || col == 9) {
-                const Fn& f = fns[col ? 1 : 0][row];
-                const ImU32 fill = f.isHeld ? heldFill : f.on ? onFill : f.sc == SDL_SCANCODE_P ? IM_COL32(170, 50, 50, 255) : fnFill;
+            if (col == 0) {
+                const Fn& f = fns[row];
+                const ImU32 fill = f.isHeld ? heldFill : f.on ? onFill : fnFill;
                 dl->AddCircleFilled(c, r, mapping ? IM_COL32(60, 60, 70, 255) : fill, 32);
                 centred(c, -.75f, inkLight, f.label);
                 centred(c, .3f, IM_COL32(240, 215, 170, 255), f.key);
@@ -3327,11 +3323,14 @@ void piano(Lab& lab) {
                      "  top row   ii iii vii bVII    (Dm Em B\xC2\xB0 Bb; in minor V major instead of bVII)\n"
                      "  bottom    Imaj7 IVmaj7 V7 vi7\n"
                      "Each chord takes the inversion nearest the last one, with its root an octave down as the bass.\n"
-                     "Right hand: X switches Scale (12 notes climbing the scale) and Strum (the last chord's notes).");
+                     "Right hand: 15 buttons, its pinky included. They climb from the bottom row, index finger to pinky, each row "
+                     "going on where the one below ended (a 7-note scale: two octaves and the top tonic; a pentatonic: three "
+                     "octaves). X switches Scale and Strum (the last chord's notes).");
         ImGui::SameLine();
         if (ImGui::RadioButton("Both hands", !lab.set.accSplit)) { lab.set.accSplit = false; lab.save_settings(); }
-        text_tooltip("Both hands: all 24 buttons play the melody; a row climbs the scale across both hands and the row above "
-                     "is an octave up. X switches them to chords: the chord grid on the left, an octave up on the right.");
+        text_tooltip("Both hands: all 27 buttons play the melody; a row of 9 climbs the scale across both hands and the row "
+                     "above starts an octave up. X switches them to chords: the chord grid on the left, the same an octave up "
+                     "on the right by finger (the right pinky then plays nothing).");
         ImGui::SameLine();
         ImGui::TextDisabled("(keys)");
         text_tooltip("The function keys (tap / hold on your board):\n"
@@ -3631,10 +3630,11 @@ void settings_window(Lab& lab) {
     }
     text_tooltip("Default: two rows like most trackers, the number row for the black keys of the upper octave.\n"
                  "My split keyboard: your 36-key board in gaming mode (Esc + X), played as an accessible accordion "
-                 "(specs/accessible-accordion.md): 4 note columns per hand, every note and chord in the key you choose. Split: "
-                 "left hand in-key chords, right hand melody; Both hands: all 24 buttons. The pinky columns and thumbs are "
-                 "function keys: Z Latch / Shift Sustain, V Strum or Arp / Ctrl Colour, 5 Split or Both / Alt melody up, "
-                 "I scale, M key, P STOP; thumbs X right hand Scale/Strum, C and Space octave, Tab Colour, Esc STOP.\n"
+                 "(specs/accessible-accordion.md): 4 note columns on the left hand and 5 on the right, every note and chord in "
+                 "the key you choose. Split: left hand in-key chords, right hand a 15-note melody; Both hands: all 27 buttons. "
+                 "The left pinky column and the thumbs are function keys: Z Latch / Shift Sustain, V Strum or Arp / Ctrl "
+                 "Colour, 5 Split or Both / Alt melody up; thumbs X right hand Scale/Strum, C and Space octave, Tab Colour, "
+                 "Esc STOP.\n"
                  "Both can be changed key by key, and each keeps its own changes.");
     ImGui::SameLine();
     if (ImGui::Button("Edit piano keys...")) lab.showKeyMap = true;
@@ -4248,10 +4248,10 @@ bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
                             inScale = inScale && has(steps, lab.button_note(k) - key);
                         }
                     }
-                    inScale = inScale && playing == 24;
+                    inScale = inScale && playing == (mode == 2 ? 24 : 27);   // Both hands' chords: the right pinky is silent
                 }
     fresh();
-    ok = report("every Split and Both-hands button in the scale (24 buttons each)", inScale) && ok;
+    ok = report("every Split and Both-hands button in the scale (27 buttons, 24 with Both hands' chords)", inScale) && ok;
 
     // Voice leading: consecutive chords move little, the bass is the root an octave below the voiced root.
     {
@@ -4302,7 +4302,7 @@ bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
         lab.key_down(SDL_SCANCODE_A, kA);
         lab.key_up(SDL_SCANCODE_A);
         lab.key_down(SDL_SCANCODE_G, kG);   // a melody note held, an arpeggio latched
-        lab.accordion_key(SDL_SCANCODE_P, true);   // STOP
+        lab.panic();   // STOP
         const bool stop = lab.sounding == 0 && lab.down.empty() && lab.pending.empty() && lab.arp.owner < 0 &&
                           lab.chordKey < 0 && lab.set.accLatch;
         lab.key_up(SDL_SCANCODE_G);
@@ -4674,7 +4674,7 @@ int run_check(Lab& lab, const std::string& root) {
     ls.layout = 1;
     const bool splitOk = lab::piano_key_for(ls, SDL_SCANCODE_Z) == -1 && lab::piano_key_for(ls, SDL_SCANCODE_LSHIFT) == -1 &&
                          lab::piano_key_for(ls, SDL_SCANCODE_4) == 3 && lab::piano_key_for(ls, SDL_SCANCODE_A) == 4 &&
-                         lab::piano_key_for(ls, SDL_SCANCODE_I) == -1 && lab::piano_key_for(ls, SDL_SCANCODE_P) == -1 &&
+                         lab::piano_key_for(ls, SDL_SCANCODE_I) == 29 && lab::piano_key_for(ls, SDL_SCANCODE_P) == 27 &&
                          lab::piano_key_for(ls, SDL_SCANCODE_K) == 25 && ls.keys().octaveUp == SDL_SCANCODE_SPACE;
     ls.layout = 0;
     // Mute and solo: a mute leaves its channel out; any solo plays only the soloed channels.
@@ -4756,12 +4756,18 @@ int run_check(Lab& lab, const std::string& root) {
         lab.scaleRoot = 0;
         lab.scale = 0;
         bool scaleOk = lab.button_note(3) == 48 && lab.button_note(4) == 60 && lab.button_note(6) == 50 &&
-                       lab.button_note(15) == 55 && lab.button_note(0) == -1 && lab.button_note(27) == -1;
-        lab.scale = 8;   // chromatic: the row above carries on 8 semitones up
-        scaleOk = scaleOk && lab.button_note(4) == 48 + 8;
-        lab.set.accSplit = true;   // Split: C major from C4 on the right hand's bottom row (6 = 15)
+                       lab.button_note(15) == 55 && lab.button_note(0) == -1 && lab.button_note(27) == 62;   // P: the row's 9th note
+        lab.scale = 8;   // chromatic: the row above carries on 9 semitones up
+        scaleOk = scaleOk && lab.button_note(4) == 48 + 9;
+        // Split: C major from C4 on the right hand's bottom row, index (6 = 15) to pinky (P = 27): C D E F G;
+        // home row (G = 16) goes on at A4; the top pinky (I = 29) is C6, two octaves and the top tonic.
+        lab.set.accSplit = true;
         lab.scale = 0;
-        scaleOk = scaleOk && lab.button_note(15) == 60 && lab.button_note(18) == 62 && lab.button_note(16) == 67 && lab.button_note(3) == -1;
+        scaleOk = scaleOk && lab.button_note(15) == 60 && lab.button_note(18) == 62 && lab.button_note(27) == 67 &&
+                  lab.button_note(16) == 69 && lab.button_note(29) == 84 && lab.button_note(3) == -1;
+        lab.scale = 5;   // major pentatonic: three octaves, each row starting on C (6 = C4, G = C5, T = C6)
+        scaleOk = scaleOk && lab.button_note(15) == 60 && lab.button_note(16) == 72 && lab.button_note(17) == 84 &&
+                  lab.button_note(29) == 84 + 9;
         lab.set = saved;
         lab.scaleRoot = lab.set.scaleRoot;
         lab.scale = lab.set.scale;

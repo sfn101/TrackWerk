@@ -78,8 +78,10 @@ A tap on X switches between:
   The lowest row is the bottom row; within a row the notes rise from the index finger to the pinky, and
   each row goes on where the one below ended, with no repeats. A 7-note scale gives two octaves and the
   top tonic; a pentatonic gives exactly three octaves, each row starting on the tonic.
-- **Strum:** only the notes of the chord the left hand last played, climbing the same 15 buttons over the
-  octaves, like the Omnichord's strum plate. Every button fits.
+- **Strum:** only the notes of the chord the left hand last played, like the Omnichord's strum plate.
+  Every button fits. Round 3: the chord's tones from the first one at or above the melody's C up to two
+  octaves above it, spread evenly over the 15 buttons (neighbouring buttons may repeat a tone), so the
+  strum stays beside the scale it replaces and never climbs out of reach.
 - **The hands are independent (round 2):** the melody has its own voices (MIDI channel 2), so when both
   hands sound the same pitch, two copies sound and each stops when its own hand lets go.
 
@@ -110,9 +112,16 @@ A tap on X switches between:
 | Left pinky bottom (5 / Alt) | Split / Both hands | Melody up an octave |
 | Thumb X | Split: right hand Scale / Strum. Both hands: notes / chords | – |
 | Thumb Tab (tap) | Colour on / off | (layer 2, the board's own) |
-| Thumb C / Space | Octave down / up | – |
+| Thumb C / Space | Octave down / up (Split: the melody's octave only) | – |
 | Thumb Esc (tap) | **Stop**: every note off, latch released | (layer 6, the board's own) |
-| Thumb Shift/Enter | Nothing | Nothing |
+| Thumb Shift/Enter | Split: the chords' octave, low / middle / high. Both hands: nothing | Nothing |
+
+- **Octaves (round 3).** Split has one octave per hand, both kept in the Lab settings: the melody's
+  first C, C2 to C5 (C4 by default, an octave above the chords), from C / Space; the chords low / middle
+  / high, from Enter (their lowest note from C2, G2 or G3, the bass an octave below, never under C1). The
+  map shows a CHORDS box and a MELODY box (click up, right-click down), and the controls row's Octave
+  field is hidden. Both hands is one keyboard with one octave: C / Space move every button, and the map
+  shows one OCTAVE box. Each mode keeps its own values. Melody up never goes past MIDI's top note.
 
 - **Key and scale (round 2)** leave the keyboard: the Key and Scale boxes between the hands on the screen
   change them with a click (a right-click goes back one).
@@ -132,7 +141,7 @@ The Lab's button picture shows:
 
 - Nothing needs a long hold or two fingers at once. Every hold effect has a tap switch.
 - Wrong notes are impossible in every mode except the Chromatic scale.
-- The layout, Latch, Strum/Arp, Colour, Split or Both, the scale, the key and the octave are remembered
+- The layout, Latch, Strum/Arp, Colour, Split or Both, the scale, the key and the octaves are remembered
   between sessions, in the Lab settings.
 - Stop is always one tap.
 - A held Alt must not open a window menu, and a held Ctrl or Shift must not trigger Lab shortcuts while
@@ -164,8 +173,8 @@ The Lab's button picture shows:
   top-row c5 chord is V major instead (A minor: E), so the grid never repeats a chord. In C major it stays Bb.
 - **Colour where add9 would leave the key:** iii in major gets sus4 (Esus4), and diminished chords stay as
   they are, so Colour never plays a wrong note.
-- **Registers:** chords are voiced with their lowest note from G2 to F#3 (octave 3), the bass an octave
-  below; the right hand's melody starts an octave above the chords (C4 in C).
+- **Registers:** chords are voiced with their lowest note from G2 to F#3 (Split's middle chord octave),
+  the bass an octave below; the right hand's melody starts an octave above the chords (C4 in C).
 - **Both hands with chords:** the right hand repeats the grid by finger (the ring finger plays the c2
   column on both hands), an octave up.
 - **Arp tempo:** sixteenths at the SEQ tab's BPM.

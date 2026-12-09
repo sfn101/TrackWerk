@@ -98,8 +98,8 @@ bool load_settings(const std::string& path, Settings& out) {
             if (b >= 0 && b < kPadButtons && by >= 0 && by < kPadButtons) s.pad[static_cast<size_t>(b)] = by;
         }
         else if (key == "split_layout") in >> splitVersion;
-        else if (key == "accordion") {   // accordion <split> <right strum> <chords> <latch> <colour> <strum 0-2>
-            bool* flags[5] = {&s.accSplit, &s.accRightStrum, &s.accChords, &s.accLatch, &s.accColour};
+        else if (key == "accordion") {   // accordion <split> <right follow (was Strum)> <chords> <latch> <colour> <strum 0-2>
+            bool* flags[5] = {&s.accSplit, &s.accRightFollow, &s.accChords, &s.accLatch, &s.accColour};
             for (bool* b : flags) {
                 int v = -1;
                 if (!(in >> v)) break;
@@ -146,7 +146,7 @@ bool save_settings(const std::string& path, const Settings& s) {
     if (!f) return false;
     f << "device " << s.device << "\noctave " << s.octave << "\nlayout " << s.layout << "\noutput_db " << s.outputDb << "\nsplit_layout " << kSplitLayoutVersion << "\nmidi_in " << s.midiIn
       << "\nsoundfont " << s.soundfont << "\nscale " << s.scaleRoot << " " << s.scale << "\naudio_out " << s.audioOut << "\nvisuals " << (s.visuals ? 1 : 0) << "\nwheel_edits " << (s.wheelEdits ? 1 : 0) << "\nsynth_cores " << s.synthCores << "\n";
-    f << "accordion " << s.accSplit << " " << s.accRightStrum << " " << s.accChords << " " << s.accLatch << " " << s.accColour << " "
+    f << "accordion " << s.accSplit << " " << s.accRightFollow << " " << s.accChords << " " << s.accLatch << " " << s.accColour << " "
       << s.accStrum << "\naccordion_octaves " << s.accChordOct << " " << s.accMelodyOct << "\n";
     for (int b = 0; b < kPadButtons; ++b) f << "pad " << b << " " << s.pad[static_cast<size_t>(b)] << "\n";
     for (int l = 0; l < kLayouts; ++l) {

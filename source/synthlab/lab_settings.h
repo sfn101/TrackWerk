@@ -61,7 +61,7 @@ struct Settings {
     std::array<int, 12> pad{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
     // The accordion's switches (specs/accessible-accordion.md).
     bool accSplit = true;        // Split (left chords, right melody), else Both hands
-    bool accRightStrum = false;  // Split: the right hand plays the last chord's notes instead of the scale
+    bool accRightFollow = false;  // Split: the right hand's Follow (the scale fitted to the last chord, from its root)
     bool accChords = false;      // Both hands: every button a chord
     bool accLatch = false;       // a chord keeps sounding after its key is let go
     bool accColour = false;      // add9 / sus4 chords

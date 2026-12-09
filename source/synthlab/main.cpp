@@ -1146,6 +1146,7 @@ struct Lab {
         case SDL_SCANCODE_5: set.accSplit = !set.accSplit; break;
         case SDL_SCANCODE_X: if (set.accSplit) set.accRightStrum = !set.accRightStrum; else set.accChords = !set.accChords; break;
         case SDL_SCANCODE_TAB: set.accColour = !set.accColour; break;
+        case SDL_SCANCODE_ESCAPE: panic(); return true;   // STOP: every note off, the latch released
         default: return false;
         }
         save_settings();
@@ -3163,7 +3164,8 @@ int draw_accordion(Lab& lab, const char* id, float height, bool mapping, bool* h
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     const float width = ImGui::GetContentRegionAvail().x;
     height = std::max(90.f, height);
-    ImGui::InvisibleButton(id, ImVec2(width, height));
+    ImGui::InvisibleButton(id, ImVec2(width, height), ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
+    const bool rightClicked = ImGui::IsItemClicked(ImGuiMouseButton_Right);
     *held = ImGui::IsItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left);
     const bool hovered = ImGui::IsItemHovered() || ImGui::IsItemActive();
     const bool clicked = ImGui::IsItemClicked();
@@ -3269,8 +3271,7 @@ int draw_accordion(Lab& lab, const char* id, float height, bool mapping, bool* h
         if (over(t.c, tr)) {
             if (t.code >= 0) hover = t.code;
             if (clicked && !mapping) {
-                if (t.sc == SDL_SCANCODE_ESCAPE) lab.panic();
-                else if (t.sc) lab.accordion_key(t.sc, true);
+                if (t.sc) lab.accordion_key(t.sc, true);
                 else { lab.set.octave = std::clamp(lab.set.octave + (t.code == Lab::kAssignOctaveDown ? -1 : 1), 0, 6); lab.save_settings(); }
             }
         }
@@ -3279,8 +3280,24 @@ int draw_accordion(Lab& lab, const char* id, float height, bool mapping, bool* h
         centred(t.c, -.75f, inkLight, t.label.c_str());
         centred(t.c, .3f, IM_COL32(240, 215, 170, 255), t.key);
     }
-    // In the gap between the hands: what the held modifiers do now.
-    const ImVec2 gap(x0 + 6.f * cell, origin.y + .6f * cell);
+    // In the gap between the hands: the Key and Scale boxes (a click: the next one, a right-click: the one
+    // before), then what the held modifiers do now.
+    auto box = [&](float top, const char* title, const std::string& value) {
+        const ImVec2 a(x0 + 5.1f * cell, origin.y + top * cell), b(x0 + 6.9f * cell, origin.y + (top + .95f) * cell);
+        const bool in = hovered && mouse.x >= a.x && mouse.x < b.x && mouse.y >= a.y && mouse.y < b.y;
+        dl->AddRectFilled(a, b, mapping ? IM_COL32(45, 45, 54, 255) : in ? IM_COL32(85, 85, 105, 255) : IM_COL32(60, 60, 75, 255), 8.f);
+        dl->AddRect(a, b, IM_COL32(110, 110, 125, 255), 8.f, 0, 1.5f);
+        const ImVec2 mid((a.x + b.x) * .5f, (a.y + b.y) * .5f);
+        centred(mid, -1.1f, IM_COL32(170, 170, 185, 255), title);
+        centred(mid, .05f, inkLight, value.c_str());
+        return mapping || !in ? 0 : clicked ? 1 : rightClicked ? -1 : 0;
+    };
+    const int nScales = static_cast<int>(Lab::scales().size());
+    const int keyStep = box(.1f, "KEY (click)", kNoteNames[std::clamp(lab.scaleRoot, 0, 11)]);
+    const int scaleStep = box(1.2f, "SCALE (click)", Lab::scales()[static_cast<size_t>(std::clamp(lab.scale, 0, nScales - 1))].name);
+    if (keyStep) { lab.scaleRoot = lab.set.scaleRoot = (lab.scaleRoot + 12 + keyStep) % 12; lab.save_settings(); }
+    if (scaleStep) { lab.scale = lab.set.scale = (std::clamp(lab.scale, 0, nScales - 1) + nScales + scaleStep) % nScales; lab.save_settings(); }
+    const ImVec2 gap(x0 + 6.f * cell, origin.y + 2.35f * cell);
     if (!mapping && lab.sustainHeld) centred(gap, 0.f, heldFill, "Sustain");
     if (!mapping && lab.colourHeld) centred(gap, 1.2f, heldFill, "Colour");
     if (!mapping && lab.melodyUp) centred(gap, 2.4f, heldFill, "Melody +1 oct");
@@ -3337,9 +3354,9 @@ void piano(Lab& lab) {
                      "  Z / Shift: Latch on or off (a chord sounds until the next chord or STOP) / Sustain while held\n"
                      "  V / Ctrl: Together, Strum (30 ms low to high) or Arp (sixteenths at SEQ's BPM) / Colour while held\n"
                      "  5 / Alt: Split or Both hands / the melody an octave up while held\n"
-                     "  I: next scale   M: next key   P: STOP (every note off, latch released)\n"
                      "  Thumbs: X right hand Scale/Strum (Both hands: notes/chords), C octave down, Space octave up,\n"
-                     "  Tab Colour on or off (add9, sus4 on V), Esc STOP.\n"
+                     "  Tab Colour on or off (add9, sus4 on V), Esc STOP (every note off, latch released).\n"
+                     "The key and the scale: click their boxes between the hands (right-click: back one).\n"
                      "Latch, Strum/Arp, Colour, the hands, the key, the scale and the octave are remembered.\n"
                      "Click a function key or thumb in the picture to do its tap.");
         {
@@ -3359,7 +3376,7 @@ void piano(Lab& lab) {
             }
             text_tooltip("Chromatic plays every note: the rows carry on from each other instead of repeating an octave up. "
                          "Pentatonic, blues and chromatic take their chords from their major or minor parent scale. "
-                         "Your board: I next scale, M next key.");
+                         "Or click the Key and Scale boxes between the hands.");
         }
         bool held = false;
         const int k = draw_accordion(lab, "accordion", std::max(90.f, ImGui::GetContentRegionAvail().y - 4.f), false, &held);
@@ -4302,7 +4319,7 @@ bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
         lab.key_down(SDL_SCANCODE_A, kA);
         lab.key_up(SDL_SCANCODE_A);
         lab.key_down(SDL_SCANCODE_G, kG);   // a melody note held, an arpeggio latched
-        lab.panic();   // STOP
+        lab.accordion_key(SDL_SCANCODE_ESCAPE, true);   // STOP, on the Esc thumb
         const bool stop = lab.sounding == 0 && lab.down.empty() && lab.pending.empty() && lab.arp.owner < 0 &&
                           lab.chordKey < 0 && lab.set.accLatch;
         lab.key_up(SDL_SCANCODE_G);

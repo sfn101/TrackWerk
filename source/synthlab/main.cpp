@@ -698,7 +698,11 @@ struct Lab {
     static constexpr int kMouse = 100000, kChordPlay = 100001, kPadKey = 100002, kPadChord = 100003, kTest = 100004;
     static constexpr int kAssignOctaveDown = 1000, kAssignOctaveUp = 1001;
     std::map<int, std::vector<int>> down;
-    int  refs[128] = {};
+    // A note is its MIDI pitch on channel 1, or kMelody + pitch on channel 2: the accordion's melody plays
+    // there, so both hands can sound the same pitch and each copy stops when its own hand lets go (the
+    // MIDI-in router keeps a held key per pitch and channel).
+    static constexpr int kMelody = 128;
+    int  refs[2 * kMelody] = {};
     std::atomic<int> sounding{0};
     bool showMidiTab = false;       // --shot: open the MIDI file tab once
     // The accordion (specs/accessible-accordion.md); its switches are kept in `set` (acc*).
@@ -992,10 +996,10 @@ struct Lab {
         host->midi_in_sink().on_bytes(m, 3);
     }
     void start_note(int n) {
-        if (refs[n]++ == 0) { send(0x90, static_cast<uint8_t>(n), static_cast<uint8_t>(velocity)); ++sounding; }
+        if (refs[n]++ == 0) { send(static_cast<uint8_t>(0x90 | n / kMelody), static_cast<uint8_t>(n % kMelody), static_cast<uint8_t>(velocity)); ++sounding; }
     }
     void end_note(int n) {
-        if (refs[n] > 0 && --refs[n] == 0) { send(0x80, static_cast<uint8_t>(n), 0); --sounding; }
+        if (refs[n] > 0 && --refs[n] == 0) { send(static_cast<uint8_t>(0x80 | n / kMelody), static_cast<uint8_t>(n % kMelody), 0); --sounding; }
     }
     // The most notes the instrument under test may sound: TrackWerk's own limit, or the device's.
     int voice_limit() const { return std::min({device_voices(), lab::kAppVoices, loadCap}); }
@@ -1151,7 +1155,7 @@ struct Lab {
             lab::Chord c;
             int up = 0;
             if (button_chord(pianoKey, &c, &up)) chord_press(source, pianoKey, c, up);
-            else if (button_note(pianoKey) >= 0) press(source, {button_note(pianoKey)});
+            else if (button_note(pianoKey) >= 0) press(source, {kMelody + button_note(pianoKey)});
         } else {
             const int midi = midi_of(pianoKey);
             if (midi < 0 || midi > 127) return;
@@ -1238,7 +1242,8 @@ struct Lab {
         arp = Arp{};
         chordSource = chordKey = -1;
         lastVoicing.clear();
-        for (int n = 0; n < 128; ++n) if (refs[n] > 0) { refs[n] = 0; send(0x80, static_cast<uint8_t>(n), 0); }
+        for (int n = 0; n < 2 * kMelody; ++n)
+            if (refs[n] > 0) { refs[n] = 0; send(static_cast<uint8_t>(0x80 | n / kMelody), static_cast<uint8_t>(n % kMelody), 0); }
         sounding = 0;
         testOffAt = 0;
         host->stop_preview(true);
@@ -3187,7 +3192,7 @@ int draw_accordion(Lab& lab, const char* id, float height, bool mapping, bool* h
     if (lab.chordKey >= 0 && lab.chordKey < lab::kAccordionKeys) lit[static_cast<size_t>(lab.chordKey)] = true;
     for (int k = 0; k < lab::kAccordionKeys; ++k) {   // melody notes still sounding (HOLD, Sustain)
         const int n = lab.button_note(k);
-        if (n >= 0 && lab.refs[n] > 0) lit[static_cast<size_t>(k)] = true;
+        if (n >= 0 && lab.refs[Lab::kMelody + n] > 0) lit[static_cast<size_t>(k)] = true;
     }
     const ImU32 ink = IM_COL32(20, 20, 26, 255), inkLight = IM_COL32(235, 235, 240, 255);
     const ImU32 fnFill = IM_COL32(170, 110, 40, 255), onFill = IM_COL32(40, 150, 120, 255), heldFill = IM_COL32(240, 140, 30, 255);
@@ -4200,7 +4205,7 @@ bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
     const std::vector<int>& major = Lab::scales()[0].steps;
     const int nScales = static_cast<int>(Lab::scales().size());
     // Buttons: col * 3 + row (row 0 bottom, 1 home, 2 top). Left c2 home = 4 (A), c3 home = 7 (S); right c5 home = 16 (G).
-    const int kA = 4, kS = 7, kG = 16;
+    const int kA = 4, kS = 7, kG = 16, kMel0 = 15;   // kMel0: the right index finger's bottom button (6), the melody's first
 
     // The grid, home / top / bottom rows, c2..c5.
     auto names = [&](int key, int scale, bool colour) {
@@ -4303,6 +4308,23 @@ bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
         lab.key_up(SDL_SCANCODE_G);
         ok = report(fmt("latch (kept %d, next %d, off %d), sustain (%d, %d), stop %d", kept, next, off, sus, susOff, stop),
                     kept && next && off && sus && susOff && stop) && ok;
+    }
+
+    // The hands are independent: a latched chord holding C4 and the melody's C4 are two copies (channels 1
+    // and 2); letting go of the melody's stops only its own.
+    {
+        fresh();
+        lab.set.octave = 4;   // the chord voiced around C4: bass C3, C4 E4 G4
+        lab.accordion_key(SDL_SCANCODE_Z, true);
+        lab.key_down(SDL_SCANCODE_A, kA);
+        lab.key_up(SDL_SCANCODE_A);
+        lab.set.octave = 3;   // the melody's first button is C4 now
+        const bool chordC = lab.refs[60] == 1 && lab.sounding == 4;
+        lab.key_down(SDL_SCANCODE_6, kMel0);
+        const bool both = lab.refs[60] == 1 && lab.refs[Lab::kMelody + 60] == 1 && lab.sounding == 5;
+        lab.key_up(SDL_SCANCODE_6);
+        const bool apart = lab.refs[Lab::kMelody + 60] == 0 && lab.refs[60] == 1 && lab.sounding == 4;
+        ok = report(fmt("hands apart (chord C %d, both %d, melody stops alone %d)", chordC, both, apart), chordC && both && apart) && ok;
     }
 
     // Strum: 30 ms between notes, low to high. Arp: one note at a time, a sixteenth at SEQ's BPM.
@@ -4449,6 +4471,8 @@ int run_check(Lab& lab, const std::string& root) {
         for (int i = 0; i < 20000 && lab.engine->getCurrentFrame() < until; ++i) { lab.host->set_midi_in_play(0, 0, 8); lab.host->poll(); SDL_Delay(1); }
         return lab.engine->getActiveVoiceCount();
     };
+    const int liveLayout = lab.set.layout;
+    lab.set.layout = 0;   // the piano, whatever layout the owner last used
     lab.active = 0;
     lab.pick_model(8, 0);
     lab.ins().modSlots = std::vector<songcore::ModSlot>(4);   // no envelope: the case that used to ring for ever
@@ -4469,6 +4493,7 @@ int run_check(Lab& lab, const std::string& root) {
     const int heldCount = settle(300);
     lab.panic();
     const int stopCount = settle_audio(400);
+    lab.set.layout = liveLayout;
     const bool liveOk = onCount == 1 && offCount == 0 && chordCount == 3 && heldCount == 1 && stopCount == 0;
     if (f) {
         std::fprintf(f, "%s: live notes (key %d, released %d, chord %d, held %d, after STOP %d)\n", liveOk ? "PASS" : "FAIL",

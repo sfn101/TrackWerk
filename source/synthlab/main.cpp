@@ -3757,10 +3757,12 @@ void piano(Lab& lab) {
                      "Each chord takes the inversion nearest the last one, with its root an octave down as the bass.\n"
                      "Right hand: 15 buttons, its pinky included. They climb from the bottom row, index finger to pinky, each row "
                      "going on where the one below ended (a 7-note scale: two octaves and the top tonic; a pentatonic: three "
-                     "octaves). X switches Scale and Follow: the key follows the chord. The same buttons, as if KEY were the last "
-                     "chord's root, the scale turned major or minor to match the chord (Major / Minor, the pentatonics, "
-                     "Mixolydian / Dorian, Phrygian dominant / Harmonic minor, Blues / major blues); the root nearest the "
-                     "MELODY octave's C; its chord tones show green. Before any chord, Follow plays the scale.");
+                     "octaves). X switches Scale and Follow: the last chord's own scale, from its root, "
+                     "by chord-scale theory. A chord in the key plays the key scale's mode (in C harmonic minor, G7 plays G "
+                     "Phrygian dominant: F, never F#); any other chord a scale from its quality (major Ionian, minor Dorian, "
+                     "7 Mixolydian, m7b5 Locrian, dim diminished, aug whole tone). Pentatonics, blues and Hirajoshi keep "
+                     "their shape, major or minor to match. Every chord tone is always in it. The root nearest the MELODY "
+                     "octave's C; its chord tones show green. Before any chord, Follow plays the scale.");
         ImGui::SameLine();
         if (ImGui::RadioButton("Both hands", !lab.set.accSplit)) { lab.set.accSplit = false; lab.save_settings(); }
         text_tooltip("Both hands: all 27 buttons play the melody, as on an accordion row: each row's tonic is on the right index "

@@ -93,18 +93,25 @@ The left hand's 12 chord buttons can play a **chord set** instead of the in-key 
   then the bottom row; 12 chords a page, up to 24 (slots 13-24 are page 2, see Chord pages). Presets with
   more than 12 chords would spill onto page 2. Unused buttons are blank on the map and silent.
 - Voice leading, Latch, Strum/Arp, Colour (add9 on major and minor triads, sus4 on dominant sevenths), the
-  chord octave, Both hands with chords and Follow all work with set chords. Follow needs only the chord's
-  root and third.
-- **EDIT** opens the set in use (or the In key grid) in an editor: a name, and for each of the 12 slots a
-  root and a type. Roots are **relative to KEY** (I, bII, II ... VII, each shown with its note in the current
-  key), so a user set follows KEY too. Types: maj, min, 7, maj7, m7, dim, dim7, m7b5, aug, sus2, sus4, add9,
-  6, m6, 9, or the slot empty.
+  chord octave, Both hands with chords and Follow all work with set chords. Follow picks each set chord's
+  own scale (see Follow).
+- **RESET** (round 10), at the top of the picker, goes back to In key.
+- **ADD** (round 10, at the top, where EDIT was) opens the editor on a new, blank set named "New set".
+  **Edit** beside every set (In key, each preset, each of My sets) opens that set in the editor: a name, and
+  for each of the 24 slots a root and a type. Roots are **relative to KEY** (I, bII, II ... VII, each shown
+  with its note in the current key), so a user set follows KEY too. Types: maj, min, 7, maj7, m7, dim, dim7,
+  m7b5, aug, sus2, sus4, add9, 6, m6, 9, **custom**, or the slot empty. Custom builds a chord note by note:
+  12 buttons R b2 2 b3 3 4 b5 5 #5 6 b7 7 above the root (the root always sounds; 2 to 7 notes). Picking
+  custom starts from the chord the slot had. In key's grid opens with its shapes as types (custom where the
+  list lacks one).
 - **Save to My sets** writes a plain-text file to `Documents\TrackWerk\SynthLab\chord-sets\<name>.txt` and
   plays it. User sets are listed under **My sets**. Editing a preset saves a copy ("<name> (mine)"):
-  built-in presets are never overwritten. A user set with the same name is replaced. **Delete** sends a user
+  built-in presets are never overwritten; In key saves as "My chords". Editing one of My sets and saving it
+  under the same name replaces it. **Delete** sends a user
   set's file to the recycle bin, never a permanent delete.
-- **The file:** `name <text>` and `chord <slot 1-12> <root 0-11, semitones above KEY> <type> [flat]` lines,
-  with `#` comments. Files are untrusted: every field is range-checked, and a bad line is skipped and listed
+- **The file:** `name <text>` and `chord <slot 1-24> <root 0-11, semitones above KEY> <type> [flat]` lines,
+  with `#` comments. A custom chord's type is `custom:<notes>`, e.g. `custom:0,3,7,11` (0 first, then 1 to
+  6 more of 1-11, rising). Files are untrusted: every field is range-checked, and a bad line is skipped and listed
   with its reason in the picker. A file is read up to 64 KB, and its name must be plain (letters, digits,
   space, `- _ ( )`, ending in `.txt`).
 - **Saved:** the set in use is saved in the Lab settings (`chord_set preset:<name>` or `chord_set
@@ -138,13 +145,24 @@ A tap on X switches between:
   The lowest row is the bottom row; within a row the notes rise from the index finger to the pinky, and
   each row goes on where the one below ended, with no repeats. A 7-note scale gives two octaves and the
   top tonic; a pentatonic gives exactly three octaves, each row starting on the tonic.
-- **Follow (round 7: "the key follows the chord"):** the right hand plays exactly as if KEY had been
-  changed to the root of the chord the left hand last played: the same buttons, the tonic where Scale puts
-  it. The one correction is major or minor: the scale turns into its partner when the chord's third asks
-  for it (diminished counts as minor), keeping its note count so nothing moves: Major / Minor, major /
-  minor pentatonic, Mixolydian / Dorian, Phrygian dominant / Harmonic minor, Blues / major blues
-  (0 2 3 4 7 9), and Melodic minor over a major chord becomes Major. Hirajoshi, Whole tone, Diminished,
-  Chromatic and the rest just move to the chord's root. No other note is changed. The root sits nearest
+- **Follow (round 10: chord-scale theory):** the right hand plays the scale of the chord the left hand
+  last played, from the chord's root, in Scale's fill (`lab::follow_scale`):
+  - **A chord in the key** (every note in KEY's scale) plays the key scale's own mode from its root: in C
+    harmonic minor, G or G7 plays G Phrygian dominant (G Ab B C D Eb F), never F#; Dm in C major plays D
+    Dorian.
+  - **Any other chord** (a set chord, page 2, the borrowed chord, Colour's notes outside the key) takes a
+    scale from its quality: major / maj7 Ionian (Lydian with #11), minor / m7 Dorian (Aeolian when the key is
+    minor and the chord has no 6), 7 Mixolydian (Phrygian dominant with b9), m7b5 Locrian, dim / dim7 the
+    diminished scale, whole-half from the root (0 2 3 5 6 8 9 11), aug whole tone, sus Mixolydian.
+  - **Major pentatonic, minor pentatonic, Blues / major blues and Hirajoshi** keep their shape and take the
+    major or minor version that matches the chord's third.
+  - **Always:** every chord tone is in the melody's notes. A chord tone the scale lacks is added, and the
+    scale note a half step above it (or, failing that, below it) goes, so no melody note grinds against a
+    held chord tone. Avoid notes of a whole scale (the 4th over a major chord) are kept: the scale stays
+    whole, the simpler reading. A shape scale can gain a note this way (a 7th chord's 7th).
+  - `--check` runs every scale x key x page x grid chord, Colour off and on (8064 chords), and fails if a
+    chord tone is missing; it also checks the C harmonic minor G7 case.
+  The root sits nearest
   the MELODY octave's C (-6 to +5 semitones); only MIDI's top pushes it an octave down. Alt still lifts it
   an octave. Before any chord, Follow plays the scale. A new chord changes the buttons from the next press;
   held notes sound on until let go. The map names the current notes and shows the chord's own tones in
@@ -205,6 +223,8 @@ The Lab's button picture shows:
 - the root highlighted and the sounding chord lit
 - the function keys with their state: Latch, Strum/Arp, Colour, Split or Both, scale, key and octave
 - the Key and Scale boxes between the hands, which a click changes
+- every label inside its circle or box (round 10): a long one is drawn smaller (down to half size), and
+  chord names are shortened on the map: maj7 M7, maj9 M9, m(maj7) mM7, m7b5 ø7 (dim stays °)
 
 ## Accessibility rules (Q10)
 

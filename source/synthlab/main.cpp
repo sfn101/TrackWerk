@@ -3338,9 +3338,32 @@ int draw_accordion(Lab& lab, const char* id, float height, bool mapping, bool* h
     auto over = [&](ImVec2 c, float rad) {
         return hovered && (mouse.x - c.x) * (mouse.x - c.x) + (mouse.y - c.y) * (mouse.y - c.y) <= rad * rad;
     };
-    auto centred = [&](ImVec2 c, float dy, ImU32 col, const char* s) {
-        const ImVec2 ts = ImGui::CalcTextSize(s);
-        dl->AddText(ImVec2(c.x - ts.x * .5f, c.y + dy * ts.y), col, s);
+    // Text centred on `c`, `dy` lines down. `maxW` > 0: never wider than that, so it stays inside its circle or
+    // box: a long label is drawn smaller (down to half size), in the same line.
+    auto centred = [&](ImVec2 c, float dy, ImU32 col, const char* s, float maxW = 0.f) {
+        ImFont* font = ImGui::GetFont();
+        const float full = ImGui::GetFontSize();
+        ImVec2 ts = ImGui::CalcTextSize(s);
+        const float lineH = ts.y;
+        float size = full;
+        if (maxW > 0.f && ts.x > maxW) {
+            size = full * std::max(.5f, maxW / ts.x);
+            ts = font->CalcTextSizeA(size, FLT_MAX, 0.f, s);
+        }
+        dl->AddText(font, size, ImVec2(c.x - ts.x * .5f, c.y + dy * lineH + (lineH - ts.y) * .5f), col, s);
+    };
+    // The room for a label inside a circle of radius `rad`: its upper line (the name) and its lower one (the key).
+    auto nameW = [](float rad) { return rad * 1.62f; };
+    auto keyW = [](float rad) { return rad * 1.45f; };
+    // Chord names as the map shows them, short enough for a button: maj7 -> M7, m(maj7) -> mM7, m7b5 -> ø7.
+    auto short_name = [](std::string n) {
+        static const std::pair<const char*, const char*> kShort[] = {
+            {"m(maj9)", "mM9"}, {"m(maj7)", "mM7"}, {"+maj7", "+M7"}, {"maj9", "M9"}, {"maj7", "M7"}, {"m7b5", "\xC3\xB8" "7"}};
+        for (const auto& p : kShort) {
+            const size_t at = n.find(p.first);
+            if (at != std::string::npos) { n.replace(at, std::strlen(p.first), p.second); break; }
+        }
+        return n;
     };
     const lab::Layout& l = lab.set.keys();
     const lab::Settings& st = lab.set;
@@ -3372,8 +3395,8 @@ int draw_accordion(Lab& lab, const char* id, float height, bool mapping, bool* h
                 const Fn& f = fns[row];
                 const ImU32 fill = f.isHeld ? heldFill : f.on ? onFill : fnFill;
                 dl->AddCircleFilled(c, r, mapping ? IM_COL32(60, 60, 70, 255) : fill, 32);
-                centred(c, -.75f, inkLight, f.label);
-                centred(c, .3f, IM_COL32(240, 215, 170, 255), f.key);
+                centred(c, -.75f, inkLight, f.label, nameW(r));
+                centred(c, .3f, IM_COL32(240, 215, 170, 255), f.key, keyW(r));
                 if (!mapping && clicked && over(c, r)) lab.accordion_key(f.sc, true);
                 continue;
             }
@@ -3385,7 +3408,7 @@ int draw_accordion(Lab& lab, const char* id, float height, bool mapping, bool* h
             if (lab.button_chord(k, &ch, nullptr)) {
                 static const ImU32 kRow[lab::kAccordionRows] = {IM_COL32(150, 165, 200, 255), IM_COL32(235, 235, 240, 255),
                                                                 IM_COL32(225, 195, 140, 255)};
-                label = ch.iv.empty() ? std::string() : lab::chord_name(ch);   // a chord set's empty button: blank
+                label = ch.iv.empty() ? std::string() : short_name(lab::chord_name(ch));   // a chord set's empty button: blank
                 // The key's own chord (I, the home row's first finger) is the root: it stands out.
                 fill = ch.iv.empty() ? IM_COL32(70, 70, 80, 255)
                      : row == 1 && !ch.borrowed && ch.root == lab.scaleRoot && !lab.useSet ? IM_COL32(255, 235, 120, 255) : kRow[row];
@@ -3407,10 +3430,10 @@ int draw_accordion(Lab& lab, const char* id, float height, bool mapping, bool* h
             if (!mapping && lit[static_cast<size_t>(k)]) { fill = IM_COL32(90, 165, 245, 255); dark = false; }
             dl->AddCircleFilled(c, r, fill, 32);
             dl->AddCircle(c, r, IM_COL32(70, 70, 80, 255), 32, 1.5f);
-            centred(c, -.75f, dark ? inkLight : ink, label.c_str());
+            centred(c, -.75f, dark ? inkLight : ink, label.c_str(), nameW(r));
             const int sc = l.keys[static_cast<size_t>(k)];
             if (sc > 0) centred(c, .3f, dark ? IM_COL32(150, 150, 165, 255) : IM_COL32(110, 110, 125, 255),
-                                SDL_GetScancodeName(static_cast<SDL_Scancode>(sc)));
+                                SDL_GetScancodeName(static_cast<SDL_Scancode>(sc)), keyW(r));
             if ((mapping && lab.assigning == k) || (!mapping && lab.padPiano && lab.padKey == k))
                 dl->AddCircle(c, r + 3, mapping ? IM_COL32(255, 160, 0, 255) : IM_COL32(0, 200, 220, 255), 32, 4.f);
         }
@@ -3442,8 +3465,8 @@ int draw_accordion(Lab& lab, const char* id, float height, bool mapping, bool* h
         }
         dl->AddCircleFilled(t.c, tr, mapping && t.code < 0 ? IM_COL32(60, 60, 70, 255) : t.fill, 32);
         if (mapping && t.code >= 0 && lab.assigning == t.code) dl->AddCircle(t.c, tr + 3, IM_COL32(255, 160, 0, 255), 32, 4.f);
-        centred(t.c, -.75f, inkLight, t.label.c_str());
-        centred(t.c, .3f, IM_COL32(240, 215, 170, 255), t.key);
+        centred(t.c, -.75f, inkLight, t.label.c_str(), nameW(tr));
+        centred(t.c, .3f, IM_COL32(240, 215, 170, 255), t.key, keyW(tr));
     }
     // In the gap between the hands: the Key and Scale boxes (a click: the next one, a right-click: the one
     // before), then what the held modifiers do now.
@@ -3454,8 +3477,9 @@ int draw_accordion(Lab& lab, const char* id, float height, bool mapping, bool* h
                                 : in ? IM_COL32(85, 85, 105, 255) : IM_COL32(60, 60, 75, 255), 8.f);
         dl->AddRect(a, b, IM_COL32(110, 110, 125, 255), 8.f, 0, 1.5f);
         const ImVec2 mid((a.x + b.x) * .5f, (a.y + b.y) * .5f);
-        centred(mid, -1.1f, IM_COL32(170, 170, 185, 255), title);
-        centred(mid, .05f, inkLight, value.c_str());
+        const float inner = b.x - a.x - 10.f;   // inside the box's rounded edge
+        centred(mid, -1.1f, IM_COL32(170, 170, 185, 255), title, inner);
+        centred(mid, .05f, inkLight, value.c_str(), inner);
         return mapping || !in ? 0 : clicked ? 1 : rightClicked ? -1 : 0;
     };
     const int nScales = static_cast<int>(Lab::scales().size());

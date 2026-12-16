@@ -5207,7 +5207,6 @@ int run_check(Lab& lab, const std::string& root) {
     const int heldCount = settle(300);
     lab.panic();
     const int stopCount = settle_audio(400);
-    lab.set.layout = liveLayout;
     const bool liveOk = onCount == 1 && offCount == 0 && chordCount == 3 && heldCount == 1 && stopCount == 0;
     if (f) {
         std::fprintf(f, "%s: live notes (key %d, released %d, chord %d, held %d, after STOP %d)\n", liveOk ? "PASS" : "FAIL",
@@ -5304,6 +5303,7 @@ int run_check(Lab& lab, const std::string& root) {
     lab.ins().modSlots = std::vector<songcore::ModSlot>(4);
     lab.host->push_instrument(0);
     settle(200);
+    lab.set.layout = liveLayout;   // the piano until here: an accordion button may be a blank chord-set slot
     const bool envStopOk = envFull.second == 0 && envHalf.first >= 1 && envHalf.second >= 1;
     if (f) std::fprintf(f, "%s: ended VOL envelope frees a held voice (full AMT: %d then %d; half AMT: %d then %d)\n",
                         envStopOk ? "PASS" : "FAIL", envFull.first, envFull.second, envHalf.first, envHalf.second);

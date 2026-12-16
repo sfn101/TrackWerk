@@ -44,12 +44,18 @@ void add_colour(Chord& c);
 constexpr int kPageSlots = 12;
 constexpr int kSetSlots = 2 * kPageSlots;
 constexpr int kChordTypes = 15;
-const char* chord_type_name(int type);   // maj, min, 7, maj7, m7, dim, dim7, m7b5, aug, sus2, sus4, add9, 6, m6, 9
+constexpr int kCustomType = kChordTypes;   // a chord the user builds note by note (SetChord::iv)
+const char* chord_type_name(int type);   // maj, min, 7, maj7, m7, dim, dim7, m7b5, aug, sus2, sus4, add9, 6, m6, 9, custom
 int chord_type_of(const std::string& name);   // -1 if unknown
+// A type's intervals above the root (a custom chord's are its own).
+std::vector<int> chord_type_iv(int type);
+// A custom chord's notes: 0 (the root) plus 1 to 6 more, each 1..11, ascending, none twice.
+bool custom_iv_ok(const std::vector<int>& iv);
 struct SetChord {
     int root = -1;   // semitones above KEY, -1: an empty slot (blank and silent)
     int type = 0;
     bool flat = false;   // name the root with a flat (written bVII)
+    std::vector<int> iv;   // kCustomType: the notes above the root (custom_iv_ok)
 };
 struct ChordSet {
     std::string name, genre, info, numerals;   // numerals: the preset as written (empty for a user set)
@@ -66,7 +72,7 @@ bool parse_numeral(const std::string& numeral, SetChord& out);
 // The built-in presets, by genre, in order.
 const std::vector<ChordSet>& chord_presets();
 // A user set file (untrusted): "name <text>" and "chord <slot 1-24> <root 0-11 above KEY> <type>" lines,
-// '#' comments; a chord line may end in "flat" (its root named with a flat). Bad lines are skipped, each with its reason in `problems`.
+// '#' comments; <type> may be custom:<intervals>, e.g. custom:0,3,7,11; a chord line may end in "flat" (its root named with a flat). Bad lines are skipped, each with its reason in `problems`.
 ChordSet parse_chord_set(const std::string& text, std::vector<std::string>* problems);
 std::string write_chord_set(const ChordSet& s);
 // Voice leading: the chord's inversion with its lowest note in [low, low + 12) closest to `prev`

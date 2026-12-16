@@ -3489,21 +3489,49 @@ int draw_accordion(Lab& lab, const char* id, float height, bool mapping, bool* h
     return hover;
 }
 
-// The chord set picker: In key, the presets by genre, My sets; EDIT opens the editor below it.
+// The chord set picker: RESET (In key), ADD (a new set), In key, the presets by genre and My sets, each with its Edit.
 void chord_sets_window(Lab& lab) {
     static bool editing = false;
     static lab::ChordSet edit;
     static char nameBuf[64] = "";
     static std::string message;
     if (!lab.showSets) { editing = false; return; }
-    ImGui::SetNextWindowSize(ImVec2(560, 620), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(760, 660), ImGuiCond_FirstUseEver);
     if (!ImGui::Begin("Chord sets", &lab.showSets)) { ImGui::End(); return; }
     static const char* const kNumeral[12] = {"I", "bII", "II", "bIII", "III", "IV", "#IV", "V", "bVI", "VI", "bVII", "VII"};
+    static const char* const kInterval[12] = {"R", "b2", "2", "b3", "3", "4", "b5", "5", "#5", "6", "b7", "7"};
     auto chords_of = [&lab](const lab::ChordSet& s) {
         std::string out;
         for (const lab::SetChord& c : s.slots)
             if (c.root >= 0) out += (out.empty() ? "" : "  ") + lab::chord_name(lab::set_chord(c, lab.scaleRoot, lab.chord_steps(), false));
         return out;
+    };
+    // Opens the editor on a copy of `from` (nullptr: the In key grid's two pages); a preset saves as a copy.
+    auto open_editor = [&](const lab::ChordSet* from, const std::string& name) {
+        edit = from ? *from : lab::ChordSet{};
+        if (!from) {
+            static const int kRowOf[3] = {1, 2, 0};
+            for (int page = 0; page < 2; ++page)
+                for (int r = 0; r < 3; ++r)
+                    for (int c = 0; c < 4; ++c) {
+                        lab::Chord g = lab::grid_chord(lab.chord_steps(), lab.scaleRoot, kRowOf[r], c, false);
+                        if (page) g = lab::flip_quality(g);
+                        if (g.iv.empty()) continue;
+                        lab::SetChord& s = edit.slots[page * lab::kPageSlots + lab::set_slot(kRowOf[r], c)];
+                        s.root = (g.root - lab.scaleRoot + 12) % 12;
+                        s.flat = g.flat;
+                        s.type = lab::kCustomType;   // a shape the type list lacks stays as its own notes
+                        s.iv = g.iv;
+                        for (int t = 0; t < lab::kChordTypes; ++t)
+                            if (lab::chord_type_iv(t) == g.iv) { s.type = t; s.iv.clear(); break; }
+                    }
+        }
+        edit.name = name;
+        edit.genre.clear();
+        edit.numerals.clear();
+        std::snprintf(nameBuf, sizeof nameBuf, "%s", name.c_str());
+        editing = true;
+        message.clear();
     };
     ImGui::Text("In use: %s", lab.useSet ? lab.chordSet.name.c_str() : "In key");
     ImGui::SameLine();
@@ -3512,62 +3540,60 @@ void chord_sets_window(Lab& lab) {
     ImGui::EndDisabled();
     text_tooltip("Back to In key: the 12-chord grid of KEY and SCALE (and its page 2).");
     ImGui::SameLine();
-    if (ImGui::Button("EDIT", ImVec2(90, 0))) {
-        edit = lab.useSet ? lab.chordSet : lab::ChordSet{};
-        if (!lab.useSet) {   // In key: start from the grid's two pages, home, top and bottom rows
-            static const int kRowOf[3] = {1, 2, 0};
-            edit.name = "My chords";
-            for (int page = 0; page < 2; ++page)
-            for (int r = 0; r < 3; ++r)
-                for (int c = 0; c < 4; ++c) {
-                    lab::Chord g = lab::grid_chord(lab.chord_steps(), lab.scaleRoot, kRowOf[r], c, false);
-                    if (page) g = lab::flip_quality(g);
-                    if (g.iv.empty()) continue;
-                    lab::SetChord& s = edit.slots[page * lab::kPageSlots + lab::set_slot(kRowOf[r], c)];
-                    s.root = (g.root - lab.scaleRoot + 12) % 12;
-                    s.flat = g.flat;
-                    for (int t = 0; t < lab::kChordTypes; ++t)
-                        if (lab::set_chord({s.root, t, false}, lab.scaleRoot, lab.chord_steps(), false).iv == g.iv) { s.type = t; break; }
-                }
-        } else if (!edit.numerals.empty()) {
-            edit.name += " (mine)";   // a preset is never overwritten: it saves as a copy
-        }
-        std::snprintf(nameBuf, sizeof nameBuf, "%s", edit.name.c_str());
-        editing = true;
-        message.clear();
+    if (ImGui::Button("ADD", ImVec2(90, 0))) {
+        const lab::ChordSet blank;
+        open_editor(&blank, "New set");
     }
-    text_tooltip("Edit the set in use (or the In key grid) and save it under My sets. Presets are never changed: "
-                 "saving one makes your own copy.");
+    text_tooltip("A new set of your own, starting blank: pick each button's root and chord (or build one note by "
+                 "note), name it and save it under My sets.");
     ImGui::TextWrapped("Chords fill the left hand's buttons home row first (A S D F), then the top row, then the bottom "
                        "row: 12 on page 1, and 13 to 24 on page 2 (Enter switches pages). Buttons a set leaves empty "
                        "are blank and silent. Presets are written in Roman numerals against KEY, so they follow it; a "
                        "major or minor preset suits a matching scale. In key's page 2 is the grid with every chord's "
-                       "quality turned over (C becomes Cm, Dm becomes D).");
+                       "quality turned over (C becomes Cm, Dm becomes D). Edit beside a set opens it in the editor; "
+                       "a preset or In key saves as your own copy.");
     if (!lab.setProblems.empty()) {
         ImGui::TextColored(ImVec4(1.f, .7f, .3f, 1.f), "This set's file had lines that were skipped:");
         for (const std::string& p : lab.setProblems) ImGui::BulletText("%s", p.c_str());
     }
     ImGui::Separator();
-    ImGui::BeginChild("sets", ImVec2(0, editing ? ImGui::GetContentRegionAvail().y * .45f : 0), ImGuiChildFlags_Borders);
-    if (ImGui::Selectable("In key (the 12-chord grid of KEY and SCALE)", !lab.useSet)) { lab.all_off(); lab.pick_set(""); }
+    ImGui::BeginChild("sets", ImVec2(0, editing ? ImGui::GetContentRegionAvail().y * .38f : 0), ImGuiChildFlags_Borders);
+    const float buttonsW = 120.f;   // Edit (and Delete) at the right of every row
+    auto row_width = [&] { return ImVec2(std::max(80.f, ImGui::GetContentRegionAvail().x - buttonsW), 0); };
+    if (ImGui::Selectable("In key (the 12-chord grid of KEY and SCALE)", !lab.useSet, 0, row_width())) { lab.all_off(); lab.pick_set(""); }
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Edit##inkey")) open_editor(nullptr, "My chords");
+    text_tooltip("Opens the In key grid (both pages) in the editor, to save a changed copy under My sets.");
     std::string genre;
     bool open = false;
     for (const lab::ChordSet& p : lab::chord_presets()) {
         if (p.genre != genre) { genre = p.genre; open = ImGui::CollapsingHeader(genre.c_str()); }
         if (!open) continue;
         const std::string id = "preset:" + p.name;
-        if (ImGui::Selectable(("    " + p.name).c_str(), lab.set.accChordSet == id)) { lab.all_off(); lab.pick_set(id); }
+        ImGui::PushID(id.c_str());
+        if (ImGui::Selectable(("    " + p.name).c_str(), lab.set.accChordSet == id, 0, row_width())) { lab.all_off(); lab.pick_set(id); }
         text_tooltip((p.info + "\nIn " + kNoteNames[lab.scaleRoot] + ": " + chords_of(p)).c_str());
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Edit")) open_editor(&p, p.name + " (mine)");
+        text_tooltip("Opens this preset in the editor; saving makes your own copy (the preset never changes).");
+        ImGui::PopID();
     }
     if (ImGui::CollapsingHeader("My sets", ImGuiTreeNodeFlags_DefaultOpen)) {
-        if (lab.userSets.empty()) ImGui::TextDisabled("    None yet: EDIT a set and save it. (%s)", lab.setsDir.c_str());
+        if (lab.userSets.empty()) ImGui::TextDisabled("    None yet: ADD one, or Edit a set and save it. (%s)", lab.setsDir.c_str());
         for (const Lab::UserSet& u : lab.userSets) {
             const std::string id = "user:" + u.file;
             ImGui::PushID(u.file.c_str());
-            if (ImGui::Selectable(("    " + u.name).c_str(), lab.set.accChordSet == id, 0, ImVec2(ImGui::GetContentRegionAvail().x - 70, 0))) {
+            if (ImGui::Selectable(("    " + u.name).c_str(), lab.set.accChordSet == id, 0, row_width())) {
                 lab.all_off();
                 if (!lab.pick_set(id)) message = "Could not read " + u.file + ": back to In key.";
             }
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Edit")) {
+                lab.all_off();
+                if (lab.pick_set(id)) open_editor(&lab.chordSet, lab.chordSet.name);
+                else message = "Could not read " + u.file + ": back to In key.";
+            }
+            text_tooltip("Opens this set in the editor; saving under the same name replaces it.");
             ImGui::SameLine();
             if (ImGui::SmallButton("Delete")) {
                 message = lab.delete_set(u.file) ? u.name + " went to the recycle bin." : "Could not delete " + u.file + ".";
@@ -3584,9 +3610,10 @@ void chord_sets_window(Lab& lab) {
         ImGui::Separator();
         ImGui::SetNextItemWidth(260);
         ImGui::InputText("Name", nameBuf, sizeof nameBuf);
-        ImGui::TextDisabled("Roots are relative to KEY (I = KEY's root), so the set follows KEY.");
+        ImGui::TextDisabled("Roots are relative to KEY (I = KEY's root), so the set follows KEY. Type \"custom\" builds a "
+                            "chord note by note (R is the root).");
         static const char* const kSlotName[3] = {"Home", "Top", "Bottom"};
-        if (ImGui::BeginTable("slots", 4, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY,
+        if (ImGui::BeginTable("slots", 5, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY,
                               ImVec2(0, std::max(160.f, ImGui::GetContentRegionAvail().y - 40.f)))) {
             for (int k = 0; k < lab::kSetSlots; ++k) {
                 lab::SetChord& s = edit.slots[k];
@@ -3612,13 +3639,35 @@ void chord_sets_window(Lab& lab) {
                 ImGui::SetNextItemWidth(80);
                 ImGui::BeginDisabled(s.root < 0);
                 if (ImGui::BeginCombo("##type", lab::chord_type_name(s.type))) {
-                    for (int t = 0; t < lab::kChordTypes; ++t)
-                        if (ImGui::Selectable(lab::chord_type_name(t), s.type == t)) s.type = t;
+                    for (int t = 0; t <= lab::kCustomType; ++t)
+                        if (ImGui::Selectable(lab::chord_type_name(t), s.type == t)) {
+                            if (t == lab::kCustomType && s.type != t) s.iv = lab::chord_type_iv(s.type);   // starts from the chord it was
+                            s.type = t;
+                        }
                     ImGui::EndCombo();
+                }
+                ImGui::TableNextColumn();
+                if (s.type == lab::kCustomType) {   // the notes, from the root: click to add or take away
+                    if (s.iv.empty() || s.iv[0] != 0) s.iv.insert(s.iv.begin(), 0);
+                    for (int iv = 0; iv < 12; ++iv) {
+                        const bool on = std::find(s.iv.begin(), s.iv.end(), iv) != s.iv.end();
+                        if (iv) ImGui::SameLine(0, 2);
+                        ImGui::PushStyleColor(ImGuiCol_Button, on ? ImVec4(.16f, .59f, .47f, 1.f) : ImVec4(.25f, .25f, .3f, 1.f));
+                        ImGui::PushID(iv);
+                        if (ImGui::SmallButton(kInterval[iv]) && iv != 0) {   // the root always sounds
+                            if (on) s.iv.erase(std::find(s.iv.begin(), s.iv.end(), iv));
+                            else if (s.iv.size() < 7) { s.iv.push_back(iv); std::sort(s.iv.begin(), s.iv.end()); }
+                        }
+                        ImGui::PopID();
+                        ImGui::PopStyleColor();
+                    }
                 }
                 ImGui::EndDisabled();
                 ImGui::TableNextColumn();
-                if (s.root >= 0) ImGui::TextUnformatted(lab::chord_name(lab::set_chord(s, lab.scaleRoot, lab.chord_steps(), false)).c_str());
+                if (s.root >= 0) {
+                    const lab::Chord c = lab::set_chord(s, lab.scaleRoot, lab.chord_steps(), false);
+                    ImGui::TextUnformatted(c.iv.empty() ? "(pick 2 to 7 notes)" : lab::chord_name(c).c_str());
+                }
                 ImGui::PopID();
             }
             ImGui::EndTable();
@@ -3705,7 +3754,8 @@ void piano(Lab& lab) {
                      "  (PAGE on the map); Esc STOP (every note off, latch released).\n"
                      "Split or Both hands: the HANDS button under the left hand.\n"
                      "The key, the scale and the octaves: click their boxes between the hands (right-click: back or down one).\n"
-                     "CHORD SET (under them) opens the chord set picker: In key, presets by genre, My sets, and EDIT.\n"
+                     "CHORD SET (under them) opens the chord set picker: In key, presets by genre, My sets (each with Edit),\n"
+                     "ADD for a new set of your own, RESET back to In key.\n"
                      "Split has an octave per hand (CHORDS and MELODY); Both hands one for every button.\n"
                      "Latch, Strum/Arp, Colour, the hands, the key, the scale, the octaves, the chord set and the page are "
                      "remembered.\n"
@@ -5021,6 +5071,7 @@ bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
         mine.slots[11] = {9, lab::chord_type_of("m7b5"), false};
         mine.slots[12] = {7, lab::chord_type_of("9"), false};    // page 2's first (home row, A)
         mine.slots[23] = {3, lab::chord_type_of("dim7"), true};  // page 2's last
+        mine.slots[2] = {0, lab::kCustomType, false, {0, 3, 7, 11}};   // a chord built note by note: Cm(maj7)
         const std::string file = lab.save_set(mine);
         lab.scan_sets();
         bool listed = false;
@@ -5029,7 +5080,9 @@ bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
                     lab.setProblems.empty();
         for (int k = 0; k < lab::kSetSlots; ++k)
             same = same && lab.chordSet.slots[k].root == mine.slots[k].root && lab.chordSet.slots[k].flat == mine.slots[k].flat &&
-                   (mine.slots[k].root < 0 || lab.chordSet.slots[k].type == mine.slots[k].type);
+                   (mine.slots[k].root < 0 || (lab.chordSet.slots[k].type == mine.slots[k].type && lab.chordSet.slots[k].iv == mine.slots[k].iv));
+        lab::Chord built;
+        same = same && lab.button_chord(10, &built, nullptr) && lab::chord_name(built) == "Cm(maj7)";   // home row, third finger
         lab.set.accPage = 1;
         lab::Chord p2;
         same = same && lab.button_chord(4, &p2, nullptr) && lab::chord_name(p2) == "G9";
@@ -5044,8 +5097,10 @@ bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
         // A bad file: every bad line skipped with its reason, the good one kept.
         std::vector<std::string> problems;
         const lab::ChordSet bad = lab::parse_chord_set("name  Bad\x01 set\nchord 0 2 maj\nchord 3 12 maj\nchord 4 2 weird\nchord 5 2\n"
-                                                       "chord 6 2 maj extra\nblah\nchord 2 7 7\n# a comment\nchord 3 -1 min\n", &problems);
-        bool badOk = problems.size() == 7 && bad.name == "Bad set" && bad.slots[1].root == 7 && bad.slots[1].type == lab::chord_type_of("7");
+                                                       "chord 6 2 maj extra\nblah\nchord 2 7 7\n# a comment\nchord 3 -1 min\n"
+                                                       "chord 7 0 custom:0,4,13\nchord 8 0 custom:4,7\nchord 9 0 custom\n"
+                                                       "chord 10 0 custom:0,x\nchord 11 0 custom:0,7,4\n", &problems);
+        bool badOk = problems.size() == 12 && bad.name == "Bad set" && bad.slots[1].root == 7 && bad.slots[1].type == lab::chord_type_of("7");
         for (int k = 0; k < lab::kSetSlots; ++k) badOk = badOk && (k == 1 || bad.slots[k].root < 0);
         {
             std::ofstream out(lab.set_path("Bad.txt"), std::ios::trunc);

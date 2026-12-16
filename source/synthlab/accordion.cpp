@@ -252,10 +252,19 @@ std::string trimmed(std::string s) {
 }
 }  // namespace
 
-const char* chord_type_name(int type) { return type >= 0 && type < kChordTypes ? kTypeNames[type] : "?"; }
+const char* chord_type_name(int type) {
+    return type >= 0 && type < kChordTypes ? kTypeNames[type] : type == kCustomType ? "custom" : "?";
+}
 int chord_type_of(const std::string& name) {
     for (int t = 0; t < kChordTypes; ++t) if (name == kTypeNames[t]) return t;
-    return -1;
+    return name == "custom" ? kCustomType : -1;
+}
+std::vector<int> chord_type_iv(int type) { return type >= 0 && type < kChordTypes ? kTypeIv[type] : std::vector<int>{}; }
+bool custom_iv_ok(const std::vector<int>& iv) {
+    if (iv.size() < 2 || iv.size() > 7 || iv[0] != 0) return false;
+    for (size_t i = 1; i < iv.size(); ++i)
+        if (iv[i] <= iv[i - 1] || iv[i] > 11) return false;
+    return true;
 }
 
 Chord flip_quality(const Chord& c) {
@@ -284,9 +293,10 @@ int set_slot(int row, int col) {
 
 Chord set_chord(const SetChord& s, int key, const std::vector<int>& steps, bool colour) {
     Chord c;
-    if (s.root < 0 || s.root > 11 || s.type < 0 || s.type >= kChordTypes) return c;
+    const bool custom = s.type == kCustomType && custom_iv_ok(s.iv);
+    if (s.root < 0 || s.root > 11 || ((s.type < 0 || s.type >= kChordTypes) && !custom)) return c;
     c.root = pc_of(key + s.root);
-    c.iv = kTypeIv[s.type];
+    c.iv = custom ? s.iv : kTypeIv[s.type];
     c.flat = s.flat || key_is_flat(key, steps);
     if (colour) add_colour(c);
     return c;
@@ -384,14 +394,31 @@ ChordSet parse_chord_set(const std::string& text, std::vector<std::string>* prob
         } else if (key == "chord") {
             int slot = 0, root = -2;
             std::string type, extra;
-            if (!(ls >> slot >> root >> type)) { bad("needs: chord <slot 1-12> <root 0-11> <type>"); continue; }
+            if (!(ls >> slot >> root >> type)) { bad("needs: chord <slot 1-24> <root 0-11> <type>"); continue; }
             if (ls >> extra && extra != "flat") { bad("more than a slot, a root, a type and \"flat\""); continue; }
             if (slot < 1 || slot > kSetSlots) { bad("slot " + std::to_string(slot) + " is not 1-24"); continue; }
             if (root < 0 || root > 11) { bad("root " + std::to_string(root) + " is not 0-11"); continue; }
-            const int t = chord_type_of(type);
-            if (t < 0) { bad("unknown chord type \"" + type.substr(0, 20) + "\""); continue; }
+            std::vector<int> iv;
+            int t = -1;
+            if (type.rfind("custom:", 0) == 0) {   // custom:0,3,7,11
+                std::istringstream ns(type.substr(7));
+                std::string n;
+                bool read = true;
+                while (read && std::getline(ns, n, ',') && iv.size() < 8) {
+                    char* end = nullptr;
+                    const long v = std::strtol(n.c_str(), &end, 10);
+                    read = !n.empty() && end && *end == '\0' && v >= 0 && v <= 11;
+                    iv.push_back(static_cast<int>(v));
+                }
+                if (!read || !custom_iv_ok(iv)) { bad("custom notes \"" + type.substr(7, 30) + "\" are not 0 and 1-6 more of 1-11, rising"); continue; }
+                t = kCustomType;
+            } else {
+                t = chord_type_of(type);
+                if (t < 0 || t == kCustomType) { bad("unknown chord type \"" + type.substr(0, 20) + "\""); continue; }
+            }
             s.slots[slot - 1].root = root;
             s.slots[slot - 1].type = t;
+            s.slots[slot - 1].iv = iv;
             s.slots[slot - 1].flat = extra == "flat";
         } else {
             bad("unknown line \"" + key.substr(0, 20) + "\"");
@@ -401,12 +428,18 @@ ChordSet parse_chord_set(const std::string& text, std::vector<std::string>* prob
 }
 
 std::string write_chord_set(const ChordSet& s) {
-    std::string out = "# TrackWerk Synth Lab chord set. chord <slot 1-24, 13-24 page 2> <root: semitones above KEY, 0-11> <type> [flat]\n";
+    std::string out = "# TrackWerk Synth Lab chord set. chord <slot 1-24, 13-24 page 2> <root: semitones above KEY, 0-11> <type, or custom:0,4,7...> [flat]\n";
     out += "name " + s.name + "\n";
-    for (int k = 0; k < kSetSlots; ++k)
-        if (s.slots[k].root >= 0)
-            out += "chord " + std::to_string(k + 1) + " " + std::to_string(s.slots[k].root) + " " + chord_type_name(s.slots[k].type) +
-                   (s.slots[k].flat ? " flat\n" : "\n");
+    for (int k = 0; k < kSetSlots; ++k) {
+        const SetChord& c = s.slots[k];
+        if (c.root < 0 || (c.type == kCustomType && !custom_iv_ok(c.iv))) continue;
+        std::string type = chord_type_name(c.type);
+        if (c.type == kCustomType) {
+            type += ":";
+            for (size_t i = 0; i < c.iv.size(); ++i) type += (i ? "," : "") + std::to_string(c.iv[i]);
+        }
+        out += "chord " + std::to_string(k + 1) + " " + std::to_string(c.root) + " " + type + (c.flat ? " flat\n" : "\n");
+    }
     return out;
 }
 

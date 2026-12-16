@@ -22,10 +22,17 @@ std::vector<int> chord_scale(const std::vector<int>& steps);
 // `steps` (any scale) in `key`. `colour`: add9 on major and minor chords, sus4 on V and V7.
 Chord grid_chord(const std::vector<int>& steps, int key, int row, int col, bool colour);
 std::string chord_name(const Chord& c);
-// Follow ("the key follows the chord"): the scale `steps` to play from the chord's root, switched to its
-// major or minor partner when the chord's third asks for it (same note count, so the buttons keep their
-// places); other scales, and chords with no third (sus), keep `steps`.
-std::vector<int> follow_steps(const std::vector<int>& steps, const Chord& c);
+// Follow (chord-scale theory): the notes to play over chord `c`, as intervals above its root (0 first,
+// ascending), for the melody scale `steps` in `key`.
+// - A chord whose tones are all in the key's scale: that scale's own mode from the chord's root (G7 in C
+//   harmonic minor: G Phrygian dominant).
+// - Pentatonic, blues and Hirajoshi keep their shape, in its major or minor version as the chord's third asks.
+// - Any other chord (a set's, page 2's, borrowed): the scale its quality calls for: maj -> Ionian (Lydian
+//   with #11), minor -> Dorian (Aeolian in a minor key), 7 -> Mixolydian (Phrygian dominant with b9),
+//   m7b5 -> Locrian, dim / dim7 -> whole-half diminished, aug -> whole tone, sus -> Mixolydian.
+// Then every chord tone is made sure of: a missing one replaces the note a half step above it (the clash),
+// or else the one below, or is added. The scale is otherwise kept whole (no avoid notes are dropped).
+std::vector<int> follow_scale(const std::vector<int>& steps, int key, const Chord& c);
 // Page 2 of the in-key grid: the same chord with the opposite quality (major <-> minor, diminished ->
 // major; maj7 -> 7, 7 -> m7, m7 -> 7, m7b5 and dim7 -> 7). Chords with no third (sus) stay as they are.
 Chord flip_quality(const Chord& c);

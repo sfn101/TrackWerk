@@ -55,21 +55,56 @@ Chord grid_chord(const std::vector<int>& steps, int key, int row, int col, bool 
     return c;
 }
 
-std::vector<int> follow_steps(const std::vector<int>& steps, const Chord& c) {
-    const bool major = has(c.iv, 4), minor = has(c.iv, 3);   // diminished counts as minor
-    if (major == minor) return steps;                       // sus, or both: no third to follow
-    // {minor, major} partners; melodic minor's major is Major (listed after Minor, so Major's minor stays Minor).
-    static const std::vector<int> kPairs[][2] = {
-        {{0, 2, 3, 5, 7, 8, 10}, {0, 2, 4, 5, 7, 9, 11}},    // Minor, Major
-        {{0, 3, 5, 7, 10}, {0, 2, 4, 7, 9}},                // minor and major pentatonic
-        {{0, 2, 3, 5, 7, 9, 10}, {0, 2, 4, 5, 7, 9, 10}},    // Dorian, Mixolydian
-        {{0, 2, 3, 5, 7, 8, 11}, {0, 1, 4, 5, 7, 8, 10}},    // Harmonic minor, Phrygian dominant
-        {{0, 3, 5, 6, 7, 10}, {0, 2, 3, 4, 7, 9}},          // Blues, major blues
-        {{0, 2, 3, 5, 7, 9, 11}, {0, 2, 4, 5, 7, 9, 11}},    // Melodic minor, Major
+std::vector<int> follow_scale(const std::vector<int>& steps, int key, const Chord& c) {
+    const bool major = has(c.iv, 4) && !has(c.iv, 3), minor = has(c.iv, 3) && !has(c.iv, 4);
+    std::vector<int> tones;   // the chord's tones above its root
+    for (int iv : c.iv) if (!has(tones, pc_of(iv))) tones.push_back(pc_of(iv));
+    std::vector<int> m;
+    // The shapes: {minor, major} versions of pentatonic, blues and Hirajoshi.
+    static const std::vector<int> kShapes[][2] = {
+        {{0, 3, 5, 7, 10}, {0, 2, 4, 7, 9}},           // minor, major pentatonic
+        {{0, 3, 5, 6, 7, 10}, {0, 2, 3, 4, 7, 9}},     // blues, major blues
+        {{0, 2, 3, 7, 8}, {0, 4, 6, 7, 11}},           // Hirajoshi, and its mode with a major third
     };
-    for (const auto& p : kPairs)
-        if (steps == p[major ? 0 : 1]) return p[major ? 1 : 0];
-    return steps;
+    for (const auto& s : kShapes)
+        if (steps == s[0] || steps == s[1]) m = major ? s[1] : minor ? s[0] : steps;
+    if (m.empty()) {
+        bool inKey = true;   // every chord tone in the key's scale
+        for (int t : tones) inKey = inKey && has(steps, pc_of(c.root + t - key));
+        const int d = pc_of(c.root - key);
+        if (inKey && has(steps, d)) {   // the key scale's own mode from the chord's root
+            for (int s : steps) m.push_back(pc_of(s - d));
+        } else if (has(tones, 3) && has(tones, 6)) {   // diminished: m7b5 Locrian, else whole-half
+            m = has(tones, 10) ? std::vector<int>{0, 1, 3, 5, 6, 8, 10} : std::vector<int>{0, 2, 3, 5, 6, 8, 9, 11};
+        } else if (has(tones, 4) && has(tones, 8) && !has(tones, 7)) {   // augmented: whole tone
+            m = {0, 2, 4, 6, 8, 10};
+        } else if (minor) {   // Dorian, Aeolian in a minor key (Dorian still when the chord has a major sixth)
+            m = has(steps, 3) && !has(steps, 4) && !has(tones, 9) ? std::vector<int>{0, 2, 3, 5, 7, 8, 10}
+                                                                  : std::vector<int>{0, 2, 3, 5, 7, 9, 10};
+        } else if (has(tones, 10)) {   // dominant (sus too): Mixolydian, Phrygian dominant with a b9
+            m = has(tones, 1) ? std::vector<int>{0, 1, 4, 5, 7, 8, 10} : std::vector<int>{0, 2, 4, 5, 7, 9, 10};
+        } else if (major) {   // Ionian, Lydian with a #11
+            m = has(tones, 6) ? std::vector<int>{0, 2, 4, 6, 7, 9, 11} : std::vector<int>{0, 2, 4, 5, 7, 9, 11};
+        } else {   // sus, or no third: Mixolydian
+            m = {0, 2, 4, 5, 7, 9, 10};
+        }
+    }
+    // Every chord tone in: a missing one takes the place of the note a half step above it (the clash), or
+    // else the one below, or joins.
+    for (int t : tones) {
+        if (has(m, t)) continue;
+        auto drop = [&](int n) {
+            const auto it = std::find(m.begin(), m.end(), pc_of(n));
+            if (it == m.end() || has(tones, pc_of(n))) return false;
+            m.erase(it);
+            return true;
+        };
+        if (!drop(t + 1)) drop(t - 1);
+        m.push_back(t);
+    }
+    std::sort(m.begin(), m.end());
+    m.erase(std::unique(m.begin(), m.end()), m.end());
+    return m;
 }
 
 std::string chord_name(const Chord& c) {

@@ -1202,9 +1202,9 @@ struct Lab {
         if (set.accSplit) {
             const int i = col - 4 + 5 * row, base = melody_c() + up;
             if (following()) {
-                // Follow: the key follows the chord. Scale's fill, from the chord's root (nearest the melody's
-                // C, -6..+5, lower only to stay within MIDI), the scale switched to the chord's major or minor.
-                const std::vector<int> m = lab::follow_steps(steps, lastChord);
+                // Follow: the chord's own scale (lab::follow_scale). Scale's fill, from the chord's root (nearest
+                // the melody's C, -6..+5, lower only to stay within MIDI).
+                const std::vector<int> m = lab::follow_scale(steps, scaleRoot, lastChord);
                 const int fn = static_cast<int>(m.size());
                 int root = base + ((lastChord.root - base) % 12 + 12) % 12;
                 if (root - base > 5) root -= 12;
@@ -4790,9 +4790,11 @@ bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
                     splitOk && inRange && bothOk) && ok;
     }
 
-    // The right hand's Follow, "the key follows the chord": over every grid chord in C major and A minor the right
-    // hand is Major (major chord) or Minor (minor, diminished) from the chord's root, in Scale's positions; major
-    // pentatonic over Dm is D minor pentatonic; the root within -6..+5 of the melody's C; with no chord, Scale.
+    // The right hand's Follow, chord-scale theory: over every grid chord in C major and A minor the right hand
+    // is the key scale's own mode from the chord's root, in Scale's positions; Bb (borrowed) in C major is Bb
+    // Ionian; major pentatonic over Dm is D minor pentatonic; the root within -6..+5 of the melody's C; with
+    // no chord, Scale. Then every scale x key x page x chord x Colour: every chord tone is in the Follow scale;
+    // C harmonic minor's G and G7 give G Phrygian dominant (F, never F#).
     {
         fresh();
         bool followOk = true;
@@ -4827,7 +4829,12 @@ bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
                             lab.set.accMelodyOct = oct;
                             lab.melodyUp = up == 1;
                             const lab::Chord ch = lab::grid_chord(Lab::chord_steps_of(scale), lab.scaleRoot, row, col, false);
-                            followOk = followOk && expect(ch, std::find(ch.iv.begin(), ch.iv.end(), 4) != ch.iv.end() ? kMajor : kMinor);
+                            const std::vector<int>& s = scale == 0 ? kMajor : kMinor;
+                            const int d = (ch.root - lab.scaleRoot + 12) % 12;
+                            std::vector<int> mode;   // the key scale from the chord's root
+                            for (int x : s) mode.push_back((x - d + 12) % 12);
+                            std::sort(mode.begin(), mode.end());
+                            followOk = followOk && expect(ch, mode);
                             ++chords;
                         }
         lab.melodyUp = false;
@@ -4839,11 +4846,40 @@ bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
         lab.scale = 5;   // major pentatonic over Dm: D minor pentatonic, the root on the first column of every row
         followOk = followOk && expect(lab::grid_chord(Lab::chord_steps_of(5), 0, 2, 0, false), kMinPent) &&
                    lab.button_note(15) % 12 == 2 && lab.button_note(16) % 12 == 2 && lab.button_note(17) % 12 == 2;
-        lab.scale = 13;   // Hirajoshi just moves to the chord's root
+        lab.scale = 13;   // Hirajoshi over Fm: its minor shape from F
         followOk = followOk && expect(lab::grid_chord(Lab::chord_steps_of(13), 0, 1, 1, false), {0, 2, 3, 7, 8});
+        lab.scale = 4;   // the user's case: C harmonic minor, G (home row) and G7 (bottom row): G Phrygian dominant
+        const std::vector<int> kPhrygDom = {0, 1, 4, 5, 7, 8, 10};
+        bool noFSharp = true;
+        for (int row : {1, 0}) {
+            followOk = followOk && expect(lab::grid_chord(Lab::chord_steps_of(4), 0, row, 2, false), kPhrygDom);
+            for (int k = 15; k < 30; ++k) noFSharp = noFSharp && lab.button_note(k) % 12 != 6;
+        }
+        // Every chord tone in the Follow scale, for every scale, key, page, chord and Colour.
+        int combos = 0, missing = 0;
+        for (int sc = 0; sc < static_cast<int>(Lab::scales().size()); ++sc)
+            for (int key = 0; key < 12; ++key)
+                for (int page = 0; page < 2; ++page)
+                    for (int row = 0; row < 3; ++row)
+                        for (int col = 0; col < 4; ++col)
+                            for (int colour = 0; colour < 2; ++colour) {
+                                lab::Chord ch = lab::grid_chord(Lab::chord_steps_of(sc), key, row, col, false);
+                                if (page) ch = lab::flip_quality(ch);
+                                if (colour) lab::add_colour(ch);
+                                const std::vector<int> m = lab::follow_scale(Lab::scales()[static_cast<size_t>(sc)].steps, key, ch);
+                                for (int iv : ch.iv)
+                                    if (std::find(m.begin(), m.end(), (iv % 12 + 12) % 12) == m.end()) {
+                                        if (f && missing < 5)
+                                            std::fprintf(f, "  missing: scale %d key %d page %d %s\n", sc, key, page + 1, lab::chord_name(ch).c_str());
+                                        ++missing;
+                                    }
+                                ++combos;
+                            }
         lab.melodyUp = false;
-        ok = report(fmt("Follow: the key follows the chord (%d chords in C major and A minor, Bb, pentatonic over Dm, "
-                        "Hirajoshi; %d beside the melody C), Scale with no chord", chords, placed), followOk) && ok;
+        ok = report(fmt("Follow: chord-scale theory (%d chords in C major and A minor, Bb, pentatonic over Dm, Hirajoshi, "
+                        "harmonic minor's G7 without F# %d; %d beside the melody C; %d chords of every scale on both pages, "
+                        "%d tones missing), Scale with no chord", chords, noFSharp, placed, combos, missing),
+                    followOk && noFSharp && missing == 0) && ok;
     }
 
     // Strum: 30 ms between notes, low to high. Arp: one note at a time, a sixteenth at SEQ's BPM.

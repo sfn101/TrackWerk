@@ -3507,6 +3507,11 @@ void chord_sets_window(Lab& lab) {
     };
     ImGui::Text("In use: %s", lab.useSet ? lab.chordSet.name.c_str() : "In key");
     ImGui::SameLine();
+    ImGui::BeginDisabled(!lab.useSet);
+    if (ImGui::Button("RESET", ImVec2(90, 0))) { lab.all_off(); lab.pick_set(""); message = "Back to In key."; }
+    ImGui::EndDisabled();
+    text_tooltip("Back to In key: the 12-chord grid of KEY and SCALE (and its page 2).");
+    ImGui::SameLine();
     if (ImGui::Button("EDIT", ImVec2(90, 0))) {
         edit = lab.useSet ? lab.chordSet : lab::ChordSet{};
         if (!lab.useSet) {   // In key: start from the grid's two pages, home, top and bottom rows

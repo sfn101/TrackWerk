@@ -55,21 +55,56 @@ Chord grid_chord(const std::vector<int>& steps, int key, int row, int col, bool 
     return c;
 }
 
-std::vector<int> follow_steps(const std::vector<int>& steps, const Chord& c) {
-    const bool major = has(c.iv, 4), minor = has(c.iv, 3);   // diminished counts as minor
-    if (major == minor) return steps;                       // sus, or both: no third to follow
-    // {minor, major} partners; melodic minor's major is Major (listed after Minor, so Major's minor stays Minor).
-    static const std::vector<int> kPairs[][2] = {
-        {{0, 2, 3, 5, 7, 8, 10}, {0, 2, 4, 5, 7, 9, 11}},    // Minor, Major
-        {{0, 3, 5, 7, 10}, {0, 2, 4, 7, 9}},                // minor and major pentatonic
-        {{0, 2, 3, 5, 7, 9, 10}, {0, 2, 4, 5, 7, 9, 10}},    // Dorian, Mixolydian
-        {{0, 2, 3, 5, 7, 8, 11}, {0, 1, 4, 5, 7, 8, 10}},    // Harmonic minor, Phrygian dominant
-        {{0, 3, 5, 6, 7, 10}, {0, 2, 3, 4, 7, 9}},          // Blues, major blues
-        {{0, 2, 3, 5, 7, 9, 11}, {0, 2, 4, 5, 7, 9, 11}},    // Melodic minor, Major
+std::vector<int> follow_scale(const std::vector<int>& steps, int key, const Chord& c) {
+    const bool major = has(c.iv, 4) && !has(c.iv, 3), minor = has(c.iv, 3) && !has(c.iv, 4);
+    std::vector<int> tones;   // the chord's tones above its root
+    for (int iv : c.iv) if (!has(tones, pc_of(iv))) tones.push_back(pc_of(iv));
+    std::vector<int> m;
+    // The shapes: {minor, major} versions of pentatonic, blues and Hirajoshi.
+    static const std::vector<int> kShapes[][2] = {
+        {{0, 3, 5, 7, 10}, {0, 2, 4, 7, 9}},           // minor, major pentatonic
+        {{0, 3, 5, 6, 7, 10}, {0, 2, 3, 4, 7, 9}},     // blues, major blues
+        {{0, 2, 3, 7, 8}, {0, 4, 6, 7, 11}},           // Hirajoshi, and its mode with a major third
     };
-    for (const auto& p : kPairs)
-        if (steps == p[major ? 0 : 1]) return p[major ? 1 : 0];
-    return steps;
+    for (const auto& s : kShapes)
+        if (steps == s[0] || steps == s[1]) m = major ? s[1] : minor ? s[0] : steps;
+    if (m.empty()) {
+        bool inKey = true;   // every chord tone in the key's scale
+        for (int t : tones) inKey = inKey && has(steps, pc_of(c.root + t - key));
+        const int d = pc_of(c.root - key);
+        if (inKey && has(steps, d)) {   // the key scale's own mode from the chord's root
+            for (int s : steps) m.push_back(pc_of(s - d));
+        } else if (has(tones, 3) && has(tones, 6)) {   // diminished: m7b5 Locrian, else whole-half
+            m = has(tones, 10) ? std::vector<int>{0, 1, 3, 5, 6, 8, 10} : std::vector<int>{0, 2, 3, 5, 6, 8, 9, 11};
+        } else if (has(tones, 4) && has(tones, 8) && !has(tones, 7)) {   // augmented: whole tone
+            m = {0, 2, 4, 6, 8, 10};
+        } else if (minor) {   // Dorian, Aeolian in a minor key (Dorian still when the chord has a major sixth)
+            m = has(steps, 3) && !has(steps, 4) && !has(tones, 9) ? std::vector<int>{0, 2, 3, 5, 7, 8, 10}
+                                                                  : std::vector<int>{0, 2, 3, 5, 7, 9, 10};
+        } else if (has(tones, 10)) {   // dominant (sus too): Mixolydian, Phrygian dominant with a b9
+            m = has(tones, 1) ? std::vector<int>{0, 1, 4, 5, 7, 8, 10} : std::vector<int>{0, 2, 4, 5, 7, 9, 10};
+        } else if (major) {   // Ionian, Lydian with a #11
+            m = has(tones, 6) ? std::vector<int>{0, 2, 4, 6, 7, 9, 11} : std::vector<int>{0, 2, 4, 5, 7, 9, 11};
+        } else {   // sus, or no third: Mixolydian
+            m = {0, 2, 4, 5, 7, 9, 10};
+        }
+    }
+    // Every chord tone in: a missing one takes the place of the note a half step above it (the clash), or
+    // else the one below, or joins.
+    for (int t : tones) {
+        if (has(m, t)) continue;
+        auto drop = [&](int n) {
+            const auto it = std::find(m.begin(), m.end(), pc_of(n));
+            if (it == m.end() || has(tones, pc_of(n))) return false;
+            m.erase(it);
+            return true;
+        };
+        if (!drop(t + 1)) drop(t - 1);
+        m.push_back(t);
+    }
+    std::sort(m.begin(), m.end());
+    m.erase(std::unique(m.begin(), m.end()), m.end());
+    return m;
 }
 
 std::string chord_name(const Chord& c) {
@@ -217,10 +252,19 @@ std::string trimmed(std::string s) {
 }
 }  // namespace
 
-const char* chord_type_name(int type) { return type >= 0 && type < kChordTypes ? kTypeNames[type] : "?"; }
+const char* chord_type_name(int type) {
+    return type >= 0 && type < kChordTypes ? kTypeNames[type] : type == kCustomType ? "custom" : "?";
+}
 int chord_type_of(const std::string& name) {
     for (int t = 0; t < kChordTypes; ++t) if (name == kTypeNames[t]) return t;
-    return -1;
+    return name == "custom" ? kCustomType : -1;
+}
+std::vector<int> chord_type_iv(int type) { return type >= 0 && type < kChordTypes ? kTypeIv[type] : std::vector<int>{}; }
+bool custom_iv_ok(const std::vector<int>& iv) {
+    if (iv.size() < 2 || iv.size() > 7 || iv[0] != 0) return false;
+    for (size_t i = 1; i < iv.size(); ++i)
+        if (iv[i] <= iv[i - 1] || iv[i] > 11) return false;
+    return true;
 }
 
 Chord flip_quality(const Chord& c) {
@@ -249,9 +293,10 @@ int set_slot(int row, int col) {
 
 Chord set_chord(const SetChord& s, int key, const std::vector<int>& steps, bool colour) {
     Chord c;
-    if (s.root < 0 || s.root > 11 || s.type < 0 || s.type >= kChordTypes) return c;
+    const bool custom = s.type == kCustomType && custom_iv_ok(s.iv);
+    if (s.root < 0 || s.root > 11 || ((s.type < 0 || s.type >= kChordTypes) && !custom)) return c;
     c.root = pc_of(key + s.root);
-    c.iv = kTypeIv[s.type];
+    c.iv = custom ? s.iv : kTypeIv[s.type];
     c.flat = s.flat || key_is_flat(key, steps);
     if (colour) add_colour(c);
     return c;
@@ -349,14 +394,31 @@ ChordSet parse_chord_set(const std::string& text, std::vector<std::string>* prob
         } else if (key == "chord") {
             int slot = 0, root = -2;
             std::string type, extra;
-            if (!(ls >> slot >> root >> type)) { bad("needs: chord <slot 1-12> <root 0-11> <type>"); continue; }
+            if (!(ls >> slot >> root >> type)) { bad("needs: chord <slot 1-24> <root 0-11> <type>"); continue; }
             if (ls >> extra && extra != "flat") { bad("more than a slot, a root, a type and \"flat\""); continue; }
             if (slot < 1 || slot > kSetSlots) { bad("slot " + std::to_string(slot) + " is not 1-24"); continue; }
             if (root < 0 || root > 11) { bad("root " + std::to_string(root) + " is not 0-11"); continue; }
-            const int t = chord_type_of(type);
-            if (t < 0) { bad("unknown chord type \"" + type.substr(0, 20) + "\""); continue; }
+            std::vector<int> iv;
+            int t = -1;
+            if (type.rfind("custom:", 0) == 0) {   // custom:0,3,7,11
+                std::istringstream ns(type.substr(7));
+                std::string n;
+                bool read = true;
+                while (read && std::getline(ns, n, ',') && iv.size() < 8) {
+                    char* end = nullptr;
+                    const long v = std::strtol(n.c_str(), &end, 10);
+                    read = !n.empty() && end && *end == '\0' && v >= 0 && v <= 11;
+                    iv.push_back(static_cast<int>(v));
+                }
+                if (!read || !custom_iv_ok(iv)) { bad("custom notes \"" + type.substr(7, 30) + "\" are not 0 and 1-6 more of 1-11, rising"); continue; }
+                t = kCustomType;
+            } else {
+                t = chord_type_of(type);
+                if (t < 0 || t == kCustomType) { bad("unknown chord type \"" + type.substr(0, 20) + "\""); continue; }
+            }
             s.slots[slot - 1].root = root;
             s.slots[slot - 1].type = t;
+            s.slots[slot - 1].iv = iv;
             s.slots[slot - 1].flat = extra == "flat";
         } else {
             bad("unknown line \"" + key.substr(0, 20) + "\"");
@@ -366,12 +428,18 @@ ChordSet parse_chord_set(const std::string& text, std::vector<std::string>* prob
 }
 
 std::string write_chord_set(const ChordSet& s) {
-    std::string out = "# TrackWerk Synth Lab chord set. chord <slot 1-24, 13-24 page 2> <root: semitones above KEY, 0-11> <type> [flat]\n";
+    std::string out = "# TrackWerk Synth Lab chord set. chord <slot 1-24, 13-24 page 2> <root: semitones above KEY, 0-11> <type, or custom:0,4,7...> [flat]\n";
     out += "name " + s.name + "\n";
-    for (int k = 0; k < kSetSlots; ++k)
-        if (s.slots[k].root >= 0)
-            out += "chord " + std::to_string(k + 1) + " " + std::to_string(s.slots[k].root) + " " + chord_type_name(s.slots[k].type) +
-                   (s.slots[k].flat ? " flat\n" : "\n");
+    for (int k = 0; k < kSetSlots; ++k) {
+        const SetChord& c = s.slots[k];
+        if (c.root < 0 || (c.type == kCustomType && !custom_iv_ok(c.iv))) continue;
+        std::string type = chord_type_name(c.type);
+        if (c.type == kCustomType) {
+            type += ":";
+            for (size_t i = 0; i < c.iv.size(); ++i) type += (i ? "," : "") + std::to_string(c.iv[i]);
+        }
+        out += "chord " + std::to_string(k + 1) + " " + std::to_string(c.root) + " " + type + (c.flat ? " flat\n" : "\n");
+    }
     return out;
 }
 

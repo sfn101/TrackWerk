@@ -1202,9 +1202,9 @@ struct Lab {
         if (set.accSplit) {
             const int i = col - 4 + 5 * row, base = melody_c() + up;
             if (following()) {
-                // Follow: the key follows the chord. Scale's fill, from the chord's root (nearest the melody's
-                // C, -6..+5, lower only to stay within MIDI), the scale switched to the chord's major or minor.
-                const std::vector<int> m = lab::follow_steps(steps, lastChord);
+                // Follow: the chord's own scale (lab::follow_scale). Scale's fill, from the chord's root (nearest
+                // the melody's C, -6..+5, lower only to stay within MIDI).
+                const std::vector<int> m = lab::follow_scale(steps, scaleRoot, lastChord);
                 const int fn = static_cast<int>(m.size());
                 int root = base + ((lastChord.root - base) % 12 + 12) % 12;
                 if (root - base > 5) root -= 12;
@@ -3338,9 +3338,32 @@ int draw_accordion(Lab& lab, const char* id, float height, bool mapping, bool* h
     auto over = [&](ImVec2 c, float rad) {
         return hovered && (mouse.x - c.x) * (mouse.x - c.x) + (mouse.y - c.y) * (mouse.y - c.y) <= rad * rad;
     };
-    auto centred = [&](ImVec2 c, float dy, ImU32 col, const char* s) {
-        const ImVec2 ts = ImGui::CalcTextSize(s);
-        dl->AddText(ImVec2(c.x - ts.x * .5f, c.y + dy * ts.y), col, s);
+    // Text centred on `c`, `dy` lines down. `maxW` > 0: never wider than that, so it stays inside its circle or
+    // box: a long label is drawn smaller (down to half size), in the same line.
+    auto centred = [&](ImVec2 c, float dy, ImU32 col, const char* s, float maxW = 0.f) {
+        ImFont* font = ImGui::GetFont();
+        const float full = ImGui::GetFontSize();
+        ImVec2 ts = ImGui::CalcTextSize(s);
+        const float lineH = ts.y;
+        float size = full;
+        if (maxW > 0.f && ts.x > maxW) {
+            size = full * std::max(.5f, maxW / ts.x);
+            ts = font->CalcTextSizeA(size, FLT_MAX, 0.f, s);
+        }
+        dl->AddText(font, size, ImVec2(c.x - ts.x * .5f, c.y + dy * lineH + (lineH - ts.y) * .5f), col, s);
+    };
+    // The room for a label inside a circle of radius `rad`: its upper line (the name) and its lower one (the key).
+    auto nameW = [](float rad) { return rad * 1.62f; };
+    auto keyW = [](float rad) { return rad * 1.45f; };
+    // Chord names as the map shows them, short enough for a button: maj7 -> M7, m(maj7) -> mM7, m7b5 -> ø7.
+    auto short_name = [](std::string n) {
+        static const std::pair<const char*, const char*> kShort[] = {
+            {"m(maj9)", "mM9"}, {"m(maj7)", "mM7"}, {"+maj7", "+M7"}, {"maj9", "M9"}, {"maj7", "M7"}, {"m7b5", "\xC3\xB8" "7"}};
+        for (const auto& p : kShort) {
+            const size_t at = n.find(p.first);
+            if (at != std::string::npos) { n.replace(at, std::strlen(p.first), p.second); break; }
+        }
+        return n;
     };
     const lab::Layout& l = lab.set.keys();
     const lab::Settings& st = lab.set;
@@ -3372,8 +3395,8 @@ int draw_accordion(Lab& lab, const char* id, float height, bool mapping, bool* h
                 const Fn& f = fns[row];
                 const ImU32 fill = f.isHeld ? heldFill : f.on ? onFill : fnFill;
                 dl->AddCircleFilled(c, r, mapping ? IM_COL32(60, 60, 70, 255) : fill, 32);
-                centred(c, -.75f, inkLight, f.label);
-                centred(c, .3f, IM_COL32(240, 215, 170, 255), f.key);
+                centred(c, -.75f, inkLight, f.label, nameW(r));
+                centred(c, .3f, IM_COL32(240, 215, 170, 255), f.key, keyW(r));
                 if (!mapping && clicked && over(c, r)) lab.accordion_key(f.sc, true);
                 continue;
             }
@@ -3385,7 +3408,7 @@ int draw_accordion(Lab& lab, const char* id, float height, bool mapping, bool* h
             if (lab.button_chord(k, &ch, nullptr)) {
                 static const ImU32 kRow[lab::kAccordionRows] = {IM_COL32(150, 165, 200, 255), IM_COL32(235, 235, 240, 255),
                                                                 IM_COL32(225, 195, 140, 255)};
-                label = ch.iv.empty() ? std::string() : lab::chord_name(ch);   // a chord set's empty button: blank
+                label = ch.iv.empty() ? std::string() : short_name(lab::chord_name(ch));   // a chord set's empty button: blank
                 // The key's own chord (I, the home row's first finger) is the root: it stands out.
                 fill = ch.iv.empty() ? IM_COL32(70, 70, 80, 255)
                      : row == 1 && !ch.borrowed && ch.root == lab.scaleRoot && !lab.useSet ? IM_COL32(255, 235, 120, 255) : kRow[row];
@@ -3407,10 +3430,10 @@ int draw_accordion(Lab& lab, const char* id, float height, bool mapping, bool* h
             if (!mapping && lit[static_cast<size_t>(k)]) { fill = IM_COL32(90, 165, 245, 255); dark = false; }
             dl->AddCircleFilled(c, r, fill, 32);
             dl->AddCircle(c, r, IM_COL32(70, 70, 80, 255), 32, 1.5f);
-            centred(c, -.75f, dark ? inkLight : ink, label.c_str());
+            centred(c, -.75f, dark ? inkLight : ink, label.c_str(), nameW(r));
             const int sc = l.keys[static_cast<size_t>(k)];
             if (sc > 0) centred(c, .3f, dark ? IM_COL32(150, 150, 165, 255) : IM_COL32(110, 110, 125, 255),
-                                SDL_GetScancodeName(static_cast<SDL_Scancode>(sc)));
+                                SDL_GetScancodeName(static_cast<SDL_Scancode>(sc)), keyW(r));
             if ((mapping && lab.assigning == k) || (!mapping && lab.padPiano && lab.padKey == k))
                 dl->AddCircle(c, r + 3, mapping ? IM_COL32(255, 160, 0, 255) : IM_COL32(0, 200, 220, 255), 32, 4.f);
         }
@@ -3442,8 +3465,8 @@ int draw_accordion(Lab& lab, const char* id, float height, bool mapping, bool* h
         }
         dl->AddCircleFilled(t.c, tr, mapping && t.code < 0 ? IM_COL32(60, 60, 70, 255) : t.fill, 32);
         if (mapping && t.code >= 0 && lab.assigning == t.code) dl->AddCircle(t.c, tr + 3, IM_COL32(255, 160, 0, 255), 32, 4.f);
-        centred(t.c, -.75f, inkLight, t.label.c_str());
-        centred(t.c, .3f, IM_COL32(240, 215, 170, 255), t.key);
+        centred(t.c, -.75f, inkLight, t.label.c_str(), nameW(tr));
+        centred(t.c, .3f, IM_COL32(240, 215, 170, 255), t.key, keyW(tr));
     }
     // In the gap between the hands: the Key and Scale boxes (a click: the next one, a right-click: the one
     // before), then what the held modifiers do now.
@@ -3454,8 +3477,9 @@ int draw_accordion(Lab& lab, const char* id, float height, bool mapping, bool* h
                                 : in ? IM_COL32(85, 85, 105, 255) : IM_COL32(60, 60, 75, 255), 8.f);
         dl->AddRect(a, b, IM_COL32(110, 110, 125, 255), 8.f, 0, 1.5f);
         const ImVec2 mid((a.x + b.x) * .5f, (a.y + b.y) * .5f);
-        centred(mid, -1.1f, IM_COL32(170, 170, 185, 255), title);
-        centred(mid, .05f, inkLight, value.c_str());
+        const float inner = b.x - a.x - 10.f;   // inside the box's rounded edge
+        centred(mid, -1.1f, IM_COL32(170, 170, 185, 255), title, inner);
+        centred(mid, .05f, inkLight, value.c_str(), inner);
         return mapping || !in ? 0 : clicked ? 1 : rightClicked ? -1 : 0;
     };
     const int nScales = static_cast<int>(Lab::scales().size());
@@ -3489,80 +3513,111 @@ int draw_accordion(Lab& lab, const char* id, float height, bool mapping, bool* h
     return hover;
 }
 
-// The chord set picker: In key, the presets by genre, My sets; EDIT opens the editor below it.
+// The chord set picker: RESET (In key), ADD (a new set), In key, the presets by genre and My sets, each with its Edit.
 void chord_sets_window(Lab& lab) {
     static bool editing = false;
     static lab::ChordSet edit;
     static char nameBuf[64] = "";
     static std::string message;
     if (!lab.showSets) { editing = false; return; }
-    ImGui::SetNextWindowSize(ImVec2(560, 620), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(760, 660), ImGuiCond_FirstUseEver);
     if (!ImGui::Begin("Chord sets", &lab.showSets)) { ImGui::End(); return; }
     static const char* const kNumeral[12] = {"I", "bII", "II", "bIII", "III", "IV", "#IV", "V", "bVI", "VI", "bVII", "VII"};
+    static const char* const kInterval[12] = {"R", "b2", "2", "b3", "3", "4", "b5", "5", "#5", "6", "b7", "7"};
     auto chords_of = [&lab](const lab::ChordSet& s) {
         std::string out;
         for (const lab::SetChord& c : s.slots)
             if (c.root >= 0) out += (out.empty() ? "" : "  ") + lab::chord_name(lab::set_chord(c, lab.scaleRoot, lab.chord_steps(), false));
         return out;
     };
-    ImGui::Text("In use: %s", lab.useSet ? lab.chordSet.name.c_str() : "In key");
-    ImGui::SameLine();
-    if (ImGui::Button("EDIT", ImVec2(90, 0))) {
-        edit = lab.useSet ? lab.chordSet : lab::ChordSet{};
-        if (!lab.useSet) {   // In key: start from the grid's two pages, home, top and bottom rows
+    // Opens the editor on a copy of `from` (nullptr: the In key grid's two pages); a preset saves as a copy.
+    auto open_editor = [&](const lab::ChordSet* from, const std::string& name) {
+        edit = from ? *from : lab::ChordSet{};
+        if (!from) {
             static const int kRowOf[3] = {1, 2, 0};
-            edit.name = "My chords";
             for (int page = 0; page < 2; ++page)
-            for (int r = 0; r < 3; ++r)
-                for (int c = 0; c < 4; ++c) {
-                    lab::Chord g = lab::grid_chord(lab.chord_steps(), lab.scaleRoot, kRowOf[r], c, false);
-                    if (page) g = lab::flip_quality(g);
-                    if (g.iv.empty()) continue;
-                    lab::SetChord& s = edit.slots[page * lab::kPageSlots + lab::set_slot(kRowOf[r], c)];
-                    s.root = (g.root - lab.scaleRoot + 12) % 12;
-                    s.flat = g.flat;
-                    for (int t = 0; t < lab::kChordTypes; ++t)
-                        if (lab::set_chord({s.root, t, false}, lab.scaleRoot, lab.chord_steps(), false).iv == g.iv) { s.type = t; break; }
-                }
-        } else if (!edit.numerals.empty()) {
-            edit.name += " (mine)";   // a preset is never overwritten: it saves as a copy
+                for (int r = 0; r < 3; ++r)
+                    for (int c = 0; c < 4; ++c) {
+                        lab::Chord g = lab::grid_chord(lab.chord_steps(), lab.scaleRoot, kRowOf[r], c, false);
+                        if (page) g = lab::flip_quality(g);
+                        if (g.iv.empty()) continue;
+                        lab::SetChord& s = edit.slots[page * lab::kPageSlots + lab::set_slot(kRowOf[r], c)];
+                        s.root = (g.root - lab.scaleRoot + 12) % 12;
+                        s.flat = g.flat;
+                        s.type = lab::kCustomType;   // a shape the type list lacks stays as its own notes
+                        s.iv = g.iv;
+                        for (int t = 0; t < lab::kChordTypes; ++t)
+                            if (lab::chord_type_iv(t) == g.iv) { s.type = t; s.iv.clear(); break; }
+                    }
         }
-        std::snprintf(nameBuf, sizeof nameBuf, "%s", edit.name.c_str());
+        edit.name = name;
+        edit.genre.clear();
+        edit.numerals.clear();
+        std::snprintf(nameBuf, sizeof nameBuf, "%s", name.c_str());
         editing = true;
         message.clear();
+    };
+    ImGui::Text("In use: %s", lab.useSet ? lab.chordSet.name.c_str() : "In key");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!lab.useSet);
+    if (ImGui::Button("RESET", ImVec2(90, 0))) { lab.all_off(); lab.pick_set(""); message = "Back to In key."; }
+    ImGui::EndDisabled();
+    text_tooltip("Back to In key: the 12-chord grid of KEY and SCALE (and its page 2).");
+    ImGui::SameLine();
+    if (ImGui::Button("ADD", ImVec2(90, 0))) {
+        const lab::ChordSet blank;
+        open_editor(&blank, "New set");
     }
-    text_tooltip("Edit the set in use (or the In key grid) and save it under My sets. Presets are never changed: "
-                 "saving one makes your own copy.");
+    text_tooltip("A new set of your own, starting blank: pick each button's root and chord (or build one note by "
+                 "note), name it and save it under My sets.");
     ImGui::TextWrapped("Chords fill the left hand's buttons home row first (A S D F), then the top row, then the bottom "
                        "row: 12 on page 1, and 13 to 24 on page 2 (Enter switches pages). Buttons a set leaves empty "
                        "are blank and silent. Presets are written in Roman numerals against KEY, so they follow it; a "
                        "major or minor preset suits a matching scale. In key's page 2 is the grid with every chord's "
-                       "quality turned over (C becomes Cm, Dm becomes D).");
+                       "quality turned over (C becomes Cm, Dm becomes D). Edit beside a set opens it in the editor; "
+                       "a preset or In key saves as your own copy.");
     if (!lab.setProblems.empty()) {
         ImGui::TextColored(ImVec4(1.f, .7f, .3f, 1.f), "This set's file had lines that were skipped:");
         for (const std::string& p : lab.setProblems) ImGui::BulletText("%s", p.c_str());
     }
     ImGui::Separator();
-    ImGui::BeginChild("sets", ImVec2(0, editing ? ImGui::GetContentRegionAvail().y * .45f : 0), ImGuiChildFlags_Borders);
-    if (ImGui::Selectable("In key (the 12-chord grid of KEY and SCALE)", !lab.useSet)) { lab.all_off(); lab.pick_set(""); }
+    ImGui::BeginChild("sets", ImVec2(0, editing ? ImGui::GetContentRegionAvail().y * .38f : 0), ImGuiChildFlags_Borders);
+    const float buttonsW = 120.f;   // Edit (and Delete) at the right of every row
+    auto row_width = [&] { return ImVec2(std::max(80.f, ImGui::GetContentRegionAvail().x - buttonsW), 0); };
+    if (ImGui::Selectable("In key (the 12-chord grid of KEY and SCALE)", !lab.useSet, 0, row_width())) { lab.all_off(); lab.pick_set(""); }
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Edit##inkey")) open_editor(nullptr, "My chords");
+    text_tooltip("Opens the In key grid (both pages) in the editor, to save a changed copy under My sets.");
     std::string genre;
     bool open = false;
     for (const lab::ChordSet& p : lab::chord_presets()) {
         if (p.genre != genre) { genre = p.genre; open = ImGui::CollapsingHeader(genre.c_str()); }
         if (!open) continue;
         const std::string id = "preset:" + p.name;
-        if (ImGui::Selectable(("    " + p.name).c_str(), lab.set.accChordSet == id)) { lab.all_off(); lab.pick_set(id); }
+        ImGui::PushID(id.c_str());
+        if (ImGui::Selectable(("    " + p.name).c_str(), lab.set.accChordSet == id, 0, row_width())) { lab.all_off(); lab.pick_set(id); }
         text_tooltip((p.info + "\nIn " + kNoteNames[lab.scaleRoot] + ": " + chords_of(p)).c_str());
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Edit")) open_editor(&p, p.name + " (mine)");
+        text_tooltip("Opens this preset in the editor; saving makes your own copy (the preset never changes).");
+        ImGui::PopID();
     }
     if (ImGui::CollapsingHeader("My sets", ImGuiTreeNodeFlags_DefaultOpen)) {
-        if (lab.userSets.empty()) ImGui::TextDisabled("    None yet: EDIT a set and save it. (%s)", lab.setsDir.c_str());
+        if (lab.userSets.empty()) ImGui::TextDisabled("    None yet: ADD one, or Edit a set and save it. (%s)", lab.setsDir.c_str());
         for (const Lab::UserSet& u : lab.userSets) {
             const std::string id = "user:" + u.file;
             ImGui::PushID(u.file.c_str());
-            if (ImGui::Selectable(("    " + u.name).c_str(), lab.set.accChordSet == id, 0, ImVec2(ImGui::GetContentRegionAvail().x - 70, 0))) {
+            if (ImGui::Selectable(("    " + u.name).c_str(), lab.set.accChordSet == id, 0, row_width())) {
                 lab.all_off();
                 if (!lab.pick_set(id)) message = "Could not read " + u.file + ": back to In key.";
             }
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Edit")) {
+                lab.all_off();
+                if (lab.pick_set(id)) open_editor(&lab.chordSet, lab.chordSet.name);
+                else message = "Could not read " + u.file + ": back to In key.";
+            }
+            text_tooltip("Opens this set in the editor; saving under the same name replaces it.");
             ImGui::SameLine();
             if (ImGui::SmallButton("Delete")) {
                 message = lab.delete_set(u.file) ? u.name + " went to the recycle bin." : "Could not delete " + u.file + ".";
@@ -3579,9 +3634,10 @@ void chord_sets_window(Lab& lab) {
         ImGui::Separator();
         ImGui::SetNextItemWidth(260);
         ImGui::InputText("Name", nameBuf, sizeof nameBuf);
-        ImGui::TextDisabled("Roots are relative to KEY (I = KEY's root), so the set follows KEY.");
+        ImGui::TextDisabled("Roots are relative to KEY (I = KEY's root), so the set follows KEY. Type \"custom\" builds a "
+                            "chord note by note (R is the root).");
         static const char* const kSlotName[3] = {"Home", "Top", "Bottom"};
-        if (ImGui::BeginTable("slots", 4, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY,
+        if (ImGui::BeginTable("slots", 5, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY,
                               ImVec2(0, std::max(160.f, ImGui::GetContentRegionAvail().y - 40.f)))) {
             for (int k = 0; k < lab::kSetSlots; ++k) {
                 lab::SetChord& s = edit.slots[k];
@@ -3607,13 +3663,35 @@ void chord_sets_window(Lab& lab) {
                 ImGui::SetNextItemWidth(80);
                 ImGui::BeginDisabled(s.root < 0);
                 if (ImGui::BeginCombo("##type", lab::chord_type_name(s.type))) {
-                    for (int t = 0; t < lab::kChordTypes; ++t)
-                        if (ImGui::Selectable(lab::chord_type_name(t), s.type == t)) s.type = t;
+                    for (int t = 0; t <= lab::kCustomType; ++t)
+                        if (ImGui::Selectable(lab::chord_type_name(t), s.type == t)) {
+                            if (t == lab::kCustomType && s.type != t) s.iv = lab::chord_type_iv(s.type);   // starts from the chord it was
+                            s.type = t;
+                        }
                     ImGui::EndCombo();
+                }
+                ImGui::TableNextColumn();
+                if (s.type == lab::kCustomType) {   // the notes, from the root: click to add or take away
+                    if (s.iv.empty() || s.iv[0] != 0) s.iv.insert(s.iv.begin(), 0);
+                    for (int iv = 0; iv < 12; ++iv) {
+                        const bool on = std::find(s.iv.begin(), s.iv.end(), iv) != s.iv.end();
+                        if (iv) ImGui::SameLine(0, 2);
+                        ImGui::PushStyleColor(ImGuiCol_Button, on ? ImVec4(.16f, .59f, .47f, 1.f) : ImVec4(.25f, .25f, .3f, 1.f));
+                        ImGui::PushID(iv);
+                        if (ImGui::SmallButton(kInterval[iv]) && iv != 0) {   // the root always sounds
+                            if (on) s.iv.erase(std::find(s.iv.begin(), s.iv.end(), iv));
+                            else if (s.iv.size() < 7) { s.iv.push_back(iv); std::sort(s.iv.begin(), s.iv.end()); }
+                        }
+                        ImGui::PopID();
+                        ImGui::PopStyleColor();
+                    }
                 }
                 ImGui::EndDisabled();
                 ImGui::TableNextColumn();
-                if (s.root >= 0) ImGui::TextUnformatted(lab::chord_name(lab::set_chord(s, lab.scaleRoot, lab.chord_steps(), false)).c_str());
+                if (s.root >= 0) {
+                    const lab::Chord c = lab::set_chord(s, lab.scaleRoot, lab.chord_steps(), false);
+                    ImGui::TextUnformatted(c.iv.empty() ? "(pick 2 to 7 notes)" : lab::chord_name(c).c_str());
+                }
                 ImGui::PopID();
             }
             ImGui::EndTable();
@@ -3679,10 +3757,12 @@ void piano(Lab& lab) {
                      "Each chord takes the inversion nearest the last one, with its root an octave down as the bass.\n"
                      "Right hand: 15 buttons, its pinky included. They climb from the bottom row, index finger to pinky, each row "
                      "going on where the one below ended (a 7-note scale: two octaves and the top tonic; a pentatonic: three "
-                     "octaves). X switches Scale and Follow: the key follows the chord. The same buttons, as if KEY were the last "
-                     "chord's root, the scale turned major or minor to match the chord (Major / Minor, the pentatonics, "
-                     "Mixolydian / Dorian, Phrygian dominant / Harmonic minor, Blues / major blues); the root nearest the "
-                     "MELODY octave's C; its chord tones show green. Before any chord, Follow plays the scale.");
+                     "octaves). X switches Scale and Follow: the last chord's own scale, from its root, "
+                     "by chord-scale theory. A chord in the key plays the key scale's mode (in C harmonic minor, G7 plays G "
+                     "Phrygian dominant: F, never F#); any other chord a scale from its quality (major Ionian, minor Dorian, "
+                     "7 Mixolydian, m7b5 Locrian, dim diminished, aug whole tone). Pentatonics, blues and Hirajoshi keep "
+                     "their shape, major or minor to match. Every chord tone is always in it. The root nearest the MELODY "
+                     "octave's C; its chord tones show green. Before any chord, Follow plays the scale.");
         ImGui::SameLine();
         if (ImGui::RadioButton("Both hands", !lab.set.accSplit)) { lab.set.accSplit = false; lab.save_settings(); }
         text_tooltip("Both hands: all 27 buttons play the melody, as on an accordion row: each row's tonic is on the right index "
@@ -3700,7 +3780,8 @@ void piano(Lab& lab) {
                      "  (PAGE on the map); Esc STOP (every note off, latch released).\n"
                      "Split or Both hands: the HANDS button under the left hand.\n"
                      "The key, the scale and the octaves: click their boxes between the hands (right-click: back or down one).\n"
-                     "CHORD SET (under them) opens the chord set picker: In key, presets by genre, My sets, and EDIT.\n"
+                     "CHORD SET (under them) opens the chord set picker: In key, presets by genre, My sets (each with Edit),\n"
+                     "ADD for a new set of your own, RESET back to In key.\n"
                      "Split has an octave per hand (CHORDS and MELODY); Both hands one for every button.\n"
                      "Latch, Strum/Arp, Colour, the hands, the key, the scale, the octaves, the chord set and the page are "
                      "remembered.\n"
@@ -4790,9 +4871,11 @@ bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
                     splitOk && inRange && bothOk) && ok;
     }
 
-    // The right hand's Follow, "the key follows the chord": over every grid chord in C major and A minor the right
-    // hand is Major (major chord) or Minor (minor, diminished) from the chord's root, in Scale's positions; major
-    // pentatonic over Dm is D minor pentatonic; the root within -6..+5 of the melody's C; with no chord, Scale.
+    // The right hand's Follow, chord-scale theory: over every grid chord in C major and A minor the right hand
+    // is the key scale's own mode from the chord's root, in Scale's positions; Bb (borrowed) in C major is Bb
+    // Ionian; major pentatonic over Dm is D minor pentatonic; the root within -6..+5 of the melody's C; with
+    // no chord, Scale. Then every scale x key x page x chord x Colour: every chord tone is in the Follow scale;
+    // C harmonic minor's G and G7 give G Phrygian dominant (F, never F#).
     {
         fresh();
         bool followOk = true;
@@ -4827,7 +4910,12 @@ bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
                             lab.set.accMelodyOct = oct;
                             lab.melodyUp = up == 1;
                             const lab::Chord ch = lab::grid_chord(Lab::chord_steps_of(scale), lab.scaleRoot, row, col, false);
-                            followOk = followOk && expect(ch, std::find(ch.iv.begin(), ch.iv.end(), 4) != ch.iv.end() ? kMajor : kMinor);
+                            const std::vector<int>& s = scale == 0 ? kMajor : kMinor;
+                            const int d = (ch.root - lab.scaleRoot + 12) % 12;
+                            std::vector<int> mode;   // the key scale from the chord's root
+                            for (int x : s) mode.push_back((x - d + 12) % 12);
+                            std::sort(mode.begin(), mode.end());
+                            followOk = followOk && expect(ch, mode);
                             ++chords;
                         }
         lab.melodyUp = false;
@@ -4839,11 +4927,40 @@ bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
         lab.scale = 5;   // major pentatonic over Dm: D minor pentatonic, the root on the first column of every row
         followOk = followOk && expect(lab::grid_chord(Lab::chord_steps_of(5), 0, 2, 0, false), kMinPent) &&
                    lab.button_note(15) % 12 == 2 && lab.button_note(16) % 12 == 2 && lab.button_note(17) % 12 == 2;
-        lab.scale = 13;   // Hirajoshi just moves to the chord's root
+        lab.scale = 13;   // Hirajoshi over Fm: its minor shape from F
         followOk = followOk && expect(lab::grid_chord(Lab::chord_steps_of(13), 0, 1, 1, false), {0, 2, 3, 7, 8});
+        lab.scale = 4;   // the user's case: C harmonic minor, G (home row) and G7 (bottom row): G Phrygian dominant
+        const std::vector<int> kPhrygDom = {0, 1, 4, 5, 7, 8, 10};
+        bool noFSharp = true;
+        for (int row : {1, 0}) {
+            followOk = followOk && expect(lab::grid_chord(Lab::chord_steps_of(4), 0, row, 2, false), kPhrygDom);
+            for (int k = 15; k < 30; ++k) noFSharp = noFSharp && lab.button_note(k) % 12 != 6;
+        }
+        // Every chord tone in the Follow scale, for every scale, key, page, chord and Colour.
+        int combos = 0, missing = 0;
+        for (int sc = 0; sc < static_cast<int>(Lab::scales().size()); ++sc)
+            for (int key = 0; key < 12; ++key)
+                for (int page = 0; page < 2; ++page)
+                    for (int row = 0; row < 3; ++row)
+                        for (int col = 0; col < 4; ++col)
+                            for (int colour = 0; colour < 2; ++colour) {
+                                lab::Chord ch = lab::grid_chord(Lab::chord_steps_of(sc), key, row, col, false);
+                                if (page) ch = lab::flip_quality(ch);
+                                if (colour) lab::add_colour(ch);
+                                const std::vector<int> m = lab::follow_scale(Lab::scales()[static_cast<size_t>(sc)].steps, key, ch);
+                                for (int iv : ch.iv)
+                                    if (std::find(m.begin(), m.end(), (iv % 12 + 12) % 12) == m.end()) {
+                                        if (f && missing < 5)
+                                            std::fprintf(f, "  missing: scale %d key %d page %d %s\n", sc, key, page + 1, lab::chord_name(ch).c_str());
+                                        ++missing;
+                                    }
+                                ++combos;
+                            }
         lab.melodyUp = false;
-        ok = report(fmt("Follow: the key follows the chord (%d chords in C major and A minor, Bb, pentatonic over Dm, "
-                        "Hirajoshi; %d beside the melody C), Scale with no chord", chords, placed), followOk) && ok;
+        ok = report(fmt("Follow: chord-scale theory (%d chords in C major and A minor, Bb, pentatonic over Dm, Hirajoshi, "
+                        "harmonic minor's G7 without F# %d; %d beside the melody C; %d chords of every scale on both pages, "
+                        "%d tones missing), Scale with no chord", chords, noFSharp, placed, combos, missing),
+                    followOk && noFSharp && missing == 0) && ok;
     }
 
     // Strum: 30 ms between notes, low to high. Arp: one note at a time, a sixteenth at SEQ's BPM.
@@ -4980,6 +5097,7 @@ bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
         mine.slots[11] = {9, lab::chord_type_of("m7b5"), false};
         mine.slots[12] = {7, lab::chord_type_of("9"), false};    // page 2's first (home row, A)
         mine.slots[23] = {3, lab::chord_type_of("dim7"), true};  // page 2's last
+        mine.slots[2] = {0, lab::kCustomType, false, {0, 3, 7, 11}};   // a chord built note by note: Cm(maj7)
         const std::string file = lab.save_set(mine);
         lab.scan_sets();
         bool listed = false;
@@ -4988,7 +5106,9 @@ bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
                     lab.setProblems.empty();
         for (int k = 0; k < lab::kSetSlots; ++k)
             same = same && lab.chordSet.slots[k].root == mine.slots[k].root && lab.chordSet.slots[k].flat == mine.slots[k].flat &&
-                   (mine.slots[k].root < 0 || lab.chordSet.slots[k].type == mine.slots[k].type);
+                   (mine.slots[k].root < 0 || (lab.chordSet.slots[k].type == mine.slots[k].type && lab.chordSet.slots[k].iv == mine.slots[k].iv));
+        lab::Chord built;
+        same = same && lab.button_chord(10, &built, nullptr) && lab::chord_name(built) == "Cm(maj7)";   // home row, third finger
         lab.set.accPage = 1;
         lab::Chord p2;
         same = same && lab.button_chord(4, &p2, nullptr) && lab::chord_name(p2) == "G9";
@@ -5003,8 +5123,10 @@ bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
         // A bad file: every bad line skipped with its reason, the good one kept.
         std::vector<std::string> problems;
         const lab::ChordSet bad = lab::parse_chord_set("name  Bad\x01 set\nchord 0 2 maj\nchord 3 12 maj\nchord 4 2 weird\nchord 5 2\n"
-                                                       "chord 6 2 maj extra\nblah\nchord 2 7 7\n# a comment\nchord 3 -1 min\n", &problems);
-        bool badOk = problems.size() == 7 && bad.name == "Bad set" && bad.slots[1].root == 7 && bad.slots[1].type == lab::chord_type_of("7");
+                                                       "chord 6 2 maj extra\nblah\nchord 2 7 7\n# a comment\nchord 3 -1 min\n"
+                                                       "chord 7 0 custom:0,4,13\nchord 8 0 custom:4,7\nchord 9 0 custom\n"
+                                                       "chord 10 0 custom:0,x\nchord 11 0 custom:0,7,4\n", &problems);
+        bool badOk = problems.size() == 12 && bad.name == "Bad set" && bad.slots[1].root == 7 && bad.slots[1].type == lab::chord_type_of("7");
         for (int k = 0; k < lab::kSetSlots; ++k) badOk = badOk && (k == 1 || bad.slots[k].root < 0);
         {
             std::ofstream out(lab.set_path("Bad.txt"), std::ios::trunc);
@@ -5207,7 +5329,6 @@ int run_check(Lab& lab, const std::string& root) {
     const int heldCount = settle(300);
     lab.panic();
     const int stopCount = settle_audio(400);
-    lab.set.layout = liveLayout;
     const bool liveOk = onCount == 1 && offCount == 0 && chordCount == 3 && heldCount == 1 && stopCount == 0;
     if (f) {
         std::fprintf(f, "%s: live notes (key %d, released %d, chord %d, held %d, after STOP %d)\n", liveOk ? "PASS" : "FAIL",
@@ -5304,6 +5425,7 @@ int run_check(Lab& lab, const std::string& root) {
     lab.ins().modSlots = std::vector<songcore::ModSlot>(4);
     lab.host->push_instrument(0);
     settle(200);
+    lab.set.layout = liveLayout;   // the piano until here: an accordion button may be a blank chord-set slot
     const bool envStopOk = envFull.second == 0 && envHalf.first >= 1 && envHalf.second >= 1;
     if (f) std::fprintf(f, "%s: ended VOL envelope frees a held voice (full AMT: %d then %d; half AMT: %d then %d)\n",
                         envStopOk ? "PASS" : "FAIL", envFull.first, envFull.second, envHalf.first, envHalf.second);

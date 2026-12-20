@@ -32,6 +32,7 @@ Batch 5's STK models were removed on 2026-12-08 except SHAKERS: TrackWerk will s
 - **PIANO** (mda Piano): the stereo comb of Stereo width (a short delay added to L, taken from R): a stereo-widener effect for the rack; it cancels in mono.
 - **STK** (core): its effects were left out of the core (JCRev, NRev, PRCRev, FreeVerb, Chorus, Echo, PitShift, LentPitShift): the rack's reverb, chorus and delay do them.
 - **SOLINA** (PicoVintage SM): the Behringer Solina's phaser (left out with upstream's own `SM_NO_PHASER` switch): the rack's phaser. The ensemble stays in the voice: it is the Solina's sound.
+- **VECTOR** (PicoVintage VS): the chorus / ensemble (`Fx::kChorus`, `kEnsemble`, `kVsChorus`, held off): the rack's chorus.
 
 ## Built ahead (not shown yet)
 
@@ -352,3 +353,18 @@ Batch 5's STK models were removed on 2026-12-08 except SHAKERS: TrackWerk will s
 - **Level:** the engine leaves a lot of headroom: trim ×28 puts the first sound (Violin) at peak 0.50 at 220 Hz, 3 dB under the DX7 (0.70).
 - **Built ahead:** the stereo ensemble (L / R from `processFloat`).
 - **Not proved:** no render against the Pico build; the files are unchanged and the adapter drives them as upstream's host build does.
+
+### 163 VECTOR (`pico_vs`)
+
+- **Source:** PicoFaceVS, the Sequential Prophet VS model from the same collection and commit, **GPL-3.0-or-later**. `include/provs`, `src/provs_engine.cpp` and the README unchanged in `upstream/`, except `pvm_map.h` (Behringer Pro VS Mini parts, off without their data) left out. `include/provs/gen/` is what upstream's build generates at configure time (the 95 ROM waves rebuilt from `vs_wave_harmonics.txt`, the firmware tables), generated once with upstream's `gen_data.py` / `gen_pvm.py` (Python 3.13, numpy 2) and kept, so the Lab needs no Python (`upstream/COMMIT` has the commands).
+- **No double code:** its own engine; no Plaits, Braids or wavetable code is shared with P WAVE TERRAIN or the wavetable models.
+- **Port:** one engine per voice, one key down: four wave oscillators, the vector mix with its 5-point mix envelope (three rates, release, loop), the CEM3379 4-pole low-pass, filter and amp envelopes, LFO 1. The filter and amp envelopes are the VS's 5-point envelopes set as attack / decay / sustain / release (levels 0, 1, S, S, 0; release time constant r / 3); times map exponentially to 1 ms .. 10 s. `setParams` only when a knob moves. The stereo output is heard as its mid. Owns its note-off (the amp envelope's release).
+- **Strike after the patch (found by the check):** `start()` comes before the first `render()` hands the voice its knobs, so a key pressed in `start()` played its first note with the engine's init patch (the check's "second note" differed from the first by 0.30). The key now goes down at the top of the first render, once the patch is in. All six synths of this batch do it so.
+- **Left out:** chorus / ensemble (rack), the arpeggiator, split / double layers, unison and glide (TrackWerk's slides).
+- **Controls:** macros A Cutoff (absolute), B and C the joystick (mix X and Y offset, centre = as stored). Knobs: Wave A–D (the ROM waves by number), Mix rate 1–3, Mix loop, Resonance, Filter env, Attack, Release (shown); Coarse A–D, Fine A–D, Mix X 0–4, Mix Y 0–4, Mix release, Mix env amount, Key track, filter ADSR, amp Decay and Sustain, LFO shape, rate, amount and destination, Volume (hidden).
+- **Presets:** the VS ships no factory programs (its owners' SysEx banks fill it), so 12 made for it: Vector Pad, Glass Sweep, Digital Bass, Brass Vector, Bell Morph, Choir Space, Wobble Mix, Pluck Scan, Sine Organ, Noise Wind, Hollow Lead, Evolving Drone. Not tuned by ear yet.
+- **Caveat:** waves 0–31 are the VS's user RAM and stay silent here.
+- **CPU:** 0.38 % (still) / 0.40 % (moving) per voice, like P WAVE TERRAIN (0.40 %). Miyoo Mini estimate 28 %.
+- **Level:** trim ×2: first sound (Vector Pad) peak 0.43 at 220 Hz, 4 dB under the DX7.
+- **Built ahead:** stereo (the engine's own pan, L / R).
+- **Not proved:** no render against the Pico build or a VS.

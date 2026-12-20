@@ -17,7 +17,7 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 | 6 | 808 BASS (7), SOPHIE (8), OPEN303 (17) | Done |
 | 7 | WARP WAVETABLE (8a), ACCORDION / HARMONICA (8c): our own | To do |
 | 8 | PIPE ORGAN, Aeolus (8b); PADsynth (10) | To do |
-| 9 | PicoVintage: SM (9), VS (12), J6 (12a), YC (13); poly shoot-out Pico OB vs mda JX10 (11) | To do |
+| 9 | PicoVintage: SM (9), VS (12), J6 (12a), YC (13); poly shoot-out Pico OB vs mda JX10 (11) | Done |
 | 10 | CLAVINET (14), MONK (15), MME (16) | To do |
 | 11 | MELLOTRON (18), D500 (19), DX7 upgrades (20) | To do |
 | 12 | ROM engines: M1, JV-880, D5, RD, CM (21), plus the Lab's ROMs settings (folder per synth, found / missing) | To do |
@@ -67,6 +67,8 @@ Batch 5's STK models were removed on 2026-12-08 except SHAKERS: TrackWerk will s
 - **PHASE FLOCK:** the Palette MIT notice; help for Spread, Pull, Groups, Wave, Accent, Trigger, LPG decay, LPG colour, Out / Aux (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (the seven phases on a circle, none yet).
 - **SHAKERS:** STK's MIT-style notice (Perry R. Cook, Gary P. Scavone) in `docs/licenses/THIRD-PARTY-NOTICES.md`; help for Instrument (the 23 by name), Energy, Decay, Objects, Resonance, Tune and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
 - **PicoVintage (SOLINA, VECTOR, JUNO-60, ORGAN, OB POLY):** Michi71's PicoVintageSynthCollection, GPL-3.0-or-later (the root LICENSE; the README calls the code MIT, the LICENSE file is GPL-3, so it is treated as GPL-3, like the app) in `docs/licenses/THIRD-PARTY-NOTICES.md`, once for the five. OB POLY's engine is also OB-Xf's (surge-synthesizer, GPL-3.0-or-later, after Vadim Filatov's OB-Xd), with its factory patches (largely CC0, per patch). Help for each synth's knobs and macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); pictures (none yet). Sizes: VECTOR carries its generated 320 KB wave table; the others 0.2–0.5 MB of source.
+- **JX10:** the mda MIT notice (Paul Kellett; JUCE version M.I. Hollemans), the one E.PIANO adds; help for its knobs and macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
+- **OB POLY or JX10:** only one moves (poly shoot-out, batch 9); the other is removed in batch 14.
 
 ## Synths
 
@@ -413,3 +415,32 @@ Batch 5's STK models were removed on 2026-12-08 except SHAKERS: TrackWerk will s
 - **Level:** trim ×1.6: first sound peak 0.49 at 220 Hz, 3 dB under the DX7.
 - **Built ahead:** nothing (the engine is mono).
 - **Not proved:** no render against the Pico build.
+
+### 167 JX10 (`mda_jx10`)
+
+- **Source:** mda JX10, Paul Kellett's two-oscillator poly synth, the JUCE version by M.I. Hollemans, `hollance/mda-plugins-juce` commit `552702479a9eac534f3abbf6e878a5eab473e0cb` (the commit E.PIANO and PIANO came from), **MIT**. `PluginProcessor.cpp` (kept as `.cpp.ref`, needs JUCE), `PluginProcessor.h` and LICENSE unchanged in `upstream/`.
+- **Port:** one JX10 voice per TrackWerk voice, `update()` and the voice loop of `processBlock()` line by line, `noteOn()` for one voice in POLY mode: two sinc oscillators (osc 2 subtracted: a saw, or a pulse with PWM), noise, the resonant state-variable low-pass with its soft clip, amp and filter envelopes, the sine LFO (per 32 samples). Pitch follows `hz` all the time through JX10's own period formula, with the key-tracked cutoff, as its pitch bend does. Owns its note-off. The noise's float pun is a `memcpy`.
+- **Left out:** Mode (one TrackWerk voice is one key: legato, mono and glide between keys are TrackWerk's slides), VCF Vel (folder voices get no velocity: notes play as with VCF Vel off, the original's fixed velocity 80), Tuning (the instrument's fine tune), the MIDI controllers (mod wheel, pressure, CC cutoff and resonance), the 0.002-semitone voice-number detune (one voice).
+- **Effects:** none in JX10.
+- **Controls:** macros A VCF Freq, B VCF Reso, C VCF Env (absolute, as stored). Knobs: Osc mix, Osc 2 tune, Osc 2 fine, Glide bend, Glide rate, Filter LFO, Filter attack, Filter decay, Attack, Decay, Sustain, Release (shown); Filter sustain, Filter release, LFO rate, PWM < > vibrato, Noise, Octave (hidden). Glide bend and rate stay: every note swoops in from Glide bend.
+- **Presets:** 16 of the 52 programs (values unchanged, author tags dropped): 5th Sweep Pad, Echo Pad, Solid Backing, 808 State Lead, Detuned Techno Lead, Hard Lead, Bubble, 303 Saw Bass, Analog Bass, Wobble Bass, Synth Strings, Hard Organ, Synth Brass, Power PWM, Soft E.Piano, Steel Drums. The mono and legato programs (303 Saw Bass, Analog Bass, Wobble Bass) play poly here; their slides come from the tracker.
+- **CPU:** 0.15 % (still) / 0.16 % (moving) per voice, as light as the DX7. Miyoo Mini estimate 11 %.
+- **Level:** trim ×1.4: first sound (5th Sweep Pad) peak 0.49 at 220 Hz, 3 dB under the DX7.
+- **Built ahead:** nothing (JX10 is mono).
+- **Not proved:** no render against the plug-in (JUCE); the voice follows `PluginProcessor.cpp` line by line, except the fixed velocity and the pitch read from `hz`.
+
+### Poly shoot-out: OB POLY (166) or JX10 (167)
+
+Both stay in the Lab until the user picks one at the listen; the other is removed in batch 14. Measured, not listened to:
+
+| | OB POLY | JX10 |
+|---|---|---|
+| CPU per voice (PC) | 0.51 % | 0.15 % (3.3× lighter) |
+| Miyoo Mini estimate | 36 % | 11 % |
+| Oscillators | 2, saw and pulse each, sync, cross mod, ring mod, coloured noise, slop | 2 band-limited sinc (osc 2 subtracted: saw, or PWM pulse), white noise |
+| Filter | OB-Xf's 2 / 4-pole with multimode, BP blend, Xpander modes, key track | one resonant 2-pole state-variable low-pass |
+| Envelopes, LFO | 2 ADSR, env to pitch / PW; LFO with waves and six destinations | 2 ADSR; one sine LFO (filter, vibrato or PWM), glide bend |
+| Knobs | 44 | 18 |
+| Factory sounds | 351 patches (16 as presets) | 52 programs (16 as presets) |
+| Licence | GPL-3.0 (OB-Xf) | MIT |
+| Code | vendored engine, compiled in its own namespace; global slop seed to fix before the move | a 300-line port, no vendor files compiled |

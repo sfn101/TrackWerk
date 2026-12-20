@@ -15,9 +15,9 @@ foreach ($b in $banks) {
     if (Test-Path $dst) { continue }
     if (Test-Path $src) { Copy-Item $src $dst; "copied $b" } else { "not found: $src (its sounds stay unlisted)" }
 }
-# Synth data made from their sources (never in git): MELLOTRON's tapes. Each script
+# Synth data made from their sources (never in git): MELLOTRON's tapes, D500's samples and patches. Each script
 # downloads its source at the pinned commit; a file already there is left alone.
-$synths = @{ "mellotron-tapes.bin" = "mellotron\make-tapes.py" }
+$synths = @{ "mellotron-tapes.bin" = "mellotron\make-tapes.py"; "d500-data.bin" = "d500\make-data.py" }
 foreach ($f in $synths.Keys) {
     if (Test-Path (Join-Path $to $f)) { continue }
     python (Join-Path $PSScriptRoot "..\candidates\$($synths[$f])") -o (Join-Path $to $f)

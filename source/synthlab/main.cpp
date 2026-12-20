@@ -5712,8 +5712,10 @@ int run_check(Lab& lab, const std::string& root) {
             fs::create_directories(tmp, ec);
             studio::RomReport none, junk;
             fi->rom->load(tmp.u8string(), none);
+            // Every needed file reads as missing (an optional one, as D5's SysEx banks, may say "none").
             bool ok = none.error.rfind("ROM missing: ", 0) == 0 && !none.files.empty();
-            for (const studio::RomFile& file : none.files) ok = ok && !file.found;
+            for (const studio::RomFile& file : none.files)
+                ok = ok && (!file.found || file.name.find("optional") != std::string::npos);
             // Noise under every plain file name the synth asks for, plus loose .bin / .syx / .rom files of the usual sizes.
             uint32_t seed = 12345;
             auto noise = [&](const fs::path& p, size_t bytes, bool sysex) {

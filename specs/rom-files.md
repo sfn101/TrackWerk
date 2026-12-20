@@ -1,5 +1,9 @@
 # ROM files the PicoVintage ROM engines need (batch 12)
 
+**Built: M1 (PICO M1, 173) and D5 (PICO D5, 175).** JV, RD and CM were dropped by the user on 2026-12-20, for being
+heavy or not unique (JV another ROMpler beside the M1 and heavier, RD another piano, CM needing both RP2350 cores);
+their numbers 174, 176 and 177 stay unused. Their sections below are kept for reference only.
+
 Taken from the engines' own READMEs in `github.com/Michi71/PicoVintageSynthCollection`
 (`instruments/PicoFace<name>/README.md`, read 2026-12-08).
 
@@ -31,7 +35,7 @@ No checksums are documented.
 
 Without the SysEx dumps, the engine offers 8 hand-built presets.
 
-## JV (Roland JV-880)
+## JV (Roland JV-880): dropped 2026-12-20
 
 | File | Size | What |
 |---|---|---|
@@ -39,7 +43,7 @@ Without the SysEx dumps, the engine offers 8 hand-built presets.
 | `jv880_waverom1.bin` | 2 MB | Waves |
 | `jv880_waverom2.bin` | 2 MB | Waves |
 
-## RD (Roland MKS-20 / MK-80), 128 KB each
+## RD (Roland MKS-20 / MK-80), 128 KB each: dropped 2026-12-20
 
 | Machine | Files |
 |---|---|
@@ -50,9 +54,19 @@ Without the SysEx dumps, the engine offers 8 hand-built presets.
 The engine plays packs (`pack_p0.rdp` … `pack_p15.rdp`, about 3.3 MB), which its tools generate from
 these ROMs. One machine's files are enough.
 
-## CM (Roland CM-32L), names don't matter
+## CM (Roland CM-32L), names don't matter: dropped 2026-12-20
 
 | ROM | Size | SHA-1 |
 |---|---|---|
 | Control ROM v1.02 | 65,536 bytes | `a439fbb390da38cada95a7cbb1d6ca199cd66ef8` |
 | PCM ROM | 1,048,576 bytes | `289cc298ad532b702461bfc738009d9ebe8025ea` |
+
+## Where the files go (the Lab, and the app later)
+
+`Documents\TrackWerk\ROMS\` unless Settings > ROMs names another folder. Press **Look again** after adding files.
+
+- `ROMS\M1\`: `IC36.bin` `IC37.bin` `IC38.bin` `IC39.bin` `IC40.bin` `IC41.bin` `IC42.bin` `IC43.bin`, `IC30.bin`
+  (or `IC20.bin` / `IC26.bin`), the two Rev 19 OS halves (any `.bin` names, 64 KB each), and the ALL DATA dump
+  (any `.syx`, normally `M1preld.syx`). Names in any case.
+- `ROMS\D5\`: the two PCM ROMs (or the combined one) and the program EPROM, any names (found by CRC32 / content);
+  optional SysEx bank dumps `*.syx` (`PND50-00.syx`, the factory bank, comes first; up to two banks, 128 patches).

@@ -1,0 +1,214 @@
+// PICO D5: the Roland D-50 engine from Michi71's PicoVintageSynthCollection (upstream/, GPL-3.0-or-later, commit in
+// upstream/COMMIT), a native re-implementation of the D-50's LA synthesis over its own PCM, as a TrackWerk folder
+// synth (studio/folder_synth.h). Adapter: GPL-3.0-or-later.
+//
+// It plays only from the user's own D-50 ROMs in ROMS\D5\ (rom.cpp, specs/rom-files.md); until they load it is
+// silent and the Lab says which files are missing. With SysEx bank dumps there (*.syx, PND50-00.syx first) the Patch
+// knob plays their patches (Fantasia, Pizzagogo...); without, upstream's 8 hand-built patches.
+// One note at a time per voice: upstream's d5::Patch (two tones, 24 slots and the reverb, 164 KB) is too big for a
+// voice, so the voice runs the same two d5::Tone objects with 2 slots each, the Lower tone 128 samples behind the
+// Upper as d5::Patch does, and the same tone balance, output-mode mix and soft clip. Reverb and chorus are left out:
+// TrackWerk's synths are dry.
+//   macro A  Cutoff     every synth partial's TVF cutoff, ±0.5 (centre = as stored)
+//   macro B  Resonance  every synth partial's TVF resonance, ±0.5 (centre = as stored)
+//   macro C  Velocity   the note's velocity, 1..127
+// The engine runs at the D-50's 32 kHz, resampled to 48 kHz linearly. Pitch: the note's fraction goes into the master
+// tune at the strike, slides into the bender (±12 semitones; past 11 the voice re-keys).
+#pragma once
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <new>
+#include "studio/folder_synth.h"
+#include "rom.h"
+
+namespace tw_synth_pico_d5 {
+
+// Two tones of 2 slots each: one note, and its release under the next.
+class Engine {
+public:
+    void play(const d5::PatchSpec& spec) {
+        spec_ = spec;
+        upper_.configure(spec.upper, 32000.f);
+        lower_.configure(spec.lower, 32000.f);
+        upper_.set_voice_limit(2);
+        lower_.set_voice_limit(2);
+        pending_ = -1;
+        key_ = -1;
+    }
+    // New macros on the same patch: heard from the next note (a voice copies its spec at the strike).
+    void retune(const d5::PatchSpec& spec) {
+        spec_ = spec;
+        upper_.reconfigure(spec.upper);
+        lower_.reconfigure(spec.lower);
+    }
+    void strike(int note, float velocity, float cents = 0.f) {
+        release();
+        upper_.set_master_cents(spec_.upper.voice.master_cents + cents);
+        lower_.set_master_cents(spec_.lower.voice.master_cents + cents);
+        upper_.set_bend_semis(0.f);
+        lower_.set_bend_semis(0.f);
+        key_ = note;
+        vel_ = velocity;
+        const bool upperSide = spec_.key_mode != d5::KeyMode::kSplit || note >= spec_.split_point;
+        if (spec_.key_mode == d5::KeyMode::kDual) { upper_.note_on(note, velocity); pending_ = 128; }
+        else if (upperSide) upper_.note_on(note, velocity);
+        else pending_ = 128;   // the Lower tone always starts 128 samples late (d5::Patch's kLowerLag)
+    }
+    void release() {
+        if (key_ < 0) return;
+        upper_.note_off(key_);
+        if (pending_ < 0) lower_.note_off(key_);
+        pending_ = -1;
+        key_ = -1;
+    }
+    void bend(float semis) { upper_.set_bend_semis(semis); lower_.set_bend_semis(semis); }
+    bool sounding() const { return upper_.sounding() || lower_.sounding(); }
+    // `n` mono samples at 32 kHz: d5::Patch::next() without the reverb.
+    void render(float* out, int n) {
+        float uw = 1.f, lw = 1.f;
+        if (spec_.key_mode != d5::KeyMode::kWhole) {
+            const float b = spec_.balance < 0 ? 0 : (spec_.balance > 1 ? 1 : spec_.balance);
+            uw = 2.f * b; if (uw > 1.275f) uw = 1.275f;
+            lw = 2.f * (1.f - b); if (lw > 1.275f) lw = 1.275f;
+        }
+        const int om = spec_.key_mode == d5::KeyMode::kWhole ? 0 : spec_.output_mode;
+        for (int i = 0; i < n; ++i) {
+            if (pending_ >= 0 && pending_-- == 0) { lower_.note_on(key_, vel_); pending_ = -1; }
+            float ul, ur, ll, lr;
+            upper_.next_stereo(ul, ur);
+            lower_.next_stereo(ll, lr);
+            // Output mode 1 (and every whole patch): both tones at half on both sides, the L/MONO jack's left;
+            // modes 2-4: Lower left, Upper right at full, folded to mono.
+            const float x = om == 0 ? .5f * (ul * uw + ll * lw) : .5f * (ll * lw + ul * uw);
+            out[i] = d5::Patch::saturate(x * spec_.volume);
+        }
+    }
+
+private:
+    d5::PatchSpec spec_{};
+    d5::Tone<2> upper_{};
+    d5::Tone<2> lower_{};
+    int pending_ = -1, key_ = -1;
+    float vel_ = 0.f;
+};
+
+inline constexpr int kPresets = 16;
+inline int patch_byte(int k) { return (2 * k + 1) * 128 / kMaxPatches; }   // the middle of choice k
+
+class Voice final : public studio::FolderVoice {
+public:
+    Voice() { for (int& v : last_) v = -1; }
+    void start(float hz) override {
+        if (!set_) set_ = tables();
+        note_ = note_for(hz);
+        key_ = key_for(note_);
+        strike_ = true;
+    }
+    void release() override {
+        if (set_) eng_.release();
+        strike_ = false;
+    }
+    void render(float* out, int frames, float hz, float a, float b, float c, const int* controls) override {
+        if (!set_) { std::memset(out, 0, sizeof(float) * static_cast<size_t>(frames)); return; }
+        edit(controls, a, b);
+        const float note = note_for(hz);
+        if (strike_ || std::fabs(note - key_) > 11.f) {   // a slide past an octave re-keys, as a player would
+            if (!strike_) { note_ = note; key_ = key_for(note); }
+            strike_ = false;
+            vel_ = (1.f + std::round((c < 0.f ? 0.f : c > 1.f ? 1.f : c) * 126.f)) / 127.f;
+            eng_.strike(key_, vel_, (note_ - key_) * 100.f);
+        }
+        eng_.bend(note - note_);
+        for (int i = 0; i < frames; ++i) {
+            while (phase_ >= 1.f) {
+                if (pos_ >= kBlock) { eng_.render(buf_, kBlock); pos_ = 0; }
+                prev_ = cur_;
+                cur_ = buf_[pos_++];
+                phase_ -= 1.f;
+            }
+            out[i] = prev_ + (cur_ - prev_) * phase_;
+            phase_ += kStep;
+        }
+    }
+
+private:
+    static constexpr int kBlock = 32;
+    static constexpr float kStep = 32000.f / 48000.f;
+    static float note_for(float hz) { return 69.f + 12.f * std::log2((hz < 8.f ? 8.f : hz) / 440.f); }
+    static int key_for(float note) {
+        const int k = static_cast<int>(std::lround(note));
+        return k < 0 ? 0 : k > 127 ? 127 : k;
+    }
+    // The patch with the macros applied: a new patch is played (stops what sounds), new macros retune it.
+    void edit(const int* controls, float a, float b) {
+        const int ma = static_cast<int>(std::lround(a * 255.f)), mb = static_cast<int>(std::lround(b * 255.f));
+        if (controls[0] == last_[0] && ma == last_[1] && mb == last_[2]) return;
+        const bool newPatch = controls[0] != last_[0];
+        last_[0] = controls[0];
+        last_[1] = ma;
+        last_[2] = mb;
+        const int n = static_cast<int>(set_->patches.size());
+        d5::PatchSpec spec = set_->patches[static_cast<size_t>(controls[0] * kMaxPatches / 256 % n)];
+        auto clamp01 = [](float v) { return v < 0.f ? 0.f : v > 1.f ? 1.f : v; };
+        for (d5::ToneSpec* t : {&spec.upper, &spec.lower})
+            for (d5::SynthSpec& s : t->voice.synth) {
+                s.cutoff = clamp01(s.cutoff + (ma - 128) / 255.f);
+                s.resonance = clamp01(s.resonance + (mb - 128) / 255.f);
+            }
+        if (newPatch) eng_.play(spec);
+        else eng_.retune(spec);
+    }
+
+    Engine eng_;
+    const Set* set_ = nullptr;
+    int last_[3];
+    int key_ = 60;
+    float note_ = 60.f, vel_ = 100.f / 127.f;
+    bool strike_ = false;
+    float buf_[kBlock] = {};
+    int pos_ = kBlock;
+    float phase_ = 1.f, prev_ = 0.f, cur_ = 0.f;
+};
+
+static_assert(sizeof(Voice) <= studio::kFolderVoiceBytes && alignof(Voice) <= 16, "the voice must fit the synth's memory");
+
+inline const studio::FolderSynthInfo& info() {
+    struct Tables {
+        char names[kMaxPatches][8];
+        const char* choices[kMaxPatches];
+        studio::FolderControl controls[1];
+        int values[kPresets][1];
+        char presetNames[kPresets][12];
+        studio::FolderPreset presets[kPresets];
+    };
+    // Filled in place: everything points into the same tables.
+    static Tables t{};
+    static const bool filled = [] {
+        for (int p = 0; p < kMaxPatches; ++p) {   // the D-50's own numbering per bank of 64: 11..88; a second bank B
+            std::snprintf(t.names[p], sizeof t.names[p], "%s%d%d", p < 64 ? "" : "B ", p % 64 / 8 + 1, p % 8 + 1);
+            t.choices[p] = t.names[p];
+        }
+        t.controls[0] = {"Patch", "Patch", "", patch_byte(0), kMaxPatches, t.choices};
+        for (int p = 0; p < kPresets; ++p) {
+            t.values[p][0] = patch_byte(p);
+            std::snprintf(t.presetNames[p], sizeof t.presetNames[p], "Patch %s", t.names[p]);
+            t.presets[p] = {t.presetNames[p], {128, 128, 200}, t.values[p]};
+        }
+        return true;
+    }();
+    (void)filled;
+    static studio::FolderSynthInfo i = [] {
+        studio::FolderSynthInfo x = {
+            "PICO D5", {"Cutoff", "Resonance", "Velocity"}, 3, t.controls, 1, 1, t.presets, kPresets,
+            false, sizeof(Voice), alignof(Voice),
+            [](void* memory) -> studio::FolderVoice* { return new (memory) Voice; },
+        };
+        x.ownsRelease = true;   // the patch's own TVA release
+        x.rom = &kRom;
+        return x;
+    }();
+    return i;
+}
+
+}  // namespace tw_synth_pico_d5

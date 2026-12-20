@@ -1,0 +1,215 @@
+// PICO D5's ROM loader: a C++ port of upstream's tools/d5_extract/d5_rom.py (identification by CRC32, PCM decoding)
+// and d5_syx_to_patches.py (SysEx banks), MIT, Michi71, reading the user's own D-50 files at run time. The sample
+// table is upstream's frozen one (upstream/include/d5_pcm_table.h), no ROM data.
+#include "rom.h"
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstring>
+#include <memory>
+#include <mutex>
+
+#include "d5_engine/d5_patch_map.h"
+#include "d5_presets.h"
+
+namespace tw_synth_pico_d5 {
+namespace {
+
+constexpr uint32_t kPcmA = 0x1461C0FB, kPcmB = 0xE50599BF, kPcmCombined = 0xE2AED2D9;
+
+std::atomic<const Set*> gTables{nullptr};
+std::mutex gLoad;
+
+uint32_t crc32(const std::vector<uint8_t>& d) {
+    static uint32_t table[256];
+    static const bool made = [] {
+        for (uint32_t i = 0; i < 256; ++i) {
+            uint32_t c = i;
+            for (int k = 0; k < 8; ++k) c = (c & 1) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+            table[i] = c;
+        }
+        return true;
+    }();
+    (void)made;
+    uint32_t c = 0xFFFFFFFFu;
+    for (uint8_t b : d) c = table[(c ^ b) & 0xFF] ^ (c >> 8);
+    return c ^ 0xFFFFFFFFu;
+}
+
+// A doubled dump (a 256 KB mask ROM read out as 512 KB) folds to one copy.
+void fold(std::vector<uint8_t>& d) {
+    while (d.size() >= 2 && d.size() % 2 == 0 && std::equal(d.begin(), d.begin() + d.size() / 2, d.begin() + d.size() / 2))
+        d.resize(d.size() / 2);
+}
+
+// 16-bit big-endian words, bits permuted by the board, each a sign and a 15-bit log2 magnitude.
+void decode(const std::vector<uint8_t>& raw, std::vector<int16_t>& out) {
+    for (size_t i = 0; i + 1 < raw.size(); i += 2) {
+        const int w = raw[i] << 8 | raw[i + 1];
+        int o = w & 0x8000;
+        o |= (w << 8) & 0x4000;
+        o |= (w >> 1) & 0x3F80;
+        o |= (w << 1) & 0x007E;
+        o |= (w >> 7) & 0x0001;
+        const double amp = std::pow(2.0, ((o & 0x7FFF) - 32767.0) / 2048.0);
+        const int v = static_cast<int>((o & 0x8000 ? -amp : amp) * 32767.0);
+        out.push_back(static_cast<int16_t>(std::clamp(v, -32767, 32767)));
+    }
+}
+
+// The patches of one SysEx bulk dump: DT1 messages, every checksum checked, 448 bytes per patch from 02-00-00.
+// Empty when it isn't a D-50 dump or fails a check.
+std::vector<std::vector<uint8_t>> sysex_patches(const std::vector<uint8_t>& raw) {
+    constexpr size_t kBase = 0x8000, kSize = 448, kEnd = kBase + 64 * kSize;
+    std::vector<int16_t> mem(kEnd, -1);
+    size_t i = 0;
+    while (true) {
+        const auto a = std::find(raw.begin() + static_cast<std::ptrdiff_t>(i), raw.end(), uint8_t(0xF0));
+        if (a == raw.end()) break;
+        const auto b = std::find(a, raw.end(), uint8_t(0xF7));
+        if (b == raw.end()) break;
+        i = static_cast<size_t>(b - raw.begin()) + 1;
+        const size_t n = static_cast<size_t>(b - a) + 1;
+        const uint8_t* m = &*a;
+        if (n < 10 || m[1] != 0x41 || m[3] != 0x14 || m[4] != 0x12) continue;
+        const size_t addr = m[5] * 16384u + m[6] * 128u + m[7];
+        int total = m[5] + m[6] + m[7];
+        for (size_t k = 8; k + 2 < n; ++k) total += m[k];
+        if ((128 - total % 128) % 128 != m[n - 2]) return {};
+        for (size_t k = 8; k + 2 < n; ++k)
+            if (addr + (k - 8) < kEnd) mem[addr + (k - 8)] = m[k];
+    }
+    std::vector<std::vector<uint8_t>> out;
+    for (size_t p = 0; p < 64 && mem[kBase + p * kSize + kSize - 1] >= 0; ++p) {
+        std::vector<uint8_t> body(kSize);
+        for (size_t k = 0; k < kSize; ++k) body[k] = static_cast<uint8_t>(mem[kBase + p * kSize + k] & 0x7F);
+        out.push_back(std::move(body));
+    }
+    // Upstream's sanity net: if the block layout were wrong these would leave their ranges at once.
+    static const int kChecks[8][3] = {{2, 10, 6}, {5, 10, 6}, {2, 42, 7}, {6, 18, 8}, {6, 30, 31}, {0, 7, 99}, {0, 6, 1}, {0, 14, 30}};
+    for (const auto& body : out)
+        for (const auto& c : kChecks)
+            if (body[c[0] * 64 + c[1]] > c[2]) return {};
+    return out;
+}
+
+void dry(d5::PatchSpec& p) {   // TrackWerk's synths are dry: no chorus (the reverb isn't built at all)
+    p.upper.chorus.balance = 0.f;
+    p.lower.chorus.balance = 0.f;
+}
+
+bool load(const std::string& dir, studio::RomReport& rep) {
+    std::lock_guard<std::mutex> lock(gLoad);
+    rep = {};
+    std::vector<uint8_t> a, b, prom;
+    std::vector<std::filesystem::path> syx;
+    for (const auto& p : studio::rom::files(dir)) {
+        if (studio::rom::lower(p.extension().u8string()) == ".syx") { syx.push_back(p); continue; }
+        std::vector<uint8_t> d;
+        if (!studio::rom::read(p, d, 1, 2u << 20)) continue;
+        fold(d);
+        const uint32_t c = crc32(d);
+        if (c == kPcmA) a = d;
+        else if (c == kPcmB) b = d;
+        else if (c == kPcmCombined && a.empty()) {
+            a.assign(d.begin(), d.begin() + static_cast<std::ptrdiff_t>(d.size() / 2));
+            b.assign(d.begin() + static_cast<std::ptrdiff_t>(d.size() / 2), d.end());
+        } else if (d.size() == 65536 && prom.empty()) {
+            static const char kName[] = "Marmba";
+            if (std::search(d.begin(), d.end(), kName, kName + 6) != d.end()) prom = d;
+        }
+    }
+    rep.files = {{"PCM ROM A (IC30, 256 KB, CRC32 1461C0FB) or the combined PCM (512 KB, E2AED2D9)", !a.empty()},
+                 {"PCM ROM B (IC29, 256 KB, CRC32 E50599BF)", !b.empty()},
+                 {"Program EPROM (IC22, 64 KB: v1.04 to v2.22)", !prom.empty()}};
+    rep.error = studio::rom::missing(rep);
+
+    // SysEx banks: the factory PND50-00.syx first, then the rest by name; at most kMaxPatches patches.
+    std::sort(syx.begin(), syx.end(), [](const auto& x, const auto& y) {
+        const bool fx = studio::rom::lower(x.filename().u8string()) == "pnd50-00.syx";
+        const bool fy = studio::rom::lower(y.filename().u8string()) == "pnd50-00.syx";
+        return fx != fy ? fx : x < y;
+    });
+    std::vector<std::vector<uint8_t>> banks;
+    std::string refused;
+    for (const auto& p : syx) {
+        std::vector<uint8_t> d;
+        auto got = studio::rom::read(p, d, 10, 1u << 20) ? sysex_patches(d) : std::vector<std::vector<uint8_t>>{};
+        if (got.empty()) { refused += " " + p.filename().u8string(); continue; }
+        for (auto& body : got)
+            if (banks.size() < static_cast<size_t>(kMaxPatches)) banks.push_back(std::move(body));
+    }
+    if (!banks.empty() || !refused.empty())
+        rep.files.push_back({"SysEx patch banks (*.syx, optional): " + std::to_string(banks.size()) + " patches" +
+                             (refused.empty() ? "" : "; not D-50 dumps or bad checksums:" + refused), true});
+    else
+        rep.files.push_back({"SysEx patch banks (*.syx, optional): none, the 8 built-in patches play", true});
+
+    if (!rep.error.empty() || gTables.load(std::memory_order_acquire)) return gTables.load(std::memory_order_acquire) != nullptr;
+    auto s = std::make_unique<Set>();
+    s->pcm.reserve(a.size() / 2 + b.size() / 2);
+    decode(a, s->pcm);
+    decode(b, s->pcm);
+    if (s->pcm.size() != d5::kPcmWords) {
+        rep.error = "the PCM ROMs decode to the wrong size";
+        return false;
+    }
+    if (banks.empty())
+        for (int i = 0; i < d5::kPresetCount; ++i) {
+            d5::Preset pr = d5::preset(i);
+            d5::preset_bind(pr.spec, s->pcm.data(), pr.pcm1, pr.pcm2);
+            s->patches.push_back(pr.spec);
+        }
+    for (const auto& body : banks) s->patches.push_back(d5::patch_from_bytes(body.data(), s->pcm.data()));
+    for (auto& p : s->patches) dry(p);
+    // shortcut: a loaded set lives until the Lab quits (voices may hold it); unload on folder change if ever needed.
+    gTables.store(s.release(), std::memory_order_release);
+    return true;
+}
+
+bool ready() { return gTables.load(std::memory_order_acquire) != nullptr; }
+
+double bench();
+
+}  // namespace
+
+const Set* tables() { return gTables.load(std::memory_order_acquire); }
+const studio::RomSpec kRom = {"D5", &load, &ready, &bench};
+
+}  // namespace tw_synth_pico_d5
+
+#include "synth.h"
+
+namespace tw_synth_pico_d5 {
+namespace {
+
+// One held note on made-up PCM (a sine): the dearest of the 8 built-in patches, played as a Dual patch (both tones,
+// as many factory patches are), which is the voice's worst case.
+double bench() {
+    Set s;
+    s.pcm.resize(d5::kPcmWords);
+    for (size_t i = 0; i < s.pcm.size(); ++i) s.pcm[i] = static_cast<int16_t>(12000.0 * std::sin(i * 6.2831853 / 64.0));
+    double worst = -1.0;
+    for (int i = 0; i < d5::kPresetCount; ++i) {
+        d5::Preset pr = d5::preset(i);
+        d5::preset_bind(pr.spec, s.pcm.data(), pr.pcm1, pr.pcm2);
+        pr.spec.lower = pr.spec.upper;
+        pr.spec.key_mode = d5::KeyMode::kDual;
+        dry(pr.spec);
+        auto v = std::make_unique<Engine>();
+        v->play(pr.spec);
+        v->strike(60, 100.f / 127.f);
+        float out[64];
+        const int seconds = 2, blocks = 32000 * seconds / 64;
+        const auto t0 = std::chrono::steady_clock::now();
+        for (int b = 0; b < blocks; ++b) v->render(out, 64);
+        const double sec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        if (v->sounding()) worst = std::max(worst, 100.0 * sec / seconds);
+    }
+    return worst;   // -1: no note sounded, the measure is void
+}
+
+}  // namespace
+}  // namespace tw_synth_pico_d5

@@ -1,0 +1,7 @@
+ZynAddSubFX, the PADsynth algorithm (Paul Nasca and the ZynAddSubFX contributors)
+https://github.com/zynaddsubfx/zynaddsubfx
+commit 1904dfe6ae1bcdd87b3e529fea4db486f0f20d14 (2026-12-03)
+licence: GPL-2.0-or-later (COPYING; the files' headers say "version 2 ... or (at your option) any later version")
+files (reference only, not compiled: .cpp renamed .cpp.ref): src/Params/PADnoteParameters.* (getprofile, getNhr,
+  setPbandwidth, Pbwscale_translate, generatespectrum_bandwidthMode, sampleGenerator, defaults),
+  src/Synth/PADnote.* (sample choice, random start, cubic interpolation)

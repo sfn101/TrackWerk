@@ -1,6 +1,7 @@
 // From PocketTracker (conanizer/pockettracker 7c34f266, native/synths/fm.cpp), GPL-3.0. TrackWerk: the DX7
 // Studio model (synth.h) plays it; only the include paths changed (msfa is vendor/msfa).
 #include "fm.h"
+#include "dexed_engines.h"   // TrackWerk: the DX7's other operator engines
 
 #include <algorithm>
 #include <cmath>
@@ -290,7 +291,8 @@ void FmNote::start(const songcore::FmPatch& p, float hz, int velocity, float sam
             start_chip_operator(k, p, f, midinote, velocity, brightUp);
         }
 
-        ops[k].phase   = 0;
+        if (!keepPhase) ops[k].phase = 0;
+        dexGain[k] = 0;
         ops[k].freq    = 0;
         ops[k].gain[0] = ops[k].gain[1] = 0;
         // The chip's state at power-on, every note, so a render repeats.
@@ -534,10 +536,12 @@ void FmNote::dx7_operator(int k, double noteLog, int32_t pitchMod, float tremolo
     int32_t level = env[k].getsample();
     if (!live[k]) {
         op.gain[1] = 0;
+        dexLevel[k] = 0;
         return;
     }
     if (tremoloDb > 0.0f && ampShare[k] > 0.0f)
         level -= static_cast<int32_t>(tremoloDb * ampShare[k] * (Q24 / 6.0206f));
+    dexLevel[k] = level < 0 ? 0 : level;
     int32_t x = level - (14 << 24);
     if (x < -(24 << 24)) x = -(24 << 24);   // the lookup's shift stays inside 32 bits
     op.gain[1] = msfa::Exp2::lookup(x);
@@ -641,6 +645,8 @@ void FmNote::compute_block(float hz, float sampleRate) {
     if (rhythm.from_phase_bits()) {
         render_rhythm(buf, noteLog, pitchMod, sampleRate);
         for (int k = 0; k < FM_OPS; ++k) ops[k].phase += ops[k].freq << 6;
+    } else if (engine != dexed_engines::kModern && chip == songcore::FM_CHIP_NONE && algorithm < 32) {
+        dexed_engines::render(engine, buf, ops, dexLevel, dexGain, algorithm, fbBuf, fbShift, bus1, bus2);
     } else {
         msfa::FmCore::compute(buf, ops, algorithm, waves, fbBuf, fbShift, fbShift2, bus1, bus2);
     }

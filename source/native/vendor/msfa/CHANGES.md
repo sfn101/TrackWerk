@@ -27,5 +27,7 @@ Changed, each marked in the file:
   a speed that multiplies every rate (the instrument's ENV knob).
 - `lfo`, `pitchenv` — the sample rate per instance instead of one static for the program; the LFO starts
   from a known phase and random state, so a render repeats.
+- `fm_core` — TrackWerk: `flags()`, an operator's entry in the algorithm table, so the DX7's Dexed engines
+  (`studio/synths/dx7/dexed_engines.cpp`) walk the same algorithms without a second copy of the table.
 - `dx7_scaling.{h,cc}` — the scaling functions of `dx7note.cc`, without the voice class.
 - Not copied: `dx7note.h`, `patch.{h,cc}`, `freqlut`, `controllers.h`, `module.h`, `aligned_buf.h`.

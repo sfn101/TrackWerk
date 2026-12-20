@@ -121,6 +121,13 @@ struct FmNote {
     OplLfo    oplLfo;
     OplRhythm rhythm;
     int     left = 0;                  // samples of `block` not handed out yet
+    // TrackWerk (the DX7's Dexed extras, dx7.cpp): set before start(). A DX7 patch's operators run Dexed's ENGINE
+    // (dexed_engines.h: 0 = MSFA's, as always; 1 = MARK I, 2 = OPL); keepPhase leaves the operators' phases running
+    // from the last note (the DX7's OSC KEY SYNC off) instead of starting them at 0.
+    int     engine    = 0;
+    bool    keepPhase = false;
+    int32_t dexLevel[songcore::FM_OPS] = {};   // the operators' levels this block, for a Dexed engine
+    int32_t dexGain[songcore::FM_OPS]  = {};   // a Dexed engine's gain state, from the note's start
 
     // Starts the note at `hz`; `velocity` 0..127; `bright` and `env` the instrument's knobs, 0x80 = the
     // patch as written. The note keeps what it needs: a change while it sounds reaches the next note.

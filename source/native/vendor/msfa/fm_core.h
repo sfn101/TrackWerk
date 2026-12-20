@@ -48,6 +48,9 @@ class FmCore {
                       int32_t feedback_gain2, int32_t *bus1, int32_t *bus2);
   // The operator writes into the output: a carrier.
   static bool carrier(int algorithm, int op);
+  // TrackWerk: an operator's flags in the algorithm table (bus in / out, add, feedback), for the DX7's other
+  // operator engines (studio/synths/dx7/dexed_engines.cpp); 0 outside the table.
+  static int flags(int algorithm, int op);
 };
 
 }  // namespace msfa

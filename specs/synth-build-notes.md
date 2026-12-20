@@ -31,6 +31,7 @@ Batch 5's STK models were removed on 2026-12-08 except SHAKERS: TrackWerk will s
 - **E.PIANO** (mda ePiano): tremolo / autopan LFO (Modulation, LFO rate): the rack's Tremolo/auto-pan or a mod; Overdrive (soft clip per note): the rack's Distortion; stereo width (per-note pan): comes with stereo output.
 - **PIANO** (mda Piano): the stereo comb of Stereo width (a short delay added to L, taken from R): a stereo-widener effect for the rack; it cancels in mono.
 - **STK** (core): its effects were left out of the core (JCRev, NRev, PRCRev, FreeVerb, Chorus, Echo, PitShift, LentPitShift): the rack's reverb, chorus and delay do them.
+- **SOLINA** (PicoVintage SM): the Behringer Solina's phaser (left out with upstream's own `SM_NO_PHASER` switch): the rack's phaser. The ensemble stays in the voice: it is the Solina's sound.
 
 ## Built ahead (not shown yet)
 
@@ -62,6 +63,7 @@ Batch 5's STK models were removed on 2026-12-08 except SHAKERS: TrackWerk will s
 - **SCANNED:** the Palette MIT notice; help for Hammer, Timbre, Ring, Speed, Accent, Trigger, LPG decay, LPG colour, Out / Aux (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (the 64 masses, live and cheap: the obvious one, none yet). Decide the level trim at the listen.
 - **PHASE FLOCK:** the Palette MIT notice; help for Spread, Pull, Groups, Wave, Accent, Trigger, LPG decay, LPG colour, Out / Aux (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (the seven phases on a circle, none yet).
 - **SHAKERS:** STK's MIT-style notice (Perry R. Cook, Gary P. Scavone) in `docs/licenses/THIRD-PARTY-NOTICES.md`; help for Instrument (the 23 by name), Energy, Decay, Objects, Resonance, Tune and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
+- **PicoVintage (SOLINA, VECTOR, JUNO-60, ORGAN, OB POLY):** Michi71's PicoVintageSynthCollection, GPL-3.0-or-later (the root LICENSE; the README calls the code MIT, the LICENSE file is GPL-3, so it is treated as GPL-3, like the app) in `docs/licenses/THIRD-PARTY-NOTICES.md`, once for the five. OB POLY's engine is also OB-Xf's (surge-synthesizer, GPL-3.0-or-later, after Vadim Filatov's OB-Xd), with its factory patches (largely CC0, per patch). Help for each synth's knobs and macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); pictures (none yet). Sizes: VECTOR carries its generated 320 KB wave table; the others 0.2–0.5 MB of source.
 
 ## Synths
 
@@ -335,3 +337,18 @@ Batch 5's STK models were removed on 2026-12-08 except SHAKERS: TrackWerk will s
 - **Level:** peak 0.29 on its first sound at 220 Hz (Init: -6 dB, Open303VST's), ACID BOX's level (0.30); the plain presets 0.28–0.97 over 55–880 Hz. The accent is loud, as on the 303 (+7 dB at the pot's 50 %, +11 dB at 100 %): the three accented presets carry their own Volume (-12, -14, -9 dB) and peak 0.58–1.26 (1.26: Accent Squelch at 880 Hz, resonant). Moving C up on a plain preset gets that boost too.
 - **Built ahead:** nothing (mono).
 - **Not proved:** no render against the Open303 plug-in (VST 2, needs its SDK); the DSP files are unchanged and the voice follows `rosic_Open303.cpp` line by line, except the reset at every note and the accent from macro C.
+
+### 162 SOLINA (`pico_sm`)
+
+- **Source:** PicoFaceSM, the ARP / Eminent Solina String Ensemble model from Michi71's PicoVintageSynthCollection, tag v1.26.1, commit `5f5fb6edd3991ad7ebb4f075638559cdb23be0ce`, **GPL-3.0-or-later** (root LICENSE). `include/solina`, `src/solina` and the README unchanged in `upstream/`; the panel, MIDI and RP2350 files aren't taken.
+- **No double code:** each PicoVintage instrument is self-contained; there is no shared Pico DSP core (MD brought only its `moog/` engine, which SOLINA doesn't use). P STRING MACHINE (Plaits' string-machine model) stays as it is: it is a different engine; SOLINA is the only Solina model.
+- **Port:** one Solina per voice (`Solina::setSampleRate(48000)`), one key down: the divider chain, that key's gate and sustain circuit, the register filters, the bass circuit and the ensemble. `upstream/` builds with upstream's own `SOLINA_HOST_BUILD` and `SM_NO_PHASER` switches (`synth.cmake`). The stereo ensemble is heard as its mid (the Solina is mono). Pitch: the nearest key plus the pitch bend (±2 semitones, 14-bit), as MD does it; a slide past 1.9 semitones moves to the nearer key. Owns its note-off: the Solina's SUSTAIN control is its release.
+- **Kept:** the ensemble (its three-phase chorus is the Solina sound), as a switch with its rate, tremolo and tone knobs.
+- **Effects aside:** the Behringer phaser (rack's phaser).
+- **Controls:** macros A Crescendo (the attack), B Sustain (the release), C Chorus depth (absolute, as stored). Knobs: the six registers (Contrabass 16', Cello 8', Viola 8', Violin 4', Trumpet 8', Horn 4'), Bass volume, Ensemble, Tremolo rate, Tremolo depth, Chorus rate, Ensemble tone (shown); Volume, Tune, Tone low-pass, Tone high-pass, Tone shelf, Formant, Shaper (hidden). Ensemble width is built ahead (a stereo output gets it).
+- **Presets:** the 8 factory programs: Violin, Viola+Violin, Full Strings, Cello+Viola, Brass, Strings+Brass, Contrabass, Slow Swell.
+- **Differs from the keyboard:** one Solina per TrackWerk voice, so each note has its own bass circuit (no lowest-note priority across the chord) and the notes' dividers aren't phase-locked to one top octave.
+- **CPU:** 0.63 % (still) / 0.64 % (moving) of a PC core per voice (`--bench`), 1.7× P STRING MACHINE (0.37 %), like MD MINI (0.67 %). Miyoo Mini estimate 45 %.
+- **Level:** the engine leaves a lot of headroom: trim ×28 puts the first sound (Violin) at peak 0.50 at 220 Hz, 3 dB under the DX7 (0.70).
+- **Built ahead:** the stereo ensemble (L / R from `processFloat`).
+- **Not proved:** no render against the Pico build; the files are unchanged and the adapter drives them as upstream's host build does.

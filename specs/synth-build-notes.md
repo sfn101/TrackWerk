@@ -400,3 +400,16 @@ Batch 5's STK models were removed on 2026-12-08 except SHAKERS: TrackWerk will s
 - **Level:** trim ×2.5: first sound (Jazz Tonewheel) peak 0.46 at 220 Hz, 4 dB under the DX7.
 - **Built ahead:** the stereo rotary (L / R).
 - **Not proved:** no render against the Pico build or a reface YC.
+
+### 166 OB POLY (`pico_ob`)
+
+- **Source:** PicoFaceOB, the Oberheim OB-X model from the same collection and commit (its own GPL-3.0-or-later LICENSE). Its engine is OB-Xf (surge-synthesizer, GPL-3.0-or-later, after Vadim Filatov's OB-Xd) made light by upstream; 351 factory patches converted from OB-Xf's (largely CC0, per patch). `include/` (obxf, `OB_Engine.h`, `ob_params.h`, `ob_presets.h`), `src/OB_Engine.cpp`, LICENSE and README unchanged in `upstream/`; panel, IPC and RP2350 files aren't taken.
+- **Port:** `OB_Engine.cpp` is compiled inside `pico_ob.cpp` in namespace `tw_obxf` (`HEADER_FILE_ONLY` in `synth.cmake`): OB-Xf's global names (Voice, Filter, LFO, a `juce::` shim) would collide. On MSVC a shim gives `__builtin_ctz` (`_BitScanForward`) for the pink noise, instead of a vendor edit. One engine per voice, one key down: a voice card (two oscillators, the 2 / 4-pole filter, two envelopes) and the global LFO. Pitch bend ±2 semitones; Portamento 0 (TrackWerk's slides). Owns its note-off.
+- **Effects:** none in the engine.
+- **Controls:** macros A Cutoff, B Resonance, C Filter env amount (absolute, as stored). 44 knobs: every panel control but those three, Portamento and Bend range. Shown: Osc 1 level, Osc 2 level, Osc 2 detune, Pulse width, Sync, Noise, 4 pole, Filter decay, Attack, Decay, Sustain, Release.
+- **Presets:** 16 of the 351 patches across their categories.
+- **Caveat:** OB-Xf's voice slop is seeded from one global random generator (`juce::Random::getSystemRandom()`, upstream's shim) when a voice is made, so a voice's slop depends on how many were made before it. Run to run the dumps repeat (the same order), but in the app two threads making voices would race on it: a per-voice seed before the move.
+- **CPU:** 0.51 % (still) / 0.49 % (moving) per voice. Miyoo Mini estimate 36 %.
+- **Level:** trim ×1.6: first sound peak 0.49 at 220 Hz, 3 dB under the DX7.
+- **Built ahead:** nothing (the engine is mono).
+- **Not proved:** no render against the Pico build.

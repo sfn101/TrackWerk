@@ -35,6 +35,7 @@
 #include "songcore/wav_writer.h"
 #include "accordion.h"
 #include "lab_settings.h"
+#include "roms.h"
 #include "midi_file.h"
 #include "vendor/tsf/tsf.h"
 #include "sdl/sdl-audio-engine.h"
@@ -763,6 +764,8 @@ struct Lab {
     // ── the built-in sounds and SoundFont files ──
     lab::SoundCatalog sounds;   // read once at the start (scan_sounds)
     std::string soundsDir;      // <app folder>/Sounds/Built-in
+    lab::Roms roms;             // the ROM engines' files (roms.h)
+    std::string appRoot;        // <app folder>, for the ROMs' default folder
     // The Synth tab: -1 the synth, 0..7 a REAL INSTRUMENTS category's sounds, 8 SOUNDFONT FILE, 9 the categories.
     static constexpr int kSoundFontFile = 8, kCategories = 9;
     int  soundView = -1;
@@ -2657,6 +2660,10 @@ void synth_page(Lab& lab) {
     else ImGui::Text("%s", studio::model_name(model));
     ImGui::SameLine();
     ImGui::TextDisabled("(model %d, %s, %s)", model, family_of(model), subgroup_of(model));
+    if (const std::string romMsg = lab.roms.message(model); !romMsg.empty()) {   // silent until its ROM set loads
+        ImGui::TextColored(ImVec4(1.f, .45f, .35f, 1.f), "%s", romMsg.c_str());
+        text_tooltip("This synth plays only from your own ROM files. Settings > ROMs shows its folder and each file found or missing.");
+    }
     const float pickerTop = ImGui::GetCursorPosY();
     if (const Merged* g = merged_of(model)) {   // ENGINE / SHAPE / RESONATOR / MODEL: its first preset loads
         const std::vector<int> engines = engines_of(model);
@@ -4085,6 +4092,41 @@ void settings_window(Lab& lab) {
                  "Both can be changed key by key, and each keeps its own changes.");
     ImGui::SameLine();
     if (ImGui::Button("Edit piano keys...")) lab.showKeyMap = true;
+
+    ImGui::SeparatorText("ROMs");
+    {   // specs/rom-files.md: the user's own ROM files, one folder per ROM synth; never shipped or downloaded.
+        static char romBuf[512] = {};
+        static bool romInit = false;
+        if (!romInit) { std::snprintf(romBuf, sizeof romBuf, "%s", lab.set.romsDir.c_str()); romInit = true; }
+        ImGui::SetNextItemWidth(380);
+        ImGui::InputTextWithHint("##roms", (lab.appRoot + "/ROMS (default)").c_str(), romBuf, sizeof romBuf);
+        ImGui::SameLine();
+        if (ImGui::Button("Use folder")) {
+            lab.set.romsDir = romBuf;
+            lab.save_settings();
+            lab.roms.start(lab.set.romsDir.empty() ? lab.appRoot + "/ROMS" : lab.set.romsDir);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Look again")) lab.roms.start(lab.roms.root());
+        text_tooltip("The ROM engines play only from your own ROM dumps: TrackWerk never ships, downloads or looks for one. "
+                     "Each has its own folder below this one; drop the files there and press Look again. "
+                     "A synth whose files are missing stays in the list, silent.");
+        for (const lab::RomSynth& r : lab.roms.list()) {
+            const bool ready = r.info->rom->ready();
+            ImGui::Text("%s", r.info->name);
+            ImGui::SameLine(140);
+            if (ready) ImGui::TextColored(ImVec4(.4f, .9f, .4f, 1.f), "ready");
+            else if (r.loading) ImGui::TextDisabled("loading...");
+            else ImGui::TextColored(ImVec4(1.f, .45f, .35f, 1.f), "%s", r.report.error.c_str());
+            ImGui::SameLine();
+            ImGui::TextDisabled("%s", r.dir.c_str());
+            for (const studio::RomFile& file : r.report.files) {
+                ImGui::TextDisabled("    %s", file.found ? "found  " : "missing");
+                ImGui::SameLine();
+                ImGui::TextUnformatted(file.name.c_str());
+            }
+        }
+    }
 
     ImGui::SeparatorText("MIDI keyboard");
     const std::string cur = lab.set.midiIn.empty() ? std::string("None") : lab.set.midiIn;
@@ -5655,9 +5697,64 @@ int run_check(Lab& lab, const std::string& root) {
     // Every built folder synth: its first sound plays at a sane level, every preset value is a byte (a table built
     // wrong points at random memory), and its last knob (hidden when it has any; past the 16 slots upstream reads
     // when it has that many) survives a .pti save and load.
+    // ROM synths (specs/rom-files.md): without their files each says which are missing, garbage under the files'
+    // names is refused without a crash, and the voice stays silent. Loaded from the user's set, they are checked
+    // below like every synth.
+    lab.roms.join();
+    {
+        std::error_code ec;
+        const fs::path tmp = fs::temp_directory_path(ec) / "synthlab-rom-check";
+        for (int n = 0; n < studio::folder_built_count(); ++n) {
+            const int m = studio::folder_built_model(n);
+            const auto* fi = studio::folder_synth(m);
+            if (!fi->rom) continue;
+            fs::remove_all(tmp, ec);
+            fs::create_directories(tmp, ec);
+            studio::RomReport none, junk;
+            fi->rom->load(tmp.u8string(), none);
+            // Every needed file reads as missing (an optional one, as D5's SysEx banks, may say "none").
+            bool ok = none.error.rfind("ROM missing: ", 0) == 0 && !none.files.empty();
+            for (const studio::RomFile& file : none.files)
+                ok = ok && (!file.found || file.name.find("optional") != std::string::npos);
+            // Noise under every plain file name the synth asks for, plus loose .bin / .syx / .rom files of the usual sizes.
+            uint32_t seed = 12345;
+            auto noise = [&](const fs::path& p, size_t bytes, bool sysex) {
+                std::ofstream o(p, std::ios::binary);
+                for (size_t i = 0; i < bytes; ++i) {
+                    seed = seed * 1664525u + 1013904223u;
+                    char c = static_cast<char>(seed >> 24);
+                    if (sysex) c = i == 0 ? '\xF0' : i == 1 ? '\x42' : i == 2 ? '\x30' : i == 3 ? '\x19' : i == 4 ? '\x50' : i + 1 == bytes ? '\xF7' : static_cast<char>(c & 0x7F);
+                    o.put(c);
+                }
+            };
+            for (const studio::RomFile& file : none.files) {
+                const std::string name = file.name.substr(0, file.name.find(' '));
+                if (name.find('.') != std::string::npos && name.find('*') == std::string::npos) noise(tmp / fs::u8path(name), 65536, false);
+            }
+            for (size_t sz : {size_t(8192), size_t(65536), size_t(131072), size_t(262144), size_t(1u << 20)}) {
+                noise(tmp / fs::u8path("junk" + std::to_string(sz) + "a.bin"), sz, false);
+                noise(tmp / fs::u8path("junk" + std::to_string(sz) + "b.rom"), sz, false);
+            }
+            noise(tmp / "junk.syx", 40000, true);
+            fi->rom->load(tmp.u8string(), junk);
+            ok = ok && !junk.error.empty();
+            const float p = fi->rom->ready() ? -1.f : peak(studio::preset_code(m, 0), studio::default_synth_params());
+            ok = ok && p <= 0.f;
+            folderOk = folderOk && ok;
+            if (fi->rom->bench && f) {
+                const double cpu = fi->rom->bench();
+                std::fprintf(f, "%s: ROM synth %d %s on synthetic tables: one voice %.3f %% of a core\n", cpu > 0 ? "PASS" : "FAIL", m, fi->name, cpu);
+                folderOk = folderOk && cpu > 0;
+            }
+            if (f) std::fprintf(f, "%s: ROM synth %d %s without its ROMs (\"%s\"; noise refused: \"%s\"; %s)\n", ok ? "PASS" : "FAIL", m,
+                                fi->name, none.error.c_str(), junk.error.c_str(), p < 0.f ? "user's set loaded" : "silent");
+        }
+        fs::remove_all(tmp, ec);
+    }
     for (int n = 0; n < studio::folder_built_count(); ++n) {
         const int m = studio::folder_built_model(n);
         const auto* fi = studio::folder_synth(m);
+        if (fi->rom && !fi->rom->ready()) continue;   // silent until the user's ROMs load: checked above
         const float p = peak(studio::preset_code(m, 0), studio::default_synth_params());
         bool ok = p > .01f && p < 4.f && fi->controlCount > 0;
         for (int pr = 0; pr < fi->presetCount; ++pr)
@@ -5868,7 +5965,7 @@ int run_check(Lab& lab, const std::string& root) {
                 studio::Synth s;
                 s.start(code); s.update(code, studio::default_synth_params());
                 if (s.owns_release() != fi->ownsRelease) bad += fmt(" folder %d owns_release", m);
-                if (!fi->ownsRelease || fi->struck) continue;
+                if (!fi->ownsRelease || fi->struck || (fi->rom && !fi->rom->ready())) continue;
                 const double on = rms(s, 24000);
                 s.release();
                 const double tail = rms(s, 480), end = (rms(s, 480000), rms(s, 4800));
@@ -6636,6 +6733,8 @@ int main(int argc, char** argv) {
         lab.player.pianoSounding = &lab.sounding;
         lab.load_soundfont();
         lab.soundsDir = root + "/" + songcore::BUILTIN_SOUNDS_FOLDER;
+        lab.appRoot = root;
+        lab.roms.start(lab.set.romsDir.empty() ? root + "/ROMS" : lab.set.romsDir);
         lab.sounds = lab::scan_sounds(lab.soundsDir);
         if (std::FILE* log = std::fopen((root + "/SynthLab/sounds-log.txt").c_str(), "w")) {
             std::fprintf(log, "Built-in sounds in %s: %d banks, %d sounds\n", lab.soundsDir.c_str(),

@@ -22,7 +22,8 @@ Branch `chord-editor` gives `CH2`, `CH3`, `CH4` the codes `0x41`-`0x43`. On `mai
 PocketTracker import may take later. A song with LEG would play CH4 chords after the merge, and the other way round.
 **Fix in `chord-editor` before it merges:** CH2, CH3, CH4 move to `0x80`, `0x81`, `0x82`. Songs saved by test
 builds of that branch are converted once on load (a `0x41`-`0x43` command in a song that has no LEG and was saved
-by a `chord-editor` test build); nothing released is affected.
+by a `chord-editor` test build); nothing released is affected. The same branch also saves its chords and CH2-CH4
+as song **format 4**, which `main` already gives to LEG: at the merge it takes the next format number instead.
 
 ## The table
 
@@ -40,7 +41,8 @@ by a `chord-editor` test build); nothing released is affected.
 | `0x8C` | SLE | Smoothing for the next synth or rack command | `synth-control-commands.md` | Reserved |
 | `0x8D`-`0x8F` | | Spare for the synth commands | `synth-control-commands.md` | Reserved |
 | `0x90`-`0x9F` | P01-P16 | A synth's knob 1-16, absolute | `synth-control-commands.md` | Reserved |
-| `0xA0`-`0xB7` | VSL … NOF | The general commands from ChooChooTracker | `new-phrase-commands.md` | Reserved |
+| `0xA0`-`0xB3` | VSL RNN RNS EUC REP RTO SPD GGR SNG TBX TXH TPN EAT EDC ESU ERL MRT MKL SEN SLP | The general commands from ChooChooTracker, in that order | `new-phrase-commands.md` | Reserved |
+| `0xB4`-`0xB7` | | Spare for `new-phrase-commands.md` | | Reserved |
 | `0xB8`-`0xBF` | M1A-M8A | MOD 1-8 amount, signed offset | `new-phrase-commands.md` | Reserved |
 | `0xC0`-`0xC3` | FIL, PRE, NXT, 1ST | Conditions: fill, previous, neighbour, first pass | `conditions-and-shapes.md` | Reserved |
 | `0xC4`-`0xC7` | TK1-TK4 | Track rack slot 1-4, its chosen knob | `track-inserts.md` | Reserved |

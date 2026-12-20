@@ -1,0 +1,11 @@
+ToneWerk by Michi71, the hybrid engine (engine/hybrid/src/core) and the clavinet bank image
+https://github.com/Michi71/ToneWerk
+tag v0.5.2 = commit 12d3a44b5d377fe7c2a0fbcd5f7f280c617958e7 (2026-12-16)
+files, unchanged: config.h, dsp.h, hybrid_bank.h, hybrid_bank.cpp, hybrid_player.cpp, hybrid_clav_bank.h (its header only:
+the bank's size and CRC; the generated array isn't used, the image is read from ../bank/clav.bank)
+bank: engine/hybrid/banks/clav.bank, 10368464 bytes, CRC-32 2ef67e42 (as hybrid_clav_bank.h says)
+not taken: engine.cpp / params.cpp (the whole-keyboard instrument; the adapter does its job for one key), the other three
+banks (27 MB of pianos), the Rhodes and reed engines, the MK8 effect chain, the JUCE plugin (the only C++20 part)
+licence: GPL-3.0-or-later (LICENSE, read in that commit; every source has its SPDX header)
+bank recording: "Lith's Realistic Clavinet" by Lithalean / Mike77154 (musical-artifacts), CC BY 3.0: the credit must go
+with any binary that carries the bank (ToneWerk docs/INSTRUMENTS.md)

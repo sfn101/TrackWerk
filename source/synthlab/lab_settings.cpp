@@ -92,6 +92,7 @@ bool load_settings(const std::string& path, Settings& out) {
         else if (key == "wheel_edits") in >> s.wheelEdits;
         else if (key == "synth_cores") in >> s.synthCores;
         else if (key == "audio_out") { std::getline(in >> std::ws, s.audioOut); }
+        else if (key == "roms_dir") { std::getline(in >> std::ws, s.romsDir); }
         else if (key == "pad") {   // pad <button> <button that does its job>
             int b = -1, by = -1;
             in >> b >> by;
@@ -156,6 +157,7 @@ bool save_settings(const std::string& path, const Settings& s) {
     if (!f) return false;
     f << "device " << s.device << "\noctave " << s.octave << "\nlayout " << s.layout << "\noutput_db " << s.outputDb << "\nsplit_layout " << kSplitLayoutVersion << "\nmidi_in " << s.midiIn
       << "\nsoundfont " << s.soundfont << "\nscale " << s.scaleRoot << " " << s.scale << "\naudio_out " << s.audioOut << "\nvisuals " << (s.visuals ? 1 : 0) << "\nwheel_edits " << (s.wheelEdits ? 1 : 0) << "\nsynth_cores " << s.synthCores << "\n";
+    if (!s.romsDir.empty()) f << "roms_dir " << s.romsDir << "\n";
     f << "accordion " << s.accSplit << " " << s.accRightFollow << " " << s.accChords << " " << s.accLatch << " " << s.accColour << " "
       << s.accStrum << "\naccordion_octaves " << s.accChordOct << " " << s.accMelodyOct << "\n";
     if (!s.accChordSet.empty()) f << "chord_set " << s.accChordSet << "\n";

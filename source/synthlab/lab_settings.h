@@ -57,6 +57,7 @@ struct Settings {
     bool wheelEdits = false; // the mouse wheel changes a knob (at its centre) or a slider (over its line); off: it only scrolls
     int synthCores = -1;     // helper threads for synth voices (specs/synth-cores.md): -1 Auto, 0 off, 1 to 3
     std::string audioOut;    // the audio output device's name, empty = the system's default
+    std::string romsDir;     // the ROM engines' folders' parent (roms.h), empty = <app root>/ROMS
     // Gamepad: pad[f] is the button that does button f's job (kPadButtons order); pad[f] == f = as printed.
     std::array<int, 12> pad{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
     // The accordion's switches (specs/accessible-accordion.md).

@@ -14,6 +14,8 @@
 
 namespace studio {
 
+struct RomSpec;   // rom_set.h
+
 // One knob. Values are bytes 0..255, stored in the instrument's synth parameter slots in this order.
 struct FolderControl {
     const char* name;
@@ -70,6 +72,7 @@ struct FolderSynthInfo {
     bool        variesPerNote = false;       // its noise is seeded per note (the voice's own note count), so a
                                              // struck note differs a little from the last: the Lab's check matches
                                              // its second note with a fresh voice's second note (the same seed)
+    const RomSpec* rom = nullptr;            // plays from the user's ROM files (rom_set.h); silent until they load
 };
 
 inline constexpr int kFirstFolderModel = 128;   // built-in models are 0..127

@@ -33,6 +33,7 @@ Batch 5's STK models were removed on 2026-12-08 except SHAKERS: TrackWerk will s
 - **STK** (core): its effects were left out of the core (JCRev, NRev, PRCRev, FreeVerb, Chorus, Echo, PitShift, LentPitShift): the rack's reverb, chorus and delay do them.
 - **SOLINA** (PicoVintage SM): the Behringer Solina's phaser (left out with upstream's own `SM_NO_PHASER` switch): the rack's phaser. The ensemble stays in the voice: it is the Solina's sound.
 - **VECTOR** (PicoVintage VS): the chorus / ensemble (`Fx::kChorus`, `kEnsemble`, `kVsChorus`, held off): the rack's chorus.
+- **JUNO-60** (PicoVintage J6): nothing aside. Its chorus stays in the voice as the panel's switch (Off / I / II / I+II): it is the Juno sound.
 
 ## Built ahead (not shown yet)
 
@@ -368,3 +369,17 @@ Batch 5's STK models were removed on 2026-12-08 except SHAKERS: TrackWerk will s
 - **Level:** trim ×2: first sound (Vector Pad) peak 0.43 at 220 Hz, 4 dB under the DX7.
 - **Built ahead:** stereo (the engine's own pan, L / R).
 - **Not proved:** no render against the Pico build or a VS.
+
+### 164 JUNO-60 (`pico_j6`)
+
+- **Source:** PicoFaceJ6, the Roland Juno-60 model from the same collection and commit, **GPL-3.0-or-later**. `include/juno`, `src/juno` and the README unchanged in `upstream/`; the panel, MIDI, patch store and RP2350 files aren't taken. Built with upstream's `JUNO_HOST_BUILD`.
+- **No double code:** its own engine; DCO POLY (TrackWerk's own DCO poly) stays.
+- **Port:** one Juno per voice, one key down: a voice card, the LFO, the high-pass, the chorus and the output stage. The chorus is stereo, heard as its mid. Bend range 2, transpose middle, LFO trigger Auto, Hold off are fixed. Owns its note-off (the contour's release). The engine's analog hiss (`JUNO_HISS_LEVEL`, after the voices) never stops, so the adapter writes silence once the key is up and no voice card sounds, or the voice would never end.
+- **Kept:** the chorus, as the panel's switch (Off / I / II / I+II): the Juno sound.
+- **Controls:** knob Patch: Knobs (the knobs play) or one of the 56 factory patches (the owner's manual's chart; the patch knobs rest). The arpeggiator and Volume are the instrument's, as on the Juno, so they play in both. Macros move the patch or the knobs, centre = as stored: A VCF frequency, B resonance, C the contour's attack, decay and release together. Knobs: Patch, Arpeggio, Arp mode, Arp range, Arp rate, Chorus, DCO range, Saw, Pulse, PWM, Sub level, VCF env (shown); LFO rate and delay, DCO LFO, PWM mode, Noise, HPF, VCF frequency, resonance, polarity, LFO and keyboard, VCA level and mode, the ADSR, Tune, Volume (hidden). With one key down the arpeggiator runs that key over its octave range; switching it re-presses the held key (the engine lets go of the keys).
+- **Presets:** 16: 15 factory patches (Strings 1, Organ 1, Brass, Piano 1, Harpsichord 1, Synth Harp, Bass 1, Clavichord 1, Pizzicato Snd1, Trumpet, Flute, Funny Cat, PWM Chorus, Space Harp, Synth Drum) and Popcorn Arp (Popcorn with the arpeggiator Up / Down over 2 octaves).
+- **Caveat:** `JUNO_VOICES` is 6 in the engine, so each TrackWerk voice carries five idle voice cards (their memory, and whatever an idle card costs, is in the CPU figure below).
+- **CPU:** 0.47 % (still) / 0.48 % (moving) per voice, 1.4× DCO POLY (0.34 %). Miyoo Mini estimate 34 %.
+- **Level:** trim ×7: first sound (Strings 1) peak 0.46 at 220 Hz, 4 dB under the DX7.
+- **Built ahead:** the stereo chorus (L / R).
+- **Not proved:** no render against the Pico build or a Juno.

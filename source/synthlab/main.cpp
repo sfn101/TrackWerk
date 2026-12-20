@@ -1295,6 +1295,7 @@ struct Lab {
         case SDL_SCANCODE_5:   // the left pinky's bottom tap: Split, the chords' octave low / middle / high
             if (!set.accSplit) return true;                     // Both hands: one octave, nothing to do
             set.accChordOct = set.accChordOct >= 1 ? -1 : set.accChordOct + 1;
+            lastVoicing.clear();   // voice leading would keep the old octave's voicing where the ranges overlap
             break;
         case SDL_SCANCODE_X: if (set.accSplit) set.accRightFollow = !set.accRightFollow; else set.accChords = !set.accChords; break;
         case SDL_SCANCODE_TAB: set.accColour = !set.accColour; break;
@@ -3496,7 +3497,7 @@ int draw_accordion(Lab& lab, const char* id, float height, bool mapping, bool* h
     if (st.accSplit) {
         const int chordStep = box(2.3f, "CHORDS", kChordOct[std::clamp(st.accChordOct, -1, 1) + 1], 5.1f, 5.97f);
         const int melodyStep = box(2.3f, "MELODY", fmt("C%d", st.accMelodyOct), 6.03f, 6.9f);
-        if (chordStep) { lab.set.accChordOct = std::clamp(st.accChordOct + chordStep, -1, 1); lab.save_settings(); }
+        if (chordStep) { lab.set.accChordOct = std::clamp(st.accChordOct + chordStep, -1, 1); lab.lastVoicing.clear(); lab.save_settings(); }
         if (melodyStep) lab.octave_step(melodyStep);
     } else if (const int octStep = box(2.3f, "OCTAVE", fmt("C%d", st.octave))) {
         lab.octave_step(octStep);
@@ -4838,7 +4839,8 @@ bool check_accordion(Lab& lab, const std::string& root, std::FILE* f) {
         const std::vector<int> cLow = chordNotes(kA);
         splitOk = splitOk && lab.set.accChordOct == -1 && cLow == std::vector<int>{24, 36, 40, 43} && melody() == m0;
         lab.accordion_key(SDL_SCANCODE_5, true);
-        splitOk = splitOk && lab.set.accChordOct == 0 && lab.set.accSplit && lab.set.accPage == 0;   // 5 is no longer Split / Both
+        splitOk = splitOk && lab.set.accChordOct == 0 && lab.set.accSplit && lab.set.accPage == 0 &&
+                  chordNotes(kA) == c0;   // 5 is no longer Split / Both; low back to middle plays middle again
         for (int o = 0; o < 10; ++o) lab.octave_step(1);   // held to the top: every melody note stays in range
         bool inRange = lab.set.accMelodyOct == lab::kMelodyOctMax;
         lab.melodyUp = true;

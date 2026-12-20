@@ -1,0 +1,8 @@
+Aeolus pipe organ, as the aeolus_plugin JUCE port carries it
+https://github.com/Archie3d/aeolus_plugin
+commit 1d18ce8eb64974b2744e0a3adde87fc3590ef3ed (2025-05-31)
+Aeolus by Fons Adriaensen (2003-2013); plugin port by Arthur Benilov (2021)
+licence: GPL-3.0-or-later (LICENSE.txt, read in that commit; every file's header says "version 3 ... or any later")
+files (reference only, not compiled: .cpp renamed .cpp.ref): Source/aeolus/addsynth.*, rankwave.*, scale.*, voice.*,
+  dsp/chiff.*, dsp/adsrenv.*; Resources/configs/default_organ.json (stop gains and chiff);
+  stops/*.ae0: 15 of Resources/stops, unchanged (compiled in: synth.cmake turns them into a byte table)

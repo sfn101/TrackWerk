@@ -15,7 +15,7 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 | 4 | Plaits Alt: Analog Clap, Analog Percussion, Undertow, Scanned, Phase Flock (5); a Plaits Palette core | Done |
 | 5 | STK: Saxofony, Clarinet, Flute, ModalBar, Sitar, Mandolin, Wurley, Brass, Shakers, E.GUITAR / E.BASS (6) | Done |
 | 6 | 808 BASS (7), SOPHIE (8), OPEN303 (17) | Done |
-| 7 | WARP WAVETABLE (8a), ACCORDION / HARMONICA (8c): our own | To do |
+| 7 | WARP WAVETABLE (8a), ACCORDION / HARMONICA (8c): our own | Done |
 | 8 | PIPE ORGAN, Aeolus (8b); PADsynth (10) | To do |
 | 9 | PicoVintage: SM (9), VS (12), J6 (12a), YC (13); poly shoot-out Pico OB vs mda JX10 (11) | To do |
 | 10 | CLAVINET (14), MONK (15), MME (16) | To do |
@@ -348,3 +348,15 @@ Batch 5's STK models were removed on 2026-12-08 except SHAKERS: TrackWerk will s
 - **Built ahead:** nothing (mono).
 - **Open, for the user:** the user's own tables need the "your own wavetables" loader (a WAV cut into up to 15 frames of 128 samples, integrated with Plaits' recipe in `plaits/resources/wavetables.py`, stored with the song like a sample). It isn't built: where the file lives and how it's picked is that roadmap item's design (the Advanced page). Until then bank 4 plays Plaits' shuffle, as P WAVETABLE's does.
 - **For the move into the app:** no new licence notice (Plaits is already in it). Help for each knob and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (the warped cycle, none yet).
+
+### 159 ACCORDION (`accordion`)
+
+- **Source:** our own code (GPL-3.0-or-later). Plaits' band-limited `Oscillator` (pulse) and stmlib's `Svf`, both in `vendor/mutable` already. No new third-party code.
+- **No double code:** no engine copied. Not the Lab's accordion controller (`synthlab/accordion.cpp`, a way of playing that stays in the Lab): this is the instrument's sound. No model plays beating reed pairs: P STRING MACHINE and the organs are other families.
+- **Engine:** up to five reeds a note, stacked the way an accordion's registers do it: low reed 16' (an octave down), middle reed 8', a musette pair (two more 8' reeds, one sharp and one flat by the same number of cents, 0–40, beating against the middle one: the "wet" French tuning), high reed 4' (an octave up). Each reed is a band-limited pulse whose width narrows from 0.42 to 0.12 as Tone rises, through one pole at 2–32 harmonics. A reed set to 0 isn't rendered. The sum goes through a body: three fixed band-pass resonances (Accordion 700/1500/3100 Hz, Bandoneon 450/1150/2400, Harmonica 950/1900/3600, Melodica 1200/2600/4500, set by ear from the instruments' spectra, not measured), with breath noise (Air), mixed against the dry reeds (Body amount). The level is normalised to the reeds sounding, so registers sound about as loud as each other. A ~10 Hz DC blocker (narrow pulses carry an offset). Held: the bellows are the instrument's envelope, and a reed stops as soon as its air does, so the instrument's release is right; no `ownsRelease`. Vibrato, bellows shake and tremolo come from the instrument's mods (the modular rule).
+- **Controls:** macros A Musette (the pair's detune, dry to wet), B Tone, C Body (body amount) (centre = as stored). Knobs, all shown: Low reed 16', Middle reed 8', Musette pair, High reed 4', Musette detune, Tone, Body (Accordion, Bandoneon, Harmonica, Melodica), Body amount, Air.
+- **Presets:** 12 registers: Bandoneon Tango (8' + 4', dry, the bandoneon's octave pair), Bandoneon Dark (16' + 8'), Musette Wet (three 8' reeds, ±27 cents), Musette Swing (±11 cents), Folk Accordion, Master (every reed), Bassoon, Clarinet, Oboe Piccolo, Harmonica Blues, Tremolo Harmonica (a beating pair, as a tremolo harp has), Melodica. Not tuned by ear yet.
+- **CPU:** 0.25 % (still) / 0.33 % (moving) of a PC core per voice (`--bench`, Bandoneon Tango: two reeds), about the DX7 (0.24 % in this run), under P WAVETABLE (0.37 %). Master (five reeds) costs more. Miyoo Mini estimate 23 % (4 voices fit).
+- **Level:** peaks 0.46–0.83 over every preset at 55–1760 Hz with the macros parked and sweeping (the musette registers the loudest, when the pair beats in phase), RMS 0.14–0.27, no NaN; the Lab's check: peak 0.44 on Bandoneon Tango. Brightness 1.4–2.9 kHz.
+- **Built ahead:** nothing (mono). A stereo version would spread the musette pair left and right.
+- **For the move into the app:** no new licence notice. Help for each knob and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (the register's reeds, as on an accordion's switch, none yet).

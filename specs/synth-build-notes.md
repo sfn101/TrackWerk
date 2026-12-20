@@ -33,6 +33,7 @@ Batch 5's STK models were removed on 2026-12-08 except SHAKERS: TrackWerk will s
 - **STK** (core): its effects were left out of the core (JCRev, NRev, PRCRev, FreeVerb, Chorus, Echo, PitShift, LentPitShift): the rack's reverb, chorus and delay do them.
 - **SOLINA** (PicoVintage SM): the Behringer Solina's phaser (left out with upstream's own `SM_NO_PHASER` switch): the rack's phaser. The ensemble stays in the voice: it is the Solina's sound.
 - **VECTOR** (PicoVintage VS): the chorus / ensemble (`Fx::kChorus`, `kEnsemble`, `kVsChorus`, held off): the rack's chorus.
+- **ORGAN** (PicoVintage YC): the distortion and the reverb (held at 0): the rack's Distortion and Reverb. Vibrato / chorus and the rotary stay in the voice (the organ's sound; the rack spec isn't written yet, so whether it gets a rotary is open).
 - **JUNO-60** (PicoVintage J6): nothing aside. Its chorus stays in the voice as the panel's switch (Off / I / II / I+II): it is the Juno sound.
 
 ## Built ahead (not shown yet)
@@ -383,3 +384,19 @@ Batch 5's STK models were removed on 2026-12-08 except SHAKERS: TrackWerk will s
 - **Level:** trim ×7: first sound (Strings 1) peak 0.46 at 220 Hz, 4 dB under the DX7.
 - **Built ahead:** the stereo chorus (L / R).
 - **Not proved:** no render against the Pico build or a Juno.
+
+### 165 ORGAN (`pico_yc`)
+
+- **Source:** PicoFaceYC, the Yamaha reface YC model (five organ types) from the same collection and commit, **GPL-3.0-or-later**. `include/yc_engine` (header-only), `effects/ram_hot.h` and the README in `upstream/`. Replaces setBfree in the plan (setBfree was never built, so nothing is removed).
+- **No double code:** its own engine; no other organ model exists (PIPE ORGAN, batch 8, is a different instrument).
+- **Vendor changes (marked `// TrackWerk:`, guarded, listed in `upstream/COMMIT`):** `YC_SAMPLE_RATE_HZ` (`yc_core.h`, `yc_rotary.h`: the engine assumed 44.1 kHz; 48 kHz and its 800 Hz rotary crossover constant) and `YC_WAVE_TABLE` (`yc_wavetable.h`, `yc_tonegen.h`, `yc_percussion.h`: each voice reads its own wave's const table instead of the one RAM mirror upstream shares between voices). Without the two defines the files build exactly as upstream.
+- **Port:** one engine per voice, one key down: the tone generator (nine footages), percussion, vibrato / chorus and the rotary (stereo, heard as its mid), rendered by `yc_engine_render_block`. Every note strikes the percussion (one key per voice: "nothing held before" is always true). Owns its note-off (the keys' 3 ms release).
+- **Kept:** vibrato / chorus and the rotary: the organ's sound.
+- **Effects aside:** the distortion and the reverb (held at 0).
+- **Controls:** macros A Rotary (Off / Stop / Slow / Fast), B Vibrato depth (0–4), C Swell (the expression pedal). Knobs: Wave (H, V, F, A, Y: the five organs), the nine drawbars 16' to 1' (0–6), Percussion, Perc harmonic (shown); Perc length (0–4), Vibrato / chorus, Octave (−2..+2), Volume (hidden).
+- **Presets:** 10: Jazz Tonewheel, Full Drawbars, Gospel, Ballad, Perc Jazz, Bright Rock, Vox Continental, Farfisa, Ace Tone, Yamaha YC. Not tuned by ear yet.
+- **Caveats:** the waves are 2048-sample tables, not band-limited, so high notes may alias (guideline 5; a mip-mapped table if the listen hears it). The engine's reverb state (18 KB, unused) stays in each voice, because its render takes it.
+- **CPU:** 0.29 % (still) / 0.23 % (moving) per voice. Miyoo Mini estimate 20 %.
+- **Level:** trim ×2.5: first sound (Jazz Tonewheel) peak 0.46 at 220 Hz, 4 dB under the DX7.
+- **Built ahead:** the stereo rotary (L / R).
+- **Not proved:** no render against the Pico build or a reface YC.

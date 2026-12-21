@@ -19,6 +19,7 @@
 #include <cstdio>
 #include <cstring>
 #include <new>
+#include "sample-interp.h"
 #include "studio/folder_synth.h"
 #include "rom.h"
 
@@ -123,11 +124,13 @@ public:
         for (int i = 0; i < frames; ++i) {
             while (phase_ >= 1.f) {
                 if (pos_ >= kBlock) { eng_.render(buf_, kBlock); pos_ = 0; }
-                prev_ = cur_;
-                cur_ = buf_[pos_++];
+                std::memmove(hist_, hist_ + 1, sizeof(float) * 7);
+                hist_[7] = buf_[pos_++];
                 phase_ -= 1.f;
             }
-            out[i] = prev_ + (cur_ - prev_) * phase_;
+            // SINC 8 between the engine's samples, as its DAC's reconstruction filter: linear interpolation
+            // left the images (f mirrored to rate - f, 16-21 kHz) only about 8 dB down, a gritty top end.
+            out[i] = interp_read(hist_, 8, 3, phase_, INTERP_SINC8, 1.f);
             phase_ += kStep;
         }
     }
@@ -168,7 +171,7 @@ private:
     bool strike_ = false;
     float buf_[kBlock] = {};
     int pos_ = kBlock;
-    float phase_ = 1.f, prev_ = 0.f, cur_ = 0.f;
+    float phase_ = 1.f, hist_[8] = {};   // the engine's last 8 samples; the read sits between [3] and [4]
 };
 
 static_assert(sizeof(Voice) <= studio::kFolderVoiceBytes && alignof(Voice) <= 16, "the voice must fit the synth's memory");

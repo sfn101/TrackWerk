@@ -154,13 +154,16 @@ MODS, so a change on one shows on the other.
 - **Pages, never scrolling** (decided with the user 2026-12-21): at most 12 knobs a page (4 rows of 3), so every
   control sits in the same place each time. The page bar names every page and shows `3 / 6`.
   - A group with more than 12 different controls splits into numbered pages: `OSC 1`, `OSC 2`.
-  - Repeated parts (operators, voices, layers, partials) are a **table**: one row per setting, one column per
+  - Repeated parts (operators, voices, layers, partials) are a **table** only when splitting them into pages would
+    make too many pages (the DX7's 6 operators x ~21 settings); a synth with few repeated parts keeps plain pages.
+    In a table each part has its own colour from the theme (header chip, column tint, value bars, its box in the
+    algorithm diagram); a part switched off is greyed: one row per setting, one column per
     part, so one setting is seen and balanced across all parts at once. The D-pad moves by cell. Example, DX7:
     pages `VOICE` (algorithm, feedback, pitch envelope, LFO), `OSC` (LEVEL, RATIO, FINE, DETUNE, MODE, ON for
     OP1-OP6), `ENV` (rates and levels 1-4), `SCALE` (key scaling, velocity, rate scaling). Six columns of about
     80 px fit 499 px. A table also splits into numbered pages when it has more than 12 rows.
   - Pictures: `drafts/studio-advanced-in-frame.png` (OB POLY, knob pages), `drafts/studio-advanced-dx7-table.png`
-    (DX7 OSC table).
+    (DX7 OSC table), `drafts/studio-advanced-dx7-colour.png` (DX7 with operator colours).
 - **Every control kind** of `synth_controls.h`: knobs (CONTINUOUS, NOTCHED), lists (A + LEFT/RIGHT steps, A opens the
   list), switches (A toggles), text (FROGGY's words, the QWERTY keyboard). An inactive control is drawn DIM with its
   reason in the status line (`synth_control_inactive_reason`).

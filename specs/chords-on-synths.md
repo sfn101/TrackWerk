@@ -20,7 +20,7 @@ Studio synth only the root sounds. Make every chord command play its chord on sy
   2. **Every other synth:** the chord's extra notes play in extra synth voices from the tail pool
      (`new-note-action.md`), one per extra note, each a copy of the instrument's synth with the same settings,
      started in the same block. Strum (`ARC`) delays apply as for samples.
-- **On `VOICES: NORMAL`** (handhelds by default, no tails) case 2 plays the root only, as today, and PERFORM shows
+- **On `VOICE MODE: MONO`** (handhelds by default, no tails; typing a chord on such a synth asks to switch to POLY, see `new-note-action.md`) case 2 plays the root only, as today, and PERFORM shows
   `CHORDS: ROOT`. Chord engines (case 1) play the full chord on every device. This keeps handhelds' CPU unchanged.
 - **Mono synths stay mono:** a synth whose info says it is monophonic by nature (ACID BOX, the 303 type, SID's
   single voice, MD MINI in mono mode) plays the root only and its page says `CHORDS: ROOT ONLY`.
@@ -49,15 +49,16 @@ No new screen. PERFORM's track tile shows `CHORDS: ROOT` when tails are off and 
 ## File format and version
 
 No format change: `CHD`/`CH2`-`CH4` and the chord list already save. Songs that already have CHD on a synth sound
-fuller after this change. That is the agreed intent, but it changes old songs: see the question below.
+fuller after this change (in POLY). That is the agreed intent and the user accepted it (2026-12-21); it goes in the
+release notes.
 
 Upstream cost: none new (upstream plays the root on synths, as before).
 
 ## Platforms
 
 - Chord engines: no change.
-- Other synths: CPU × number of chord notes, only with tails on (MORE / MOST). Windows and Android are the target;
-  handhelds keep the root unless the user raises `VOICES`.
+- Other synths: CPU × number of chord notes, only in POLY. Windows and Android are the target;
+  handhelds keep the root unless the user switches to POLY.
 
 ## Real time
 
@@ -77,12 +78,12 @@ Upstream cost: none new (upstream plays the root on synths, as before).
 - Every golden without CHD on a synth renders bit for bit the same.
 - CHD on a synth with tails: equals the root voice plus three voices at the chord's ratios, at √4 gain.
 - P CHORD with a song chord: plays exactly the chord's notes (pitch check by FFT on a host render).
-- NORMAL: root only, bit-identical to today.
+- MONO: root only, bit-identical to today.
 
 ## Help
 
 Update `CHD`/`CH2`-`CH4`'s SELECT help and FX helper line ("plays on synths too; root only on mono synths and with
-VOICES NORMAL"), the CHORD screen help, Studio's chord engine entries in `studio_help.cpp`, and the manual's chord
+VOICE MODE MONO"), the CHORD screen help, Studio's chord engine entries in `studio_help.cpp`, and the manual's chord
 section.
 
 ## Out of scope
@@ -91,5 +92,5 @@ section.
 
 ## For the grill-me
 
-- Old songs with CHD on a synth will sound fuller. Accept, or play the old way in songs saved before this change?
-  Recommendation: accept (it is the agreed intent, and such songs were written expecting a chord).
+- **Decided 2026-12-21: accepted.** Old songs with CHD on a synth sound fuller once chords play on synths (in POLY;
+  in MONO they stay root-only). CHD was always meant as a chord. Say so in the release notes.

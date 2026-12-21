@@ -7,6 +7,10 @@ to change. Decisions made here by the spec writer, open to the user's review.
 
 ## Every tab (fixed once, by `ui-redesign.md`)
 
+**Words (decided 2026-12-21):** the Studio keeps the standard words real audio software uses (FX, ENV, LFO, FILTER,
+AMP, OSC, MOD, THRESHOLD, RATIO, ATTACK, RELEASE, DENSITY, SEED…). This audit fixes layout, paging and key words,
+not vocabulary; any plain-word rename below was withdrawn.
+
 - **Wrong:** the logo block ("TrackWerk / Kid Bunka", upstream's author) takes a quarter of the screen; the tab row
   is in a different place on SYNTH (one row), MASTER / PUNCH / FX (2 × 4 block, top left) and DRUMLAB / SOURCES (top
   right); `B + SELECT SECTIONS` and `PLAYING` repeat what the rail shows; two hint rows with each tab's own words.
@@ -30,8 +34,8 @@ to change. Decisions made here by the spec writer, open to the user's review.
   - Its place: with the instrument rack (`instrument-effects.md`) and the track rack (`track-inserts.md`), "FX" now
     means three things.
 - **Change:**
-  - Rename the tab **SPACE** (what it is: the shared texture/space effect on the whole mix), to keep it apart from
-    the racks. Its `.ptp` data is unchanged.
+  - The tab keeps its name **FX**, the standard audio word (decided 2026-12-21: no renames to non-standard words).
+    Its `.ptp` data is unchanged.
   - One switch: `MODULE OFF` replaces BYPASS and ACTIVE; ACTIVE goes (old songs: ACTIVE OFF loads as MODULE OFF).
   - COLOR and TEXTURE get the MODULE's own names on screen (for example TAPE: `WEAR`, `FLUTTER`), from a table per
     module in `studio/rack.*`; the stored values are the same.
@@ -50,14 +54,13 @@ to change. Decisions made here by the spec writer, open to the user's review.
   - The orange curve ignores the theme.
 - **Change:**
   - The screen shows the whole master chain in signal order, one section rule each, so MIXER and MASTER are two
-    views of one chain: `MASTER: EQ › OTT › SATURATE › SQUEEZE › WIDTH › LIMIT › OUT` (MIXER keeps its short rows
+    views of one chain: `MASTER: EQ › OTT › SAT › COMP › WIDTH › LIMIT › OUT` (MIXER keeps its short rows
     and gets `MASTER >` to jump here). No setting moves; only the order is drawn.
   - One switch: preset `OFF` replaces ACTIVE.
   - The dynamics curve is a picture box in SIGNAL colour.
-- **Wording (label → new):** SATURATION → `WARMTH`; COMP THRESHOLD → `SQUEEZE FROM` (dB); COMP RATIO → `SQUEEZE
-  AMOUNT`; ATTACK / RELEASE → `GRAB` / `LET GO` (ms); STEREO WIDTH → `WIDTH`; HIGH PASS → `LOW CUT`; Output →
-  `GAIN`; Peak ceiling → `CEILING`. The help keeps the engineering name in brackets for those who know it
-  (`SQUEEZE AMOUNT (ratio)`).
+- **Wording:** keep the standard audio names (SATURATION, COMP THRESHOLD, COMP RATIO, ATTACK, RELEASE, STEREO WIDTH,
+  HIGH PASS, OUTPUT, PEAK CEILING). Decided 2026-12-21: no plain-word renames; only the layout and the chain order
+  change.
 
 ## PUNCH
 
@@ -100,12 +103,11 @@ to change. Decisions made here by the spec writer, open to the user's review.
   - Paging with **R + LEFT/RIGHT** like every tab (GROOVE, SOUNDS); L + LEFT/RIGHT stays as an alias for one release,
     then goes.
   - The grid a picture box on the right (or full width in wide mode); settings as a list on the left.
-  - Actions as words: `NEW PATTERN >` (was GENERATE), `LISTEN >` (PREVIEW), `ADD TO SONG >` (APPLY); the second press
+  - Actions keep their names, as words with `>`: `GENERATE >`, `PREVIEW >`, `APPLY >`; the second press
     is asked in the status line: `PRESS A AGAIN TO ADD 2 BARS AT SONG ROW 10`.
   - Step FX from `drumlab-step-fx.md` live in Step Edit, as that spec says.
-- **Wording:** `Sources` → `SOUNDS` (they are the lane sounds; "Sources" is another tab); `Density` → `BUSY`;
-  `Variation` → `CHANGE`; `Fill` → `FILLS`; `Humanize` → `LOOSE`; `Seed` → `TAKE` (a number you can step to get the
-  same pattern back). Help keeps the old words in brackets once.
+- **Wording:** keep the standard names (SOURCES, DENSITY, VARIATION, FILL, HUMANIZE, SEED), in capitals. Decided
+  2026-12-21: no plain-word renames. Only the layout, paging and the two-press APPLY note change.
 
 ## SOURCES
 
@@ -117,9 +119,8 @@ to change. Decisions made here by the spec writer, open to the user's review.
     tracks, transport), **CUT** (IN / OUT, clip, record live, save). No step counter.
   - The credit line scrolls on the cursor row only.
   - The ticker goes.
-- **Wording:** `Provider` → `FROM`; `License filter` → `ONLY FREE TO USE` ON / OFF (ON hides NC, ND and unknown terms);
-  `Quick clip` → `CLIP FROM HERE`; `Render + Edit` → `SAVE CLIP >`; `Save last` → `SAVE LAST MINUTE >`; `LOADED` →
-  `DOWNLOADED`; `Target slot` → `SLOT`.
+- **Wording:** keep the existing names (PROVIDER, LICENSE FILTER, QUICK CLIP, RENDER + EDIT, SAVE LAST, TARGET SLOT),
+  in capitals. Decided 2026-12-21: no plain-word renames.
 
 ## HARMONY
 
@@ -132,8 +133,8 @@ to change. Decisions made here by the spec writer, open to the user's review.
     editing on HARMONY beyond picking.
   - Slots show the degree and the chord: `ii  Dm7`; a locked slot shows `LOCK` in ACCENT 2.
   - The voicing graph is a picture box with the note names (as today) in SIGNAL.
-- **Wording:** `HARMONY / CHORD MACHINE` → `HARMONY`; `Generate` → `NEW CHORDS >`; `Loop` → `LISTEN >`; `Write` →
-  `WRITE TO PHRASE >`; `SHAPE` stays (the chord's kind: major 7…); `VOICING` → `SPREAD` (how the notes are stacked).
+- **Wording:** `HARMONY / CHORD MACHINE` → `HARMONY` (one name). GENERATE, LOOP, WRITE, SHAPE and VOICING stay
+  (standard words); only capitals and `>` for actions.
 
 ## SAMPLE GRANULAR (opened from SYNTH)
 
@@ -146,7 +147,7 @@ to change. Decisions made here by the spec writer, open to the user's review.
   - Grain presets open in the sound browser (FACTORY, YOURS, stars), one browser in the app.
   - The waveform's VIEW / POSITION modes: R + UP/DOWN zooms (as the sample editor), A + LEFT/RIGHT moves POSITION;
     no mode switch.
-- **Wording:** `Freeze` stays; `Scan` → `PLAYING AT`; `.ptgrain settings-only` → `SAVE SETTINGS` / `SAVE WITH SOUND`.
+- **Wording:** `Freeze` stays; `Scan` stays; `.ptgrain settings-only` → `SAVE SETTINGS` / `SAVE WITH SOUND`.
 
 ## Controls that change
 

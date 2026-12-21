@@ -144,10 +144,15 @@ Each drawn by one function in a new `ui/style.h` (calls into `Canvas`), used by 
 - Nothing else moves unless it shows data (meters, scope, visuals).
 - **SETTINGS > MOTION: OFF / CALM / SHOW**, default CALM. OFF: nothing moves but data. CALM: the four timings
   above. SHOW: CALM plus the scene animations, the splash and the attract demo (today's Motion ON). The existing
-  `sceneMotion` setting maps ON → SHOW, OFF → OFF, so nobody's choice changes on update.
+  `sceneMotion` setting maps OFF → OFF, and **ON → CALM** like everyone else (decided 2026-12-21: CALM is the default for
+  everyone, including people who had Motion ON; no migration to SHOW). A user who wants the scene animations, the
+  splash and the idle demo again picks SHOW once.
 
 ### The frame
 
+- **OPEN (2026-12-21): the Studio inside the frame is not decided.** Waiting for the user after a picture comparison
+  (Studio in the frame, 499 px, against the Studio full-screen, restyled only). Everything below and in
+  `studio-redesign.md` that says "the Studio sits in the frame" is the recommendation, not a decision.
 - **Every screen keeps the frame:** scope strip on top, navigation rail beside, key bar at the bottom. This now
   includes the **Studio** (its tabs live in the editor area like any screen), Drumlab and Sources: the user's rule
   is that the nav side panel is always shown. Exceptions stay the two full-screen tools of `wide-mode.md`: the

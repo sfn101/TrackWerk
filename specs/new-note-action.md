@@ -35,19 +35,26 @@ External MIDI instruments don't show them (the synth on the other end decides).
 - Works in tables (row's x acts at that tick).
 - `OFF` and `KIL` keep acting on the **current** note only, as today. To cut the tails too: `NNA 10`.
 
-### SETTINGS: `VOICES`
+### SETTINGS: `VOICE MODE` (MONO / POLY)
 
-A device row in SETTINGS > AUDIO, saved in `settings.json`, never in the song.
+Decided 2026-12-21; replaces the earlier VOICES steps (NORMAL / MORE / MOST). A device row in SETTINGS > AUDIO,
+saved in `settings.json`, never in the song.
 
-| Value | Song voices | Tails | Where it's the default |
+| Value | What it does | Tails | Default on |
 |---|---|---|---|
-| NORMAL | 8 | 0 (NNA acts as CUT, OFF and FADE still play the release/fade on the main voice until the next note starts) | Linux handhelds |
-| MORE | 8 | 8 | Android |
-| MOST | 8 | 24 | Windows, Linux desktop |
+| MONO | One note at a time per track, exactly like the M8: a new note cuts the one before it. NNA acts as CUT (OFF and FADE still play the release/fade on the main voice until the next note starts). Costs no extra CPU. | 0 | Linux handhelds |
+| POLY | Notes can ring on after a new one starts, as on other trackers that have polyphony: NNA, chords on synths and layers all work. Costs CPU for each ringing voice. | up to 24 (8 on Android) | Android, Windows, Linux desktop |
 
-The preview voice is always extra. A row change applies at once (voices are pre-made, see Real time). A song
-whose NNA settings want tails on NORMAL plays as CUT; PERFORM shows `TAILS OFF` in its CPU tile so nobody wonders.
-No warning box: the song still plays correctly, only shorter.
+The user can change it on any device. The row's help says it plainly: "MONO: one note per track, like the M8.
+POLY: notes can overlap (NNA, chords on synths, layers). Uses more CPU." The preview voice is always extra. A row
+change applies at once (voices are pre-made, see Real time).
+
+**The pop-up (only for features that truly need POLY).** When the user turns on something that does nothing in MONO
+while the device is in MONO, a box asks `THIS NEEDS POLY VOICES. SWITCH TO POLY?`: A switches the setting and keeps the
+change, B keeps MONO and cancels the change. It shows for: an instrument NNA other than CUT, a LAYER, and typing
+`CHD`/`CH2`-`CH4` on a row whose instrument is a synth that is not a chord engine. Never for anything that works in
+MONO, and never switched silently. Loading a song does not ask: a song that wants POLY plays correctly but shorter
+in MONO, and PERFORM shows `MONO: TAILS OFF` in its CPU tile so nobody wonders.
 
 ## Screens
 
@@ -73,15 +80,15 @@ Nothing audible is shortened by rule 1. Rule 2 shortens the quietest sound, as I
 
 ## Platforms
 
-- Handhelds: NORMAL by default, so no change in CPU and no change in sound for existing songs. A user can choose
-  MORE on a strong handheld (RG505 at full speed).
+- Handhelds: MONO by default, so no change in CPU and no change in sound for existing songs. A user can choose
+  POLY on a strong handheld (RG505 at full speed).
 - Android and Windows: cost grows with tails actually ringing; PERFORM's PEAK meter shows it.
 - Memory: a tail is a full `Voice` (sampler, synth, SoundFont state). 24 tails ≈ 24 × today's voice size, made once
   at start.
 
 ## Real time
 
-- All tail voices are allocated at start for the MOST size, so changing `VOICES` never allocates. The row only
+- All tail voices are allocated at start for the POLY size, so changing `VOICE MODE` never allocates. The row only
   changes how many the allocator may use (an atomic int read once per block).
 - Handing a note to a tail is a move of state between pre-made voices on the audio thread, no allocation.
 - SoundFont tails: TinySoundFont already keeps releasing notes alive per channel; NNA OFF on a SoundFont is a plain
@@ -93,12 +100,12 @@ Nothing audible is shortened by rule 1. Rule 2 shortens the quietest sound, as I
 
 ## Renders and exports
 
-Renders, stems and resample use the device's `VOICES` value? **No:** renders always use MOST, so a song renders
-the same on every device. Live playback on NORMAL may differ from the export; the manual says so.
+Renders, stems and resample use the device's `VOICE MODE`? **No:** renders always use POLY, so a song renders
+the same on every device. Live playback in MONO may differ from the export; the manual says so.
 
 ## Owns / doesn't own
 
-- Owns: NNA, DUP, the tail pool, the `VOICES` setting, the tail cap.
+- Owns: NNA, DUP, the tail pool, the `VOICE MODE` setting and its pop-up, the tail cap.
 - Doesn't own: chords (a CHD chord stays inside one voice, `sampler-voice.h` chord playheads); Layer instrument
   (`layer-instrument.md` counts its layers against this pool); Synth voices on spare cores (`synth-cores.md`).
 - Needed by: IT import (`song-imports.md`), Chords on synths beyond the chord engines.
@@ -108,11 +115,12 @@ the same on every device. Live playback on NORMAL may differ from the export; th
 - Every existing golden renders bit for bit the same (default CUT, no tails).
 - Host checks: CONT keeps a sine ringing under the next note; OFF plays the release; FADE reaches silence in
   120 ms; DUP CUT stops a same-note tail; `NNA 10` cuts tails; the cap ends a −80 dB tail before a loud one.
-- A render on NORMAL and on MOST gives the same file (renders use MOST).
+- A render in MONO and in POLY gives the same file (renders use POLY). The pop-up shows only for the three features
+above, and B leaves the song and the setting unchanged.
 
 ## Help
 
-- SELECT help for `NNA`, `DUP` (INSTRUMENT) and `VOICES` (SETTINGS) in `help_text.h`.
+- SELECT help for `NNA`, `DUP` (INSTRUMENT) and `VOICE MODE` (SETTINGS, with the pop-up text) in `help_text.h`.
 - `NNA` FX helper line in `fx_helper.h`; manual rows for the command, the instrument rows and the setting, and a
   short "notes that ring on" section.
 

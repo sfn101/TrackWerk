@@ -20,7 +20,7 @@ marks it **Used** here in the same branch.
 Branch `chord-editor` gives `CH2`, `CH3`, `CH4` the codes `0x41`-`0x43`. On `main`, `0x43` is already **LEG**
 (format 4, `specs/pockettracker-imports.md`), and `0x41`/`0x42` are PocketTracker's TMB and CLR, which our
 PocketTracker import may take later. A song with LEG would play CH4 chords after the merge, and the other way round.
-**Fix in `chord-editor` before it merges:** CH2, CH3, CH4 move to `0x80`, `0x81`, `0x82`. Songs saved by test
+**Required before `chord-editor` merges (decided 2026-12-21; the code fix is its own task, done on that branch):** CH2, CH3, CH4 move to `0x80`, `0x81`, `0x82`. Songs saved by test
 builds of that branch are converted once on load (a `0x41`-`0x43` command in a song that has no LEG and was saved
 by a `chord-editor` test build); nothing released is affected. The same branch also saves its chords and CH2-CH4
 as song **format 4**, which `main` already gives to LEG: at the merge it takes the next format number instead.

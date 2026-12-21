@@ -15,7 +15,9 @@ picoTracker, with the why behind each.
 
 - **GitHub Pages on `sfn101/TrackWerk`**, from a `site/` folder at the repo root, published by our own workflow.
   Free, no server, and the downloads are the fork's own releases.
-- **Upstream's site is retired from our repo:** `docs/site/` and `publish-trackwerk-website.yml` are removed in the
+- **Timing (decided 2026-12-21):** this is the **last** roadmap item, done after the software is finished. Until
+  then `docs/site/` and `publish-trackwerk-website.yml` stay untouched.
+- **Upstream's site is retired from our repo,** with this item: `docs/site/` and `publish-trackwerk-website.yml` are removed in the
   same branch (they stay in git history). The README's links point to the new site.
 - Plain HTML and CSS, no build tool, no JavaScript framework, no trackers, no cookies. A page loads fast on a phone.
 

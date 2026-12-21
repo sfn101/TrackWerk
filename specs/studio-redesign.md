@@ -18,6 +18,10 @@ After this change one synth page reads like a hardware synth's front panel:
 
 Synths stay dry: nothing here adds an effect to a synth.
 
+**Open (2026-12-21):** whether the Studio sits inside the normal frame (scope strip, rail, key bar; 499 px wide on
+4:3) or stays full-screen is **not decided**: waiting for the user after a picture comparison (`ui-redesign.md`).
+The layouts below assume the frame; if the user keeps it full-screen, the same pages get the 640 px width.
+
 ## The SYNTH tab (4:3, editor area beside the rail, `ui-redesign.md` grid)
 
 | Rows | What |
@@ -48,7 +52,13 @@ Synths stay dry: nothing here adds an effect to a synth.
 - A on `MODEL` / `PRESET` opens the sound browser (as today). A on `ADVANCED` opens ADVANCED.
 - **No DRAFT / APPLY any more:** the Studio edits the instrument directly, as INSTRUMENT does, so what you hear is
   what the song plays. SELECT + UP/DOWN undo and redo the Studio's edits (`undo-everywhere.md`). `A/B` stays: A
-  stores the current sound as A, A again swaps, so comparing is still one press.
+  stores the current sound as A, A again swaps, so comparing is still one press. (Decided 2026-12-21.)
+- **Save the sound as a preset (decided 2026-12-21):** the Studio can SAVE the current sound as a **user preset**, the
+  same way presets are loaded. `PRESET >` opens the one sound browser, which lists FACTORY and YOURS (and stars); a
+  `SAVE >` action next to it names and saves the current synth, its settings and the instrument's shared sections, into
+  YOURS, as a file in the user's `Presets/` folder like every other user preset. User presets load, star and
+  delete exactly like factory ones (factory ones can't be deleted or overwritten). Works on every synth and on
+  samples.
 
 ## SIMPLE: the knobs per synth
 

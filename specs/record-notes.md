@@ -3,10 +3,10 @@
 Written 2026-12-20 from the roadmap item "Record notes live" (agreed 2026-11-19). Decisions made here by the spec
 writer, open to the user's review.
 
-**Open question for the user:** the standing rule "Lab keyboard and MIDI controllers stay in the Synth Lab and never
-move to the app" (2026-12). This spec takes **nothing** from the Lab: it uses only the app's own MIDI input, which
-already plays notes today (`songcore/midi_in.h`, `set_midi_in_play`), and the gamepad buttons. If the rule also means
-"no note recording from a MIDI keyboard in the app", this item is dropped or cut to step recording with the buttons.
+**Decided 2026-12-21:** the Lab-only rule covers only the Lab's **on-screen** controllers (its keyboard, accordion and
+so on). The main app picks up any MIDI controller plugged into the device, as it does now and like other music
+software, and records from it. This spec takes **nothing** from the Lab: it uses the app's own MIDI input
+(`songcore/midi_in.h`, `set_midi_in_play`) and the gamepad buttons.
 
 ## Goal
 

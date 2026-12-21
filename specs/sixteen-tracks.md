@@ -18,7 +18,7 @@ There is no device setting: the song decides. 8-track songs stay exactly as toda
 
 ## The new file format (owned here)
 
-- **Extension: `.ptx`** ("TrackWerk extended"). Neutral, short, works on every filesystem and FAT32/exFAT. Used by
+- **Extension: `.ptx`** ("TrackWerk extended"; decided 2026-12-21). Neutral, short, works on every filesystem and FAT32/exFAT. Used by
   every 16-track song and by 8-track songs that use phrase or chain banks past bank 0. Everything else stays `.ptp`.
 - Same JSON as `.ptp`, with `tracks: 16` when 16, and the next song format number with `minReader` raised to it.
 - Older TrackWerk builds list only the extensions they know, so they never see a `.ptx` and can't damage it.

@@ -36,7 +36,7 @@ instrument elsewhere). A+START auditions the whole layer.
 - A LAYER note is played as up to three notes, one per used layer, each through its own instrument's voice type,
   envelope, MODs and instrument rack, then summed into the track.
 - **Voices:** the first layer uses the track's own voice; layers 2 and 3 use voices from the tail pool of
-  `new-note-action.md`. On `VOICES: NORMAL` (no tails) only layer 1 plays, and PERFORM shows `LAYERS OFF`. This keeps
+  `new-note-action.md`. On `VOICE MODE: MONO` (no tails; turning a LAYER on in MONO asks to switch to POLY, see `new-note-action.md`) only layer 1 plays, and PERFORM shows `LAYERS OFF`. This keeps
   handhelds exactly as today unless the user raises the setting.
 - NNA of each layer follows its own instrument.
 
@@ -56,7 +56,7 @@ INSTRUMENT only. INST POOL shows the type as `LAY`.
 ## Platforms
 
 Cost = the sum of the layers' instruments. Handhelds default to no tails, so only layer 1 sounds there unless the
-user chooses MORE.
+user switches to POLY.
 
 ## Real time
 
@@ -72,8 +72,8 @@ the same block, in layer order, so renders are deterministic.
 ## Tests
 
 - A LAYER with one layer at TSP 0, LVL FF renders bit-identical to that instrument alone.
-- Three layers on MOST: output = the three rendered apart and summed (within float rounding of one add order).
-- On NORMAL only layer 1 is heard.
+- Three layers in POLY: output = the three rendered apart and summed (within float rounding of one add order).
+- In MONO only layer 1 is heard.
 
 ## Help
 

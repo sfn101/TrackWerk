@@ -4,8 +4,8 @@
 //
 // One chip per voice: tone 1 plays the note, or the noise does (periodic or white, at one of its three fixed
 // rates or driven by tone 3 at the note, the Master System's tuned-noise trick, tone 3 itself silent). Tone 2 can
-// double the note, detuned, as Master System tunes do. emu76489 steps the chip at clock / 16 and averages down to
-// 48 kHz (its quality mode). The chip has no envelope: its 16 levels of 2 dB are the knob and the macros.
+// double the note, detuned, as Master System tunes do. emu76489 steps the chip at clock / 16 and the voice averages
+// those steps down to 48 kHz. The chip has no envelope: its 16 levels of 2 dB are the knob and the macros.
 //   macro A  Noise   the noise pitch: following the note ±12 semitones, or the fixed rate ±1; centre = as stored
 //   macro B  Detune  the second tone ±25 cents; centre = as stored (from Off, it turns the second tone on)
 //   macro C  Volume  ±8 steps of 2 dB; centre = as stored
@@ -82,7 +82,14 @@ public:
         pitch(hz);
         for (int i = 0; i < frames; ++i) {
             // The output coupling: a DC blocker (about 4 Hz), pre-charged with the sound's mean at the start.
-            const float x = static_cast<float>(tw_emu76489::SNG_calc(&sng_));
+            // One chip step per SNG_calc (rate = clock / 16), averaged over the output period: emu76489's own
+            // converter keeps one raw step per frame, so the square edges alias into hiss on high notes.
+            sub_ += step_;
+            const int n = static_cast<int>(sub_);
+            sub_ -= n;
+            int32_t sum = 0;
+            for (int k = 0; k < n; ++k) sum += tw_emu76489::SNG_calc(&sng_);
+            const float x = static_cast<float>(sum) / static_cast<float>(n > 0 ? n : 1);
             out[i] = (x - dc_) * kGain;
             dc_ += (x - dc_) * kLeak;
         }
@@ -122,8 +129,9 @@ private:
         if (fresh) {   // set up as SNG_new() does, in the voice's own memory
             clock_ = v[kClock];
             sng_.clk = static_cast<uint32_t>(kClocks[clock_]);
-            sng_.rate = 48000;
-            tw_emu76489::SNG_set_quality(&sng_, 1);   // step at clock / 16 and average down to 48 kHz
+            sng_.rate = sng_.clk / 16;                // each SNG_calc is one chip step; render() averages them
+            tw_emu76489::SNG_set_quality(&sng_, 1);
+            step_ = static_cast<double>(sng_.clk) / (16.0 * 48000.0);
             tw_emu76489::SNG_reset(&sng_);
             noise_ = n0_ = n1_ = n2_ = -1;
             ch_ = -1;
@@ -169,6 +177,7 @@ private:
     double semis_ = 0.0, cents_ = 0.0;
     bool second_ = false;
     float dc_ = 0.f;
+    double step_ = 1.0, sub_ = 0.0;   // chip steps per output sample, and the carried fraction
     bool strike_ = true;
     int last_[kCount + 3];
 };

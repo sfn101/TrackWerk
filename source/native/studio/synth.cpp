@@ -1385,7 +1385,6 @@ constexpr Trim kTrims[]={
 {157,11.4f},  // OPEN303, -21.3 LUFS, peak -1.3 dBFS
 {159, 3.9f},  // ACCORDION, -15.7 LUFS, peak -2.5 dBFS
 {161, 5.5f},  // PADSYNTH, -17.1 LUFS, peak -3.9 dBFS
-{162, 6.7f},  // SOLINA, -7.4 LUFS, peak 6.0 dBFS
 {163, 6.4f},  // VECTOR, -18.1 LUFS, peak -4.6 dBFS
 {164, 2.6f},  // JUNO-60, -13.5 LUFS, peak 2.4 dBFS
 {165, 1.3f},  // ORGAN, -11.2 LUFS, peak 1.7 dBFS

@@ -639,7 +639,7 @@ Both stay in the Lab until the user picks one at the listen; the other is remove
 
 **Host checks:** checks of an engine's own design (spectral morph and additive loudness across a sweep, the gravity models' headroom, all in `tests/studio`) call `Synth::raw_output(true)` and measure the engine before the trim and limiter: through the limiter, SP MORPH's sweep spread 2.3 dB (limit 1.5) and SP ADDITIVE showed aliasing, since the limiter's gain follows each position's crest factor. The peak checks (`bass_synths`, `dco_poly`, `sid_chip`, `formant_choir`) pass through it.
 
-**Short of the goal** (sharp attacks: the limiter catches the hit, the tail stays quiet): SHAKERS -27.7 to -24.7, ANALOG CLAP -24.7 to -20.0, B SNARE -20.3 to -19.1, P HI HAT -15.5, P PARTICLES -15.1, B PARTICLE NOISE -14.7, E STRUCK CHORD -14.3, ANALOG PERC -14.0, P DX BANK C -13.9, P SNARE -13.7, R STRING -13.4, UNDERTOW -13.3, B STRUCK BELL -13.2. SOLINA -7.4 to -9.3: some of its sounds sit at +6 dBFS sustained, so a -1 dBFS ceiling costs loudness; +6.7 dB of trim won back what it could.
+**Short of the goal** (sharp attacks: the limiter catches the hit, the tail stays quiet): SHAKERS -27.7 to -24.7, ANALOG CLAP -24.7 to -20.0, B SNARE -20.3 to -19.1, P HI HAT -15.5, P PARTICLES -15.1, B PARTICLE NOISE -14.7, E STRUCK CHORD -14.3, ANALOG PERC -14.0, P DX BANK C -13.9, P SNARE -13.7, R STRING -13.4, UNDERTOW -13.3, B STRUCK BELL -13.2. SOLINA is left out of the table (2026-12-21, the user's rule "never lower the loud ones"): limited it fell from -7.4 to -9.3 LUFS, so it stays untouched at -7.4, with sounds that pass 0 dBFS (+6).
 
 | # | Synth | Before LUFS | Before peak | Trim dB | After LUFS | After peak |
 |---|---|---|---|---|---|---|
@@ -748,7 +748,7 @@ Both stay in the Lab until the user picks one at the listen; the other is remove
 | 136 | GAME BOY | -9.1 | 0.6 | limit only | -9.4 | -1.1 |
 | 137 | NES | -8.5 | 0.9 | limit only | -8.6 | -1.0 |
 | 83 | E AIR PLATE | -7.9 | 2.9 | limit only | -7.9 | -1.0 |
-| 162 | SOLINA | -7.4 | 6.0 | +6.7 | -9.3 | -1.0 |
+| 162 | SOLINA | -7.4 | 6.0 | none (left out) | -7.4 | 6.0 |
 
 ## Batch 13: the instrument effects rack
 

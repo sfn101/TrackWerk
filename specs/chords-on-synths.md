@@ -20,7 +20,7 @@ Studio synth only the root sounds. Make every chord command play its chord on sy
   2. **Every other synth:** the chord's extra notes play in extra synth voices from the tail pool
      (`new-note-action.md`), one per extra note, each a copy of the instrument's synth with the same settings,
      started in the same block. Strum (`ARC`) delays apply as for samples.
-- **On `VOICE MODE: MONO`** (handhelds by default, no tails; typing a chord on such a synth asks to switch to POLY, see `new-note-action.md`) case 2 plays the root only, as today, and PERFORM shows
+- **On `VOICE MODE: MONO`** (the default on every device, no tails; typing a chord on such a synth asks to switch to POLY, see `new-note-action.md`) case 2 plays the root only, as today, and PERFORM shows
   `CHORDS: ROOT`. Chord engines (case 1) play the full chord on every device. This keeps handhelds' CPU unchanged.
 - **Mono synths stay mono:** a synth whose info says it is monophonic by nature (ACID BOX, the 303 type, SID's
   single voice, MD MINI in mono mode) plays the root only and its page says `CHORDS: ROOT ONLY`.

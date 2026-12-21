@@ -42,10 +42,10 @@ saved in `settings.json`, never in the song.
 
 | Value | What it does | Tails | Default on |
 |---|---|---|---|
-| MONO | One note at a time per track, exactly like the M8: a new note cuts the one before it. NNA acts as CUT (OFF and FADE still play the release/fade on the main voice until the next note starts). Costs no extra CPU. | 0 | Linux handhelds |
-| POLY | Notes can ring on after a new one starts, as on other trackers that have polyphony: NNA, chords on synths and layers all work. Costs CPU for each ringing voice. | up to 24 (8 on Android) | Android, Windows, Linux desktop |
+| MONO | One note at a time per track, exactly like the M8: a new note cuts the one before it. NNA acts as CUT (OFF and FADE still play the release/fade on the main voice until the next note starts). Costs no extra CPU. | 0 | every device |
+| POLY | Notes can ring on after a new one starts, as on other trackers that have polyphony: NNA, chords on synths and layers all work. Costs CPU for each ringing voice. | up to 24 (8 on Android) | never by default: only when the user turns it on, by hand or by saying yes to the pop-up |
 
-The user can change it on any device. The row's help says it plainly: "MONO: one note per track, like the M8.
+MONO is the default everywhere (the user's decision, 2026-12-21). POLY comes on only when the user turns it on. The row's help says it plainly: "MONO: one note per track, like the M8.
 POLY: notes can overlap (NNA, chords on synths, layers). Uses more CPU." The preview voice is always extra. A row
 change applies at once (voices are pre-made, see Real time).
 
@@ -80,8 +80,8 @@ Nothing audible is shortened by rule 1. Rule 2 shortens the quietest sound, as I
 
 ## Platforms
 
-- Handhelds: MONO by default, so no change in CPU and no change in sound for existing songs. A user can choose
-  POLY on a strong handheld (RG505 at full speed).
+- Every device starts in MONO, so no change in CPU and no change in sound for existing songs. A user can choose
+  POLY on any device (on a handheld, a strong one such as the RG505 at full speed).
 - Android and Windows: cost grows with tails actually ringing; PERFORM's PEAK meter shows it.
 - Memory: a tail is a full `Voice` (sampler, synth, SoundFont state). 24 tails ≈ 24 × today's voice size, made once
   at start.

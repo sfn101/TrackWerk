@@ -637,6 +637,8 @@ Both stay in the Lab until the user picks one at the listen; the other is remove
 
 **How the trims were set:** start at -12 - LUFS; re-measure twice, each time adding what the limiter took back (goal: -12, or the model's own level if louder); keep a step only while at least a quarter of its gain comes back as loudness (beyond that it only squashes). A model the ceiling makes quieter than before and that never passed 0 dBFS is left out (B QUESTION MARK). Trims stop at +24 dB.
 
+**Host checks:** checks of an engine's own design (spectral morph and additive loudness across a sweep, the gravity models' headroom, all in `tests/studio`) call `Synth::raw_output(true)` and measure the engine before the trim and limiter: through the limiter, SP MORPH's sweep spread 2.3 dB (limit 1.5) and SP ADDITIVE showed aliasing, since the limiter's gain follows each position's crest factor. The peak checks (`bass_synths`, `dco_poly`, `sid_chip`, `formant_choir`) pass through it.
+
 **Short of the goal** (sharp attacks: the limiter catches the hit, the tail stays quiet): SHAKERS -27.7 to -24.7, ANALOG CLAP -24.7 to -20.0, B SNARE -20.3 to -19.1, P HI HAT -15.5, P PARTICLES -15.1, B PARTICLE NOISE -14.7, E STRUCK CHORD -14.3, ANALOG PERC -14.0, P DX BANK C -13.9, P SNARE -13.7, R STRING -13.4, UNDERTOW -13.3, B STRUCK BELL -13.2. SOLINA -7.4 to -9.3: some of its sounds sit at +6 dBFS sustained, so a -1 dBFS ceiling costs loudness; +6.7 dB of trim won back what it could.
 
 | # | Synth | Before LUFS | Before peak | Trim dB | After LUFS | After peak |

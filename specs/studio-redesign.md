@@ -151,6 +151,16 @@ MODS, so a change on one shows on the other.
   control list's `group` (`synth_controls.h`), one group per page, a group longer than a page continuing on the
   next. **R + LEFT/RIGHT** pages; the page list is the section rule's place (`OSC  FILTER  ENV  OPERATORS…`). B
   closes it, back where you were.
+- **Pages, never scrolling** (decided with the user 2026-12-21): at most 12 knobs a page (4 rows of 3), so every
+  control sits in the same place each time. The page bar names every page and shows `3 / 6`.
+  - A group with more than 12 different controls splits into numbered pages: `OSC 1`, `OSC 2`.
+  - Repeated parts (operators, voices, layers, partials) are a **table**: one row per setting, one column per
+    part, so one setting is seen and balanced across all parts at once. The D-pad moves by cell. Example, DX7:
+    pages `VOICE` (algorithm, feedback, pitch envelope, LFO), `OSC` (LEVEL, RATIO, FINE, DETUNE, MODE, ON for
+    OP1-OP6), `ENV` (rates and levels 1-4), `SCALE` (key scaling, velocity, rate scaling). Six columns of about
+    80 px fit 499 px. A table also splits into numbered pages when it has more than 12 rows.
+  - Pictures: `drafts/studio-advanced-in-frame.png` (OB POLY, knob pages), `drafts/studio-advanced-dx7-table.png`
+    (DX7 OSC table).
 - **Every control kind** of `synth_controls.h`: knobs (CONTINUOUS, NOTCHED), lists (A + LEFT/RIGHT steps, A opens the
   list), switches (A toggles), text (FROGGY's words, the QWERTY keyboard). An inactive control is drawn DIM with its
   reason in the status line (`synth_control_inactive_reason`).

@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <string>
 
+#include "effects/instrument-rack.h"
+
 namespace lab {
 
 inline constexpr int kPianoKeys = 48;   // four octaves on the drawn piano
@@ -74,6 +76,8 @@ struct Settings {
     // The left hand's chord set: empty for "In key" (the grid), "preset:<name>" or "user:<file name>".
     std::string accChordSet;
     int  accPage = 0;            // the chord page: 0 (page 1) or 1 (page 2), Enter switches
+    // The instrument effects rack of A and B (specs/instrument-effects.md), slot by slot as shown.
+    std::array<fxrack::Settings, 2> rack{};
     Layout&       keys() { return layouts[static_cast<size_t>(layout)]; }
     const Layout& keys() const { return layouts[static_cast<size_t>(layout)]; }
 };

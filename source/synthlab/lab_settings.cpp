@@ -124,6 +124,16 @@ bool load_settings(const std::string& path, Settings& out) {
             std::getline(in >> std::ws, v);
             if (v.size() <= 200 && (v.rfind("preset:", 0) == 0 || v.rfind("user:", 0) == 0)) s.accChordSet = v;
         }
+        else if (key == "rack") {   // rack <A 0 | B 1> <slot 0-3> <effect> <on> <mode> <mix> <knob x4>; a bad line is skipped
+            int ab = -1, pos = -1, on = 1;
+            fxrack::SlotSettings slot;
+            in >> ab >> pos >> slot.effect >> on >> slot.mode >> slot.mix;
+            for (int& k : slot.knob) in >> k;
+            if (in && ab >= 0 && ab < 2 && pos >= 0 && pos < fxrack::kSlots) {
+                slot.on = on != 0;
+                s.rack[static_cast<size_t>(ab)][static_cast<size_t>(pos)] = fxrack::clamped(slot);
+            }
+        }
         else if (key == "midi_in") { std::getline(in >> std::ws, s.midiIn); }
         else if (key == "soundfont") { std::getline(in >> std::ws, s.soundfont); }
         else if (key == "key") {   // key <layout> <piano key> <scancode>
@@ -162,6 +172,13 @@ bool save_settings(const std::string& path, const Settings& s) {
       << s.accStrum << "\naccordion_octaves " << s.accChordOct << " " << s.accMelodyOct << "\n";
     if (!s.accChordSet.empty()) f << "chord_set " << s.accChordSet << "\n";
     f << "chord_page " << (s.accPage == 1 ? 2 : 1) << "\n";
+    for (int ab = 0; ab < 2; ++ab)
+        for (int pos = 0; pos < fxrack::kSlots; ++pos) {
+            const fxrack::SlotSettings& r = s.rack[static_cast<size_t>(ab)][static_cast<size_t>(pos)];
+            f << "rack " << ab << " " << pos << " " << r.effect << " " << (r.on ? 1 : 0) << " " << r.mode << " " << r.mix;
+            for (int k : r.knob) f << " " << k;
+            f << "\n";
+        }
     for (int b = 0; b < kPadButtons; ++b) f << "pad " << b << " " << s.pad[static_cast<size_t>(b)] << "\n";
     for (int l = 0; l < kLayouts; ++l) {
         const Layout& lay = s.layouts[static_cast<size_t>(l)];

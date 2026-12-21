@@ -3,6 +3,7 @@
 #include "audio-engine.h"
 #include "engine-voice-ops.h"
 #include "effects/primitives/finite.h"
+#include "effects/instrument-rack.h"
 #include "vendor/tsf/tsf.h"    // TSF API declarations only — TSF_IMPLEMENTATION lives in soundfont-voice.cpp
 #include <cstdint>
 #include <cstring>
@@ -389,9 +390,11 @@ float AudioEngine::mixTrackBuffer(V& v, int t, float* buf, const BlockMix& c, bo
     // slam a filter still ringing, and above the send tap, so the sends are fed the faded signal
     // and not a waveform cut mid-cycle. The fader is already in the buffer, which makes a SoundFont
     // send post-fader where the sampler's is pre-fader.
+    // On a track with an effects rack only the stop ramp rides here; the mute comes after the rack (mixTrackRacks).
+    const bool racked = t >= 0 && t < 8 && c.rack[t];
     for (int i = 0; i < c.numFrames; i++) {
         const float lerp_t = (float)(i + 1) / (float)c.numFrames;
-        float gate = c.gateStart[t] + (c.gateEnd[t] - c.gateStart[t]) * lerp_t;
+        float gate = racked ? 1.0f : c.gateStart[t] + (c.gateEnd[t] - c.gateStart[t]) * lerp_t;
         if (v.stopFade.moving()) {
             if (i >= v.stopFadeStartFrame) {   // a ramp dispatched mid-block waits for its frame
                 gate *= v.stopFade.next();
@@ -402,6 +405,15 @@ float AudioEngine::mixTrackBuffer(V& v, int t, float* buf, const BlockMix& c, bo
         }
         buf[i * 2]     *= gate;
         buf[i * 2 + 1] *= gate;
+    }
+
+    if (racked) {
+        float peak = 0.0f;
+        for (int i = 0; i < 2 * c.numFrames; i++) {
+            rackBus[t][i] += buf[i];
+            peak = peak_hold(peak, buf[i]);
+        }
+        return peak;
     }
 
     if ((stemsMode == 0 || stemsMode >= 9) && (v.reverbSend.audible() || v.delaySend.audible())) {
@@ -479,6 +491,7 @@ void AudioEngine::processAudioBlock(float* output, int numFrames, int channelCou
     dispatchEvents(b);
     mixSamplerVoices(b);
     mixSoundfontVoices(b);
+    mixTrackRacks(b);
     carryFadesToNextBlock();
     captureTrackScopes(b);
     {
@@ -577,6 +590,13 @@ void AudioEngine::clearBlockScratch(BlockMix& b) {
             memset(trackWaveAccumL[t], 0, frameBytes);
             memset(trackWaveAccumR[t], 0, frameBytes);
         }
+    }
+
+    // The tracks' effects racks: only an active one takes the track's sound (an empty rack changes nothing).
+    for (int t = 0; t < 8; t++) {
+        fxrack::Rack* r = trackRacks[t].load(std::memory_order_acquire);
+        b.rack[t] = r && r->active() ? r : nullptr;
+        if (b.rack[t]) memset(rackBus[t], 0, 2 * frameBytes);
     }
 
     // One instrument's spectrum, only while the EQ screen is monitoring it.
@@ -973,7 +993,8 @@ void AudioEngine::renderVoiceList(const int* list) {
 AudioEngine::VoiceTarget AudioEngine::sharedTarget(const Voice& voice, const BlockMix& b) {
     const int t = voice.trackId;
     const bool scoped = t >= 0 && t < TRACK_WAVEFORM_COUNT, metered = t >= 0 && t < 8;
-    return {b.output, revSendBufL, revSendBufR, dlySendBufL, dlySendBufR,
+    const bool racked = t >= 0 && t < 8 && b.rack[t];
+    return {racked ? rackBus[t] : b.output, revSendBufL, revSendBufR, dlySendBufL, dlySendBufR,
             scoped ? trackWaveAccumL[t] : nullptr, scoped ? trackWaveAccumR[t] : nullptr, instrSpectrumTempL,
             metered ? &framePeaksPerTrackL[t] : nullptr, metered ? &framePeaksPerTrackR[t] : nullptr,
             scoped ? &trackWasActive[t] : nullptr};
@@ -1038,8 +1059,9 @@ bool AudioEngine::mixSamplerVoicesOnHelpers(BlockMix& b) {
         VoicePrivate& p = voicePrivate[v];
         const int t = voice.trackId;
         p.toOutput  = stemsMode == 0 || t == stemsMode - 1;
-        p.toSends   = stemsMode == 0 || stemsMode >= 9;
-        p.scoped    = b.octaWanted && t >= 0 && t < TRACK_WAVEFORM_COUNT;
+        const bool racked = t >= 0 && t < 8 && b.rack[t];   // the rack's stage does sends, scopes and meters
+        p.toSends   = !racked && (stemsMode == 0 || stemsMode >= 9);
+        p.scoped    = !racked && b.octaWanted && t >= 0 && t < TRACK_WAVEFORM_COUNT;
         p.monitored = b.monitoredInstrId >= 0 && voice.instrId == b.monitoredInstrId;
         // shortcut: every buffer the voice may touch is filled and added whole (about 9 x 256 floats a
         // voice); tracking the frames each piece wrote would trim that if handhelds need it.
@@ -1050,7 +1072,7 @@ bool AudioEngine::mixSamplerVoicesOnHelpers(BlockMix& b) {
         p.peakL = p.peakR = 0.0f;
         p.scopeLive = false;
         p.busyNs = 0;
-        const bool metered = t >= 0 && t < 8, scopeable = t >= 0 && t < TRACK_WAVEFORM_COUNT;
+        const bool metered = !racked && t >= 0 && t < 8, scopeable = t >= 0 && t < TRACK_WAVEFORM_COUNT;
         p.target = {p.output, p.revL, p.revR, p.dlyL, p.dlyR,
                     scopeable ? p.scopeL : nullptr, scopeable ? p.scopeR : nullptr, p.spectrum,
                     metered ? &p.peakL : nullptr, metered ? &p.peakR : nullptr, &p.scopeLive};
@@ -1068,7 +1090,8 @@ bool AudioEngine::mixSamplerVoicesOnHelpers(BlockMix& b) {
         const int v = order[k];
         const VoicePrivate& p = voicePrivate[v];
         const int t = voices[v].trackId;
-        if (p.toOutput) for (int i = 0; i < 2 * n; ++i) b.output[i] += p.output[i];
+        float* const dst = t >= 0 && t < 8 && b.rack[t] ? rackBus[t] : b.output;
+        if (p.toOutput) for (int i = 0; i < 2 * n; ++i) dst[i] += p.output[i];
         if (p.toSends) for (int i = 0; i < n; ++i) {
             revSendBufL[i] += p.revL[i]; revSendBufR[i] += p.revR[i];
             dlySendBufL[i] += p.dlyL[i]; dlySendBufR[i] += p.dlyR[i];
@@ -1356,7 +1379,10 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
     bool      isActive       = voice.isActive;
     bool      ranOut         = false;
 
-    const bool   toSends    = stemsMode == 0 || stemsMode >= 9;
+    // On a track with an effects rack the voice stops after the pan: the rack's stage adds the fader, the mute, the
+    // sends, the meters and the scopes to what the rack gives back (mixTrackRacks).
+    const bool   racked     = trackId >= 0 && trackId < 8 && b.rack[trackId];
+    const bool   toSends    = !racked && (stemsMode == 0 || stemsMode >= 9);
     Ramp&        revLevel   = voice.reverbSend;
     Ramp&        dlyLevel   = voice.delaySend;
     const bool   toReverb   = toSends && revLevel.audible();
@@ -1365,11 +1391,11 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
     float* const revL = tgt.revL; float* const revR = tgt.revR;
     float* const dlyL = tgt.dlyL; float* const dlyR = tgt.dlyR;
 
-    const bool metered = trackId >= 0 && trackId < 8;
+    const bool metered = !racked && trackId >= 0 && trackId < 8;
     float peakL = metered ? *tgt.peakL : 0.0f;
     float peakR = metered ? *tgt.peakR : 0.0f;
     // The OCTA scopes: tracks 0-7 and the preview lane, only while the screen is asking.
-    const bool   scoped    = b.octaWanted && trackId >= 0 && trackId < TRACK_WAVEFORM_COUNT;
+    const bool   scoped    = !racked && b.octaWanted && trackId >= 0 && trackId < TRACK_WAVEFORM_COUNT;
     float* const scopeL    = scoped ? tgt.scopeL : nullptr;
     float* const scopeR    = scoped ? tgt.scopeR : nullptr;
     bool         scopeLive = false;
@@ -1517,7 +1543,7 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
             }
         }
 
-        const float globalMul = trackVol * antiClick;
+        const float globalMul = racked ? antiClick : trackVol * antiClick;
         procL *= globalMul;
         procR *= globalMul;
         if (fading) {   // not an unconditional × fo: the multiplies cost more than the test
@@ -1748,8 +1774,9 @@ void AudioEngine::renderSoundfontPiece(SoundfontVoice& sv, int t, tsf* h, const 
         sv.startDelayFrames = 0;
     }
     // The note sounding here keeps the fader it had when a VTR on the next note's step moved it.
-    const float faderStart = sv.faderHeld ? sv.faderHeldStart : b.trackVolStart[t];
-    const float faderEnd   = sv.faderHeld ? sv.faderHeldEnd   : b.trackVolEnd[t];
+    const bool  racked     = t < 8 && b.rack[t];   // the fader comes after the rack (mixTrackRacks)
+    const float faderStart = racked ? 1.0f : sv.faderHeld ? sv.faderHeldStart : b.trackVolStart[t];
+    const float faderEnd   = racked ? 1.0f : sv.faderHeld ? sv.faderHeldEnd   : b.trackVolEnd[t];
     if (!sv.hasArmedNote) {
         // A note-off dispatched mid-block is sent between two renders, so TSF's release begins on
         // its frame: TSF steps its envelope from a render call's first frame.
@@ -1800,11 +1827,62 @@ void AudioEngine::renderSoundfontPiece(SoundfontVoice& sv, int t, tsf* h, const 
             float* const note = sfNoteBuf;
             renderSoundfontKeys(sv, h, t, note, sfStart, to);
             applyGainRamp(note + sfStart * 2, noteFrames, sv.volGainFrom, sv.volGainTo);
-            faderThenChain(sv.chain, note, sfStart, to, b.trackVolStart[t], b.trackVolEnd[t], numFrames, b.interpMode >= INTERP_CUBIC);
+            faderThenChain(sv.chain, note, sfStart, to, racked ? 1.0f : b.trackVolStart[t], racked ? 1.0f : b.trackVolEnd[t],
+                           numFrames, b.interpMode >= INTERP_CUBIC);
             for (int i = sfStart * 2; i < to * 2; i++) sfBuf[i] += note[i];
         }
     }
     sv.volGain = sv.volGainTo;
+}
+
+// The tracks' effects racks (specs/instrument-effects.md): each active rack runs on what its track's voices left after
+// their pan, then the track's mute gate, the sends (tapped above the fader, as a sampler voice's are), the fader, the
+// output, the meters and the scopes, as a voice on a track without a rack does them.
+// shortcut: one send level per track, the sounding voice's (the newest note's instrument); per-voice send levels
+// would need a bus per send, if two instruments ever share a racked track with different sends.
+void AudioEngine::mixTrackRacks(const BlockMix& b) {
+    const int n = b.numFrames;
+    for (int t = 0; t < 8; t++) {
+        if (!b.rack[t]) continue;
+        float* const bus = rackBus[t];
+        b.rack[t]->process(bus, n, b.sampleRate);
+        if (sfVoices[t].isActive) {
+            rackRevLevel[t] = sfVoices[t].reverbSend.goal;
+            rackDlyLevel[t] = sfVoices[t].delaySend.goal;
+        } else {
+            for (int v = 0; v < MAX_VOICES; v++)
+                if (voices[v].isActive && !voices[v].isFadingOut && voices[v].trackId == t) {
+                    rackRevLevel[t] = voices[v].reverbSend.goal;
+                    rackDlyLevel[t] = voices[v].delaySend.goal;
+                }
+        }
+        const bool toSends  = stemsMode == 0 || stemsMode >= 9;
+        const bool toOutput = stemsMode == 0 || t == stemsMode - 1;
+        const float rev = toSends ? rackRevLevel[t] : 0.0f, dly = toSends ? rackDlyLevel[t] : 0.0f;
+        float peakL = 0.0f, peakR = 0.0f;
+        for (int i = 0; i < n; i++) {
+            const float k    = (float)(i + 1) / (float)n;
+            const float gate = b.gateStart[t] + (b.gateEnd[t] - b.gateStart[t]) * k;
+            const float vol  = b.trackVolStart[t] + (b.trackVolEnd[t] - b.trackVolStart[t]) * k;
+            const float l = bus[i * 2] * gate, r = bus[i * 2 + 1] * gate;
+            if (rev > 0.0f) { revSendBufL[i] += l * rev; revSendBufR[i] += r * rev; }
+            if (dly > 0.0f) { dlySendBufL[i] += l * dly; dlySendBufR[i] += r * dly; }
+            const float outL = l * vol, outR = r * vol;
+            if (toOutput) {
+                b.output[i * 2]     += outL;
+                b.output[i * 2 + 1] += outR;
+            }
+            peakL = peak_hold(peakL, outL);
+            peakR = peak_hold(peakR, outR);
+            if (b.octaWanted) {
+                trackWaveAccumL[t][i] += outL;
+                trackWaveAccumR[t][i] += outR;
+            }
+        }
+        framePeaksPerTrackL[t] = fmaxf(framePeaksPerTrackL[t], peakL);
+        framePeaksPerTrackR[t] = fmaxf(framePeaksPerTrackR[t], peakR);
+        if (b.octaWanted && (peakL > 0.0f || peakR > 0.0f)) trackWasActive[t] = true;
+    }
 }
 
 // The intra-block frames above were for THIS block. A voice the block did not mix (the sample

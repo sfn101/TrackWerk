@@ -280,6 +280,8 @@ set(ENGINE_CORE_SOURCES
         effects/primitives/dragonfly/freeverb/zrev.cpp
         effects/primitives/dragonfly/freeverb/zrev2.cpp
         effects/modules/dust-chain.cpp
+        # The instrument effects rack (specs/instrument-effects.md); its Mutable parts are in pt-mutable.
+        effects/instrument-rack.cpp
         effects/soundpipe/pareq.c
 )
 

@@ -19,6 +19,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -759,6 +760,35 @@ struct Lab {
     bool showFolders = false;   // the Synth folders window
     songcore::Project newSong;   // a new song's shared effects, for "back to defaults"
     Player player;
+    // The instrument effects rack (specs/instrument-effects.md): one per track, as the live notes spread over tracks
+    // 0-7 (MIDI KEYS POLY), each set from the active instrument's rack (set.rack[active]).
+    std::array<std::unique_ptr<fxrack::Rack>, 8> racks;
+    void attach_racks() {
+        for (int t = 0; t < 8; ++t) {
+            racks[static_cast<size_t>(t)] = std::make_unique<fxrack::Rack>();
+            engine->setTrackRack(t, racks[static_cast<size_t>(t)].get());
+        }
+        push_rack();
+    }
+    // The active instrument's rack to every track's copy; a slot whose effect changed starts clean.
+    void push_rack() {
+        for (auto& r : racks)
+            if (r) { r->set(set.rack[static_cast<size_t>(active)]); r->set_tempo(static_cast<float>(seq.bpm)); }
+    }
+    // Slot `pos` swaps with `pos + dir`; each effect keeps its state (and its tail) as it moves.
+    void move_rack_slot(int pos, int dir) {
+        const int to = pos + dir;
+        if (pos < 0 || to < 0 || pos >= fxrack::kSlots || to >= fxrack::kSlots) return;
+        fxrack::Settings& r = set.rack[static_cast<size_t>(active)];
+        std::swap(r[static_cast<size_t>(pos)], r[static_cast<size_t>(to)]);
+        for (auto& k : racks) if (k) k->move(pos, to);
+        push_rack();
+        save_settings();
+    }
+    // main() closes the stream before the Lab goes, so no block can still be using a rack here.
+    ~Lab() {
+        if (engine) for (int t = 0; t < 8; ++t) engine->setTrackRack(t, nullptr);
+    }
     Pictures pics;
 
     // ── the built-in sounds and SoundFont files ──
@@ -1531,6 +1561,7 @@ struct Lab {
         if (id == active) return;
         all_off();
         active = id;
+        push_rack();
     }
     int device_voices() const { return lab::device(set.device).voices; }
     void save_settings() { lab::save_settings(settingsPath, set); }
@@ -3226,8 +3257,76 @@ void instrument_page(Lab& lab) {
     if (changed) lab.push_edit(before);
 }
 
+// The instrument effects rack (specs/instrument-effects.md): 4 slots run top to bottom after the instrument's filter,
+// amp and pan, before the track fader. Saved with the Lab's settings, for A and B apart.
+void rack_panel(Lab& lab) {
+    ImGui::SeparatorText(lab.active == 0 ? "Instrument A's effects rack (slot 1 runs first)" : "Instrument B's effects rack (slot 1 runs first)");
+    fxrack::Settings& rack = lab.set.rack[static_cast<size_t>(lab.active)];
+    static std::vector<std::string> effects;
+    if (effects.empty()) for (int e = 0; e < fxrack::EFFECT_COUNT; ++e) effects.push_back(fxrack::effect_name(e));
+    static const std::vector<std::string> onOff = {"OFF", "ON"};
+    bool changed = false;
+    int moveFrom = -1, moveDir = 0;
+    for (int pos = 0; pos < fxrack::kSlots; ++pos) {
+        fxrack::SlotSettings& s = rack[static_cast<size_t>(pos)];
+        ImGui::PushID(pos);
+        ImGui::AlignTextToFramePadding();
+        ImGui::Text("SLOT %d", pos + 1);
+        ImGui::SameLine();
+        ImGui::BeginDisabled(pos == 0);
+        if (ImGui::ArrowButton("up", ImGuiDir_Up)) { moveFrom = pos; moveDir = -1; }
+        ImGui::EndDisabled();
+        text_tooltip("Moves this slot up: it then runs before the one above. The effect keeps its sound and its tail.");
+        ImGui::SameLine();
+        ImGui::BeginDisabled(pos == fxrack::kSlots - 1);
+        if (ImGui::ArrowButton("down", ImGuiDir_Down)) { moveFrom = pos; moveDir = 1; }
+        ImGui::EndDisabled();
+        text_tooltip("Moves this slot down: it then runs after the one below.");
+        int e = s.effect;
+        if (chooser("EFFECT", &e, effects, 0, 146.f)) {
+            const bool on = s.on;
+            s = fxrack::default_slot(e);   // a new effect starts from its own values
+            s.on = on;
+            changed = true;
+        }
+        text_tooltip("What this slot does to the sound: EMPTY passes it through. Click the sides to step, the middle for the list.");
+        if (s.effect != fxrack::NONE) {
+            knob_next();
+            int on = s.on ? 1 : 0;
+            if (chooser("ON", &on, onOff, 1, 92.f)) { s.on = on != 0; changed = true; }
+            text_tooltip("OFF bypasses the slot: the sound passes exactly as if it were empty, and its tail stops.");
+            if (const int modes = fxrack::mode_count(s.effect)) {
+                std::vector<std::string> names;
+                for (int m = 0; m < modes; ++m) names.push_back(fxrack::mode_name(s.effect, m));
+                knob_next();
+                if (chooser("MODE", &s.mode, names, 0, 146.f)) changed = true;
+                text_tooltip("The effect's kind. The knobs keep their values.");
+            }
+            const fxrack::SlotSettings def = fxrack::default_slot(s.effect);
+            for (int k = 0; k < fxrack::kKnobs; ++k) {
+                const char* name = fxrack::knob_name(s.effect, s.mode, k);
+                if (!name) continue;
+                knob_next();
+                int& v = s.knob[static_cast<size_t>(k)];
+                const int hi = fxrack::knob_max(s.effect, k);
+                if (knob(name, &v, 0, hi, def.knob[static_cast<size_t>(k)], fxrack::knob_text(s.effect, s.mode, k, v), hi < 255)) changed = true;
+                if (fxrack::main_knob(s.effect) == k) text_tooltip(fmt("%s: this effect's main knob (the one FX1-FX4 will move in the app).", name));
+            }
+            knob_next();
+            if (knob("MIX", &s.mix, 0, 255, def.mix, fmt("%d%%", s.mix * 100 / 255))) changed = true;
+            text_tooltip(s.effect == fxrack::DELAY ? "MIX: the echoes' level over the dry sound."
+                                                   : "MIX: dry (0%) to the effect alone (100%).");
+        }
+        ImGui::PopID();
+        ImGui::Spacing();
+    }
+    if (moveFrom >= 0) lab.move_rack_slot(moveFrom, moveDir);
+    else if (changed) { lab.push_rack(); lab.save_settings(); }
+}
+
 void effects_page(Lab& lab) {
     using pt::ui::HelpTopic;
+    rack_panel(lab);
     Instrument& in = lab.ins();
     const Instrument before = in;
     ImGui::SeparatorText("This instrument (saved in the preset)");
@@ -4469,6 +4568,148 @@ void style() {
     c[ImGuiCol_Tab] = ImVec4(.18f, .19f, .23f, 1);
     c[ImGuiCol_TabSelected] = ImVec4(.90f, .55f, .20f, .7f);
     c[ImGuiCol_TabHovered] = ImVec4(.90f, .55f, .20f, .9f);
+}
+
+// ── the instrument effects rack (specs/instrument-effects.md) ──────────────────────────────────
+struct CoresRender { std::vector<char> wav; double seconds = 0; };
+}  // namespace
+// `setup`: runs on the fresh engine before the song is made (the rack check attaches its racks there).
+static CoresRender cores_render(const std::vector<int>& models, int helpers, const std::string& path,
+                                const std::function<void(AudioEngine&)>& setup = {});
+namespace {
+
+// A test signal: a 0.1 s stereo saw chord at -6 dB, then `silence` seconds of nothing.
+std::vector<float> rack_signal(double silence) {
+    const int on = 4800, n = on + static_cast<int>(silence * 48000);
+    std::vector<float> x(static_cast<size_t>(2 * n), 0.f);
+    for (int i = 0; i < on; ++i) {
+        const float a = static_cast<float>(std::fmod(i * 220.0 / 48000.0, 1.0)) - .5f;
+        const float b = static_cast<float>(std::fmod(i * 330.0 / 48000.0, 1.0)) - .5f;
+        x[static_cast<size_t>(2 * i)] = .5f * a + .2f * b;
+        x[static_cast<size_t>(2 * i + 1)] = .2f * a + .5f * b;
+    }
+    return x;
+}
+// Through the rack in 256-frame blocks, as the engine calls it.
+void rack_run(fxrack::Rack& r, std::vector<float>& x, size_t from = 0, size_t to = SIZE_MAX) {
+    to = std::min(to, x.size() / 2);
+    for (size_t i = from; i < to; i += 256) r.process(x.data() + 2 * i, static_cast<int>(std::min<size_t>(256, to - i)), 48000.f);
+}
+fxrack::Settings rack_of(std::initializer_list<fxrack::SlotSettings> slots) {
+    fxrack::Settings s{};
+    size_t k = 0;
+    for (const auto& x : slots) s[k++] = x;
+    return s;
+}
+fxrack::SlotSettings fx_slot(int effect, int mode = 0) {
+    fxrack::SlotSettings s = fxrack::default_slot(effect);
+    s.mode = mode;
+    if (effect == fxrack::EQ) s.knob[0] = 220;   // a flat EQ would change nothing
+    return s;
+}
+
+// `--check`: every effect in every mode processes the sound (changes it, stays finite); bypass (empty, off, off
+// mid-sound) is bit-exact; the slots run in order and move() keeps that; a silent slot stops running and wakes on
+// sound; settings out of range are clamped. Then in the engine: a song through empty (or all-off) racks is the
+// same file as with none, a reverb rack changes it, and helper cores leave a racked song bit-identical.
+bool check_rack(std::FILE* f) {
+    bool ok = true;
+    auto report = [&](bool pass, const std::string& what) { ok &= pass; if (f) std::fprintf(f, "%s: rack: %s\n", pass ? "PASS" : "FAIL", what.c_str()); };
+    const std::vector<float> dry = rack_signal(1.0);
+    std::string quiet;
+    int tried = 0;
+    for (int e = 1; e < fxrack::EFFECT_COUNT; ++e)
+        for (int m = 0; m < std::max(1, fxrack::mode_count(e)); ++m) {
+            fxrack::Rack r;
+            r.set(rack_of({fx_slot(e, m)}));
+            std::vector<float> x = dry;
+            rack_run(r, x);
+            double diff = 0;
+            bool finite = true;
+            for (size_t i = 0; i < x.size(); ++i) { finite &= std::isfinite(x[i]); diff = std::max(diff, static_cast<double>(std::fabs(x[i] - dry[i]))); }
+            ++tried;
+            if (!finite || diff < 1e-3) quiet += fmt(" %s/%s(%.5f)", fxrack::effect_name(e), fxrack::mode_name(e, m), diff);
+        }
+    report(quiet.empty(), fmt("each of the 10 effects processes in every mode (%d tried)%s", tried, quiet.empty() ? "" : (", unchanged or not finite:" + quiet).c_str()));
+
+    {   // bypass: empty, a slot that is off, and an effect switched off in the middle of its tail
+        fxrack::Rack empty, off, mid;
+        fxrack::SlotSettings rv = fx_slot(fxrack::REVERB), dl = fx_slot(fxrack::DELAY);
+        rv.on = false; dl.on = false;
+        off.set(rack_of({rv, {}, dl}));
+        mid.set(rack_of({fx_slot(fxrack::DELAY)}));
+        std::vector<float> a = dry, b = dry, c = dry;
+        rack_run(empty, a);
+        rack_run(off, b);
+        const size_t half = 4800 + 9600;   // past the sound, while the echo rings
+        rack_run(mid, c, 0, half);
+        mid.set(rack_of({dl}));
+        rack_run(mid, c, half);
+        const bool tailCut = std::memcmp(c.data() + 2 * half, dry.data() + 2 * half, (c.size() - 2 * half) * sizeof(float)) == 0;
+        report(a == dry && b == dry && tailCut && !empty.active() && !off.active(), "bypass (empty, off, off mid-tail) is bit-exact");
+    }
+    {   // order: distortion then a low filter is not the filter then distortion; move() turns one into the other
+        fxrack::SlotSettings d = fx_slot(fxrack::DISTORTION, 2), lp = fx_slot(fxrack::FILTER, 0);
+        d.knob[0] = 255;
+        lp.knob[0] = 60;
+        fxrack::Rack x, y, z;
+        x.set(rack_of({d, lp}));
+        y.set(rack_of({lp, d}));
+        z.set(rack_of({d, lp}));
+        z.move(0, 1);
+        z.set(rack_of({lp, d}));
+        std::vector<float> a = dry, b = dry, c = dry;
+        rack_run(x, a); rack_run(y, b); rack_run(z, c);
+        report(a != b && b == c, "slots run in order 1 to 4, and a moved slot runs where it was moved");
+    }
+    {   // a silent slot sleeps, then wakes on sound
+        fxrack::Rack r;
+        r.set(rack_of({fx_slot(fxrack::CHORUS)}));
+        std::vector<float> x = rack_signal(2.0);
+        rack_run(r, x);
+        const bool slept = r.asleep(0);
+        const long runs = r.runs(0);
+        std::vector<float> silence(2 * 48000, 0.f);
+        rack_run(r, silence);
+        const bool still = r.runs(0) == runs;
+        std::vector<float> again = rack_signal(0.0);
+        rack_run(r, again);
+        report(slept && still && !r.asleep(0) && r.runs(0) > runs, fmt("a silent slot stops running (%ld blocks over 2.1 s) and wakes on sound", runs));
+    }
+    {   // settings files are untrusted
+        fxrack::SlotSettings bad;
+        bad.effect = 99; bad.mode = -4; bad.mix = 999; bad.knob = {-1, 300, 7, 9999};
+        const fxrack::SlotSettings c = fxrack::clamped(bad);
+        fxrack::SlotSettings dly;
+        dly.effect = fxrack::DELAY; dly.knob[3] = 50;
+        report(c.effect == fxrack::REVERB && c.mode == 0 && c.mix == 255 && c.knob[0] == 0 && c.knob[1] == 255 &&
+               fxrack::clamped(dly).knob[3] == 12, "out-of-range settings are clamped");
+    }
+    {   // in the engine
+        const std::string tmp = pt::ui::default_app_root() + "/SynthLab/rack-check";
+        const std::vector<int> models = {8, 0};
+        std::array<fxrack::Rack, 8> racks;
+        fxrack::SlotSettings offRv = fx_slot(fxrack::REVERB);
+        offRv.on = false;
+        auto attach = [&](AudioEngine& e) { for (int t = 0; t < 8; ++t) e.setTrackRack(t, &racks[static_cast<size_t>(t)]); };
+        const CoresRender plain = cores_render(models, 0, tmp + "0.wav");
+        const CoresRender empty = cores_render(models, 0, tmp + "1.wav", attach);
+        for (auto& r : racks) r.set(rack_of({offRv}));
+        const CoresRender allOff = cores_render(models, 0, tmp + "2.wav", attach);
+        racks[0].set(rack_of({fx_slot(fxrack::REVERB)}));
+        const CoresRender verb = cores_render(models, 0, tmp + "3.wav", attach);
+        std::array<fxrack::Rack, 8> fresh;   // no tail left from the render before
+        fresh[0].set(rack_of({fx_slot(fxrack::REVERB)}));
+        const CoresRender verbHelpers = cores_render(models, 2, tmp + "4.wav", [&](AudioEngine& e) {
+            for (int t = 0; t < 8; ++t) e.setTrackRack(t, &fresh[static_cast<size_t>(t)]);
+        });
+        for (int i = 0; i < 5; ++i) std::remove((tmp + std::to_string(i) + ".wav").c_str());
+        report(!plain.wav.empty() && plain.wav == empty.wav && plain.wav == allOff.wav,
+               "a song through empty or all-off racks is the same file as without racks");
+        report(!verb.wav.empty() && verb.wav != plain.wav && verb.wav == verbHelpers.wav,
+               "a reverb rack on track 1 changes the song, and helper cores leave it bit-identical");
+    }
+    return ok;
 }
 
 // `synthlab --check`: a custom synth saved as .pti through the app's writer and loaded into B
@@ -6175,9 +6416,10 @@ int run_check(Lab& lab, const std::string& root) {
                             dx7Ok ? "PASS" : "FAIL", roundTrip, voices, editHeard, kept, reset, testDx7, testFm);
     }
     const bool indexOk = check_sound_index(f, root) & check_sf_modulators(f);
+    const bool rackOk = check_rack(f);
     const bool soundsOk = check_sound_ref(lab, f, root) && indexOk;   // last: it loads a song
     if (f) std::fclose(f);
-    return soundsOk && dx7Ok && moveOk && fmOk && same && midiOk && liveOk && capOk && layoutOk && muteOk && folderOk && visualsOk && kindsOk && knobsOk && releaseOk && picturesOk && ringCapOk && seqOk && envStopOk ? 0 : 1;
+    return rackOk && soundsOk && dx7Ok && moveOk && fmOk && same && midiOk && liveOk && capOk && layoutOk && muteOk && folderOk && visualsOk && kindsOk && knobsOk && releaseOk && picturesOk && ringCapOk && seqOk && envStopOk ? 0 : 1;
 }
 
 }  // namespace
@@ -6351,13 +6593,14 @@ int dump_model(int m, const char* path) {
 // One offline render of an 8-track song, one synth model per track, four notes a bar for four bars, with `helpers`
 // helper threads. A fresh thread, engine and host each time, and stmlib's shared generator reseeded, so every render
 // starts from the same state. Returns the WAV's bytes (empty on failure) and the render's wall time.
-struct CoresRender { std::vector<char> wav; double seconds = 0; };
-static CoresRender cores_render(const std::vector<int>& models, int helpers, const std::string& path) {
+static CoresRender cores_render(const std::vector<int>& models, int helpers, const std::string& path,
+                                const std::function<void(AudioEngine&)>& setup) {
     CoresRender out;
     std::thread([&] {
         stmlib::Random::Seed(0x21);   // its value at program start
         auto engine = std::make_unique<AudioEngine>();
         engine->setSynthHelpers(helpers);
+        if (setup) setup(*engine);
         {
             SongcoreHost host(engine.get(), 48000);
             host.new_project();
@@ -6460,6 +6703,44 @@ int cores_test(const char* path) {
     return ok ? 0 : 1;
 }
 
+// The instrument effects rack's cost (specs/instrument-effects.md): one rack (one track) running each effect in each
+// mode on a sound that never stops, as % of one PC core at 48 kHz (the best of three half seconds), with the
+// estimates for an RG505 and a Miyoo Mini; then all 4 slots full. An instrument on 8 tracks runs 8 racks.
+void bench_rack(FILE* f) {
+    std::vector<float> loop(2 * 24000);
+    for (int i = 0; i < 24000; ++i) {
+        const float a = static_cast<float>(std::fmod(i * 220.0 / 48000.0, 1.0)) - .5f;
+        loop[static_cast<size_t>(2 * i)] = .5f * a;
+        loop[static_cast<size_t>(2 * i + 1)] = .4f * a;
+    }
+    auto cost = [&](const fxrack::Settings& set) {
+        fxrack::Rack r;
+        r.set(set);
+        std::vector<float> x = loop;
+        rack_run(r, x);   // warm-up: the first blocks' set-up
+        double best = 1e9;
+        for (int k = 0; k < 3; ++k) {
+            x = loop;
+            const auto t0 = std::chrono::steady_clock::now();
+            rack_run(r, x);
+            best = std::min(best, std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
+        }
+        return best / 0.5 * 100.0;
+    };
+    std::fprintf(f, "# instrument effects rack: one rack (one track), %% of one PC core at 48 kHz; RG505 PERFORMANCE x%.0f, Miyoo Mini x%.0f (estimates)\n",
+                 lab::device(3).cpuFactor, lab::device(8).cpuFactor);
+    std::fprintf(f, "%-14s %-12s %8s %8s %8s\n", "effect", "mode", "pc%", "rg505%", "miyoo%");
+    auto line = [&](const char* e, const char* m, double c) {
+        std::fprintf(f, "%-14s %-12s %8.3f %8.2f %8.1f\n", e, m, c, c * lab::device(3).cpuFactor, c * lab::device(8).cpuFactor);
+        std::fflush(f);
+    };
+    line("EMPTY", "", cost(fxrack::Settings{}));
+    for (int e = 1; e < fxrack::EFFECT_COUNT; ++e)
+        for (int m = 0; m < std::max(1, fxrack::mode_count(e)); ++m) line(fxrack::effect_name(e), fxrack::mode_name(e, m), cost(rack_of({fx_slot(e, m)})));
+    line("4 SLOTS", "DIS+CHO+DLY+REV", cost(rack_of({fx_slot(fxrack::DISTORTION), fx_slot(fxrack::CHORUS), fx_slot(fxrack::DELAY), fx_slot(fxrack::REVERB)})));
+    line("4 SLOTS", "FLT+CMP+PHA+REV", cost(rack_of({fx_slot(fxrack::FILTER, 4), fx_slot(fxrack::COMPRESSOR, 1), fx_slot(fxrack::PHASER), fx_slot(fxrack::REVERB, 2)})));
+}
+
 int bench(const char* path) {
     FILE* f = std::fopen(path, "w");
     if (!f) return 1;
@@ -6508,6 +6789,7 @@ int bench(const char* path) {
         std::fprintf(f, "\n");
         std::fflush(f);
     }
+    bench_rack(f);
     std::fclose(f);
     return 0;
 }
@@ -6737,6 +7019,13 @@ int main(int argc, char** argv) {
     if (argc > 3 && std::strcmp(argv[1], "--fm-compare") == 0) return fm_compare(argv[2], argv[3]);
     if (argc > 2 && std::strcmp(argv[1], "--dead-knobs") == 0) return dead_knobs(argv[2]);
     if (argc > 2 && std::strcmp(argv[1], "--bench") == 0) return bench(argv[2]);
+    if (argc > 2 && std::strcmp(argv[1], "--bench-rack") == 0) {   // the rack's part of --bench alone
+        FILE* f = std::fopen(argv[2], "w");
+        if (!f) return 1;
+        bench_rack(f);
+        std::fclose(f);
+        return 0;
+    }
     if (argc > 2 && std::strcmp(argv[1], "--cores") == 0) return cores_test(argv[2]);
     if (argc > 3 && std::strcmp(argv[1], "--cores-render") == 0)   // <helpers> <wav>: the --cores "mixed" song, once
         return cores_render({94, 118, 119, 102, studio::kDcoPolyModel, 78, 72, 0}, std::atoi(argv[2]), argv[3]).wav.empty() ? 1 : 0;
@@ -6810,6 +7099,7 @@ int main(int argc, char** argv) {
         lab.scale = std::clamp(lab.set.scale, 0, static_cast<int>(Lab::scales().size()) - 1);
         if (!lab.set.audioOut.empty()) lab.set_audio_out(lab.set.audioOut);
         apply_pad_map(lab.set);
+        lab.attach_racks();
         lab.midiIn.set_sink(&host.midi_in_sink());
         lab.player.sink = &host.midi_in_sink();
         lab.player.pianoSounding = &lab.sounding;

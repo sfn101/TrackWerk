@@ -25,6 +25,8 @@
 
 // One SoundFont voice per song track (0-7) plus the preview lane (8). Defined in audio-engine.cpp.
 static const int SF_VOICE_COUNT = 9;
+
+namespace fxrack { class Rack; }   // effects/instrument-rack.h
 extern SoundfontVoice sfVoices[SF_VOICE_COUNT];
 
 // ⚠️ A SoundFont has no size limit. What bounds a load is a check against the device's free memory
@@ -91,6 +93,10 @@ public:
     // helper threads. Not on the audio thread. The sound is bit-identical with any number.
     void setSynthHelpers(int helpers);
     int synthHelpers() const { return helperPool ? helperPool->helpers() : 0; }
+    // The instrument effects rack on song track t (0-7), between the instrument's pan and the track fader
+    // (specs/instrument-effects.md); nullptr = none. The caller owns it: to free one, detach it, then
+    // waitForAudioBlockBoundary(). A rack with no effect on leaves the track exactly as without one.
+    void setTrackRack(int t, fxrack::Rack* rack) { if (t >= 0 && t < 8) trackRacks[t].store(rack, std::memory_order_release); }
     void setStudioControl(int key,int value) { if(key>=0&&key<studio::COUNT) studioRack.control[key].store(std::clamp(value,0,255)); }
     AudioEngine();
     ~AudioEngine();
@@ -645,6 +651,7 @@ public:
         float   masterVolStart, masterVolEnd;
         int     previewTrack;         // the track the preview lane borrows its fader from, or -1
         bool    previewBorrows;
+        fxrack::Rack* rack[8];        // the tracks' effects racks in use this block (active ones), else nullptr
     };
     // processAudioBlock's stages, in call order (engine-mix.cpp).
     void walkMixerRamps(BlockMix& b);
@@ -681,6 +688,7 @@ public:
     void renderSoundfontPiece(SoundfontVoice& sv, int t, tsf* h, const BlockMix& b, int from, int to);
     void renderSoundfontKeys(SoundfontVoice& sv, tsf* h, int t, float* buf, int from, int to);
     void carryFadesToNextBlock();
+    void mixTrackRacks(const BlockMix& b);
     void captureTrackScopes(const BlockMix& b);
     void mixBuses(const BlockMix& b);
     void mixMaster(const BlockMix& b);
@@ -1311,6 +1319,11 @@ private:
     // ── processAudioBlock's scratch (audio thread only) ──────────────────────────────────────────
     // Members rather than locals (~116 KB) so a small real-time stack cannot overflow.
     float revSendBufL[PROCESS_SUBBLOCK], revSendBufR[PROCESS_SUBBLOCK];
+    // The effects racks (setTrackRack) and what their tracks' voices sum into ahead of them: after the pan, before
+    // the fader, the mute and the sends, which mixTrackRacks applies to the rack's output.
+    std::atomic<fxrack::Rack*> trackRacks[8] = {};
+    float rackBus[8][PROCESS_SUBBLOCK * 2];
+    float rackRevLevel[8] = {}, rackDlyLevel[8] = {};   // the track's last-heard send levels
     float dlySendBufL[PROCESS_SUBBLOCK], dlySendBufR[PROCESS_SUBBLOCK];
     float revWetL[PROCESS_SUBBLOCK], revWetR[PROCESS_SUBBLOCK];
     float dlyWetL[PROCESS_SUBBLOCK], dlyWetR[PROCESS_SUBBLOCK];

@@ -68,13 +68,13 @@ SynthParams bank_voice(int bank, int voice) {
 }  // namespace
 
 int main() {
-    // The model: a built folder synth with the number registry.txt gave it, three macros, Bank and Voice.
+    // The model: a built folder synth with the number registry.txt gave it, three macros; Bank, Voice, Engine and Glide shown (batch 11).
     const FolderSynthInfo* f = folder_synth(kDx7Model);
     check(f != nullptr && std::string(model_name(kDx7Model)) == "DX7", "folder synth 129 is DX7");
     if (!f) { std::printf("%d failure(s)\n", failures); return 1; }
     check(macro_count(kDx7Model) == 3 && std::string(macro_name(kDx7Model, 0)) == "Brightness" &&
-              synth_param_count(kDx7Model) == 2 && !synth_needs_strike(kDx7Model),
-          "three macros, Bank and Voice, held (not struck)");
+              synth_param_count(kDx7Model) == 4 && !synth_needs_strike(kDx7Model),
+          "three macros, four shown knobs (Bank, Voice, Engine, Glide), held (not struck)");
     check(fm_factory_banks(kDx7Model) == kDx7FactoryBanks && fm_factory_banks(kFmSysexModel) == kFmFactoryBanks &&
               fm_bank_param(kFmSysexModel) == kFmBankParam && fm_voice_param(kFmSysexModel) == kFmVoiceParam,
           "FM SYSEX keeps its three built-in banks and its parameter slots");

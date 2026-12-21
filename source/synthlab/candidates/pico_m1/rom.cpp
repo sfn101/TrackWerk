@@ -70,17 +70,30 @@ void load_pcm(Set& s, const std::string& dir, studio::RomReport& rep) {
     if (!ok) s.pcm.clear();
 }
 
+// The interpolation kernel's tap sum is the same at every phase: the cheapest proof it is the right chip.
+bool coef_ok(const std::vector<uint8_t>& c) {
+    for (int ph = 0; ph < 4096; ph += 97) {
+        const uint8_t* r = c.data() + ph * 8;
+        const int sum = s8(r[0]) + s8(r[1]) + s8(r[2]) * 2 + (r[3] + r[4]) * 8 + s8(r[5]) * 2 + s8(r[6]) + s8(r[7]);
+        if (sum != 1226) return false;
+    }
+    return true;
+}
+
 void load_coef(Set& s, const std::string& dir, studio::RomReport& rep) {
     for (const char* n : {"IC30.bin", "IC26.bin", "IC20.bin"})
         if (studio::rom::read(studio::rom::find(dir, n), s.coef, 0x10000, 0x10000)) break;
     if (s.coef.empty()) return;
-    // The interpolation kernel's tap sum is the same at every phase: the cheapest proof it is the right chip.
-    for (int ph = 0; ph < 4096; ph += 97) {
-        const uint8_t* r = s.coef.data() + ph * 8;
-        const int sum = s8(r[0]) + s8(r[1]) + s8(r[2]) * 2 + (r[3] + r[4]) * 8 + s8(r[5]) * 2 + s8(r[6]) + s8(r[7]);
-        if (sum != 1226) { s.coef.clear(); rep.error = "IC30.bin is not the M1 coefficient ROM"; return; }
-    }
+    if (!coef_ok(s.coef)) { s.coef.clear(); rep.error = "IC30.bin is not the M1 coefficient ROM"; return; }
     rep.files[8].found = true;
+}
+
+// The OS image from two 64 KB halves (a: even bytes, b: odd), or false when they are not a Rev 19 OS.
+bool os_pair(const std::vector<uint8_t>& a, const std::vector<uint8_t>& b, std::vector<uint8_t>& img) {
+    img.assign(kOsSize, 0);
+    for (size_t i = 0; i < 0x10000; ++i) { img[2 * i] = a[i]; img[2 * i + 1] = b[i]; }
+    const size_t o = kDs + kMsTable;
+    return std::memcmp(&img[o + 4], "Piano     ", 10) == 0 && std::memcmp(&img[o + 18], "E.Piano 1 ", 10) == 0;
 }
 
 void load_os(Set& s, const std::string& dir, studio::RomReport& rep) {
@@ -97,10 +110,8 @@ void load_os(Set& s, const std::string& dir, studio::RomReport& rep) {
     for (size_t a = 0; a < halves.size(); ++a)
         for (size_t b = 0; b < halves.size(); ++b) {
             if (a == b) continue;
-            std::vector<uint8_t> img(kOsSize);
-            for (size_t i = 0; i < 0x10000; ++i) { img[2 * i] = halves[a][i]; img[2 * i + 1] = halves[b][i]; }
-            const size_t o = kDs + kMsTable;
-            if (std::memcmp(&img[o + 4], "Piano     ", 10) == 0 && std::memcmp(&img[o + 18], "E.Piano 1 ", 10) == 0) {
+            std::vector<uint8_t> img;
+            if (os_pair(halves[a], halves[b], img)) {
                 s.os = std::move(img);
                 rep.files[9].found = true;
                 return;
@@ -310,9 +321,36 @@ double bench() {
     return eng->activeVoices() > 0 ? 100.0 * sec / seconds : -1.0;   // -1: the note died, the measure is void
 }
 
+// LOAD ROMS: the files the loaders above would use, by the same rules (names and sizes for the PCM and coefficient
+// chips, content for the OS halves and the preload dump).
+void recognise(const std::vector<studio::RomCandidate>& files, std::vector<char>& keep) {
+    std::vector<size_t> halves;
+    for (size_t i = 0; i < files.size(); ++i) {
+        const std::string n = studio::rom::lower(files[i].name);
+        const size_t sz = files[i].data.size();
+        const bool bin = n.size() > 4 && n.compare(n.size() - 4, 4, ".bin") == 0;
+        if (bin && sz == 0x80000) {
+            for (int k = 36; k <= 43; ++k) if (n == "ic" + std::to_string(k) + ".bin") keep[i] = 1;
+        } else if (bin && sz == 0x10000) {
+            if (n == "ic30.bin" || n == "ic26.bin" || n == "ic20.bin") { if (coef_ok(files[i].data)) keep[i] = 1; }
+            else halves.push_back(i);
+        } else if (n.size() > 4 && n.compare(n.size() - 4, 4, ".syx") == 0 && sz >= 9 && sz <= (1u << 20)) {
+            const std::vector<uint8_t>& d = files[i].data;
+            if (!(d[0] == 0xF0 && d[1] == 0x42 && (d[2] & 0xF0) == 0x30 && d[3] == 0x19 && d[4] == 0x50)) continue;
+            size_t end = 8;
+            while (end < d.size() && d[end] != 0xF7) ++end;
+            if (end < d.size() && unpack7(d.data() + 8, end - 8).size() >= 13261 + 143 * 100) keep[i] = 1;
+        }
+    }
+    std::vector<uint8_t> img;
+    for (size_t a : halves)
+        for (size_t b : halves)
+            if (a != b && os_pair(files[a].data, files[b].data, img)) keep[a] = keep[b] = 1;
+}
+
 }  // namespace
 
 const m1::RomTables* tables() { return gTables.load(std::memory_order_acquire); }
-const studio::RomSpec kRom = {"M1", &load, &ready, &bench};
+const studio::RomSpec kRom = {"M1", &load, &ready, &bench, &recognise};
 
 }  // namespace tw_synth_pico_m1

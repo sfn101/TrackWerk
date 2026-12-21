@@ -37,6 +37,7 @@
 #include "accordion.h"
 #include "lab_settings.h"
 #include "roms.h"
+#include "roms_import.h"
 #include "midi_file.h"
 #include "vendor/tsf/tsf.h"
 #include "sdl/sdl-audio-engine.h"
@@ -796,6 +797,7 @@ struct Lab {
     std::string soundsDir;      // <app folder>/Sounds/Built-in
     lab::Roms roms;             // the ROM engines' files (roms.h)
     std::string appRoot;        // <app folder>, for the ROMs' default folder
+    std::string romNote;        // the last LOAD ROMS result, shown beside its button
     // The Synth tab: -1 the synth, 0..7 a REAL INSTRUMENTS category's sounds, 8 SOUNDFONT FILE, 9 the categories.
     static constexpr int kSoundFontFile = 8, kCategories = 9;
     int  soundView = -1;
@@ -2464,6 +2466,49 @@ std::string folder_dialog(const char* title) {
     CoTaskMemFree(id);
     return ok ? narrow(path) : std::string();
 }
+// LOAD ROMS...: copies the files the ROM synths recognise (every ROM synth, whichever page it was pressed on) from a
+// folder, a .zip or loose files into their ROMS folders, then looks again. The sources are only read.
+void load_roms_ui(Lab& lab, const char* id) {
+    ImGui::PushID(id);
+    if (ImGui::Button("LOAD ROMS...")) ImGui::OpenPopup("pick");
+    text_tooltip("Pick where your own ROM dumps are: a folder, a .zip (like one holding M1 and D5 folders) or the files themselves "
+                 "(select several at once). Only the files PICO M1 and PICO D5 recognise are copied into their ROMS folders "
+                 "(by name and size for the M1, by content for the D5); everything else is left alone, and your originals are "
+                 "never changed. The synths then look again. TrackWerk never ships, downloads or looks for a ROM.");
+    std::vector<std::string> picked;
+    if (ImGui::BeginPopup("pick")) {
+        if (ImGui::Selectable("A .zip or files...")) {
+            wchar_t buf[32768] = {};
+            OPENFILENAMEW ofn{};
+            ofn.lStructSize = sizeof(ofn);
+            ofn.lpstrFilter = L"All files\0*.*\0";
+            ofn.lpstrFile = buf;
+            ofn.nMaxFile = 32768;
+            ofn.Flags = OFN_NOCHANGEDIR | OFN_FILEMUSTEXIST | OFN_ALLOWMULTISELECT | OFN_EXPLORER;
+            if (GetOpenFileNameW(&ofn)) {
+                const std::wstring first = buf;
+                const wchar_t* next = buf + first.size() + 1;
+                if (*next == 0) picked.push_back(narrow(first));   // one file: the whole path
+                else
+                    for (; *next; next += wcslen(next) + 1) picked.push_back(narrow(first + L"\\" + next));
+            }
+        }
+        if (ImGui::Selectable("A folder...")) {
+            const std::string dir = folder_dialog("Pick the folder (or a parent of the M1 and D5 folders) holding your ROM files");
+            if (!dir.empty()) picked.push_back(dir);
+        }
+        ImGui::EndPopup();
+    }
+    if (!picked.empty()) {
+        const lab::RomImport r = lab::import_roms(picked, lab.roms.root());
+        lab.romNote = !r.error.empty() ? "LOAD ROMS: " + r.error
+                                       : fmt("LOAD ROMS: %d copied, %d already there, %d not used", r.copied, r.present, r.ignored);
+        for (const std::string& n : r.notes) if (n.find("copied") == std::string::npos) lab.romNote += "; " + n;
+        lab.roms.start(lab.roms.root());
+    }
+    if (!lab.romNote.empty()) { ImGui::SameLine(); ImGui::TextDisabled("%s", lab.romNote.c_str()); }
+    ImGui::PopID();
+}
 // The Synth folders window, from the top row's SYNTH FOLDERS button.
 void synth_folders_window(Lab& lab) {
     if (!lab.showFolders) return;
@@ -2695,6 +2740,7 @@ void synth_page(Lab& lab) {
         ImGui::TextColored(ImVec4(1.f, .45f, .35f, 1.f), "%s", romMsg.c_str());
         text_tooltip("This synth plays only from your own ROM files. Settings > ROMs shows its folder and each file found or missing.");
     }
+    if (studio::folder_synth(model) && studio::folder_synth(model)->rom) load_roms_ui(lab, "synthpage");
     const float pickerTop = ImGui::GetCursorPosY();
     if (const Merged* g = merged_of(model)) {   // ENGINE / SHAPE / RESONATOR / MODEL: its first preset loads
         const std::vector<int> engines = engines_of(model);
@@ -4210,15 +4256,18 @@ void settings_window(Lab& lab) {
         text_tooltip("The ROM engines play only from your own ROM dumps: TrackWerk never ships, downloads or looks for one. "
                      "Each has its own folder below this one; drop the files there and press Look again. "
                      "A synth whose files are missing stays in the list, silent.");
+        load_roms_ui(lab, "settings");
         for (const lab::RomSynth& r : lab.roms.list()) {
             const bool ready = r.info->rom->ready();
+            int found = 0;
+            for (const studio::RomFile& file : r.report.files) found += file.found;
             ImGui::Text("%s", r.info->name);
             ImGui::SameLine(140);
             if (ready) ImGui::TextColored(ImVec4(.4f, .9f, .4f, 1.f), "ready");
             else if (r.loading) ImGui::TextDisabled("loading...");
             else ImGui::TextColored(ImVec4(1.f, .45f, .35f, 1.f), "%s", r.report.error.c_str());
             ImGui::SameLine();
-            ImGui::TextDisabled("%s", r.dir.c_str());
+            ImGui::TextDisabled("%s: %d of %d files found   %s", r.info->rom->folder, found, static_cast<int>(r.report.files.size()), r.dir.c_str());
             for (const studio::RomFile& file : r.report.files) {
                 ImGui::TextDisabled("    %s", file.found ? "found  " : "missing");
                 ImGui::SameLine();
@@ -5991,6 +6040,55 @@ int run_check(Lab& lab, const std::string& root) {
                                 fi->name, none.error.c_str(), junk.error.c_str(), p < 0.f ? "user's set loaded" : "silent");
         }
         fs::remove_all(tmp, ec);
+    }
+    // The user's own set (Documents\TrackWerk\ROMS): every ROM synth reports every file found and plays; then LOAD
+    // ROMS' import into a temp ROMS root (from that folder, a junk file beside it, and, when SYNTHLAB_ROM_ZIP names
+    // one, that zip) fills a fresh folder per synth. Skipped (PASS) when the user has no set.
+    {
+        std::error_code ec;
+        bool have = false;
+        for (const lab::RomSynth& r : lab.roms.list()) have = have || fs::exists(studio::rom::path(r.dir), ec) && !studio::rom::files(r.dir).empty();
+        if (!have) {
+            if (f) std::fprintf(f, "PASS: user ROMs: no user ROMs, skipped\n");
+        } else {
+            bool ok = true;
+            std::string what;
+            for (const lab::RomSynth& r : lab.roms.list()) {
+                int found = 0;
+                for (const studio::RomFile& file : r.report.files) found += file.found;
+                const bool all = found == static_cast<int>(r.report.files.size()) && r.info->rom->ready();
+                what += fmt(" %s %d of %d", r.info->rom->folder, found, static_cast<int>(r.report.files.size()));
+                ok = ok && all;
+            }
+            if (f) std::fprintf(f, "%s: user ROMs found:%s\n", ok ? "PASS" : "FAIL", what.c_str());
+            const fs::path tr = fs::temp_directory_path(ec) / "synthlab-rom-import";
+            fs::remove_all(tr, ec);
+            fs::create_directories(tr / "src", ec);
+            { std::ofstream j(tr / "src" / "notes.txt"); j << "not a rom"; }
+            { std::ofstream j(tr / "src" / "junk.bin", std::ios::binary); j << std::string(65536, 'x'); }
+            std::vector<std::string> src = {lab.roms.root(), (tr / "src").u8string()};
+            if (const char* z = std::getenv("SYNTHLAB_ROM_ZIP")) { src = {z, (tr / "src").u8string()}; }
+            const lab::RomImport imp = lab::import_roms(src, (tr / "roms").u8string());
+            const lab::RomImport again = lab::import_roms(src, (tr / "roms").u8string());
+            bool iok = imp.error.empty() && imp.copied > 0 && again.copied == 0 && again.present == imp.copied;
+            std::string got;
+            for (int n = 0; n < studio::folder_built_count(); ++n) {
+                const auto* fi = studio::folder_synth(studio::folder_built_model(n));
+                if (!fi || !fi->rom) continue;
+                studio::RomReport rep;
+                fi->rom->load((tr / "roms" / fi->rom->folder).u8string(), rep);
+                int found = 0;
+                for (const studio::RomFile& file : rep.files) found += file.found;
+                iok = iok && found == static_cast<int>(rep.files.size());
+                got += fmt(" %s %d of %d", fi->rom->folder, found, static_cast<int>(rep.files.size()));
+            }
+            for (const auto& e : fs::recursive_directory_iterator(tr / "roms", ec))   // junk never copied
+                iok = iok && e.path().filename() != "junk.bin" && e.path().filename() != "notes.txt";
+            if (f) std::fprintf(f, "%s: LOAD ROMS import into a temp folder (%d copied, %d not used; again: %d copied):%s\n",
+                                iok ? "PASS" : "FAIL", imp.copied, imp.ignored, again.copied, got.c_str());
+            folderOk = folderOk && ok && iok;
+            fs::remove_all(tr, ec);
+        }
     }
     for (int n = 0; n < studio::folder_built_count(); ++n) {
         const int m = studio::folder_built_model(n);

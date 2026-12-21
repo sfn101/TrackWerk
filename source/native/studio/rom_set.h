@@ -20,6 +20,9 @@ struct RomReport {
     std::string error;            // empty: loaded; else "ROM missing: <files>" or what failed
 };
 
+// One file offered to an import (the Lab's LOAD ROMS): its bare name and its bytes (already size-capped).
+struct RomCandidate { std::string name; std::vector<uint8_t> data; };
+
 // A folder synth that plays from the user's ROMs (FolderSynthInfo::rom).
 struct RomSpec {
     const char* folder;   // its folder under ROMS: "M1"
@@ -30,6 +33,9 @@ struct RomSpec {
     // One held note's CPU, % of one core, on synthetic tables (a sine for PCM): the engine's cost without the user's
     // ROMs, so ROM synths can be compared before any ROM is there. Real ROMs cost about the same (same code paths).
     double (*bench)() = nullptr;
+    // Which of `files` this synth's loader would use, by its own rules (names, sizes, content): sets keep[i] = 1.
+    // Used by the Lab's LOAD ROMS to copy only those into the synth's folder. nullptr: no import.
+    void (*recognise)(const std::vector<RomCandidate>& files, std::vector<char>& keep) = nullptr;
 };
 
 namespace rom {

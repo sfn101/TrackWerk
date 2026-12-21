@@ -6575,17 +6575,21 @@ int dump_synths(const char* path, bool moving = false) {
     return 0;
 }
 
-// `synthlab --loudness <file>`: how loud each model plays at the default volume (synth-build-notes.md, Loudness).
+// `synthlab --loudness <file> [<ROMS folder>]`: how loud each model plays at the default volume (synth-build-notes.md, Loudness).
 // Its first four sounds, each C3 then C4 held 1 s (then 0.5 s of its own release, if it owns one), one voice at
 // 48 kHz, every knob unset. Integrated loudness as ITU-R BS.1770 (K-weighted, 400 ms blocks every 100 ms, gated at
 // -70 LUFS and 10 LU under the ungated mean), and the sample peak over every sound. Loudest first.
-int loudness(const char* path) {
+int loudness(const char* path, const char* roms_root) {
     FILE* f = std::fopen(path, "w");
     if (!f) return 1;
     struct Row { double lufs, peak; int m; };
     std::vector<Row> rows;
     for (int m : every_model()) {
         const auto* fs = studio::folder_synth(m);
+        if (fs && fs->rom && roms_root && *roms_root) {   // the user's ROMs, if any (as --audit)
+            studio::RomReport rep;
+            fs->rom->load(std::string(roms_root) + "/" + fs->rom->folder, rep);
+        }
         std::vector<float> x;
         double peak = 0;   // over every sound, not only the four measured
         for (int p = 0; p < (fs ? fs->presetCount : 16); ++p) {
@@ -7156,7 +7160,7 @@ int main(int argc, char** argv) {
     if (argc > 3 && std::strcmp(argv[1], "--sf-compare") == 0) return sf_compare(argc, argv);
     if (argc > 2 && std::strcmp(argv[1], "--sound-report") == 0) return sound_report(argv[2]);
     if (argc > 2 && std::strcmp(argv[1], "--dump-synths") == 0) return dump_synths(argv[2]);
-    if (argc > 2 && std::strcmp(argv[1], "--loudness") == 0) return loudness(argv[2]);
+    if (argc > 2 && std::strcmp(argv[1], "--loudness") == 0) return loudness(argv[2], argc > 3 ? argv[3] : nullptr);
     if (argc > 2 && std::strcmp(argv[1], "--audit") == 0) return audit_synths(argv[2], argc > 3 ? argv[3] : nullptr);
     if (argc > 3 && std::strcmp(argv[1], "--fm-compare") == 0) return fm_compare(argv[2], argv[3]);
     if (argc > 2 && std::strcmp(argv[1], "--dead-knobs") == 0) return dead_knobs(argv[2]);

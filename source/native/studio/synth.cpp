@@ -1411,7 +1411,7 @@ float Synth::next(float hz,float sampleRate){
   const double rate=model<24?48000:(model<24+braidsCount?96000:(model<24+braidsCount+6?48000:(model<legacyModels+elementsProfiles?32000:48000)));
   // Native clock conversion (native_clock.h): interpolation across block boundaries, box-filtered decimation.
   s_->advance=rate/std::max(8000.f,sampleRate);s_->clockCode=code_;s_->clockRate=sampleRate;
-  const Trim* t=output_trim(model);s_->trim=t?std::pow(10.f,t->db/20.f):1.f;s_->limit=t!=nullptr;s_->limRelease=std::exp(-1.f/(.06f*sampleRate));s_->limHoldFrames=static_cast<int>(.02f*sampleRate);
+  const Trim* t=raw_?nullptr:output_trim(model);s_->trim=t?std::pow(10.f,t->db/20.f):1.f;s_->limit=t!=nullptr;s_->limRelease=std::exp(-1.f/(.06f*sampleRate));s_->limHoldFrames=static_cast<int>(.02f*sampleRate);
  }
  const float value=s_->clock.next(s_->out,s_->size,s_->advance,[&]{s_->fill(code_,hz);});
  float output=finite(value)?value*s_->trim:0.f;

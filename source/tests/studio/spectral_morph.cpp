@@ -20,6 +20,7 @@ constexpr int kFft = 8192;
 
 std::vector<float> render(int code, float hz, const SynthParams& params, int frames, int skip) {
     Synth s;
+    s.raw_output(true);   // the engine's own level, before the output trim and limiter
     s.start(code);
     s.update(code, params);
     std::vector<float> out;

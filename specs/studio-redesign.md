@@ -157,7 +157,10 @@ MODS, so a change on one shows on the other.
   - Repeated parts (operators, voices, layers, partials) are a **table** only when splitting them into pages would
     make too many pages (the DX7's 6 operators x ~21 settings); a synth with few repeated parts keeps plain pages.
     In a table each part has its own colour from the theme (header chip, column tint, value bars, its box in the
-    algorithm diagram); a part switched off is greyed: one row per setting, one column per
+    algorithm diagram). Six pastel part colours, new theme entries: mint #62D9BB, blue #6FA0FF, butter #F7D774,
+    rose #F58BB0, lavender #C8B4FF, peach #FFA46E (no bright colours, no grey). Every part also shows its number,
+    so colour is never the only clue. A part switched off keeps its colour: outline chip with OFF, diagonal hatch,
+    dimmer but readable values, hollow box in the diagram: one row per setting, one column per
     part, so one setting is seen and balanced across all parts at once. The D-pad moves by cell. Example, DX7:
     pages `VOICE` (algorithm, feedback, pitch envelope, LFO), `OSC` (LEVEL, RATIO, FINE, DETUNE, MODE, ON for
     OP1-OP6), `ENV` (rates and levels 1-4), `SCALE` (key scaling, velocity, rate scaling). Six columns of about

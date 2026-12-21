@@ -18,8 +18,9 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 | 7 | WARP WAVETABLE (8a), ACCORDION / HARMONICA (8c): our own | Done |
 | 8 | PIPE ORGAN, Aeolus (8b); PADsynth (10) | Done |
 | 9 | PicoVintage: SM (9), VS (12), J6 (12a), YC (13); poly shoot-out Pico OB vs mda JX10 (11) | Done |
+| 10 | CLAVINET (14), MONK (15), MME (16) | Done |
+| 11 | MELLOTRON (18), D500 (19), DX7 upgrades (20) | Done |
 | 12 | ROM engines (21): PICO M1 173, PICO D5 175, plus the Lab's ROMs settings (folder per synth, found / missing). JV, RD and CM dropped by the user on 2026-12-20 (heavy or not unique); 174, 176, 177 unused | Done (sound waits for the user's ROMs) |
-| 10 | CLAVINET (14), MONK (15), MME (16) | To do |
 | 13 | Instrument effects rack in the Lab (spec `specs/instrument-effects.md`: 10 effects, 4 slots, per track and instrument, stereo, FX1–FX4 commands at the app move) | To do |
 | 14 | Pass over every synth: drop internal effects the rack now covers, check none are doubled | To do |
 

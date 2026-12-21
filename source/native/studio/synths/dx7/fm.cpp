@@ -256,7 +256,9 @@ void FmNote::start(const songcore::FmPatch& p, float hz, int velocity, float sam
     // In microsteps; past the DX7's top by as much as it raises, so a full modulator still brightens.
     const int   brightUp = (brightKnob - 0x80) * BRIGHT_STEPS * 32 / 0x80;
     const double speed   = envKnob == 0x80 ? 1.0 : std::exp2(ENV_OCTAVES * (0x80 - envKnob) / 128.0);
-    const int   speedQ16 = static_cast<int>(lrint(65536.0 * speed));
+    // MSFA's envelope rates are per 64-sample block at 44.1 kHz (Dexed scales them by 44100 / rate too); the pitch
+    // envelope and LFO already take the rate. Before 2026-12-21 they ran 8.8 % fast at 48 kHz.
+    const int   speedQ16 = static_cast<int>(lrint(65536.0 * speed * 44100.0 / static_cast<double>(sampleRate)));
 
     opmLfo.start(p.opmLfo, chip == songcore::FM_CHIP_OPM);
     oplLfo      = OplLfo{};

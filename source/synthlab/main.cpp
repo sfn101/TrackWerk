@@ -6503,6 +6503,74 @@ int dump_synths(const char* path, bool moving = false) {
     return 0;
 }
 
+// `synthlab --loudness <file>`: how loud each model plays at the default volume (synth-build-notes.md, Loudness).
+// Its first four sounds, each C3 then C4 held 1 s (then 0.5 s of its own release, if it owns one), one voice at
+// 48 kHz, every knob unset. Integrated loudness as ITU-R BS.1770 (K-weighted, 400 ms blocks every 100 ms, gated at
+// -70 LUFS and 10 LU under the ungated mean), and the sample peak over every sound. Loudest first.
+int loudness(const char* path) {
+    FILE* f = std::fopen(path, "w");
+    if (!f) return 1;
+    struct Row { double lufs, peak; int m; };
+    std::vector<Row> rows;
+    for (int m : every_model()) {
+        const auto* fs = studio::folder_synth(m);
+        std::vector<float> x;
+        double peak = 0;   // over every sound, not only the four measured
+        for (int p = 0; p < (fs ? fs->presetCount : 16); ++p) {
+            const int code = studio::preset_code(m, p);
+            if (code < 0) continue;
+            for (const float hz : {130.81f, 261.63f}) {
+                studio::Synth synth;
+                synth.start(code);
+                synth.update(code, studio::default_synth_params());
+                const size_t from = x.size();
+                for (int i = 0; i < 48000; ++i) x.push_back(synth.next(hz, 48000.f));
+                synth.release();
+                if (synth.owns_release())
+                    for (int i = 0; i < 24000; ++i) x.push_back(synth.next(hz, 48000.f));
+                for (size_t i = from; i < x.size(); ++i) peak = std::max(peak, double(std::fabs(x[i])));
+                if (p >= 4) x.resize(from);
+            }
+        }
+        if (x.empty()) continue;
+        // K-weighting at 48 kHz (BS.1770-4): the head shelf, then the RLB high-pass.
+        const double s[2][5] = {{1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585},
+                                {1.0, -2.0, 1.0, -1.99004745483398, 0.99007225036621}};
+        std::vector<double> k(x.size());
+        double z[2][2] = {};
+        for (size_t i = 0; i < x.size(); ++i) {
+            double v = x[i];
+            for (int st = 0; st < 2; ++st) {   // transposed direct form II
+                const double y = s[st][0] * v + z[st][0];
+                z[st][0] = s[st][1] * v - s[st][3] * y + z[st][1];
+                z[st][1] = s[st][2] * v - s[st][4] * y;
+                v = y;
+            }
+            k[i] = v * v;
+        }
+        std::vector<double> blocks;
+        for (size_t b = 0; b + 19200 <= k.size(); b += 4800) {
+            double sum = 0;
+            for (size_t i = b; i < b + 19200; ++i) sum += k[i];
+            blocks.push_back(sum / 19200);
+        }
+        auto lufs = [](double ms) { return -0.691 + 10 * std::log10(std::max(ms, 1e-30)); };
+        auto gated_mean = [&](double gate) {
+            double sum = 0; int n = 0;
+            for (double b : blocks) if (lufs(b) > gate) { sum += b; ++n; }
+            return n ? sum / n : 0.0;
+        };
+        const double rel = lufs(gated_mean(-70)) - 10;
+        rows.push_back({lufs(gated_mean(std::max(-70.0, rel))), 20 * std::log10(std::max(peak, 1e-9)), m});
+    }
+    std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.lufs > b.lufs; });
+    std::fprintf(f, "# synthlab --loudness: model, name, integrated LUFS (BS.1770, one voice), sample peak dBFS\n");
+    for (const Row& r : rows)
+        std::fprintf(f, "%3d %-22s %7.1f LUFS %6.1f dBFS\n", r.m, studio::model_name(r.m), r.lufs, r.peak);
+    std::fclose(f);
+    return 0;
+}
+
 // `synthlab --dump-model <model> <file>`: one model in depth, to prove an upgrade leaves its old sounds alone: a
 // hash of every named sound (still, then macros moving as in --dump-moving), and, when its first two controls are
 // choices (DX7: Bank x Voice), of every pair of them on the first sound.
@@ -7016,6 +7084,7 @@ int main(int argc, char** argv) {
     if (argc > 3 && std::strcmp(argv[1], "--sf-compare") == 0) return sf_compare(argc, argv);
     if (argc > 2 && std::strcmp(argv[1], "--sound-report") == 0) return sound_report(argv[2]);
     if (argc > 2 && std::strcmp(argv[1], "--dump-synths") == 0) return dump_synths(argv[2]);
+    if (argc > 2 && std::strcmp(argv[1], "--loudness") == 0) return loudness(argv[2]);
     if (argc > 3 && std::strcmp(argv[1], "--fm-compare") == 0) return fm_compare(argv[2], argv[3]);
     if (argc > 2 && std::strcmp(argv[1], "--dead-knobs") == 0) return dead_knobs(argv[2]);
     if (argc > 2 && std::strcmp(argv[1], "--bench") == 0) return bench(argv[2]);

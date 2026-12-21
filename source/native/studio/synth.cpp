@@ -909,7 +909,7 @@ struct Synth::State {
  int transitionRemaining=0;float braidsHold=0;
  int silentSamples=0;float lastRate=48000;
  // Synth::next's per-sample constants, worked out again only when the code or the output rate changes.
- int clockCode=-1;float clockRate=0;double advance=1;
+ int clockCode=-1;float clockRate=0;double advance=1;float trim=1;
  float noteHz=-1,noteValue=0;   // fill's note, worked out again only when the pitch changes
  float parameter(int index,float authored) const{return params[index]<0?authored:params[index]/255.f;}
  void elements_controls(elements::Patch* p,int model){
@@ -1286,6 +1286,74 @@ Synth::SourceLoan::~SourceLoan(){synth_.s_->freeze.release();}
 namespace {
 // std::isfinite, inline: MSVC calls a library function for it, three times a sample here.
 inline bool finite(float x){uint32_t b;std::memcpy(&b,&x,4);return (b&0x7f800000u)!=0x7f800000u;}
+// Output trims (synth-build-notes.md, Loudness): the quiet models raised towards -12 LUFS, one voice, as
+// synthlab --loudness measures it, no further than a -1 dBFS sample peak. Never below 0 dB: loud ones stay.
+struct Trim{int model;float db;};
+constexpr Trim kTrims[]={
+{  2, 0.7f},  // P DX BANK A, -18.0 LUFS, peak -1.7 dBFS (peak-capped)
+{  6, 6.5f},  // P STRING MACHINE, -18.6 LUFS, peak -7.5 dBFS (peak-capped)
+{  7, 2.2f},  // P CHIPTUNE, -14.2 LUFS, peak -6.0 dBFS
+{ 11, 1.7f},  // P GRAINS, -13.7 LUFS, peak -3.4 dBFS
+{ 19, 4.2f},  // P STRING, -27.9 LUFS, peak -5.2 dBFS (peak-capped)
+{ 21, 0.8f},  // P KICK, -12.8 LUFS, peak -1.9 dBFS
+{ 37, 4.2f},  // B TRIPLE RING MOD, -16.2 LUFS, peak -6.4 dBFS
+{ 47, 4.5f},  // B VOWEL FOF, -16.5 LUFS, peak -6.1 dBFS
+{ 52, 1.6f},  // B PLUCKED, -15.3 LUFS, peak -2.6 dBFS (peak-capped)
+{ 53, 0.5f},  // B BOWED, -14.5 LUFS, peak -1.5 dBFS (peak-capped)
+{ 56, 2.5f},  // B STRUCK BELL, -20.3 LUFS, peak -3.5 dBFS (peak-capped)
+{ 73, 1.7f},  // R SYMPATHETIC, -16.4 LUFS, peak -2.7 dBFS (peak-capped)
+{ 74, 1.4f},  // R STRING, -30.2 LUFS, peak -2.4 dBFS (peak-capped)
+{ 75, 1.4f},  // R FM, -13.4 LUFS, peak -3.2 dBFS
+{ 76, 2.2f},  // R QUANT STRINGS, -20.0 LUFS, peak -3.2 dBFS (peak-capped)
+{ 77, 6.7f},  // R STRING REVERB, -29.9 LUFS, peak -7.7 dBFS (peak-capped)
+{ 80, 1.1f},  // E CHORD, -22.1 LUFS, peak -2.1 dBFS (peak-capped)
+{ 81, 5.3f},  // E OMINOUS, -21.7 LUFS, peak -6.3 dBFS (peak-capped)
+{ 82, 3.2f},  // E BOWED PLATE, -21.9 LUFS, peak -4.2 dBFS (peak-capped)
+{ 84, 1.9f},  // E MALLET PLATE, -20.3 LUFS, peak -2.9 dBFS (peak-capped)
+{ 86, 2.3f},  // E BOWED STRING, -18.5 LUFS, peak -3.3 dBFS (peak-capped)
+{ 88, 2.1f},  // E PLUCK STRING, -14.2 LUFS, peak -3.1 dBFS (peak-capped)
+{ 90, 4.4f},  // E BOWED CHORD, -23.0 LUFS, peak -5.4 dBFS (peak-capped)
+{ 92, 2.6f},  // E STRUCK CHORD, -22.3 LUFS, peak -3.6 dBFS (peak-capped)
+{ 93, 2.2f},  // E HYBRID CHORD, -16.7 LUFS, peak -3.2 dBFS (peak-capped)
+{ 94, 0.5f},  // G TAPE CLOUD, -16.7 LUFS, peak -1.5 dBFS (peak-capped)
+{ 95, 4.7f},  // G SHIMMER CLOUD, -20.9 LUFS, peak -5.7 dBFS (peak-capped)
+{ 98, 3.9f},  // G FORMANT GRAINS, -16.8 LUFS, peak -4.9 dBFS (peak-capped)
+{ 99, 0.5f},  // G SPRAY CLOUD, -16.4 LUFS, peak -1.5 dBFS (peak-capped)
+{100, 1.6f},  // G RESONANT GRAINS, -13.9 LUFS, peak -2.6 dBFS (peak-capped)
+{101, 4.5f},  // G STUTTER CLOUD, -19.5 LUFS, peak -5.5 dBFS (peak-capped)
+{103, 3.6f},  // S VECTOR, -15.6 LUFS, peak -6.9 dBFS
+{107, 3.4f},  // S KARPLUS NYLON, -23.7 LUFS, peak -4.4 dBFS (peak-capped)
+{108,16.6f},  // S BOWED COMB, -30.9 LUFS, peak -17.6 dBFS (peak-capped)
+{109, 3.4f},  // S FORMANT VOWEL, -15.4 LUFS, peak -4.9 dBFS
+{110, 1.4f},  // S HARD SYNC, -13.4 LUFS, peak -7.0 dBFS
+{112, 1.7f},  // S OCTAVE ORBIT, -13.7 LUFS, peak -5.4 dBFS
+{113, 4.1f},  // S GRAVITY BOUNCE, -19.8 LUFS, peak -5.1 dBFS (peak-capped)
+{114, 3.2f},  // S ORBIT BELLS, -20.3 LUFS, peak -4.2 dBFS (peak-capped)
+{115, 4.8f},  // S GRAVITY RAIN, -21.6 LUFS, peak -5.8 dBFS (peak-capped)
+{117, 3.1f},  // SP FREEZE, -16.3 LUFS, peak -4.1 dBFS (peak-capped)
+{119, 1.3f},  // FORMANT CHOIR, -15.3 LUFS, peak -2.3 dBFS (peak-capped)
+{120, 0.9f},  // SID CHIP, -12.9 LUFS, peak -2.4 dBFS
+{121, 1.3f},  // DCO POLY, -15.2 LUFS, peak -2.3 dBFS (peak-capped)
+{124, 3.5f},  // CROAKER, -24.0 LUFS, peak -4.5 dBFS (peak-capped)
+{126, 2.3f},  // ACID BOX, -14.3 LUFS, peak -3.8 dBFS
+{127, 5.1f},  // REESE BASS, -17.5 LUFS, peak -6.1 dBFS (peak-capped)
+{128, 3.5f},  // MD MINI, -15.5 LUFS, peak -4.9 dBFS
+{130, 1.8f},  // E.PIANO, -20.9 LUFS, peak -2.8 dBFS (peak-capped)
+{131, 2.4f},  // PIANO, -19.6 LUFS, peak -3.4 dBFS (peak-capped)
+{140, 1.7f},  // ANALOG CLAP, -24.7 LUFS, peak -2.7 dBFS (peak-capped)
+{141, 2.1f},  // ANALOG PERC, -24.7 LUFS, peak -3.1 dBFS (peak-capped)
+{142, 2.0f},  // UNDERTOW, -17.5 LUFS, peak -3.0 dBFS (peak-capped)
+{144, 1.1f},  // PHASE FLOCK, -13.1 LUFS, peak -3.1 dBFS
+{159, 1.5f},  // ACCORDION, -15.7 LUFS, peak -2.5 dBFS (peak-capped)
+{161, 2.9f},  // PADSYNTH, -17.1 LUFS, peak -3.9 dBFS (peak-capped)
+{163, 3.6f},  // VECTOR, -18.1 LUFS, peak -4.6 dBFS (peak-capped)
+{167, 3.4f},  // JX10, -18.0 LUFS, peak -4.4 dBFS (peak-capped)
+{168,10.9f},  // CLAVINET, -30.9 LUFS, peak -11.9 dBFS (peak-capped)
+{169, 1.6f},  // MONK, -21.6 LUFS, peak -2.6 dBFS (peak-capped)
+{171, 6.8f},  // MELLOTRON, -21.5 LUFS, peak -7.8 dBFS (peak-capped)
+{172, 4.0f},  // D500, -23.6 LUFS, peak -5.0 dBFS (peak-capped)
+};
+float output_trim(int model){for(const Trim& t:kTrims)if(t.model==model)return std::pow(10.f,t.db/20.f);return 1.f;}
 }
 float Synth::next(float hz,float sampleRate){
  if(code_<0||!finite(hz)||hz<=0||!finite(sampleRate)||sampleRate<8000)return 0;
@@ -1293,10 +1361,10 @@ float Synth::next(float hz,float sampleRate){
   const int model=model_id(code_);
   const double rate=model<24?48000:(model<24+braidsCount?96000:(model<24+braidsCount+6?48000:(model<legacyModels+elementsProfiles?32000:48000)));
   // Native clock conversion (native_clock.h): interpolation across block boundaries, box-filtered decimation.
-  s_->advance=rate/std::max(8000.f,sampleRate);s_->clockCode=code_;s_->clockRate=sampleRate;
+  s_->advance=rate/std::max(8000.f,sampleRate);s_->clockCode=code_;s_->clockRate=sampleRate;s_->trim=output_trim(model);
  }
  const float value=s_->clock.next(s_->out,s_->size,s_->advance,[&]{s_->fill(code_,hz);});
- float output=finite(value)?std::clamp(value,-2.f,2.f):0.f;
+ float output=finite(value)?std::clamp(value*s_->trim,-2.f,2.f):0.f;
  if(s_->transitionRemaining>0){const float mix=(97-s_->transitionRemaining)/96.f;output=s_->transitionFrom*(1-mix)+output*mix;--s_->transitionRemaining;}
  s_->silentSamples=std::fabs(output)<1e-4f?std::min(s_->silentSamples+1,1<<24):0;s_->lastRate=sampleRate;
  s_->lastOutput=output;return output;

@@ -1,0 +1,6 @@
+5f5fb6edd3991ad7ebb4f075638559cdb23be0ce
+Michi71/PicoVintageSynthCollection, tag v1.26.1, instruments/PicoFaceYC (include/yc_engine, effects/ram_hot.h, README.md), GPL-3.0-or-later (root LICENSE).
+Copies, with marked TrackWerk edits (each guarded, a "// TrackWerk:" comment beside it): yc_core.h and yc_rotary.h
+(YC_SAMPLE_RATE_HZ: 48 kHz and its crossover constant), yc_wavetable.h, yc_tonegen.h and yc_percussion.h (YC_WAVE_TABLE:
+the table the voices read). Without the two defines the files build exactly as upstream. The panel, MIDI, settings and
+RP2350 files are not taken.

@@ -1,0 +1,6 @@
+5f5fb6edd3991ad7ebb4f075638559cdb23be0ce
+Michi71/PicoVintageSynthCollection, tag v1.26.1, instruments/PicoFaceOB (include/obxf, OB_Engine.h, ob_params.h,
+ob_presets.h, src/OB_Engine.cpp, LICENSE, README.md), GPL-3.0-or-later (its own LICENSE). The engine under include/obxf
+is OB-Xf (surge-synthesizer/OB-Xf, GPL-3.0-or-later, after Filatov Vadim's OB-Xd); the factory patches in ob_presets.h
+are converted from OB-Xf's patches (largely CC0, per patch in the .fxp files). Unchanged copies. The panel, IPC and
+RP2350 files are not taken.

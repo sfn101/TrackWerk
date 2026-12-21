@@ -17,7 +17,7 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 | 6 | 808 BASS (7), SOPHIE (8), OPEN303 (17) | Done |
 | 7 | WARP WAVETABLE (8a), ACCORDION / HARMONICA (8c): our own | Done |
 | 8 | PIPE ORGAN, Aeolus (8b); PADsynth (10) | Done |
-| 9 | PicoVintage: SM (9), VS (12), J6 (12a), YC (13); poly shoot-out Pico OB vs mda JX10 (11) | To do |
+| 9 | PicoVintage: SM (9), VS (12), J6 (12a), YC (13); poly shoot-out Pico OB vs mda JX10 (11) | Done |
 | 10 | CLAVINET (14), MONK (15), MME (16) | To do |
 | 11 | MELLOTRON (18), D500 (19), DX7 upgrades (20) | To do |
 | 12 | ROM engines (21): PICO M1 173, PICO D5 175, plus the Lab's ROMs settings (folder per synth, found / missing). JV, RD and CM dropped by the user on 2026-12-20 (heavy or not unique); 174, 176, 177 unused | Done (sound waits for the user's ROMs) |
@@ -31,6 +31,10 @@ Batch 5's STK models were removed on 2026-12-08 except SHAKERS: TrackWerk will s
 - **E.PIANO** (mda ePiano): tremolo / autopan LFO (Modulation, LFO rate): the rack's Tremolo/auto-pan or a mod; Overdrive (soft clip per note): the rack's Distortion; stereo width (per-note pan): comes with stereo output.
 - **PIANO** (mda Piano): the stereo comb of Stereo width (a short delay added to L, taken from R): a stereo-widener effect for the rack; it cancels in mono.
 - **STK** (core): its effects were left out of the core (JCRev, NRev, PRCRev, FreeVerb, Chorus, Echo, PitShift, LentPitShift): the rack's reverb, chorus and delay do them.
+- **SOLINA** (PicoVintage SM): the Behringer Solina's phaser (left out with upstream's own `SM_NO_PHASER` switch): the rack's phaser. The ensemble stays in the voice: it is the Solina's sound.
+- **VECTOR** (PicoVintage VS): the chorus / ensemble (`Fx::kChorus`, `kEnsemble`, `kVsChorus`, held off): the rack's chorus.
+- **ORGAN** (PicoVintage YC): the distortion and the reverb (held at 0): the rack's Distortion and Reverb. Vibrato / chorus and the rotary stay in the voice (the organ's sound; the rack spec isn't written yet, so whether it gets a rotary is open).
+- **JUNO-60** (PicoVintage J6): nothing aside. Its chorus stays in the voice as the panel's switch (Off / I / II / I+II): it is the Juno sound.
 
 ## Built ahead (not shown yet)
 
@@ -62,6 +66,9 @@ Batch 5's STK models were removed on 2026-12-08 except SHAKERS: TrackWerk will s
 - **SCANNED:** the Palette MIT notice; help for Hammer, Timbre, Ring, Speed, Accent, Trigger, LPG decay, LPG colour, Out / Aux (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (the 64 masses, live and cheap: the obvious one, none yet). Decide the level trim at the listen.
 - **PHASE FLOCK:** the Palette MIT notice; help for Spread, Pull, Groups, Wave, Accent, Trigger, LPG decay, LPG colour, Out / Aux (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (the seven phases on a circle, none yet).
 - **SHAKERS:** STK's MIT-style notice (Perry R. Cook, Gary P. Scavone) in `docs/licenses/THIRD-PARTY-NOTICES.md`; help for Instrument (the 23 by name), Energy, Decay, Objects, Resonance, Tune and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
+- **PicoVintage (SOLINA, VECTOR, JUNO-60, ORGAN, OB POLY):** Michi71's PicoVintageSynthCollection, GPL-3.0-or-later (the root LICENSE; the README calls the code MIT, the LICENSE file is GPL-3, so it is treated as GPL-3, like the app) in `docs/licenses/THIRD-PARTY-NOTICES.md`, once for the five. OB POLY's engine is also OB-Xf's (surge-synthesizer, GPL-3.0-or-later, after Vadim Filatov's OB-Xd), with its factory patches (largely CC0, per patch). Help for each synth's knobs and macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); pictures (none yet). Sizes: VECTOR carries its generated 320 KB wave table; the others 0.2–0.5 MB of source.
+- **JX10:** the mda MIT notice (Paul Kellett; JUCE version M.I. Hollemans), the one E.PIANO adds; help for its knobs and macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
+- **OB POLY or JX10:** only one moves (poly shoot-out, batch 9); the other is removed in batch 14.
 
 ## Synths
 
@@ -430,3 +437,105 @@ Batch 5's STK models were removed on 2026-12-08 except SHAKERS: TrackWerk will s
 - **Built ahead:** stereo: PADnote reads the right channel half a sample length later; a stereo output does that with a second read.
 - **Not proved:** no render against ZynAddSubFX (its harmonics come from OscilGen, which isn't taken, so the sound can't match bit for bit); the profile, spectrum and sample code are followed line by line. Table build time not measured.
 - **For the move into the app:** the GPL-2.0-or-later notice for ZynAddSubFX (Nasca Octavian Paul and contributors) in `docs/licenses/THIRD-PARTY-NOTICES.md`; help for every knob and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (the profile or the spectrum, none yet). Memory on handhelds: Quality 32k or a smaller pool. The worker thread is detached and the pool never freed.
+
+### 162 SOLINA (`pico_sm`)
+
+- **Source:** PicoFaceSM, the ARP / Eminent Solina String Ensemble model from Michi71's PicoVintageSynthCollection, tag v1.26.1, commit `5f5fb6edd3991ad7ebb4f075638559cdb23be0ce`, **GPL-3.0-or-later** (root LICENSE). `include/solina`, `src/solina` and the README unchanged in `upstream/`; the panel, MIDI and RP2350 files aren't taken.
+- **No double code:** each PicoVintage instrument is self-contained; there is no shared Pico DSP core (MD brought only its `moog/` engine, which SOLINA doesn't use). P STRING MACHINE (Plaits' string-machine model) stays as it is: it is a different engine; SOLINA is the only Solina model.
+- **Port:** one Solina per voice (`Solina::setSampleRate(48000)`), one key down: the divider chain, that key's gate and sustain circuit, the register filters, the bass circuit and the ensemble. `upstream/` builds with upstream's own `SOLINA_HOST_BUILD` and `SM_NO_PHASER` switches (`synth.cmake`). The stereo ensemble is heard as its mid (the Solina is mono). Pitch: the nearest key plus the pitch bend (±2 semitones, 14-bit), as MD does it; a slide past 1.9 semitones moves to the nearer key. Owns its note-off: the Solina's SUSTAIN control is its release.
+- **Kept:** the ensemble (its three-phase chorus is the Solina sound), as a switch with its rate, tremolo and tone knobs.
+- **Effects aside:** the Behringer phaser (rack's phaser).
+- **Controls:** macros A Crescendo (the attack), B Sustain (the release), C Chorus depth (absolute, as stored). Knobs: the six registers (Contrabass 16', Cello 8', Viola 8', Violin 4', Trumpet 8', Horn 4'), Bass volume, Ensemble, Tremolo rate, Tremolo depth, Chorus rate, Ensemble tone (shown); Volume, Tune, Tone low-pass, Tone high-pass, Tone shelf, Formant, Shaper (hidden). Ensemble width is built ahead (a stereo output gets it).
+- **Presets:** the 8 factory programs: Violin, Viola+Violin, Full Strings, Cello+Viola, Brass, Strings+Brass, Contrabass, Slow Swell.
+- **Differs from the keyboard:** one Solina per TrackWerk voice, so each note has its own bass circuit (no lowest-note priority across the chord) and the notes' dividers aren't phase-locked to one top octave.
+- **CPU:** 0.63 % (still) / 0.64 % (moving) of a PC core per voice (`--bench`), 1.7× P STRING MACHINE (0.37 %), like MD MINI (0.67 %). Miyoo Mini estimate 45 %.
+- **Level:** the engine leaves a lot of headroom: trim ×28 puts the first sound (Violin) at peak 0.50 at 220 Hz, 3 dB under the DX7 (0.70).
+- **Built ahead:** the stereo ensemble (L / R from `processFloat`).
+- **Not proved:** no render against the Pico build; the files are unchanged and the adapter drives them as upstream's host build does.
+
+### 163 VECTOR (`pico_vs`)
+
+- **Source:** PicoFaceVS, the Sequential Prophet VS model from the same collection and commit, **GPL-3.0-or-later**. `include/provs`, `src/provs_engine.cpp` and the README unchanged in `upstream/`, except `pvm_map.h` (Behringer Pro VS Mini parts, off without their data) left out. `include/provs/gen/` is what upstream's build generates at configure time (the 95 ROM waves rebuilt from `vs_wave_harmonics.txt`, the firmware tables), generated once with upstream's `gen_data.py` / `gen_pvm.py` (Python 3.13, numpy 2) and kept, so the Lab needs no Python (`upstream/COMMIT` has the commands).
+- **No double code:** its own engine; no Plaits, Braids or wavetable code is shared with P WAVE TERRAIN or the wavetable models.
+- **Port:** one engine per voice, one key down: four wave oscillators, the vector mix with its 5-point mix envelope (three rates, release, loop), the CEM3379 4-pole low-pass, filter and amp envelopes, LFO 1. The filter and amp envelopes are the VS's 5-point envelopes set as attack / decay / sustain / release (levels 0, 1, S, S, 0; release time constant r / 3); times map exponentially to 1 ms .. 10 s. `setParams` only when a knob moves. The stereo output is heard as its mid. Owns its note-off (the amp envelope's release).
+- **Strike after the patch (found by the check):** `start()` comes before the first `render()` hands the voice its knobs, so a key pressed in `start()` played its first note with the engine's init patch (the check's "second note" differed from the first by 0.30). The key now goes down at the top of the first render, once the patch is in. All six synths of this batch do it so.
+- **Left out:** chorus / ensemble (rack), the arpeggiator, split / double layers, unison and glide (TrackWerk's slides).
+- **Controls:** macros A Cutoff (absolute), B and C the joystick (mix X and Y offset, centre = as stored). Knobs: Wave A–D (the ROM waves by number), Mix rate 1–3, Mix loop, Resonance, Filter env, Attack, Release (shown); Coarse A–D, Fine A–D, Mix X 0–4, Mix Y 0–4, Mix release, Mix env amount, Key track, filter ADSR, amp Decay and Sustain, LFO shape, rate, amount and destination, Volume (hidden).
+- **Presets:** the VS ships no factory programs (its owners' SysEx banks fill it), so 12 made for it: Vector Pad, Glass Sweep, Digital Bass, Brass Vector, Bell Morph, Choir Space, Wobble Mix, Pluck Scan, Sine Organ, Noise Wind, Hollow Lead, Evolving Drone. Not tuned by ear yet.
+- **Caveat:** waves 0–31 are the VS's user RAM and stay silent here.
+- **CPU:** 0.38 % (still) / 0.40 % (moving) per voice, like P WAVE TERRAIN (0.40 %). Miyoo Mini estimate 28 %.
+- **Level:** trim ×2: first sound (Vector Pad) peak 0.43 at 220 Hz, 4 dB under the DX7.
+- **Built ahead:** stereo (the engine's own pan, L / R).
+- **Not proved:** no render against the Pico build or a VS.
+
+### 164 JUNO-60 (`pico_j6`)
+
+- **Source:** PicoFaceJ6, the Roland Juno-60 model from the same collection and commit, **GPL-3.0-or-later**. `include/juno`, `src/juno` and the README unchanged in `upstream/`; the panel, MIDI, patch store and RP2350 files aren't taken. Built with upstream's `JUNO_HOST_BUILD`.
+- **No double code:** its own engine; DCO POLY (TrackWerk's own DCO poly) stays.
+- **Port:** one Juno per voice, one key down: a voice card, the LFO, the high-pass, the chorus and the output stage. The chorus is stereo, heard as its mid. Bend range 2, transpose middle, LFO trigger Auto, Hold off are fixed. Owns its note-off (the contour's release). The engine's analog hiss (`JUNO_HISS_LEVEL`, after the voices) never stops, so the adapter writes silence once the key is up and no voice card sounds, or the voice would never end.
+- **Kept:** the chorus, as the panel's switch (Off / I / II / I+II): the Juno sound.
+- **Controls:** knob Patch: Knobs (the knobs play) or one of the 56 factory patches (the owner's manual's chart; the patch knobs rest). The arpeggiator and Volume are the instrument's, as on the Juno, so they play in both. Macros move the patch or the knobs, centre = as stored: A VCF frequency, B resonance, C the contour's attack, decay and release together. Knobs: Patch, Arpeggio, Arp mode, Arp range, Arp rate, Chorus, DCO range, Saw, Pulse, PWM, Sub level, VCF env (shown); LFO rate and delay, DCO LFO, PWM mode, Noise, HPF, VCF frequency, resonance, polarity, LFO and keyboard, VCA level and mode, the ADSR, Tune, Volume (hidden). With one key down the arpeggiator runs that key over its octave range; switching it re-presses the held key (the engine lets go of the keys).
+- **Presets:** 16: 15 factory patches (Strings 1, Organ 1, Brass, Piano 1, Harpsichord 1, Synth Harp, Bass 1, Clavichord 1, Pizzicato Snd1, Trumpet, Flute, Funny Cat, PWM Chorus, Space Harp, Synth Drum) and Popcorn Arp (Popcorn with the arpeggiator Up / Down over 2 octaves).
+- **Caveat:** `JUNO_VOICES` is 6 in the engine, so each TrackWerk voice carries five idle voice cards (their memory, and whatever an idle card costs, is in the CPU figure below).
+- **CPU:** 0.47 % (still) / 0.48 % (moving) per voice, 1.4× DCO POLY (0.34 %). Miyoo Mini estimate 34 %.
+- **Level:** trim ×7: first sound (Strings 1) peak 0.46 at 220 Hz, 4 dB under the DX7.
+- **Built ahead:** the stereo chorus (L / R).
+- **Not proved:** no render against the Pico build or a Juno.
+
+### 165 ORGAN (`pico_yc`)
+
+- **Source:** PicoFaceYC, the Yamaha reface YC model (five organ types) from the same collection and commit, **GPL-3.0-or-later**. `include/yc_engine` (header-only), `effects/ram_hot.h` and the README in `upstream/`. Replaces setBfree in the plan (setBfree was never built, so nothing is removed).
+- **No double code:** its own engine; no other organ model exists (PIPE ORGAN, batch 8, is a different instrument).
+- **Vendor changes (marked `// TrackWerk:`, guarded, listed in `upstream/COMMIT`):** `YC_SAMPLE_RATE_HZ` (`yc_core.h`, `yc_rotary.h`: the engine assumed 44.1 kHz; 48 kHz and its 800 Hz rotary crossover constant) and `YC_WAVE_TABLE` (`yc_wavetable.h`, `yc_tonegen.h`, `yc_percussion.h`: each voice reads its own wave's const table instead of the one RAM mirror upstream shares between voices). Without the two defines the files build exactly as upstream.
+- **Port:** one engine per voice, one key down: the tone generator (nine footages), percussion, vibrato / chorus and the rotary (stereo, heard as its mid), rendered by `yc_engine_render_block`. Every note strikes the percussion (one key per voice: "nothing held before" is always true). Owns its note-off (the keys' 3 ms release).
+- **Kept:** vibrato / chorus and the rotary: the organ's sound.
+- **Effects aside:** the distortion and the reverb (held at 0).
+- **Controls:** macros A Rotary (Off / Stop / Slow / Fast), B Vibrato depth (0–4), C Swell (the expression pedal). Knobs: Wave (H, V, F, A, Y: the five organs), the nine drawbars 16' to 1' (0–6), Percussion, Perc harmonic (shown); Perc length (0–4), Vibrato / chorus, Octave (−2..+2), Volume (hidden).
+- **Presets:** 10: Jazz Tonewheel, Full Drawbars, Gospel, Ballad, Perc Jazz, Bright Rock, Vox Continental, Farfisa, Ace Tone, Yamaha YC. Not tuned by ear yet.
+- **Caveats:** the waves are 2048-sample tables, not band-limited, so high notes may alias (guideline 5; a mip-mapped table if the listen hears it). The engine's reverb state (18 KB, unused) stays in each voice, because its render takes it.
+- **CPU:** 0.29 % (still) / 0.23 % (moving) per voice. Miyoo Mini estimate 20 %.
+- **Level:** trim ×2.5: first sound (Jazz Tonewheel) peak 0.46 at 220 Hz, 4 dB under the DX7.
+- **Built ahead:** the stereo rotary (L / R).
+- **Not proved:** no render against the Pico build or a reface YC.
+
+### 166 OB POLY (`pico_ob`)
+
+- **Source:** PicoFaceOB, the Oberheim OB-X model from the same collection and commit (its own GPL-3.0-or-later LICENSE). Its engine is OB-Xf (surge-synthesizer, GPL-3.0-or-later, after Vadim Filatov's OB-Xd) made light by upstream; 351 factory patches converted from OB-Xf's (largely CC0, per patch). `include/` (obxf, `OB_Engine.h`, `ob_params.h`, `ob_presets.h`), `src/OB_Engine.cpp`, LICENSE and README unchanged in `upstream/`; panel, IPC and RP2350 files aren't taken.
+- **Port:** `OB_Engine.cpp` is compiled inside `pico_ob.cpp` in namespace `tw_obxf` (`HEADER_FILE_ONLY` in `synth.cmake`): OB-Xf's global names (Voice, Filter, LFO, a `juce::` shim) would collide. On MSVC a shim gives `__builtin_ctz` (`_BitScanForward`) for the pink noise, instead of a vendor edit. One engine per voice, one key down: a voice card (two oscillators, the 2 / 4-pole filter, two envelopes) and the global LFO. Pitch bend ±2 semitones; Portamento 0 (TrackWerk's slides). Owns its note-off.
+- **Effects:** none in the engine.
+- **Controls:** macros A Cutoff, B Resonance, C Filter env amount (absolute, as stored). 44 knobs: every panel control but those three, Portamento and Bend range. Shown: Osc 1 level, Osc 2 level, Osc 2 detune, Pulse width, Sync, Noise, 4 pole, Filter decay, Attack, Decay, Sustain, Release.
+- **Presets:** 16 of the 351 patches across their categories.
+- **Caveat:** OB-Xf's voice slop is seeded from one global random generator (`juce::Random::getSystemRandom()`, upstream's shim) when a voice is made, so a voice's slop depends on how many were made before it. Run to run the dumps repeat (the same order), but in the app two threads making voices would race on it: a per-voice seed before the move.
+- **CPU:** 0.51 % (still) / 0.49 % (moving) per voice. Miyoo Mini estimate 36 %.
+- **Level:** trim ×1.6: first sound peak 0.49 at 220 Hz, 3 dB under the DX7.
+- **Built ahead:** nothing (the engine is mono).
+- **Not proved:** no render against the Pico build.
+
+### 167 JX10 (`mda_jx10`)
+
+- **Source:** mda JX10, Paul Kellett's two-oscillator poly synth, the JUCE version by M.I. Hollemans, `hollance/mda-plugins-juce` commit `552702479a9eac534f3abbf6e878a5eab473e0cb` (the commit E.PIANO and PIANO came from), **MIT**. `PluginProcessor.cpp` (kept as `.cpp.ref`, needs JUCE), `PluginProcessor.h` and LICENSE unchanged in `upstream/`.
+- **Port:** one JX10 voice per TrackWerk voice, `update()` and the voice loop of `processBlock()` line by line, `noteOn()` for one voice in POLY mode: two sinc oscillators (osc 2 subtracted: a saw, or a pulse with PWM), noise, the resonant state-variable low-pass with its soft clip, amp and filter envelopes, the sine LFO (per 32 samples). Pitch follows `hz` all the time through JX10's own period formula, with the key-tracked cutoff, as its pitch bend does. Owns its note-off. The noise's float pun is a `memcpy`.
+- **Left out:** Mode (one TrackWerk voice is one key: legato, mono and glide between keys are TrackWerk's slides), VCF Vel (folder voices get no velocity: notes play as with VCF Vel off, the original's fixed velocity 80), Tuning (the instrument's fine tune), the MIDI controllers (mod wheel, pressure, CC cutoff and resonance), the 0.002-semitone voice-number detune (one voice).
+- **Effects:** none in JX10.
+- **Controls:** macros A VCF Freq, B VCF Reso, C VCF Env (absolute, as stored). Knobs: Osc mix, Osc 2 tune, Osc 2 fine, Glide bend, Glide rate, Filter LFO, Filter attack, Filter decay, Attack, Decay, Sustain, Release (shown); Filter sustain, Filter release, LFO rate, PWM < > vibrato, Noise, Octave (hidden). Glide bend and rate stay: every note swoops in from Glide bend.
+- **Presets:** 16 of the 52 programs (values unchanged, author tags dropped): 5th Sweep Pad, Echo Pad, Solid Backing, 808 State Lead, Detuned Techno Lead, Hard Lead, Bubble, 303 Saw Bass, Analog Bass, Wobble Bass, Synth Strings, Hard Organ, Synth Brass, Power PWM, Soft E.Piano, Steel Drums. The mono and legato programs (303 Saw Bass, Analog Bass, Wobble Bass) play poly here; their slides come from the tracker.
+- **CPU:** 0.15 % (still) / 0.16 % (moving) per voice, as light as the DX7. Miyoo Mini estimate 11 %.
+- **Level:** trim ×1.4: first sound (5th Sweep Pad) peak 0.49 at 220 Hz, 3 dB under the DX7.
+- **Built ahead:** nothing (JX10 is mono).
+- **Not proved:** no render against the plug-in (JUCE); the voice follows `PluginProcessor.cpp` line by line, except the fixed velocity and the pitch read from `hz`.
+
+### Poly shoot-out: OB POLY (166) or JX10 (167)
+
+Both stay in the Lab until the user picks one at the listen; the other is removed in batch 14. Measured, not listened to:
+
+| | OB POLY | JX10 |
+|---|---|---|
+| CPU per voice (PC) | 0.51 % | 0.15 % (3.3× lighter) |
+| Miyoo Mini estimate | 36 % | 11 % |
+| Oscillators | 2, saw and pulse each, sync, cross mod, ring mod, coloured noise, slop | 2 band-limited sinc (osc 2 subtracted: saw, or PWM pulse), white noise |
+| Filter | OB-Xf's 2 / 4-pole with multimode, BP blend, Xpander modes, key track | one resonant 2-pole state-variable low-pass |
+| Envelopes, LFO | 2 ADSR, env to pitch / PW; LFO with waves and six destinations | 2 ADSR; one sine LFO (filter, vibrato or PWM), glide bend |
+| Knobs | 44 | 18 |
+| Factory sounds | 351 patches (16 as presets) | 52 programs (16 as presets) |
+| Licence | GPL-3.0 (OB-Xf) | MIT |
+| Code | vendored engine, compiled in its own namespace; global slop seed to fix before the move | a 300-line port, no vendor files compiled |

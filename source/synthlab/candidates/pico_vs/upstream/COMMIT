@@ -1,0 +1,9 @@
+5f5fb6edd3991ad7ebb4f075638559cdb23be0ce
+Michi71/PicoVintageSynthCollection, tag v1.26.1, instruments/PicoFaceVS (include/provs, src/provs_engine.cpp, README.md),
+GPL-3.0-or-later (root LICENSE). Unchanged copies, except that pvm_map.h (the optional Behringer Pro VS Mini parts) is
+not taken: the build has no Behringer data, so PROVS_HAS_PVM is 0 and nothing includes it.
+
+include/provs/gen/ is what upstream's build generates at configure time, generated once here and kept, so the Lab needs
+no Python: tools/vs_data/gen_data.py --out <gen> --roms instruments/PicoFaceVS/roms (no ROM: waves 32..126 rebuilt
+from tools/vs_data/vs_wave_harmonics.txt, firmware tables from their generating rules), then gen_pvm.py --no-auto
+(nothing found: PROVS_HAS_PVM 0), with Python 3.13 and numpy 2. Waves 0..31 are the original's user RAM and stay silent.

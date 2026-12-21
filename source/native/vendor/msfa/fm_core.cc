@@ -110,6 +110,12 @@ bool FmCore::carrier(int algorithm, int op) {
   return (algorithms[algorithm].ops[op] & 3) == 0;
 }
 
+// TrackWerk: see fm_core.h.
+int FmCore::flags(int algorithm, int op) {
+  if (algorithm < 0 || algorithm >= 50 || op < 0 || op >= 6) return 0;
+  return algorithms[algorithm].ops[op];
+}
+
 void FmCore::compute(int32_t *output, FmOpParams *params, int algorithm,
                      const uint8_t *waves, int32_t *fb_buf, int feedback_shift,
                      int feedback_shift2, int32_t *bus1, int32_t *bus2) {

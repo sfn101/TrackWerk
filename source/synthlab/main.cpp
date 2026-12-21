@@ -6261,6 +6261,87 @@ int dump_synths(const char* path, bool moving = false) {
     return 0;
 }
 
+// `synthlab --dump-model <model> <file>`: one model in depth, to prove an upgrade leaves its old sounds alone: a
+// hash of every named sound (still, then macros moving as in --dump-moving), and, when its first two controls are
+// choices (DX7: Bank x Voice), of every pair of them on the first sound.
+int dump_model(int m, const char* path) {
+    FILE* f = std::fopen(path, "w");
+    if (!f) return 1;
+    auto hash = [&](int code, const studio::SynthParams& params, bool moving) {
+        const auto def = studio::preset_macros(code);
+        studio::Synth synth;
+        synth.start(code);
+        synth.update(code, params);
+        uint64_t h = 1469598103934665603ull;
+        for (int i = 0; i < 48000; ++i) {
+            if (moving && i % 64 == 0) {
+                const double ph = static_cast<double>(i) / 48000.0;
+                synth.update(studio::custom_code(m, static_cast<int>(127.5 + 127.5 * std::sin(6.283185307179586 * ph)),
+                                                 static_cast<int>(127.5 + 127.5 * std::cos(6.283185307179586 * ph)), def[2]),
+                             params);
+            }
+            const float v = synth.next(i < 24000 ? 220.f : 330.f, 48000.f);
+            uint32_t bits;
+            std::memcpy(&bits, &v, 4);
+            h = (h ^ bits) * 1099511628211ull;
+        }
+        return static_cast<unsigned long long>(h);
+    };
+    const auto* fs = studio::folder_synth(m);
+    const int presets = fs ? fs->presetCount : 16;
+    for (int p = 0; p < presets; ++p) {
+        const int code = studio::preset_code(m, p);
+        if (code < 0) continue;
+        std::fprintf(f, "preset %2d %016llx %016llx\n", p, hash(code, studio::default_synth_params(), false),
+                     hash(code, studio::default_synth_params(), true));
+    }
+    if (fs && fs->controlCount >= 2 && fs->controls[0].choices > 0 && fs->controls[1].choices > 0) {
+        const int a = fs->controls[0].choices, b = fs->controls[1].choices;
+        for (int i = 0; i < a; ++i)
+            for (int j = 0; j < b; ++j) {
+                studio::SynthParams params = studio::default_synth_params();
+                params[0] = (i * 256 + 128) / a;   // the middle of choice i
+                params[1] = (j * 256 + 128) / b;
+                std::fprintf(f, "choice %2d %2d %016llx\n", i, j, hash(studio::preset_code(m, 0), params, false));
+            }
+    }
+    // Every control at its default, at its far end and at its middle, on the first sound: two notes (220 Hz, then 330 Hz struck
+    // at 0.5 s), so a control that acts between notes (a glide, a legato) shows too. "same" marks a dead one.
+    if (fs) {
+        auto two_notes = [&](const studio::SynthParams& params, float& peak) {
+            const int code = studio::preset_code(m, 0);
+            studio::Synth synth;
+            synth.start(code);
+            synth.update(code, params);
+            uint64_t h = 1469598103934665603ull;
+            peak = 0.f;
+            for (int i = 0; i < 48000; ++i) {
+                if (i == 24000) { synth.start(code); synth.update(code, params); }
+                const float v = synth.next(i < 24000 ? 220.f : 330.f, 48000.f);
+                peak = std::max(peak, std::fabs(v));
+                uint32_t bits;
+                std::memcpy(&bits, &v, 4);
+                h = (h ^ bits) * 1099511628211ull;
+            }
+            return static_cast<unsigned long long>(h);
+        };
+        float peak = 0.f;
+        const unsigned long long ref = two_notes(studio::default_synth_params(), peak);
+        std::fprintf(f, "default %016llx peak %.3f\n", ref, peak);
+        for (int c = 0; c < fs->controlCount; ++c)
+            for (const int value : {fs->controls[c].def >= 128 ? 0 : 255, 128}) {
+                if (value == fs->controls[c].def) continue;
+                studio::SynthParams params = studio::default_synth_params();
+                params[static_cast<size_t>(c)] = value;
+                const unsigned long long h = two_notes(params, peak);
+                std::fprintf(f, "control %2d %-16s %3d %016llx peak %.3f%s\n", c, fs->controls[c].name, value, h, peak,
+                             h == ref ? " same" : "");
+            }
+    }
+    std::fclose(f);
+    return 0;
+}
+
 // `synthlab --bench <file>`: the CPU reference for the optimisation work (ROADMAP Optimisation 13-16). Every built-in
 // model's first preset, one voice at 220 Hz, as a percentage of one core at 48 kHz: "still" (macros parked) and
 // "moving" (macros A and B sweeping end to end every 2 s, the way a MOD or an XY drag moves them). The best of three
@@ -6661,6 +6742,7 @@ int main(int argc, char** argv) {
         return cores_render({94, 118, 119, 102, studio::kDcoPolyModel, 78, 72, 0}, std::atoi(argv[2]), argv[3]).wav.empty() ? 1 : 0;
     if (argc > 4 && std::strcmp(argv[1], "--profile") == 0) return profile(std::atoi(argv[2]), std::atoi(argv[3]) != 0, argv[4]);
     if (argc > 2 && std::strcmp(argv[1], "--dump-moving") == 0) return dump_synths(argv[2], true);
+    if (argc > 3 && std::strcmp(argv[1], "--dump-model") == 0) return dump_model(std::atoi(argv[2]), argv[3]);
     const bool check = argc > 1 && std::strcmp(argv[1], "--check") == 0;
     if (argc > 2 && std::strcmp(argv[1], "--scan") == 0) {
         // --scan <folder>: which .mid files under it the Lab's reader refuses (one per line), then the counts.

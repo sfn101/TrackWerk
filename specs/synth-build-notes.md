@@ -230,6 +230,7 @@ Batch 5's STK models were removed on 2026-12-08 except SHAKERS: TrackWerk will s
 - **Built ahead:** the stereo mode (each divider at its own pan), off.
 - **Against the first build** (Palette's changed base headers copied, branch `claude/synth-b4-plaits-alt-d12ec8`): the same engine maths; with stock Plaits' pitch reference set to 48 kHz (scratch) every preset renders bit-identical to it. As built, notes are up to 0.2 cent apart, so the waves drift apart in phase; peaks within 0.04.
 - **Not proved:** no render against Palette's own desktop host; the engine is Palette's file, the host follows Plaits' `voice.cc`.
+- **DC blocker (2026-12-21, sound audit):** the narrowing pulses carry their mean; Pulse Lattice and Trautonium were up to 85 % DC. `engine.cpp` adds a one-pole blocker at about 4 Hz after the host (adapter only, vendor untouched). Those two presets' RMS fell 6 dB (the DC); Pulse Lattice peaks at -0.5 dBFS, the rest within 1 dB.
 
 ### 143 SCANNED (`scanned`)
 
@@ -585,6 +586,8 @@ Both stay in the Lab until the user picks one at the listen; the other is remove
 - **For the move into the app:** Warps' MIT notice is already in `docs/licenses/THIRD-PARTY-NOTICES.md` with the rest of Mutable's code; a line crediting ChooChooTracker's MME for the idea; the module is allocated with the voice (the open core item); help for every knob and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
 
 ### 129 DX7 upgrades (`native/studio/synths/dx7`, batch 11)
+
+- **Fixed 2026-12-21 (sound audit):** MSFA's operator envelope rates are per 64-sample block at 44.1 kHz; `fm.cpp` now scales them by 44100 / rate (as Dexed does), so DX7 and FM SYSEX envelopes are 8.8 % slower than before at 48 kHz, as written. The pitch envelope and LFO already took the rate. Old songs' FM envelopes change that much; levels moved under 0.7 dB (`--audit`).
 
 - **Source:** Dexed, Pascal Gauthier and contributors, `asb2m10/dexed` commit `c314161a25409519dcb9eb15011273f6f554dde1`, **GPL-3.0-or-later**: `Source/engine/EngineMkI.cpp` and `EngineOpl.cpp` (Mark I after ppplay and the opl3 math notes; OPL after Robson Cozendey's Java OPL3 code), ported in `dexed_engines.cpp`. Synth_Dexed carries the same two files and the same extras; Dexed is the source taken.
 - **No double code:** the existing DX7 (PocketTracker's FmNote on MSFA) is upgraded; no second DX7. The two engines replace only the operators' arithmetic for one 64-sample block: envelopes, pitch, LFO and algorithms stay FmNote's. They walk MSFA's own algorithm table through a new `FmCore::flags()` (`vendor/msfa`, marked `TrackWerk:`, listed in its `CHANGES.md`) rather than a copy of it.

@@ -6474,6 +6474,78 @@ std::vector<int> every_model() {
     return models;
 }
 
+// `synthlab --audit <file> [<ROMS folder>]`: port-fault numbers for every folder synth's presets, at A2, A5 and A6: peak and RMS
+// level, DC (mean / RMS), the biggest step in the first 32 samples (an attack click) and the share of energy away
+// from the note's harmonics (aliasing, for a pitched synth; noise in a drum is expected) and above 16 kHz (an engine
+// run at 32 kHz or less has none of its own there: images), from a Hann-windowed FFT.
+int audit_synths(const char* path, const char* roms_root) {
+    FILE* f = std::fopen(path, "w");
+    if (!f) return 1;
+    constexpr int kN = 16384, kStart = 4800;
+    std::vector<float> buf(kStart + kN);
+    std::vector<double> re(kN), im(kN);
+    std::fprintf(f, "# model preset hz: peak dB, rms dB, dc, click, inharmonic %%\n");
+    for (int i = 0; i < studio::folder_built_count(); ++i) {
+        const int m = studio::folder_built_model(i);
+        if (const auto* fs = studio::folder_synth(m); fs && fs->rom && roms_root && *roms_root) {   // the user's ROMs, if any
+            studio::RomReport rep;
+            fs->rom->load(std::string(roms_root) + "/" + fs->rom->folder, rep);
+        }
+        for (int p = 0; p < 16; ++p) {
+            const int code = studio::preset_code(m, p);
+            if (code < 0 || (p > 0 && studio::preset_model(code) != m)) break;
+            for (float hz : {110.f, 880.f, 1760.f}) {
+                studio::Synth synth;
+                synth.start(code);
+                synth.update(code, studio::default_synth_params());
+                double sum = 0, sum2 = 0, peak = 0, click = 0;
+                for (int s = 0; s < int(buf.size()); ++s) {
+                    buf[s] = synth.next(hz, 48000.f);
+                    if (s < 32) click = std::max(click, double(std::fabs(buf[s] - (s ? buf[s - 1] : 0.f))));
+                }
+                for (int s = 0; s < kN; ++s) {
+                    const double x = buf[kStart + s];
+                    sum += x; sum2 += x * x; peak = std::max(peak, std::fabs(x));
+                    re[s] = x * (0.5 - 0.5 * std::cos(6.283185307179586 * s / kN)); im[s] = 0;
+                }
+                for (int a = 1, b = 0; a < kN; ++a) {   // radix-2 FFT
+                    int bit = kN >> 1;
+                    for (; b & bit; bit >>= 1) b ^= bit;
+                    b ^= bit;
+                    if (a < b) { std::swap(re[a], re[b]); std::swap(im[a], im[b]); }
+                }
+                for (int len = 2; len <= kN; len <<= 1) {
+                    const double ang = -6.283185307179586 / len;
+                    for (int a = 0; a < kN; a += len)
+                        for (int k = 0; k < len / 2; ++k) {
+                            const double wr = std::cos(ang * k), wi = std::sin(ang * k);
+                            const double xr = re[a + k + len / 2] * wr - im[a + k + len / 2] * wi;
+                            const double xi = re[a + k + len / 2] * wi + im[a + k + len / 2] * wr;
+                            re[a + k + len / 2] = re[a + k] - xr; im[a + k + len / 2] = im[a + k] - xi;
+                            re[a + k] += xr; im[a + k] += xi;
+                        }
+                }
+                double total = 0, harm = 0, high = 0;
+                const double binHz = 48000.0 / kN;
+                for (int k = 1; k < kN / 2; ++k) {
+                    const double e = re[k] * re[k] + im[k] * im[k];
+                    const double h = k * binHz / hz, d = std::fabs(h - std::round(h)) * hz / binHz;
+                    total += e;
+                    if (k * binHz > 16000.0) high += e;
+                    if (std::round(h) >= 1 && d <= 4) harm += e;
+                }
+                const double rms = std::sqrt(sum2 / kN);
+                std::fprintf(f, "%3d %-14s p%-2d %5.0f: peak %6.1f rms %6.1f dc %5.2f click %5.3f inharm %5.1f above16k %6.1f dB\n", m,
+                             studio::model_name(m), p, hz, 20 * std::log10(std::max(peak, 1e-9)),
+                             20 * std::log10(std::max(rms, 1e-9)), rms > 1e-9 ? sum / kN / rms : 0.0, click,
+                             total > 0 ? 100 * (1 - harm / total) : 0.0, 10 * std::log10(std::max(high / std::max(total, 1e-30), 1e-12)));
+            }
+        }
+    }
+    std::fclose(f);
+    return 0;
+}
+
 int dump_synths(const char* path, bool moving = false) {
     FILE* f = std::fopen(path, "w");
     if (!f) return 1;
@@ -7016,6 +7088,7 @@ int main(int argc, char** argv) {
     if (argc > 3 && std::strcmp(argv[1], "--sf-compare") == 0) return sf_compare(argc, argv);
     if (argc > 2 && std::strcmp(argv[1], "--sound-report") == 0) return sound_report(argv[2]);
     if (argc > 2 && std::strcmp(argv[1], "--dump-synths") == 0) return dump_synths(argv[2]);
+    if (argc > 2 && std::strcmp(argv[1], "--audit") == 0) return audit_synths(argv[2], argc > 3 ? argv[3] : nullptr);
     if (argc > 3 && std::strcmp(argv[1], "--fm-compare") == 0) return fm_compare(argv[2], argv[3]);
     if (argc > 2 && std::strcmp(argv[1], "--dead-knobs") == 0) return dead_knobs(argv[2]);
     if (argc > 2 && std::strcmp(argv[1], "--bench") == 0) return bench(argv[2]);

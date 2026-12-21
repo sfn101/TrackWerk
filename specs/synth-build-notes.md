@@ -185,7 +185,7 @@ Batch 5's STK models were removed on 2026-12-08 except SHAKERS: TrackWerk will s
 ### 139 SN76489 (`sn76489`)
 
 - **Source:** emu76489 1.24, Mitsutaka Okazaki, commit `bf4ac14ac580d6276341b3b821636d2c1d1b3c52`, **MIT** (its LICENSE read in that commit), `emu76489.c` / `.h` unchanged in `upstream/`. `emu76489_build.cpp` compiles the C file as C++ inside namespace `tw_emu76489`.
-- **Port:** one chip per voice (256 bytes: the chip is its state), set up as `SNG_new()` does but in the voice (no malloc). Tone 1 plays the note, or the noise does; tone 2 can double the note detuned (Master System tunes do this); tone 3 stays silent and, in the noise's Note mode, drives the noise at the note (the tuned-noise trick: periodic noise loops 16 shifts, so its pitch is clock / 256n; white noise shifts at 32× the note). emu76489's quality mode steps the chip at clock / 16 and averages down to 48 kHz (its own one-pole smoothing per channel). The same pre-charged 4 Hz DC blocker as the other chips (a tone or white noise is on half the time, periodic noise one shift in 16). Pitch: the 10-bit period from `hz` on every render. The chip has no envelope: the 16 levels of 2 dB are the whole of its dynamics.
+- **Port:** one chip per voice (256 bytes: the chip is its state), set up as `SNG_new()` does but in the voice (no malloc). Tone 1 plays the note, or the noise does; tone 2 can double the note detuned (Master System tunes do this); tone 3 stays silent and, in the noise's Note mode, drives the noise at the note (the tuned-noise trick: periodic noise loops 16 shifts, so its pitch is clock / 256n; white noise shifts at 32× the note). emu76489 steps the chip at clock / 16 (about 224 kHz, one step per `SNG_calc`) and the voice averages each output period's steps down to 48 kHz. Until 2026-12-21 emu76489's own converter kept one raw chip step per output sample (no averaging, so the square edges aliased); `--audit` inharmonic energy on clean tones fell about 2-4x (e.g. 0.9 % to 0.2 % at 1760 Hz), level unchanged. The same pre-charged 4 Hz DC blocker as the other chips (a tone or white noise is on half the time, periodic noise one shift in 16). Pitch: the 10-bit period from `hz` on every render. The chip has no envelope: the 16 levels of 2 dB are the whole of its dynamics.
 - **Controls:** macros A Noise (following the note ±12 semitones, or the fixed rate ±1), B Detune (the second tone ±25 cents; from Off it turns the second tone on), C Volume (±8 steps of 2 dB); centre = as stored. Knobs: Channel (Tone / Noise), Volume, Noise type (Periodic / White), Noise pitch (Note (tone 3), High, Mid, Low), Detune (Off, 2–50 cents) (shown); Clock (NTSC 3.58 MHz, PAL 3.55 MHz, BBC Micro 4 MHz) (hidden). With the second tone on, each tone is 6 dB down, so the pair is as loud as one.
 - **Left out:** the Game Gear's stereo register (mono output), the chip variants' noise taps (emu76489 has the Master System's; the BBC Micro's SN76489 differs a little), save / load state.
 - **Presets:** 14: Square Lead, Detuned Lead, Chorus Pad, Soft Square, Periodic Bass, Buzz Lead, Tuned Noise, Noise Hat, Noise Snare, Noise Rumble, Periodic Hum, PAL Lead, BBC Beep, BBC Chorus. Not tuned by ear yet.
@@ -230,6 +230,7 @@ Batch 5's STK models were removed on 2026-12-08 except SHAKERS: TrackWerk will s
 - **Built ahead:** the stereo mode (each divider at its own pan), off.
 - **Against the first build** (Palette's changed base headers copied, branch `claude/synth-b4-plaits-alt-d12ec8`): the same engine maths; with stock Plaits' pitch reference set to 48 kHz (scratch) every preset renders bit-identical to it. As built, notes are up to 0.2 cent apart, so the waves drift apart in phase; peaks within 0.04.
 - **Not proved:** no render against Palette's own desktop host; the engine is Palette's file, the host follows Plaits' `voice.cc`.
+- **DC blocker (2026-12-21, sound audit):** the narrowing pulses carry their mean; Pulse Lattice and Trautonium were up to 85 % DC. `engine.cpp` adds a one-pole blocker at about 4 Hz after the host (adapter only, vendor untouched). Those two presets' RMS fell 6 dB (the DC); Pulse Lattice peaks at -0.5 dBFS, the rest within 1 dB.
 
 ### 143 SCANNED (`scanned`)
 
@@ -356,7 +357,7 @@ Batch 5's STK models were removed on 2026-12-08 except SHAKERS: TrackWerk will s
 - **Source:** PicoFaceM1 from Michi71's PicoVintageSynthCollection, `Michi71/PicoVintageSynthCollection` release v1.26.1, commit `106c17fb6c09e7c4709fa79332191690af124576`, **GPL-3.0-or-later** (repository LICENSE; the files carry `SPDX-License-Identifier: GPL-3.0-or-later`). In `upstream/`: `m1_engine.h/.cpp` and `m1_fx.h/.cpp` (the engine), `m1_params.h` (the program byte map, for the adapter), README and ENGINE.md. The ROM loader `rom.cpp` is a C++ port of the voice half of `tools/m1_extract/m1_rom.py` and `m1_make_blob.py` (MIT, Michi71). Not a copy of anything we have: the M1's own PCM and its voice (8-tap TG interpolation kernel, four-pole VDF from the coefficient ROM, software EGs every 20.8 ms).
 - **ROMs** (`ROMS\M1\`, names in any case): `IC36.bin` … `IC43.bin` (512 KB each, PCM low / high bytes), `IC30.bin` (64 KB coefficient ROM; an `IC20.bin` or `IC26.bin` dump is the same chip), the original OS Rev 19 as its two 64 KB halves (any names, e.g. IC32 + IC23: which holds the even bytes is found by content; the Plus+1 OS is refused), and an ALL DATA dump `*.syx` (normally `M1preld.syx`). Checks: exact sizes, the kernel's constant tap sum (1226) on IC30, the first two multisound names in the OS, upstream's table checks (pan, velocity, pitch, MG, scale), every multisound and drum address inside the PCM.
 - **Vendor changes (marked `// TrackWerk:`):** `Engine::init` and the two program / combi selects skip the effect section when `RomTables::fx` is null. TrackWerk's synths are dry, so the 500-line effect-table converter isn't ported, no effect memory is given, and `render` runs with `setBypassFx(true)` (buses A+C left, B+D right).
-- **Port:** one `m1::Engine` per voice (about 10 KB, in the voice's own memory; voice limit 4: a Double program takes two TG channels per note, twice while a slide re-keys). Program mode, one note at a time: `start()` strikes the nearest key at the macro C velocity, `release()` sends the note-off (`ownsRelease`: the program's own VDA release rings out, then the voice falls silent). The engine runs at its own 31.25 kHz, resampled to 48 kHz linearly (as the ymfm chips). Pitch: TrackWerk's slides and fine tuning go through the M1's master tune, which it applies at every 20.8 ms update, like its own pitch changes (so a slide moves in 20.8 ms steps, as on the M1); a slide past 11 semitones re-keys. Mono: left and right summed and halved.
+- **Port:** one `m1::Engine` per voice (about 10 KB, in the voice's own memory; voice limit 4: a Double program takes two TG channels per note, twice while a slide re-keys). Program mode, one note at a time: `start()` strikes the nearest key at the macro C velocity, `release()` sends the note-off (`ownsRelease`: the program's own VDA release rings out, then the voice falls silent). The engine runs at its own 31.25 kHz, resampled to 48 kHz through SINC 8 (`sample-interp.h`; linear until 2026-12-21 left the images 16-21 kHz only about 8 dB down: `--audit` above-16 kHz energy 10-30 dB lower now, level unchanged). Pitch: TrackWerk's slides and fine tuning go through the M1's master tune, which it applies at every 20.8 ms update, like its own pitch changes (so a slide moves in 20.8 ms steps, as on the M1); a slide past 11 semitones re-keys. Mono: left and right summed and halved.
 - **Controls:** the voice plays its own copy of the program, edited live (the engine reads it at each update). Knob Program (00–99, the user's ALL DATA programs; a change stops what sounds and plays from the next note); Attack, Decay, Sustain, Release (VDA, both oscillators, ±99 around the program's values, centre = as stored). Macros A Cutoff and B Filter EG (VDF cutoff and EG intensity, both oscillators, ±99, centre = as stored), C Velocity (1–127; presets at 100).
 - **Left out:** combinations (eight timbres: a song track plays one program), the effect section (dry), the joystick, aftertouch, damper and MIDI channel handling (TrackWerk's mods and envelopes do that), program names in the Program menu (they live in the user's dump; the menu shows 00–99 until a later pass reads them).
 - **Presets:** 16: Program 00–15 of the user's dump (the factory preload: piano, strings, …), all knobs centred.
@@ -372,7 +373,7 @@ Batch 5's STK models were removed on 2026-12-08 except SHAKERS: TrackWerk will s
 - **Source:** PicoFaceD5 from the same PicoVintageSynthCollection release v1.26.1 (commit `106c17fb6c09e7c4709fa79332191690af124576`), **GPL-3.0-or-later**. In `upstream/`: `d5_engine/*.h` (header-only engine), `d5_presets.h` (8 hand-built patches, not Roland's), `d5_sample_table.json` (upstream's frozen PCM sample table, audio-derived, no ROM data) and `include/d5_pcm_table.h`, written once from that JSON by upstream's `d5_make_blob.py` template without the ROM (`root_hz` 0 where the JSON has none: upstream estimates it from the audio and never plays from it). The loader `rom.cpp` ports `tools/d5_extract/d5_rom.py` (CRC32 identification, doubled-dump folding, the sign / log PCM decode) and `d5_syx_to_patches.py` (DT1 messages, checksums, 448-byte patches, upstream's range checks), MIT, Michi71. Not a copy: D500 (171, batch 11) is a ROM-free LA synth; this one plays the D-50's own PCM and patches.
 - **ROMs** (`ROMS\D5\`, names don't matter): PCM ROM A (IC30, 256 KB, CRC32 `1461C0FB`) and B (IC29, 256 KB, `E50599BF`), or the combined PCM of late boards (512 KB, `E2AED2D9`); the program EPROM (IC22, 64 KB, any of v1.04 to v2.22: found by its PCM name table, used only to prove the set). Optional SysEx bulk dumps `*.syx`: their patches (the factory bank `PND50-00.syx` first, then by name, at most 128); a dump that isn't a D-50 one or fails a checksum or range check is listed as refused. Without them the 8 hand-built patches play.
 - **Vendor changes:** none. The PCM loop-to-RAM copy (`install_loop_ram`, a flash speed-up) isn't used.
-- **Port:** upstream's `d5::Patch` (two tones of 16 + 8 slots, their chorus and EQ, the reverb: 164 KB) is too big for a voice, so `Engine` in `synth.h` runs the same two `d5::Tone<2>` (about 25 KB), the Lower tone 128 samples behind the Upper (Patch's `kLowerLag`), Patch's tone balance, output-mode mix (dry) and soft clip, in Whole, Dual and Split key modes (Split plays the side of the note). One note per voice; its release rings under the next (2 slots per tone). Every patch's spec is built off the audio thread at load (`patch_from_bytes`). Chorus balance 0 and no reverb: dry. The engine runs at 32 kHz, resampled to 48 kHz linearly. Pitch: the note's fraction in the master tune at the strike; slides in the bender (`set_bend_semis`, reaches sounding voices; a partial whose bend mode is OFF doesn't follow); past 11 semitones the voice re-keys. `ownsRelease`: the patch's own TVA release.
+- **Port:** upstream's `d5::Patch` (two tones of 16 + 8 slots, their chorus and EQ, the reverb: 164 KB) is too big for a voice, so `Engine` in `synth.h` runs the same two `d5::Tone<2>` (about 25 KB), the Lower tone 128 samples behind the Upper (Patch's `kLowerLag`), Patch's tone balance, output-mode mix (dry) and soft clip, in Whole, Dual and Split key modes (Split plays the side of the note). One note per voice; its release rings under the next (2 slots per tone). Every patch's spec is built off the audio thread at load (`patch_from_bytes`). Chorus balance 0 and no reverb: dry. The engine runs at 32 kHz, resampled to 48 kHz through SINC 8 (as PICO M1; linear until 2026-12-21: images above 16 kHz now 5-30 dB lower). Pitch: the note's fraction in the master tune at the strike; slides in the bender (`set_bend_semis`, reaches sounding voices; a partial whose bend mode is OFF doesn't follow); past 11 semitones the voice re-keys. `ownsRelease`: the patch's own TVA release.
 - **Controls:** knob Patch (11–88, then B 11–88 for a second bank; past the loaded count it wraps). Macros A Cutoff and B Resonance (every synth partial's TVF, ±0.5, centre = as stored; heard from the next note), C Velocity (1–127, presets at 100).
 - **Left out:** the reverb and chorus (dry), the EQ stays (it is part of a tone), the solo key modes' note stealing (one note per voice anyway), portamento between notes, the lever, aftertouch and the panel's edit pages; patch names in the menu (they live in the user's dumps).
 - **Presets:** 16: Patch 11–28 (the first 16 of the loaded bank: the factory bank's Fantasia, Pizzagogo... with `PND50-00.syx`; else the 8 hand-built ones twice).
@@ -586,6 +587,8 @@ Both stay in the Lab until the user picks one at the listen; the other is remove
 
 ### 129 DX7 upgrades (`native/studio/synths/dx7`, batch 11)
 
+- **Fixed 2026-12-21 (sound audit):** MSFA's operator envelope rates are per 64-sample block at 44.1 kHz; `fm.cpp` now scales them by 44100 / rate (as Dexed does), so DX7 and FM SYSEX envelopes are 8.8 % slower than before at 48 kHz, as written. The pitch envelope and LFO already took the rate. Old songs' FM envelopes change that much; levels moved under 0.7 dB (`--audit`).
+
 - **Source:** Dexed, Pascal Gauthier and contributors, `asb2m10/dexed` commit `c314161a25409519dcb9eb15011273f6f554dde1`, **GPL-3.0-or-later**: `Source/engine/EngineMkI.cpp` and `EngineOpl.cpp` (Mark I after ppplay and the opl3 math notes; OPL after Robson Cozendey's Java OPL3 code), ported in `dexed_engines.cpp`. Synth_Dexed carries the same two files and the same extras; Dexed is the source taken.
 - **No double code:** the existing DX7 (PocketTracker's FmNote on MSFA) is upgraded; no second DX7. The two engines replace only the operators' arithmetic for one 64-sample block: envelopes, pitch, LFO and algorithms stay FmNote's. They walk MSFA's own algorithm table through a new `FmCore::flags()` (`vendor/msfa`, marked `TrackWerk:`, listed in its `CHANGES.md`) rather than a copy of it.
 - **New controls** (each one's default keeps the voice exactly as before): Engine (Modern = MSFA, Mark I = the DX7's own 10-bit log-sine / exponent tables with Dexed's two- and three-operator feedback for algorithms 4 and 6, OPL = an OPL chip's sine), Glide (portamento from the voice's last note, exponential, 5 ms–2 s; 0 = off), Legato (the DX7's mono single trigger: a note while the last still sounds keeps its envelopes and only changes pitch), Osc key sync (On = every note from phase 0, as before; Off = phases run on; Patch = the voice's own OSC KEY SYNC bit) (Bank, Voice, Engine, Glide shown); per operator OP1–OP6: On (Dexed's operator switch: silent, and no modulation from it), Level 0–99, Coarse 0–31, Fine 0–99, Detune −7..+7, each with "Stored" first (hidden). 36 of the 48 slots.
@@ -622,6 +625,131 @@ Both stay in the Lab until the user picks one at the listen; the other is remove
 - **Level:** peak 0.30 on its first sound (Digital Brass 80s) at 220 Hz, about 7.5 dB under the DX7 (0.70); kept at the engine's level.
 - **Built ahead:** stereo not needed (the voice is mono; upstream's stereo comes from its effects).
 - **For the move into the app:** the **AGPL-3.0** notice for Donald D500 (Michi71) and the MIT notice for MuseScore_General's samples in `docs/licenses/THIRD-PARTY-NOTICES.md` (the AGPL's network clause doesn't bite an offline app, but the notice and source offer must ship); the data (12.7 MB) as an optional download and the data folder passed in by the host; the engine is C++20 upstream but compiles as C++17 here (checked with MSVC; GCC / Clang not tried); help for Patch, the macros and knobs (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (the structure, none yet).
+## Loudness: output trims and limiter (2026-12-21)
+
+**Goal:** every synth about as loud at the same default volume; quiet ones raised, loud ones never lowered.
+
+**Method:** `synthlab --loudness <file> [<ROMS folder>]` (main.cpp). Each model's first four sounds, C3 then C4 held 1 s (plus 0.5 s of its own release when it owns one), one voice at 48 kHz, every knob unset. Integrated loudness as ITU-R BS.1770 (K-weighted, 400 ms blocks every 100 ms, gated at -70 LUFS and 10 LU under); sample peak over **every** sound of the model. PICO M1 / D5 measured with the user's ROMs (`Documents\TrackWerk\ROMS`).
+
+**Target: -12 LUFS** (one voice), where DX7 sits (-12.4). The median of the loudest third is -7.6 LUFS, but those are mostly Braids models already at 0 dBFS.
+
+**Where:** one table, `kTrims` in `native/studio/synth.cpp`, applied in `Synth::next` (the one output of every model, so it holds in the app too). Each listed model gets its trim and the output limiter: soft knee from -3 dBFS, ceiling -1 dBFS, no look-ahead (instant attack, 20 ms hold, 60 ms release, state per voice and reset at each note). Models not listed are untouched bit for bit (`--dump-synths`: only listed models' hashes change; listed ones whose first sound stays under -3 dBFS keep theirs too). Listed: every model under -12.5 LUFS, plus every model with a sound over 0 dBFS (limit only, trim 0 unless the limiter took loudness).
+
+**How the trims were set:** start at -12 - LUFS; re-measure twice, each time adding what the limiter took back (goal: -12, or the model's own level if louder); keep a step only while at least a quarter of its gain comes back as loudness (beyond that it only squashes). A model the ceiling makes quieter than before and that never passed 0 dBFS is left out (B QUESTION MARK). Trims stop at +24 dB.
+
+**Host checks:** checks of an engine's own design (spectral morph and additive loudness across a sweep, the gravity models' headroom, all in `tests/studio`) call `Synth::raw_output(true)` and measure the engine before the trim and limiter: through the limiter, SP MORPH's sweep spread 2.3 dB (limit 1.5) and SP ADDITIVE showed aliasing, since the limiter's gain follows each position's crest factor. The peak checks (`bass_synths`, `dco_poly`, `sid_chip`, `formant_choir`) pass through it.
+
+**Short of the goal** (sharp attacks: the limiter catches the hit, the tail stays quiet): SHAKERS -27.7 to -24.7, ANALOG CLAP -24.7 to -20.0, B SNARE -20.3 to -19.1, P HI HAT -15.5, P PARTICLES -15.1, B PARTICLE NOISE -14.7, E STRUCK CHORD -14.3, ANALOG PERC -14.0, P DX BANK C -13.9, P SNARE -13.7, R STRING -13.4, UNDERTOW -13.3, B STRUCK BELL -13.2. SOLINA -7.4 to -9.3: some of its sounds sit at +6 dBFS sustained, so a -1 dBFS ceiling costs loudness; +6.7 dB of trim won back what it could.
+
+| # | Synth | Before LUFS | Before peak | Trim dB | After LUFS | After peak |
+|---|---|---|---|---|---|---|
+| 175 | PICO D5 | -32.5 | -11.3 | +21.7 | -12.1 | -1.0 |
+| 108 | S BOWED COMB | -30.9 | -17.6 | +18.9 | -12.0 | -1.0 |
+| 168 | CLAVINET | -30.9 | -11.9 | +22.5 | -12.6 | -1.0 |
+| 74 | R STRING | -30.2 | -2.4 | +24.0 | -13.4 | -1.0 |
+| 77 | R STRING REVERB | -29.9 | -7.7 | +19.3 | -12.2 | -1.0 |
+| 19 | P STRING | -27.9 | -5.2 | +17.6 | -12.1 | -1.0 |
+| 152 | SHAKERS | -27.7 | 6.0 | +15.7 | -24.7 | -1.0 |
+| 173 | PICO M1 | -25.5 | -7.9 | +14.5 | -12.1 | -1.0 |
+| 140 | ANALOG CLAP | -24.7 | -2.7 | +12.7 | -20.0 | -1.0 |
+| 141 | ANALOG PERC | -24.7 | -3.1 | +21.8 | -14.0 | -1.0 |
+| 124 | CROAKER | -24.0 | -4.5 | +14.2 | -12.5 | -1.0 |
+| 107 | S KARPLUS NYLON | -23.7 | -4.4 | +14.1 | -12.2 | -1.0 |
+| 172 | D500 | -23.6 | -5.0 | +12.0 | -12.0 | -1.0 |
+| 90 | E BOWED CHORD | -23.0 | -5.4 | +12.6 | -12.3 | -1.0 |
+| 4 | P DX BANK C | -22.5 | -1.2 | +19.8 | -13.9 | -1.0 |
+| 72 | R MODAL | -22.3 | -0.7 | +10.4 | -12.0 | -1.0 |
+| 92 | E STRUCK CHORD | -22.3 | -3.6 | +13.9 | -14.3 | -1.0 |
+| 23 | P HI HAT | -22.1 | 0.0 | +15.2 | -15.5 | -1.0 |
+| 80 | E CHORD | -22.1 | -2.1 | +13.6 | -12.5 | -1.0 |
+| 18 | P PARTICLES | -21.9 | -0.1 | +9.9 | -15.1 | -1.0 |
+| 82 | E BOWED PLATE | -21.9 | -4.2 | +10.4 | -12.1 | -1.0 |
+| 81 | E OMINOUS | -21.7 | -6.3 | +9.7 | -12.0 | -1.0 |
+| 69 | B PARTICLE NOISE | -21.6 | -1.1 | +9.6 | -14.7 | -1.0 |
+| 78 | E MODAL | -21.6 | -0.0 | +10.8 | -12.2 | -1.0 |
+| 115 | S GRAVITY RAIN | -21.6 | -5.8 | +10.5 | -12.1 | -1.0 |
+| 169 | MONK | -21.6 | -2.6 | +10.5 | -12.1 | -1.0 |
+| 171 | MELLOTRON | -21.5 | -7.8 | +9.5 | -12.1 | -1.0 |
+| 157 | OPEN303 | -21.3 | -1.3 | +11.4 | -12.2 | -1.0 |
+| 95 | G SHIMMER CLOUD | -20.9 | -5.7 | +9.7 | -12.1 | -1.0 |
+| 130 | E.PIANO | -20.9 | -2.8 | +8.9 | -12.0 | -1.0 |
+| 56 | B STRUCK BELL | -20.3 | -3.5 | +10.2 | -13.2 | -1.0 |
+| 60 | B SNARE | -20.3 | -0.0 | +8.3 | -19.1 | -1.0 |
+| 84 | E MALLET PLATE | -20.3 | -2.9 | +10.8 | -12.5 | -1.0 |
+| 114 | S ORBIT BELLS | -20.3 | -4.2 | +8.8 | -12.0 | -1.0 |
+| 76 | R QUANT STRINGS | -20.0 | -3.2 | +8.8 | -12.1 | -1.0 |
+| 113 | S GRAVITY BOUNCE | -19.8 | -5.1 | +8.1 | -12.0 | -1.0 |
+| 131 | PIANO | -19.6 | -3.4 | +8.8 | -12.2 | -1.0 |
+| 101 | G STUTTER CLOUD | -19.5 | -5.5 | +8.4 | -12.5 | -1.0 |
+| 6 | P STRING MACHINE | -18.6 | -7.5 | +6.6 | -12.0 | -1.4 |
+| 3 | P DX BANK B | -18.5 | -1.1 | +7.3 | -12.0 | -1.0 |
+| 86 | E BOWED STRING | -18.5 | -3.3 | +6.9 | -12.1 | -1.0 |
+| 22 | P SNARE | -18.2 | 0.0 | +12.6 | -13.7 | -1.0 |
+| 163 | VECTOR | -18.1 | -4.6 | +6.4 | -12.0 | -1.0 |
+| 2 | P DX BANK A | -18.0 | -1.7 | +6.7 | -12.0 | -1.0 |
+| 167 | JX10 | -18.0 | -4.4 | +6.4 | -12.1 | -1.0 |
+| 58 | B KICK | -17.6 | -0.0 | +11.1 | -12.8 | -1.0 |
+| 127 | REESE BASS | -17.5 | -6.1 | +5.5 | -12.0 | -1.3 |
+| 142 | UNDERTOW | -17.5 | 1.0 | +5.5 | -13.3 | -1.0 |
+| 161 | PADSYNTH | -17.1 | -3.9 | +5.5 | -12.0 | -1.0 |
+| 20 | P MODAL | -16.8 | 0.0 | +7.0 | -12.4 | -1.0 |
+| 96 | G REVERSE DUST | -16.8 | -0.4 | +5.3 | -12.0 | -1.0 |
+| 98 | G FORMANT GRAINS | -16.8 | -4.9 | +4.8 | -12.0 | -1.2 |
+| 93 | E HYBRID CHORD | -16.7 | -3.2 | +5.0 | -12.0 | -1.0 |
+| 94 | G TAPE CLOUD | -16.7 | -1.5 | +5.5 | -12.0 | -1.0 |
+| 47 | B VOWEL FOF | -16.5 | -6.1 | +4.5 | -12.0 | -1.8 |
+| 97 | G CHORD SWARM | -16.5 | -1.3 | +5.3 | -12.1 | -1.0 |
+| 73 | R SYMPATHETIC | -16.4 | -2.7 | +4.5 | -12.0 | -1.0 |
+| 99 | G SPRAY CLOUD | -16.4 | -1.5 | +4.4 | -12.1 | -1.0 |
+| 117 | SP FREEZE | -16.3 | -4.1 | +4.3 | -12.0 | -1.1 |
+| 37 | B TRIPLE RING MOD | -16.2 | -6.4 | +4.2 | -12.0 | -2.2 |
+| 68 | B GRANULAR CLOUD | -15.7 | -0.3 | +4.2 | -12.0 | -1.0 |
+| 159 | ACCORDION | -15.7 | -2.5 | +3.9 | -12.0 | -1.0 |
+| 102 | S SUPER SAW | -15.6 | 0.6 | +4.5 | -12.1 | -1.0 |
+| 103 | S VECTOR | -15.6 | -6.9 | +3.6 | -12.0 | -3.3 |
+| 128 | MD MINI | -15.5 | -4.9 | +3.5 | -12.0 | -1.7 |
+| 109 | S FORMANT VOWEL | -15.4 | -4.9 | +3.4 | -12.0 | -1.7 |
+| 52 | B PLUCKED | -15.3 | -2.6 | +4.3 | -12.2 | -1.0 |
+| 119 | FORMANT CHOIR | -15.3 | -2.3 | +3.4 | -12.0 | -1.0 |
+| 121 | DCO POLY | -15.2 | -2.3 | +3.2 | -12.0 | -1.0 |
+| 59 | B CYMBAL | -15.1 | -0.9 | +3.5 | -12.0 | -1.0 |
+| 166 | OB POLY | -15.1 | -0.0 | +4.1 | -12.2 | -1.0 |
+| 79 | E STRING | -15.0 | -0.8 | +3.8 | -12.1 | -1.0 |
+| 15 | P SPEECH | -14.7 | -0.5 | +3.5 | -12.1 | -1.0 |
+| 53 | B BOWED | -14.5 | -1.5 | +2.8 | -12.0 | -1.0 |
+| 57 | B STRUCK DRUM | -14.3 | -1.3 | +2.4 | -12.0 | -1.0 |
+| 125 | FROGGY | -14.3 | -1.0 | +3.0 | -12.0 | -1.0 |
+| 126 | ACID BOX | -14.3 | -3.8 | +2.3 | -12.0 | -1.7 |
+| 7 | P CHIPTUNE | -14.2 | -6.0 | +2.2 | -12.0 | -3.8 |
+| 88 | E PLUCK STRING | -14.2 | -3.1 | +2.3 | -12.0 | -1.4 |
+| 135 | OPLL | -14.2 | -1.1 | +2.3 | -12.0 | -1.0 |
+| 118 | SP MORPH | -14.0 | 1.7 | +2.2 | -12.0 | -1.0 |
+| 100 | G RESONANT GRAINS | -13.9 | -2.6 | +1.9 | -12.0 | -1.3 |
+| 116 | SP ADDITIVE | -13.8 | 1.8 | +2.8 | -12.2 | -1.0 |
+| 11 | P GRAINS | -13.7 | -3.4 | +1.7 | -12.0 | -1.8 |
+| 13 | P WAVETABLE | -13.7 | -0.8 | +1.7 | -12.0 | -1.0 |
+| 112 | S OCTAVE ORBIT | -13.7 | -5.4 | +1.7 | -12.0 | -3.7 |
+| 38 | B SAW SWARM | -13.6 | -0.0 | +2.6 | -12.2 | -1.0 |
+| 64 | B WAVE PARAPHONIC | -13.6 | -0.5 | +1.6 | -12.0 | -1.0 |
+| 164 | JUNO-60 | -13.5 | 2.4 | +2.6 | -12.1 | -1.0 |
+| 75 | R FM | -13.4 | -3.2 | +1.4 | -12.0 | -1.9 |
+| 110 | S HARD SYNC | -13.4 | -7.0 | +1.4 | -12.0 | -5.6 |
+| 133 | YM2151 | -13.4 | 3.7 | +2.9 | -12.2 | -1.0 |
+| 144 | PHASE FLOCK | -13.1 | -3.1 | +1.1 | -12.0 | -2.1 |
+| 16 | P SWARM | -12.9 | 0.0 | +1.4 | -12.0 | -1.0 |
+| 65 | B FILTERED NOISE | -12.9 | -0.5 | +0.9 | -12.0 | -1.1 |
+| 120 | SID CHIP | -12.9 | -2.4 | +0.9 | -12.0 | -1.7 |
+| 21 | P KICK | -12.8 | -1.9 | +1.0 | -12.0 | -1.4 |
+| 66 | B TWIN PEAKS NOISE | -12.5 | -0.3 | +0.5 | -12.1 | -1.1 |
+| 129 | DX7 | -12.4 | 1.0 | +1.3 | -12.2 | -1.0 |
+| 139 | SN76489 | -11.4 | 0.4 | limit only | -11.4 | -1.1 |
+| 165 | ORGAN | -11.2 | 1.7 | +1.3 | -11.4 | -1.0 |
+| 138 | AY-3-8910 | -10.6 | 0.2 | limit only | -10.7 | -1.1 |
+| 136 | GAME BOY | -9.1 | 0.6 | limit only | -9.4 | -1.1 |
+| 137 | NES | -8.5 | 0.9 | limit only | -8.6 | -1.0 |
+| 83 | E AIR PLATE | -7.9 | 2.9 | limit only | -7.9 | -1.0 |
+| 162 | SOLINA | -7.4 | 6.0 | +6.7 | -9.3 | -1.0 |
+
 ## Batch 13: the instrument effects rack
 
 - **Built:** `native/effects/instrument-rack.{h,cpp}` (pockettracker) and `native/studio/rack_mutable.{h,cpp}` (pt-mutable, the Mutable parts), as `specs/instrument-effects.md` says: 10 effects, 4 slots, modes, 2–4 knobs and MIX each, stereo. The main knobs (for FX1–FX4 later): Distortion DRIVE, Filter CUTOFF, EQ TILT, Compressor AMOUNT, Chorus DEPTH, Flanger FEEDBACK, Phaser DEPTH, Ring/Shift FREQ, Delay FEEDBACK, Reverb MIX.

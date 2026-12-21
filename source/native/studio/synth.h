@@ -188,8 +188,12 @@ public:
  void release();
  // Its live picture's values. Any thread that owns the voice (the audio thread); copies only.
  void visual(SynthVisual& out) const;
+ // The engine's own output, without the output trim and limiter (synth.cpp kTrims): for checks of an engine's
+ // design (its headroom, loudness across a morph). Kept through reset(). Set before start.
+ void raw_output(bool on){raw_=on;}
 private:
  struct State; std::unique_ptr<State> s_;
+ bool raw_=false;
  int code_=-1;
 };
 }

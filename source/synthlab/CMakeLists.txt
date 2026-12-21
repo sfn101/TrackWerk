@@ -23,6 +23,7 @@ add_executable(synthlab
         builtin_sounds.cpp
         roms.cpp
         roms_import.cpp
+        showroom.cpp
         "${imgui_SOURCE_DIR}/imgui.cpp"
         "${imgui_SOURCE_DIR}/imgui_draw.cpp"
         "${imgui_SOURCE_DIR}/imgui_tables.cpp"

@@ -39,6 +39,7 @@
 #include "roms.h"
 #include "roms_import.h"
 #include "midi_file.h"
+#include "showroom.h"
 #include "vendor/tsf/tsf.h"
 #include "sdl/sdl-audio-engine.h"
 #include "songcore/chords.h"
@@ -6677,12 +6678,9 @@ int dump_synths(const char* path, bool moving = false) {
 // Its first four sounds, each C3 then C4 held 1 s (then 0.5 s of its own release, if it owns one), one voice at
 // 48 kHz, every knob unset. Integrated loudness as ITU-R BS.1770 (K-weighted, 400 ms blocks every 100 ms, gated at
 // -70 LUFS and 10 LU under the ungated mean), and the sample peak over every sound. Loudest first.
-int loudness(const char* path, const char* roms_root) {
-    FILE* f = std::fopen(path, "w");
-    if (!f) return 1;
-    struct Row { double lufs, peak; int m; };
-    std::vector<Row> rows;
-    for (int m : every_model()) {
+// One model's integrated LUFS and sample peak dBFS, as --loudness measures them; false when it has no sound.
+bool model_loudness(int m, const char* roms_root, double& lufsOut, double& peakOut) {
+    {
         const auto* fs = studio::folder_synth(m);
         if (fs && fs->rom && roms_root && *roms_root) {   // the user's ROMs, if any (as --audit)
             studio::RomReport rep;
@@ -6706,7 +6704,7 @@ int loudness(const char* path, const char* roms_root) {
                 if (p >= 4) x.resize(from);
             }
         }
-        if (x.empty()) continue;
+        if (x.empty()) return false;
         // K-weighting at 48 kHz (BS.1770-4): the head shelf, then the RLB high-pass.
         const double s[2][5] = {{1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585},
                                 {1.0, -2.0, 1.0, -1.99004745483398, 0.99007225036621}};
@@ -6735,7 +6733,20 @@ int loudness(const char* path, const char* roms_root) {
             return n ? sum / n : 0.0;
         };
         const double rel = lufs(gated_mean(-70)) - 10;
-        rows.push_back({lufs(gated_mean(std::max(-70.0, rel))), 20 * std::log10(std::max(peak, 1e-9)), m});
+        lufsOut = lufs(gated_mean(std::max(-70.0, rel)));
+        peakOut = 20 * std::log10(std::max(peak, 1e-9));
+    }
+    return true;
+}
+
+int loudness(const char* path, const char* roms_root) {
+    FILE* f = std::fopen(path, "w");
+    if (!f) return 1;
+    struct Row { double lufs, peak; int m; };
+    std::vector<Row> rows;
+    for (int m : every_model()) {
+        Row r{0, 0, m};
+        if (model_loudness(m, roms_root, r.lufs, r.peak)) rows.push_back(r);
     }
     std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.lufs > b.lufs; });
     std::fprintf(f, "# synthlab --loudness: model, name, integrated LUFS (BS.1770, one voice), sample peak dBFS\n");
@@ -7255,6 +7266,20 @@ int sf_compare(int argc, char** argv) {
 }
 
 int main(int argc, char** argv) {
+    // The showroom tools (specs/showroom.md): offline, no window, no Lab settings.
+    if (argc > 2 && std::strcmp(argv[1], "--catalog") == 0) {
+        showroom::LabInfo info;
+        info.models = every_model();
+        info.family = [](int m) { return std::string(family_of(m)); };
+        info.group = [](int m) { return std::string(list_group(m)); };
+        info.synth = [](int m) { const char* n = merged_name(m); return std::string(n ? n : ""); };
+        info.cpu = [](int m) { return measure_cpu(m); };
+        const std::string roms = showroom::roms_root();
+        info.loudness = [roms](int m, double& l, double& p) { return model_loudness(m, roms.c_str(), l, p); };
+        return showroom::catalog(argv[2], info);
+    }
+    if (argc > 3 && std::strcmp(argv[1], "--render-song") == 0) return showroom::render_song(argv[2], argv[3]);
+    if (argc > 2 && std::strcmp(argv[1], "--measure") == 0) return showroom::measure(argv[2], argc > 3 ? argv[3] : nullptr);
     if (argc > 3 && std::strcmp(argv[1], "--sf-compare") == 0) return sf_compare(argc, argv);
     if (argc > 2 && std::strcmp(argv[1], "--sound-report") == 0) return sound_report(argv[2]);
     if (argc > 2 && std::strcmp(argv[1], "--dump-synths") == 0) return dump_synths(argv[2]);

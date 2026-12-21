@@ -18,9 +18,8 @@ After this change one synth page reads like a hardware synth's front panel:
 
 Synths stay dry: nothing here adds an effect to a synth.
 
-**Open (2026-12-21):** whether the Studio sits inside the normal frame (scope strip, rail, key bar; 499 px wide on
-4:3) or stays full-screen is **not decided**: waiting for the user after a picture comparison (`ui-redesign.md`).
-The layouts below assume the frame; if the user keeps it full-screen, the same pages get the 640 px width.
+**Decided 2026-12-21:** the Studio sits inside the normal frame (scope strip, rail, key bar; 499 px wide on 4:3),
+approved by the user after the picture comparison (`drafts/studio-*.png`).
 
 ## The SYNTH tab (4:3, editor area beside the rail, `ui-redesign.md` grid)
 
@@ -165,6 +164,13 @@ MODS, so a change on one shows on the other.
     pages `VOICE` (algorithm, feedback, pitch envelope, LFO), `OSC` (LEVEL, RATIO, FINE, DETUNE, MODE, ON for
     OP1-OP6), `ENV` (rates and levels 1-4), `SCALE` (key scaling, velocity, rate scaling). Six columns of about
     80 px fit 499 px. A table also splits into numbered pages when it has more than 12 rows.
+  - **Each page gets the layout its settings need** (the user's rule, 2026-12-21): the table is one tool, for many
+    repeated parts only, not a template for every page. Plain knob pages are the default. A page whose settings
+    describe a shape shows the shape and edits it: e.g. the DX7's ENV page draws each operator's envelope as a
+    curve in its colour (rates as slopes, levels as heights, the cursor on one point); SCALE draws the keyboard
+    with each operator's level curve across it; VOICE puts the algorithm diagram large, with feedback and the
+    pitch envelope beside it. Each such layout is designed per page when that synth's ADVANCED is built, and
+    shown to the user as a picture first.
   - Pictures: `drafts/studio-advanced-in-frame.png` (OB POLY, knob pages), `drafts/studio-advanced-dx7-table.png`
     (DX7 OSC table), `drafts/studio-advanced-dx7-colour.png` (DX7 with operator colours).
 - **Every control kind** of `synth_controls.h`: knobs (CONTINUOUS, NOTCHED), lists (A + LEFT/RIGHT steps, A opens the

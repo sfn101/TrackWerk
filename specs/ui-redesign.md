@@ -150,9 +150,8 @@ Each drawn by one function in a new `ui/style.h` (calls into `Canvas`), used by 
 
 ### The frame
 
-- **OPEN (2026-12-21): the Studio inside the frame is not decided.** Waiting for the user after a picture comparison
-  (Studio in the frame, 499 px, against the Studio full-screen, restyled only). Everything below and in
-  `studio-redesign.md` that says "the Studio sits in the frame" is the recommendation, not a decision.
+- **Decided 2026-12-21: the Studio sits inside the frame** (499 px on 4:3), approved by the user after the picture
+  comparison; paged ADVANCED as in `studio-redesign.md`.
 - **Every screen keeps the frame:** scope strip on top, navigation rail beside, key bar at the bottom. This now
   includes the **Studio** (its tabs live in the editor area like any screen), Drumlab and Sources: the user's rule
   is that the nav side panel is always shown. Exceptions stay the two full-screen tools of `wide-mode.md`: the

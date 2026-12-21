@@ -171,12 +171,32 @@ bool load(const std::string& dir, studio::RomReport& rep) {
 
 bool ready() { return gTables.load(std::memory_order_acquire) != nullptr; }
 
+// LOAD ROMS: the files load() above would use, by its rules (CRC32 of the PCM dumps, "Marmba" in the program EPROM,
+// a valid SysEx bank).
+void recognise(const std::vector<studio::RomCandidate>& files, std::vector<char>& keep) {
+    for (size_t i = 0; i < files.size(); ++i) {
+        const std::string n = studio::rom::lower(files[i].name);
+        std::vector<uint8_t> d = files[i].data;
+        if (d.empty() || d.size() > (2u << 20)) continue;
+        if (n.size() > 4 && n.compare(n.size() - 4, 4, ".syx") == 0) {
+            if (d.size() >= 10 && d.size() <= (1u << 20) && !sysex_patches(d).empty()) keep[i] = 1;
+            continue;
+        }
+        fold(d);
+        const uint32_t c = crc32(d);
+        static const char kName[] = "Marmba";
+        if (c == kPcmA || c == kPcmB || c == kPcmCombined ||
+            (d.size() == 65536 && std::search(d.begin(), d.end(), kName, kName + 6) != d.end()))
+            keep[i] = 1;
+    }
+}
+
 double bench();
 
 }  // namespace
 
 const Set* tables() { return gTables.load(std::memory_order_acquire); }
-const studio::RomSpec kRom = {"D5", &load, &ready, &bench};
+const studio::RomSpec kRom = {"D5", &load, &ready, &bench, &recognise};
 
 }  // namespace tw_synth_pico_d5
 

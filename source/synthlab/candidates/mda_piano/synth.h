@@ -8,6 +8,7 @@
 // envelope plays the release, and macro C is the velocity the note is struck with (hardness, muffling and level
 // follow it, as in the original).
 #pragma once
+#include <algorithm>
 #include <cmath>
 #include <new>
 #include "studio/folder_synth.h"
@@ -50,17 +51,24 @@ public:
             frac_ &= 0xFFFF;
             if (pos_ > end_) pos_ -= loop_;
             const int i = w[pos_] + ((frac_ * (w[pos_ + 1] - w[pos_])) >> 16);
-            const float x = env_ * float(i) / 32768.0f;
+            sc_ += se_ * ss_;   // the string's fundamental (magic circle), which the bass and mid samples lack
+            ss_ -= se_ * sc_;
+            atk_ += (1.f - atk_) * atkRate_;
+            const float x = atk_ * (env_ * (aftersound_ + prompt_) * float(i) / 32768.0f + fund_ * ss_);
             env_ *= decay_;
-            f0_ += ff_ * (x + f1_ - f0_);
+            prompt_ *= promptDecay_;
+            fund_ *= fundDecay_;
+            f0_ += ff_ * (x + f1_ - f0_);   // muffling: two stages, 12 dB per octave, as felt hammers
             f1_ = x;
-            const float y = gain_ * f0_;
+            g0_ += ff_ * (f0_ + g1_ - g0_);
+            g1_ = f0_;
+            const float y = gain_ * g0_;
             out[n] = y < -2.f || y > 2.f ? 0.f : y;
         }
     }
 
 private:
-    static constexpr float kSilence = 0.0001f, kVolume = 0.2f, kInvRate = 1.f / 48000.f;
+    static constexpr float kSilence = 0.0001f, kVolume = 0.106f, kInvRate = 1.f / 48000.f, kLonger = 1.3f;
     static float note_for(float hz) { return 69.f + 12.f * std::log2((hz < 8.f ? 8.f : hz) / 440.f); }
     // The original's noteOn, at the note's first render (the macros arrive with it).
     void strike(float hardness, float muffle, float velocityMacro, const int* controls) {
@@ -78,11 +86,12 @@ private:
         const float soft = 1.f - controls[kSoftPedal] / 255.f;
         const float muff = 160.f * soft * soft;
         const float p5 = controls[kVelMuff] / 255.f;
-        float f = 50.0f + muffle * muffle * muff + p5 * p5 * 5.0f * float(velocity - 64);
+        const float m2 = muffle * muffle;
+        float f = 50.0f + m2 * m2 * m2 * muff + p5 * p5 * 5.0f * float(velocity - 64);
         if (f < 55.0f + 0.25f * float(key_)) f = 55.0f + 0.25f * float(key_);
         if (f > 210.0f) f = 210.0f;
         ff_ = f * f * kInvRate;
-        f0_ = f1_ = 0.f;
+        f0_ = f1_ = g0_ = g1_ = 0.f;
         const float p7 = controls[kWidth] / 255.f;
         gain_ = kVolume * (1.50f - 0.79f * p7 * p7);
         const float p6 = controls[kVelSense] / 255.f;
@@ -93,7 +102,24 @@ private:
         float envDecay = 2.0f * p0;
         if (envDecay < 1.0f) envDecay += 0.25f - 0.5f * p0;
         const int note = key_ < 44 ? 44 : key_ > 108 ? 108 : key_;
-        decay_ = std::exp(-kInvRate * std::exp(-0.6f + 0.033f * float(note) - envDecay));
+        // kLonger: the original's aftersound dies 3-4 times sooner than a grand's.
+        decay_ = std::exp(-kInvRate * std::exp(-0.6f + 0.033f * float(note) - envDecay - kLonger));
+        // Two-stage decay, as a grand's: a prompt drop (2 dB at C2, 13 at C4, 8 at C6) then the slow aftersound.
+        const int kk = key_ < 36 ? 36 : key_ > 84 ? 84 : key_;
+        aftersound_ = std::pow(10.f, (kk <= 60 ? -2.f - 0.45f * float(kk - 36) : -12.8f + 0.2f * float(kk - 60)) / 20.f);
+        prompt_ = 1.f - aftersound_;
+        const float promptTime = 0.15f - 0.00375f * float(key_ < 60 ? 0 : key_ > 84 ? 24 : key_ - 60);
+        promptDecay_ = std::exp(-kInvRate / promptTime);
+        // The fundamental put back (the samples carry little of it); from the tenor up it dies first (the
+        // grand's prompt sound: at C4 H1 falls 25 dB under H2 within a second).
+        // Level against each keygroup's sample, measured against the Iowa grand: C2 0.04, C4 and up 0.6.
+        const float k = float(key_ < 36 ? 36 : key_ > 60 ? 60 : key_);
+        fund_ = env_ * (0.04f + 0.56f * (k - 36.f) / 24.f);
+        const float fade = key_ < 40 ? 0.f : 0.2f * float(key_ - 40);   // extra decay, nepers per second
+        fundDecay_ = decay_ * std::exp(-kInvRate * fade);
+        sc_ = 0.f; ss_ = 0.f;
+        atk_ = 0.f;
+        atkRate_ = 1.f - std::exp(-1.f / (0.004f * 48000.f));   // hammer and soundboard build-up
         hz_ = -1.f;
     }
     // The step through the table, from the sounding pitch (slides and fine tuning follow it).
@@ -105,9 +131,12 @@ private:
         if (key_ > 60) l += 0.000434f * (controls[kStretch] / 255.f - 0.5f) * float(k);
         l += note_for(hz) - float(root_);
         delta_ = int(65536.0f * 22050.0f * kInvRate * std::exp(0.05776226505f * l));
+        se_ = 2.f * std::sin(3.14159265f * std::min(hz, 8000.f) * kInvRate);
+        if (ss_ == 0.f && sc_ == 0.f) sc_ = 1.f;   // a new note: start the oscillator
     }
     int key_ = 60, root_ = 60, delta_ = 0, frac_ = 0, pos_ = 0, end_ = 0, loop_ = 1;
-    float env_ = 0.f, decay_ = 0.f, f0_ = 0.f, f1_ = 0.f, ff_ = 0.f, gain_ = 0.f, hz_ = -1.f;
+    float env_ = 0.f, decay_ = 0.f, f0_ = 0.f, f1_ = 0.f, g0_ = 0.f, g1_ = 0.f, ff_ = 0.f, gain_ = 0.f, hz_ = -1.f;
+    float aftersound_ = 1.f, prompt_ = 0.f, promptDecay_ = 1.f, fund_ = 0.f, fundDecay_ = 0.f, sc_ = 0.f, ss_ = 0.f, se_ = 0.f, atk_ = 1.f, atkRate_ = 1.f;
     bool struck_ = false;
 };
 

@@ -286,7 +286,7 @@ public:
             }
         }
         if (mode == 13 || mode == 14) {
-            delay_.fill(0.f); write_ = 0; low_ = 0; allpass_ = 0;
+            delay_.fill(0.f); write_ = 0; low_ = 0; allpass_ = 0; body_.fill(0.f);
         }
         if (mode == 18) orbit_.reset();
         if (mode >= 19) gravity_.start(mode - 19);
@@ -402,6 +402,41 @@ private:
         }
         return sum*grainGain_;
     }
+    // The nylon string's start: the string's shape where the finger lets go, an eighth of the way from the bridge
+    // on low E, further along the (shorter) sounding string up the neck.
+    // A blend of the displacement (a triangle, soft, 1/n^2) and its slope (the nail's snap, 1/n), Brightness
+    // choosing the blend and the finger's width (a low-pass), and a touch of nail noise.
+    void pluck(float length, float b, float hz) {
+        const int n = std::clamp(int(length), 3, 4093);
+        const float beta = std::clamp(.125f * std::pow(hz / 82.f, .45f), .1f, .4f), nail = .5f + .5f * b;
+        const float smooth = std::exp(-6.2831853f * (2500.f + 8000.f * b * b) / sampleRate);
+        float y = 0.f, energy = 0.f;
+        for (int k = 0; k < n; ++k) {
+            const float x = float(k) / float(n);
+            const float shape = (x < beta ? x / beta : (1.f - x) / (1.f - beta)) - .5f;
+            const float slope = (x < beta ? 1.f / beta : -1.f / (1.f - beta)) * .3183099f;
+            const float e = (1.f - nail) * shape + nail * slope + .06f * b * noise();
+            y = e + smooth * (y - e);
+            delay_[size_t((write_ - n + k) & 4095)] = y;
+            energy += y * y;
+        }
+        const float scale = .3f / std::sqrt(energy / float(n) + 1e-12f);
+        for (int k = 0; k < n; ++k) delay_[size_t((write_ - n + k) & 4095)] *= scale;
+        low_ = allpass_ = 0.f;
+    }
+    // Guitar body on the string's output: a high-pass where the body stops radiating, plus two wooden modes.
+    float body(float x) {
+        float y = 0.f;
+        for (int i = 0; i < 3; ++i) {
+            const float* q = &blockValue_[size_t(2 + 3 * i)];
+            float& s1 = body_[size_t(2 * i)]; float& s2 = body_[size_t(2 * i + 1)];
+            const float v3 = x - s2, v1 = q[0] * s1 + q[1] * v3, v2 = s2 + q[1] * s1 + q[2] * v3;
+            s1 = 2.f * v1 - s1; s2 = 2.f * v2 - s2;
+            y += i == 0 ? x - kBodyK[0] * v1 - v2 : kBodyMix[i] * kBodyK[i] * v1;
+        }
+        return y;
+    }
+    static constexpr float kBodyK[3] = {1.f, .25f, .33f}, kBodyMix[3] = {0.f, 1.4f, .4f}, kNylonGain = .29f;
     float delayed(float length) const {
         const float index = wrap((float(write_) - length) / float(delay_.size())) * float(delay_.size());
         // wrap() of a tiny negative value rounds to exactly 1.0f, so index can equal size(): mask it.
@@ -430,9 +465,24 @@ private:
             blockCount_ = h - 1;
             blockScale_ = .58f / std::max(weight, 1.f);
         } else if (mode_ == 13) {   // S KARPLUS NYLON
-            const float damp = .18f + b * .70f;
+            // Loss per frequency, as a real nylon string: T60 at the bottom from Decay (about 5 s on low E, shorter
+            // up the neck), extra loss rising with frequency squared from Brightness. The one-pole loop filter
+            // g(1-p)/(1-p z^-1) is fitted to that curve at 0 Hz and 2 kHz. [0] g, [1] p.
+            const float t60 = (1.2f + 11.f * a) * std::pow(82.f / hz, .3f);
+            const float sigma2 = .08f + 1.2f * (1.f - b) * (1.f - b);   // 1/s per kHz^2
+            const float g = std::exp(-6.9078f / t60 / hz), r = std::exp(-sigma2 * 4.f / hz);
+            const float r2 = r * r, qa = r2 - 1.f, qb = 2.f * (1.f - r2 * std::cos(6.2831853f * 2000.f / sampleRate));
+            const float p = qa < -1e-7f ? std::min(.95f, (-qb + std::sqrt(std::max(0.f, qb * qb - 4.f * qa * qa))) / (2.f * qa)) : 0.f;
+            blockValue_[0] = g * (1.f - p); blockValue_[1] = p;
+            // Guitar body (TPT state-variable filters): [2..4] radiation high-pass, [5..7] top plate, [8..10] second mode.
+            const float bodyHz[3] = {190.f, 205.f, 440.f};
+            for (int i = 0; i < 3; ++i) {
+                const float w = std::tan(3.14159265f * bodyHz[i] / sampleRate);
+                const float a1 = 1.f / (1.f + w * (w + kBodyK[i]));
+                blockValue_[size_t(2 + 3 * i)] = a1; blockValue_[size_t(3 + 3 * i)] = w * a1; blockValue_[size_t(4 + 3 * i)] = w * w * a1;
+            }
             const float coefficient = c * .38f;
-            const float filterDelay = (1.f - damp) / damp + (1.f + coefficient) / (1.f - coefficient);
+            const float filterDelay = p / (1.f - p) + (1.f + coefficient) / (1.f - coefficient);
             blockScale_ = std::clamp(sampleRate / hz - filterDelay, 3.f, 4093.f);
         }
     }
@@ -477,22 +527,18 @@ private:
                 sum += sine(phase_ * h + blockValue_[size_t(h - 1)]) * partialGain_[size_t(h - 1)];
             sum *= blockScale_;
         } break;
-        case 5: { // Fractional-delay Karplus string, variable loss and pick position.
-            const float damp = .18f + b * .70f;
+        case 5: { // Nylon string: finger pluck, loss per frequency, light dispersion, guitar body.
             const float coefficient = c * .38f;
             new_block(hz, step, a, b, c);
             const float length = blockScale_;
-            if (pending_) {
-                for (auto& v : delay_) v = noise() * (.28f + .30f * b);
-                low_ = 0;
-            }
+            if (pending_) pluck(length, b, hz);
             const float v = delayed(length);
-            low_ += damp * (v - low_);
+            low_ = blockValue_[0] * v + blockValue_[1] * low_;
             const float dispersive = -coefficient * low_ + allpass_;
             allpass_ = low_ + coefficient * dispersive;
-            delay_[size_t(write_)] = dispersive * (.994f + .0057f * a);
+            delay_[size_t(write_)] = dispersive;
             write_ = (write_ + 1) & 4095;
-            sum = v * 1.1f;
+            sum = body(v) * kNylonGain;
         } break;
         case 6: { // Nonlinear bowed comb, sustaining friction drives a tuned delay.
             const float length = std::clamp(sampleRate / hz - .5f, 3.f, 4093.f);
@@ -548,6 +594,7 @@ private:
     float low_ = 0, allpass_ = 0, last_ = 0, previous_ = 0, dc_ = 0;
     std::array<float, 7> phases_{};
     std::array<float, 3> formantLow_{}, formantBand_{}, formantF_{};
+    std::array<float, 6> body_{};   // nylon guitar body filter states
     std::array<float, 12> partialGain_{};
     std::array<float, 1024> table_{};
     std::array<float, 4096> delay_{};

@@ -175,14 +175,15 @@ constexpr int kFormantChoirVoices[16] = {1, 2, 0, 3, 1, 2, 1, 3, 0, 3, 2, 2, 1, 
 
 // SID CHIP: A colour, B arp (chord = B·9/256: Off 14, Octave 43, Fifth 71, Major 99, Minor 128,
 // Major 7 156, Minor 7 184, Sus 4 212, Diminished 241), C cutoff (sid_chip.h).
+// The 6581 sounds' cutoffs sit where they were in Hz on the chip's measured curve (sid_chip.h).
 constexpr NamedPreset kSidChipPresets[16] = {
     {"Lead Pulse",   { 60,  14, 200}}, {"Major Arp",    { 30,  99, 190}},
-    {"Minor Arp",    {  0, 128, 170}}, {"Fat Bass",     {  0,  14,  90}},
+    {"Minor Arp",    {  0, 128, 103}}, {"Fat Bass",     {  0,  14,  80}},
     {"Sync Lead",    {120,  14, 230}}, {"Ring Bell",    {150,  14, 255}},
-    {"Noise Wind",   {  0,  14, 130}}, {"Thin PWM",     {180,  14, 210}},
-    {"Chip Organ",   {  0,  14, 220}}, {"Pulse Brass",  { 80,  14, 150}},
+    {"Noise Wind",   {  0,  14, 130}}, {"Thin PWM",     {180,  14, 119}},
+    {"Chip Organ",   {  0,  14, 220}}, {"Pulse Brass",  { 80,  14,  98}},
     {"Soft Flute",   { 40,  14, 160}}, {"Octave Jump",  { 50,  43, 200}},
-    {"Power Fifths", { 20,  71, 180}}, {"Wah Bass",     { 60,  14,  70}},
+    {"Power Fifths", { 20,  71, 106}}, {"Wah Bass",     { 60,  14,  69}},
     {"Dim Arp",      { 70, 241, 200}}, {"Tri Bass",     {  0,  14, 255}},
 };
 // Each sound's own chip settings, used while the parameter stays at Factory:
@@ -1361,7 +1362,7 @@ constexpr Trim kTrims[]={
 {117, 4.3f},  // SP FREEZE, -16.3 LUFS, peak -4.1 dBFS
 {118, 2.2f},  // SP MORPH, -14.0 LUFS, peak 1.7 dBFS
 {119, 3.4f},  // FORMANT CHOIR, -15.3 LUFS, peak -2.3 dBFS
-{120, 0.9f},  // SID CHIP, -12.9 LUFS, peak -2.4 dBFS
+{120, 1.3f},  // SID CHIP, -13.3 LUFS, peak -2.4 dBFS (6581 DAC and cutoff curve, 2026-12-22)
 {121, 3.2f},  // DCO POLY, -15.2 LUFS, peak -2.3 dBFS
 {124,14.2f},  // CROAKER, -24.0 LUFS, peak -4.5 dBFS
 {125, 3.0f},  // FROGGY, -14.3 LUFS, peak -1.0 dBFS

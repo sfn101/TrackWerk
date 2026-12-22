@@ -4,7 +4,12 @@
 // The sound of the C64's SID as a tracker uses it: one SID voice with every waveform the chip offers,
 // tracker arpeggios at the PAL frame rate, pulse-width sweeps and the multimode filter, with the
 // character of the 6581 (dark, saturating) or the 8580 (clean). Our own model of the chip's
-// behaviour, not a circuit emulation; no code from reSID or other emulators.
+// behaviour, not a circuit emulation. Three 6581 traits follow measurements published with reSID
+// (Dag Lem, GPL-2.0-or-later; see docs/licenses/THIRD-PARTY-NOTICES.md): its waveform DAC's uneven bit
+// weights (an R-2R ladder at 2R/R = 2.20, unterminated: even harmonics on Triangle and Saw), its
+// waveform zero sitting at 0x380 of 0xFFF (an offset the envelope scales: the 6581's "thump", and an
+// asymmetric drive into its saturating filter), and its S-shaped cutoff curve (220 Hz floor, steep
+// middle, a step at register 0x400, 18 kHz top). The 8580 stays linear and clean.
 //   macro A  Colour      pulse width on pulse waves (square → thin), the modulator ratio on Sync and
 //                        Ring, the DAC bit depth (12 → 4 bits) on Triangle, Saw, Saw+Tri and Noise
 //   macro B  Arp         Off, Octave, Fifth, Major, Minor, Major 7, Minor 7, Sus 4, Diminished
@@ -50,7 +55,8 @@ public:
     void release() { envAttack_ = false; envReleasing_ = true; envStep_ = 0.f; }
 
     SidChip() {
-        tables();   // build the shared Saw+Tri tables here, never on the audio thread
+        tables();   // build the shared Saw+Tri and DAC tables here, never on the audio thread
+        dac_table();
         start();
     }
 
@@ -85,9 +91,9 @@ public:
         speed = std::clamp(speed, 1, 8);
         const bool old = chip == 0;
 
-        // Filter coefficients (TPT state-variable filter). The 6581's curve starts higher and ends lower.
+        // Filter coefficients (TPT state-variable filter). The 6581: its measured curve over the 11-bit register.
         const float c = std::clamp(cutoff, 0.f, 1.f);
-        const float fc = old ? 220.f * std::exp2(5.2f * c) : 30.f * std::exp2(8.6f * c);
+        const float fc = old ? cutoff_6581(c * 2047.f) : 30.f * std::exp2(8.6f * c);
         const float g = std::tan(3.14159265f * std::min(fc, kRate * .45f) / kRate);
         const float k = 1.f / (.707f * std::exp2(2.2f * std::clamp(resonance, 0.f, 1.f)));
         const float h = 1.f / (1.f + g * (g + k));
@@ -220,7 +226,9 @@ public:
             if (bits < 4096.f) now = std::round(now * bits * .5f) / (bits * .5f);   // the DAC's grit
 
             // One sample of latency: the step's correction reaches back to the previous sample.
-            float voice = (pending_ + blepPrev_) * gain;
+            float voice = pending_ + blepPrev_;
+            if (old) voice = dac_6581(voice) + kWaveZero6581;
+            voice *= gain;
             if (adsr_.on) voice *= envelope();
             pending_ = now + blepNow_;
 
@@ -284,6 +292,65 @@ private:
             }
         }
         return envLevel_ / 255.f;
+    }
+
+    // The 6581's waveform zero: 0x380 of 0xFFF, so the wave rides on +0.5625 (in -1..1 units) times the envelope.
+    static constexpr float kWaveZero6581 = 1.f - 896.f / 2047.5f;
+    // The 6581 waveform DAC (-1..1 in and out), read with linear interpolation; beyond the ends it extends the
+    // end slope, so band-limiting overshoots pass through.
+    static float dac_6581(float v) {
+        const float* t = dac_table().v;
+        const float x = (v + 1.f) * 2047.5f;
+        const int i = std::clamp(int(std::floor(x)), 0, 4094);
+        return t[i] + (t[i + 1] - t[i]) * (x - float(i));
+    }
+    struct Dac {
+        float v[4096];
+        Dac() {
+            // Bit voltages of an R-2R ladder with 2R/R = 2.20 and no terminating resistor (reSID's 6581
+            // model, build_dac_table), summed per code and scaled so 0 -> -1 and 0xFFF -> +1.
+            constexpr int kBits = 12;
+            const double r = 1.0, r2 = 2.20;
+            double vbit[kBits];
+            for (int set = 0; set < kBits; ++set) {
+                double vn = 1.0, rn = -1.0;   // -1: infinite (no termination)
+                int bit = 0;
+                for (; bit < set; ++bit) rn = rn < 0.0 ? r + r2 : r + r2 * rn / (r2 + rn);
+                if (rn < 0.0) rn = r2;
+                else { rn = r2 * rn / (r2 + rn); vn = vn * rn / r2; }
+                for (++bit; bit < kBits; ++bit) {
+                    rn += r;
+                    const double current = vn / rn;
+                    rn = r2 * rn / (r2 + rn);
+                    vn = rn * current;
+                }
+                vbit[set] = vn;
+            }
+            double top = 0.0;
+            for (double b : vbit) top += b;
+            for (int code = 0; code < 4096; ++code) {
+                double out = 0.0;
+                for (int b = 0; b < kBits; ++b) if (code >> b & 1) out += vbit[b];
+                v[code] = float(2.0 * out / top - 1.0);
+            }
+        }
+    };
+    static const Dac& dac_table() {
+        static const Dac shared;
+        return shared;
+    }
+    // The 6581 cutoff in Hz for an 11-bit register value (reSID's measured f0 points, one chip).
+    static float cutoff_6581(float reg) {
+        static constexpr float kPoints[][2] = {
+            {0, 220},     {128, 230},   {256, 250},   {384, 300},   {512, 420},   {640, 780},   {768, 1600},
+            {832, 2300},  {896, 3200},  {960, 4300},  {992, 5000},  {1008, 5400}, {1016, 5700}, {1023, 6000},
+            {1023.5f, 4600}, {1032, 4800}, {1056, 5300}, {1088, 6000}, {1120, 6600}, {1152, 7200}, {1280, 9500},
+            {1408, 12000}, {1536, 14500}, {1664, 16000}, {1792, 17100}, {1920, 17700}, {2047, 18000}};
+        constexpr int n = int(std::size(kPoints));
+        int i = 1;
+        while (i < n - 1 && reg > kPoints[i][0]) ++i;
+        const float t = std::clamp((reg - kPoints[i - 1][0]) / (kPoints[i][0] - kPoints[i - 1][0]), 0.f, 1.f);
+        return kPoints[i - 1][1] + (kPoints[i][1] - kPoints[i - 1][1]) * t;
     }
 
     static float triangle(float p) { return p < .5f ? 4.f * p - 1.f : 3.f - 4.f * p; }

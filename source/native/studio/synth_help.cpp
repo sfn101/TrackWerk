@@ -299,7 +299,7 @@ const Named kControlNames[] = {
     {"Singers", "How many singers make the choir."},
     {"Vibrato", "How far the pitch wavers."},
     {"Vibrato rate", "How fast the pitch wavers."},
-    {"Chip", "The SID chip model: 6581 (rougher filter) or 8580 (cleaner)."},
+    {"Chip", "The SID chip model: 6581 (gritty waves with a thump at each note, a rough filter that never quite closes and opens fast in the middle of Cutoff) or 8580 (clean, even filter)."},
     {"Filter", "The chip filter's type."},
     {"PWM", "Pulse-width modulation: the pulse's width moves over time."},
     {"Arp speed", "How fast a chord is arpeggiated (in frames, the chip-music way)."},

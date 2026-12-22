@@ -1308,7 +1308,8 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
     // the voice, so a field read inside it is reloaded on every sample. What it advances is written
     // back below it — leave it by `break`, never `return`.
     Playhead   ph           = playheadOf(voice, modulatedRate);
-    const bool stereo       = granular || ph.right != nullptr;
+    const bool synthStereo  = generated && synth.stereo();   // a stereo folder synth (PICO D5): its own right channel
+    const bool stereo       = granular || synthStereo || ph.right != nullptr;
     const int  lastReadable = voice.sampleLength - 1;   // the read needs idx + 1
     // The sample read: the downsample's own and LINEAR are today's, the others sample-interp.h's.
     const int interp = b.interpMode, sampleLen = voice.sampleLength;
@@ -1450,7 +1451,8 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
         }
         float procL = granular ? grainFrame.left : generated ? synth.next(voice.baseFrequency * modulatedRate*voice.studioTuneRatio, b.sampleRate)
                                 : rd(ph.left, idx, frac, effDownsample, ph.rate);
-        float procR = granular ? grainFrame.right : stereo ? rd(ph.right, idx, frac, effDownsample, ph.rate) : procL;
+        float procR = granular ? grainFrame.right : generated ? (synthStereo ? synth.right() : procL)
+                    : stereo ? rd(ph.right, idx, frac, effDownsample, ph.rate) : procL;
         const bool dsBlend = dsFade.moving();
         float      dsOld   = 0.0f;
         if (dsBlend && !generated && !granular) {   // the downsample changed mid-note: the old read fades out
@@ -1485,7 +1487,8 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
                 float cL = rd(c.left, cIdx, cFrac, effDownsample, c.rate);
                 if (dsBlend) cL = rd(c.left, cIdx, cFrac, dsPrev, c.rate) * dsOld + cL * (1.0f - dsOld);
                 procL += cL * g;
-                if (stereo) {
+                if (stereo && !c.right) procR += cL * g;   // a mono chord note under a stereo voice
+                else if (stereo) {
                     float cR = rd(c.right, cIdx, cFrac, effDownsample, c.rate);
                     if (dsBlend) cR = rd(c.right, cIdx, cFrac, dsPrev, c.rate) * dsOld + cR * (1.0f - dsOld);
                     procR += cR * g;

@@ -404,10 +404,10 @@ int code_of(int model, const Part& p, const std::array<int, 3>& macros) {
     return p.custom ? studio::custom_code(model, macros[0], macros[1], macros[2]) : studio::preset_code(model, p.variation);
 }
 
-// One part's voices, mono: each note its own studio::Synth (chords on any model). A voice that owns its release
+// One part's voices, interleaved stereo (a mono synth on both sides): each note its own studio::Synth (chords on any model). A voice that owns its release
 // gets the note-off and rings out; any other fades out over the part's `release` (-60 dB at that time).
 std::vector<float> render_part(int model, const Part& p, double spb, size_t frames) {
-    std::vector<float> out(frames, 0.f);
+    std::vector<float> out(2 * frames, 0.f);
     struct Voice { std::unique_ptr<studio::Synth> s; float hz, g; int64_t off, age = 0, sinceOff = 0; float fade = 1; bool rel = false, owns = false; };
     std::vector<Voice> live;
     std::array<int, 3> macros = p.macros;
@@ -449,7 +449,7 @@ std::vector<float> render_part(int model, const Part& p, double spb, size_t fram
             v.off = std::llround((n.t + n.d) * spb * kRate);
             live.push_back(std::move(v));
         }
-        float sum = 0;
+        float sum = 0, sumR = 0;
         for (Voice& v : live) {
             if (!v.rel && static_cast<int64_t>(i) >= v.off) {
                 v.rel = true;
@@ -459,10 +459,13 @@ std::vector<float> render_part(int model, const Part& p, double spb, size_t fram
             const float x = v.s->next(v.hz, static_cast<float>(kRate));
             const float ramp = v.age < 48 ? static_cast<float>(v.age + 1) / 48.f : 1.f;   // 1 ms against a start click
             if (v.rel) { ++v.sinceOff; if (!v.owns) v.fade *= relK; }
-            sum += x * v.g * v.fade * ramp;
+            const float g = v.g * v.fade * ramp;
+            sum += x * g;
+            sumR += v.s->right() * g;
             ++v.age;
         }
-        out[i] = sum;
+        out[2 * i] = sum;
+        out[2 * i + 1] = sumR;
         live.erase(std::remove_if(live.begin(), live.end(), [](const Voice& v) {
             return (v.rel && !v.owns && v.fade < 1e-4f) || v.s->decayed() || (v.rel && v.sinceOff > 12 * kRate);
         }), live.end());
@@ -762,11 +765,11 @@ int render_song(const char* scorePath, const char* wavPath) {
         Stereo mix(2 * frames, 0.f), revIn(2 * frames, 0.f), delIn(2 * frames, 0.f);
         std::string partLevels;
         for (const Part& p : parts) {
-            const std::vector<float> mono = render_part(model, p, spb, frames);
+            const std::vector<float> lr = render_part(model, p, spb, frames);
             const double th = (p.pan + 1) * kPi / 4;   // equal power, centre at unity per side
             const float gl = static_cast<float>(std::cos(th) * std::sqrt(2.0)), gr = static_cast<float>(std::sin(th) * std::sqrt(2.0));
             Stereo x(2 * frames);
-            for (size_t i = 0; i < frames; ++i) { x[2 * i] = mono[i] * gl; x[2 * i + 1] = mono[i] * gr; }
+            for (size_t i = 0; i < frames; ++i) { x[2 * i] = lr[2 * i] * gl; x[2 * i + 1] = lr[2 * i + 1] * gr; }
             fxrack::Rack rack;
             rack.set(p.fx);
             run_rack(rack, x, bpm);

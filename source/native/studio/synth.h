@@ -176,6 +176,10 @@ public:
  };
  int code() const { return code_; }
  float next(float hz, float sampleRate);
+ // The right channel of the sample next() just returned: a stereo folder synth's own, otherwise the same as next().
+ float right() const;
+ // Whether the model renders stereo (right() differs from next()); fixed per model.
+ bool stereo() const;
  bool active() const { return code_>=0; }
  // A struck model (synth_needs_strike) that has been below -80 dBFS for kDecayedSeconds: it cannot
  // sound again without a new note, so the host may fade the voice out and stop rendering it.
@@ -193,6 +197,7 @@ public:
  void raw_output(bool on){raw_=on;}
 private:
  struct State; std::unique_ptr<State> s_;
+ float next_stereo(float hz);
  bool raw_=false;
  int code_=-1;
 };

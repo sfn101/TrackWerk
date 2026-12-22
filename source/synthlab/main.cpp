@@ -6120,7 +6120,9 @@ int run_check(Lab& lab, const std::string& root) {
             syn.start(code);
             syn.update(code, studio::default_synth_params());
             float p1 = 0.f, p2 = 0.f;
-            for (int i = 0; i < 96000; ++i) { const float v = std::fabs(syn.next(220.f, 48000.f)); if (i < 12000) p1 = std::max(p1, v); }
+            // A stereo synth by its mid: PICO D5's split output modes put the Lower tone left and the Upper right.
+            const auto mid = [](studio::Synth& x, float hz) { const float l = x.next(hz, 48000.f); return x.stereo() ? .5f * (l + x.right()) : l; };
+            for (int i = 0; i < 96000; ++i) { const float v = std::fabs(mid(syn, 220.f)); if (i < 12000) p1 = std::max(p1, v); }
             syn.start(code);
             syn.update(code, studio::default_synth_params());
             // A struck synth's note sounds the same whatever played before it (no state left from the last note).
@@ -6136,9 +6138,9 @@ int run_check(Lab& lab, const std::string& root) {
             }
             float d = 0.f;
             for (int i = 0; i < 12000; ++i) {
-                const float v = syn.next(330.f, 48000.f);
+                const float v = mid(syn, 330.f);
                 p2 = std::max(p2, std::fabs(v));
-                d = std::max(d, std::fabs(v - fresh.next(330.f, 48000.f)));
+                d = std::max(d, std::fabs(v - mid(fresh, 330.f)));
             }
             const bool again = (fi->variesPerNote || p1 < .01f || p2 > p1 * .5f) && (!fi->struck || d < .01f);
             folderOk = folderOk && again;

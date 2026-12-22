@@ -899,13 +899,13 @@ struct Synth::State {
  void folder_drop(){if(folderVoice){folderVoice->~FolderVoice();folderVoice=nullptr;}folderModel=-1;}
  ~State(){folder_drop();}
  uint16_t reverbR[32768]{},reverbE[32768]{};
- float out[48]{}, aux[48]{},zero[48]{};
+ float out[48]{}, aux[48]{},zero[48]{},outR[48]{};   // outR: a stereo folder synth's right channel
  plaits::Voice::Frame frames[24]{};
  uint8_t sync[48]{}; int16_t shorts[48]{};
  NativeClock clock{24,0}; int size=24; bool strike=false; int triggerBlocks=0;
  bool released=false,releaseEdge=false;   // the note-off came (Synth::release); this block is its first
  SynthParams params=default_synth_params();
- float lastOutput=0,transitionFrom=0,tone=0,braidsHeld=0;
+ float lastOutput=0,transitionFrom=0,tone=0,braidsHeld=0,lastRight=0,transitionFromR=0;bool stereo=false;
  braids::VcoJitterSource braidsJitter; braids::SignatureWaveshaper braidsSignature; braids::Envelope braidsEnv;
  int transitionRemaining=0;float braidsHold=0;
  int silentSamples=0;float lastRate=48000;
@@ -954,6 +954,7 @@ struct Synth::State {
    if(releaseEdge&&f->ownsRelease)folderVoice->release();
    folderVoice->render(out,size,hz,a,b,c,folderControls);
    for(int i=0;i<size;++i)out[i]=std::isfinite(out[i])?std::clamp(out[i],-2.f,2.f):0.f;
+   if(f->stereo){folderVoice->render_right(outR,size);for(int i=0;i<size;++i)outR[i]=std::isfinite(outR[i])?std::clamp(outR[i],-2.f,2.f):0.f;}
    strike=false;releaseEdge=false;return;
   }
   if(model<24){
@@ -1210,11 +1211,11 @@ struct Synth::State {
 Synth::Synth():s_(new State){}
 Synth::~Synth()=default;
 void Synth::reset(){s_->~State();new(s_.get()) State;code_=-1;}
-void Synth::start(int code){code_=valid_code(code)?code:-1;s_->clock.restart(s_->size);std::fill(std::begin(s_->out),std::end(s_->out),0.f);s_->strike=true;s_->triggerBlocks=7;s_->transitionRemaining=0;s_->lastOutput=0;s_->silentSamples=0;s_->limEnv=0;s_->limHold=0;s_->released=s_->releaseEdge=false;s_->params=default_synth_params();}
+void Synth::start(int code){code_=valid_code(code)?code:-1;s_->clock.restart(s_->size);std::fill(std::begin(s_->out),std::end(s_->out),0.f);std::fill(std::begin(s_->outR),std::end(s_->outR),0.f);s_->lastRight=0;s_->strike=true;s_->triggerBlocks=7;s_->transitionRemaining=0;s_->lastOutput=0;s_->silentSamples=0;s_->limEnv=0;s_->limHold=0;s_->released=s_->releaseEdge=false;s_->params=default_synth_params();}
 void Synth::update(int code,const SynthParams& params){
  if(!valid_code(code))return;
  if(code!=code_){
-  if(code_<0||model_id(code)!=model_id(code_)){const float previous=s_->lastOutput;start(code);s_->transitionFrom=previous;s_->transitionRemaining=96;}
+  if(code_<0||model_id(code)!=model_id(code_)){const float previous=s_->lastOutput,previousR=s_->lastRight;start(code);s_->transitionFrom=previous;s_->transitionFromR=previousR;s_->transitionRemaining=96;}
   else code_=code;
  }
  for(int i=0;i<kSynthParams;++i)s_->params[i]=std::clamp(params[i],-1,255);
@@ -1411,8 +1412,10 @@ float Synth::next(float hz,float sampleRate){
   const double rate=model<24?48000:(model<24+braidsCount?96000:(model<24+braidsCount+6?48000:(model<legacyModels+elementsProfiles?32000:48000)));
   // Native clock conversion (native_clock.h): interpolation across block boundaries, box-filtered decimation.
   s_->advance=rate/std::max(8000.f,sampleRate);s_->clockCode=code_;s_->clockRate=sampleRate;
+  const FolderSynthInfo* fs=model>=kFirstFolderModel?folder_synth(model):nullptr;s_->stereo=fs&&fs->stereo;
   const Trim* t=raw_?nullptr:output_trim(model);s_->trim=t?std::pow(10.f,t->db/20.f):1.f;s_->limit=t!=nullptr;s_->limRelease=std::exp(-1.f/(.06f*sampleRate));s_->limHoldFrames=static_cast<int>(.02f*sampleRate);
  }
+ if(s_->stereo)return next_stereo(hz);
  const float value=s_->clock.next(s_->out,s_->size,s_->advance,[&]{s_->fill(code_,hz);});
  float output=finite(value)?value*s_->trim:0.f;
  if(s_->limit){
@@ -1423,7 +1426,30 @@ float Synth::next(float hz,float sampleRate){
  output=std::clamp(output,-2.f,2.f);
  if(s_->transitionRemaining>0){const float mix=(97-s_->transitionRemaining)/96.f;output=s_->transitionFrom*(1-mix)+output*mix;--s_->transitionRemaining;}
  s_->silentSamples=std::fabs(output)<1e-4f?std::min(s_->silentSamples+1,1<<24):0;s_->lastRate=sampleRate;
- s_->lastOutput=output;return output;
+ s_->lastOutput=output;s_->lastRight=output;return output;
+}
+// next() for a stereo folder synth: the same trim, limiter (one gain on both sides, from the louder), clamp and
+// model-change crossfade, on both channels.
+float Synth::next_stereo(float hz){
+ float r=0;
+ const float value=s_->clock.next2(s_->out,s_->outR,r,s_->size,s_->advance,[&]{s_->fill(code_,hz);});
+ float output=finite(value)?value*s_->trim:0.f,right=finite(r)?r*s_->trim:0.f;
+ if(s_->limit){
+  const float a=std::max(std::fabs(output),std::fabs(right));
+  if(a>=s_->limEnv){s_->limEnv=a;s_->limHold=s_->limHoldFrames;}else if(s_->limHold>0)--s_->limHold;else s_->limEnv*=s_->limRelease;
+  if(s_->limEnv>kLimKnee){const float g=(kLimKnee+kLimRange*std::tanh((s_->limEnv-kLimKnee)/kLimRange))/s_->limEnv;output*=g;right*=g;}
+ }
+ output=std::clamp(output,-2.f,2.f);right=std::clamp(right,-2.f,2.f);
+ if(s_->transitionRemaining>0){const float mix=(97-s_->transitionRemaining)/96.f;output=s_->transitionFrom*(1-mix)+output*mix;right=s_->transitionFromR*(1-mix)+right*mix;--s_->transitionRemaining;}
+ s_->silentSamples=std::max(std::fabs(output),std::fabs(right))<1e-4f?std::min(s_->silentSamples+1,1<<24):0;
+ s_->lastOutput=output;s_->lastRight=right;return output;
+}
+float Synth::right() const{return s_->lastRight;}
+bool Synth::stereo() const{
+ if(code_<0)return false;
+ const int model=model_id(code_);
+ const FolderSynthInfo* f=model>=kFirstFolderModel?folder_synth(model):nullptr;
+ return f&&f->stereo;
 }
 bool Synth::decayed() const{
  return code_>=0&&(synth_needs_strike(model_id(code_))||s_->released)&&s_->transitionRemaining==0&&

@@ -52,6 +52,9 @@ public:
     // from here (a pipe dying away, a pad fading) and must then fall silent; the host neither fades nor cuts it.
     // Without ownsRelease it is never called and the instrument's envelope ends the note.
     virtual void release() {}
+    // A stereo synth (FolderSynthInfo::stereo): right after each render(), the same `frames` of the right channel;
+    // render()'s `out` is then the left. Mono synths never get it.
+    virtual void render_right(float* out, int frames) { (void)out; (void)frames; }
 };
 
 struct FolderSynthInfo {
@@ -73,6 +76,7 @@ struct FolderSynthInfo {
                                              // struck note differs a little from the last: the Lab's check matches
                                              // its second note with a fresh voice's second note (the same seed)
     const RomSpec* rom = nullptr;            // plays from the user's ROM files (rom_set.h); silent until they load
+    bool        stereo = false;              // renders left and right (render_right); the host keeps both
 };
 
 inline constexpr int kFirstFolderModel = 128;   // built-in models are 0..127

@@ -392,6 +392,17 @@ substituting that copyright holder.
 
 ---
 
+## reSID — GPL-2.0-or-later
+
+Used for: three 6581 traits of SID CHIP (`native/studio/sid_chip.h`), ported from reSID by
+**Dag Lem** (Copyright (C) 1998-2010 Dag Lem, <https://github.com/libsidplayfp/resid>): the waveform DAC
+model (`build_dac_table`, an R-2R ladder at 2R/R = 2.20 without termination), the waveform zero level
+(0x380), and the measured 6581 filter cutoff points (`f0_points_6581`). No reSID source file is
+included. reSID is GPL-2.0-or-later, which allows its use under GPL-3.0-or-later, TrackWerk's licence;
+`LICENSE` is the governing text.
+
+---
+
 ## Dragonfly Reverb — GPL-3.0-or-later, and Freeverb3 — GPL-2.0-or-later
 
 Used for: the HALL, ROOM, PLATE and FOIL reverb algorithms (`native/effects/primitives/dragonfly/`).

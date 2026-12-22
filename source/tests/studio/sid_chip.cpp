@@ -222,6 +222,10 @@ int main() {
         const double odd5Clean = harmonic(pc, 220.f, 5) / harmonic(pc, 220.f, 1), odd5Warm = harmonic(pw, 220.f, 5) / harmonic(pw, 220.f, 1);
         std::printf("Triangle H5 / H1: 8580 %.5f, 6581 %.5f\n", odd5Clean, odd5Warm);
         assert(std::fabs(odd5Warm - odd5Clean) > .1 * odd5Clean);
+        // The 6581's uneven DAC bit weights and offset zero bend the triangle: even harmonics the 8580 hasn't.
+        const double even2Clean = harmonic(pc, 220.f, 2) / harmonic(pc, 220.f, 1), even2Warm = harmonic(pw, 220.f, 2) / harmonic(pw, 220.f, 1);
+        std::printf("Triangle H2 / H1: 8580 %.7f, 6581 %.5f\n", even2Clean, even2Warm);
+        assert(even2Warm > 1e-3 && even2Clean < 1e-5);
     }
 
     // Noise: broadband, and brighter on a higher note (the chip clocks it with the oscillator).
@@ -290,7 +294,7 @@ int main() {
 
     std::puts("PASS: SID CHIP registered (Vintage family, 3 macros, 8 parameters, 16 sounds, stepping), all sounds bounded "
               "within 9 dB, textbook harmonics per wave, band-limited on E7, arp chords and speed, filter cut and "
-              "resonance, 6581 saturation, pitch-clocked noise, sync and ring, DAC grit, click-free cutoff jumps, "
+              "resonance, 6581 saturation and even harmonics, pitch-clocked noise, sync and ring, DAC grit, click-free cutoff jumps, "
               "reproducible");
     return 0;
 }

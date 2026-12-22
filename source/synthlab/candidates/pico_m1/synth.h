@@ -5,13 +5,14 @@
 // It plays only from the user's own M1 ROM set in ROMS\M1\ (rom.cpp, specs/rom-files.md); until that loads it is
 // silent and the Lab says which files are missing. One engine per voice, one note at a time, in Program mode: the
 // knob picks one of the 100 programs of the user's ALL DATA dump, and the voice plays its own copy of it, which the
-// macros and knobs edit (centre = as stored). The effect section is bypassed: TrackWerk's synths are dry.
+// macros and knobs edit (centre = as stored). The program's two effects (upstream's 33 types, parameters from the
+// program, values from the OS: fx_tables.h) play unless the Effects knob is Off.
 //   macro A  Cutoff     both oscillators' VDF cutoff, ±99
 //   macro B  Filter EG  both oscillators' VDF EG intensity, ±99
 //   macro C  Velocity   the note's velocity, 1..127
 // The engine runs at its own 31.25 kHz and is resampled to 48 kHz linearly. Pitch follows TrackWerk's slides and
 // fine tuning through the master tune, which the M1 applies every 20.8 ms, as it does its own pitch changes.
-// Mono: buses A+C and B+D summed (the engine has stereo outputs for later).
+// Mono: the engine renders outputs 1/2 (L/R) and they are summed at the end (stereo can be switched on later).
 #pragma once
 #include <cmath>
 #include <cstring>
@@ -22,7 +23,7 @@
 
 namespace tw_synth_pico_m1 {
 
-enum Ctl { kProgram, kAttack, kDecay, kSustain, kRelease, kCount };
+enum Ctl { kProgram, kAttack, kDecay, kSustain, kRelease, kEffects, kCount };
 inline constexpr int kShown = kCount;
 inline constexpr int kPresets = 16;   // programs 00..15
 inline constexpr int kOsc[2] = {63, 103};   // the program's OSC 1 and OSC 2 blocks (m1_params.h P_OSC1 / P_OSC2)
@@ -38,8 +39,7 @@ public:
     Voice() { for (int& v : last_) v = -1; }
     void start(float hz) override {
         if (!rom_ && (rom_ = tables()) != nullptr) {
-            eng_.init(*rom_, nullptr);
-            eng_.setBypassFx(true);
+            eng_.init(*rom_, fxMem_);
             eng_.setVoiceLimit(4);   // a Double program takes two per note, twice while a slide changes key
         }
         key_ = key_for(hz);
@@ -118,12 +118,14 @@ private:
             prog_[o + kOVdaSl] = static_cast<uint8_t>(clamp99(base[o + kOVdaSl] + off(kSustain)));
             prog_[o + kOVdaRt] = static_cast<uint8_t>(clamp99(base[o + kOVdaRt] + off(kRelease)));
         }
+        eng_.setBypassFx(!rom_->fx || controls[kEffects] < 128);
         if (newProg) eng_.playProgram(prog_);   // stops what sounds: a new program starts with the next note
     }
 
     m1::Engine eng_;
     const m1::RomTables* rom_ = nullptr;
     uint8_t prog_[143] = {};
+    int16_t fxMem_[65536];   // the effects' delay RAM; EffectSection::configure clears it
     int last_[kCount + 2];
     int key_ = 60, vel_ = 100;
     bool strike_ = false;
@@ -141,10 +143,12 @@ inline const studio::FolderSynthInfo& info() {
         "40", "41", "42", "43", "44", "45", "46", "47", "48", "49", "50", "51", "52", "53", "54", "55", "56", "57", "58", "59",
         "60", "61", "62", "63", "64", "65", "66", "67", "68", "69", "70", "71", "72", "73", "74", "75", "76", "77", "78", "79",
         "80", "81", "82", "83", "84", "85", "86", "87", "88", "89", "90", "91", "92", "93", "94", "95", "96", "97", "98", "99"};
+    static const char* const kOnOff[2] = {"Off", "On"};
     static const studio::FolderControl kControls[kCount] = {
         {"Program", "Program", "", program_byte(0), 100, kNames},
         {"Attack", "Amp EG", "", 128}, {"Decay", "Amp EG", "", 128},
         {"Sustain", "Amp EG", "", 128}, {"Release", "Amp EG", "", 128},
+        {"Effects", "Effects", "", 192, 2, kOnOff},
     };
     struct Tables { int values[kPresets][kCount]; studio::FolderPreset presets[kPresets]; };
     static const char* const kPresetNames[kPresets] = {
@@ -156,6 +160,7 @@ inline const studio::FolderSynthInfo& info() {
         for (int p = 0; p < kPresets; ++p) {
             t.values[p][kProgram] = program_byte(p);
             for (int i = 1; i < kCount; ++i) t.values[p][i] = 128;
+            t.values[p][kEffects] = 192;
             t.presets[p] = {kPresetNames[p], {128, 128, 200}, t.values[p]};
         }
         return true;

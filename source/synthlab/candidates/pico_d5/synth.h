@@ -7,8 +7,9 @@
 // knob plays their patches (Fantasia, Pizzagogo...); without, upstream's 8 hand-built patches.
 // One note at a time per voice: upstream's d5::Patch (two tones, 24 slots and the reverb, 164 KB) is too big for a
 // voice, so the voice runs the same two d5::Tone objects with 2 slots each, the Lower tone 128 samples behind the
-// Upper as d5::Patch does, and the same tone balance, output-mode mix and soft clip. Reverb and chorus are left out:
-// TrackWerk's synths are dry.
+// Upper as d5::Patch does, and the same tone balance, output-mode mix, reverb and soft clip. Each patch's EQ, chorus
+// and reverb play as stored (the reverb is upstream's stand-in for the D-50's ROM chip); the Effects knob Off leaves
+// chorus and reverb out. Stereo inside; mono out is the L/MONO jack (L+R in the split output modes).
 //   macro A  Cutoff     every synth partial's TVF cutoff, ±0.5 (centre = as stored)
 //   macro B  Resonance  every synth partial's TVF resonance, ±0.5 (centre = as stored)
 //   macro C  Velocity   the note's velocity, 1..127
@@ -34,11 +35,13 @@ public:
         lower_.configure(spec.lower, 32000.f);
         upper_.set_voice_limit(2);
         lower_.set_voice_limit(2);
+        reverb_.configure(spec.reverb, 32000.f);
         pending_ = -1;
         key_ = -1;
     }
     // New macros on the same patch: heard from the next note (a voice copies its spec at the strike).
     void retune(const d5::PatchSpec& spec) {
+        reverb_.set_balance(spec.reverb.balance);   // the type only changes with the patch
         spec_ = spec;
         upper_.reconfigure(spec.upper);
         lower_.reconfigure(spec.lower);
@@ -51,6 +54,7 @@ public:
         lower_.set_bend_semis(0.f);
         key_ = note;
         vel_ = velocity;
+        reverb_.note_activity();   // the reverse gates time themselves from the note
         const bool upperSide = spec_.key_mode != d5::KeyMode::kSplit || note >= spec_.split_point;
         if (spec_.key_mode == d5::KeyMode::kDual) { upper_.note_on(note, velocity); pending_ = 128; }
         else if (upperSide) upper_.note_on(note, velocity);
@@ -65,7 +69,7 @@ public:
     }
     void bend(float semis) { upper_.set_bend_semis(semis); lower_.set_bend_semis(semis); }
     bool sounding() const { return upper_.sounding() || lower_.sounding(); }
-    // `n` mono samples at 32 kHz: d5::Patch::next() without the reverb.
+    // `n` mono samples at 32 kHz: d5::Patch::next(), 2-slot tones.
     void render(float* out, int n) {
         float uw = 1.f, lw = 1.f;
         if (spec_.key_mode != d5::KeyMode::kWhole) {
@@ -76,13 +80,24 @@ public:
         const int om = spec_.key_mode == d5::KeyMode::kWhole ? 0 : spec_.output_mode;
         for (int i = 0; i < n; ++i) {
             if (pending_ >= 0 && pending_-- == 0) { lower_.note_on(key_, vel_); pending_ = -1; }
-            float ul, ur, ll, lr;
+            float ul, ur, ll, lr, l, r;
             upper_.next_stereo(ul, ur);
             lower_.next_stereo(ll, lr);
-            // Output mode 1 (and every whole patch): both tones at half on both sides, the L/MONO jack's left;
-            // modes 2-4: Lower left, Upper right at full, folded to mono.
-            const float x = om == 0 ? .5f * (ul * uw + ll * lw) : .5f * (ll * lw + ul * uw);
-            out[i] = d5::Patch::saturate(x * spec_.volume);
+            // d5::Patch::next_stereo's mix. Output mode 1 (and every whole patch): both tones at half on both sides;
+            // modes 2-4: Lower left, Upper right at full, the reverb fed and returned by mode.
+            if (om == 0) {
+                const float xl = .5f * (ul * uw + ll * lw), xr = .5f * (ur * uw + lr * lw);
+                reverb_.process(xl, xl, xr, l, r);
+            } else {
+                const float lo = ll * lw, up = ul * uw;
+                if (om == 1) reverb_.process(.5f * (lo + up), lo, up, l, r);
+                else if (om == 2) { reverb_.process(up, 0.f, up, l, r); l = lo; }
+                else { reverb_.process(lo, lo, 0.f, l, r); r = up; }
+            }
+            l = d5::Patch::saturate(l * spec_.volume);
+            r = d5::Patch::saturate(r * spec_.volume);
+            // The L/MONO jack; the chorus is anti-phase on the right, so summing a whole patch would cancel it.
+            out[i] = om == 0 ? l : .5f * (l + r);
         }
     }
 
@@ -90,6 +105,7 @@ private:
     d5::PatchSpec spec_{};
     d5::Tone<2> upper_{};
     d5::Tone<2> lower_{};
+    d5::Reverb reverb_{};
     int pending_ = -1, key_ = -1;
     float vel_ = 0.f;
 };
@@ -146,11 +162,13 @@ private:
     // The patch with the macros applied: a new patch is played (stops what sounds), new macros retune it.
     void edit(const int* controls, float a, float b) {
         const int ma = static_cast<int>(std::lround(a * 255.f)), mb = static_cast<int>(std::lround(b * 255.f));
-        if (controls[0] == last_[0] && ma == last_[1] && mb == last_[2]) return;
+        const bool fx = controls[1] >= 128;
+        if (controls[0] == last_[0] && ma == last_[1] && mb == last_[2] && fx == fx_) return;
         const bool newPatch = controls[0] != last_[0];
         last_[0] = controls[0];
         last_[1] = ma;
         last_[2] = mb;
+        fx_ = fx;
         const int n = static_cast<int>(set_->patches.size());
         d5::PatchSpec spec = set_->patches[static_cast<size_t>(controls[0] * kMaxPatches / 256 % n)];
         auto clamp01 = [](float v) { return v < 0.f ? 0.f : v > 1.f ? 1.f : v; };
@@ -159,6 +177,7 @@ private:
                 s.cutoff = clamp01(s.cutoff + (ma - 128) / 255.f);
                 s.resonance = clamp01(s.resonance + (mb - 128) / 255.f);
             }
+        if (!fx) spec.reverb.balance = spec.upper.chorus.balance = spec.lower.chorus.balance = 0.f;   // dry
         if (newPatch) eng_.play(spec);
         else eng_.retune(spec);
     }
@@ -166,6 +185,7 @@ private:
     Engine eng_;
     const Set* set_ = nullptr;
     int last_[3];
+    bool fx_ = true;
     int key_ = 60;
     float note_ = 60.f, vel_ = 100.f / 127.f;
     bool strike_ = false;
@@ -180,8 +200,8 @@ inline const studio::FolderSynthInfo& info() {
     struct Tables {
         char names[kMaxPatches][8];
         const char* choices[kMaxPatches];
-        studio::FolderControl controls[1];
-        int values[kPresets][1];
+        studio::FolderControl controls[2];
+        int values[kPresets][2];
         char presetNames[kPresets][12];
         studio::FolderPreset presets[kPresets];
     };
@@ -192,9 +212,12 @@ inline const studio::FolderSynthInfo& info() {
             std::snprintf(t.names[p], sizeof t.names[p], "%s%d%d", p < 64 ? "" : "B ", p % 64 / 8 + 1, p % 8 + 1);
             t.choices[p] = t.names[p];
         }
+        static const char* const kOnOff[2] = {"Off", "On"};
         t.controls[0] = {"Patch", "Patch", "", patch_byte(0), kMaxPatches, t.choices};
+        t.controls[1] = {"Effects", "Effects", "", 192, 2, kOnOff};
         for (int p = 0; p < kPresets; ++p) {
             t.values[p][0] = patch_byte(p);
+            t.values[p][1] = 192;
             std::snprintf(t.presetNames[p], sizeof t.presetNames[p], "Patch %s", t.names[p]);
             t.presets[p] = {t.presetNames[p], {128, 128, 200}, t.values[p]};
         }
@@ -203,7 +226,7 @@ inline const studio::FolderSynthInfo& info() {
     (void)filled;
     static studio::FolderSynthInfo i = [] {
         studio::FolderSynthInfo x = {
-            "PICO D5", {"Cutoff", "Resonance", "Velocity"}, 3, t.controls, 1, 1, t.presets, kPresets,
+            "PICO D5", {"Cutoff", "Resonance", "Velocity"}, 3, t.controls, 2, 2, t.presets, kPresets,
             false, sizeof(Voice), alignof(Voice),
             [](void* memory) -> studio::FolderVoice* { return new (memory) Voice; },
         };

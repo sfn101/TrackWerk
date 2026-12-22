@@ -76,7 +76,7 @@ struct FolderSynthInfo {
 };
 
 inline constexpr int kFirstFolderModel = 128;   // built-in models are 0..127
-inline constexpr std::size_t kFolderVoiceBytes = 64 * 1024;
+inline constexpr std::size_t kFolderVoiceBytes = 256 * 1024;   // room for a synth's own effects (PICO M1: 128 KB of delay RAM)
 
 // The synth folder `model` names, or nullptr: not a folder synth, or its folder isn't built.
 const FolderSynthInfo* folder_synth(int model);

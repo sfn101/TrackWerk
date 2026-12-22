@@ -95,11 +95,6 @@ std::vector<std::vector<uint8_t>> sysex_patches(const std::vector<uint8_t>& raw)
     return out;
 }
 
-void dry(d5::PatchSpec& p) {   // TrackWerk's synths are dry: no chorus (the reverb isn't built at all)
-    p.upper.chorus.balance = 0.f;
-    p.lower.chorus.balance = 0.f;
-}
-
 bool load(const std::string& dir, studio::RomReport& rep) {
     std::lock_guard<std::mutex> lock(gLoad);
     rep = {};
@@ -163,7 +158,6 @@ bool load(const std::string& dir, studio::RomReport& rep) {
             s->patches.push_back(pr.spec);
         }
     for (const auto& body : banks) s->patches.push_back(d5::patch_from_bytes(body.data(), s->pcm.data()));
-    for (auto& p : s->patches) dry(p);
     // shortcut: a loaded set lives until the Lab quits (voices may hold it); unload on folder change if ever needed.
     gTables.store(s.release(), std::memory_order_release);
     return true;
@@ -217,7 +211,6 @@ double bench() {
         d5::preset_bind(pr.spec, s.pcm.data(), pr.pcm1, pr.pcm2);
         pr.spec.lower = pr.spec.upper;
         pr.spec.key_mode = d5::KeyMode::kDual;
-        dry(pr.spec);
         auto v = std::make_unique<Engine>();
         v->play(pr.spec);
         v->strike(60, 100.f / 127.f);

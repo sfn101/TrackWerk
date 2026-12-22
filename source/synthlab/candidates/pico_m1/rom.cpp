@@ -3,6 +3,7 @@
 // The effect tables are not read: TrackWerk's synths are dry. Every offset into the OS is range-checked.
 #include "rom.h"
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -31,6 +32,7 @@ struct Set {
     uint16_t pitchS[153], pitchF[128], panReg[14], pan101[101], delayStart[100];
     int8_t scale[12];
     uint8_t global[21], kits[4 * 210], combis[100 * 124], programs[100 * 143];
+    m1::FxTables fx{};
     m1::RomTables rom{};
 };
 
@@ -51,6 +53,8 @@ template <class T> void u16s(const Set& s, size_t off, T* out, int n) {
 }
 inline int s8(uint8_t v) { return static_cast<int8_t>(v); }
 inline int32_t addr24(const uint8_t* r) { return r[0] | r[1] << 8 | r[2] << 16; }
+
+#include "fx_tables.h"
 
 void load_pcm(Set& s, const std::string& dir, studio::RomReport& rep) {
     s.pcm.assign(kPcmWords, 0);
@@ -266,7 +270,13 @@ bool load(const std::string& dir, studio::RomReport& rep) {
     t.mgFreq = s->mgFreq; t.mgDelay = s->mgDelay; t.mgIntP = s->mgIntP; t.mgIntF = s->mgIntF;
     t.pitchS = s->pitchS; t.pitchF = s->pitchF; t.panReg = s->panReg; t.pan101 = s->pan101;
     t.delayStart = s->delayStart;
-    t.fx = nullptr;   // dry: no effect section
+    try {   // the effects are extra: an OS whose effect code differs still plays, dry
+        read_fx_tables(*s, s->fx);
+        t.fx = &s->fx;
+    } catch (const Fail& f) {
+        rep.error = "no effects: " + f.what;
+        t.fx = nullptr;
+    }
     t.programs = s->programs; t.combis = s->combis; t.kits = s->kits; t.global = s->global;
     t.scale = s->scale;
     s->os.clear();
@@ -279,7 +289,7 @@ bool load(const std::string& dir, studio::RomReport& rep) {
 bool ready() { return gTables.load(std::memory_order_acquire) != nullptr; }
 
 // One held note of a Double program (two TG channels, the M1's dearest case) on made-up tables: a looped sine for
-// the PCM, plausible EG / pitch / velocity tables, filter and amp wide open.
+// the PCM, plausible EG / pitch / velocity tables, filter and amp wide open, a chorus into a hall.
 double bench() {
     auto s = std::make_unique<Set>();
     s->pcm.resize(kPcmWords);
@@ -303,14 +313,27 @@ double bench() {
     uint8_t* p = s->programs;
     p[10] = 1;   // Double
     for (int o : {63, 103}) { p[o + 8] = 99; p[o + 23] = 99; p[o + 30] = 99; p[o + 32] = 99; p[o + 34] = 99; p[o + 35] = 10; }
+    for (int k = 0; k < 4; ++k) {   // the effects' CPU: any plausible delay lengths and gains
+        s->fx.rev[0].ap_d[k] = 200; s->fx.rev[0].comb_d[k] = 1500; s->fx.rev[0].tap_l[k] = s->fx.rev[0].tap_r[k] = 500;
+        s->fx.rev[0].g[k] = 0.5f;
+        for (float& v : s->fx.rev[0].fb[k]) v = 0.7f;
+    }
+    for (float& v : s->fx.rev[0].comb_out) v = 0.3f;
+    for (int i = 0; i < 130; ++i) s->fx.wt[i] = s->fx.wt2[i] = static_cast<float>(0.5 + 0.5 * std::sin(i * 6.2831853 / 128.0));
+    for (int32_t& v : s->fx.lfo_inc) v = 40;
+    p[38] = 11;                       // effect 1: chorus
+    p[39] = 0;                        // effect 2: hall
+    p[40] = p[41] = p[42] = p[43] = 50;
+    p[46] = 0x0F;                     // both on, parallel
+    p[44] = p[45] = 51;               // effect 2 to outputs 1/2, centre
     m1::RomTables& t = s->rom;
     t = m1::RomTables{s->pcm.data(), kPcmWords, s->ms.data(), s->splits.data(), s->drums.data(), 44, s->coef.data(),
                       s->vdf1k, s->vdf2k, s->vdf1t0, s->vdf2t0, s->egRise, s->egFall, s->velCurve, s->mgFreq, s->mgDelay,
-                      s->mgIntP, s->mgIntF, s->pitchS, s->pitchF, s->panReg, s->pan101, s->delayStart, nullptr,
+                      s->mgIntP, s->mgIntF, s->pitchS, s->pitchF, s->panReg, s->pan101, s->delayStart, &s->fx,
                       s->programs, s->combis, s->kits, s->global, s->scale};
     auto eng = std::make_unique<m1::Engine>();
-    eng->init(t, nullptr);
-    eng->setBypassFx(true);
+    std::vector<int16_t> fxMem(65536);
+    eng->init(t, fxMem.data());
     eng->playProgram(s->programs);
     eng->noteOn(0, 60, 100);
     float l[64], r[64];

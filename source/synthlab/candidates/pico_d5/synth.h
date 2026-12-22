@@ -9,7 +9,7 @@
 // voice, so the voice runs the same two d5::Tone objects with 2 slots each, the Lower tone 128 samples behind the
 // Upper as d5::Patch does, and the same tone balance, output-mode mix, reverb and soft clip. Each patch's EQ, chorus
 // and reverb play as stored (the reverb is upstream's stand-in for the D-50's ROM chip); the Effects knob Off leaves
-// chorus and reverb out. Stereo inside; mono out is the L/MONO jack (L+R in the split output modes).
+// chorus and reverb out. Stereo out, as the hardware's two jacks (FolderSynthInfo::stereo).
 //   macro A  Cutoff     every synth partial's TVF cutoff, ±0.5 (centre = as stored)
 //   macro B  Resonance  every synth partial's TVF resonance, ±0.5 (centre = as stored)
 //   macro C  Velocity   the note's velocity, 1..127
@@ -69,8 +69,8 @@ public:
     }
     void bend(float semis) { upper_.set_bend_semis(semis); lower_.set_bend_semis(semis); }
     bool sounding() const { return upper_.sounding() || lower_.sounding(); }
-    // `n` mono samples at 32 kHz: d5::Patch::next(), 2-slot tones.
-    void render(float* out, int n) {
+    // `n` stereo samples at 32 kHz: d5::Patch::next_stereo(), 2-slot tones, then the line out's AC coupling.
+    void render(float* outL, float* outR, int n) {
         float uw = 1.f, lw = 1.f;
         if (spec_.key_mode != d5::KeyMode::kWhole) {
             const float b = spec_.balance < 0 ? 0 : (spec_.balance > 1 ? 1 : spec_.balance);
@@ -96,8 +96,12 @@ public:
             }
             l = d5::Patch::saturate(l * spec_.volume);
             r = d5::Patch::saturate(r * spec_.volume);
-            // The L/MONO jack; the chorus is anti-phase on the right, so summing a whole patch would cancel it.
-            out[i] = om == 0 ? l : .5f * (l + r);
+            // The D-50's outputs are AC-coupled (a ~5 Hz high-pass): a ring product of two partials on one pitch
+            // carries DC (PressureMe Strings: a fifth of full scale) that the hardware never lets out.
+            dcL_ = l - xL_ + kDcPole * dcL_; xL_ = l;
+            dcR_ = r - xR_ + kDcPole * dcR_; xR_ = r;
+            outL[i] = dcL_;
+            outR[i] = dcR_;
         }
     }
 
@@ -106,6 +110,8 @@ private:
     d5::Tone<2> upper_{};
     d5::Tone<2> lower_{};
     d5::Reverb reverb_{};
+    static constexpr float kDcPole = 0.999f;   // 1 - 2 pi 5 Hz / 32 kHz
+    float xL_ = 0.f, xR_ = 0.f, dcL_ = 0.f, dcR_ = 0.f;
     int pending_ = -1, key_ = -1;
     float vel_ = 0.f;
 };
@@ -139,20 +145,27 @@ public:
         eng_.bend(note - note_);
         for (int i = 0; i < frames; ++i) {
             while (phase_ >= 1.f) {
-                if (pos_ >= kBlock) { eng_.render(buf_, kBlock); pos_ = 0; }
+                if (pos_ >= kBlock) { eng_.render(buf_, bufR_, kBlock); pos_ = 0; }
                 std::memmove(hist_, hist_ + 1, sizeof(float) * 7);
-                hist_[7] = buf_[pos_++];
+                std::memmove(histR_, histR_ + 1, sizeof(float) * 7);
+                hist_[7] = buf_[pos_];
+                histR_[7] = bufR_[pos_++];
                 phase_ -= 1.f;
             }
             // SINC 8 between the engine's samples, as its DAC's reconstruction filter: linear interpolation
             // left the images (f mirrored to rate - f, 16-21 kHz) only about 8 dB down, a gritty top end.
             out[i] = interp_read(hist_, 8, 3, phase_, INTERP_SINC8, 1.f);
+            right_[i < kMaxFrames ? i : kMaxFrames - 1] = interp_read(histR_, 8, 3, phase_, INTERP_SINC8, 1.f);
             phase_ += kStep;
         }
     }
+    void render_right(float* out, int frames) override {
+        if (!set_) { std::memset(out, 0, sizeof(float) * static_cast<size_t>(frames)); return; }
+        std::memcpy(out, right_, sizeof(float) * static_cast<size_t>(frames < kMaxFrames ? frames : kMaxFrames));
+    }
 
 private:
-    static constexpr int kBlock = 32;
+    static constexpr int kBlock = 32, kMaxFrames = 64;   // the host renders 24 frames a call
     static constexpr float kStep = 32000.f / 48000.f;
     static float note_for(float hz) { return 69.f + 12.f * std::log2((hz < 8.f ? 8.f : hz) / 440.f); }
     static int key_for(float note) {
@@ -189,7 +202,7 @@ private:
     int key_ = 60;
     float note_ = 60.f, vel_ = 100.f / 127.f;
     bool strike_ = false;
-    float buf_[kBlock] = {};
+    float buf_[kBlock] = {}, bufR_[kBlock] = {}, right_[kMaxFrames] = {}, histR_[8] = {};
     int pos_ = kBlock;
     float phase_ = 1.f, hist_[8] = {};   // the engine's last 8 samples; the read sits between [3] and [4]
 };
@@ -232,6 +245,7 @@ inline const studio::FolderSynthInfo& info() {
         };
         x.ownsRelease = true;   // the patch's own TVA release
         x.rom = &kRom;
+        x.stereo = true;   // the chorus and reverb are stereo, as on the hardware's two outputs
         return x;
     }();
     return i;

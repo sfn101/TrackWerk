@@ -214,10 +214,10 @@ double bench() {
         auto v = std::make_unique<Engine>();
         v->play(pr.spec);
         v->strike(60, 100.f / 127.f);
-        float out[64];
+        float out[64], outR[64];
         const int seconds = 2, blocks = 32000 * seconds / 64;
         const auto t0 = std::chrono::steady_clock::now();
-        for (int b = 0; b < blocks; ++b) v->render(out, 64);
+        for (int b = 0; b < blocks; ++b) v->render(out, outR, 64);
         const double sec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         if (v->sounding()) worst = std::max(worst, 100.0 * sec / seconds);
     }

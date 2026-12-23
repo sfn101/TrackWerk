@@ -373,6 +373,9 @@ template <size_t N> const char* find(const Named (&table)[N], const char* name) 
 }  // namespace
 
 std::string synth_macro_help(int model, int index) {
+    if (const FolderSynthInfo* f = model >= kFirstFolderModel ? folder_synth(model) : nullptr; f && f->velocityMacro == index)
+        return "How hard every note strikes, times the note's own velocity (the V column). The patch's own velocity response "
+               "shapes its tone and level, as on the hardware: full is played 1:1.";
     if (index < 0 || index >= macro_count(model) || model >= kFirstFolderModel) return "";
     if (model < 24) return kPlaits[model][index];
     if (model < 72) return kBraids[model - 24][index];
@@ -389,6 +392,14 @@ std::string synth_control_help(int model, int slot) {
     }
     if (name.empty()) return "";
     // Names that mean something else in some families.
+    if (const FolderSynthInfo* f = folder_synth(model); f && f->rom) {   // PICO D5, PICO M1: the user's banks
+        if (name == "Bank")
+            return "Which bank of sounds: A is the factory dump (PND50-00.syx, M1preld.syx), then B, C... each SysEx dump "
+                   "LOAD ROMS added, in the order they came. Banks are only ever added. A song asking for a bank that isn't "
+                   "loaded plays bank A.";
+        if (name == "Patch" || name == "Program")
+            return "Picks a sound of the bank, by its number and its name as on the hardware's display (11 Fantasia, 00 Universe).";
+    }
     if (model < 24 && name == "Decay") return "How long the low-pass gate takes to close after each pluck (with Trigger on Pluck).";
     if (model >= 72 && model < 78 && name == "Aux mix") return "Blends the odd output with the even one: odd and even partials, or odd and even strings.";
     if (model < 24 && name == "Aux mix") return std::string("Blends in the engine's second output: ") + kPlaits[model][3] + ".";

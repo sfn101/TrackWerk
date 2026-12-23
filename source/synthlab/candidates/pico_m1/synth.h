@@ -4,7 +4,8 @@
 //
 // It plays only from the user's own M1 ROM set in ROMS\M1\ (rom.cpp, specs/rom-files.md); until that loads it is
 // silent and the Lab says which files are missing. One engine per voice, one note at a time, in Program mode: the
-// knob picks one of the 100 programs of the user's ALL DATA dump, and the voice plays its own copy of it, which the
+// knob picks one of the 100 programs (by name, as the M1's display: 00 Universe...) of the Bank knob's ALL DATA dump
+// (M1preld.syx is A, the others B, C... as they arrive, added at once, never replaced), and the voice plays its own copy of it, which the
 // macros and knobs edit (centre = as stored). The program's two effects (upstream's 33 types, parameters from the
 // program, values from the OS: fx_tables.h) play unless the Effects knob is Off.
 //   macro A  Cutoff     both oscillators' VDF cutoff, ±99
@@ -23,7 +24,7 @@
 
 namespace tw_synth_pico_m1 {
 
-enum Ctl { kProgram, kAttack, kDecay, kSustain, kRelease, kEffects, kCount };
+enum Ctl { kProgram, kAttack, kDecay, kSustain, kRelease, kEffects, kBank, kCount };
 inline constexpr int kShown = kCount;
 inline constexpr int kPresets = 16;   // programs 00..15
 inline constexpr int kOsc[2] = {63, 103};   // the program's OSC 1 and OSC 2 blocks (m1_params.h P_OSC1 / P_OSC2)
@@ -32,6 +33,7 @@ enum : int { kOCutoff = 8, kOVdfEgi = 11, kOVdaAt = 29, kOVdaDt = 31, kOVdaSl = 
 static_assert(kCount <= studio::kSynthParams, "a folder synth has at most kSynthParams knobs");
 
 inline int program_byte(int k) { return (2 * k + 1) * 128 / 100; }   // the middle of choice k of 100
+inline int bank_byte(int k) { return (2 * k + 1) * 128 / kMaxBanks; }
 inline int clamp99(int v) { return v < 0 ? 0 : v > 99 ? 99 : v; }
 
 class Voice final : public studio::FolderVoice {
@@ -41,6 +43,7 @@ public:
         if (!rom_ && (rom_ = tables()) != nullptr) {
             eng_.init(*rom_, fxMem_);
             eng_.setVoiceLimit(4);   // a Double program takes two per note, twice while a slide changes key
+            bank_ = bank(0);   // tables() is bank A's
         }
         key_ = key_for(hz);
         strike_ = true;
@@ -112,11 +115,21 @@ private:
         for (int i = 0; i < kCount; ++i) changed = changed || controls[i] != last_[i];
         if (!changed) return;
         const int prog = controls[kProgram] * 100 / 256;
-        const bool newProg = prog != last_[kProgram] * 100 / 256 || last_[kProgram] < 0;
+        // A bank that isn't loaded (a song from another set of dumps) plays bank A. A new bank re-inits the engine
+        // (its drum kits and scale come with it) and, like a new program, starts with the next note.
+        const Bank* bk = bank(controls[kBank] * kMaxBanks / 256);
+        if (!bk) bk = bank(0);
+        const bool newBank = bk != bank_;
+        if (newBank) {
+            bank_ = bk;
+            eng_.init(bk->rom, fxMem_);
+            eng_.setVoiceLimit(4);
+        }
+        const bool newProg = newBank || prog != last_[kProgram] * 100 / 256 || last_[kProgram] < 0;
         for (int i = 0; i < kCount; ++i) last_[i] = controls[i];
         last_[kCount] = ma;
         last_[kCount + 1] = mb;
-        const uint8_t* base = rom_->programs + 143 * prog;
+        const uint8_t* base = bk->rom.programs + 143 * prog;
         std::memcpy(prog_, base, sizeof prog_);
         auto off = [&](int ctl) { return (controls[ctl] - 128) * 99 / 127; };
         for (int o : kOsc) {
@@ -133,6 +146,7 @@ private:
 
     m1::Engine eng_;
     const m1::RomTables* rom_ = nullptr;
+    const Bank* bank_ = nullptr;
     uint8_t prog_[143] = {};
     int16_t fxMem_[65536];   // the effects' delay RAM; EffectSection::configure clears it
     int last_[kCount + 2];
@@ -145,6 +159,15 @@ private:
 
 static_assert(sizeof(Voice) <= studio::kFolderVoiceBytes && alignof(Voice) <= 16, "the voice must fit the synth's memory");
 
+// The Program and Bank knobs' names from the loaded banks: "00 Universe", "A M1preld".
+inline const char* choice_name(int control, int choice, const int* controls) {
+    if (control == kBank) { const Bank* b = bank(choice); return b ? b->label : nullptr; }
+    if (control != kProgram) return nullptr;
+    const Bank* b = bank(controls && controls[kBank] >= 0 ? controls[kBank] * kMaxBanks / 256 : 0);
+    if (!b) b = bank(0);   // what plays: bank A
+    return b && choice >= 0 && choice < 100 ? b->names[choice] : nullptr;
+}
+
 inline const studio::FolderSynthInfo& info() {
     static const char* const kNames[100] = {
         "00", "01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19",
@@ -153,11 +176,13 @@ inline const studio::FolderSynthInfo& info() {
         "60", "61", "62", "63", "64", "65", "66", "67", "68", "69", "70", "71", "72", "73", "74", "75", "76", "77", "78", "79",
         "80", "81", "82", "83", "84", "85", "86", "87", "88", "89", "90", "91", "92", "93", "94", "95", "96", "97", "98", "99"};
     static const char* const kOnOff[2] = {"Off", "On"};
+    static const char* const kBanks[kMaxBanks] = {"A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P"};
     static const studio::FolderControl kControls[kCount] = {
         {"Program", "Program", "", program_byte(0), 100, kNames},
         {"Attack", "Amp EG", "", 128}, {"Decay", "Amp EG", "", 128},
         {"Sustain", "Amp EG", "", 128}, {"Release", "Amp EG", "", 128},
         {"Effects", "Effects", "", 192, 2, kOnOff},
+        {"Bank", "Program", "", bank_byte(0), kMaxBanks, kBanks},
     };
     struct Tables { int values[kPresets][kCount]; studio::FolderPreset presets[kPresets]; };
     static const char* const kPresetNames[kPresets] = {
@@ -170,6 +195,7 @@ inline const studio::FolderSynthInfo& info() {
             t.values[p][kProgram] = program_byte(p);
             for (int i = 1; i < kCount; ++i) t.values[p][i] = 128;
             t.values[p][kEffects] = 192;
+            t.values[p][kBank] = bank_byte(0);
             t.presets[p] = {kPresetNames[p], {128, 128, 200}, t.values[p]};
         }
         return true;
@@ -186,6 +212,7 @@ inline const studio::FolderSynthInfo& info() {
         x.velocityMacro = 2;
         x.stereo = true;   // the oscillators' pans and both effects are stereo, as on outputs 1/2   // the program's own VDA release
         x.rom = &kRom;
+        x.choiceName = &choice_name;
         return x;
     }();
     return i;

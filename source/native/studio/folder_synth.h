@@ -85,6 +85,10 @@ struct FolderSynthInfo {
     // each note's velocity (a note at full velocity plays the macro as before).
     bool        ownsVelocity = false;
     int         velocityMacro = -1;
+    // Optional: the name of choice `choice` of control `control`, given every control's value (`controls`, 0..255,
+    // a negative one or nullptr meaning its default), or nullptr to show choiceNames. For names that come from the
+    // user's files (a ROM synth's loaded banks); the text it returns must stay valid and unchanged for good.
+    const char* (*choiceName)(int control, int choice, const int* controls) = nullptr;
 };
 
 inline constexpr int kFirstFolderModel = 128;   // built-in models are 0..127

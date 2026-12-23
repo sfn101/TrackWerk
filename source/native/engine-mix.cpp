@@ -844,13 +844,13 @@ void AudioEngine::applyParamUpdate(const ScheduledParamUpdate& upd, BlockMix& b)
                     if(voice.studioGainOrigin<0){
                         if(upd.value>1e-6f)voice.studioGainOrigin=upd.value;
                         else{
-                            // Preview encodes authored VOL in velGain; normal notes encode it in
-                            // phraseVol. Recover an initially muted authored source without touching
-                            // TABLE_VOL or any modulation route. An explicit V00 on the same zero
-                            // initial value is indistinguishable in the legacy payload.
+                            // Studio previews and normal notes both encode authored VOL in phraseVol
+                            // (older previews used velGain, so that is reset too). Recover an initially
+                            // muted authored source without touching TABLE_VOL or any modulation route.
+                            // An explicit V00 on the same zero initial value is indistinguishable.
                             voice.studioGainOrigin=1.f;
                             if(voice.trackId==PREVIEW_LANE)voice.params.setBase(PARAM_VOL,1.f);
-                            else voice.modSourceValues[MOD_SRC_PHRASE_VOL]=1.f;
+                            voice.modSourceValues[MOD_SRC_PHRASE_VOL]=1.f;
                         }
                     }
                     voice.studioGainRamp.start(voice.studioLiveGain,upd.value2/voice.studioGainOrigin,GLIDE_SAMPLES);

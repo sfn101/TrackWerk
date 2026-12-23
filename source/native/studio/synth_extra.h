@@ -502,7 +502,20 @@ private:
             int i = 0; const float t = nylon_region(hz, i);
             const float lossDb = ((1.f - t) * nylon::kLossDb[i] + t * nylon::kLossDb[i + 1]) * std::exp2((.35f - a) * 3.f);
             float pole = std::clamp(((1.f - t) * nylon::kPole[i] + t * nylon::kPole[i + 1]) * std::exp2((.42f - b) * 2.f), 0.f, .9f);
-            dispersion_ = std::min(.92f, ((1.f - t) * nylon::kDispersion[i] + t * nylon::kDispersion[i + 1]) * (.5f + c));
+            dispersion_ = (1.f - t) * nylon::kDispersion[i] + t * nylon::kDispersion[i + 1];
+            if (c != .5f) {
+                // Scale the stretch itself (half to 1.5 times as measured), not the coefficient: the allpass's stretch
+                // grows far faster than its coefficient (1.5 times the coefficient was 18-44 times the stretch).
+                const float w = 6.2831853f * hz / sampleRate;
+                const auto stretch = [w](float x) {
+                    const auto tau = [x](float v) { return (1.f - x * x) / (1.f - 2.f * x * std::cos(v) + x * x); };
+                    return tau(w) - tau(8.f * w);   // group delay lost by the 8th partial
+                };
+                const float target = stretch(dispersion_) * (.5f + c);
+                float lo = 0.f, hi = .92f;
+                for (int k = 0; k < 20; ++k) { const float m = .5f * (lo + hi); (stretch(m) < target ? lo : hi) = m; }
+                dispersion_ = lo;
+            }
             if (released_) pole = std::max(pole, .5f);
             string_.gain = std::pow(10.f, -(released_ ? 400.f : lossDb) / (20.f * hz)) * (1.f - pole); string_.pole = pole;
             nylon_tune(string_, hz, pole, dispersion_);

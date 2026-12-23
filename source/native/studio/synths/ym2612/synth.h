@@ -16,6 +16,10 @@
 #include "studio/folder_synth.h"
 #include "studio/synth_params.h"
 #include "ymfm_opn.h"
+#ifndef TW_YMFM_FM_IPP
+#define TW_YMFM_FM_IPP   // no guard of its own; GCC needs the engine templates here (MSVC finds the chip's copies)
+#include "ymfm_fm.ipp"
+#endif
 
 namespace tw_synth_ym2612 {
 

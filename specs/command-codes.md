@@ -8,14 +8,13 @@ marks it **Used** here in the same branch.
 
 - A command is saved in a song as its number (`fx1Type` … in `.twx`), not its name. Two features with one number
   break each other's songs for good.
-- **New codes start at `0x80`.** Codes already assigned below that stay. `0x41`, `0x42` and `0x44`-`0x7F` are free:
+- **New codes start at `0x80`.** Codes already assigned below that stay. `0x41`, `0x42`, `0x44`-`0x5F` and `0x6F`-`0x7F` are free:
   nothing is held for another app.
 
-## A conflict to fix first
+## A conflict, fixed
 
-Branch `chord-editor` gives `CH2`, `CH3`, `CH4` the codes `0x41`-`0x43`. On `main`, `0x43` is already **LEG**, so a song with
-LEG would play CH4 chords after the merge, and the other way round.
-**Required before `chord-editor` merges (decided 2026-12-21; the code fix is its own task, done on that branch):** CH2, CH3, CH4 move to `0x80`, `0x81`, `0x82`.
+The chord editor first gave `CH2`, `CH3`, `CH4` the codes `0x41`-`0x43`, and `0x43` is **LEG** on `main`. They moved to
+`0x80`-`0x82` before the merge (2026-12-23). `ptchord-editor-check` keeps LEG and CH4 apart in one song.
 
 ## The table
 
@@ -24,8 +23,10 @@ LEG would play CH4 chords after the merge, and the other way round.
 | `0x00`-`0x40` | | The commands that predate this registry | `songcore/effects.h` | Used |
 | `0x41`, `0x42` | | Free | | |
 | `0x43` | LEG | Legato | `pockettracker-imports.md` | Used |
-| `0x44`-`0x7F` | | Free | | |
-| `0x80`-`0x82` | CH2, CH3, CH4 | Chord banks 2-4 | `chord-editor.md` | Moving here |
+| `0x44`-`0x5F` | | Free | | |
+| `0x60`-`0x6E` | GPO … GCL | The granular commands | `native/studio/granular_step.h` | Used |
+| `0x6F`-`0x7F` | | Free | | |
+| `0x80`-`0x82` | CH2, CH3, CH4 | Chord banks 2-4 | `chord-editor.md` | Used |
 | `0x83` | TPO | Song tempo from this step | `tempo-command.md` | Reserved |
 | `0x84` | NNA | New Note Action for this note and the tails | `new-note-action.md` | Reserved |
 | `0x85`-`0x88` | RK1-RK4 | Instrument rack slot 1-4, its chosen knob | `instrument-effects.md` "Movement" | Reserved |

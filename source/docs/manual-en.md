@@ -1504,10 +1504,6 @@ spreads are both used in real music. Only the same note twice is skipped, since 
 looking at. The first time the app finds that folder empty it writes all 31 built-in chords there as files, to
 load, edit and share. A chord file from a newer TrackWerk is refused, as songs are.
 
-> [!NOTE]
-> A song whose chords differ from the built-in 16 needs this version or newer: older apps refuse it rather than play
-> the wrong chords. Put the chords back to their built-in shapes to share the song with an older app.
-
 ### Controls
 
 | Input | Action |
@@ -2228,9 +2224,8 @@ filter and effects. `X` picks one of the 16 chords of bank 1, `Y` how its notes 
 are edited on the [CHORD screen](#14a-chord-screen); a new song starts with the ones below.
 
 **CH2**, **CH3** and **CH4** work exactly like CHD, with the same `XY`, on chord banks 2, 3 and 4: 64 chords in all.
-A new song has the other built-in chords in bank 2 (`CH2 0Y` is OCTAVE, `CH2 EY` CLUSTER) and banks 3 and 4 empty. A song
-that uses CH2, CH3 or CH4 opens only in this version of TrackWerk or later. Hold **A** on the value to
-see the chord's name and notes over the visualizer.
+A new song has the other built-in chords in bank 2 (`CH2 0Y` is OCTAVE, `CH2 EY` CLUSTER) and banks 3 and 4 empty. Hold
+**A** on the value to see the chord's name and notes over the visualizer.
 
 | X | Chord | X | Chord |
 |---|---|---|---|
@@ -2426,7 +2421,7 @@ ticks, on PSL's scale.
   move a playing note (CUT, RES, FIN, DRV, REV and the like) work beside it as on any row.
 - With nothing sounding (the note ran out, an OFF or KIL ended it, it is in its release) or with
   another instrument sounding, the row plays as a plain note.
-- A chord moves as a whole. With a CHD on the row, each of its notes slides to the new chord's, lowest
+- A chord moves as a whole. With a CHD (or CH2, CH3, CH4) on the row, each of its notes slides to the new chord's, lowest
   to lowest. A slice note always plays plain.
 - Studio synths glide too: the synth keeps running and only its pitch moves.
 - On a SoundFont instrument the glide is the pitch wheel, so it reaches four octaves at most.
@@ -4029,7 +4024,7 @@ points to where the manual explains it in full.
 ### Files and safety
 
 - **Songs from a newer TrackWerk are refused** with `UPDATE TO OPEN` instead of being opened with parts missing. Songs
-  that use LIMITER CLEAN, an INTERP other than LINEAR or chords of their own need this version; switch them back to
+  that use LIMITER CLEAN or an INTERP other than LINEAR need this version; switch them back to
   share with older ones.
 - **Damaged songs can be repaired** on request (`FILE DAMAGED - REPAIR?`).
 - **Safe saving:** the last five versions in `Backups/`, a locked file left alone and saved beside it as

@@ -18,12 +18,12 @@ R+D-pad move, the wrap and VI included, slides the page the way the button went.
 |---|---|
 | BANK 1-4 | (added 2026-12-05) Which bank of 16: CHD, CH2, CH3, CH4. A+LEFT/RIGHT, SLOT keeps its place |
 | SLOT 00-0F | Which chord of the bank is edited. B+LEFT/RIGHT steps through all 64 |
-| NAME | A+LEFT/RIGHT cycles the built-in presets; editing a note adds `*` (`MINOR 7*`). A opens the keyboard to type a name of up to 12 characters, which `CHD`'s hint and the chord pen's list show |
+| NAME | A+LEFT/RIGHT cycles the built-in presets; editing a note adds `*` (`MINOR 7*`). A opens the keyboard to type a name of up to 12 characters, which `CHD`'s hint and the chord pen's list (not built yet) show |
 | NOTE 1-4 | Each an interval above the root, shown as a number and a name (`+3  b3`, `+7  5`, `+10  b7`, `+14  9`). A+UP/DOWN moves a semitone, A+LEFT/RIGHT an octave, range +1 to +36 (widened 2026-12-05 so any four-note chord fits; a note already in the chord is skipped). NOTE 1 is always the root (+0). A row can be `--` (unused): **A+B clears a note and the notes below move up** (no gaps), **A on a `--` row brings one back** at the value last cleared (decided 2026-12-05) |
 | VOICING | Preview only: the voicing START plays. Nothing is stored |
 | SOUND | (added 2026-12-05 after the second hand test) Preview only: PIANO, E.PIANO, PAD, BOWED, ORGAN, HARP, VIBES (four built-in voices) or INST (the current instrument). B+UP/DOWN changes it from any row. Nothing is stored |
 | KEYS | (added 2026-12-05 after the first hand test) Three octaves of keys from the root, drawn like SCALE's: chord notes lit, song scale 00 dotted, root marked. LEFT/RIGHT moves, A adds or removes a key (four notes max, root stays) |
-| SAVE / LOAD | `.ptc` chord files in `Chords/`, with save-under-new-name.md and refuse-newer-files.md |
+| SAVE / LOAD | `.ptc` chord files in `Presets/Chords/`, with save-under-new-name.md and refuse-newer-files.md |
 
 - **Triads:** a chord with 3 used notes doubles its root an octave up as its fourth note, as today, so all 16 voicings
   still work. A chord of 1 or 2 notes repeats its notes an octave up the same way.
@@ -58,12 +58,11 @@ One built-in chord list for the whole app:
 - A new song starts with today's 16 shapes in today's order.
 - Each chord's notes are stored as a **list**, so a later item can allow more than 4 without a format change. Only the
   screen enforces 4 (`CHORD_MAX_NOTES`).
-- **File format:** song chords raise the song's `version` and `minReader` to **4**. An older app would play the fixed
-  shapes instead, so it refuses the song. A song whose chords are all the built-in 16 saves no `chords` and keeps its
-  lower format. Upstream has no format numbers, so 4 collides with nothing there; upstream cannot read a song's own
-  chords (it plays its fixed table).
+- **File format:** the song's `chords` list holds each chord's `name` and `notes`. It is written only when a chord
+  differs from its new-song shape, and every name, count and note is range-checked on load. No format number of its own
+  (`twx-format-switch.md`: one format, no old songs).
 - **Where chord files live:** `Presets/Chords`, made on first use, like the other preset folders.
-- **The audio engine** gets a copy of the 16 chords for a table's CHD (`AudioEngine::setChord`), re-sent every UI poll.
+- **The audio engine** gets a copy of the 64 chords for a table's CHD (`AudioEngine::setChord`), re-sent every UI poll.
 
 ## Who reads the song's chords
 
@@ -81,7 +80,8 @@ One built-in chord list for the whole app:
 - **Files and rules:**
   - `.ptc` save and load;
   - the usage count;
-  - the new-name and refuse-newer rules for chord files.
+  - the new-name and refuse-newer rules for chord files;
+  - LEG and CH4 in one song, in a phrase and in a table, survive save and load and act as themselves.
 
 ## Out of scope
 
@@ -97,15 +97,15 @@ One built-in chord list for the whole app:
 
 ## Chord banks (built 2026-12-05, replaces the 16-track CHD2/CHD3 plan)
 
-- **64 chords, four banks of 16, in every song.** `CHD` plays bank 1 as before; `CH2`, `CH3`, `CH4` (codes 0x41-0x43,
-  above upstream's last code 0x40) play banks 2-4 with the same `xy`. Plain three-letter names instead of the raised
+- **64 chords, four banks of 16, in every song.** `CHD` plays bank 1 as before; `CH2`, `CH3`, `CH4` (codes `0x80`-`0x82`,
+  `command-codes.md`) play banks 2-4 with the same `xy`. Plain three-letter names instead of the raised
   `²`/`³`, which the 2026-12-04 prototype found too small on a handheld, and no 16-track dependency.
 - **Inside:** a chord reference is `(bank * 16 + x) << 4 | y`; `chord_ref(type, value)` builds it, every reader takes
   `value >> 4` as slot 0-63. The engine holds 64 chord words.
 - **New songs:** bank 1 = the old 16, bank 2 = the other 15 built-ins (slot 1F empty), banks 3-4 empty (root only,
-  no name). Untouched pools still save no `chords`, so old songs stay byte-identical.
-- **Format:** a song saves format 4 when its chords are edited or any step uses CH2-CH4, so older apps refuse it
-  instead of dropping chords. Upstream cannot read CH2-CH4 and could not take this feature on its own.
+  no name). Untouched pools save no `chords`.
+- **With LEG:** LEG (`0x43`) and CH2-CH4 work in one song and one row, as LEG and CHD do. Over MIDI OUT only the
+  leftmost of the two acts, whichever bank the chord is from.
 - **CHORD screen:** a BANK row above SLOT; the header names the command (`CH2 CHORD 05`).
 
 ## Harmony and the banks (built 2026-12-05)

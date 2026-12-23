@@ -15,7 +15,7 @@ The work here is bug fixes, new features and improvements, **for every platform*
 | `native/vendor/` | Third-party code. Edit only when unavoidable; see the rules below |
 | `shell/` | Per-platform shells around the same `app.cpp`: `sdl/` (desktop/handheld), `windows/` (WinMM MIDI, ASIO), `linux/` (ALSA, sources, recorders), `android/` |
 | `app/` | Android Gradle app (Kotlin) |
-| `tests/studio/` | Host check programs (`pt*`), built with `-DPT_STUDIO_CHECK=ON` (Linux only) |
+| `tests/studio/` | Host check programs (`pt*`), built with `-DPT_STUDIO_CHECK=ON` (Linux in CI; one failing check can be built on Windows too: configure `source/native` with `-DPT_STUDIO_CHECK=ON` into a scratch folder and build just that target) |
 
 ## Build and run on Windows
 

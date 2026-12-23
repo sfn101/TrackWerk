@@ -10,6 +10,7 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <new>
 #include "studio/folder_synth.h"
 
@@ -54,7 +55,15 @@ public:
             sc_ += se_ * ss_;   // the string's fundamental (magic circle), which the bass and mid samples lack
             ss_ -= se_ * sc_;
             atk_ += (1.f - atk_) * atkRate_;
-            const float x = atk_ * (env_ * (aftersound_ + prompt_) * float(i) / 32768.0f + fund_ * ss_);
+            bloom_ *= kBloom;
+            float x = atk_ * (1.f - bloom_) * (env_ * (aftersound_ + prompt_) * float(i) / 32768.0f + fund_ * ss_);
+            if (knock_ > kSilence * 0.01f) {   // the hammer's knock in the soundboard: band-passed noise, 150 Hz-2 kHz
+                seed_ = seed_ * 1664525u + 1013904223u;
+                kl_ += kKnockLow * (knock_ * float(int32_t(seed_)) * 4.656613e-10f - kl_);
+                kh_ += kKnockHigh * (kl_ - kh_);
+                x += kl_ - kh_;
+                knock_ *= kKnockDecay;
+            }
             env_ *= decay_;
             prompt_ *= promptDecay_;
             fund_ *= fundDecay_;
@@ -69,6 +78,11 @@ public:
 
 private:
     static constexpr float kSilence = 0.0001f, kVolume = 0.106f, kInvRate = 1.f / 48000.f, kLonger = 1.3f;
+    // Onset: the hammer's contact (1.5 ms), then the soundboard builds up the last 8 dB over about 15 ms.
+    // Knock: noise at up to kKnock of the string's level (most in the treble, where the strings are lightest), dying
+    // in 90 ms; its band is 150 Hz (one-pole high-pass) to 2 kHz.
+    static constexpr float kBloom = 0.998612f, kBloomDepth = 0.6f, kKnock = 0.2f, kKnockDecay = 0.999769f,
+                           kKnockLow = 0.230335f, kKnockHigh = 0.019441f;
     static float note_for(float hz) { return 69.f + 12.f * std::log2((hz < 8.f ? 8.f : hz) / 440.f); }
     // The original's noteOn, at the note's first render (the macros arrive with it).
     void strike(float hardness, float muffle, float velocityMacro, const int* controls) {
@@ -97,7 +111,10 @@ private:
         const float p6 = controls[kVelSense] / 255.f;
         float vs = 1.0f + p6 + p6;
         if (p6 < 0.25f) vs -= 0.75f - 3.0f * p6;
-        env_ = (0.5f + vs) * std::pow(0.0078f * velocity, vs);
+        // The original's level, (0.5 + vs) * (0.0078 velocity)^vs, flattens out at the top: mf to ff gained 3 dB where
+        // a grand gains 10-14. Here the level is the same at full velocity (100) and falls 0.26 vs dB per step below it
+        // (0.45 dB at the default Velocity sense), as a grand's does from ff down.
+        env_ = (0.5f + vs) * std::pow(0.78f, vs) * std::pow(10.f, 0.013f * vs * float(velocity - 100));
         const float p0 = controls[kDecay] / 255.f;
         float envDecay = 2.0f * p0;
         if (envDecay < 1.0f) envDecay += 0.25f - 0.5f * p0;
@@ -119,7 +136,11 @@ private:
         fundDecay_ = decay_ * std::exp(-kInvRate * fade);
         sc_ = 0.f; ss_ = 0.f;
         atk_ = 0.f;
-        atkRate_ = 1.f - std::exp(-1.f / (0.004f * 48000.f));   // hammer and soundboard build-up
+        atkRate_ = 1.f - std::exp(-1.f / (0.0015f * 48000.f));   // hammer contact
+        bloom_ = kBloomDepth;
+        knock_ = kKnock * env_ * (0.6f + 0.4f * float(std::clamp(key_, 36, 84) - 36) / 48.f);
+        kl_ = kh_ = 0.f;
+        seed_ = 0x2545F491u;   // every strike the same knock (a re-used voice plays as a fresh one)
         hz_ = -1.f;
     }
     // The step through the table, from the sounding pitch (slides and fine tuning follow it).
@@ -137,6 +158,8 @@ private:
     int key_ = 60, root_ = 60, delta_ = 0, frac_ = 0, pos_ = 0, end_ = 0, loop_ = 1;
     float env_ = 0.f, decay_ = 0.f, f0_ = 0.f, f1_ = 0.f, g0_ = 0.f, g1_ = 0.f, ff_ = 0.f, gain_ = 0.f, hz_ = -1.f;
     float aftersound_ = 1.f, prompt_ = 0.f, promptDecay_ = 1.f, fund_ = 0.f, fundDecay_ = 0.f, sc_ = 0.f, ss_ = 0.f, se_ = 0.f, atk_ = 1.f, atkRate_ = 1.f;
+    float bloom_ = 0.f, knock_ = 0.f, kl_ = 0.f, kh_ = 0.f;
+    uint32_t seed_ = 0x2545F491u;
     bool struck_ = false;
 };
 

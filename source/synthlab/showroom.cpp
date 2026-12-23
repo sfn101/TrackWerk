@@ -2,6 +2,7 @@
 // same bytes. The synths run exactly as in the app (studio::Synth, the instrument rack); nothing here touches the
 // real-time paths.
 #include "showroom.h"
+#include "studio/synth_groups.h"
 
 #include <algorithm>
 #include <array>
@@ -582,6 +583,9 @@ int catalog(const char* out, const LabInfo& lab) {
         e["synth"] = lab.synth(m).empty() ? std::string(studio::model_name(m)) : lab.synth(m);
         e["family"] = lab.family(m);
         e["group"] = lab.group(m);
+        e["purpose"] = studio::synth_group_name(studio::synth_group(m));   // the Lab and app group (synth_groups.h)
+        e["extra"] = studio::synth_is_extra(m);
+        if (const char* about = studio::synth_label(m)) e["label"] = about;
         e["candidate"] = studio::folder_is_candidate(m);
         if (fs && fs->rom) e["rom"] = fs->rom->folder;
         e["struck"] = studio::synth_needs_strike(m);   // decays on its own; else it holds while the note is held

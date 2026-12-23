@@ -45,6 +45,7 @@
 #include "songcore/chords.h"
 #include "songcore/host.h"
 #include "studio/synth.h"
+#include "studio/synth_groups.h"
 #include "stmlib/utils/random.h"
 #include "helper_pool.h"
 #include <thread>
@@ -413,16 +414,6 @@ std::string engine_name(int model) {
 }
 // The group a synth shows in in the list: the merged ones are macro oscillators.
 const char* list_group(int model) { const Merged* m = merged_of(model); return m ? m->group : subgroup_of(model); }
-// The order the subgroups are listed in, within each family.
-int subgroup_rank(const char* name) {
-    static const char* const kOrder[] = {
-        "Macro oscillators", "Virtual analog", "Chip", "Bass", "Waveshaping and digital", "FM", "Wavetable", "Additive", "Additive and chords",
-        "Formant", "Formant and speech", "Noise and particles", "Clouds", "Pitched grains", "Physical models", "Plates and modal",
-        "Strings", "Chords", "Drones", "Drums", "Physics", "Spectral (FFT)", "Novelty and voice", "Folder synths"};
-    for (int i = 0; i < static_cast<int>(sizeof kOrder / sizeof kOrder[0]); ++i)
-        if (std::strcmp(name, kOrder[i]) == 0) return i;
-    return 99;
-}
 // One voice's CPU: the best of three quarter seconds of the model's first preset at 220 Hz, as a percentage of one core
 // running at 48 kHz. Measured in the Lab, on this computer, one model a frame (synth_list).
 float measure_cpu(int model) {
@@ -1993,14 +1984,15 @@ struct CpuTable {
     float of(int model) const { auto it = cost.find(model); return it == cost.end() ? -1.f : it->second; }
 } gCpu;
 
-// A merged synth's engines in picker order: by type (subgroup_of), lightest first in each type.
+// A merged synth's engines in picker order, EXTRA SYNTHS left out: by purpose group (synth_groups.h), lightest first.
 std::vector<int> engines_of(int model) {
     std::vector<int> out;
     const Merged* g = merged_of(model);
     if (!g) return out;
-    for (int m = g->first; m < g->last; ++m) out.push_back(m);
+    for (int m = g->first; m < g->last; ++m)
+        if (!studio::synth_is_extra(m)) out.push_back(m);   // EXTRA SYNTHS are listed on their own
     std::stable_sort(out.begin(), out.end(), [](int a, int b) {
-        const int ra = subgroup_rank(subgroup_of(a)), rb = subgroup_rank(subgroup_of(b));
+        const int ra = studio::synth_group(a), rb = studio::synth_group(b);
         if (ra != rb) return ra < rb;
         const float ca = gCpu.of(a) < 0.f ? 1e9f : gCpu.of(a), cb = gCpu.of(b) < 0.f ? 1e9f : gCpu.of(b);
         return ca < cb;
@@ -2282,22 +2274,31 @@ void sounds_page(Lab& lab) {
     ImGui::EndGroup();
 }
 
-// The synths by family, then by type, lightest first: each family's subgroups (list_group), and in each
-// the cheapest model at the top. PLAITS and BRAIDS are one entry each, their engines picked on the Synth tab.
+// The synths by purpose group (studio/synth_groups.h, the same groups as the app's picker), lightest first in each.
+// PLAITS, BRAIDS and the other merged synths show once in each group their engines are in, their engines picked on the
+// Synth tab. EXTRA SYNTHS come last: kept in the Lab, not offered in the app.
 void synth_list(Lab& lab) {
     gCpu.step();
     const std::vector<int>& models = gCpu.models;
-    // The entries: every model, except that only the first engine of PLAITS and of BRAIDS stands for its synth.
-    std::vector<int> entries;
-    for (int m : models)
-        if ((!merged_of(m) || m == merged_of(m)->first) &&
-            !(m == studio::kFmSysexModel && studio::folder_synth(studio::kDx7Model)))   // retired: the DX7 plays its songs
-            entries.push_back(m);
-    auto range = [&](int m, float* lo, float* hi) {   // a merged entry's cheapest and dearest engine
-        *lo = 1e9f; *hi = -1.f;
+    struct Entry { int group, model; };   // a merged entry: the first of its engines in that group
+    std::vector<Entry> entries;
+    for (int m : models) {
+        const int group = studio::synth_group(m);
         const Merged* g = merged_of(m);
-        const int first = g ? g->first : m, last = g ? g->last : m + 1;
+        if (g && group != studio::kGroupExtra) {
+            bool first = true;   // the merged synth's first engine in this group stands for it
+            for (int e = g->first; e < m && first; ++e) first = studio::synth_group(e) != group;
+            if (!first) continue;
+        }
+        entries.push_back({group, m});
+    }
+    auto in_entry = [](const Entry& en, int e) { return studio::synth_group(e) == en.group; };
+    auto range = [&](const Entry& en, float* lo, float* hi) {   // a merged entry's cheapest and dearest engine
+        *lo = 1e9f; *hi = -1.f;
+        const Merged* g = studio::synth_is_extra(en.model) ? nullptr : merged_of(en.model);
+        const int first = g ? g->first : en.model, last = g ? g->last : en.model + 1;
         for (int e = first; e < last; ++e) {
+            if (g && !in_entry(en, e)) continue;
             const float c = gCpu.of(e);
             if (c < 0.f) { *lo = *hi = -1.f; return; }
             *lo = std::min(*lo, c); *hi = std::max(*hi, c);
@@ -2305,16 +2306,11 @@ void synth_list(Lab& lab) {
     };
     std::vector<size_t> order(entries.size());
     for (size_t i = 0; i < order.size(); ++i) order[i] = i;
-    // Families keep their order (by first model number); the subgroups inside them, then the cost.
     std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
-        const int ma = entries[a], mb = entries[b];
-        const char* fa = family_of(ma);
-        const char* fb = family_of(mb);
-        if (std::strcmp(fa, fb) != 0) return a < b;
-        const int ra = subgroup_rank(list_group(ma)), rb = subgroup_rank(list_group(mb));
-        if (ra != rb) return ra < rb;
-        if (merged_name(ma) || merged_name(mb)) return a < b;
-        const float ca = gCpu.of(ma) < 0.f ? 1e9f : gCpu.of(ma), cb = gCpu.of(mb) < 0.f ? 1e9f : gCpu.of(mb);
+        const Entry& ea = entries[a];
+        const Entry& eb = entries[b];
+        if (ea.group != eb.group) return ea.group < eb.group;
+        const float ca = gCpu.of(ea.model) < 0.f ? 1e9f : gCpu.of(ea.model), cb = gCpu.of(eb.model) < 0.f ? 1e9f : gCpu.of(eb.model);
         return ca < cb;
     });
 
@@ -2327,45 +2323,45 @@ void synth_list(Lab& lab) {
         ImGui::TextDisabled("CPU: one voice, %% of one core");
     text_tooltip("Each synth's first preset, one note, timed on this computer when the Lab starts. Lightest at the top of each group.");
     ImGui::BeginChild("models");
-    const char* lastFamily = nullptr;
-    const char* lastGroup = nullptr;
+    int lastGroup = -1;
     std::string f = lab.filter;
     std::transform(f.begin(), f.end(), f.begin(), ::toupper);
     auto upper = [](std::string t) { std::transform(t.begin(), t.end(), t.begin(), ::toupper); return t; };
     sound_entries(lab, f);
     for (size_t k : order) {
-        const int m = entries[k];
-        const char* merged = merged_name(m);
+        const Entry& en = entries[k];
+        const int m = en.model;
+        const Merged* g = en.group == studio::kGroupExtra ? nullptr : merged_of(m);
+        const char* merged = g ? g->name : nullptr;
         std::string name = merged ? merged : studio::model_name(m);
+        int engines = 0;
+        if (g)
+            for (int e = g->first; e < g->last; ++e) engines += in_entry(en, e);
         if (!f.empty() && upper(name).find(f) == std::string::npos) {
-            bool found = false;   // a merged synth is found by any of its engines' names
-            if (merged)
-                for (int e : engines_of(m)) found = found || upper(studio::model_name(e)).find(f) != std::string::npos;
+            bool found = false;   // a merged synth is found by any of its engines' names in this group
+            if (g)
+                for (int e = g->first; e < g->last; ++e) found = found || (in_entry(en, e) && upper(studio::model_name(e)).find(f) != std::string::npos);
             if (!found) continue;
         }
-        const char* family = family_of(m);
-        const char* group = list_group(m);
-        if (!lastFamily || std::strcmp(family, lastFamily) != 0) {
-            ImGui::SeparatorText(family);
-            lastFamily = family;
-            lastGroup = nullptr;
-        }
-        if (!lastGroup || std::strcmp(group, lastGroup) != 0) {
-            // A family with one synth needs no type heading under its own.
-            const auto inFamily = std::count_if(entries.begin(), entries.end(), [&](int e) { return std::strcmp(family_of(e), family) == 0; });
-            if (inFamily > 1) ImGui::TextColored(ImVec4(.55f, .75f, 1.f, 1.f), "%s", group);
-            lastGroup = group;
+        if (en.group != lastGroup) {
+            ImGui::SeparatorText(studio::synth_group_name(en.group));
+            if (en.group == studio::kGroupExtra) {
+                ImGui::PushTextWrapPos(0.f);
+                ImGui::TextDisabled("%s", studio::kExtraSynthsInfo);
+                ImGui::PopTextWrapPos();
+            }
+            lastGroup = en.group;
         }
         const Slot& s = lab.slot[lab.active];
         ImGui::Indent(10.f);
-        const bool selected = s.isSynth && (merged ? merged_name(s.model) == merged : s.model == m);
-        const Merged* g = merged_of(m);
-        const std::string label = g ? fmt("     %s (%d %s)##m%d", name.c_str(), g->last - g->first, g->unit, m)
+        const bool selected = s.isSynth && (g ? merged_of(s.model) == g && studio::synth_group(s.model) == en.group : s.model == m);
+        const std::string label = g ? fmt("     %s (%d %s)##m%d", name.c_str(), engines, g->unit, m)
                                     : fmt("%3d  %s##m%d", m, name.c_str(), m);
-        if (ImGui::Selectable(label.c_str(), selected) && !selected) lab.pick_model(g ? g->home : m, 0);
+        if (ImGui::Selectable(label.c_str(), selected) && !selected) lab.pick_model(g && in_entry(en, g->home) ? g->home : m, 0);
+        if (const char* about = g ? nullptr : studio::synth_label(m)) text_tooltip(about);
         float lo = 0.f, hi = 0.f;
-        range(m, &lo, &hi);
-        const std::string c = lo < 0.f ? std::string("...") : merged ? fmt("%.2f-%.2f", lo, hi) : fmt("%.2f", lo);
+        range(en, &lo, &hi);
+        const std::string c = lo < 0.f ? std::string("...") : g && engines > 1 ? fmt("%.2f-%.2f", lo, hi) : fmt("%.2f", lo);
         ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(c.c_str()).x);
         ImGui::TextDisabled("%s", c.c_str());
         ImGui::Unindent(10.f);
@@ -2736,20 +2732,21 @@ void synth_page(Lab& lab) {
     if (const char* merged = merged_name(model)) ImGui::Text("%s  -  %s", merged, engine_name(model).c_str());
     else ImGui::Text("%s", studio::model_name(model));
     ImGui::SameLine();
-    ImGui::TextDisabled("(model %d, %s, %s)", model, family_of(model), subgroup_of(model));
+    ImGui::TextDisabled("(model %d, %s, %s)", model, studio::synth_group_name(studio::synth_group(model)), family_of(model));
+    if (const char* about = studio::synth_label(model)) ImGui::TextDisabled("%s", about);
     if (const std::string romMsg = lab.roms.message(model); !romMsg.empty()) {   // silent until its ROM set loads
         ImGui::TextColored(ImVec4(1.f, .45f, .35f, 1.f), "%s", romMsg.c_str());
         text_tooltip("This synth plays only from your own ROM files. Settings > ROMs shows its folder and each file found or missing.");
     }
     if (studio::folder_synth(model) && studio::folder_synth(model)->rom) load_roms_ui(lab, "synthpage");
     const float pickerTop = ImGui::GetCursorPosY();
-    if (const Merged* g = merged_of(model)) {   // ENGINE / SHAPE / RESONATOR / MODEL: its first preset loads
+    if (const Merged* g = studio::synth_is_extra(model) ? nullptr : merged_of(model)) {   // ENGINE / SHAPE / RESONATOR / MODEL: its first preset loads
         const std::vector<int> engines = engines_of(model);
         std::vector<std::string> names, types, cpu;
         int at = 0, reset = 0;
         for (size_t k = 0; k < engines.size(); ++k) {
             names.push_back(engine_name(engines[k]));
-            types.push_back(subgroup_of(engines[k]));
+            types.push_back(studio::synth_group_name(studio::synth_group(engines[k])));
             const float c = gCpu.of(engines[k]);
             cpu.push_back(c < 0.f ? std::string("...") : fmt("%.2f", c));
             if (engines[k] == model) at = static_cast<int>(k);
@@ -2771,7 +2768,7 @@ void synth_page(Lab& lab) {
     ImGui::SetNextItemWidth(320);
     const std::string current = s.custom ? std::string("CUSTOM (macros moved)")
                                          : studio::preset_name(studio::preset_code(model, s.variation));
-    if (ImGui::BeginCombo(merged_of(model) ? "##preset" : "Preset", current.c_str())) {
+    if (ImGui::BeginCombo(merged_of(model) && !studio::synth_is_extra(model) ? "##preset" : "Preset", current.c_str())) {
         for (int v = 0; v < studio::variation_count(); ++v) {
             const int code = studio::preset_code(model, v);
             if (code < 0) continue;
@@ -2781,7 +2778,7 @@ void synth_page(Lab& lab) {
         ImGui::EndCombo();
     }
     text_tooltip("The synth's named sounds. Moving a macro makes the sound CUSTOM.");
-    if (merged_of(model)) {
+    if (merged_of(model) && !studio::synth_is_extra(model)) {
         ImGui::EndGroup();
         ImGui::SetCursorPosY(pickerTop + 88.f + ImGui::GetStyle().ItemSpacing.y);
     }
@@ -5629,6 +5626,24 @@ int run_check(Lab& lab, const std::string& root) {
                         mf.parts[0].program == 5 && mf.parts[0].notes == 1 && std::fabs(mf.length - 0.5) < 1e-9;
     if (f) std::fprintf(f, "%s: MIDI reader (%d events, length %.3f)\n", midiOk ? "PASS" : "FAIL",
                         static_cast<int>(mf.events.size()), mf.length);
+    // Purpose groups (studio/synth_groups.h): 31 EXTRA SYNTHS, every other synth with a label, and an extra still plays.
+    int extras = 0, unlabeled = 0;
+    for (int i = 0; i < studio::model_count() + studio::folder_built_count(); ++i) {
+        const int m = i < studio::model_count() ? i : studio::folder_built_model(i - studio::model_count());
+        extras += studio::synth_is_extra(m);
+        unlabeled += studio::synth_label(m) == nullptr;
+    }
+    bool groupsOk = extras == 31 && unlabeled == 0;
+    {
+        studio::Synth x;   // P DX BANK A, an extra: a song made with it plays
+        const int code = studio::preset_code(2, 0);
+        x.start(code);
+        x.update(code, studio::default_synth_params());
+        float peak = 0.f;
+        for (int i = 0; i < 4800; ++i) peak = std::max(peak, std::fabs(x.next(220.f, 48000.f)));
+        groupsOk = groupsOk && peak > 0.f && std::isfinite(peak);
+    }
+    if (f) std::fprintf(f, "%s: synth groups (%d extras, %d without a label)\n", groupsOk ? "PASS" : "FAIL", extras, unlabeled);
 
     // Live notes on a synth that holds its note (VIRTUAL ANALOG): a let-go key ends it, a picked
     // chord plays all its notes, STOP silences HOLD.
@@ -6570,7 +6585,7 @@ int run_check(Lab& lab, const std::string& root) {
     const bool rackOk = check_rack(f);
     const bool soundsOk = check_sound_ref(lab, f, root) && indexOk;   // last: it loads a song
     if (f) std::fclose(f);
-    return rackOk && soundsOk && dx7Ok && moveOk && fmOk && same && midiOk && liveOk && capOk && layoutOk && muteOk && folderOk && visualsOk && kindsOk && knobsOk && releaseOk && picturesOk && ringCapOk && seqOk && envStopOk ? 0 : 1;
+    return rackOk && soundsOk && dx7Ok && moveOk && fmOk && same && midiOk && groupsOk && liveOk && capOk && layoutOk && muteOk && folderOk && visualsOk && kindsOk && knobsOk && releaseOk && picturesOk && ringCapOk && seqOk && envStopOk ? 0 : 1;
 }
 
 }  // namespace

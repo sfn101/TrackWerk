@@ -295,7 +295,7 @@ private:
     bool key_[kVoices] = {};        // its key is still down
     bool shedding_[kVoices] = {};   // governor is already fading it out
     Equalizer eq_{};
-    Chorus<> chorus_{};
+    Chorus chorus_{};   // TrackWerk: no template, the chip's structure (d5_effects.h)
     int note_[kVoices] = {};
     int age_[kVoices] = {};
     bool active_[kVoices] = {};
@@ -463,7 +463,7 @@ public:
         }
         float ul, ur, ll, lr;
         upper_.next_stereo(ul, ur);
-        lower_.next_stereo(ll, lr);
+        lower_.next_stereo(lr, ll);   // TrackWerk: the lower tone takes E taps left, F right (MB87137)
         // Output mode gains, measured on Roland's D-50 VST with one tone at
         // a time (Stereo Polysynth and Arco Strings, dry): mode 1 puts each
         // tone at HALF amplitude on both outputs, modes 2 to 4 put each tone

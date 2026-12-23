@@ -262,6 +262,11 @@ its type programs from `model/tools/reverbprog.py`. Copyright (C) 2026 Sascha It
 (GPL-3.0-or-later). No data is taken: the programs are read at run time from the user's own D-50 program EPROM and
 SysEx bank dumps. If the folder moves into `native/studio/synths/`, this notice ships with the app.
 
+Also used for: PICO D5's chorus (`Chorus` in `source/synthlab/candidates/pico_d5/upstream/include/d5_engine/d5_effects.h`),
+which follows the signal equations of the behavioural model of the chorus chip (MB87137) in `model/emu/chorus.h`
+and the measurements in `docs/mb87137.md` (tap delays, gains, LFO and balance laws), same commit and licence. Its
+chip program ROM is not used; the per-type values are written as measured behaviour, not copied register words.
+
 ---
 
 ## Soundpipe (pareq) — MIT

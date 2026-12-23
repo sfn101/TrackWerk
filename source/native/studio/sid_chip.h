@@ -22,7 +22,8 @@
 //   param 7  Arp speed   1 … 8 frames (50 Hz) per arpeggio step
 // Every jump in a waveform — wraps, pulse edges, sync resets, ring flips, noise steps — is smoothed by
 // a two-sample polynomial band-limited step (PolyBLEP, one sample of latency), so high notes stay
-// free of fold-back. The combined Saw+Tri wave (the chip ANDs both) plays from band-limited tables.
+// free of fold-back. The combined waves (Saw+Tri, Pulse+Saw, Pulse+Tri) are each chip's own, from reSIDfp's
+// pull-down model of the real 6581 and 8580 (not a logical AND), played from band-limited tables.
 // Fixed size, no allocation, no locks; the shared tables are built once, off the audio thread.
 #include <algorithm>
 #include <cmath>
@@ -55,7 +56,7 @@ public:
     void release() { envAttack_ = false; envReleasing_ = true; envStep_ = 0.f; }
 
     SidChip() {
-        tables();   // build the shared Saw+Tri and DAC tables here, never on the audio thread
+        tables();   // build the shared combined-wave and DAC tables here, never on the audio thread
         dac_table();
         start();
     }
@@ -100,7 +101,10 @@ public:
 
         const float bits = (wave == kTriangle || wave == kSaw || wave == kSawTri || wave == kNoise)
                                ? std::exp2(std::round(12.f - 8.f * colour)) : 4096.f;
-        const float gain = kWaveGain[wave];
+        const int model = old ? 0 : 1;
+        const int combo = wave == kSawTri ? kComboST : wave == kPulseTri ? kComboPT : kComboPS;
+        const bool combined = wave == kSawTri || wave == kPulseSaw || wave == kPulseTri;
+        const float gain = kWaveGain[wave] * (combined ? tables().gain[model][combo] : 1.f);
         const float ringRatio = .5f * std::exp2(3.f * colour);
         const float bandScale = std::sqrt(k);
         // The arpeggio's pitches only change with the note: worked out once per call, not per sample.
@@ -164,19 +168,15 @@ public:
                 break;
             }
             case kSawTri:
-                now = read_table(tables_level(f), p1);   // the table for the pitch sounding now
+                now = read_table(model, kComboST, tables_level(f), p1);   // the table for the pitch sounding now
                 break;
-            case kPulseSaw: {
-                const float open = p1 >= low ? 1.f : 0.f;
-                now = open * (2.f * p1 - 1.f) + (1.f - open) * -1.f;
-                // Opens: −1 → saw value at `low`; closes at the wrap: +1 → −1.
-                edge(p0, dt, low, wrapped, wrapAt, 2.f * low, -2.f);
-                break;
-            }
+            case kPulseSaw:
             case kPulseTri: {
-                const float open = p1 >= low ? 1.f : 0.f;
-                now = open * triangle(p1) + (1.f - open) * -1.f;
-                edge(p0, dt, low, wrapped, wrapAt, triangle(low) + 1.f, 0.f);
+                // Gated by the pulse: opens −1 → the wave at `low`; closes at the wrap: the wave's end → −1.
+                const int level = tables_level(f);
+                now = p1 >= low ? read_table(model, combo, level, p1) : -1.f;
+                edge(p0, dt, low, wrapped, wrapAt, read_table(model, combo, level, low) + 1.f,
+                     -1.f - read_table(model, combo, level, .99999f));
                 break;
             }
             case kSync: {
@@ -386,39 +386,109 @@ private:
         return float(byte) / 127.5f - 1.f;
     }
 
-    // Saw+Tri: the 12-bit saw ANDed with the 12-bit triangle, as band-limited tables. Level l keeps
-    // the harmonics up to 512 >> l (l = 0 … 9); the table is read with linear interpolation.
-    static constexpr int kTableSize = 2048;
+    // The combined waves, as the chip plays them: selecting two waveforms ties their output bits together and the
+    // stronger bits pull the weaker ones down, so the result is not the logical AND. reSIDfp's model of that
+    // pull-down (libsidplayfp 2.16 WaveformCalculator.cpp, GPL-2.0-or-later, Leandro Nini and Antti Lankila;
+    // see docs/licenses/THIRD-PARTY-NOTICES.md), with its parameters fitted to samplings of a 6581 R3 and an
+    // 8580 R5 ("configAverage"). The input bit pattern: Saw+Tri the saw ANDed with itself shifted (the chip
+    // turns the triangle's fold off when the saw is on), Pulse+Tri the triangle, Pulse+Saw the saw; the pulse
+    // then gates it (open: the pattern, closed: zero).
+    enum Combo { kComboST, kComboPT, kComboPS, kCombos };
+    struct ComboConfig { int distance; float threshold, topbit, pulsestrength, distance1, distance2; };   // 0 exp, 1 lin, 2 quad
+    static constexpr ComboConfig kComboConfig[2][kCombos] = {
+        {{0, .877322257f, 1.11349654f, 0.f, 2.14537621f, 9.08618164f},          // 6581 R3 0486S
+         {1, .941692829f, 1.f, 1.80072665f, .033124879f, .232303441f},
+         {1, 1.66494179f, 1.03760982f, 5.62705326f, .291590303f, .283631504f}},
+        {{0, .853578329f, 1.09615636f, 0.f, 1.8819375f, 6.80794907f},           // 8580 R5 1088
+         {0, .929835618f, 1.f, 1.12836814f, 1.10453653f, 1.48065746f},
+         {2, .911938608f, .996440411f, 1.2278074f, .000117214302f, .18948476f}},
+    };
+    static int pulldown(const ComboConfig& c, unsigned pattern) {
+        float distance[25];
+        distance[12] = 1.f;
+        for (int i = 12; i > 0; --i) {
+            const auto d = [&](float x) {
+                return c.distance == 0 ? std::pow(x, -float(i)) : c.distance == 1 ? 1.f / (1.f + i * x) : 1.f / (1.f + i * i * x);
+            };
+            distance[12 - i] = d(c.distance1);
+            distance[12 + i] = d(c.distance2);
+        }
+        float bit[12];
+        for (int i = 0; i < 12; ++i) bit[i] = (pattern >> i & 1u) ? 1.f : 0.f;
+        bit[11] *= c.topbit;
+        int value = 0;
+        for (int sb = 0; sb < 12; ++sb) {
+            float avg = 0.f, n = 0.f;
+            for (int cb = 0; cb < 12; ++cb) {
+                if (cb == sb) continue;
+                avg += (1.f - bit[cb]) * distance[sb - cb + 12];
+                n += distance[sb - cb + 12];
+            }
+            const float bitValue = bit[sb] > 0.f ? 1.f - (avg - c.pulsestrength) / n : 0.f;
+            if (bitValue > c.threshold) value |= 1 << sb;
+        }
+        return value;
+    }
+    // Band-limited tables of each combined wave per chip. Level l keeps the harmonics up to 512 >> l (l = 0 â€¦ 9) in
+    // 2048 >> l points (at least 512), as 16-bit, read with linear interpolation: 86 KB in all. A gated wave's
+    // jump at the wrap (where the pulse closes it anyway) is taken out of its table as a saw of height `jump` and
+    // put back with the pulse edges' band-limited steps.
     static constexpr int kTableLevels = 10;
+    static constexpr int kLevelSize[kTableLevels] = {2048, 1024, 512, 512, 512, 512, 512, 512, 512, 512};
+    static constexpr int kLevelStart[kTableLevels + 1] = {0, 2049, 3074, 3587, 4100, 4613, 5126, 5639, 6152, 6665, 7178};
+    static constexpr int kTableTotal = kLevelStart[kTableLevels];   // each level keeps one guard point
+    static int level_size(int l) { return kLevelSize[l]; }
+    static int level_start(int l) { return kLevelStart[l]; }
     struct Tables {
-        float data[kTableLevels][kTableSize + 1];
+        int16_t data[2][kCombos][kTableTotal];
+        float jump[2][kCombos], gain[2][kCombos];
         Tables() {
-            constexpr int kSuper = 16384;   // the AND wave sampled finely before the analysis
-            static float wave[kSuper];
-            static float cosTable[kSuper];
-            for (int n = 0; n < kSuper; ++n) {
-                const uint32_t acc = uint32_t((uint64_t(n) << 24) / kSuper);
-                const uint32_t saw = acc >> 12;
-                const uint32_t tri = ((acc & 0x800000u) ? ~acc : acc) >> 11 & 0xFFFu;
-                wave[n] = float(saw & tri) / 2047.5f - 1.f;
-                cosTable[n] = float(std::cos(6.283185307179586 * n / kSuper));
-            }
-            for (auto& level : data) std::fill(std::begin(level), std::end(level), 0.f);
-            for (int harmonic = 1; harmonic <= 512; ++harmonic) {
-                double re = 0, im = 0;
-                for (int n = 0; n < kSuper; ++n) {
-                    const int index = int((int64_t(harmonic) * n) % kSuper);
-                    re += wave[n] * cosTable[index];
-                    im += wave[n] * cosTable[(index + kSuper - kSuper / 4) % kSuper];
+            constexpr int kN = 4096;
+            static float wave[kN], cosTable[kN];
+            static double sum[kTableTotal];
+            for (int n = 0; n < kN; ++n) cosTable[n] = float(std::cos(6.283185307179586 * n / kN));
+            for (int chip = 0; chip < 2; ++chip)
+                for (int combo = 0; combo < kCombos; ++combo) {
+                    double rmsNew = 0, rmsOld = 0, meanNew = 0, meanOld = 0;
+                    for (unsigned n = 0; n < unsigned(kN); ++n) {
+                        const unsigned tri = ((n & 0x800u) ? n ^ 0xFFFu : n) << 1 & 0xFFFu;
+                        const unsigned pattern = combo == kComboST ? n & (n << 1) : combo == kComboPT ? tri : n;
+                        wave[n] = float(pulldown(kComboConfig[chip][combo], pattern)) / 2047.5f - 1.f;
+                        // The level the old AND wave had (gated half the cycle for the pulse ones), to keep each
+                        // wave's loudness where kWaveGain set it.
+                        const bool open = combo == kComboST || n >= 2048u;
+                        const float now = open ? wave[n] : -1.f;
+                        const float old = open ? float(combo == kComboST ? n & tri : pattern) / 2047.5f - 1.f : -1.f;
+                        meanNew += now; rmsNew += double(now) * now; meanOld += old; rmsOld += double(old) * old;
+                    }
+                    meanNew /= kN; meanOld /= kN;
+                    const double level = std::sqrt(rmsOld / kN - meanOld * meanOld) / std::sqrt(rmsNew / kN - meanNew * meanNew + 1e-12);
+                    gain[chip][combo] = float(std::clamp(level, .5, 2.));
+                    const float j = combo == kComboST ? 0.f : wave[kN - 1] - wave[0];
+                    jump[chip][combo] = j;
+                    for (int n = 0; n < kN; ++n) wave[n] -= j * (float(n) / kN - .5f);
+                    std::fill(std::begin(sum), std::end(sum), 0.0);
+                    for (int harmonic = 0; harmonic <= 512; ++harmonic) {
+                        double re = 0, im = 0;
+                        for (int n = 0; n < kN; ++n) {
+                            const int index = (harmonic * n) % kN;
+                            re += wave[n] * cosTable[index];
+                            im += wave[n] * cosTable[(index + kN - kN / 4) % kN];
+                        }
+                        const double a = (harmonic ? 2.0 : 1.0) * re / kN, b = (harmonic ? 2.0 : 1.0) * im / kN;
+                        for (int l = 0; l < kTableLevels && harmonic <= (512 >> l); ++l) {
+                            const int size = level_size(l), stride = kN / size;
+                            double* t = sum + level_start(l);
+                            for (int n = 0; n < size; ++n) {
+                                const int index = (harmonic * n * stride) % kN;
+                                t[n] += a * cosTable[index] + b * cosTable[(index + kN - kN / 4) % kN];
+                            }
+                        }
+                    }
+                    for (int l = 0; l < kTableLevels; ++l) sum[level_start(l) + level_size(l)] = sum[level_start(l)];
+                    for (int n = 0; n < kTableTotal; ++n)
+                        data[chip][combo][n] = int16_t(std::lround(std::clamp(sum[n], -1.99, 1.99) * 16384.0));
                 }
-                const float a = float(2.0 * re / kSuper), b = float(2.0 * im / kSuper);
-                for (int n = 0; n < kTableSize; ++n) {
-                    const int index = int((int64_t(harmonic) * n * (kSuper / kTableSize)) % kSuper);
-                    const float v = a * cosTable[index] + b * cosTable[(index + kSuper - kSuper / 4) % kSuper];
-                    for (int l = 0; l < kTableLevels && harmonic <= (512 >> l); ++l) data[l][n] += v;
-                }
-            }
-            for (auto& level : data) level[kTableSize] = level[0];
         }
     };
     static const Tables& tables() {
@@ -426,17 +496,20 @@ private:
         return shared;
     }
     // The finest table whose highest harmonic stays below 0.45 of the rate at this pitch.
-    static float tables_level(float hz) {
+    static int tables_level(float hz) {
         const float allowed = kRate * .45f / std::max(hz, 1.f);
         int l = 0;
         while (l < kTableLevels - 1 && float(512 >> l) > allowed) ++l;
-        return float(l);
+        return l;
     }
-    static float read_table(float level, float p) {
-        const float* t = tables().data[int(level)];
-        const float x = p * kTableSize;
-        const int i = std::min(int(x), kTableSize - 1);
-        return t[i] + (t[i + 1] - t[i]) * (x - float(i));
+    // A combined wave at phase p (0..1), jump included: -1..1.
+    static float read_table(int chip, int combo, int level, float p) {
+        const int size = level_size(level);
+        const int16_t* t = tables().data[chip][combo] + level_start(level);
+        const float x = p * float(size);
+        const int i = std::min(int(x), size - 1);
+        const float v = (float(t[i]) + float(t[i + 1] - t[i]) * (x - float(i))) * (1.f / 16384.f);
+        return v + tables().jump[chip][combo] * (p - .5f);
     }
 
     float phase_ = 0.f, modPhase_ = 0.f, carrier_ = 0.f;

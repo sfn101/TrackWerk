@@ -149,6 +149,17 @@ int main() {
         assert(thin2 > .8);
     }
 
+    // The combined waves are the chip's (reSIDfp's pull-down model of a real 8580), not a logical AND: the AND
+    // would give Saw+Tri H2 −11 dB and Pulse+Tri H3 −11 dB; the chip's are near 0 and −5 dB.
+    {
+        const float hz = 220.f;
+        const auto st = spectrum(render(custom(0, 0, 255), hz, params(SidChip::kSawTri), kFft, 4800));
+        const auto pt = spectrum(render(custom(0, 0, 255), hz, params(SidChip::kPulseTri), kFft, 4800));
+        const double st2 = harmonic(st, hz, 2) / harmonic(st, hz, 1), pt3 = harmonic(pt, hz, 3) / harmonic(pt, hz, 1);
+        std::printf("Combined waves at A3 (8580): saw+tri H2 %.3f, pulse+tri H3 %.3f\n", st2, pt3);
+        assert(st2 > .6 && st2 < 1.6 && pt3 > .2 && pt3 < .6);
+    }
+
     // Band-limited: a saw and a square on E7 put almost nothing between their harmonics.
     {
         const float hz = 2637.f;

@@ -417,6 +417,12 @@ model (`build_dac_table`, an R-2R ladder at 2R/R = 2.20 without termination), th
 included. reSID is GPL-2.0-or-later, which allows its use under GPL-3.0-or-later, TrackWerk's licence;
 `LICENSE` is the governing text.
 
+The combined waveforms (Saw+Tri, Pulse+Saw, Pulse+Tri) follow reSIDfp's pull-down model of the chip's
+output bits (`calculatePulldown` and the `configAverage` parameters for the 6581 R3 and 8580 R5, fitted to
+samplings of real chips), from libsidplayfp 2.16's `WaveformCalculator.cpp`, Copyright 2011-2023 Leandro
+Nini, Copyright 2007-2010 Antti Lankila (<https://github.com/libsidplayfp/libsidplayfp>), GPL-2.0-or-later,
+used under GPL-3.0-or-later as above. No libsidplayfp source file is included.
+
 ---
 
 ## Dragonfly Reverb — GPL-3.0-or-later, and Freeverb3 — GPL-2.0-or-later

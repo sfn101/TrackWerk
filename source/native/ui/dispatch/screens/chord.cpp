@@ -160,13 +160,15 @@ void InputDispatcher::chord_row_action() {
 void InputDispatcher::save_chord_as(const std::string& dir, const std::string& typed_text) {
     const std::string path = typed_save_path(QwertyContext::CHORD_SAVE, dir, typed_text);
     songcore::Chord& chord = host_.edit_project().chords[static_cast<size_t>(s_.currentChord)];
-    // The chord takes the name it was saved under, which clears the `*`.
-    const std::string want = (typed_text.empty() ? chord.name : typed_text).substr(0, songcore::CHORD_NAME_MAX);
-    if (chord.name != want) {
-        chord.name = want;
+    // The chord takes the name it was saved under, which clears the `*`; only once the file is written.
+    songcore::Chord saved = chord;
+    if (!typed_text.empty()) saved.name = typed_text;
+    saved.name = saved.name.substr(0, songcore::CHORD_NAME_MAX);
+    const bool ok = save_chord_file(fs_, path, saved);
+    if (ok && chord.name != saved.name) {
+        chord.name = saved.name;
         mark_modified();
     }
-    const bool ok = save_chord_file(fs_, path, chord);
     set_status(s_, ok ? "CHORD SAVED" : "SAVE FAILED", ok);
 }
 

@@ -396,6 +396,17 @@ decades; no licence is stated for them, and none is claimed here.
 
 ---
 
+## University of Iowa Musical Instrument Samples (classical guitar) — free use, no restrictions
+
+Used for: S KARPLUS NYLON's excitation tables and string calibration, `native/studio/nylon_tables.h`:
+derived data (loop-filter fits and 64 ms inverse-filtered pluck/body responses) from eight notes of the
+University of Iowa Electronic Music Studios' MIS guitar recordings (E2, A3, E4, B4 at mf and ff,
+https://theremin.music.uiowa.edu/MISguitar.html). The site states the samples "may be downloaded and used
+for any projects, without restrictions" (https://theremin.music.uiowa.edu/MIS.html). No recording is
+shipped as audio.
+
+---
+
 ## skoomaDust — GPL-3.0-or-later (includes APComp, BSD-3-Clause)
 
 Used for: the lo-fi DUST effect chain (`native/effects/modules/dust-chain.{h,cpp}`), contributed by

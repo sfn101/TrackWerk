@@ -1192,6 +1192,7 @@ struct Synth::State {
   }else{
    const int extraModel=model-legacyModels-elementsProfiles;
    if(strike){additional.set_velocity(velocity);additional.start(extraModel,a,b,c);}
+   if(releaseEdge)additional.release();   // S KARPLUS NYLON: the finger damps the string
    additional.update(a,b,c,params);
    if(is_gravity_model(model)){
     additional.set_gravity_scale(params[2]<0?gravity_default_scale(model):gravity_scale_index(params[2]));
@@ -1360,7 +1361,7 @@ constexpr Trim kTrims[]={
 {101, 8.4f},  // G STUTTER CLOUD, -19.5 LUFS, peak -5.5 dBFS
 {102, 4.5f},  // S SUPER SAW, -15.6 LUFS, peak 0.6 dBFS
 {103, 3.6f},  // S VECTOR, -15.6 LUFS, peak -6.9 dBFS
-{107,14.1f},  // S KARPLUS NYLON, -23.7 LUFS, peak -4.4 dBFS
+{107,14.1f},  // S KARPLUS NYLON, -30.4 LUFS, peak -15.1 dBFS (commuted rebuild: bound by the peak, -16.3 LUFS after)
 {108,18.9f},  // S BOWED COMB, -30.9 LUFS, peak -17.6 dBFS
 {109, 3.4f},  // S FORMANT VOWEL, -15.4 LUFS, peak -4.9 dBFS
 {110, 1.4f},  // S HARD SYNC, -13.4 LUFS, peak -7.0 dBFS
@@ -1468,7 +1469,7 @@ bool Synth::owns_release() const{
  if(code_<0)return false;
  const int model=model_id(code_);
  if(model>=kFirstFolderModel){const auto* f=folder_synth(model);return f&&f->ownsRelease;}
- return (model==kSidChipModel&&sid_adsr_on(s_->params))||dx_held(model,s_->params);
+ return (model==kSidChipModel&&sid_adsr_on(s_->params))||dx_held(model,s_->params)||model==107;   // 107: S KARPLUS NYLON damps at the note-off
 }
 void Synth::release(){if(!s_->released){s_->released=true;s_->releaseEdge=true;}}
 // The values are the engines' own (their visual() says the layout): the gravity scenes and the granular clouds

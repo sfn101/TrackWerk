@@ -253,6 +253,17 @@ notice ships with the app.
 
 ---
 
+## vhla-synth, D-550 reverb model — GPL-3.0-or-later (**Synth Lab candidate**: not in the app until its folder moves in)
+
+Used for: PICO D5's reverb (`source/synthlab/candidates/pico_d5/chip_reverb.h`), a port of the behavioural model
+of the D-50/D-550 reverb chip (MB87126) in `model/emu/reverb.h` of
+[sittner/vhla-synth](https://github.com/sittner/vhla-synth), commit `f0ef817e1094`, and the record layout of
+its type programs from `model/tools/reverbprog.py`. Copyright (C) 2026 Sascha Ittner. Same licence as TrackWerk
+(GPL-3.0-or-later). No data is taken: the programs are read at run time from the user's own D-50 program EPROM and
+SysEx bank dumps. If the folder moves into `native/studio/synths/`, this notice ships with the app.
+
+---
+
 ## Soundpipe (pareq) — MIT
 
 Used for: the parametric-EQ biquad (`native/effects/soundpipe/pareq.c`), a stub extracted from

@@ -8,7 +8,7 @@
 // One note at a time per voice: upstream's d5::Patch (two tones, 24 slots and the reverb, 164 KB) is too big for a
 // voice, so the voice runs the same two d5::Tone objects with 2 slots each, the Lower tone 128 samples behind the
 // Upper as d5::Patch does, and the same tone balance, output-mode mix, reverb and soft clip. Each patch's EQ, chorus
-// and reverb play as stored (the reverb is upstream's stand-in for the D-50's ROM chip); the Effects knob Off leaves
+// and reverb play as stored (the reverb is the D-50's own chip programs, chip_reverb.h); the Effects knob Off leaves
 // chorus and reverb out. Stereo out, as the hardware's two jacks (FolderSynthInfo::stereo).
 //   macro A  Cutoff     every synth partial's TVF cutoff, ±0.5 (centre = as stored)
 //   macro B  Resonance  every synth partial's TVF resonance, ±0.5 (centre = as stored)
@@ -23,19 +23,22 @@
 #include "sample-interp.h"
 #include "studio/folder_synth.h"
 #include "rom.h"
+#include "chip_reverb.h"
 
 namespace tw_synth_pico_d5 {
 
 // Two tones of 2 slots each: one note, and its release under the next.
 class Engine {
 public:
-    void play(const d5::PatchSpec& spec) {
+    // `reverb`: the patch's reverb type program (Set::reverb), or nullptr.
+    void play(const d5::PatchSpec& spec, const uint16_t* reverb) {
         spec_ = spec;
         upper_.configure(spec.upper, 32000.f);
         lower_.configure(spec.lower, 32000.f);
         upper_.set_voice_limit(2);
         lower_.set_voice_limit(2);
-        reverb_.configure(spec.reverb, 32000.f);
+        reverb_.program(reverb);
+        reverb_.set_balance(spec.reverb.balance);
         pending_ = -1;
         key_ = -1;
     }
@@ -109,7 +112,7 @@ private:
     d5::PatchSpec spec_{};
     d5::Tone<2> upper_{};
     d5::Tone<2> lower_{};
-    d5::Reverb reverb_{};
+    ChipReverb reverb_{};
     static constexpr float kDcPole = 0.999f;   // 1 - 2 pi 5 Hz / 32 kHz
     float xL_ = 0.f, xR_ = 0.f, dcL_ = 0.f, dcR_ = 0.f;
     int pending_ = -1, key_ = -1;
@@ -191,7 +194,7 @@ private:
                 s.resonance = clamp01(s.resonance + (mb - 128) / 255.f);
             }
         if (!fx) spec.reverb.balance = spec.upper.chorus.balance = spec.lower.chorus.balance = 0.f;   // dry
-        if (newPatch) eng_.play(spec);
+        if (newPatch) eng_.play(spec, set_->reverb(controls[0] * kMaxPatches / 256 % n, spec.reverb.type));
         else eng_.retune(spec);
     }
 

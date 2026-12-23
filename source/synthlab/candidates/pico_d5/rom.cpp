@@ -38,6 +38,59 @@ uint32_t crc32(const std::vector<uint8_t>& d) {
     return c ^ 0xFFFFFFFFu;
 }
 
+// A D-50 bulk dump's reverb types 17-32: after the 64 patches at 7-bit address 03 60 00, 16 records of 188 bytes, each
+// byte sent as two nibbles, low first (vhla-synth docs/mb87126.md, "Reverb programs"). 16 x 94 words, or empty.
+std::vector<uint16_t> sysex_reverbs(const std::vector<uint8_t>& raw) {
+    constexpr size_t kBase = 0xF000, kLen = 16 * 376;
+    std::vector<int16_t> mem(kLen, -1);
+    size_t i = 0;
+    while (true) {
+        const auto a = std::find(raw.begin() + static_cast<std::ptrdiff_t>(i), raw.end(), uint8_t(0xF0));
+        if (a == raw.end()) break;
+        const auto b = std::find(a, raw.end(), uint8_t(0xF7));
+        if (b == raw.end()) break;
+        i = static_cast<size_t>(b - raw.begin()) + 1;
+        const size_t n = static_cast<size_t>(b - a) + 1;
+        const uint8_t* m = &*a;
+        if (n < 10 || m[1] != 0x41 || m[3] != 0x14 || m[4] != 0x12) continue;
+        const size_t addr = m[5] * 16384u + m[6] * 128u + m[7];
+        for (size_t k = 8; k + 2 < n; ++k)
+            if (addr + (k - 8) >= kBase && addr + (k - 8) < kBase + kLen) mem[addr + (k - 8) - kBase] = m[k];
+    }
+    std::vector<uint16_t> out(16 * 94);
+    for (size_t w = 0; w < out.size(); ++w) {
+        int v[4];
+        for (int k = 0; k < 4; ++k) {
+            v[k] = mem[4 * w + static_cast<size_t>(k)];
+            if (v[k] < 0) return {};
+        }
+        out[w] = static_cast<uint16_t>((v[0] & 15) | (v[1] & 15) << 4 | (v[2] & 15) << 8 | (v[3] & 15) << 12);
+    }
+    return out;
+}
+
+// The program EPROM's reverb types 1-16: 94 little-endian words each at 0x9668, then the silent program (all 55
+// coefficients 0) at 0xA228, in the D-50's v2.22 as in the D-550's EPROM. Checked by that silent record and by type 1's
+// six combs growing in length; empty if another version keeps them elsewhere.
+std::vector<uint16_t> eprom_reverbs(const std::vector<uint8_t>& prom) {
+    constexpr size_t kTable = 0x9668, kRec = 188;
+    if (prom.size() < kTable + 17 * kRec) return {};
+    for (size_t k = 78; k < kRec; ++k)
+        if (prom[kTable + 16 * kRec + k]) return {};
+    std::vector<uint16_t> out(16 * 94);
+    for (size_t w = 0; w < out.size(); ++w)
+        out[w] = static_cast<uint16_t>(prom[kTable + 2 * w] | prom[kTable + 2 * w + 1] << 8);
+    // type 1's comb lengths: write address minus read address (steps 48-3D, 4A-41, 51-42, 54-44, 59-4B, 60-4E)
+    static const int kR[6] = {24, 25, 26, 27, 30, 31}, kW[6] = {28, 29, 32, 34, 35, 36};
+    int last = 0;
+    for (int c = 0; c < 6; ++c) {
+        const int len = (out[static_cast<size_t>(kW[c])] - out[static_cast<size_t>(kR[c])]) & 0x3fff;
+        if (len <= last || len > 8000) return {};
+        last = len;
+    }
+    return out;
+}
+
 // A doubled dump (a 256 KB mask ROM read out as 512 KB) folds to one copy.
 void fold(std::vector<uint8_t>& d) {
     while (d.size() >= 2 && d.size() % 2 == 0 && std::equal(d.begin(), d.begin() + d.size() / 2, d.begin() + d.size() / 2))
@@ -128,13 +181,21 @@ bool load(const std::string& dir, studio::RomReport& rep) {
         return fx != fy ? fx : x < y;
     });
     std::vector<std::vector<uint8_t>> banks;
+    std::vector<std::vector<uint16_t>> bankReverbs;
+    std::vector<int> patchBank;
     std::string refused;
     for (const auto& p : syx) {
         std::vector<uint8_t> d;
         auto got = studio::rom::read(p, d, 10, 1u << 20) ? sysex_patches(d) : std::vector<std::vector<uint8_t>>{};
         if (got.empty()) { refused += " " + p.filename().u8string(); continue; }
+        bool used = false;
         for (auto& body : got)
-            if (banks.size() < static_cast<size_t>(kMaxPatches)) banks.push_back(std::move(body));
+            if (banks.size() < static_cast<size_t>(kMaxPatches)) {
+                banks.push_back(std::move(body));
+                patchBank.push_back(static_cast<int>(bankReverbs.size()));
+                used = true;
+            }
+        if (used) bankReverbs.push_back(sysex_reverbs(d));
     }
     if (!banks.empty() || !refused.empty())
         rep.files.push_back({"SysEx patch banks (*.syx, optional): " + std::to_string(banks.size()) + " patches" +
@@ -158,6 +219,10 @@ bool load(const std::string& dir, studio::RomReport& rep) {
             s->patches.push_back(pr.spec);
         }
     for (const auto& body : banks) s->patches.push_back(d5::patch_from_bytes(body.data(), s->pcm.data()));
+    s->romReverbs = eprom_reverbs(prom);
+    s->bankReverbs = std::move(bankReverbs);
+    s->patchBank = std::move(patchBank);
+    s->patchBank.resize(s->patches.size(), -1);   // the built-in patches: no bank
     // shortcut: a loaded set lives until the Lab quits (voices may hold it); unload on folder change if ever needed.
     gTables.store(s.release(), std::memory_order_release);
     return true;
@@ -212,7 +277,7 @@ double bench() {
         pr.spec.lower = pr.spec.upper;
         pr.spec.key_mode = d5::KeyMode::kDual;
         auto v = std::make_unique<Engine>();
-        v->play(pr.spec);
+        v->play(pr.spec, nullptr);   // no reverb program on synthetic tables: the engine alone
         v->strike(60, 100.f / 127.f);
         float out[64], outR[64];
         const int seconds = 2, blocks = 32000 * seconds / 64;

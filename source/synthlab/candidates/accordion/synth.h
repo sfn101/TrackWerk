@@ -46,6 +46,7 @@ inline constexpr Formant kBodies[4][3] = {
 class Voice final : public studio::FolderVoice {
 public:
     void start(float) override { started_ = false; }
+    void set_velocity(float v) override { vel_ = v; }
     void render(float* out, int frames, float hz, float a, float b, float c, const int* k) override {
         float f = (hz > 1.f ? hz : 1.f) / 48000.f;
         if (!(f < 0.2f)) f = 0.2f;   // the high reed doubles it; also NaN
@@ -66,7 +67,8 @@ public:
         const Formant* body = kBodies[choice(k[kBody], 4)];
         const float hp = 6.2832f * body[0].hz * 0.35f / 48000.f;   // radiation: two poles well below the first formant
         // Bellows pressure 0 -> 1: about 95% after 25 ms .. 1 s.
-        const float swell = 1.f - std::exp(-3.f / (48.f * 25.f * std::exp2(5.3f * k[kBellows] / 255.f)));
+        // Velocity is the bellows pressure: a harder push swells in faster and settles higher (louder, brighter reeds).
+        const float swell = 1.f - std::exp(-3.f * (0.25f + 0.75f * vel_) / (48.f * 25.f * std::exp2(5.3f * k[kBellows] / 255.f)));
         for (int i = 0; i < 3; ++i) svf_[i].set_f_q<stmlib::FREQUENCY_FAST>(body[i].hz / 48000.f, body[i].q);
         if (!started_) {
             started_ = true;
@@ -98,7 +100,7 @@ public:
                 reed_[r].Render<plaits::OSCILLATOR_SHAPE_SQUARE>(fr < 0.2f ? fr : 0.2f, pw, buf, n);
                 for (int i = 0; i < n; ++i) sum[i] += buf[i] * level[r];
             }
-            pressure_ += (1.f - pressure_) * (1.f - std::pow(1.f - swell, float(n)));
+            pressure_ += (vel_ - pressure_) * (1.f - std::pow(1.f - swell, float(n)));
             // A reed speaks only above some pressure, then grows brighter with it.
             const float amp = pressure_ * std::sqrt(pressure_) * (1.f + 0.035f * w) * gain;
             float lp = lpFull * (0.35f + 0.65f * pressure_);
@@ -130,7 +132,7 @@ private:
     plaits::Oscillator reed_[kReeds];
     stmlib::Svf svf_[3];
     float tone_ = 0.f, bodyAmount_ = 0.f, dcIn_ = 0.f, dcOut_ = 0.f, tone2_ = 0.f, hp1_ = 0.f, hp2_ = 0.f;
-    float pressure_ = 0.f, wobble_ = 0.f;
+    float pressure_ = 0.f, wobble_ = 0.f, vel_ = 1.f;
     uint32_t noise_ = 1u;
     bool started_ = false;
 };
@@ -175,11 +177,15 @@ inline const studio::FolderSynthInfo& info() {
         {"Oboe Piccolo", {128, 128, 128}, kValues[8]},     {"Harmonica Blues", {128, 128, 128}, kValues[9]},
         {"Tremolo Harmonica", {128, 128, 128}, kValues[10]}, {"Melodica", {128, 128, 128}, kValues[11]},
     };
-    static const studio::FolderSynthInfo i = {
-        "ACCORDION", {"Musette", "Tone", "Body"}, 3, kControls, kCount, kCount, kPresetTable, kPresets,
-        false, sizeof(Voice), alignof(Voice),
-        [](void* memory) -> studio::FolderVoice* { return new (memory) Voice; },
-    };
+    static const studio::FolderSynthInfo i = [] {
+        studio::FolderSynthInfo x = {
+            "ACCORDION", {"Musette", "Tone", "Body"}, 3, kControls, kCount, kCount, kPresetTable, kPresets,
+            false, sizeof(Voice), alignof(Voice),
+            [](void* memory) -> studio::FolderVoice* { return new (memory) Voice; },
+        };
+        x.ownsVelocity = true;   // velocity = bellows pressure: level, brightness and swell
+        return x;
+    }();
     return i;
 }
 

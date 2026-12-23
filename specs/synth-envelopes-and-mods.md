@@ -57,11 +57,9 @@ Deferred (2026-12-06): built with the app's MODS screen and the Advanced Synth S
 - **MOD A / MOD R / MOD B** (a MOD moving the next one): "amount" scales all three of the next MOD's destinations together.
 - Why eight, not more: one MOD here is a modulator and its routing together, so the comparison is the M8 (4) and the Polyend Tracker, not Vital's 64-routing matrix; each MOD is a block of rows on a 640×480 screen and runs for every voice on handhelds; tables and phrase commands already move sound step by step.
 
-## File format and upstream
+## File format
 
-- An instrument whose MODs 5-8 are empty, and whose MODs use D1 only, saves exactly as today: upstream reads it unchanged.
-- MODs 5-8, D2/D3 and synth destinations: upstream doesn't read them, so its build plays the song without those modulations. The file stores how many MODs there are, so the count can grow later without a format break. Before building, check how upstream's reader treats an array of more than four MODs and unknown fields, and pick the layout from that.
-- New hidden knobs: upstream ignores slots past its 16, so the sound there is today's.
+- The file stores how many MODs there are, so the count can grow later without a format break.
 
 ## Platforms
 

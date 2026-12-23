@@ -12,7 +12,7 @@ tied to a synth, a chip, inserts or layers are not here (see "Owns / doesn't own
 
 ## Checked against what we have
 
-Every name was checked against our 54 commands (`effects.h` names), LEG (`0x43`), PocketTracker's TMB and CLR, and
+Every name was checked against our 54 commands (`effects.h` names), LEG (`0x43`) and
 the names reserved in `specs/command-codes.md`. No clash.
 
 | Their idea | Decision | Why |
@@ -36,11 +36,11 @@ Codes are final (`specs/command-codes.md` range `0xA0`-`0xBF`). Signed values us
 | `0xA4` | REP | signed step | **Repeat the previous command.** On every following row of this column with no command, the command to the left (same as RNL's "left") repeats with its value changed by the step. Stops at the phrase end or the next command in the column |
 | `0xA5` | RTO | `00`-`FF` | **Repeat limit.** The value REP stops at (it holds there). Without RTO it stops at `00` / `FF` |
 | `0xA6` | SPD | `01` ÷2, `02` ×1, `04` ×2 | **Track speed.** This track runs its phrase at half, normal or double speed, kept until the next SPD or the song stops. Other values are read as the nearest |
-| `0xA7` | GGR | groove `00`-`1F` | **Every track's groove.** As `GRV` but for all 8 tracks at once |
+| `0xA7` | GGR | groove `00`-`1F` | **Every track's groove.** As `GRV` but for all tracks (8 or 16) at once |
 | `0xA8` | SNG | signed rows | **Song hop.** At the end of this phrase, the song jumps the given number of rows (`81` = next row + 1). Out of range rows are clamped to the song |
-| `0xA9` | TBX | table `00`-`7F` | **Second table.** Starts a second table on this note, beside the instrument's or `TBL`'s, with its own tick rate |
-| `0xAA` | TXH | row `0`-`F` | **Second table hop.** As `THO`, for the second table |
-| `0xAB` | TPN | `00`-`FF`, `80` centre | **Track pan.** Sets the track's mixer pan, kept until changed (saved in the song as the mixer's pan only if the user edits the mixer; the command itself is never written back) |
+| `0xA9` | | | TBX (second table): Dropped 2026-12-23 |
+| `0xAA` | | | TXH (second table hop): Dropped 2026-12-23 |
+| `0xAB` | | | TPN (track pan): Dropped 2026-12-23 |
 | `0xAC` | EAT | `00`-`FF` | **Attack** of the instrument's volume envelope, for this note |
 | `0xAD` | EDC | `00`-`FF` | **Decay**, for this note |
 | `0xAE` | ESU | `00`-`FF` | **Sustain**, for this note |
@@ -71,15 +71,11 @@ PHRASE and TABLE only. The FX helper overlay (`fx_helper.h`) shows each value in
 
 ## File format and version
 
-- Codes `0xA0`-`0xBF`. A song using any of them saves with the next song format number, `minReader` raised with
-  it. A song without them saves as before.
-- `.pti` instruments: a table row using them raises the instrument format the same way.
-- Upstream cost: upstream TrackWerk can't read these commands; it may open the song and drop them.
+- Codes `0xA0`-`0xBF`, in songs and in `.pti` table rows.
 
 ## Platforms
 
-Shared `songcore` code, every platform the same. Cost: a few integer operations per step; TBX runs one more table
-per track (same cost as today's table). No handheld concern.
+Shared `songcore` code, every platform the same. Cost: a few integer operations per step. No handheld concern.
 
 ## Real time
 
@@ -99,7 +95,7 @@ the same every time. SPD and SNG are track and song state held in the sequencer,
 
 - One SELECT entry per command in `help_text.h` (what it is, the value in words, an example), and an FX helper
   line each in `fx_helper.h`.
-- Manual: the commands table in `source/docs/manual-en.md` gains the 22 rows, and a short "Not added, use this
+- Manual: the commands table in `source/docs/manual-en.md` gains rows for the 25 new commands, and a short "Not added, use this
   instead" box (NOF → OFF + LAT, SSP → PIT/FIN).
 
 ## Tests
@@ -108,7 +104,7 @@ the same every time. SPD and SNG are track and song state held in the sequencer,
   tick).
 - RNN, RNS, EUC: two renders of the same song are bit-identical.
 - SPD ×2 and ÷2: notes land on the right ticks, other tracks unchanged.
-- Old songs: every golden stays identical.
+- Every existing golden stays identical.
 
 ## Out of scope
 

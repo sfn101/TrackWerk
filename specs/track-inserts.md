@@ -60,9 +60,7 @@ MIXER (cells), the TRACK RACK layer over MIXER. No new grid cell.
 ## File format and version
 
 - Song: per track `rack: [{type, on, knobs…}, …]`, saved only when a slot is filled. Uses the instrument rack's
-  stable knob ids. A song with a filled track slot or a `TK` command saves with the next song format number,
-  `minReader` raised.
-- Upstream cost: upstream can't read track racks; those songs play dry there.
+  stable knob ids.
 
 ## Platforms
 

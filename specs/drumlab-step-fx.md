@@ -56,8 +56,7 @@ Drumlab (Studio) only. Nothing new in the screen map.
 
 - The Drumlab grid is saved with the Studio state as today; the three new bytes are appended to each step and read
   as 0 when absent.
-- Phrases APPLY writes use existing commands (`PRB`, `RPT`, `PIT`), so songs need no new format and upstream reads
-  them.
+- Phrases APPLY writes use existing commands (`PRB`, `RPT`, `PIT`), so songs need no new format.
 
 ## Platforms
 

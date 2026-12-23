@@ -58,7 +58,7 @@ Edits the song like COMPACT SEQ: on the UI thread, with the same song hand-off t
 ## Owns / doesn't own
 
 - Owns the DUPS button. `phrase-chain-banks.md` makes the counts and messages three-digit ids; this spec doesn't
-  change. Imports (`song-imports.md`) call the same merge function after reading a pattern-based song.
+  change.
 
 ## Help
 

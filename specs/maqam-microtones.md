@@ -56,10 +56,7 @@ SCALE (cents column, presets), PHRASE (marks). No new screen.
 
 ## File format and version
 
-- No new field: `offset` already saves. Today it is always 0 and old apps ignore it, so a song with offsets
-  opened in an older app plays in 12-tone. It sounds different, so a song with any non-zero offset saves with the
-  next format number, `minReader` raised. `.pts` scale files: the next scale format number, likewise.
-- Upstream cost: upstream stores `offset` too (same model) but doesn't play it; songs play in 12-tone there.
+- No new field: `offset` already saves, in songs and `.pts` scale files. Today it is always 0.
 
 ## Platforms
 

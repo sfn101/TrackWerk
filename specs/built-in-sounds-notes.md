@@ -131,5 +131,3 @@ every SoundFont in the app and the Lab:
   picker's info text, as the spec's Help section lists.
 - **Two instruments on one sound** share one loaded slot (the engine's de-dup), so their envelope overrides are applied
   to the same regions in turn. Pre-existing; worth fixing before the Studio offers A/B-style comparisons.
-- **Files upstream can't read fully:** a song with `/@sounds/` opens in upstream TrackWerk with that instrument silent
-  (an unresolvable path), nothing worse.

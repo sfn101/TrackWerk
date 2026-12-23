@@ -35,12 +35,9 @@ One built-in chord list for the whole app:
 
 ## Songs
 
-- A new song, and an old song with no chord data, starts with today's 16 shapes in today's order. Old songs sound
-  exactly the same.
+- A new song starts with today's 16 shapes in today's order.
 - Each chord's notes are stored as a **list**, so a later item can allow more than 4 without a format change. Only the
   screen enforces 4 (`CHORD_MAX_NOTES`).
-- **File format:** song chords raise the song's `version` and `minReader`. An older app would play the fixed shapes
-  instead.
 
 ## Who reads the song's chords
 
@@ -50,7 +47,7 @@ One built-in chord list for the whole app:
 
 ## Tests
 
-- **Old songs:** they load today's shapes, and every `CHD` byte gives bit-identical notes to the old constant table.
+- **Default shapes:** every `CHD` byte gives bit-identical notes to the old constant table.
 - **Editing:**
   - an edited chord changes its `CHD` notes;
   - a 3-note chord doubles its root;
@@ -58,7 +55,7 @@ One built-in chord list for the whole app:
 - **Files and rules:**
   - `.ptc` save and load;
   - the usage count;
-  - the new-name and refuse-newer rules for chord files and for songs with chords.
+  - the new-name and refuse-newer rules for chord files.
 
 ## Out of scope
 

@@ -31,7 +31,7 @@ machine. SAVE PRESET can now include the sample (or SoundFont), so a preset work
 ## File format and version
 
 - `.pti` inside is unchanged (instrument format stays as it is).
-- `.ptiz` is new. Upstream can't open it; a user can unzip it by hand and load the `.pti` inside.
+- `.ptiz` is new; a user can unzip it by hand and load the `.pti` inside.
 
 ## Platforms
 

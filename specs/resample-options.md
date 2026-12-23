@@ -36,7 +36,8 @@ Status after the render:
   renders of the same selection give the same file. 24 and 32F have no dither (`wav_put_sample` already writes
   these depths).
 - **Song export (EXPORT > WAV and stems) gets the same 16-bit dither** and keeps its depth as today. A BITS row for
-  export is not added here: one box to learn is enough, and export is its own screen.
+  export is not added here: one box to learn is enough, and export is its own screen. The export goldens get re-recorded (the only bit-exact test is
+  the 32F comparison under Tests).
 - **Instruments made from a 24-bit or 32F file** load as today (samples are float in memory), so the depth only
   matters for the file kept on disk.
 - **NORMALIZE runs after the limiter**, on the finished float data, before writing.

@@ -57,7 +57,7 @@ Each control has a **role** (envelope attack, decay, sustain, release, hold; fil
 
 - Drawn on the UI thread with the app's canvas code, at most 30 times a second. The audio thread's only new work is copying about 200 bytes per voice per piece, and only while the picture is shown.
 - About 1 ms of drawing per frame on a PC; the Lab's top bar shows the visuals' time.
-- A **Visuals** setting in the Lab's Settings, on by default. Off: nothing is drawn.
+- A **Visuals** setting in the Lab's Settings: on by default on PC and Android, off on the small Linux handhelds until its cost is measured there. Off: nothing is drawn.
 
 ## Controls
 
@@ -76,7 +76,7 @@ No file format change. The Lab is Windows-only; the shared code compiles on ever
 ## Out of scope
 
 - Dragging in the pictures.
-- The Advanced Synth Studio itself, and its Visuals setting (on by default there too).
+- The Advanced Synth Studio itself, and its Visuals setting (same defaults there).
 - Per-model animations beyond the table above.
 
 ## Help

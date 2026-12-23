@@ -54,9 +54,7 @@ BEFORE OR 1 AFTER`).
 
 ## File format and version
 
-- Conditions `0xC0`-`0xC3`: a song using them saves with the next song format number, `minReader` raised. Shapes
-  write existing commands, no format change.
-- Upstream cost: upstream can't read the conditions; it may drop them and play every row.
+- No new fields: conditions are command codes `0xC0`-`0xC3` (`command-codes.md`). Shapes write existing commands.
 
 ## Platforms
 

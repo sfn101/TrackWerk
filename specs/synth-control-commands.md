@@ -67,11 +67,9 @@ instrument of the cursor's last audition, else shows `P01`-`P16`.
 
 ## File format and version
 
-- Codes `0x89`-`0x9F` (`specs/command-codes.md`). A song using them saves with the next song format number,
-  `minReader` raised. `.pti` tables raise the instrument format the same way.
+- Codes `0x89`-`0x9F` (`specs/command-codes.md`), in songs and `.pti` tables.
 - Knob numbers are the order of each synth's control list. That order becomes **fixed per synth** once this ships:
   a synth may only add controls at the end. `synth-guidelines.md` §6 gets this rule when built.
-- Upstream cost: upstream has none of these synth knobs; it may open the song and drop the commands.
 
 ## Platforms
 
@@ -106,7 +104,7 @@ overrides through the existing voice publication (`SeqPublisher`), only while it
 - Host check: MCA on a Plaits instrument equals setting macro A in the Studio (bit-identical render).
 - SLE 08: the value reaches its target after 8 ticks, no step larger than one block's share.
 - Slow controls: a table at tick 1 writing P05 changes it once per step.
-- A non-synth instrument ignores the commands; old song goldens unchanged.
+- A non-synth instrument ignores the commands; existing goldens unchanged.
 
 ## Out of scope
 

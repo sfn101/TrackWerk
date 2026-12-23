@@ -17,8 +17,8 @@ The 24 P synths are the engines of one instrument, Mutable Instruments' Plaits, 
 
 ## File format and platforms
 
-- No format change: an instrument still saves the engine's own model number (0-23 PLAITS, 24-71 BRAIDS), so old songs, presets and upstream read them as before.
-- The new hidden knobs save past slot 16, as the others do; upstream ignores them and plays today's sound.
+- No format change: an instrument still saves the engine's own model number (0-23 PLAITS, 24-71 BRAIDS).
+- The new hidden knobs save past slot 16, as the others do.
 - The XY pad's assignment is Lab state for now. In the app it becomes two instrument fields (a format addition, decided when the Advanced Synth Studio is specified).
 - Shared `native/` code only; the BRAIDS envelope runs once a block in the audio thread, with no allocation.
 

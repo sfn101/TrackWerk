@@ -39,11 +39,10 @@ instead of under it. Top strip view 9 (`top-strip-views.md`, the limiter at work
 
 ## How it is measured
 
-- **On the UI side.** The audio thread already copies the master output for the scopes and meters (60 ms peak poll,
-  `mixer.h`). The loudness meter reads the same copy: K-weighting filter, 400 ms blocks with 75 % overlap, the R128
-  gates, 4× oversampled true peak, all on the UI thread.
-- **If the copy drops blocks** (the UI was busy), the meter skips them: the readings are honest for what was heard,
-  and an exported file's numbers come from the export itself, measured offline on every sample.
+- **On the audio thread, on every sample**, never on the scope or meter copies, which the UI may skip: K-weighting
+  filter, 400 ms blocks with 75 % overlap and 4× oversampled true peak. The blocks go into a fixed-size loudness
+  histogram for the R128 gates, so a whole song needs no growing memory. The UI only reads and draws the three
+  results.
 - Measured after the master fader and limiter: what you hear is what you export.
 
 ## File format and version
@@ -52,11 +51,13 @@ None. Not saved in the song.
 
 ## Platforms
 
-UI thread cost: a few hundred multiply-adds per 400 ms block, negligible on handhelds. Shared UI code, all platforms.
+Audio thread cost: the K-weighting and true-peak filters on the stereo master, measured on the handhelds with the
+engine timing tool (`engine-profiler.md`) before merge. Shared code, all platforms.
 
 ## Real time
 
-No new work on the audio thread. The meter reads the existing master copy through its existing lock-free path.
+The meter runs in the audio callback with fixed state: no allocation, locks or I/O. It hands ST, INT and TP to the
+UI through a seqlock (`songcore/seqlock.h`).
 
 ## Owns / doesn't own
 

@@ -35,13 +35,12 @@ not vocabulary; any plain-word rename below was withdrawn.
     means three things.
 - **Change:**
   - The tab keeps its name **FX**, the standard audio word (decided 2026-12-21: no renames to non-standard words).
-    Its `.ptp` data is unchanged.
-  - One switch: `MODULE OFF` replaces BYPASS and ACTIVE; ACTIVE goes (old songs: ACTIVE OFF loads as MODULE OFF).
+  - One switch: `MODULE OFF` replaces BYPASS and ACTIVE; ACTIVE goes.
   - COLOR and TEXTURE get the MODULE's own names on screen (for example TAPE: `WEAR`, `FLUTTER`), from a table per
     module in `studio/rack.*`; the stored values are the same.
   - Remove the WET / DRY knob picture and the signal path; MIX is a knob component.
   - Presets like everywhere else: `PRESET >` opens the browser with FACTORY and YOURS; SAVE from there. USER SLOT,
-    SAVE CUSTOM, LOAD CUSTOM go (existing user slots become files in YOURS on first start).
+    SAVE CUSTOM, LOAD CUSTOM go.
 - **Wording:** status line under the preset: the preset's one-line sound description only (`Warm tape blur`).
 
 ## MASTER
@@ -100,8 +99,7 @@ not vocabulary; any plain-word rename below was withdrawn.
   `Density`, `Variation`, `Fill`, `Seed 0000005C` mean little to a new user; APPLY needs two presses but doesn't say
   so.
 - **Change:**
-  - Paging with **R + LEFT/RIGHT** like every tab (GROOVE, SOUNDS); L + LEFT/RIGHT stays as an alias for one release,
-    then goes.
+  - Paging with **R + LEFT/RIGHT** like every tab (GROOVE, SOUNDS); L + LEFT/RIGHT goes.
   - The grid a picture box on the right (or full width in wide mode); settings as a list on the left.
   - Actions keep their names, as words with `>`: `GENERATE >`, `PREVIEW >`, `APPLY >`; the second press
     is asked in the status line: `PRESS A AGAIN TO ADD 2 BARS AT SONG ROW 10`.
@@ -161,9 +159,6 @@ not vocabulary; any plain-word rename below was withdrawn.
 
 ## File format and platforms
 
-- No song change. FX's ACTIVE folds into MODULE OFF and MASTER's ACTIVE into preset OFF **on load only**; saving
-  writes the same keys as today (ACTIVE kept as 0/1, set from the module), so upstream still reads the songs.
-- Existing FX user slots become preset files in `Presets/` once, on first start.
 - Shared UI code; no platform difference. Fewer pictures (no punch motion, no knob picture) costs handhelds less.
 
 ## Help
@@ -174,9 +169,8 @@ not vocabulary; any plain-word rename below was withdrawn.
 
 ## Tests
 
-- Old songs with FX ACTIVE OFF, MASTER ACTIVE OFF load as MODULE OFF / preset OFF and render bit for bit the same.
 - Every Studio tab passes the `ui-redesign.md` layout checks (grid, three type sizes, nothing under the key bar).
-- Each changed key: the old one does nothing (or its one-release alias works), the new one works.
+- Each changed key: the old one does nothing, the new one works.
 
 ## Out of scope
 

@@ -72,11 +72,8 @@ Nothing audible is shortened by rule 1. Rule 2 shortens the quietest sound, as I
 
 ## File format and version
 
-- Instrument: `nna` and `dup` fields, saved only when not default. A song or `.pti` that holds one saves with the
-  next format number (song and instrument), `minReader` raised: an older app would play CUT and the song would sound
-  different.
-- `NNA` command: the next song format number (`command-codes.md`).
-- Upstream cost: upstream reads neither; those songs play with today's CUT there.
+- Instrument: `nna` and `dup` fields, saved only when not default.
+- `NNA` command: code `0x84` (`command-codes.md`).
 
 ## Platforms
 
@@ -108,7 +105,7 @@ the same on every device. Live playback in MONO may differ from the export; the 
 - Owns: NNA, DUP, the tail pool, the `VOICE MODE` setting and its pop-up, the tail cap.
 - Doesn't own: chords (a CHD chord stays inside one voice, `sampler-voice.h` chord playheads); Layer instrument
   (`layer-instrument.md` counts its layers against this pool); Synth voices on spare cores (`synth-cores.md`).
-- Needed by: IT import (`song-imports.md`), Chords on synths beyond the chord engines.
+- Needed by: Chords on synths beyond the chord engines.
 
 ## Tests
 
@@ -127,4 +124,4 @@ above, and B leaves the song and the setting unchanged.
 ## Out of scope
 
 - Per-note voice stealing priority, more than 24 tails, NNA for external MIDI instruments.
-- Impulse Tracker's "past note" volume envelopes (IT import maps them to FADE).
+- Impulse Tracker's "past note" volume envelopes.

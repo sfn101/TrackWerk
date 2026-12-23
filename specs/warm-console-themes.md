@@ -51,8 +51,7 @@ Text on the three dark themes: values cream `#E4E0CC`, labels warm grey `#9C9C98
 ## Platform and file effects
 
 - Colours only, drawn by the shared UI: every platform gets them, nothing per platform.
-- No song-format change. A `.ptt` saved with these themes loads in older builds as ordinary colours.
-- Upstream can take the themes on their own: only `theme.h`, the manual and the help are touched.
+- No song-format change.
 
 ## Out of scope
 

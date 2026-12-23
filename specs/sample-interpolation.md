@@ -20,11 +20,9 @@ pitched down go dull. Better modes fix that.
 - **The song** keeps its mode: PROJECT > `INTERP`, changed per song like `LIMITER`. Opening a song plays the song's mode.
 - **New songs** start on the device default, SETTINGS > `INTERP DEFAULT` (factory: CUBIC). Changing it never changes
   an open or saved song.
-- **Old songs** (no mode in the file) open as LINEAR, so they sound as they did.
+- **A song with no mode in the file** opens as LINEAR.
 - No "this song or the device default?" question: the two rows are separate.
-- **File format:** a song whose mode isn't LINEAR saves as format 3 (`version` 3, `minReader` 3), so older apps refuse
-  it with `UPDATE TO OPEN`. A LINEAR song writes no field and keeps the lowest format its other settings need (1, or 2
-  for LIMITER CLEAN).
+- **File format:** the mode is saved in the song; a LINEAR song writes no field.
 
 ## Device limit
 
@@ -60,7 +58,7 @@ pitched down go dull. Better modes fix that.
 
 - Each mode against a reference sine at several pitches: aliasing and high-frequency loss within set bounds, and LINEAR
   bit-identical to today.
-- The song and device-default rules: new song, open, close, and old song as LINEAR.
+- The song and device-default rules: new song, open, close, and a song with no mode as LINEAR.
 - The limit: the song plays at the limit and keeps its saved mode.
 - Exports ignore the limit.
 

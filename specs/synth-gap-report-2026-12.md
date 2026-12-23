@@ -5,6 +5,8 @@ grouped by type, then the sounds and genres that none of them can make well, wit
 Besides the synths, TrackWerk plays samples, SoundFonts (SF2) and Sample Granular. A tracker's own answer to
 a realistic acoustic sound is a good sample, so a few gaps are best filled with free sample sets, not synths.
 
+2026-12-23: JV, RD and CM are dropped; D500, JX10, YM2151 and OPLL go to the Lab's EXTRA SYNTHS; YM2612 and OPL3 stay.
+
 ## What we have, by type
 
 | Type | Built | Planned |

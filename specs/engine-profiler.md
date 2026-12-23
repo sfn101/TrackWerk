@@ -21,7 +21,7 @@ limiter, OTT) on a whole song, and a way to run it the same way twice.
 
 ## How it works
 
-- **One offline run, no screen:** `pockettracker-sdl --profile <song.ptp>` renders the song offline (the existing
+- **One offline run, no screen:** `pockettracker-sdl --profile <song.twx>` renders the song offline (the existing
   render path, FULL quality), times each part with the steady clock, and writes
   `Documents/TrackWerk/Profiles/<song>-<date>.txt`. Exit code 0 when the render finished.
 - **Parts timed:** per track: the voice (by kind: sampler, SoundFont, each synth model by name), the instrument
@@ -44,7 +44,7 @@ limiter, OTT) on a whole song, and a way to run it the same way twice.
 
 ## The stress-test song
 
-- **`factory/Songs/STRESS TEST.ptp`**, shipped only in the repo (`tests/`), not in releases: 8 tracks, each
+- **`factory/Songs/STRESS TEST.twx`**, shipped only in the repo (`tests/`), not in releases: 8 tracks, each
   playing the heaviest instrument of its kind at full polyphony the app allows (Elements, Rings at 4 voices,
   a granular cloud, DCO POLY chords, a long SoundFont pad with CHD, a stretched sample, Clouds on the master,
   reverb and delay sends on every track, every rack slot filled once the rack exists).
@@ -55,7 +55,7 @@ limiter, OTT) on a whole song, and a way to run it the same way twice.
 
 ## File format and version
 
-No song-format change. The profile report is plain text. The stress song is an ordinary format-4 song.
+No song-format change. The profile report is plain text. The stress song is an ordinary `.twx` song.
 
 ## Platforms
 

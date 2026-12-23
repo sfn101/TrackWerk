@@ -24,7 +24,7 @@ recover a deleted song.
 - **Where:** PROJECT > COMPACT gains `FILES` (after SEQ, INST, DUPS). No new combo.
 - **What it looks at:** `Samples/Recordings/`, `Recordings/` (raw takes), `Samples/Resampled/`,
   `Samples/Loops/`, and the song's own folder.
-- **What counts as unused:** not played by any song in `Songs/` (every `.ptp` and `.ptx` is read for sample paths),
+- **What counts as unused:** not played by any song in `Songs/` (every `.twx` is read for sample paths),
   nor by any preset in `Presets/`. Reading every song is a cost; a progress bar shows.
 - First a list box: `UNUSED: 23 FILES, 412 MB`, then A moves them to the trash (below), B cancels. Nothing is ever
   deleted outright.

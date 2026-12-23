@@ -46,12 +46,10 @@ INSTRUMENT only. INST POOL shows the type as `LAY`.
 
 ## File format and version
 
-- Instrument `type: "LAYER"` with `layers: [{inst, tsp, lvl}]`. A song or `.pti` with a LAYER instrument or an
-  `L` command saves with the next format number, `minReader` raised.
+- Instrument `type: "LAYER"` with `layers: [{inst, tsp, lvl}]`.
 - A `.pti` of a LAYER instrument names other instruments by number, which mean nothing in another song: SAVE
   PRESET on a LAYER instrument is refused with `LAYERS NEED THE SONG`. (Presets that carry their parts: out of
   scope.)
-- Upstream cost: upstream can't read LAYER; such instruments are silent there.
 
 ## Platforms
 

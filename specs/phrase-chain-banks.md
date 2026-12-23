@@ -11,10 +11,8 @@ three hex digits, `000`-`7FF`, the first digit being the bank. Counting runs on 
 
 ## File format and version
 
-- Songs that use any phrase or chain past `0FF` save in the `.ptx` format owned by `sixteen-tracks.md` (8-track or
-  16-track). Songs inside bank 0 stay `.ptp`, unchanged.
+- Songs save as `.twx` (`sixteen-tracks.md`), with or without banks.
 - In the file, refs stay plain integers (they already are). Range-check every ref against 2048 on load.
-- Upstream cost: upstream can't open `.ptx`.
 
 ## On screen (as prototyped and agreed)
 
@@ -71,7 +69,7 @@ Refs are plain integers already; the scheduler only needs its range checks to us
 
 - Owns: three-digit ids, the slot and the new playhead marker, A+L / A+R, free-number search, the two maps, the grid
   row and wrap.
-- `sixteen-tracks.md` owns the `.ptx` format. `clean-dups.md` and `song-imports.md` use three-digit ids in their
+- `sixteen-tracks.md` owns the `.twx` format. `clean-dups.md` and `midi-import.md` use three-digit ids in their
   messages. M8 import: M8 songs fit in bank 0 and are unchanged. `midi-export-extras.md` is not affected.
 
 ## Help
@@ -82,8 +80,8 @@ Refs are plain integers already; the scheduler only needs its range checks to us
 
 ## Tests
 
-- Every bank-0 song renders bit-identical and saves as `.ptp`.
-- A song with chain `1A3` saves `.ptx`, reloads, plays.
+- Every bank-0 song renders bit-identical.
+- A song with chain `1A3` saves `.twx`, reloads, plays.
 - A+R on `7A3` gives `0A3`; nothing on an empty cell; L+A together still pastes.
 - Free-number search skips a placed-but-empty number.
 - Pixel goldens for SONG, CHAIN, both maps at 4:3 and wide.

@@ -49,7 +49,7 @@ in a way the rack can't stays.
 | 10 | **Reverb** | room, plate, small hall, all light | Mutable's reverb (already in our code) |
 
 - Never a second copy of code we already have. If an existing effect can't be reused as it is, wrap it.
-- Each effect's controls: its mode, then 2–4 main knobs and MIX. The **main knob** is the one `FX1`–`FX4`
+- Each effect's controls: its mode, then 2–4 main knobs and MIX. The **main knob** is the one `RK1`–`RK4`
   move by default: cutoff for Filter, feedback for Delay, drive for Distortion, mix for Reverb (and a
   sensible one for the rest, chosen at build time).
 - Light enough for handhelds: 4 slots in use must fit the CPU budget of `specs/heavy-synth-cpu.md`.
@@ -64,9 +64,9 @@ volume, pan or the filter). They belong to the MODs (`specs/synth-envelopes-and-
 ## Movement (later, at the move into the app)
 
 - **MODs:** every rack knob (MIX and the main knobs of all 4 slots) becomes a modulation target.
-- **Commands:** four phrase commands, `FX1`–`FX4`, one per slot. Each moves that slot's chosen knob, by
-  default the main one. Tables get them for free, since tables are made of commands. Before taking the
-  codes, check they don't collide with upstream's `songcore/effects.h`.
+- **Commands:** four phrase commands, `RK1`–`RK4`, one per slot. Each moves that slot's chosen knob, by
+  default the main one. Tables get them for free, since tables are made of commands. Their codes are in
+  `command-codes.md`.
 - The Lab plays notes and MIDI files, not phrases, so neither is built in the Lab.
 
 ## In the Synth Lab (batch 13)

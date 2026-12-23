@@ -46,11 +46,7 @@ INSTRUMENT (the `WIDTH` row under PAN, shown only for stereo synths); the Studio
 
 ## File format and version
 
-- `width` saved per instrument only when not 100 % and the synth is stereo. A song that saves it uses the next
-  format number with `minReader` raised only if width is below 100 % (an older app would play it wide). Upstream
-  cost: upstream plays these synths mono.
-- **Old songs with Rings or Elements become stereo.** Their mono sum is the same as today's, so a song heard in
-  mono is unchanged; in stereo it is wider. Rendering a song saved before this change with `WIDTH` 0 is the way back.
+- `width` saved per instrument only when not 100 % and the synth is stereo.
 
 ## Platforms
 

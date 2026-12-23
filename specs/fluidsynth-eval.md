@@ -57,8 +57,8 @@ than 1.5× TinySoundFont's on the RG505 emulation, no allocation on the audio th
 - **Trimming** (`soundfont-trim.h`) keeps working: FluidSynth loads the trimmed file the same way.
 - **Its controls** (reverb/chorus off; the SoundFont's own filter and envelope as Studio rows) appear in the
   Advanced Synth Studio (`studio-redesign.md`).
-- **Old songs:** a song's SoundFont instruments sound closer to the bank's intent, so not identical. The switch is a
-  sound change to every SoundFont song: the user agrees before it lands (the question below).
+- **Sound:** SoundFont instruments sound closer to the bank's intent, so not identical to today. The switch is a sound
+  change to every SoundFont instrument: the user agrees before it lands (the question below).
 
 ## Screens and controls
 

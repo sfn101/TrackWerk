@@ -73,7 +73,7 @@ the app.
 - **Loop points on the waveform:** when the instrument plays a loop, its loop start and end are drawn on the wave as
   two marks of their own colour, and LOOP START / LOOP END cells (row with START) move them with A+DPAD in
   milliseconds. They write the same instrument values as INSTRUMENT's 0-255 loop rows, converted, so the two always
-  agree; the 0-255 rows stay for old songs.
+  agree; the 0-255 rows stay.
 
 ## Left out on purpose
 

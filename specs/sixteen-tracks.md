@@ -18,23 +18,18 @@ There is no device setting: the song decides. 8-track songs stay exactly as toda
 
 ## The new file format (owned here)
 
-- **Extension: `.ptx`** ("TrackWerk extended"; decided 2026-12-21). Neutral, short, works on every filesystem and FAT32/exFAT. Used by
-  every 16-track song and by 8-track songs that use phrase or chain banks past bank 0. Everything else stays `.ptp`.
-- Same JSON as `.ptp`, with `tracks: 16` when 16, and the next song format number with `minReader` raised to it.
-- Older TrackWerk builds list only the extensions they know, so they never see a `.ptx` and can't damage it.
-- **Same name, two extensions:** `Song.ptp` and `Song.ptx` may exist side by side. Every name check (save-over
-  question, COLLECT, rename, `song-bundles.md`) and the autosave treat `.ptx` as `.ptp` is treated today, each within
-  its own extension; autosave writes the extension of the open song.
-- Upstream cost: upstream TrackWerk can't open `.ptx` at all.
+- **Extension: `.twx`**, for every new song: 8 or 16 tracks, with or without phrase banks (2026-12-23).
+- A 16-track song has `tracks: 16` in its JSON.
+- Every name check (save-over question, COLLECT, rename, `song-bundles.md`) and the autosave use `.twx`.
 
 ## Controls
 
 - **NEW** asks `TRACKS: 8 / 16` in a small box (A+LEFT/RIGHT, A to create, B to cancel).
 - **PROJECT** gains `TRACKS 8 / 16` beside NAME.
-  - 8 → 16 turns tracks 9-16 on; the song saves as `.ptx` from then on (the old `.ptp` stays as it was).
+  - 8 → 16 turns tracks 9-16 on; the song keeps its `.twx` name.
   - 16 → 8 asks once, only if something would go: `SONG MAY NOT SOUND THE SAME. YOU WILL LOSE:` and only the lines
     that apply: `TRACKS 9-16`, `FX4-5`, `INSTRUMENTS ABOVE 7F`, `TABLES ABOVE 7F`. A converts, B changes nothing.
-    Banks are kept (an 8-track `.ptx` holds them).
+    Banks are kept (an 8-track song holds them).
 - Paging: moving the cursor past the last track of a page turns to the next page; no new combo.
 
 ## Screens
@@ -45,7 +40,7 @@ There is no device setting: the song decides. 8-track songs stay exactly as toda
   MIXER uses the space wide mode left for it: tracks 9-16 under 1-8 (`wide-mode.md`).
 - **8-track songs in wide mode** keep tracks 9-16 hidden, not greyed, so the 8-track look doesn't change pixel by
   pixel (the wide-mode goldens stay).
-- **PHRASE in `.ptx` 16-track songs:** FX4 and FX5. Wide mode shows all five. On 4:3 FX1-3 stay where they are, and
+- **PHRASE in 16-track songs:** FX4 and FX5. Wide mode shows all five. On 4:3 FX1-3 stay where they are, and
   moving the cursor right past FX3 turns to a second column page with FX4-5, with the paging arrow.
 - Instruments and tables above `7F` are reached as today (two hex digits, `00`-`FF`).
 - **PERFORM** CPU tiles: 16 per song; the tile kinds stay.
@@ -60,14 +55,14 @@ There is no device setting: the song decides. 8-track songs stay exactly as toda
 - `POOL_TRACKS` becomes the song's track count (8 or 16); the song format already allows any count.
 - About 120 places assume 8 tracks. The build goes screen by screen behind a `track_count(project)` helper.
 - `fx1..fx3` become a list of up to five (`model.h`: sequencer, `AUS`/`AUF` pairing per column, copy and paste
-  column numbers, Drumlab, HARMONY, help, importers, automation recording). Five slots in memory for every song; an
+  column numbers, Drumlab, HARMONY, help, automation recording). Five slots in memory for every song; an
   8-track song saves three.
 - **Preview lane:** today track 8 + 1; it becomes `track_count + 1`, so 17 voices in a 16-track song.
 - **MIDI and stems:** EXPORT > STEMS writes 16 files; EXPORT > MIDI writes 16 tracks on channels 1-16 (`midi-export-extras.md`).
 
 ## Platforms
 
-- Windows, Linux desktop and Android open `.ptx` directly.
+- Windows, Linux desktop and Android open `.twx` directly.
 - **Weak devices** (Brick, RGB20S, Miyoo Mini/Plus, the other PortMaster targets) first show
   `THIS DEVICE MAY NOT PLAY 16 TRACKS FULLY (SOUND MAY BREAK UP).` with A to open and B to keep the open song. The
   list of weak devices is `platform_caps.h`.
@@ -80,20 +75,20 @@ or empty tracks 9-16 cost nothing (no voice). The song hand-off is today's.
 
 ## Owns / doesn't own
 
-- Owns: the `.ptx` format and extension, the 8/16 switch, track paging, FX4-5, 256 instruments and tables, the weak
+- Owns: the `.twx` format and extension, the 8/16 switch, track paging, FX4-5, 256 instruments and tables, the weak
   device box, the preview lane number.
-- `phrase-chain-banks.md` owns ids past `FF`, the maps and A+L/A+R. `song-imports.md` uses 16 tracks for S3M, XM, IT,
-  MIDI and Furnace. `new-note-action.md` and the voice capacity setting decide background voices.
+- `phrase-chain-banks.md` owns ids past `FF`, the maps and A+L/A+R. `midi-import.md` uses 16 tracks for
+  MIDI files. `new-note-action.md` and the voice capacity setting decide background voices.
 
 ## Help
 
 - SELECT help for NEW's TRACKS box, PROJECT > TRACKS, the paging arrows on SONG and MIXER, PHRASE's FX4-5 page.
-- Manual: a "16 tracks" section (the `.ptx` file, converting, paging, weak devices).
+- Manual: a "16 tracks" section (the `.twx` file, converting, paging, weak devices).
 
 ## Tests
 
 - Every 8-track golden stays bit-identical, 4:3 and wide.
-- Round trip: an 8-track song → 16 → save `.ptx` → load → 8 → it renders as the original.
+- Round trip: an 8-track song → 16 → save `.twx` → load → 8 → it renders as the original.
 - The 16 → 8 warning lists only the lines that apply.
 - A stress song with 16 heavy tracks measured on the RG505 (roadmap Optimisation 10).
 

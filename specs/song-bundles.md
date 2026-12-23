@@ -12,7 +12,7 @@ open a zip from LOAD as if it were a song. The zip itself is never changed.
 
 - **PROJECT > COLLECT** opens a small box with one row, `AS: FOLDER / ZIP` (A+LEFT/RIGHT), and `GO`. FOLDER is
   today's COLLECT. The box remembers the last choice while the app runs. No new button combo.
-- **LOAD** lists `.zip` files beside `.ptp` in `Songs/` and any folder the browser shows. A opens one, as a song.
+- **LOAD** lists `.zip` files beside `.twx` in `Songs/` and any folder the browser shows. A opens one, as a song.
 - The first **SAVE** of a song opened from a zip shows one line before it saves:
   `SAVED AS A FOLDER: Songs/NAME (SAMPLES INCLUDED)`. A taken name gets COLLECT's REPLACE / NEW COPY / CANCEL box.
 
@@ -38,14 +38,14 @@ open a zip from LOAD as if it were a song. The zip itself is never changed.
 - It unpacks once into `.cache/bundle/` inside the TrackWerk home folder, then loads the song from there. A move to
   `Songs/<name>/` later is a rename on the same drive.
 - Reopening the same zip (same size and modified time, kept in `.cache/bundle/source.txt`) reuses the cache.
-- Zips made by other tools open too, if exactly one `.ptp` is inside (at any depth). None or several: `NO SONG IN
+- Zips made by other tools open too, if exactly one `.twx` is inside (at any depth). None or several: `NO SONG IN
   ZIP` / `SEVERAL SONGS IN ZIP: UNPACK IT FIRST`.
 - **Untrusted input:** an entry with `..`, an absolute path or a drive letter is refused; at most 4096 entries;
   unpacked size at most 2 GB and at most the free space minus 100 MB; any entry whose unpacked size is over 200 times
   its packed size is refused. Any refusal stops the whole open with `ZIP REFUSED: <reason>` and deletes the partial
-  cache. Then the normal `.ptp` checks run as for any song.
+  cache. Then the normal `.twx` checks run as for any song.
 - **One cache at most.** The old cache is deleted only when another zip opens and the current song has no unsaved
-  work (the usual save prompt first), and never while `autosave.ptp` (the recovery file) points into it.
+  work (the usual save prompt first), and never while `autosave.twx` (the recovery file) points into it.
 
 ## Edits before the first SAVE
 
@@ -55,8 +55,7 @@ written next to the zip.
 
 ## File format and version
 
-- No song-format change. A zip is a container; the `.ptp` inside is ordinary.
-- Upstream can't open a `.zip` from LOAD, but unpacking it by hand gives a folder upstream reads.
+- No song-format change. A zip is a container; the `.twx` inside is ordinary.
 
 ## Platforms
 
@@ -89,7 +88,7 @@ is untouched, since samples are in memory before the song plays.
 - Host check: collect a song with WAV, FLAC and SF2 into a zip, open it, render, compare bit for bit with the
   original.
 - Refusals: a zip with `../x.wav`, one with 5000 entries, a zip bomb (tiny file, huge claimed size), a zip with two
-  `.ptp`. Each refused with nothing left in the cache.
+  `.twx`. Each refused with nothing left in the cache.
 - Reopen uses the cache (no second unpack). Cache never deleted while the recovery file points into it.
 - Measure making and opening a real bundle on Windows and a handheld.
 

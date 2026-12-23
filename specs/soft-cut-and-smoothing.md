@@ -58,8 +58,6 @@ and behaves as today.
 - Owns: the late-block fade and the live glide of synth macros and knobs.
 - Doesn't own: SLE, the phrase command that sets smoothing for song commands (`synth-control-commands.md`); the
   stick input (`controllers.md`).
-- Upstream: the zipper fix also applies to upstream's code (their XY pad). CLAUDE.md: nothing is sent upstream
-  unless the user asks.
 
 ## Help
 

@@ -91,9 +91,8 @@ Names are the control names in `studio/synth_controls.h` (and `synth_help.cpp`),
 | DX7 (129) | ALGORITHM, FEEDBACK, ENGINE | — |
 | E.PIANO (130) | DECAY, VELOCITY SENSE, — | — |
 | PIANO (131) | DECAY, VEL > HARDNESS, VEL > MUFFLE | — |
-| YM2612, YM2151 (132, 133) | ALGORITHM, FEEDBACK, — | — |
+| YM2612 (132) | ALGORITHM, FEEDBACK, — | — |
 | OPL3 (134) | CHIP, ALGORITHM, FEEDBACK | — |
-| OPLL (135) | CHIP, INSTRUMENT, FEEDBACK | — |
 | GAME BOY (136) | CHANNEL, DUTY, ENV DIRECTION | — |
 | NES (137) | CHANNEL, DUTY, SWEEP | — |
 | AY-3-8910 (138) | ENV SHAPE, TONE / NOISE, ENV FOLLOW | — |
@@ -102,13 +101,7 @@ Names are the control names in `studio/synth_controls.h` (and `synth_help.cpp`),
 | ANALOG PERC (141) | RATIO, — | — |
 | UNDERTOW, SCANNED (142, 143) | macros only | — |
 | PHASE FLOCK (144) | WAVE, — | — |
-| CLARINET, SAX (145, 151) | REED STIFFNESS, NOISE, VIBRATO | — |
-| BRASS (146) | LIP TENSION, SLIDE, VIBRATO | — |
-| FLUTE (148) | JET DELAY, NOISE, VIBRATO | — |
-| E.GUITAR, MANDOLIN, SITAR (147, 149, 153) | PLUCK POSITION, DAMPING, BODY | — |
-| MODAL BAR (150) | STICK HARDNESS, STRIKE POSITION, INSTRUMENT | — |
 | SHAKERS (152) | INSTRUMENT, RESONANCE, TUNE | — |
-| WURLEY (154) | BRIGHTNESS, DECAY, — | — |
 | 808 BASS (155) | WAVE, SUB WAVE, — | — |
 | SOPHIE (156) | MODEL, FEEDBACK, — | — |
 | OPEN303 (157) | ENV MOD, DECAY, WAVE | — |
@@ -116,10 +109,13 @@ Names are the control names in `studio/synth_controls.h` (and `synth_help.cpp`),
 | ACCORDION (159) | REGISTER, MUSETTE, BELLOWS | — |
 | PIPE ORGAN (160) | STOPS, CHIFF, WIND | — |
 | PADSYNTH (161) | BANDWIDTH, HARMONIC SHAPE, — | — |
-| PICO SM, VS, J6, YC, OB (162-166), JX10 (167) | the batch picks 3 from its knobs under this rule | — |
+| PICO SM, VS, J6, YC, OB (162-166) | the batch picks 3 from its knobs under this rule | — |
 | CLAVINET (168) | PICKUP, DAMPER, — | — |
-| MONK, MME, MELLOTRON, D500 (169-172) | the batch picks 3 under this rule | — |
-| ROM engines M1, JV, D5, RD, CM (173-177) | PART / TONE, — | — |
+| MONK, MME, MELLOTRON (169-171) | the batch picks 3 under this rule | — |
+| ROM engines M1, D5 (173, 175) | PART / TONE, — | — |
+
+D500, JX10, YM2151 and OPLL go to the Lab's EXTRA SYNTHS; JV, RD and CM are dropped; the STK instruments but
+SHAKERS were removed on 2026-12-08 (GM SoundFont sounds replace them).
 
 Rows marked "the batch picks" belong to synths still being built (batches 7-12, `synth-build-notes.md`): their
 session writes its choice into the synth's `synth.h` as a `simple` flag on up to 6 controls, under this rule, and
@@ -156,8 +152,8 @@ MODS, so a change on one shows on the other.
   - Repeated parts (operators, voices, layers, partials) are a **table** only when splitting them into pages would
     make too many pages (the DX7's 6 operators x ~21 settings); a synth with few repeated parts keeps plain pages.
     In a table each part has its own colour from the theme (header chip, column tint, value bars, its box in the
-    algorithm diagram). Six pastel part colours, new theme entries: mint #62D9BB, blue #6FA0FF, butter #F7D774,
-    rose #F58BB0, lavender #C8B4FF, peach #FFA46E (no bright colours, no grey). Every part also shows its number,
+    algorithm diagram). Six pastel part colours, derived from existing theme
+    keys (no new keys): the hue of `rowCursor` turned in 60° steps, softened toward `textValue`. Every part also shows its number,
     so colour is never the only clue. A part switched off keeps its colour: outline chip with OFF, diagonal hatch,
     dimmer but readable values, hollow box in the diagram: one row per setting, one column per
     part, so one setting is seen and balanced across all parts at once. The D-pad moves by cell. Example, DX7:
@@ -200,7 +196,8 @@ MODS, so a change on one shows on the other.
 
 ## Settings
 
-- **SETTINGS > SYNTH VISUALS ON / OFF**, ON by default, in the LOOK section (`ui-redesign.md`). OFF: no big
+- **SETTINGS > SYNTH VISUALS ON / OFF**, ON by default on PC and Android and OFF on the small Linux handhelds until its cost is
+  measured there, in the LOOK section (`ui-redesign.md`). OFF: no big
   animation and no small pictures, in the Studio and in ADVANCED; the knobs move up into the space. Saved in
   `settings.json`.
 
@@ -208,10 +205,9 @@ MODS, so a change on one shows on the other.
 
 - **Synth settings past 16:** the hidden knobs (slots 16-20) already save in songs and `.pti`. ADVANCED needs every
   control of every synth (OPL3 alone has 48). The instrument's synth values become a sparse list of `{slot, value}`
-  pairs up to slot 127, written only for values that differ from the sound's own (-1). Old songs load and sound the
-  same. A song or preset that holds a slot above today's highest saves with the next song / instrument format number
-  (`command-codes.md` rule); upstream can't read those values.
-- The user wavetable: one path per instrument, like a sample path; the same format step.
+  pairs up to slot 127, written only for values that differ from the sound's own (-1). Slots and values are
+  range-checked on load.
+- The user wavetable: one path per instrument, like a sample path.
 - No DRAFT state is saved any more (it was never in songs).
 
 ## Platforms
@@ -251,8 +247,8 @@ MODS, so a change on one shows on the other.
 
 - Every synth: its SIMPLE pages hold only controls that exist and are not shared-section values; at most 3 pages of 3.
 - Changing a value on ADVANCED shows the same value on SIMPLE, INSTRUMENT and MODS, and the other way round.
-- An old song with every synth loads and renders bit for bit the same (goldens).
-- Sparse save: a song with no changed hidden knob saves byte for byte as today.
+- A song with every synth renders bit for bit the same (goldens).
+- Sparse save: a song with no changed hidden knob writes no extra values.
 - User wavetable: a 15-frame WAV and a 40-frame WAV load (the second capped, with the message); no file = today's
   bank 4 output bit for bit.
 - SYNTH VISUALS OFF draws no picture (headless).

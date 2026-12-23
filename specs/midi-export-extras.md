@@ -49,7 +49,7 @@ None: runs on the export worker, never the audio thread.
 ## Owns / doesn't own
 
 - Owns the MIDI exporter's extensions.
-- `song-imports.md` owns MIDI import; a round trip (export, import) is a test, not a promise of identical songs.
+- `midi-import.md` owns MIDI import; a round trip (export, import) is a test, not a promise of identical songs.
 - Automating filters or synth knobs as MIDI CCs is out of scope.
 
 ## Help

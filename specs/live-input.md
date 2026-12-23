@@ -68,8 +68,6 @@ CPU is small (a copy and the track's normal chain). Latency is the real cost: An
 
 - Instrument `type: "INPUT"` with `source`, `channel`, `gain`, `gate`. The device name is saved; on another
   machine the first input is used and the page shows the saved name greyed.
-- A song with an INPUT instrument saves with the next song format number, `minReader` raised (an older app would
-  make it a silent sampler). Upstream cost: silent there.
 
 ## Renders
 

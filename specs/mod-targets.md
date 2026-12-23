@@ -63,10 +63,7 @@ In wide mode the MODS' space on the right of INSTRUMENT is kept for these destin
 
 ## File format and version
 
-- New `ModDest` and `ModType` names and the `VEL` row: an instrument using any saves with the next instrument format
-  and a song with one with the next song format, `minReader` raised (an older app would drop the route and the
-  sound changes).
-- Upstream cost: upstream can't read the new routes; it may drop them.
+- New `ModDest` and `ModType` names and the `VEL` row are saved with the instrument.
 
 ## Platforms
 
@@ -97,7 +94,7 @@ voice. The random generator is a few integer operations. No allocation, locks or
 - Host check per destination: a MOD moving it changes the rendered sound; AMT 0 renders bit-identical to no route.
 - RANDOM: two renders identical; SMTH 00 holds flat between picks.
 - VEL: a note at VOL 40 gets a quarter of the amount at VEL FF.
-- Old songs: goldens identical.
+- Goldens identical.
 
 ## Out of scope
 

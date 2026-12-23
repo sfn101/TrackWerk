@@ -24,17 +24,13 @@ gets views of its own there, so what a screen edits can also be seen: one item, 
 2. **PHRASE: note lengths.** Each note drawn as a bar that runs until it stops: the next note, `OFF`, `KIL`, or the end.
 3. **CHAIN: the chain's melody.** The notes of every phrase in the chain side by side, each shifted by its row's
    transpose, the cursor's row marked.
-4. **SONG: the song map.** Where each of the 8 tracks plays down the whole song (filled cells as bars), the parts split
+4. **SONG: the song map.** Where each track (8 or 16) plays down the whole song (filled cells as bars), the parts split
    by empty rows, and the playheads.
 5. **INSTRUMENT: the sample.** The waveform with start, end and loop markers (and slices), which move as their rows are
    edited.
 6. **MODS: the shapes.** The envelope or LFO of the cursor's slot as a curve, with a dot riding it while a note plays.
 7. **TABLE: the columns as graphs.** The table's volume and pitch (and an FX value column) drawn over its 16 rows.
 8. **SCALE: the keyboard.** A small piano octave lighting the scale's notes, the key's root marked.
-9. **MIXER: the limiter at work.** How much LIMITER CLEAN or CLASSIC is lowering the mix, as a moving bar and a held
-   peak, beside the master level.
-10. **GROOVE: the groove on your notes (to confirm with the user).** The step timings are already on the GROOVE screen;
-    the strip shows instead the current phrase's notes placed where the groove moves them, against a straight grid.
 
 ## Platform and file effects
 

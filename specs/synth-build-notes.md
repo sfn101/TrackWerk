@@ -5,6 +5,9 @@ Progress of the synth build (`specs/synth-candidates-2026-12.md`), one batch per
 into the app until the user has listened to the whole list. Rules: `specs/synth-guidelines.md` and the
 modular rule (sound in the synth, movement from mods, effects from the instrument rack).
 
+2026-12-23: D500, JX10, YM2151 and OPLL go to the Lab's EXTRA SYNTHS; JV, RD and CM are dropped; YM2612 and OPL3
+stay.
+
 ## Batches
 
 | Batch | Items (build list numbers) | Status |
@@ -21,7 +24,7 @@ modular rule (sound in the synth, movement from mods, effects from the instrumen
 | 10 | CLAVINET (14), MONK (15), MME (16) | Done |
 | 11 | MELLOTRON (18), D500 (19), DX7 upgrades (20) | Done |
 | 12 | ROM engines (21): PICO M1 173, PICO D5 175, plus the Lab's ROMs settings (folder per synth, found / missing). JV, RD and CM dropped by the user on 2026-12-20 (heavy or not unique); 174, 176, 177 unused | Done (sound waits for the user's ROMs) |
-| 13 | Instrument effects rack in the Lab (spec `specs/instrument-effects.md`: 10 effects, 4 slots, per track and instrument, stereo, FX1–FX4 commands at the app move) | Done |
+| 13 | Instrument effects rack in the Lab (spec `specs/instrument-effects.md`: 10 effects, 4 slots, per track and instrument, stereo, RK1–RK4 commands at the app move) | Done |
 | 14 | Pass over every synth: drop internal effects the rack now covers, check none are doubled | To do |
 
 Batch 5's STK models were removed on 2026-12-08 except SHAKERS: TrackWerk will ship built-in General MIDI SoundFont sounds (real recordings of sax, clarinet, flute, guitars, basses, mallets, sitar, mandolin and electric pianos), which replace them, and E.PIANO / DX7 already cover the Wurlitzer. BRASS also couldn't sustain at 48 kHz. SHAKERS stays: its PhISEM shakers (23 instruments, a fresh shake each hit) aren't replaceable by samples. Their registry numbers (145–151, 153, 154) stay unused.
@@ -68,7 +71,7 @@ Batch 5's STK models were removed on 2026-12-08 except SHAKERS: TrackWerk will s
 - **SHAKERS:** STK's MIT-style notice (Perry R. Cook, Gary P. Scavone) in `docs/licenses/THIRD-PARTY-NOTICES.md`; help for Instrument (the 23 by name), Energy, Decay, Objects, Resonance, Tune and the macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
 - **PicoVintage (SOLINA, VECTOR, JUNO-60, ORGAN, OB POLY):** Michi71's PicoVintageSynthCollection, GPL-3.0-or-later (the root LICENSE; the README calls the code MIT, the LICENSE file is GPL-3, so it is treated as GPL-3, like the app) in `docs/licenses/THIRD-PARTY-NOTICES.md`, once for the five. OB POLY's engine is also OB-Xf's (surge-synthesizer, GPL-3.0-or-later, after Vadim Filatov's OB-Xd), with its factory patches (largely CC0, per patch). Help for each synth's knobs and macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); pictures (none yet). Sizes: VECTOR carries its generated 320 KB wave table; the others 0.2–0.5 MB of source.
 - **JX10:** the mda MIT notice (Paul Kellett; JUCE version M.I. Hollemans), the one E.PIANO adds; help for its knobs and macros (`synth_help.cpp`, `studio_help.cpp`, the `studio_view.cpp` line, a manual section); a picture (none yet).
-- **OB POLY or JX10:** only one moves (poly shoot-out, batch 9); the other is removed in batch 14.
+- **OB POLY or JX10:** only one moves (poly shoot-out, batch 9); JX10 goes to the Lab's EXTRA SYNTHS (2026-12-23).
 
 ## Synths
 
@@ -752,7 +755,7 @@ Both stay in the Lab until the user picks one at the listen; the other is remove
 
 ## Batch 13: the instrument effects rack
 
-- **Built:** `native/effects/instrument-rack.{h,cpp}` (pockettracker) and `native/studio/rack_mutable.{h,cpp}` (pt-mutable, the Mutable parts), as `specs/instrument-effects.md` says: 10 effects, 4 slots, modes, 2–4 knobs and MIX each, stereo. The main knobs (for FX1–FX4 later): Distortion DRIVE, Filter CUTOFF, EQ TILT, Compressor AMOUNT, Chorus DEPTH, Flanger FEEDBACK, Phaser DEPTH, Ring/Shift FREQ, Delay FEEDBACK, Reverb MIX.
+- **Built:** `native/effects/instrument-rack.{h,cpp}` (pockettracker) and `native/studio/rack_mutable.{h,cpp}` (pt-mutable, the Mutable parts), as `specs/instrument-effects.md` says: 10 effects, 4 slots, modes, 2–4 knobs and MIX each, stereo. The main knobs (for RK1–RK4 later): Distortion DRIVE, Filter CUTOFF, EQ TILT, Compressor AMOUNT, Chorus DEPTH, Flanger FEEDBACK, Phaser DEPTH, Ring/Shift FREQ, Delay FEEDBACK, Reverb MIX.
 - **Reused, no second copy:** DaisySP overdrive, decimator, compressor, SVF and delay line; the voice `FilterModule` (LP / HP / BP / notch / ladder); the instrument `EqModule`; the master bus's `OttModule`; the song's `DelayModule` (MONO, PING-PONG, DUB = darker tone plus wobble; SYNC uses its subdivisions); Rings' reverb; Warps' quadrature oscillator, Hilbert pair and fold table; `BusSleep` for the silent-slot sleep.
 - **New, small:** chorus / ensemble / dimension, flanger and phaser (on DaisySP's delay line), the comb and vowel filter modes, the tube / asymmetric / rectify / tape curves. PUNCH's chorus and flanger are fixed one-liners inside a 4.6 MB processor with no knobs, so they couldn't be reused as they are.
 - **Mixer:** `AudioEngine::setTrackRack(t, rack)`. An active rack (any slot on) takes its track's voices after the pan; `mixTrackRacks` then applies the mute, the sends (above the fader, as the sampler's are), the fader, output, meters and scopes. No rack, or an empty / all-off one, leaves the mix as it was (`--check` renders a song both ways: identical files). The synth dumps (still and moving) are unchanged.
@@ -760,5 +763,5 @@ Both stay in the Lab until the user picks one at the listen; the other is remove
 - **In the Lab:** the Effects tab's rack panel, for A and B apart, saved in `synthlab.ini` (`rack` lines, clamped on load). The Lab's live notes spread over tracks 0–7 (MIDI KEYS POLY), so the Lab runs 8 racks, one per track, as the spec says.
 - **Decided simply (spec left open):** MIX is dry / wet for every effect but the delay, where it is the echoes' level over the full dry sound. A slot switched off (or changed to another effect) starts clean when it comes back. One send level per racked track, the sounding voice's. The delay's SYNC follows the SEQ tab's tempo, taken when the rack is edited or A/B switches. Knobs step once per 256-sample block (MIX glides); smoothing comes with MOD movement.
 - **CPU** (`--bench-rack`, one rack = one track, % of one PC core): most effects 0.03–0.14 %; FILTER LADDER 0.71, VOWEL 0.40, COMPRESSOR OTT 0.98, CHORUS ENSEMBLE 0.24, RING/SHIFT SHIFT 0.34; a typical full rack (distortion, chorus, delay, reverb) 0.29 % (Miyoo Mini estimate 20 %). A heavy rack (ladder, OTT, phaser, reverb) is 1.96 % on the PC, about 137 % of a Miyoo Mini: on handhelds, OTT and the ladder need a budget before the move, per `specs/heavy-synth-cpu.md`.
-- **For the move into the app:** the FX1–FX4 commands and MOD targets; racks for the app's 8 tracks made from each instrument's `.pti` (32 slots with a delay each would be 25 MB: allocation is lazy, per effect picked); help entries and a manual section. No new third-party code: Rings, Warps and DaisySP notices are already in `docs/licenses/THIRD-PARTY-NOTICES.md`.
+- **For the move into the app:** the RK1–RK4 commands and MOD targets; racks for the app's 8 tracks made from each instrument's `.pti` (32 slots with a delay each would be 25 MB: allocation is lazy, per effect picked); help entries and a manual section. No new third-party code: Rings, Warps and DaisySP notices are already in `docs/licenses/THIRD-PARTY-NOTICES.md`.
 - **Lab check file:** every batch's Lab writes the same `Documents\TrackWerk\SynthLab\check.txt`, so parallel `--check` runs overwrite each other (one run here came back with zeroed bytes). Read it right after the run.

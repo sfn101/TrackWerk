@@ -2,11 +2,14 @@
 
 Agreed 2026-11-20 after a grill-me session.
 
+2026-12-23: no backward or upstream compatibility. This spec records what is built (`songcore/project_io.h`); later
+specs no longer set format numbers.
+
 ## Goal
 
 An older TrackWerk must never open a file whose new data it would silently drop, and then lose that data on SAVE. Today the
-song loader reads `version` and never refuses a higher one (`songcore/project_io.h`). Old files keep opening as before: an
-app opens older formats, never newer ones.
+song loader reads `version` and never refuses a higher one (`songcore/project_io.h`). An app never opens newer
+formats.
 
 ## The two numbers
 
@@ -74,7 +77,6 @@ they are read into a copy and never versioned this way.
 - A song with `version` 99 and `minReader` 1 opens.
 - A broken `version` in a song is reported as damage.
 - **settings.json:** an unknown key survives a load and save.
-- Old files: the existing song goldens and fixtures still load unchanged.
 
 ## Out of scope
 

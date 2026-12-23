@@ -55,9 +55,7 @@ MIXER (menu on the name cell), marks on SONG and MIXER, progress bar as the expo
 
 ## File format and version
 
-- Song: per track `frozen: {file, hash}`. Saved with the next song format number but **without** raising
-  `minReader`: an older app ignores the freeze and plays the real instruments, which sound the same. Upstream: the
-  same, plays normally.
+- Song: per track `frozen: {file, hash}`.
 - COLLECT and song bundles skip `Frozen/` (it can be made again).
 
 ## Platforms

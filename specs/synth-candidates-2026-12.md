@@ -6,6 +6,7 @@ not in the app. A **shoot-out** builds the contenders in the Lab, compares them 
 
 ## Decisions (user, 2026-12-07)
 
+- **2026-12-23:** JV, RD and CM are dropped; D500, JX10, YM2151 and OPLL go to the Lab's EXTRA SYNTHS; YM2612 and OPL3 stay. Imports from other trackers are dropped (MIDI files stay).
 - **The Pico rule:** where a PicoVintage engine covers a sound and is the lighter option, it is the one taken. Otherwise the picks below stand.
 - **Poly analogue:** PicoVintage OB (OB-Xf's own engine, made light) replaces OB-Xf, tested against mda JX10; one is kept. Mika Micro and amsynth dropped.
 - **Juno:** PicoVintage J6 (Juno-60) is added. DCO POLY stays, because songs use it.
@@ -30,7 +31,7 @@ MD (Minimoog, PicoVintage), DX7 (MSFA), ACID BOX, G CHORD SWARM. FM SYSEX is ret
 |---|---|---|---|
 | 1 | **E.PIANO** and **PIANO** | mda ePiano and mda Piano, MIT | A Rhodes and an acoustic piano from small built-in samples, very light. No model covers them. One source, built together. |
 | 2 | **Yamaha FM chips:** YM2612 (Genesis), YM2151 (arcade, with microDX21's 128 DX21 patches), OPL2/OPL3 (AdLib), OPLL/VRC7 | ymfm, BSD-3 (patches MIT) | Chip FM, a different sound from the DX7. ymfm stands in for libADLMIDI and Nuked OPM (the same chips). |
-| 3 | **Game Boy** and **NES** | Blargg's Gb/Nes_Snd_Emu, LGPL-2.1 | The LSDJ / FamiTracker sound. Very light. Opens the way to LSDJ and FamiTracker import. |
+| 3 | **Game Boy** and **NES** | Blargg's Gb/Nes_Snd_Emu, LGPL-2.1 | The LSDJ / FamiTracker sound. Very light. |
 | 4 | **AY-3-8910** and **SN76489** | ayumi (MIT), emu76489 | ZX Spectrum / Atari ST / Master System. Tiny. |
 | 5 | **Plaits Alt, five engines:** Analog Clap, Analog Percussion, Undertow, Scanned, Phase Flock | Plaits Palette, MIT | Each fills a gap: 808 percussion, subharmonics, breathing pads. Brass and Shakers come from STK (item 6). |
 | 6 | **STK models:** Saxofony, Clarinet, Flute, ModalBar, Sitar, Mandolin, Wurley, and **E.GUITAR / E.BASS** (STK Guitar and StifKarp with a pickup, amp and cabinet stage of our own) | STK, MIT-style | Acoustic instruments, very light. Plus STK's Brass and Shakers. |

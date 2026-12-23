@@ -6,7 +6,7 @@ spec writer, open to the user's review.
 ## Goal
 
 A phrase command that sets the song's tempo from that step, for ritardandos, section changes and half-time drops.
-The MOD, XM and IT imports need it for their speed and tempo commands. None of our commands changes tempo today
+MIDI file import (`midi-import.md`) needs it for a file's tempo map. None of our commands changes tempo today
 (grooves only change swing).
 
 ## The command
@@ -46,9 +46,6 @@ None new. Picked from the command list on PHRASE and TABLE.
 
 ## File format and version
 
-- A song with a TPO saves with the next song format number, `minReader` raised: older apps would play the song at
-  one tempo.
-- Upstream cost: upstream can't read TPO; it may open the song and drop it.
 - MIDI file export writes a tempo event at each TPO (`midi-export-extras.md`).
 
 ## Platforms
@@ -64,7 +61,7 @@ sequencer directly. No allocation, locks or I/O.
 ## Owns / doesn't own
 
 - Owns: TPO and the runtime command tempo.
-- `song-imports.md` maps MOD/XM/IT speed and tempo onto TPO and grooves.
+- `midi-import.md` maps a MIDI tempo map onto TPO.
 - `midi-export-extras.md` owns writing tempo events.
 
 ## Help

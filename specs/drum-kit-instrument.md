@@ -43,8 +43,7 @@ INSTRUMENT only. INST POOL shows `KIT`. Drumlab can use a KIT instrument per lan
 ## File format and version
 
 - Instrument `type: "KIT"`, `pads: [16 × {model, tune, decay, a, b, level, pan, choke}]`, only non-default pads
-  saved. A song or `.pti` with a KIT saves with the next format number, `minReader` raised. Upstream cost: silent
-  there.
+  saved.
 - Pad models are synth numbers from the synth registry; a model missing in this build plays silence and the pad
   shows `MISSING SYNTH`, the same rule as for synths.
 

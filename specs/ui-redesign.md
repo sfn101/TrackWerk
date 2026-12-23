@@ -92,7 +92,8 @@ Numbers keep their units in SMALL right after them (`-6.0` `DB`).
 ### Colour roles
 
 Mapped onto today's theme fields, so every built-in and user `.ptt` theme works unchanged and the four
-warm-console themes (`warm-console-themes.md`) fit as they are. No new `.ptt` key.
+warm-console themes (`warm-console-themes.md`) fit as they are. No new `.ptt` key: Studio ADVANCED's six part colours are derived from these too
+(`studio-redesign.md`).
 
 | Role | Theme field | Used for |
 |---|---|---|

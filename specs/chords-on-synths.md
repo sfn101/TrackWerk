@@ -48,11 +48,7 @@ No new screen. PERFORM's track tile shows `CHORDS: ROOT` when tails are off and 
 
 ## File format and version
 
-No format change: `CHD`/`CH2`-`CH4` and the chord list already save. Songs that already have CHD on a synth sound
-fuller after this change (in POLY). That is the agreed intent and the user accepted it (2026-12-21); it goes in the
-release notes.
-
-Upstream cost: none new (upstream plays the root on synths, as before).
+No format change: `CHD`/`CH2`-`CH4` and the chord list already save.
 
 ## Platforms
 
@@ -92,5 +88,5 @@ section.
 
 ## For the grill-me
 
-- **Decided 2026-12-21: accepted.** Old songs with CHD on a synth sound fuller once chords play on synths (in POLY;
-  in MONO they stay root-only). CHD was always meant as a chord. Say so in the release notes.
+- **Decided 2026-12-21:** chords play on synths in POLY; in MONO they stay root-only. CHD was always meant as a chord.
+  Say so in the release notes.

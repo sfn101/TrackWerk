@@ -440,7 +440,7 @@ public:
     // 16 rows × 8 bytes: transpose, volume, then three (fxType, fxValue) pairs.
     void loadTable(int tableId, const uint8_t* rowData);
 
-    // One of the song's 16 chords, for a table's CHD: `count` (1-4) intervals above the note. Until set,
+    // One of the song's 64 chords, for a table's CHD-CH4: `count` (1-4) intervals above the note. Until set,
     // a slot plays its built-in shape. Any thread; the audio thread reads it without a lock.
     void setChord(int slot, int count, const int semitones[4]);
 

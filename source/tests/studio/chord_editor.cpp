@@ -5,6 +5,7 @@
 #include "songcore/effects.h"
 #include "songcore/project_io.h"
 #include "songcore/project_ops.h"
+#include "songcore/voice_derive.h"
 #include "ui/chord_io.h"
 #include "ui/harmony.h"
 #include "ui/help_text.h"
@@ -114,6 +115,53 @@ void banks() {
     check(r.newSlot == 0x39, "SLOT keeps the bank");
 }
 
+// LEG is 0x43, the code CH4 first had: both in one song keep their own code and act as themselves, and a
+// code past 0x7F reaches the engine's table bytes whole.
+struct TableBytes {
+    std::vector<uint8_t> row;
+    void loadTable(int, const uint8_t* d) { row.assign(d, d + 128); }
+};
+
+void leg_beside_banks() {
+    using namespace songcore;
+    Project p;
+    new_project(p);
+    PhraseStep& st = p.phrases[2].steps[4];
+    st.fx1Type = FX_LEG; st.fx1Value = 0x06;
+    st.fx2Type = FX_CH4; st.fx2Value = 0x35;
+    TableRow& row = p.tables[1].rows[7];
+    row.fx1Type = FX_CH4; row.fx1Value = 0x35;
+    row.fx3Type = FX_LEG; row.fx3Value = 0x06;
+    const Project back = loaded(serialize_project(p));
+    const PhraseStep& b = back.phrases[2].steps[4];
+    const TableRow& r = back.tables[1].rows[7];
+    check(b.fx1Type == FX_LEG && b.fx2Type == FX_CH4 && r.fx1Type == FX_CH4 && r.fx3Type == FX_LEG && FX_LEG == 0x43,
+          "LEG and CH4 in one song survive a save, in a phrase and a table");
+    const auto params = resolve_step_params(b, 0, 1.0f);
+    check(params.legatoTicks.value_or(-1) == 6 && params.chordValue.value_or(-1) == 0x335,
+          "each acts as itself: LEG a 6-tick slide, CH4 a bank 4 chord");
+    PhraseStep only;
+    only.fx1Type = FX_LEG; only.fx1Value = 0x35;
+    check(!resolve_step_params(only, 0, 1.0f).chordValue.has_value(), "LEG alone plays no chord");
+    TableBytes bytes;
+    push_table(bytes, back, 1);
+    check(bytes.row[7 * 8 + 2] == 0x82 && bytes.row[7 * 8 + 3] == 0x35 && bytes.row[7 * 8 + 6] == 0x43,
+          "the engine gets both codes from a table row");
+    bool inert = true;
+    for (int code : {FX_CHD, FX_CH2, FX_CH3, FX_CH4}) {
+        PhraseStep s;
+        s.fx1Type = code; s.fx3Type = FX_LEG;
+        inert &= chord_legato_inert_slot(s) == 3;
+        s.fx1Type = FX_LEG; s.fx3Type = code;
+        inert &= chord_legato_inert_slot(s) == 3;
+    }
+    check(inert, "over MIDI OUT the leftmost of LEG and any bank's chord acts");
+    bool listed = true;
+    for (int code : {FX_CH2, FX_CH3, FX_CH4, FX_LEG})
+        listed &= EFFECT_TYPES[effect_type_index(code)] == code && effect_value_max(code) == 255;
+    check(listed, "stepping the cell reaches all four, over the full xy");
+}
+
 void editing() {
     using namespace songcore;
     Project p = loaded("{\"version\":3}");
@@ -139,6 +187,8 @@ void editing() {
     Chord c(7);   // MINOR 7: 0 3 7 10
     auto r = m.handle_input(c, 7, 0, pt::ui::CHORD_NOTE_ROW + 1, 0, pt::ui::InputAction{pt::ui::ActionType::DELETE, 0});
     check(r.modified && r.cleared == 3 && c.notes == std::vector<int>({0, 7, 10}), "A+B on NOTE 2 closes the gap");
+    check(pt::ui::chord_returning_note(c, 3) == 3 && pt::ui::chord_returning_note(c, 7) == 8,
+          "A on a -- row brings the cleared note back, never one the chord has");
     r = m.handle_input(c, 7, 0, pt::ui::CHORD_NOTE_ROW, 0, pt::ui::InputAction{pt::ui::ActionType::DELETE, 0});
     check(!r.modified && c.notes.size() == 3, "the root cannot be cleared");
     r = m.handle_input(c, 7, 0, pt::ui::CHORD_NOTE_ROW + 1, 0, pt::ui::InputAction::set_value(99));
@@ -335,6 +385,7 @@ void harmony() {
 int main() {
     old_songs();
     banks();
+    leg_beside_banks();
     editing();
     files();
     usage_and_screen();

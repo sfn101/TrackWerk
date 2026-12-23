@@ -5,6 +5,7 @@
 #include "ui/helpers.h"
 
 #include <cstddef>
+#include <algorithm>
 #include <string>
 
 namespace pt::ui {
@@ -24,6 +25,12 @@ std::string interval_text(int semis) {
 }
 
 }  // namespace
+
+int chord_returning_note(const songcore::Chord& chord, int cleared) {
+    while (std::find(chord.notes.begin(), chord.notes.end(), cleared) != chord.notes.end())
+        cleared = cleared % songcore::CHORD_NOTE_MAX + 1;
+    return cleared;
+}
 
 ChordKeyResult chord_toggle_key(songcore::Chord& chord, int semis) {
     if (semis <= 0) return ChordKeyResult::ROOT;

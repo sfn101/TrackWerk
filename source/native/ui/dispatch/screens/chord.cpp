@@ -147,10 +147,11 @@ void InputDispatcher::chord_row_action() {
         return;
     }
 
-    // A on a `--` NOTE row: the next note comes back, at what A+B last cleared. Four at most.
+    // A on a `--` NOTE row: the next note comes back, at what A+B last cleared, or the next free one above
+    // when the chord has that note by now. Four at most.
     const int k = chord_row_note(s_.chordCursorRow);
     if (k > 0 && k >= static_cast<int>(chord.notes.size()) && chord.notes.size() < songcore::CHORD_MAX_NOTES) {
-        chord.notes.push_back(s_.chordCleared);
+        chord.notes.push_back(chord_returning_note(chord, s_.chordCleared));
         s_.chordCursorRow = CHORD_NOTE_ROW + static_cast<int>(chord.notes.size()) - 1;
         mark_modified();
     }

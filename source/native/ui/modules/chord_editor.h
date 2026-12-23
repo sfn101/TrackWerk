@@ -82,6 +82,9 @@ public:
 enum class ChordKeyResult { ADDED, REMOVED, ROOT, FULL };
 ChordKeyResult chord_toggle_key(songcore::Chord& chord, int semis);
 
+// The note A brings back on a `--` row: the one last cleared, or the next one up the chord does not have.
+int chord_returning_note(const songcore::Chord& chord, int cleared);
+
 // The song's default scale (slot 00 in the song KEY) as pitch classes from C: bit n = n semitones above C.
 unsigned chord_scale_mask(const songcore::Project& p);
 

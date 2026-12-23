@@ -221,7 +221,7 @@ struct AppState {
     int currentTable      = 0;
     int currentGroove     = 0;
     int currentScale      = 0;   // which of the 16 slots the SCALE screen is showing, 0-15
-    int currentChord      = 0;   // which of the song's 16 chords the CHORD screen is showing
+    int currentChord      = 0;   // which of the song's 64 chords the CHORD screen is showing
 
     // ── Playback, read back each frame ───────────────────────────────────────────────────────────
     // One playhead per track, each independent (ui/playhead.h).

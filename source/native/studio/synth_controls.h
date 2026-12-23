@@ -32,7 +32,7 @@ ControlRole synth_macro_role(int model, int index);
 // TEXT (FROGGY's words, typed on the keyboard) or NOTCHED (a LIST whose choices are one hardware dial's clicks, such
 // as Braids' 0..15 settings: a knob that turns in those clicks; its choices and values are the LIST's).
 enum class ControlKind { CONTINUOUS, LIST, SWITCH, TEXT, NOTCHED };
-inline constexpr int kMaxChoices = 64;
+inline constexpr int kMaxChoices = 256;   // one per stored value: M1 has 100 programs
 ControlKind synth_control_kind(int model, int index);
 // A LIST or SWITCH control's choices: the stored value of each (0..255), lowest first; returns how many
 // (0 for CONTINUOUS and TEXT). `values` holds at least kMaxChoices.

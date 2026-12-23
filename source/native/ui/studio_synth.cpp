@@ -8,6 +8,7 @@
 #include <cstring>
 #include "studio/synth_params.h"
 #include "studio/folder_synth.h"
+#include "studio/synth_groups.h"
 #include "songcore/note_tables.h"
 #include "songcore/engine_setup.h"
 #include <algorithm>
@@ -301,48 +302,34 @@ int listed_index(int model){
  for(int i=0;i<studio::folder_built_count();++i)if(studio::folder_built_model(i)==model)return studio::model_count()+i;
  return 0;
 }
-// DX7 is a folder synth listed under Vintage Chips, in FM SYSEX's place; Added Synths has the others.
-bool dx7_built(){return studio::folder_synth(studio::kDx7Model)!=nullptr;}
-int added_count(){return studio::folder_built_count()-(dx7_built()?1:0);}
-const int* added_models(){
- static int models[256]{};
- int n=0;
- for(int i=0;i<studio::folder_built_count()&&n<256;++i)
-  if(studio::folder_built_model(i)!=studio::kDx7Model)models[n++]=studio::folder_built_model(i);
- return models;
 }
-}
-const std::array<StudioSynthModelGroup,13>& studio_synth_model_groups(){
- constexpr int gravityStart=studio::kOctaveOrbitModel+1;
- constexpr int spectralStart=studio::kSpectralFirstModel;
- // The tabs are for finding a sound, not for remembering where it came from: a sung voice and a croaking frog sit
- // together under Voices, the bass engines under Low End. The model IDs never move; a tab lists them.
- static constexpr int voices[]={studio::kFormantChoirModel,studio::kFrogVoiceModel,studio::kSingFrogModel};
- static constexpr int lowEnd[]={studio::kDubSirenModel,studio::kAcidBoxModel,studio::kReeseBassModel};
- // FM SYSEX retired: songs that use it open with the DX7 (specs/fm-sysex-retire.md); listed only without it.
- static constexpr int vintage[]={studio::kSidChipModel,studio::kDcoPolyModel,studio::kDx7Model};
- static constexpr int vintageNoDx7[]={studio::kSidChipModel,studio::kDcoPolyModel,studio::kFmSysexModel};
- static const std::array<StudioSynthModelGroup,13> groups{{
-  {"Sample Granular",kSampleGranularModel,1},
-  {"Plaits: Macro",0,24},
-  {"Braids: Digital",24,48},
-  {"Rings: Strings",72,6},
-  {"Elements: Modal",78,16},
-  {"Grain Oscillators",94,8},
-  {"Studio DSP",102,std::min(studio::model_count(),gravityStart)-102},
-  {"Gravity",gravityStart,std::max(0,std::min(studio::model_count(),spectralStart)-gravityStart)},
-  {"Spectral",spectralStart,std::max(0,std::min(studio::model_count(),studio::kVoiceFirstModel)-spectralStart)},
-  {"Voices and Frogs",studio::kFormantChoirModel,3,voices},
-  {"Vintage Chips",studio::kSidChipModel,3,dx7_built()?vintage:vintageNoDx7},
-  {"Low End and Sirens",studio::kDubSirenModel,3,lowEnd},
-  {"Added Synths",studio::kFirstFolderModel,added_count(),added_models()},   // hidden while empty
- }};
+// The tabs are for finding a sound: the purpose groups of studio/synth_groups.h, after Sample Granular. EXTRA SYNTHS
+// are not offered (songs that use one still play), and a group with no synth in this build has no tab.
+const std::array<StudioSynthModelGroup,kStudioSynthTabs>& studio_synth_model_groups(){
+ static int models[studio::kGroupExtra][256]{};
+ static const std::array<StudioSynthModelGroup,kStudioSynthTabs> groups=[]{
+  std::array<StudioSynthModelGroup,kStudioSynthTabs> g{};
+  int counts[studio::kGroupExtra]{};
+  for(int i=0;i<listed_count();++i){
+   const int m=listed_model(i);
+   const int group=studio::synth_group(m);
+   if(group<0||group>=studio::kGroupExtra||counts[group]>=256)continue;
+   models[group][counts[group]++]=m;
+  }
+  g[0]={"Sample Granular",kSampleGranularModel,1};
+  int tabs=1;
+  for(int k=0;k<studio::kGroupExtra;++k)
+   if(counts[k])g[static_cast<size_t>(tabs++)]={studio::synth_group_name(k),models[k][0],counts[k],models[k]};
+  return g;
+ }();
  return groups;
 }
 
 int studio_synth_model_group_count(){
  const auto& groups=studio_synth_model_groups();
- return static_cast<int>(groups.size())-(groups.back().count==0?1:0);   // an empty last tab stays hidden
+ int n=0;
+ while(n<static_cast<int>(groups.size())&&groups[static_cast<size_t>(n)].name)++n;
+ return n;
 }
 
 int studio_synth_model_group(int model){
@@ -751,8 +738,12 @@ void studio_synth_edit(AppState& s,songcore::SongcoreHost& host,AudioEngine& eng
   // UI-only selector entry0 is Sample Granular. Old oscillator IDs and URIs never move.
   const bool wasGranular=sample_granular_studio(s);const int old=wasGranular?0:listed_index(s.studioModel)+1;
   int selected=coarse&&direction<0?0:std::clamp(old+direction,0,listed_count());
-  if(selected>0&&dx7_built()&&listed_model(selected-1)==studio::kFmSysexModel)   // retired: stepped over
-   selected=std::clamp(selected+(direction<0?-1:1),0,listed_count());
+  // EXTRA SYNTHS (studio/synth_groups.h) are stepped over; the slot's own model stays where it is if all ahead are.
+  while(selected>0&&selected<=listed_count()&&studio::synth_is_extra(listed_model(selected-1))){
+   const int next=selected+(direction<0?-1:1);
+   if(next<0||next>listed_count()){selected=old;break;}
+   selected=next;
+  }
   select_model(s,host,engine,selected==0?kSampleGranularModel:listed_model(selected-1));return;
  }
  if(sample_granular_studio(s)){sample_granular_edit(s,host,row,direction,coarse);return;}

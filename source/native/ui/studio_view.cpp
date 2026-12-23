@@ -14,6 +14,7 @@
 #include "ui/studio_synth_picker.h"
 #include "ui/studio_workspace.h"
 #include "studio/synth.h"
+#include "studio/synth_groups.h"
 #include "studio/rack.h"
 #include "studio/punch.h"
 #include "ui/modules/theme_editor.h"
@@ -58,13 +59,28 @@ void studio_card(Canvas& c,int x,int y,int w,int h,const Theme& t,bool focus=fal
  c.fill_rect(x+8,y+h-2,w-16,1,0x34000000u);
  if(focus)c.fill_rect(x+10,y+3,w-20,1,with_alpha(t.rowCursor,.19f));
 }
-int synth_family(int model){return std::max(0,studio_synth_model_group(model)-1);}
+// The engine family a model's tint, emblem and control sheet come from: the picker's old tabs (Plaits, Braids, Rings,
+// Elements, Grain, Studio DSP, Gravity, Spectral, Voices, Vintage, Low End, Added), kept when the tabs became purposes.
+int synth_family(int model){
+ if(model<24)return 0;
+ if(model<72)return 1;
+ if(model<78)return 2;
+ if(model<94)return 3;
+ if(model<102)return 4;
+ if(model<studio::kGravityFirstModel)return 5;
+ if(studio::is_gravity_model(model))return 6;
+ if(studio::is_spectral_model(model))return 7;
+ if(model==studio::kFormantChoirModel||model==studio::kFrogVoiceModel||model==studio::kSingFrogModel)return 8;
+ if(model==studio::kDubSirenModel||model==studio::kAcidBoxModel||model==studio::kReeseBassModel)return 10;
+ if(model<studio::kFirstFolderModel||model==studio::kDx7Model)return 9;
+ return 11;
+}
 Theme synth_theme(const AppState& s){
  Theme t=s.theme;
  // One tint per family after Sample Granular (synth_family). Spectral and Voice were missing before
  // 1.1.0-dev.2 patch 0062: a Spectral model read past the end of this table.
  static constexpr Argb colors[]={0xFF5CD8D0,0xFFB699F3,0xFF78B7EE,0xFFE4BD7A,0xFF8FDEA6,0xFFE89BBE,0xFFE8A37A,0xFF9FC4F8,0xFFF0A0A8,0xFFB8E07A,0xFFFF9A5E,0xFFC8C8D8};
- static_assert(std::size(colors)==std::tuple_size_v<std::remove_reference_t<decltype(studio_synth_model_groups())>>-1);
+ static_assert(std::size(colors)==12);   // synth_family's 12 families
  if(t.name!="MONO"&&t.name.find("OLED")==std::string::npos)
   t.rowCursor=mix(t.rowCursor,colors[synth_family(s.studioModel)],t.name=="STUDIO"||t.name=="GRAPHITE"||t.name=="CARBON"?.52f:.20f);
  return t;
@@ -131,7 +147,7 @@ void engine_diagram(Canvas& c,int family,int x,int y,Argb color){
 }
 // One line on what a model is for, shown under its name and in the model list. nullptr: no line of its own.
 enum class SynthSheet { Blocks, Knob, Lcd, Bars };
-// The control sheet of a family (the index of its tab).
+// The control sheet of a family (synth_family + 1: the old tab index).
 SynthSheet synth_sheet(int group){
  switch(group){
   case 2:case 10:return SynthSheet::Lcd;     // Braids (digital), Vintage Chips
@@ -151,7 +167,7 @@ const char* model_blurb(int model){
  if(model==studio::kSingFrogModel)return "Sings the words you type";
  if(model==studio::kAcidBoxModel)return "Squelchy acid bass with accent";
  if(model==studio::kReeseBassModel)return "Wide detuned bass that beats and moves";
- return nullptr;
+ return studio::synth_label(model);   // what it is and what it is for
 }
 const char* gravity_description(int model){
  switch(model-studio::kGravityFirstModel){
@@ -622,7 +638,7 @@ void synth_page(Canvas& c,const AppState& s){
  studio_card(c,16,248,608,105,t);
  // Each family has its own control sheet: knobs for the resonators and the low end, an LCD for the digital and chip
  // engines, a bar graph for the spectral ones, the plain blocks for the rest. The numbers and the cursor stay the same.
- const SynthSheet sheet=frogFirst?SynthSheet::Blocks:synth_sheet(studio_synth_model_group(s.studioModel));
+ const SynthSheet sheet=frogFirst?SynthSheet::Blocks:synth_sheet(synth_family(s.studioModel)+1);
  for(int i=0;i<controls;++i){
   const int x=16+i*cellWidth;
   const bool selected=s.studioRow==i+3;
@@ -773,7 +789,7 @@ void synth_picker_page(Canvas& c,const AppState& s){
   studio_card(c,modelX,153,422,259,t);
   const auto& group=groups[picker.group];
   const int highlighted=studio_synth_group_model(group,picker.item);
-  constexpr int visible=8;
+  constexpr int visible=7;   // the eighth row would sit under the synth's label line
   const int first=std::clamp(picker.item-visible/2,0,std::max(0,group.count-visible));
   const int active=sample_granular_studio(s)?kSampleGranularModel:s.studioModel;
   for(int i=first;i<std::min(group.count,first+visible);++i){
@@ -795,7 +811,7 @@ void synth_picker_page(Canvas& c,const AppState& s){
    label(c,position,modelX+20,390,t.textParam,111);
    synth_diagram(c,highlighted,modelX+324,384,t.rowCursor);
   }
-  if(focusHint)label(c,"Left / Right: Family    Up / Down: Model    R: Sample Granular",22,435,t.textParam,596);
+  if(focusHint)label(c,"Left / Right: Group    Up / Down: Synth    R: Sample Granular",22,435,t.textParam,596);
  }else{
   sound_tabs(c,s,t);
   if(picker.tab==SoundTab::MODEL){

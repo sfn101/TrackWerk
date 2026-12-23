@@ -1,6 +1,8 @@
 # Warm console themes
 
-Status: roadmap, design agreed in conversation 2026-11-25. Not started.
+Status: built 2026-12-23; design agreed in conversation 2026-11-25.
+
+Choices made while building: material Flat for the three dark themes and Paper Fiber for CORAL DAY *(default)*; the dark themes' meters climb from cream through apricot to coral *(default)*; no paired font, each keeps the user's own *(default)*. The theme editor marks CORAL DAY's cursor and selection colours as close to each other; they are the agreed colours, so they stay.
 
 ## Goal
 

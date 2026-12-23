@@ -1846,7 +1846,7 @@ The Appearance page has four rows:
 | Typeface | The lettering of the grid, Studio, browser and sample editor: CLASSIC and 16 others. It does not change the palette. |
 | Motion | ON / OFF. ON animates the cursor, lists, tabs and the Studio pictures. OFF keeps the interface still; the playing row stays marked. |
 
-The DAYLIGHT family (NEWSPRINT, SUNNY LCD, WHITE PRINT, HIGH CONTRAST) has light backgrounds for a screen used outdoors. A design choice never changes the song. THEME still opens the THEME EDITOR for single colours.
+The DAYLIGHT family (NEWSPRINT, SUNNY LCD, WHITE PRINT, HIGH CONTRAST) has light backgrounds for a screen used outdoors. CORAL CONSOLE, CREAM KEYS and CORAL OLED are calm, warm dark themes with cream text and a coral accent; CORAL DAY is their light version. A design choice never changes the song. THEME still opens the THEME EDITOR for single colours.
 
 ### Wide mode (16:9)
 
@@ -1900,7 +1900,7 @@ The top row lets you cycle through built-in themes and save or load custom theme
 
 | Cursor position (channel) | Action |
 |---|---|
-| 0 — theme name | A+LEFT/RIGHT to cycle built-in themes: CLASSIC, AMBER, BLUE, MONO, BUBBLEGUM, BLUE OLED, AMBER OLED |
+| 0 — theme name | A+LEFT/RIGHT to cycle built-in themes: CLASSIC, AMBER, BLUE, MONO, BUBBLEGUM, BLUE OLED, AMBER OLED, CORAL CONSOLE, CREAM KEYS, CORAL OLED, CORAL DAY and the rest |
 | 1 — SAVE | Press A to save the current theme to a `.ptt` file |
 | 2 — LOAD | Press A to load a theme from a `.ptt` file |
 
@@ -1953,6 +1953,10 @@ ROW CURSOR and ROW SELECT are the two blocks text is read *against*, so pick the
 | AMBER | Warm amber/orange tones, reminiscent of an old CRT monitor |
 | BLUE | Cool blue tones throughout, from deep navy rows to a pale sky-blue header |
 | MONO | Grayscale — pure black/white/grey, no color |
+| CORAL CONSOLE | Warm graphite, cream text, coral cursor, apricot selection |
+| CREAM KEYS | The same graphite with a cream cursor and coral titles |
+| CORAL OLED | CORAL CONSOLE on true black, for OLED screens |
+| CORAL DAY | Cream paper, dark ink and a deep coral cursor, for daylight |
 
 ---
 
@@ -3167,7 +3171,7 @@ Swap `VTR` for `VMV` to fade the whole mix instead, or for `REV` to open a rever
 
 1. Navigate to SETTINGS (PROJECT → SETTINGS row → A).
 2. Move to the THEME row and press **A** to open the THEME EDITOR.
-3. On row 0, use A+LEFT/RIGHT on the theme name to cycle through built-in themes (CLASSIC, AMBER, BLUE, MONO, BUBBLEGUM, BLUE OLED, AMBER OLED).
+3. On row 0, use A+LEFT/RIGHT on the theme name to cycle through built-in themes (CLASSIC, AMBER, BLUE, MONO, BUBBLEGUM, BLUE OLED, AMBER OLED, CORAL CONSOLE, CREAM KEYS, CORAL OLED, CORAL DAY and the rest).
 4. Move down to any color row, then LEFT/RIGHT to select R/G/B, and A+LEFT/RIGHT to adjust.
 5. When you are happy with the look, move back to row 0, move RIGHT to SAVE, and press A.
 

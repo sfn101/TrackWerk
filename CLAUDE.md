@@ -62,7 +62,7 @@ Use the `win-build-loop` skill for the build → fix → run loop.
 
 `specs/ROADMAP.md` is the order of work. When asked to "start" or "continue" without a named task, take the first item not marked Done, read its spec, and build from it. When an item is finished (built, tested on Windows, CI green), mark it Done in the roadmap in the same branch.
 
-New features start with a `grill-me` session. Once the user confirms the design, write it to `specs/<feature-name>.md`: the goal, the controls and screens, file-format and platform effects, and what's out of scope. Then build from that spec. Bug fixes from `AUDIT.md` skip this step.
+**For now (the user's decision, 2026-12-23) there is no `grill-me`:** Claude writes a missing spec itself from the agreed notes, memory and the code, marks the choices it made *(default)*, and builds from it. Code follows the ponytail rules (the smallest complete change). A spec holds the goal, the controls and screens, file-format and platform effects, and what's out of scope. Then build from that spec. Bug fixes from `AUDIT.md` skip this step.
 
 ## Help and info text
 

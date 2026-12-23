@@ -21,7 +21,7 @@ struct Bank {
 
 struct Set {
     std::vector<int16_t> pcm;            // the decoded PCM space, chip A then chip B
-    // Reverb type programs (chip_reverb.h), 94 words each: types 1-16 from the program EPROM (empty if its table
+    // Reverb type programs (chip_reverb.h, removed 2026-12-23 as unused; in git history), 94 words each: types 1-16 from the program EPROM (empty if its table
     // isn't where v2.22 and the D-550 keep it), types 17-32 from the patch's bank (Bank::reverbs).
     std::vector<uint16_t> romReverbs;
     // The program of `type` (0..31) for a patch of bank `b`, or nullptr. shortcut: a type 17-32 its bank lacks plays

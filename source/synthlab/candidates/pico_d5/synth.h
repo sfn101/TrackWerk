@@ -30,7 +30,7 @@ namespace tw_synth_pico_d5 {
 // Two tones of 2 slots each: one note, and its release under the next.
 class Engine {
 public:
-    // `reverb`: unused (the D-50 chip's type programs, chip_reverb.h); upstream's own reverb plays, as in the creator's
+    // `reverb`: unused (the D-50 chip's type programs; chip_reverb.h removed 2026-12-23, in git history); upstream's own reverb plays, as in the creator's
     // engine.
     void play(const d5::PatchSpec& spec, const uint16_t* reverb) {
         (void)reverb;

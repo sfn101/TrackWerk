@@ -37,6 +37,7 @@ Started 2026-12-06. Synth work happens in the Synth Lab first (owner's decision,
 
 ## Waiting for the app's synth pages to change
 
+- Multi-engine synths and the ENGINE row (items 8, 8b, 8c): `specs/app-engine-picker.md`, roadmap item 23. EXTRA SYNTHS import: `specs/extra-synths.md`, item 23a.
 - Eight MODs with three destinations each, synth destinations (MAC A/B/C, P1..P16): `specs/synth-envelopes-and-mods.md`, roadmap item next to the Advanced Synth Studio.
 
 ## Synth fixes (owner's tests, from 2026-12-06)

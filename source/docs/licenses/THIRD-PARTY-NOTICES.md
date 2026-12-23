@@ -255,17 +255,11 @@ notice ships with the app.
 
 ## vhla-synth, D-550 reverb model — GPL-3.0-or-later (**Synth Lab candidate**: not in the app until its folder moves in)
 
-Used for: PICO D5's reverb (`source/synthlab/candidates/pico_d5/chip_reverb.h`), a port of the behavioural model
-of the D-50/D-550 reverb chip (MB87126) in `model/emu/reverb.h` of
-[sittner/vhla-synth](https://github.com/sittner/vhla-synth), commit `f0ef817e1094`, and the record layout of
-its type programs from `model/tools/reverbprog.py`. Copyright (C) 2026 Sascha Ittner. Same licence as TrackWerk
-(GPL-3.0-or-later). No data is taken: the programs are read at run time from the user's own D-50 program EPROM and
-SysEx bank dumps. If the folder moves into `native/studio/synths/`, this notice ships with the app.
-
-Also used for: PICO D5's chorus (`Chorus` in `source/synthlab/candidates/pico_d5/upstream/include/d5_engine/d5_effects.h`),
-which follows the signal equations of the behavioural model of the chorus chip (MB87137) in `model/emu/chorus.h`
-and the measurements in `docs/mb87137.md` (tap delays, gains, LFO and balance laws), same commit and licence. Its
-chip program ROM is not used; the per-type values are written as measured behaviour, not copied register words.
+Used for: reading PICO D5's reverb type programs from the user's own D-50 program EPROM (`source/synthlab/candidates/pico_d5/rom.cpp`),
+following the record layout in `docs/mb87126.md` and `model/tools/reverbprog.py` of
+[sittner/vhla-synth](https://github.com/sittner/vhla-synth), commit `f0ef817e1094`. Copyright (C) 2026 Sascha Ittner. Same licence as
+TrackWerk (GPL-3.0-or-later). No data is taken. Its reverb and chorus models are no longer used (removed 2026-12-23: PICO D5 plays
+its creator's own effects). If the folder moves into `native/studio/synths/`, this notice ships with the app.
 
 ---
 

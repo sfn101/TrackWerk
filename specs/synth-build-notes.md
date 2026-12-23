@@ -657,7 +657,7 @@ Both stay in the Lab until the user picks one at the listen; the other is remove
 | 140 | ANALOG CLAP | -24.7 | -2.7 | +12.7 | -20.0 | -1.0 |
 | 141 | ANALOG PERC | -24.7 | -3.1 | +21.8 | -14.0 | -1.0 |
 | 124 | CROAKER | -24.0 | -4.5 | +14.2 | -12.5 | -1.0 |
-| 107 | S KARPLUS NYLON | -23.7 | -4.4 | +14.1 | -12.2 | -1.0 |
+| 107 | S KARPLUS NYLON (measured before its 2026-12-22 rebuild) | -23.7 | -4.4 | +14.1 | -12.2 | -1.0 |
 | 172 | D500 | -23.6 | -5.0 | +12.0 | -12.0 | -1.0 |
 | 90 | E BOWED CHORD | -23.0 | -5.4 | +12.6 | -12.3 | -1.0 |
 | 4 | P DX BANK C | -22.5 | -1.2 | +19.8 | -13.9 | -1.0 |

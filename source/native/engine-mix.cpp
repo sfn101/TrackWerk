@@ -328,6 +328,10 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
                               note.tableId, effectiveTicRates, note.noteOctave, note.notePitch, startRows);
             studioVoices[v].start(liveStudioCode(note.sampleId));
             studioVoices[v].set_note_index(lyricNotes[note.sampleId&255]++);
+            // note.volume is the velocity curve, (v/127)^2. A synth that sets its level from velocity itself (as the
+            // hardware it copies) gets the velocity, and the voice's level drops that curve so it isn't applied twice.
+            studioVoices[v].set_velocity(std::sqrt(std::clamp(note.volume, 0.f, 1.f)));
+            if(studioVoices[v].owns_velocity()){voices[v].params.setBase(PARAM_VOL,1.f);voices[v].modDestValues[PARAM_VOL]=voices[v].prevModDestValues[PARAM_VOL]=note.phraseVolume;}
             lyricNotesShown[note.sampleId&255].store(lyricNotes[note.sampleId&255],std::memory_order_relaxed);
             if(studioVoices[v].active())voices[v].studioTuneRatio=songcore::detune_multiplier(instrumentParams[note.sampleId].studioDetune);
             voices[v].setChord(chordSemis, studioVoices[v].active() ? 0 : chordCount, strumWait);

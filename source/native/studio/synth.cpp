@@ -888,7 +888,7 @@ int uri_code(const char* p){
 struct Synth::State {
  plaits::Voice plaits{}; braids::MacroOscillator braids{};
  rings::Part rings{}; elements::Part elements{}; extra::Voice additional{}; SpectralAdditive spectral{}; SpectralFreeze freeze; SpectralMorph morph; FormantChoir choir; SidChip sid; DcoPoly dco; DubSiren dub; FrogVoice frog; SingFrog singer; AcidBox acid; ReeseBass reese; FmSysexVoice fm;
- uint8_t lyric[sing::kPackedSize]{},defaultLyric[sing::kPackedSize]{}; bool lyricSet=false; uint32_t noteIndex=0; float micSmooth=0.f;
+ uint8_t lyric[sing::kPackedSize]{},defaultLyric[sing::kPackedSize]{}; bool lyricSet=false; uint32_t noteIndex=0; float micSmooth=0.f; float velocity=1.f;
  fm_sysex::PackedVoice fmVoice{}; bool fmVoiceSet=false;
  alignas(8) char memory[65536]{};
  // The folder synth's voice, made here (placement new) when one of its notes starts; folderModel -1 = none.
@@ -947,10 +947,11 @@ struct Synth::State {
    if(folderModel!=model){folder_drop();std::memset(folderMemory->bytes,0,f->voiceBytes);folderVoice=f->construct(folderMemory->bytes);folderModel=model;strike=true;}
    const bool named=!(code&kCustomFlag)&&var>=0&&var<f->presetCount;
    if(named){const auto& m=f->presets[var].macros;a=m[0]/255.f;b=m[1]/255.f;c=m[2]/255.f;}
+   if(f->velocityMacro==0)a*=velocity;else if(f->velocityMacro==1)b*=velocity;else if(f->velocityMacro==2)c*=velocity;
    for(int i=0;i<f->controlCount;++i)
     folderControls[i]=params[i]>=0?params[i]:named&&f->presets[var].controls?f->presets[var].controls[i]:f->controls[i].def;
    folderVoice->set_patch(fmVoiceSet?fmVoice.data():nullptr);   // DX7: the voice the instrument keeps
-   if(strike)folderVoice->start(hz);
+   if(strike){folderVoice->set_velocity(velocity);folderVoice->start(hz);}
    if(releaseEdge&&f->ownsRelease)folderVoice->release();
    folderVoice->render(out,size,hz,a,b,c,folderControls);
    for(int i=0;i<size;++i)out[i]=std::isfinite(out[i])?std::clamp(out[i],-2.f,2.f):0.f;
@@ -1189,7 +1190,7 @@ struct Synth::State {
    spectral.render(out,24,hz,a,b,c,spectral_partials(sp(2)),sp(3),sp(4),sp(5));size=24;
   }else{
    const int extraModel=model-legacyModels-elementsProfiles;
-   if(strike)additional.start(extraModel,a,b,c);
+   if(strike){additional.set_velocity(velocity);additional.start(extraModel,a,b,c);}
    additional.update(a,b,c,params);
    if(is_gravity_model(model)){
     additional.set_gravity_scale(params[2]<0?gravity_default_scale(model):gravity_scale_index(params[2]));
@@ -1211,7 +1212,7 @@ struct Synth::State {
 Synth::Synth():s_(new State){}
 Synth::~Synth()=default;
 void Synth::reset(){s_->~State();new(s_.get()) State;code_=-1;}
-void Synth::start(int code){code_=valid_code(code)?code:-1;s_->clock.restart(s_->size);std::fill(std::begin(s_->out),std::end(s_->out),0.f);std::fill(std::begin(s_->outR),std::end(s_->outR),0.f);s_->lastRight=0;s_->strike=true;s_->triggerBlocks=7;s_->transitionRemaining=0;s_->lastOutput=0;s_->silentSamples=0;s_->limEnv=0;s_->limHold=0;s_->released=s_->releaseEdge=false;s_->params=default_synth_params();}
+void Synth::start(int code){code_=valid_code(code)?code:-1;s_->clock.restart(s_->size);std::fill(std::begin(s_->out),std::end(s_->out),0.f);std::fill(std::begin(s_->outR),std::end(s_->outR),0.f);s_->lastRight=0;s_->strike=true;s_->triggerBlocks=7;s_->transitionRemaining=0;s_->lastOutput=0;s_->silentSamples=0;s_->limEnv=0;s_->limHold=0;s_->released=s_->releaseEdge=false;s_->params=default_synth_params();s_->velocity=1.f;}
 void Synth::update(int code,const SynthParams& params){
  if(!valid_code(code))return;
  if(code!=code_){
@@ -1267,6 +1268,13 @@ void Synth::set_lyric(const uint8_t* packed){
  s_->lyricSet=true;
 }
 void Synth::set_note_index(uint32_t index){s_->noteIndex=index;}
+void Synth::set_velocity(float velocity){s_->velocity=std::isfinite(velocity)?std::clamp(velocity,0.f,1.f):1.f;}
+bool Synth::owns_velocity() const{
+ if(code_<0)return false;
+ const int model=model_id(code_);
+ const auto* f=model>=kFirstFolderModel?folder_synth(model):nullptr;
+ return f&&f->ownsVelocity;
+}
 void fm_factory_voice(int model,int bank,int voice,uint8_t* out){
  if(model==kDx7Model)dx7_factory_voice(bank,voice,out);
  else fm_builtin_voice(bank,voice,out);

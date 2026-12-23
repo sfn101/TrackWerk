@@ -443,9 +443,11 @@ std::vector<float> render_part(int model, const Part& p, double spb, size_t fram
             Voice v;
             v.s = std::make_unique<studio::Synth>();
             v.s->start(code);
+            v.s->set_velocity(std::clamp(n.v, 1, 127) / 127.f);
             v.s->update(code, params);
             v.hz = static_cast<float>(440.0 * std::pow(2.0, (n.p - 69 + p.tuneCents / 100.0) / 12.0));
-            v.g = static_cast<float>(std::pow(std::clamp(n.v, 1, 127) / 127.0, 1.5) * p.gain);
+            // A synth that copies a real instrument's velocity response sets its own level from it.
+            v.g = static_cast<float>((v.s->owns_velocity() ? 1.0 : std::pow(std::clamp(n.v, 1, 127) / 127.0, 1.5)) * p.gain);
             v.off = std::llround((n.t + n.d) * spb * kRate);
             live.push_back(std::move(v));
         }

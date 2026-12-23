@@ -163,6 +163,12 @@ public:
  // and the number of the note being started (the engine counts notes per instrument).
  void set_lyric(const uint8_t* packed);
  void set_note_index(uint32_t index);
+ // The started note's velocity, 0..1, after start() (which sets 1: full). The models that copy a real
+ // instrument (PIANO, PICO D5, PICO M1, ACCORDION, S KARPLUS NYLON) shape their tone from it; the rest ignore it.
+ void set_velocity(float velocity);
+ // Whether the model sets the note's level from its velocity itself (FolderSynthInfo::ownsVelocity): the host
+ // must then not scale the level by the velocity as well. Fixed per model.
+ bool owns_velocity() const;
  // SP FREEZE's source PCM, lent for one rendering section. The voice reads it only while the loan
  // lives; the destructor ends it on every way out of the scope (early returns included). The engine
  // opens a loan only inside a piece it mixes under the sample-edit lock.

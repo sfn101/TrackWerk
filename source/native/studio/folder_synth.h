@@ -55,6 +55,9 @@ public:
     // A stereo synth (FolderSynthInfo::stereo): right after each render(), the same `frames` of the right channel;
     // render()'s `out` is then the left. Mono synths never get it.
     virtual void render_right(float* out, int frames) { (void)out; (void)frames; }
+    // The note's velocity, 0..1 (1: full, as a note without a V column), right before start(). A synth whose
+    // info says ownsVelocity shapes its level and tone from it; the others may ignore it.
+    virtual void set_velocity(float velocity) { (void)velocity; }
 };
 
 struct FolderSynthInfo {
@@ -77,6 +80,11 @@ struct FolderSynthInfo {
                                              // its second note with a fresh voice's second note (the same seed)
     const RomSpec* rom = nullptr;            // plays from the user's ROM files (rom_set.h); silent until they load
     bool        stereo = false;              // renders left and right (render_right); the host keeps both
+    // Velocity, as the hardware: the synth sets the note's level (and tone) from it, so the host does not also
+    // scale the level by it. velocityMacro >= 0: that macro is the strike velocity; the host multiplies it by
+    // each note's velocity (a note at full velocity plays the macro as before).
+    bool        ownsVelocity = false;
+    int         velocityMacro = -1;
 };
 
 inline constexpr int kFirstFolderModel = 128;   // built-in models are 0..127

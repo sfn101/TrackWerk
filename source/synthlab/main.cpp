@@ -7423,6 +7423,7 @@ int main(int argc, char** argv) {
     engine->onResumeRequested = [&audio] { audio.resumeStream(); };
 
     const std::string root = pt::ui::default_app_root();
+    studio::set_data_root(root);   // the folder synths' data files; the Lab reads ROMs itself (roms.h)
     pt::ui::StdFileSystem fs(root);
     Lab lab;
     {

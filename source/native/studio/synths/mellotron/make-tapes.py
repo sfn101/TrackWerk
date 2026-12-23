@@ -2,7 +2,7 @@
 # Documents\TrackWerk\Sounds\Built-in, where tapes.cpp reads them. The tapes are 7.8 MB, so they are never in git:
 # this reads them from PicoVintageSynthCollection at the commit in upstream/COMMIT (a checkout given as the
 # argument, or downloaded from GitHub).
-#   python source/synthlab/candidates/mellotron/make-tapes.py [<PicoVintageSynthCollection checkout>] [-o <file>]
+#   python source/native/studio/synths/mellotron/make-tapes.py [<PicoVintageSynthCollection checkout>] [-o <file>]
 # Recordings: Taijiguy, Mellotron M400S serial #500 (1973), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/),
 # cut to an attack plus a crossfaded loop, one per three keys, by Michi71 (tools/mt_sampleprep).
 #

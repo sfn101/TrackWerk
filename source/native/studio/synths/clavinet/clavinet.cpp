@@ -7,8 +7,6 @@
 #include "synth.h"
 
 #include <cmath>
-#include <cstdio>
-#include <memory>
 #include <new>
 
 #include "upstream/dsp.h"
@@ -18,19 +16,15 @@
 namespace tw_synth_clavinet {
 namespace {
 
-// The bank image, read once (info() is first asked off the audio thread), 16-byte aligned as HybridBank::attach needs.
+// The bank image (synth.cmake writes it from bank/clav.bank), 16-byte aligned as HybridBank::attach needs.
+alignas(16) const uint64_t kImage[] = {
+#include "clavinet_bank.inc"
+};
+static_assert(sizeof(kImage) == pmp::kHybridClavBankSize, "bank/clav.bank is not the image of upstream/hybrid_clav_bank.h");
 struct Bank {
-    struct alignas(16) Block { unsigned char bytes[16]; };
-    std::unique_ptr<Block[]> data;
     pmp::HybridBank bank;
     Bank() {
-        std::FILE* f = std::fopen(TW_CLAVINET_BANK, "rb");
-        if (!f) return;
-        const size_t n = pmp::kHybridClavBankSize;   // the image of upstream/hybrid_clav_bank.h, nothing else
-        data.reset(new Block[(n + 15) / 16]);
-        const bool whole = std::fread(data.get(), 1, n, f) == n && std::fgetc(f) == EOF;
-        std::fclose(f);
-        if (!whole || !bank.attach(reinterpret_cast<const uint8_t*>(data.get()), n)) bank = pmp::HybridBank();
+        if (!bank.attach(reinterpret_cast<const uint8_t*>(kImage), sizeof(kImage))) bank = pmp::HybridBank();
     }
 };
 const pmp::HybridBank& bank() {

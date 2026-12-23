@@ -2,7 +2,7 @@
 # Documents\TrackWerk\Sounds\Built-in, where data.cpp reads them. The samples are 9.4 MB, so they are never in git:
 # this reads them from Donald_D500 at the commit in upstream/COMMIT (a checkout given as the argument, or downloaded
 # from GitHub).
-#   python source/synthlab/candidates/d500/make-data.py [<Donald_D500 checkout>] [-o <file>]
+#   python source/native/studio/synths/d500/make-data.py [<Donald_D500 checkout>] [-o <file>]
 # Samples: cut from MuseScore_General.sf2 v0.2 (MIT; FluidR3 (c) Frank Wen, FluidR3Mono (c) Michael Cowgill,
 # adaptation (c) S. Christian Collins, see its LICENSE.md); patches: Michi71, AGPL-3.0-or-later.
 #

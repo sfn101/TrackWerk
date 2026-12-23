@@ -55,6 +55,9 @@
 #include "ui/app_state.h"
 #include "ui/fm_library.h"
 #include "ui/canvas.h"
+#include "ui/layout.h"
+#include "ui/studio.h"
+#include "ui/studio_synth_picker.h"
 #include "ui/help_text.h"
 #include "ui/modules/modulation.h"
 #include "songcore/effects.h"
@@ -2355,7 +2358,8 @@ void synth_list(Lab& lab) {
         const Slot& s = lab.slot[lab.active];
         ImGui::Indent(10.f);
         const bool selected = s.isSynth && (g ? merged_of(s.model) == g && studio::synth_group(s.model) == en.group : s.model == m);
-        const std::string label = g ? fmt("     %s (%d %s)##m%d", name.c_str(), engines, g->unit, m)
+        const std::string label = g && engines == 1 ? fmt("     %s  %s##m%d", name.c_str(), engine_name(m).c_str(), m)   // its one engine here
+                                : g ? fmt("     %s (%d %s)##m%d", name.c_str(), engines, g->unit, m)
                                     : fmt("%3d  %s##m%d", m, name.c_str(), m);
         if (ImGui::Selectable(label.c_str(), selected) && !selected) lab.pick_model(g && in_entry(en, g->home) ? g->home : m, 0);
         if (const char* about = g ? nullptr : studio::synth_label(m)) text_tooltip(about);
@@ -7393,6 +7397,9 @@ int main(int argc, char** argv) {
     // --shot-sounds <folder>: the Sound tab in a hidden window: a Winds sound loading, loaded (Tone down, a note held), the
     // categories, a missing bank, SOUNDFONT FILE.
     const std::string soundShotDir = argc > 2 && std::strcmp(argv[1], "--shot-sounds") == 0 ? argv[2] : "";
+    // --shot-groups <folder>: the synth list by purpose group as groups.bmp (a hidden, tall window), and the app's model
+    // picker drawn by its own code, one picture a group, as picker-<n>.bmp (this build has the Lab's candidates too).
+    const std::string groupsShotDir = argc > 2 && std::strcmp(argv[1], "--shot-groups") == 0 ? argv[2] : "";
     const std::string shotMidi = !shotDir.empty() && argc > 3 ? argv[3] : "";
     const Uint32 shotWaitMs = argc > 4 ? static_cast<Uint32>(std::clamp(std::atoi(argv[4]), 1, 600)) * 1000u : 4000u;
     SDL_SetMainReady();
@@ -7464,8 +7471,9 @@ int main(int argc, char** argv) {
         }
 
         SDL_Window* window = SDL_CreateWindow("TrackWerk Synth Lab", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                                              1400, synthShotDir.empty() ? 900 : 2600, SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI |
-                                              (shotDir.empty() && synthShotDir.empty() && soundShotDir.empty() ? 0 : SDL_WINDOW_HIDDEN));
+                                              groupsShotDir.empty() ? 1400 : 420, !groupsShotDir.empty() ? 4600 : synthShotDir.empty() ? 900 : 2600,
+                                              SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI |
+                                              (shotDir.empty() && synthShotDir.empty() && soundShotDir.empty() && groupsShotDir.empty() ? 0 : SDL_WINDOW_HIDDEN));
         if (!shotDir.empty()) lab.set.layout = 1;   // not saved
         int shotFrame = 0;
         std::vector<int> shotModels;
@@ -7485,6 +7493,29 @@ int main(int argc, char** argv) {
             shotStart = SDL_GetTicks();
         }
         SDL_Renderer* renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_PRESENTVSYNC | SDL_RENDERER_ACCELERATED);
+        if (!renderer) renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);   // a dummy video driver (silent shots)
+        if (!groupsShotDir.empty()) {   // the app's picker, drawn by the app's code: one picture a group
+            auto project = songcore::make_default_project();
+            pt::ui::AppState st;
+            st.project = &project;
+            st.currentScreen = pt::ui::ScreenType::SONG;
+            pt::ui::open_studio_synth(st, project.instruments[0]);
+            st.studioOpen = true;
+            st.studioTab = 0;
+            st.studioRow = 1;
+            for (int g = 0; g < pt::ui::studio_synth_model_group_count(); ++g) {
+                st.studioSynthPicker = {};
+                st.studioSynthPicker.mode = pt::ui::StudioSynthPickerMode::Model;
+                st.studioSynthPicker.group = g;
+                pt::ui::Canvas canvas;
+                pt::ui::TrackerLayout layout;
+                layout.draw(canvas, st);
+                SDL_Surface* pic = SDL_CreateRGBSurfaceWithFormatFrom(const_cast<uint32_t*>(canvas.pixels()), pt::ui::DESIGN_W,
+                    pt::ui::DESIGN_H, 32, canvas.pitch_bytes(), SDL_PIXELFORMAT_ARGB8888);
+                if (pic) SDL_SaveBMP(pic, fmt("%s/picker-%d.bmp", groupsShotDir.c_str(), g).c_str());
+                SDL_FreeSurface(pic);
+            }
+        }
         IMGUI_CHECKVERSION();
         ImGui::CreateContext();
         ImGuiIO& io = ImGui::GetIO();
@@ -7618,6 +7649,14 @@ int main(int argc, char** argv) {
             ImGui_ImplSDLRenderer2_NewFrame();
             ImGui_ImplSDL2_NewFrame();
             ImGui::NewFrame();
+            if (!groupsShotDir.empty()) {   // the synth list alone, the whole window, once every CPU is measured
+                ImGui::SetNextWindowPos(ImVec2(0, 0));
+                ImGui::SetNextWindowSize(io.DisplaySize);
+                ImGui::Begin("groups", nullptr, ImGuiWindowFlags_NoDecoration);
+                synth_list(lab);
+                ImGui::End();
+                if (gCpu.measured >= gCpu.models.size() && ++shotFrame == 5) running = false;
+            } else
             lab_frame(lab);
             if (lab.pics.draw) {
                 Pictures& p = lab.pics;
@@ -7631,6 +7670,14 @@ int main(int argc, char** argv) {
             SDL_SetRenderDrawColor(renderer, 20, 20, 24, 255);
             SDL_RenderClear(renderer);
             ImGui_ImplSDLRenderer2_RenderDrawData(ImGui::GetDrawData(), renderer);
+            if (!groupsShotDir.empty() && !running) {
+                int w = 0, h = 0;
+                SDL_GetRendererOutputSize(renderer, &w, &h);
+                SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+                if (shot && SDL_RenderReadPixels(renderer, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch) == 0)
+                    SDL_SaveBMP(shot, (groupsShotDir + "/groups.bmp").c_str());
+                SDL_FreeSurface(shot);
+            }
             if (!synthShotDir.empty()) {
                 // 50 frames a synth: pick it at 1 and play a note, save at 45 with the note still down.
                 const int f = ++shotFrame % 50;

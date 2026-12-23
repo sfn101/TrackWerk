@@ -18,6 +18,7 @@
 // For the CC-slot ids `resolve_cc_param` translates; event.h is a leaf, so no cycle.
 #include "event.h"
 #include "program.h"   // PROGRAM_SLOTS — the engine's program table is one row per instrument
+#include "../studio/synth_params.h"
 #include "../studio/sample_granular.h"
 
 namespace songcore {
@@ -164,6 +165,7 @@ struct PhraseStep {
     int  fx1Type = 0x00, fx1Value = 0x00;
     int  fx2Type = 0x00, fx2Value = 0x00;
     int  fx3Type = 0x00, fx3Value = 0x00;
+    bool fx1Off = false, fx2Off = false, fx3Off = false;   // switched off: see `as_played`
 };
 
 // The flat fx{1,2,3}{Type,Value} fields as slots 1..3. Beside the struct because both the scheduler
@@ -225,7 +227,38 @@ struct TableRow {
     int fx1Type = 0x00, fx1Value = 0x00;
     int fx2Type = 0x00, fx2Value = 0x00;
     int fx3Type = 0x00, fx3Value = 0x00;
+    bool fx1Off = false, fx2Off = false, fx3Off = false;   // switched off: see `as_played`
 };
+
+// ─── A command switched off ──────────────────────────────────────────────────────────────────────
+// R+B on a phrase or table command switches it off: it stays in its cell and in the file, and plays
+// as an empty slot. Both row types spell the fields the same way.
+// ⚠️ Playback reads a step or a table row through `as_played`. A reader that takes the raw fields
+// plays a command the user has switched off.
+
+template <typename Row> int row_fx_type(const Row& r, int slot) {
+    return slot == 1 ? r.fx1Type : slot == 2 ? r.fx2Type : slot == 3 ? r.fx3Type : 0x00;
+}
+template <typename Row> bool fx_off(const Row& r, int slot) {
+    return slot == 1 ? r.fx1Off : slot == 2 ? r.fx2Off : slot == 3 ? r.fx3Off : false;
+}
+template <typename Row> void set_fx_off(Row& r, int slot, bool off) {
+    if (slot == 1) r.fx1Off = off;
+    else if (slot == 2) r.fx2Off = off;
+    else if (slot == 3) r.fx3Off = off;
+}
+template <typename Row> Row as_played(Row r) {
+    if (r.fx1Off) { r.fx1Type = 0x00; r.fx1Value = 0x00; r.fx1Off = false; }
+    if (r.fx2Off) { r.fx2Type = 0x00; r.fx2Value = 0x00; r.fx2Off = false; }
+    if (r.fx3Off) { r.fx3Type = 0x00; r.fx3Value = 0x00; r.fx3Off = false; }
+    return r;
+}
+// An empty slot is never off, so a command later typed or pasted into it starts on.
+template <typename Row> void drop_off_from_empty(Row& r) {
+    if (r.fx1Type == 0x00) r.fx1Off = false;
+    if (r.fx2Type == 0x00) r.fx2Off = false;
+    if (r.fx3Type == 0x00) r.fx3Off = false;
+}
 
 struct Table {
     int id = 0;
@@ -451,7 +484,7 @@ struct Instrument {
     int loopStart = 0x00, loopEnd = 0xFF;
     std::optional<std::string> sampleFilePath;   // null
     // -1 keeps the engine's authored factory value; absent in older projects/presets.
-    std::array<int,16> studioSynthParams = []{std::array<int,16> p{};p.fill(-1);return p;}();
+    studio::SynthParams studioSynthParams = studio::default_synth_params();
     // FM SYSEX's own voice, 128 packed bytes in the DX7 bank layout (studio/fm_sysex.h); absent = the
     // built-in banks. Carried by the song so it sounds the same without the .syx file it came from.
     std::optional<std::array<uint8_t,128>> fmVoice;
@@ -560,6 +593,10 @@ struct Project {
     // ⚠️ RUNTIME ONLY, never saved: an incoming MIDI clock's tempo while it leads (SYNC IN); 0 = none.
     // A playback path reads `tempo_in_force()`, not `tempo`; an export plays `tempo`.
     int clockTempo = 0;
+    // ⚠️ RUNTIME ONLY, never saved: opened from a PocketTracker file and converted on load
+    // (pocket_tracker_import.h); its first SAVE warns. The report lists what did not carry over.
+    bool fromPocketTracker = false;
+    std::string pocketTrackerReport;
     int transpose = 0;
     int masterVolume = 0xFF;
     std::string m8SourceHex, m8ImportReport;

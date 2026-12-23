@@ -1,0 +1,5 @@
+ChooChooTracker (ChipNomad fork), "Fatty" 808 bass voice
+https://github.com/paiheulevrai/Choochootracker
+commit 2555cda582e7e5de1c32c8d2b57baed59c0a4941
+files: chipnomad_lib/synth/bass808_voice.h, bass808_voice.cpp (renamed .cpp.ref: reference only, not compiled)
+licence: MIT (LICENSE, read in that commit)

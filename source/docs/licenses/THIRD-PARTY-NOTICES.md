@@ -116,11 +116,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## DaisySP — MIT **and** LGPL-2.1 (mixed; see the split below)
 
-Used for: SVF filter, overdrive, decimator/bitcrush, limiter, compressor, crossfade, balance,
-ReverbSc (`native/effects/primitives/daisysp/`).
+Used for: SVF filter, the Moog ladder filter (FILTER LD), overdrive, decimator/bitcrush, limiter,
+compressor, crossfade, balance, ReverbSc (`native/effects/primitives/daisysp/`).
 
 ⚠️ **DaisySP is not uniformly MIT, and the files PocketTracker compiles land on both sides.**
-Three of the eight are LGPL-2.1 because they descend from Csound and Faust/GRAME rather than from
+Four of the nine are LGPL-2.1 because they descend from Csound and Faust/GRAME rather than from
 Electrosmith's own code. Verified by reading the banner of each compiled file:
 
 | File | Licence | Copyright |
@@ -133,10 +133,11 @@ Electrosmith's own code. Verified by reading the banner of each compiled file:
 | **`compressor`** | **LGPL-2.1** | (c) 2023 Electrosmith, Corp, GRAME, Centre National de Creation Musicale |
 | **`balance`** | **LGPL-2.1** | (c) 2023 Electrosmith, Corp, Barry Vercoe, john ffitch, Gabriel Maldonado |
 | **`reverbsc`** | **LGPL-2.1** | (c) 2023 Electrosmith, Corp, Sean Costello, Istvan Varga, Paul Batchelor |
+| **`moogladder`** | **LGPL-2.1** | (c) 2023 Electrosmith, Corp, Victor Lazzarini, John ffitch (fast tanh), Bob Moog. From DaisySP-LGPL, changed by PocketTracker (the file says how) |
 
-**On the LGPL-2.1 three:** PocketTracker as a whole is GPL-3.0-or-later. LGPL-2.1 **§3** expressly
+**On the LGPL-2.1 four:** PocketTracker as a whole is GPL-3.0-or-later. LGPL-2.1 **§3** expressly
 permits applying "the ordinary GNU General Public License" version 2 "or any later version" to a
-given copy of the library, so these three are distributed here under **GPL-3.0-or-later**, and the
+given copy of the library, so these four are distributed here under **GPL-3.0-or-later**, and the
 `LICENSE` text shipped beside this file is their governing text. There is no compatibility problem,
 but the attribution above is required.
 
@@ -170,6 +171,16 @@ SOFTWARE.
 
 ---
 
+## sst-filters — GPL-3.0-or-later, and Odin 2 — GPL-3.0
+
+Used for: the K35 filter type (`native/effects/primitives/k35-filter.h`), sst-filters' `K35Filter`, which
+it adapted from Odin 2's `Korg35Filter`; taken from PocketTracker (conanizer/pockettracker). sst-filters:
+copyright 2019-2025 the Surge Synth Team (https://github.com/surge-synthesizer/sst-filters). Odin 2:
+copyright TheWaveWarden (https://github.com/TheWaveWarden/odin2). Both GPL-3.0, the licence of this app;
+its text is `LICENSE`.
+
+---
+
 ## TinySoundFont (tsf) — MIT
 
 Used for: SF2 / SoundFont2 synthesis, with a per-channel rendering fork (`native/vendor/tsf/`).
@@ -197,6 +208,58 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+---
+
+## Dear ImGui — MIT (**Synth Lab only**: the fork's `synthlab.exe` dev tool, never in a release)
+
+Used for: the Synth Lab's window (`source/synthlab/`, `specs/synth-lab.md`). Fetched at configure time when `PT_SYNTH_LAB` is on; not in the app, the zip or the APK.
+
+```
+The MIT License (MIT)
+
+Copyright (c) 2014-2024 Omar Cornut
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+---
+
+## PicoVintageSynthCollection, MD voice — GPL-3.0-or-later (**Synth Lab candidate**: not in the app until its folder moves in)
+
+Used for: the MD MINI folder synth (`source/synthlab/candidates/md/`), the Minimoog Model D voice from
+[Michi71/PicoVintageSynthCollection](https://github.com/Michi71/PicoVintageSynthCollection), commit in
+`upstream/COMMIT`. Copyright 2026 Michi71. Same licence as TrackWerk (GPL-3.0-or-later); `upstream/LICENSE`
+is the governing text. Its ladder filter is Aaron Krajeski's variant of the Huovilainen model from
+BelaMiniMoogEmulation, stated by its author to be under no copyright. Only the voice is built: the
+collection's chorus, delay and reverb are left out. If the folder moves into `native/studio/synths/`, this
+notice ships with the app.
+
+---
+
+## vhla-synth, D-550 reverb model — GPL-3.0-or-later (**Synth Lab candidate**: not in the app until its folder moves in)
+
+Used for: reading PICO D5's reverb type programs from the user's own D-50 program EPROM (`source/synthlab/candidates/pico_d5/rom.cpp`),
+following the record layout in `docs/mb87126.md` and `model/tools/reverbprog.py` of
+[sittner/vhla-synth](https://github.com/sittner/vhla-synth), commit `f0ef817e1094`. Copyright (C) 2026 Sascha Ittner. Same licence as
+TrackWerk (GPL-3.0-or-later). No data is taken. Its reverb and chorus models are no longer used (removed 2026-12-23: PICO D5 plays
+its creator's own effects). If the folder moves into `native/studio/synths/`, this notice ships with the app.
 
 ---
 
@@ -244,6 +307,100 @@ TrackWerk is not a Mutable Instruments product.
 
 ---
 
+## Music Synthesizer for Android (msfa) — Apache-2.0
+
+Used for: the DX7 Studio model's core: operators, envelopes, algorithms, keyboard scaling, pitch
+envelope and LFO (`native/vendor/msfa/`, compiled into `pt-mutable` with the synth folder
+`native/studio/synths/dx7/`, so in **every** artifact). msfa is Google's DX7 engine
+(https://github.com/google/music-synthesizer-for-android, `f67d41d`), the engine Dexed grew from. Taken
+from PocketTracker (conanizer/pockettracker, commit `7c34f266`), which changed it.
+
+```
+Copyright 2012 Google Inc.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+     http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+```
+
+The files are changed; each change is marked in the file and listed in `native/vendor/msfa/CHANGES.md`
+(§4(b)). msfa ships no `NOTICE` file. The full Apache License 2.0 text is reproduced below, under
+Oboe and AndroidX: it travels in every artifact with this file, and covers msfa too.
+
+The DX7 voice around msfa (`native/studio/synths/dx7/fm.cpp`, `fm.h`, `fm_patch.h`, `dx7_patch.h`) is
+PocketTracker's (commit `7c34f266`), GPL-3.0, the same licence as TrackWerk.
+
+---
+
+## ymfm — BSD-3-Clause
+
+Used for: in the DX7 model's voice (`native/studio/synths/dx7/fm.cpp`) and its msfa copy
+(`compute_noise` in `native/vendor/msfa/fm_op_kernel.cc`), the chips' envelope generator and the OPM
+noise follow ymfm (https://github.com/aaronsgiles/ymfm), as PocketTracker wrote them. TrackWerk's DX7
+model plays DX7 voices only, but the code is compiled in.
+
+```
+BSD 3-Clause License
+
+Copyright (c) 2021, Aaron Giles
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+---
+
+## DX7 factory banks
+
+Used for: the DX7 model's built-in banks, `native/studio/dx7_factory.cpp`: the DX7's original factory
+banks ROM1A–ROM4B (Yamaha, 1983), 256 voices, as PocketTracker carries them (commit `7c34f266`, from
+Dave Benson's DX7 page, `sysex.tar`), the voice data unchanged. These voices have been freely shared for
+decades; no licence is stated for them, and none is claimed here.
+
+---
+
+## University of Iowa Musical Instrument Samples (classical guitar) — free use, no restrictions
+
+Used for: S KARPLUS NYLON's excitation tables and string calibration, `native/studio/nylon_tables.h`:
+derived data (loop-filter fits and 64 ms inverse-filtered pluck/body responses) from eight notes of the
+University of Iowa Electronic Music Studios' MIS guitar recordings (E2, A3, E4, B4 at mf and ff,
+https://theremin.music.uiowa.edu/MISguitar.html). The site states the samples "may be downloaded and used
+for any projects, without restrictions" (https://theremin.music.uiowa.edu/MIS.html). No recording is
+shipped as audio.
+
+---
+
 ## skoomaDust — GPL-3.0-or-later (includes APComp, BSD-3-Clause)
 
 Used for: the lo-fi DUST effect chain (`native/effects/modules/dust-chain.{h,cpp}`), contributed by
@@ -253,6 +410,23 @@ Used for: the lo-fi DUST effect chain (`native/effects/modules/dust-chain.{h,cpp
 It embeds the **APComp** FET compressor by **Alain Paul / AP Mastering**, under **BSD-3-Clause**;
 the copyright is preserved in `dust-chain.cpp`. BSD-3-Clause text as in the KissFFT section above,
 substituting that copyright holder.
+
+---
+
+## reSID — GPL-2.0-or-later
+
+Used for: three 6581 traits of SID CHIP (`native/studio/sid_chip.h`), ported from reSID by
+**Dag Lem** (Copyright (C) 1998-2010 Dag Lem, <https://github.com/libsidplayfp/resid>): the waveform DAC
+model (`build_dac_table`, an R-2R ladder at 2R/R = 2.20 without termination), the waveform zero level
+(0x380), and the measured 6581 filter cutoff points (`f0_points_6581`). No reSID source file is
+included. reSID is GPL-2.0-or-later, which allows its use under GPL-3.0-or-later, TrackWerk's licence;
+`LICENSE` is the governing text.
+
+The combined waveforms (Saw+Tri, Pulse+Saw, Pulse+Tri) follow reSIDfp's pull-down model of the chip's
+output bits (`calculatePulldown` and the `configAverage` parameters for the 6581 R3 and 8580 R5, fitted to
+samplings of real chips), from libsidplayfp 2.16's `WaveformCalculator.cpp`, Copyright 2011-2023 Leandro
+Nini, Copyright 2007-2010 Antti Lankila (<https://github.com/libsidplayfp/libsidplayfp>), GPL-2.0-or-later,
+used under GPL-3.0-or-later as above. No libsidplayfp source file is included.
 
 ---
 

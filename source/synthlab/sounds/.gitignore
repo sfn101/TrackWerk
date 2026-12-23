@@ -1,0 +1,3 @@
+# The banks are 13-38 MB each and never go in git: install-sounds.ps1 copies them from your own folder.
+*.sf2
+*.sf3

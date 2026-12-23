@@ -100,7 +100,14 @@ int pt_rename(const char* from, const char* to) {
 
     const bool fromUri = pt_path_is_uri(from);
     const bool toUri   = pt_path_is_uri(to);
-    if (!fromUri && !toUri) return std::rename(from, to);
+    if (!fromUri && !toUri) {
+#if defined(_WIN32)
+        // Windows' rename refuses a taken name; this replaces it, and a failure leaves `to` as it was.
+        return MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) ? 0 : -1;
+#else
+        return std::rename(from, to);   // POSIX replaces a taken name in one step
+#endif
+    }
 
     // Both callers rename `<path>.tmp` onto `<path>`; a mixed pair is a bug somewhere, not a copy.
     if (fromUri != toUri) return -1;

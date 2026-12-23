@@ -38,7 +38,8 @@ inline constexpr bool reverb_algo_reads_size_and_mod(int algo) {
 }
 
 inline const char* reverb_algo_name(int algo) {
-    static constexpr const char* kNames[kReverbAlgoCount] = {"OLD", "HALL", "ROOM", "PLATE", "FOIL"};
+    // Display names only: a project stores the number, so the original (0) can be shown as DEFAULT.
+    static constexpr const char* kNames[kReverbAlgoCount] = {"DEFAULT", "HALL", "ROOM", "PLATE", "FOIL"};
     return (algo >= 0 && algo < kReverbAlgoCount) ? kNames[algo] : kNames[0];
 }
 

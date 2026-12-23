@@ -1,0 +1,8 @@
+emu76489 1.24 by Mitsutaka Okazaki
+https://github.com/digital-sound-antiques/emu76489
+commit bf4ac14ac580d6276341b3b821636d2c1d1b3c52
+licence: MIT (LICENSE)
+
+Only emu76489.c and emu76489.h, unchanged. ../emu76489_build.cpp compiles the .c file as C++ inside namespace
+tw_emu76489. The voice keeps the SNG struct in its own memory and sets it up as SNG_new() does, without malloc.
+Not used: SNG_new / SNG_delete (allocation), the Game Gear stereo, save and load state.

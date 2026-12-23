@@ -1,0 +1,5 @@
+Plaits Palette (Plaits alt firmware), https://github.com/lylepmills/eurorack
+commit 0f5d155fcc3fb67753b4a4fc0217556a98b827d6 (2026-12-07)
+Files: plaits/dsp/engine2/clap_engine.h, clap_engine.cc, unchanged.
+Author: Dylan Bolink. Licence: MIT (SPDX-License-Identifier in each file; the repository's README: STM32F code MIT).
+Built on stock Plaits (vendor/mutable) through the shim in native/vendor/plaits_palette; no stock file copied.

@@ -181,12 +181,9 @@ The user tried step 1 and changed these; they replace what the sections above sa
 
 ## File format
 
-SLICE PITCH and SLICE PAN are saved in `.ptp` as an optional instrument field, `sliceSettings`: one entry per slice,
+SLICE PITCH and SLICE PAN are saved in `.twx` as an optional instrument field, `sliceSettings`: one entry per slice,
 written only when one differs from the default. Reading range-checks every value and ignores entries beyond the
 slice count.
-- **Upstream cost** (under the "our fork comes first" rule): upstream's TrackWerk ignores the field, so those slices
-  play without their pitch and pan there. Before choosing the field name and any format number, check
-  `origin/main`, as CLAUDE.md asks.
 - The WAV is not changed: its cue points still hold only the marks.
 
 ## Removed

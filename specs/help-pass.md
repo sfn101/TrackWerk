@@ -21,7 +21,7 @@ checked against what the code does now, not against older documents.
 - The VI screen and its VISUALIZER row. Check the existing entries.
 - Audit batch 1's boxes and messages: LOAD discard, SAVE overwrite, damaged-file refusals and repair.
 - Audit batches 2 and 3's messages:
-  - `FILE LOCKED: SAVED AS <name>-backup.ptp` and the read-only fallbacks;
+  - `FILE LOCKED: SAVED AS <name>-backup.twx` and the read-only fallbacks;
   - COLLECT's `_2`, `_3` names;
   - the other messages those specs added.
 - The name keyboard's first-B rule.

@@ -56,6 +56,7 @@ struct SampleEditorState {
     // 620 (min, max) pairs, one per pixel column. Refilled by the feed on zoom/scroll.
     std::vector<float> waveformData;
     std::vector<float> overviewData;  // full-sample min/max, retained while the detail view moves
+    int                audioVersion = 0;   // bumped when the audio is rewritten: the feed re-bins both
     std::string toolMessage;
 
     // ── Row 1: the view ──────────────────────────────────────────────────────────────────────────

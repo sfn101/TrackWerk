@@ -50,31 +50,35 @@ void fm_library_scan(FmLibrary& library, FileSystem& fs) {
     library = std::move(next);
 }
 
-int fm_library_bank_count(const FmLibrary& library) {
-    return studio::kFmFactoryBanks + int(library.files.size());
+int fm_library_bank_count(const FmLibrary& library, int model) {
+    return std::min(studio::kFmMaxBanks, studio::fm_factory_banks(model) + int(library.files.size()));
 }
 
-std::string fm_library_bank_label(const FmLibrary& library, int bank) {
-    if (bank >= 0 && bank < studio::kFmFactoryBanks) return std::string("Built-in ") + char('A' + bank);
-    const int file = bank - studio::kFmFactoryBanks;
+std::string fm_library_bank_label(const FmLibrary& library, int bank, int model) {
+    const int factory = studio::fm_factory_banks(model);
+    if (bank >= 0 && bank < factory)
+        return model == studio::kDx7Model ? std::string(studio::dx7_factory_bank_name(bank)) : std::string("Built-in ") + char('A' + bank);
+    const int file = bank - factory;
     if (file >= 0 && file < int(library.files.size())) return library.files[size_t(file)].name;
-    return "Bank " + std::to_string(bank - studio::kFmFactoryBanks + 1) + " (missing)";
+    return "Bank " + std::to_string(bank - factory + 1) + " (missing)";
 }
 
-int fm_library_voice_count(const FmLibrary& library, int bank) {
-    if (bank >= 0 && bank < studio::kFmFactoryBanks) return studio::fm_sysex::kVoicesPerBank;
-    const int file = bank - studio::kFmFactoryBanks;
+int fm_library_voice_count(const FmLibrary& library, int bank, int model) {
+    const int factory = studio::fm_factory_banks(model);
+    if (bank >= 0 && bank < factory) return studio::fm_sysex::kVoicesPerBank;
+    const int file = bank - factory;
     if (file >= 0 && file < int(library.files.size())) return library.files[size_t(file)].bank.count;
     return 0;
 }
 
-bool fm_library_voice(const FmLibrary& library, int bank, int voice, studio::fm_sysex::PackedVoice& out) {
-    if (voice < 0 || voice >= fm_library_voice_count(library, bank)) return false;
-    if (bank < studio::kFmFactoryBanks) {
-        studio::fm_builtin_voice(bank, voice, out.data());
+bool fm_library_voice(const FmLibrary& library, int bank, int voice, studio::fm_sysex::PackedVoice& out, int model) {
+    if (voice < 0 || voice >= fm_library_voice_count(library, bank, model)) return false;
+    const int factory = studio::fm_factory_banks(model);
+    if (bank < factory) {
+        studio::fm_factory_voice(model, bank, voice, out.data());
         return true;
     }
-    out = library.files[size_t(bank - studio::kFmFactoryBanks)].bank.voices[size_t(voice)];
+    out = library.files[size_t(bank - factory)].bank.voices[size_t(voice)];
     return true;
 }
 

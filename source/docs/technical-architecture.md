@@ -324,7 +324,7 @@ is still correct — a false answer from the trimmer means "not this layout", ne
 
 ⚠️ **Parsing a preset and owning a slot are separate jobs on separate threads.** A compressed preset
 still has to be Vorbis-decoded, which does not fit in a frame, so the parse runs on a worker and only
-the slot table's own thread chooses, evicts and publishes. The instrument goes on playing what it had
+the slot table's own thread chooses and publishes. The instrument goes on playing what it had
 until the new handle arrives. One parse runs at a time — tsf's allocator guard, its progress sink and
 its cancel are per-process hooks — and a load the user is *watching*, with a progress bar and a cancel,
 is still made synchronously on the thread that draws it.

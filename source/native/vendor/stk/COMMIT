@@ -1,0 +1,19 @@
+STK, the Synthesis ToolKit in C++ 5.0.0 (and later fixes), Perry R. Cook and Gary P. Scavone
+https://github.com/thestk/stk
+commit 6aacd357d76250bb7da2b1ddf675651828784bbc
+licence: MIT-style (LICENSE, read in that commit). Its request to send modifications to the authors is, in its own
+words, not a binding provision.
+
+Only what the Synth Lab's SHAKERS needs (Stk, Instrmnt, Shakers, SKINImsg), unchanged in include/ and src/ except
+where marked `// TrackWerk:` behind TW_STK (defined by the pt-stk target):
+- Shakers: a random generator per object (STK uses the C library's global rand()), so a voice's sound doesn't depend
+  on other voices or other code, and a voice seeds it at each note.
+Ours (GPL-3.0-or-later): include/tw_stk.h (STK's set-up at 48 kHz without printing), include/tw_stk_folder.h (the
+folder-synth tables and voice loop).
+
+Trimmed 2026-12-08: the other batch-5 instruments (Clarinet, Saxofony, Flute, Brass, ModalBar, Sitar, Mandolin,
+Wurley, Guitar, StifKarp), their parts and the compiled-in rawwaves went with them (replaced by the built-in General
+MIDI sounds). Left out from the start: STK's effects, its audio and MIDI I/O, file reading and writing.
+
+Real time: STK objects allocate (filter tables, the sample-rate alert list) when they are made, and never while they
+tick. Shakers allocates when its type changes, so a voice keeps one per type.

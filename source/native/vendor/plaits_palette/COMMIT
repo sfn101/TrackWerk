@@ -1,0 +1,15 @@
+Plaits Palette (Plaits alt firmware), https://github.com/lylepmills/eurorack
+commit 0f5d155fcc3fb67753b4a4fc0217556a98b827d6 (2026-12-07)
+Licence: MIT (the repository's README: "Code (STM32F projects): MIT license"; each file's own header).
+Authors: Emilie Gillet (Mutable Instruments' Plaits), Lyle Mills and contributors (the Palette changes).
+
+Copied unchanged, from plaits/ in that commit: only the two files Palette added that are not in stock Plaits,
+dsp/extended_tzfm.h (TzfmWrap: ANALOG PERC, SCANNED) and dsp/oscillator/wave_scroll.h (SCANNED, PHASE FLOCK).
+No stock Plaits file is copied or changed: the engines build on the vendored Plaits (vendor/mutable, f4cfa76)
+through the shim in palette_host.h.
+
+Ours (TrackWerk, GPL-3.0-or-later): palette_host.h (the shim: PaletteParameters, PaletteEngine, ApplyMacro,
+StereoPanGains, the build switches, a per-voice noise generator; the host that plays an engine as Plaits' voice.cc
+does), palette_engine_begin.h / palette_engine_end.h (Engine / EngineParameters named to the Palette classes around
+an engine's .cc), palette_settings.h, palette_folder.h, plaits/build_config.h (an empty stand-in: the switches are in
+palette_host.h), palette.cmake.

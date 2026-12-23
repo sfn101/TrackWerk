@@ -23,6 +23,12 @@ else()
         target_compile_options(pt-kissfft PRIVATE -ffast-math)
     endif ()
 endif()
+# Built only when a synth links it (the FM chip folder synths).
+add_subdirectory(vendor/ymfm EXCLUDE_FROM_ALL)
+# Built only when a synth links it (the Game Boy and NES folder synths).
+add_subdirectory(vendor/blip_buffer EXCLUDE_FROM_ALL)
+# Built only when a synth links it (the STK physical-model folder synths).
+add_subdirectory(vendor/stk EXCLUDE_FROM_ALL)
 add_subdirectory(studio)
 
 # Oboe is the ANDROID audio backend only (via Prefab). A desktop build provides its own
@@ -237,6 +243,8 @@ set(ENGINE_CORE_SOURCES
         engine-tables.cpp
         engine-mix.cpp
         chord-preview.cpp   # the CHORD screen's own four-voice preview
+        # Helper threads that render synth voices on spare cores (specs/synth-cores.md).
+        helper_pool.cpp
         transient-detector.cpp
         onset-detector.cpp
         # Native compressed-audio decoders. dr_mp3/dr_flac impl live inside audio-decoders.cpp;
@@ -273,6 +281,8 @@ set(ENGINE_CORE_SOURCES
         effects/primitives/dragonfly/freeverb/zrev.cpp
         effects/primitives/dragonfly/freeverb/zrev2.cpp
         effects/modules/dust-chain.cpp
+        # The instrument effects rack (specs/instrument-effects.md); its Mutable parts are in pt-mutable.
+        effects/instrument-rack.cpp
         effects/soundpipe/pareq.c
 )
 
@@ -496,6 +506,7 @@ add_library(pt-ui STATIC
         ui/sample_granular_presets.cpp
         ui/sample_granular_recording.cpp
         ui/studio_view.cpp
+        ui/synth_visuals.cpp
         ui/drumlab.cpp
         ui/harmony.cpp
         ui/scene_picker.cpp
@@ -517,6 +528,7 @@ add_library(pt-ui STATIC
         ui/dispatch/layers/eq.cpp
         ui/dispatch/layers/fx_helper.cpp
         ui/dispatch/layers/map_picker.cpp
+        ui/dispatch/layers/instrument_picker.cpp
         ui/dispatch/layers/qwerty.cpp
         ui/dispatch/layers/render_dialog.cpp
         ui/dispatch/layers/send_editor.cpp
@@ -552,6 +564,7 @@ add_library(pt-ui STATIC
         ui/modules/file_browser.cpp
         ui/modules/fx_helper_overlay.cpp
         ui/modules/map_picker_overlay.cpp
+        ui/modules/instrument_picker_overlay.cpp
         ui/modules/groove_editor.cpp
         ui/modules/help_overlay.cpp
         ui/modules/help_panel.cpp
@@ -1065,6 +1078,8 @@ if(PT_STUDIO_CHECK OR PT_SAFETY_CHECK)
  target_link_libraries(ptmaster-limiter-check PRIVATE pt-ui)
  add_executable(ptsample-interp-check ../tests/studio/sample_interp.cpp)
  target_link_libraries(ptsample-interp-check PRIVATE pt-ui)
+ add_executable(ptpocket-tracker-imports-check ../tests/studio/pt_imports.cpp)
+ target_link_libraries(ptpocket-tracker-imports-check PRIVATE pt-ui)
  add_executable(ptoversampled-drive-check ../tests/studio/oversampled_drive.cpp)
  target_link_libraries(ptoversampled-drive-check PRIVATE pt-ui)
  add_executable(pthelp-units-check ../tests/studio/help_units.cpp)
@@ -1075,6 +1090,9 @@ if(PT_STUDIO_CHECK OR PT_SAFETY_CHECK)
  target_link_libraries(ptchord-editor-check PRIVATE pt-ui)
 # It reads the preview notes from the tree's content/Preview/Chords.
 target_compile_definitions(ptchord-editor-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
+ # DX7, the Studio's folder synth on MSFA (studio/synths/dx7/): renders, kept voices, save and load.
+ add_executable(ptdx7-check ../tests/studio/dx7.cpp)
+ target_link_libraries(ptdx7-check PRIVATE pt-ui)
  add_executable(ptshortcut-fixes-check ../tests/studio/shortcut_fixes.cpp)
  target_link_libraries(ptshortcut-fixes-check PRIVATE pt-ui)
  # The bundled demo songs and samples (ui/bundled_content.h), read from the tree's content/.

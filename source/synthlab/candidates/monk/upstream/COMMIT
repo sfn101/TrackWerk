@@ -1,0 +1,8 @@
+MonkSynth by Jonathan Taylor (JonET), the vocal DSP (dsp/), as ChooChooTracker packages it
+https://github.com/JonET/monksynth commit 53fdf3927e9d75930e92e5c919196d19a3ae7704 (2026-10-11), MIT
+via https://github.com/paiheulevrai/Choochootracker commit 50cdb15aea9fc67bc40caa4dca6f0d841c3ceda2 (2026-12-18), MIT,
+chipnomad_lib/external/monksynth/ (README.md there): voice.c, voice.h, delay.c, delay.h, synth_internal.h are JonET's,
+byte-identical (diffed); synth.c casts calloc for C++ and builds the ten singers' tables once (memcpy), synth.h drops a
+declaration voice.h already makes. Both licences (LICENSE here, JonET's; ChooChooTracker's MIT) read in those commits.
+Presets: the five originals (Dorje, Jamyang, Ngawang, Rabten, Tinley) from ChooChooTracker's FACTORY/monk at that commit,
+with their delay left out.

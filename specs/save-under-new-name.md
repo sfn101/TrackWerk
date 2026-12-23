@@ -11,7 +11,7 @@ this change:
 
 ## The rule for every typed-name save
 
-**Covers:** songs `.ptp`, instruments `.pti`, themes `.ptt`, scales `.pts`, grooves `.ptg`, reverb `.ptr`, delay `.ptd`,
+**Covers:** songs `.twx`, instruments `.pti`, themes `.ptt`, scales `.pts`, grooves `.ptg`, reverb `.ptr`, delay `.ptd`,
 and chords once the chord editor exists.
 
 1. When the target file exists, the app asks `<THING> EXISTS - OVERWRITE?`, using the existing confirm dialog:
@@ -52,14 +52,14 @@ today (`repairedUnsaved`).
 
 - **FILE RENAME** never overwrites. A taken name shows `NAME TAKEN` and the keyboard reopens with the typed text. Before,
   it showed `RENAME FAILED` and closed.
-- **The locked-file song backup** (`<name>-backup.ptp`, from audit batch 2) is numbered `-backup-2`, `-backup-3` and so
+- **The locked-file song backup** (`<name>-backup.twx`, from audit batch 2) is numbered `-backup-2`, `-backup-3` and so
   on, and never replaces an older backup.
 - **Bug fix:** a typed instrument name is passed through `safe_file_name` before it becomes a path. Before, it went into
   the path as typed (`qwerty.cpp`).
 
 ## Unchanged
 
-- SAVE TEMPLATE (`template.ptp`).
+- SAVE TEMPLATE (`template.twx`).
 - Studio's custom FX/Master slots: choosing the slot is the decision.
 - RESAMPLE, sample SAVE AS and Sample Granular presets, which number their files.
 - The sample editor's OVERWRITE button.

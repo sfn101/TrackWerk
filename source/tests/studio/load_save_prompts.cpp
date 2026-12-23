@@ -130,7 +130,9 @@ int main(int argc, char** argv) {
 
     // ── 5 · LOAD a damaged song: unsaved changes first, then the repair ──
     const std::string damaged = r.fs.projects_directory() + "/DAMAGED.ptp";
-    const std::string damagedText = "{\"version\":1,\"name\":\"DAMAGED\",\"tempo\":5000}";
+    // minReader marks these as TrackWerk songs; a file with neither it nor kidBunkaStudio is a
+    // PocketTracker song, and its first SAVE would warn first (pocket_tracker_import.h).
+    const std::string damagedText = "{\"version\":1,\"minReader\":1,\"name\":\"DAMAGED\",\"tempo\":5000}";
     r.fs.write_file(damaged, damagedText);
     auto pick = [&](const std::string& path) {   // put the browser cursor on `path`, press A
         auto& items = r.state.fileBrowser.items;
@@ -190,13 +192,13 @@ int main(int argc, char** argv) {
     const std::string elsewhere = (dir / "Elsewhere").generic_string();
     std::filesystem::create_directories(elsewhere);
     const std::string away = elsewhere + "/AWAY.ptp";
-    r.fs.write_file(away, "{\"version\":1,\"name\":\"AWAY\"}");
+    r.fs.write_file(away, "{\"version\":1,\"minReader\":1,\"name\":\"AWAY\"}");
     r.host.edit_project().name = "AWAY";
     r.state.projectPath = away;   // as if LOAD had opened it there
     r.state.repairedUnsaved = false;
     r.state.projectVersion++;
     r.project_cell(1);
-    check(!r.state.confirm.is_open() && read(r.fs, away) != "{\"version\":1,\"name\":\"AWAY\"}" &&
+    check(!r.state.confirm.is_open() && read(r.fs, away) != "{\"version\":1,\"minReader\":1,\"name\":\"AWAY\"}" &&
           !r.fs.file_exists(r.fs.projects_directory() + "/AWAY.ptp"),
           "a song opened elsewhere saves back into its own folder");
     check(r.state.projectPath == away, "...and keeps that path");

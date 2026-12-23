@@ -57,7 +57,7 @@ The Lab uses **Dear ImGui** (MIT, added to THIRD-PARTY-NOTICES), styled to look 
 - **Piano:** 3 to 4 octaves, drawn as a keyboard and playable with mouse clicks or the PC keyboard. A MIDI keyboard can also be used (the Windows shell's WinMM MIDI input).
   - **HOLD** keeps a note or chord sounding until it's released, to hear what the knobs do.
   - Chords are TrackWerk's own chords.
-- **MIDI file player:** plays a `.mid` file (for example from `reference-midi/`, local and not in git) to hear the synth as music.
+- **MIDI file player:** plays a `.mid` file (for example from the local `H:/Semple Packs/MIDI Library`, not in git), to hear the synth as music, with mute and solo per part and the main part's sustain pedal played; Main part and Other parts sliders on the MIDI page, and an Output boost (0 to +24 dB, held inside full scale, CLIP warns) in the top bar, both for listening only.
   - The Lab lists the file's parts (channels and instruments). You click one part to make it the **main part**, and it plays through the instrument being tested.
   - Every other part plays from a General MIDI SoundFont through TrackWerk's own SoundFont engine (`engine-soundfont.cpp`, TinySoundFont).
   - **Default SoundFont:** GeneralUser GS v2 (`H:\Semple Packs\sfzs\GeneralUser-GS\GeneralUser-GS.sf2`).
@@ -69,8 +69,7 @@ The Lab uses **Dear ImGui** (MIT, added to THIRD-PARTY-NOTICES), styled to look 
 
 - **Save** and **Load** use TrackWerk's own `.pti` format and code, so the Lab can import instruments from TrackWerk and export them back.
 - **Format change:** `.pti` gains a block that holds every control-list value. TrackWerk reads it and applies the values to the synth even where its screens don't show that knob yet; it must never reject the file.
-- Cost: upstream's TrackWerk ignores that block, so a preset that uses hidden knobs plays differently there.
-- The new block's exact layout, and how old and newer files are told apart, are decided before any code, in line with the format rules in CLAUDE.md.
+- The new block's exact layout is decided before any code.
 
 ## Device budget (CPU and memory)
 
@@ -136,6 +135,18 @@ Keyboard and mouse come first, but the whole Lab can also be driven with a gamep
 4. CPU, memory and voices in the top bar, and the device menu.
 5. A/B, the MIDI file player, the effects tab, the gamepad, and the key-map settings.
 6. Candidate folders and moving them in and out, proven end to end with one candidate (Pico's MD).
+
+## Built so far (2026-12-05, branch `synth-lab`)
+
+- Done: the window, synth list (by family, with search), synth page with knobs from each model's macros and parameters, presets; the instrument page (level, colour, filter, the four MODS); the effects tab (instrument sends saved, the song's reverb, delay and master for listening); the piano (four octaves, mouse, PC keys, HOLD as a latch, TrackWerk's chords and voicings, octave, velocity), played through the app's own MIDI input; a MIDI keyboard (WinMM); A/B with copy; .pti save and load with the app's code; the top bar (CPU, RAM, voices) and the device menu with estimated factors; two key layouts: Default (piano) and the owner's split board in its gaming mode (layer 7) played as buttons on its plain keys only (no pinky column, no right thumbs), drawn in the board's shape, with Single notes (in key, as on a pad controller: a row climbs the chosen scale across both hands, the row above is an octave up; Key and Scale menus) and Chords (Stradella-style: circle of fifths, home row major, bottom minor, top 7th) switched on the main screen or with X; `--shot <folder>` saves pictures of both views chosen in Settings, each editable in a key-map window with a full-size piano; a voice cap: the piano, chords, Test note and the MIDI file's main part never sound more notes than TrackWerk plays (8, or the device's limit); the MIDI file player (main part on the instrument, the rest from GeneralUser GS through TinySoundFont, loop); basic gamepad (ImGui navigation, START, Y, X).
+- Done (2026-12-06): synth folders (`native/studio/synths/README.md`): CMake picks up `native/studio/synths/<name>/` and, in the Lab, `synthlab/candidates/<name>/`; numbers from 128 in `registry.txt`, never reused; a song or preset whose synth folder is gone shows MISSING SYNTH and plays silence, and keeps the synth for a build that has it. Pico's MD (MD MINI, number 128) is the first candidate; moving it in and out was proven on Windows. Control lists with groups (`studio/synth_controls.h`), shown as grouped knob pages in the Lab. Hidden knobs: 48 synth slots instead of 16; files always write 16 and more only when a later slot is set; the first hidden knobs are Plaits' struck models' envelope amounts (FM, timbre, morph). The gamepad mapping in Settings (through SDL's own mappings, so navigation follows it), A + D-pad fine, A + B + D-pad coarse, L/R tabs; SELECT stays STOP (help is the tooltips). The audio output device (a gone device falls back to the default). Past 100% CPU on a chosen device the voices are cut to what it could carry. Key and Scale are saved. The MIDI file's main part sends its pitch wheel and mod wheel to TrackWerk's MIDI input. `--check` covers all of it (12 checks), silent with `SDL_AUDIODRIVER=disk`.
+- Done (2026-12-06): control kinds (`studio::synth_control_kind`, shared for the Advanced Synth Studio): a control is a knob, a list (one choice a press, the whole list on demand), a switch, or text (FROGGY's words); lists come from the app's own steps and from folder synths' `choices`; Plaits' DX patch (the 32 patch names of each bank) and chord macros are named lists. The Synth tab runs in the order a sound is built: source (macros, XY pad, engine controls), filter (the synth's, then the instrument's filter and drive), envelope (the synth's, then the volume envelope: the instrument MOD sent to VOL, as Studio's ADSR page, with an Add button), movement, output (then the instrument's level, pan and fine tune), space; each picture sits in its section. The Instrument tab adds ROOT, TSP, TIC, the table and EQ, and the MODS screen's own types and names.
+- The chord list is CHD's 16 built-in chords on `main`; it follows the song's chord banks once `chord-editor` merges.
+- The CPU shown is TrackWerk's own audio work; the MIDI player's SoundFont parts are not counted.
+
+- Done (2026-12-06): the synth list groups each family by type (virtual analog, FM, wavetable, physical models, drums and so on), lightest first: each synth's CPU for one voice is measured when the Lab starts and shown beside its name. What moves to the app is listed in `specs/synth-lab-to-app.md`.
+
+- Done (2026-12-06): PLAITS and BRAIDS as one synth each with an ENGINE / SHAPE picker, the XY pad on continuous controls with PAD X / PAD Y, PLAITS Pluck, the BRAIDS envelope, greyed controls that don't act, and a "what it does" tooltip on every control (`specs/plaits-braids.md`).
 
 ## Help
 

@@ -1,0 +1,7 @@
+# Offline render time of 8-track songs (4 bars, 128 BPM), best of 10 runs, seconds, PC 12 cores, 2026-12-06
+# before = 7b3332c3 (no optimisation); synths = 836a738b with helpers off; +cores = 836a738b with 2 helpers
+# song before synths +cores
+mixed 0.4052 0.3240 0.1793
+own 0.2934 0.2121 0.1180
+mutable 0.4104 0.3957 0.3520
+plaitsbraids 0.2600 0.2459 0.1482

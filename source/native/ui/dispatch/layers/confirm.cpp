@@ -116,6 +116,10 @@ void InputDispatcher::confirm_accept() {
             break;
         }
 
+        case ConfirmDialogState::Kind::SAVE_POCKETTRACKER:
+            save_to_song_file();
+            break;
+
         case ConfirmDialogState::Kind::SAVE_EXISTS:
             if (argv == ConfirmDialogState::COLLECT_REPLACE) {
                 save_now();
@@ -149,6 +153,12 @@ void InputDispatcher::confirm_cancel() {
             set_status(s_.fileBrowser, "LOAD FAILED: FILE DAMAGED", false);
         else
             start_new_project();
+        return;
+    }
+
+    // B on the PocketTracker warning: nothing written; COPY still saves under a new name.
+    if (kind == ConfirmDialogState::Kind::SAVE_POCKETTRACKER) {
+        set_status(s_, "NOT SAVED", false);
         return;
     }
 

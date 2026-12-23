@@ -1,0 +1,45 @@
+# FF14, the user's own bank from CC0 sources (not from the game), CC0. 0:31 Special left out: its role is unknown.
+# 28 presets. Curated by name, General MIDI role and the bank's documentation, without listening (nobody could
+# listen during the build): weak or duplicate patches left out (noVel, Mono, bank 120 copies); All patches keeps every one.
+# group | name | bank:preset | A Tone, B Attack, C Release (128 = as the bank plays it) | GM order (optional)
+tag | FF14
+
+# Keys
+Keys | Grand Piano | 0:0 | 128 128 128    # Piano
+
+# Guitar & Plucked
+Guitar & Plucked | Lute | 0:25 | 128 128 128    # Lute
+Guitar & Plucked | Clean Guitar | 0:27 | 128 128 128    # Clean Guitar
+Guitar & Plucked | Muted Guitar | 0:28 | 128 128 128    # Muted Guitar
+Guitar & Plucked | Overdrive Guitar | 0:29 | 128 128 128    # Overdriven Guitar
+Guitar & Plucked | Power Chord Guitar | 0:30 | 128 128 128    # Power Chords
+Guitar & Plucked | Harp | 0:46 | 128 128 128    # Harp
+
+# Strings & Voice
+Strings & Voice | Violin | 0:40 | 128 128 128    # Violin
+Strings & Voice | Viola | 0:41 | 128 128 128    # Viola
+Strings & Voice | Cello | 0:42 | 128 128 128    # Cello
+Strings & Voice | Double Bass | 0:43 | 128 128 128    # DoubleBass
+Strings & Voice | Fiddle | 0:45 | 128 128 128 | 110    # Fiddle
+
+# Brass
+Brass | Trumpet | 0:56 | 128 128 128    # Trumpet
+Brass | Trombone | 0:57 | 128 128 128    # Trombone
+Brass | Tuba | 0:58 | 128 128 128    # Tuba
+Brass | French Horns | 0:60 | 128 128 128    # Horn
+
+# Winds
+Winds | Saxophone | 0:65 | 128 128 128    # Saxophone
+Winds | Oboe | 0:68 | 128 128 128    # Oboe
+Winds | Clarinet | 0:71 | 128 128 128    # Clarinet
+Winds | Fife | 0:72 | 128 128 128    # Fife
+Winds | Flute | 0:73 | 128 128 128    # Flute
+Winds | Pan Flute | 0:75 | 128 128 128    # Panpipes
+
+# Percussion
+Percussion | Timpani | 0:47 | 128 128 128    # Timpani
+Percussion | Bongos | 0:116 | 128 128 128    # Bongos
+Percussion | Bass Drum | 0:117 | 128 128 128    # Bass Drum
+Percussion | Snare Drum | 0:118 | 128 128 128    # Snare Drum
+Percussion | Cymbals | 0:119 | 128 128 128    # Cymbals
+Synth & FX | All patches | all | 128 128 128

@@ -142,11 +142,10 @@ inline constexpr bool nth_always(int value) { return (value & 0xFF) == 0x00 || (
 // CHD xy: the note sounds as a chord — x the chord, y how its notes are laid out (chords.h). On a
 // phrase row with a note, or a table row in a column that steps once per note; ARP and RPT repeat it.
 constexpr int FX_CHD      = 0x3F;
-// CH2, CH3, CH4 xy: the same for chord banks 2-4 (x = chord 16b + x of the song's 64). Above upstream's
-// last code (0x40) so they collide with nothing there.
-constexpr int FX_CH2      = 0x41;
-constexpr int FX_CH3      = 0x42;
-constexpr int FX_CH4      = 0x43;
+// CH2, CH3, CH4 xy: the same for chord banks 2-4 (x = chord 16b + x of the song's 64).
+constexpr int FX_CH2      = 0x80;
+constexpr int FX_CH3      = 0x81;
+constexpr int FX_CH4      = 0x82;
 
 // Which chord bank a command reads: 0 for CHD, 1-3 for CH2-CH4, -1 for anything else.
 inline constexpr int chord_bank_of(int code) {
@@ -165,6 +164,12 @@ inline constexpr int chord_fx_for_bank(int bank) {
 // a random stream, so a render, a second play-through and the MIDI export all hold back the same rows
 // (and a different row or pass draws differently, so a 50 % row does not copy its neighbour).
 constexpr int FX_PRB      = 0x40;
+
+// LEG xx: the row's note does not restart the sound — the note still sounding on the track moves to
+// its pitch, at once (00) or sliding over xx ticks. Nothing sounding, or another instrument: a plain
+// note. Phrase only. PocketTracker saves it as 0x40, our PRB: their songs are remapped on load.
+// ⚠️ 0x41 and 0x42 are kept free for PocketTracker's TMB and CLR.
+constexpr int FX_LEG      = 0x43;
 
 inline constexpr bool prb_always(int value) { return (value & 0xFF) == 0x00 || (value & 0xFF) == 0xFF; }
 inline constexpr uint32_t prb_hash(uint32_t salt, int pass) {
@@ -222,6 +227,7 @@ inline std::string effect_name(int code) {
         case FX_FIN: return "FIN"; case FX_TSX: return "TSX"; case FX_LPO: return "LPO";
         case FX_INS: return "INS"; case FX_TIM: return "TIM"; case FX_NTH: return "NTH"; case FX_PRB: return "PRB";
         case FX_CHD: return "CHD"; case FX_CH2: return "CH2"; case FX_CH3: return "CH3"; case FX_CH4: return "CH4";
+        case FX_LEG: return "LEG";
         case FX_VTR: return "VTR"; case FX_VMV: return "VMV";
         case FX_SCA: return "SCA"; case FX_SCG: return "SCG";
         case FX_AUS: return "AUS"; case FX_AUF: return "AUF";
@@ -273,6 +279,7 @@ inline constexpr int EFFECT_TYPES[] = {
     FX_CHD,
     FX_PRB,
     FX_CH2, FX_CH3, FX_CH4,
+    FX_LEG,
     FX_LPO,
     // The MIDI commands — must stay the LAST six (asserted below)
     FX_MPG, FX_MPB, FX_CCA, FX_CCB, FX_CCC, FX_CCD,
@@ -326,7 +333,7 @@ inline int effect_type_at(int index) {
 inline int phrase_certain_hop_row(const Phrase& phrase) {
     const auto unused = [](int type) { return type == FX_NONE || type == FX_NTH; };
     for (int row = 0; row < static_cast<int>(phrase.steps.size()); ++row) {
-        const PhraseStep& step = phrase.steps[static_cast<size_t>(row)];
+        const PhraseStep step = as_played(phrase.steps[static_cast<size_t>(row)]);
         bool everyPass = true;
         for (int slot = 1; slot <= 3; ++slot)
             if (step_fx_type(step, slot) == FX_NTH && !nth_always(step_fx_value(step, slot))) everyPass = false;
@@ -386,6 +393,7 @@ struct ResolvedStepParams {
     std::optional<int> tsxMultiplier;     // TSX — already decoded to a signed multiplier
     std::optional<int> loopSlideValue;    // LPO — already decoded to signed sixteenths of a loop
     std::optional<int> chordValue;        // CHD — the authored byte (chords.h)
+    std::optional<int> legatoTicks;       // LEG — how long the slide takes, 0 = at once
     std::optional<int> eqnSlot;
     std::optional<int> eqmSlot;
     // SCA / SCG: the authored byte, split where it is applied so the key clamp lives in one place.
@@ -400,6 +408,18 @@ struct ResolvedStepParams {
     std::optional<int> ccSlotValue[MIDI_CC_SLOTS];     // CCA-CCD
     studio::granular::step::Delta granular{};         // ordered Gxx operations; GCL is an operation
 };
+
+// On an instrument played over MIDI OUT, CHD and LEG on one row cannot both act — one bend moves every
+// key on the channel — so the leftmost acts. The slot (1-3) of the one that does nothing, or 0.
+inline int chord_legato_inert_slot(const PhraseStep& step) {
+    int chord = 0, legato = 0;
+    for (int slot = 3; slot >= 1; --slot) {
+        if (is_chord_fx(step_fx_type(step, slot))) chord = slot;
+        if (step_fx_type(step, slot) == FX_LEG) legato = slot;
+    }
+    if (chord == 0 || legato == 0) return 0;
+    return chord < legato ? legato : chord;
+}
 
 // Fold a step's three FX slots into the bundle. `default_volume` (the instrument volume) seeds
 // `volume`; Vxx overrides it. A KIL echoes `base_frame` into killAtFrame.
@@ -455,6 +475,7 @@ inline ResolvedStepParams resolve_step_params(const PhraseStep& step,
             case FX_LPO:    p.loopSlideValue = loop_slide_sixteenths(value); break;
             case FX_CHD: case FX_CH2: case FX_CH3: case FX_CH4:
                 p.chordValue = chord_ref(type, value); arcStrums = true; break;
+            case FX_LEG:    p.legatoTicks = value & 0xFF; break;
             case FX_EQN:    p.eqnSlot = value; break;
             case FX_EQM:    p.eqmSlot = value; break;
             case FX_SCA:    p.scaleTrackByte = value; break;

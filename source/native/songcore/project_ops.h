@@ -119,10 +119,15 @@ inline void clean_unused_inst(Project& project) {
         }
     }
 
-    // ⚠️ `Instrument(i)` keeps `sampleId = -1` where a fresh project has `i` — they differ on disk, and
-    // the round-trip tests pin it.
+    // ⚠️ `Instrument(i)` alone keeps `sampleId = -1`, and sampleId is the slot the engine takes the
+    // instrument's settings from: a SoundFont or synth made in a freed slot would push its filter,
+    // EQ, sends and mods to slot -1. The freed slot gets the factory value, as clear_instrument does.
     for (int i = 0; i < static_cast<int>(project.instruments.size()); ++i)
-        if (used.instruments.count(i) == 0) project.instruments[static_cast<size_t>(i)] = Instrument(i);
+        if (used.instruments.count(i) == 0) {
+            Instrument fresh(i);
+            fresh.sampleId = i;
+            project.instruments[static_cast<size_t>(i)] = std::move(fresh);
+        }
 
     for (int i = 0; i < static_cast<int>(project.tables.size()); ++i)
         if (usedTables.count(i) == 0) project.tables[static_cast<size_t>(i)] = Table(i);

@@ -1,0 +1,5 @@
+https://github.com/hollance/mda-plugins-juce (folder EPiano/Source)
+552702479a9eac534f3abbf6e878a5eab473e0cb
+Licence: MIT (LICENSE): mda VST plug-ins, Copyright (c) 2008 Paul Kellett; JUCE version (c) 2021-2025 M.I. Hollemans.
+Files unchanged. PluginProcessor.cpp is kept as PluginProcessor.cpp.ref so the build (which compiles every .cpp in the
+folder) skips it: it needs JUCE. It is the reference for the DSP the adapter (../synth.h) ports; only mdaEPianoData.h is compiled.

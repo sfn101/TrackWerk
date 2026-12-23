@@ -25,6 +25,8 @@
 
 // One SoundFont voice per song track (0-7) plus the preview lane (8). Defined in audio-engine.cpp.
 static const int SF_VOICE_COUNT = 9;
+
+namespace fxrack { class Rack; }   // effects/instrument-rack.h
 extern SoundfontVoice sfVoices[SF_VOICE_COUNT];
 
 // ⚠️ A SoundFont has no size limit. What bounds a load is a check against the device's free memory
@@ -39,6 +41,7 @@ extern SoundfontVoice sfVoices[SF_VOICE_COUNT];
 #include "sample-interp.h"
 #include "common/local_wav_source.h"
 #include "chord-preview.h"
+#include "helper_pool.h"
 #include "studio/sample_granular.h"
 #include "studio/granular_exchange.h"
 #include "studio/granular_disk_take.h"
@@ -52,6 +55,13 @@ public:
     studio::Rack studioRack;
     std::atomic<int> studioCodes[256];
     studio::Synth studioVoices[MAX_VOICES];
+    // The Studio voices' live pictures (studio::SynthVisual), published after each piece a voice renders, only
+    // while a screen showing them sets studioVisualTap. readStudioVisual is the UI's side (never waits).
+    SeqPublisher<studio::SynthVisual> studioVisual[MAX_VOICES];
+    std::atomic<bool> studioVisualTap{false};
+    bool readStudioVisual(int v, studio::SynthVisual& out, uint32_t& seen) const {
+        return v >= 0 && v < MAX_VOICES && studioVisual[v].read(out, seen);
+    }
     void setSampleGranular(int sampleId,bool enabled,const studio::granular::Parameters&,
                           double sourceRate,uint32_t seed=1);
     // UI-thread request/read; current metadata is refreshed under the sample edit lock.
@@ -82,6 +92,14 @@ public:
     void setStudioVoiceDefaults(int sampleId,int volume,int pan,int detune);
     enum StudioVoiceEdit { STUDIO_GAIN=1,STUDIO_PAN=2,STUDIO_TUNE=4,STUDIO_ENVELOPE=8 };
     void updateStudioVoices(int sampleId,float oldGain,float newGain,float pan,float tuneFactor,int changes);
+    // Synth voices on spare cores (specs/synth-cores.md): 0 = off (all on the audio thread), else that many
+    // helper threads. Not on the audio thread. The sound is bit-identical with any number.
+    void setSynthHelpers(int helpers);
+    int synthHelpers() const { return helperPool ? helperPool->helpers() : 0; }
+    // The instrument effects rack on song track t (0-7), between the instrument's pan and the track fader
+    // (specs/instrument-effects.md); nullptr = none. The caller owns it: to free one, detach it, then
+    // waitForAudioBlockBoundary(). A rack with no effect on leaves the track exactly as without one.
+    void setTrackRack(int t, fxrack::Rack* rack) { if (t >= 0 && t < 8) trackRacks[t].store(rack, std::memory_order_release); }
     void setStudioControl(int key,int value) { if(key>=0&&key<studio::COUNT) studioRack.control[key].store(std::clamp(value,0,255)); }
     AudioEngine();
     ~AudioEngine();
@@ -129,8 +147,7 @@ public:
     // SOUNDFONT BANK
     // ===================================
     // One preset is cut out of the file and loaded, not the whole bank (a file that cannot be cut
-    // loads whole). Slots are keyed by (path, bank, preset); the same sound twice shares one, and
-    // one too many evicts the least recently used.
+    // loads whole). Slots are keyed by (path, bank, preset); the same sound twice shares one.
     int  loadSoundfont(int instrumentId, const char* path, int bank, int preset);   // → slot, or -1
     void unloadSoundfont(int slot);
     void clearAllSoundfonts();
@@ -416,8 +433,9 @@ public:
     void clearScheduledNotes();
 
     // Clear notes and kills at or after fromFrame. `trackId >= 0` clears one track — a LIVE launch
-    // rewinds only the track it relaunches.
-    void clearScheduledNotesFrom(int64_t fromFrame, int trackId = -1);
+    // rewinds only the track it relaunches. `resetGranular` false keeps the granular step state, so an
+    // export's tail rings as the song left it.
+    void clearScheduledNotesFrom(int64_t fromFrame, int trackId = -1, bool resetGranular = true);
 
     // 16 rows × 8 bytes: transpose, volume, then three (fxType, fxValue) pairs.
     void loadTable(int tableId, const uint8_t* rowData);
@@ -617,6 +635,7 @@ public:
     // Start a resolved note in its voice type's pool. A new voice type gets its own, never an inline arm.
     void triggerSoundfontNote(const ScheduledNote& note, int frame, int64_t currentFrame, float sampleRate);
     void triggerSamplerNote(const ScheduledNote& note, int frame, int64_t currentFrame, float sampleRate);
+    bool legatoSamplerNote(const ScheduledNote& note);
 
     // What one processAudioBlock call's stages share, built per block. Each ramp is a (start, end)
     // pair interpolated per sample across the block.
@@ -641,6 +660,7 @@ public:
         float   masterVolStart, masterVolEnd;
         int     previewTrack;         // the track the preview lane borrows its fader from, or -1
         bool    previewBorrows;
+        fxrack::Rack* rack[8];        // the tracks' effects racks in use this block (active ones), else nullptr
     };
     // processAudioBlock's stages, in call order (engine-mix.cpp).
     void walkMixerRamps(BlockMix& b);
@@ -654,14 +674,30 @@ public:
     void tableStartRows(const ScheduledNote& note, const TableLane* live, const int (&rates)[TABLE_LANES],
                         int (&out)[TABLE_LANES]);
     void prepareSamplerPiece(Voice& voice, int frames, float sampleRate);
-    void mixSamplerPiece(Voice& voice, const BlockMix& b, int from, int to);
+    // Where a sampler voice sums its sound: the engine's own buffers, or the voice's private ones while it
+    // renders on a helper core (added back in voice order afterwards, so the sum is bit-identical).
+    struct VoiceTarget {
+        float* output;                        // interleaved, channelCount wide
+        float* revL; float* revR; float* dlyL; float* dlyR;
+        float* scopeL; float* scopeR;         // the voice's track's OCTA scope, when it is drawn
+        float* spectrum;                      // the monitored instrument's
+        float* peakL; float* peakR;           // the voice's track's meter, when metered
+        bool*  scopeLive;
+    };
+    VoiceTarget sharedTarget(const Voice& voice, const BlockMix& b);
+    int64_t mixSamplerVoice(Voice& voice, BlockMix& b, bool editLocked, VoiceTarget& tgt);   // returns ns
+    bool mixSamplerVoicesOnHelpers(BlockMix& b);
+    void renderVoiceList(const int* list);
+    bool tableKeepsToItself(const Voice& voice) const;
+    void mixSamplerPiece(Voice& voice, const BlockMix& b, int from, int to, VoiceTarget& tgt);
     // ⚠️ Compiled twice: a single note must not pay for a chord's playheads in its loop.
-    template <bool Chord> void mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, int to);
+    template <bool Chord> void mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, int to, VoiceTarget& tgt);
     void mixSoundfontVoices(BlockMix& b);
     void prepareSoundfontPiece(SoundfontVoice& sv, int t, int from, int frames, float sampleRate);
     void renderSoundfontPiece(SoundfontVoice& sv, int t, tsf* h, const BlockMix& b, int from, int to);
     void renderSoundfontKeys(SoundfontVoice& sv, tsf* h, int t, float* buf, int from, int to);
     void carryFadesToNextBlock();
+    void mixTrackRacks(const BlockMix& b);
     void captureTrackScopes(const BlockMix& b);
     void mixBuses(const BlockMix& b);
     void mixMaster(const BlockMix& b);
@@ -1297,6 +1333,11 @@ private:
     // ── processAudioBlock's scratch (audio thread only) ──────────────────────────────────────────
     // Members rather than locals (~116 KB) so a small real-time stack cannot overflow.
     float revSendBufL[PROCESS_SUBBLOCK], revSendBufR[PROCESS_SUBBLOCK];
+    // The effects racks (setTrackRack) and what their tracks' voices sum into ahead of them: after the pan, before
+    // the fader, the mute and the sends, which mixTrackRacks applies to the rack's output.
+    std::atomic<fxrack::Rack*> trackRacks[8] = {};
+    float rackBus[8][PROCESS_SUBBLOCK * 2];
+    float rackRevLevel[8] = {}, rackDlyLevel[8] = {};   // the track's last-heard send levels
     float dlySendBufL[PROCESS_SUBBLOCK], dlySendBufR[PROCESS_SUBBLOCK];
     float revWetL[PROCESS_SUBBLOCK], revWetR[PROCESS_SUBBLOCK];
     float dlyWetL[PROCESS_SUBBLOCK], dlyWetR[PROCESS_SUBBLOCK];
@@ -1306,6 +1347,26 @@ private:
     float trackWaveAccumL[TRACK_WAVEFORM_COUNT][PROCESS_SUBBLOCK];
     float trackWaveAccumR[TRACK_WAVEFORM_COUNT][PROCESS_SUBBLOCK];
     bool  trackWasActive[TRACK_WAVEFORM_COUNT];
+
+    // ── Synth voices on spare cores (specs/synth-cores.md; engine-mix.cpp mixSamplerVoicesOnHelpers) ──
+    std::unique_ptr<pt::HelperPool> helperPool;        // null = off; changed only while the callback is held off
+    struct VoicePrivate {                               // one voice's sound while it renders apart
+        float output[PROCESS_SUBBLOCK * 2];
+        float revL[PROCESS_SUBBLOCK], revR[PROCESS_SUBBLOCK], dlyL[PROCESS_SUBBLOCK], dlyR[PROCESS_SUBBLOCK];
+        float scopeL[PROCESS_SUBBLOCK], scopeR[PROCESS_SUBBLOCK], spectrum[PROCESS_SUBBLOCK];
+        float peakL, peakR;
+        bool  scopeLive;
+        bool  toOutput, toSends, scoped, monitored;
+        int64_t busyNs;
+        VoiceTarget target;
+    };
+    VoicePrivate voicePrivate[MAX_VOICES];
+    struct HelperBlock {                                // what one block hands the helpers
+        AudioEngine* engine; BlockMix* b;
+        int units[MAX_VOICES][MAX_VOICES + 1];          // per unit: its voices in order, -1 ends
+        int unitCount;
+        int mine[MAX_VOICES + 1];                       // the voices only the audio thread may render, -1 ends
+    } helperBlock{};
 
     // The oscilloscope's capture stride; 1 = every sample.
     static const int WAVEFORM_DOWNSAMPLE = 1;

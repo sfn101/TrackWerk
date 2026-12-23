@@ -1,0 +1,5 @@
+Open303, Robin Schmidt (rs-met.com)
+https://github.com/RobinSchmidt/Open303 (continuation of sourceforge.net/projects/open303)
+commit 313bf0d9ade7c1dcb6b3a74f5ea1780a29d70074
+files: Source/DSPCode/ - the voice's DSP classes, fft4g.c, GlobalDefinitions.h, GlobalFunctions.*, and rosic_Open303.h/.cpp (the voice itself, the adapter's reference; not compiled), unchanged. Left out: the sequencer (rosic_AcidSequencer, rosic_AcidPattern, rosic_MidiNoteEvent), the VST plug-in, the build files.
+licence: MIT (License.txt, read in that commit)

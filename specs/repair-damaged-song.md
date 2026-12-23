@@ -8,7 +8,7 @@ When a song is refused as damaged, ask whether to repair it. A repairs it and lo
 
 ## Which files
 
-- **Songs (`.ptp`) only.** Samples and SoundFonts keep `SAMPLE FAILED: FILE DAMAGED`.
+- **Songs (`.twx`) only.** Samples and SoundFonts keep `SAMPLE FAILED: FILE DAMAGED`.
 - **Only songs that can be read.** A file that isn't valid JSON, or isn't a JSON object, has nothing to repair: it still says `LOAD FAILED: FILE DAMAGED`, with no offer.
 - **Two ways in:** LOAD from the file browser, and RESUME (the crash-recovery file). M8 import is not part of this and keeps working as today.
 
@@ -56,7 +56,7 @@ Everything wrong is fixed in one go, with no partial repair. The rules are upstr
 
 ## File format and platforms
 
-- **File format:** none. A repaired song saves as a normal `.ptp`.
+- **File format:** none. A repaired song saves as a normal `.twx`.
 - **Platforms:** all of them. The change is in the shared `native/` code (songcore and UI). There is nothing platform-specific.
 
 ## Tests

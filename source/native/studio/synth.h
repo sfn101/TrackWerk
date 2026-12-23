@@ -2,8 +2,10 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include "synth_params.h"
+#include "dx7_factory.h"
 namespace studio {
 constexpr int variations = 4; // Legacy URI stride; never change.
 int variation_count();
@@ -67,6 +69,16 @@ inline constexpr int kFrogVoiceModel = kVintageFirstModel + 4;   // 124 CROAKER 
 inline constexpr int kSingFrogModel = kVintageFirstModel + 5;    // 125 FROGGY (sing_frog.h): sings typed words
 inline constexpr int kAcidBoxModel = kVintageFirstModel + 6;     // 126 ACID BOX (bass_synths.h)
 inline constexpr int kReeseBassModel = kVintageFirstModel + 7;   // 127 REESE BASS (bass_synths.h)
+// Whether a model's engine may draw on stmlib::Random, the one generator all the Mutable code shares
+// (specs/synth-cores.md). Such voices render on one lane, in voice order, so their noise stays exactly as it
+// was. Our own models (94 onward) never draw on it, which the Lab's --check proves, except FM SYSEX, which
+// runs Plaits' FM voice and LFO. A model added later counts as sharing until it is checked and listed here.
+inline constexpr bool uses_shared_random(int model) {
+    return !(model >= 94 && model <= kReeseBassModel && model != kFmSysexModel);
+}
+// The same for one voice's model and settings: also frees the Plaits engines and Braids shapes that never draw on it
+// (synth.cpp).
+bool draws_shared_random(int code, const SynthParams& params);
 // FROGGY parameters: 2 Lyrics, 3 Voice, 4 Croak, 5 Vibrato, 6 Glide, 7 Coda, 8 Syllable (0 = next one per note)
 // (a row that opens the keyboard; the text itself belongs to the instrument, not to the parameters).
 inline constexpr int kSingLyricParam = 2;
@@ -86,6 +98,28 @@ std::array<int, 2> fm_preset_voice(int variation);
 // Copies built-in voice `voice` (0…31) of built-in bank `bank` (0…2), 128 packed bytes, into `out`;
 // out-of-range indices are clamped.
 void fm_builtin_voice(int bank, int voice, uint8_t* out);
+// DX7 (studio/synths/dx7/): a folder synth, number 129 in synths/registry.txt. It shares FM SYSEX's bank list
+// and stored voice; its Bank and Voice are its controls 0 and 1, and its first banks are the DX7's eight
+// factory banks (dx7_factory.h) where FM SYSEX has Plaits' three.
+inline constexpr int kDx7Model = 129;
+inline constexpr bool is_fm_bank_model(int model) { return model == kFmSysexModel || model == kDx7Model; }
+inline constexpr int fm_bank_param(int model) { return model == kDx7Model ? 0 : kFmBankParam; }
+inline constexpr int fm_voice_param(int model) { return fm_bank_param(model) + 1; }
+inline constexpr int fm_factory_banks(int model) { return model == kDx7Model ? kDx7FactoryBanks : kFmFactoryBanks; }
+// The bank's built-in voice (Plaits' for FM SYSEX, the DX7's ROMs for DX7), 128 packed bytes; clamped.
+void fm_factory_voice(int model, int bank, int voice, uint8_t* out);
+// The bank and voice of a named sound of FM SYSEX or DX7; {0, 0} otherwise.
+std::array<int, 2> fm_preset_voice(int model, int variation);
+// FM SYSEX's voice as it plays, 128 packed bytes into `out`: `own` (the instrument's voice) or the built-in one
+// its bank and voice (else its named sound) pick, with the ALGORITHM, FEEDBACK, OP LEVEL and OP switch knobs
+// over it. The engine plays exactly this; the picture draws its algorithm.
+void fm_playing_voice(int code, const std::array<int, 48>& params, const uint8_t* own, uint8_t* out);
+// FM SYSEX retired (specs/fm-sysex-retire.md): an FM SYSEX instrument's synth URI, knobs and voice become the
+// DX7's, playing the bytes FM SYSEX played (fm_playing_voice) as its own voice, the macros kept. False, with
+// nothing changed: not FM SYSEX, or no DX7 in this build.
+bool fm_sysex_to_dx7(std::string& uri, std::array<int, 48>& params, std::optional<std::array<uint8_t, 128>>& voice);
+// Puts the operator knobs back to Patch: picking another voice plays it as stored, its own algorithm included.
+void fm_reset_operator_knobs(std::array<int, 48>& params);
 inline constexpr bool is_vintage_model(int model) {
     return model >= kVintageFirstModel && model < kVintageFirstModel + kVintageModelCount;
 }
@@ -102,6 +136,17 @@ std::string custom_uri(int model,int a,int b,int c);
 int uri_code(const char* path);
 bool valid_code(int code);
 std::string uri(int code);
+// What a voice's engine is doing now, for its live picture (ui/synth_visuals.h). Filled only by engines whose
+// picture follows their sound (kind > 0); reading it never changes the sound.
+struct SynthVisual {
+ enum Kind { NONE, BOUNCE, ORBIT, RAIN, GRAINS, SIREN, ACID };
+ int kind=NONE, model=-1;
+ uint32_t events=0;   // the strikes (gravity) or grains born so far: a change is a new one
+ float hz=0;          // the note, set by the engine
+ float v[48]={};      // the engine's values; the layout per kind is in Synth::visual (synth.cpp)
+ int voice=-1; int64_t frame=0;   // set by the engine when it publishes: the voice slot, the frame
+};
+
 class Synth {
 public:
  Synth(); ~Synth();
@@ -118,6 +163,12 @@ public:
  // and the number of the note being started (the engine counts notes per instrument).
  void set_lyric(const uint8_t* packed);
  void set_note_index(uint32_t index);
+ // The started note's velocity, 0..1, after start() (which sets 1: full). The models that copy a real
+ // instrument (PIANO, PICO D5, PICO M1, ACCORDION, S KARPLUS NYLON) shape their tone from it; the rest ignore it.
+ void set_velocity(float velocity);
+ // Whether the model sets the note's level from its velocity itself (FolderSynthInfo::ownsVelocity): the host
+ // must then not scale the level by the velocity as well. Fixed per model.
+ bool owns_velocity() const;
  // SP FREEZE's source PCM, lent for one rendering section. The voice reads it only while the loan
  // lives; the destructor ends it on every way out of the scope (early returns included). The engine
  // opens a loan only inside a piece it mixes under the sample-edit lock.
@@ -131,13 +182,29 @@ public:
  };
  int code() const { return code_; }
  float next(float hz, float sampleRate);
+ // The right channel of the sample next() just returned: a stereo folder synth's own, otherwise the same as next().
+ float right() const;
+ // Whether the model renders stereo (right() differs from next()); fixed per model.
+ bool stereo() const;
  bool active() const { return code_>=0; }
  // A struck model (synth_needs_strike) that has been below -80 dBFS for kDecayedSeconds: it cannot
  // sound again without a new note, so the host may fade the voice out and stop rendering it.
  static constexpr float kDecayedSeconds = 1.5f;
  bool decayed() const;
+ // The note-off. A synth that ends its own notes (owns_release: the SID with its ADSR on, a DX patch with
+ // its gate held, a folder synth with ownsRelease) plays its release from here and rings out like a struck model; the host then neither
+ // fades it nor cuts it, and frees the voice once decayed(). Audio thread.
+ bool owns_release() const;
+ void release();
+ // Its live picture's values. Any thread that owns the voice (the audio thread); copies only.
+ void visual(SynthVisual& out) const;
+ // The engine's own output, without the output trim and limiter (synth.cpp kTrims): for checks of an engine's
+ // design (its headroom, loudness across a morph). Kept through reset(). Set before start.
+ void raw_output(bool on){raw_=on;}
 private:
  struct State; std::unique_ptr<State> s_;
+ float next_stereo(float hz);
+ bool raw_=false;
  int code_=-1;
 };
 }

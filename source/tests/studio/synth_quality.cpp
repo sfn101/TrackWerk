@@ -103,8 +103,9 @@ void code_format_checks() {
         assert(custom_macro(encode_custom(model, 1, 2, 3), 2) == 3);
         assert(extended_model(encode_extended(model, 7)) == model);
     }
-    // Unregistered models above the current count stay invalid.
-    assert(!valid_code(encode_custom(model_count(), 0, 0, 0)) && !valid_code(encode_custom(200, 0, 0, 0)));
+    // Unregistered models above the current count stay invalid (128 up are folder synth numbers, valid once
+    // synths/registry.txt names them; 200 is far past any it holds).
+    assert(!valid_code(encode_custom(200, 0, 0, 0)));
     assert(!valid_code(encode_extended(200, 5)));
 }
 

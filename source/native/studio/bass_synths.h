@@ -27,8 +27,8 @@ inline float fast_tanh(float x) {
 // own harmonics back into the audible range. f(x) = 1.5x - 0.5x^3 inside +-1, then flat; F is its integral, so the
 // output is the average of f over the step between two samples: no oversampling, one division per sample.
 struct SoftClipAdaa {
-    float xp = 0.f;
-    void reset() { xp = 0.f; }
+    float xp = 0.f, ixp = 0.f;   // ixp = integral(xp), kept so each sample works out one integral, not two
+    void reset() { xp = ixp = 0.f; }
     static float f(float x) { x = std::clamp(x, -1.f, 1.f); return x * (1.5f - .5f * x * x) * (2.f / 3.f) * 1.f; }
     static float integral(float x) {
         const float a = std::fabs(x);
@@ -37,8 +37,10 @@ struct SoftClipAdaa {
     }
     float process(float x) {
         const float d = x - xp;
-        const float y = std::fabs(d) < 1e-5f ? f(.5f * (x + xp)) : (integral(x) - integral(xp)) / d;
+        const float ix = integral(x);
+        const float y = std::fabs(d) < 1e-5f ? f(.5f * (x + xp)) : (ix - ixp) / d;
         xp = x;
+        ixp = ix;
         return y * 1.5f;   // unity gain for small signals, a ceiling of 1
     }
 };
@@ -91,13 +93,14 @@ public:
     static constexpr float kRate = 48000.f;
     static constexpr int kWaveCount = 2;
     static constexpr const char* kWaveNames[kWaveCount] = {"Saw", "Square"};
-    struct Settings { int wave = 0; float decay = .4f, accent = 0.f, drive = .3f, sub = 0.f; };
+    // attackSeconds 0: the filter envelope starts at its peak (as it always did); sweepOctaves: how far it opens.
+    struct Settings { int wave = 0; float decay = .4f, accent = 0.f, drive = .3f, sub = 0.f, attackSeconds = 0.f, sweepOctaves = 4.f; };
 
     static float cutoff_hz(float v01) { return 60.f * std::exp2(6.f * std::clamp(v01, 0.f, 1.f)); }   // 60 Hz … 3.8 kHz
     static float decay_seconds(float v01) { return .06f * std::exp2(5.f * std::clamp(v01, 0.f, 1.f)); }   // 0.06 … 1.9 s
 
     AcidBox() { start(); }
-    void start() { phase_ = 0.f; subPhase_ = 0.f; env_ = 1.f; f1_.reset(); f2_.reset(); dc_.reset(); clip_.reset(); }
+    void start() { phase_ = 0.f; subPhase_ = 0.f; env_ = 1.f; rising_ = false; startPending_ = true; f1_.reset(); f2_.reset(); dc_.reset(); clip_.reset(); }
 
     void render(float* out, int frames, float hz, float cutoff01, float res01, float mod01, const Settings& s) {
         using namespace bass_detail;
@@ -108,12 +111,22 @@ public:
         const float accent = std::clamp(s.accent, 0.f, 1.f);
         const float envDecay = std::exp(-float(frames) / (decay_seconds(s.decay) * kRate));
         const float base = std::log2(cutoff_hz(cutoff01));
-        const float sweep = (1.f + accent) * std::clamp(mod01, 0.f, 1.f) * 4.f;   // octaves
+        const float sweep = (1.f + accent) * std::clamp(mod01, 0.f, 1.f) * s.sweepOctaves;   // octaves
+        if (startPending_) {   // a fresh note: with an attack the envelope rises from 0, without one it starts at its peak
+            startPending_ = false;
+            rising_ = s.attackSeconds > 0.f;
+            if (rising_) env_ = 0.f;
+        }
+        if (rising_) {
+            env_ += float(frames) / (s.attackSeconds * kRate);
+            if (env_ >= 1.f) { env_ = 1.f; rising_ = false; }
+        }
         const float driveGain = 1.f + 4.f * std::clamp(s.drive, 0.f, 1.f);
         const float level = (.8f + .4f * accent) / (1.f + .6f * std::clamp(s.drive, 0.f, 1.f));
         // one cutoff per call (24 samples): the envelope moves slowly against that
         const float fc = std::min(std::exp2(base + sweep * env_), kRate * .42f);
-        env_ *= envDecay;
+        lastCutoff_ = fc; lastResonance_ = res01;   // the picture only
+        if (!rising_) env_ *= envDecay;
         const float g = std::tan(3.14159265f * fc / kRate);
         const float a1 = 1.f / (1.f + g * (g + k)), a2 = g * a1, a3 = g * a2;
         const float b1 = 1.f / (1.f + g * (g + k1)), b2 = g * b1, b3 = g * b2;
@@ -140,8 +153,13 @@ public:
         f2_.scrub();
     }
 
+    // The picture (SynthVisual): v[0] the filter's cutoff in Hz now, v[1] the envelope, v[2] resonance 0..1.
+    void visual(float* v) const { v[0] = lastCutoff_; v[1] = env_; v[2] = lastResonance_; }
+
 private:
     float phase_ = 0.f, subPhase_ = 0.f, env_ = 1.f;
+    float lastCutoff_ = 0.f, lastResonance_ = 0.f;
+    bool rising_ = false, startPending_ = true;
     bass_detail::Svf f1_, f2_;
     bass_detail::DcBlock dc_;
     bass_detail::SoftClipAdaa clip_;
@@ -176,6 +194,7 @@ public:
         const float k = 2.f - 1.85f * std::clamp(s.resonance, 0.f, 1.f);
         const float driveGain = 1.f + 3.f * std::clamp(s.drive, 0.f, 1.f);
         const float sub = std::clamp(s.sub, 0.f, 1.f);
+        const float cutoffHz = cutoff_hz(cutoff01);
         for (int i = 0; i < frames; ++i) {
             lfo_ += lfoStep;
             lfo_ -= std::floor(lfo_);
@@ -203,7 +222,7 @@ public:
             // cutoff: moved by the drift, one value per sample is affordable only at control rate; use a
             // coarse update every 8 samples
             if ((i & 7) == 0) {
-                const float fc = std::min(cutoff_hz(cutoff01) * std::exp2(1.4f * move * l), kRate * .42f);
+                const float fc = std::min(cutoffHz * std::exp2(1.4f * move * l), kRate * .42f);
                 const float g = std::tan(3.14159265f * fc / kRate);
                 a1_ = 1.f / (1.f + g * (g + k));
                 a2_ = g * a1_;

@@ -35,7 +35,7 @@ void InputDispatcher::reset_editing_context() {
     sample_granular_close_preset_picker(s_);
     s_.studioSynthCompare={};
     s_.currentPhrase = s_.currentChain = s_.currentInstrument = 0;
-    s_.currentTable  = s_.currentGroove = 0;
+    s_.currentTable  = s_.currentGroove = s_.currentScale = 0;
     s_.lastEditedPhrase = s_.lastEditedChain = s_.lastEditedTable = 0;
     s_.lastEditedInstrument = s_.lastEditedTranspose = 0;
     s_.lastEditedNote   = songcore::Note::C4();
@@ -52,6 +52,7 @@ void InputDispatcher::reset_editing_context() {
     s_.tableCursorRow = 0; s_.tableCursorColumn = 1;
     s_.grooveCursorRow = 0; s_.grooveCursorColumn = GROOVE_COL_TICK;
     s_.groovePanelRow = 0;  s_.groovePanelColumn  = 0;
+    s_.scaleCursorRow = 0;  s_.scaleCursorColumn  = 0;
     // The quantize pointer is an editing aid, not a setting, so it resets with the project.
     s_.grooveQuantize = 0;
     s_.modCursorRow = 0; s_.modCursorPair = 0; s_.modCursorSide = 0;
@@ -175,6 +176,17 @@ void InputDispatcher::load_project_done(const std::string& path) {
     // ⚠️ The only report of a sample that did not load (no console on the devices), out of memory too.
     const int failed = host_.last_media_load().failed;
     set_status(s_, failed > 0 ? "LOADED: " + std::to_string(failed) + " MISSING" : "LOADED", (failed == 0));
+
+    // A PocketTracker song: what did not carry over goes to Import Reports, as an M8 import's does.
+    const songcore::Project& p = host_.project();
+    if (p.fromPocketTracker && failed == 0) {
+        const std::string folder = p.pocketTrackerReport.empty() ? "" : fs_.make_app_folder("Import Reports");
+        if (!folder.empty())
+            fs_.write_file(folder + "/" + safe_file_name(p.name) + ".txt",
+                           "PocketTracker song: " + path + "\n" + p.pocketTrackerReport);
+        set_status(s_, folder.empty() ? "POCKETTRACKER SONG CONVERTED" : "POCKETTRACKER SONG - SEE IMPORT REPORT",
+                   true);
+    }
 }
 
 void InputDispatcher::repair_pending_song() {
@@ -206,6 +218,13 @@ void InputDispatcher::repair_pending_song() {
 
 // ─── EXPORT ──────────────────────────────────────────────────────────────────────────────────────
 
+// Drawn from inside a blocking render. The pump keeps the window answering (a desktop marks one that
+// reads nothing for seconds as hung); a press made meanwhile is dropped, not delivered afterwards.
+void InputDispatcher::paint_progress() {
+    if (render_.pump) render_.pump();
+    if (render_.repaint) render_.repaint();
+}
+
 void InputDispatcher::export_song(bool stems) {
     if (s_.isRendering) return;   // a second press while one runs is a mis-press, not a request
 
@@ -215,11 +234,11 @@ void InputDispatcher::export_song(bool stems) {
     s_.isRendering    = true;
     s_.renderProgress = 0.0f;
     set_status(s_, stems ? "RENDERING STEMS..." : "RENDERING...", true);
-    if (render_.repaint) render_.repaint();          // …so the message is on screen before we block
+    paint_progress();   // …so the message is on screen before we block
 
     const auto progress = [this](float p) {
         s_.renderProgress = p;
-        if (render_.repaint) render_.repaint();      // the EXPORT row's "43%" — a readout, not a decoration
+        paint_progress();   // the EXPORT row's "43%" — a readout, not a decoration
     };
 
     // The panel's rows, with AUTO resolved against the project as it stands right now.
@@ -246,11 +265,11 @@ void InputDispatcher::collect_song(const std::string& folder) {
     s_.isCollecting    = true;
     s_.collectProgress = 0.0f;
     set_status(s_, "COLLECTING...", true);
-    if (render_.repaint) render_.repaint();
+    paint_progress();
 
     const auto progress = [this](float p) {
         s_.collectProgress = p;
-        if (render_.repaint) render_.repaint();
+        paint_progress();
     };
     const ActionResult r = collect_project(host_, fs_, folder, progress);
 
@@ -277,11 +296,11 @@ void InputDispatcher::resample_selection(const std::string& customBaseName) {
     s_.isRendering    = true;
     s_.renderProgress = 0.0f;
     set_status(s_, "RESAMPLING...", true);
-    if (render_.repaint) render_.repaint();
+    paint_progress();
 
     const auto progress = [this](float p) {
         s_.renderProgress = p;
-        if (render_.repaint) render_.repaint();
+        paint_progress();
     };
 
     std::string        outPath;
@@ -294,6 +313,9 @@ void InputDispatcher::resample_selection(const std::string& customBaseName) {
     if (r.ok) {
         const int instId = create_resampled_instrument(host_, outPath);
         if (instId >= 0) {
+            // Named after its file, as a browsed sample is: a pool of INSTxx is hard to find again.
+            host_.edit_project().instruments[static_cast<size_t>(instId)].name =
+                adopted_name(path_stem(outPath));
             char msg[40];
             // ASCII arrow: the 5×5 font has no →.
             std::snprintf(msg, sizeof(msg), "RESAMPLED -> INST %02X", instId);

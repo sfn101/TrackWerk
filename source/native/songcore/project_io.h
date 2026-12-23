@@ -11,8 +11,8 @@
 
 #include "../studio/fm_sysex.h"
 #include "../studio/sing_text.h"
+#include "../studio/synth.h"
 #include "midi_map.h"
-#include "effects.h"   // chord_bank_of
 #include "model.h"
 #include "../vendor/nlohmann/json.hpp"
 
@@ -158,6 +158,10 @@ inline PhraseStep parse_phrase_step(const json& j) {
     s.fx1Type = get_int(j, "fx1Type", s.fx1Type);  s.fx1Value = get_int(j, "fx1Value", s.fx1Value);
     s.fx2Type = get_int(j, "fx2Type", s.fx2Type);  s.fx2Value = get_int(j, "fx2Value", s.fx2Value);
     s.fx3Type = get_int(j, "fx3Type", s.fx3Type);  s.fx3Value = get_int(j, "fx3Value", s.fx3Value);
+    s.fx1Off = get_bool(j, "fx1Off", s.fx1Off);
+    s.fx2Off = get_bool(j, "fx2Off", s.fx2Off);
+    s.fx3Off = get_bool(j, "fx3Off", s.fx3Off);
+    drop_off_from_empty(s);
     return s;
 }
 
@@ -198,6 +202,10 @@ inline TableRow parse_table_row(const json& j) {
     r.fx1Type = get_int(j, "fx1Type", r.fx1Type);  r.fx1Value = get_int(j, "fx1Value", r.fx1Value);
     r.fx2Type = get_int(j, "fx2Type", r.fx2Type);  r.fx2Value = get_int(j, "fx2Value", r.fx2Value);
     r.fx3Type = get_int(j, "fx3Type", r.fx3Type);  r.fx3Value = get_int(j, "fx3Value", r.fx3Value);
+    r.fx1Off = get_bool(j, "fx1Off", r.fx1Off);
+    r.fx2Off = get_bool(j, "fx2Off", r.fx2Off);
+    r.fx3Off = get_bool(j, "fx3Off", r.fx3Off);
+    drop_off_from_empty(r);
     return r;
 }
 
@@ -255,7 +263,7 @@ inline Scale parse_scale(const json& j, int index) {
 // CHORD_NAME_MAX. NOTE 1 is the root, so the first note is +0. A missing list keeps the slot's.
 inline Chord parse_chord(const json& j, int index) {
     Chord c(index);   // addressed by position, as CHD x is
-    c.name  = get_str(j, "name", c.name).substr(0, CHORD_NAME_MAX);
+    c.name  = studio::sing::utf8_cut(get_str(j, "name", c.name), CHORD_NAME_MAX);
     c.notes = parse_int_array(j, "notes", c.notes);
     if (c.notes.size() > static_cast<size_t>(CHORD_FILE_NOTES)) c.notes.resize(CHORD_FILE_NOTES);
     for (int& n : c.notes) n = std::clamp(n, 0, CHORD_NOTE_MAX);
@@ -340,6 +348,8 @@ inline Instrument parse_instrument(const json& j, int index) {
         studio::fm_sysex::PackedVoice v{};
         if(studio::fm_sysex::from_hex(it->get<std::string>(),v))i.fmVoice=v;
     }
+    // FM SYSEX opens as the DX7, playing the same voice (specs/fm-sysex-retire.md).
+    if (i.sampleFilePath) studio::fm_sysex_to_dx7(*i.sampleFilePath, i.studioSynthParams, i.fmVoice);
     if (const auto it=j.find("lyric");it!=j.end()&&it->is_string()) {
         i.lyric=it->get<std::string>();
         i.lyric=studio::sing::utf8_cut(i.lyric,120);
@@ -438,11 +448,12 @@ inline std::vector<T> parse_pool(const json& j, const char* k, F&& parse_elem) {
 // carries data it does not know through SAVE.
 struct FileFormat { int version; int minReader; };
 // 2: PROJECT > LIMITER (specs/master-limiter.md). 3: PROJECT > INTERP (specs/sample-interpolation.md).
-// 4: the song's own chords and the CH2-CH4 banks (specs/chord-editor.md); an older app would play the
-// built-in shapes and drop CH2-CH4.
+// 4: the LEG command, commands switched off (R+B), FILTER LD/K35/NT (specs/pockettracker-imports.md).
 // A song still saves with the lowest format that holds it: see song_format().
 inline constexpr FileFormat SONG_FORMAT{4, 4};
-inline constexpr FileFormat INSTRUMENT_FORMAT{1, 1};
+// 2: table rows with LEG or a command switched off, FILTER LD/K35/NT. A preset also saves with the
+// lowest format that holds it: see instrument_preset_format().
+inline constexpr FileFormat INSTRUMENT_FORMAT{2, 2};
 inline constexpr FileFormat SCALE_FORMAT{1, 1};
 inline constexpr FileFormat GROOVE_FORMAT{1, 1};
 inline constexpr FileFormat STUDIO_PRESET_FORMAT{1, 1};
@@ -725,6 +736,41 @@ inline void normalize_and_migrate(Project& p) {
 // Same schema either way. No default: MINIFIED for .ptp/.pti, PRETTY for hand-editable .ptt themes.
 enum class JsonLayout { Minified, Pretty };
 
+// ⚠️ The JSON reader refuses the WHOLE file over one ill-formed byte, so a name with half a letter
+// (a cut file name, a Latin-1 card) must never reach a file. 0 = not a well-formed sequence.
+inline size_t utf8_sequence_length(const char* s, size_t n) {
+    const auto b = [&](size_t k) { return (unsigned char)s[k]; };
+    const auto cont = [&](size_t k) { return k < n && (b(k) & 0xC0) == 0x80; };
+    const unsigned char b0 = b(0);
+    if (b0 >= 0xC2 && b0 <= 0xDF) return cont(1) ? 2 : 0;
+    if (b0 >= 0xE0 && b0 <= 0xEF) {
+        if (!cont(1) || !cont(2)) return 0;
+        if (b0 == 0xE0 && b(1) < 0xA0) return 0;   // overlong
+        if (b0 == 0xED && b(1) > 0x9F) return 0;   // a surrogate
+        return 3;
+    }
+    if (b0 >= 0xF0 && b0 <= 0xF4) {
+        if (!cont(1) || !cont(2) || !cont(3)) return 0;
+        if (b0 == 0xF0 && b(1) < 0x90) return 0;   // overlong
+        if (b0 == 0xF4 && b(1) > 0x8F) return 0;   // past U+10FFFF
+        return 4;
+    }
+    return 0;
+}
+
+// Each byte that is not part of a whole letter becomes U+FFFD; well-formed text comes back unchanged.
+inline std::string repair_utf8(const std::string& in) {
+    std::string out;
+    out.reserve(in.size());
+    for (size_t i = 0; i < in.size();) {
+        const auto c = (unsigned char)in[i];
+        const size_t len = c < 0x80 ? 1 : utf8_sequence_length(in.data() + i, in.size() - i);
+        if (len) { out.append(in, i, len); i += len; }
+        else     { out += "\xEF\xBF\xBD"; ++i; }
+    }
+    return out;
+}
+
 class JsonWriter {
 public:
     std::string out;
@@ -793,7 +839,13 @@ private:
                 case '\r': out += "\\r";  break;
                 default:
                     if (c < 0x20) { char buf[8]; std::snprintf(buf, sizeof buf, "\\u%04x", c); out += buf; }
-                    else out += (char)c;  // pass UTF-8 / printable ASCII through
+                    else if (c < 0x80) out += (char)c;
+                    else if (const size_t len = utf8_sequence_length(s + i, n - i)) {
+                        out.append(s + i, len);
+                        i += len - 1;
+                    } else {
+                        out += "\xEF\xBF\xBD";   // U+FFFD for a byte that is not whole UTF-8
+                    }
             }
         }
     }
@@ -826,6 +878,9 @@ inline void emit_phrase_step(JsonWriter& w, const PhraseStep& s) {
     if (s.fx2Value != 0x00)       w.field_int("fx2Value", s.fx2Value);
     if (s.fx3Type  != 0x00)       w.field_int("fx3Type",  s.fx3Type);
     if (s.fx3Value != 0x00)       w.field_int("fx3Value", s.fx3Value);
+    if (s.fx1Off && s.fx1Type != 0x00) w.field_bool("fx1Off", true);
+    if (s.fx2Off && s.fx2Type != 0x00) w.field_bool("fx2Off", true);
+    if (s.fx3Off && s.fx3Type != 0x00) w.field_bool("fx3Off", true);
     w.end_object();
 }
 
@@ -864,6 +919,9 @@ inline void emit_table_row(JsonWriter& w, const TableRow& r) {
     if (r.fx2Value != 0x00)  w.field_int("fx2Value", r.fx2Value);
     if (r.fx3Type  != 0x00)  w.field_int("fx3Type",  r.fx3Type);
     if (r.fx3Value != 0x00)  w.field_int("fx3Value", r.fx3Value);
+    if (r.fx1Off && r.fx1Type != 0x00) w.field_bool("fx1Off", true);
+    if (r.fx2Off && r.fx2Type != 0x00) w.field_bool("fx2Off", true);
+    if (r.fx3Off && r.fx3Type != 0x00) w.field_bool("fx3Off", true);
     w.end_object();
 }
 
@@ -924,21 +982,7 @@ inline void emit_chord(JsonWriter& w, const Chord& c) {
     w.end_object();
 }
 
-// Has any chord left its built-in shape? Then the song saves `chords` (format 4); otherwise the pool
-// is omitted whole and the file stays what older apps read.
-// Does any phrase step or table row use CH2, CH3 or CH4? An older app does not know them.
-inline bool chord_banks_used(const Project& p) {
-    for (const Phrase& ph : p.phrases)
-        for (const PhraseStep& st : ph.steps)
-            if (chord_bank_of(st.fx1Type) > 0 || chord_bank_of(st.fx2Type) > 0 || chord_bank_of(st.fx3Type) > 0)
-                return true;
-    for (const Table& t : p.tables)
-        for (const TableRow& r : t.rows)
-            if (chord_bank_of(r.fx1Type) > 0 || chord_bank_of(r.fx2Type) > 0 || chord_bank_of(r.fx3Type) > 0)
-                return true;
-    return false;
-}
-
+// Has any chord left its built-in shape? Only then does the song save `chords`.
 inline bool chords_authored(const Project& p) {
     if ((int)p.chords.size() != POOL_CHORDS) return !p.chords.empty();
     for (int i = 0; i < POOL_CHORDS; ++i) {
@@ -1017,8 +1061,11 @@ inline void emit_instrument(JsonWriter& w, const Instrument& i) {
     if (i.loopEnd != 0xFF)  w.field_int("loopEnd", i.loopEnd);
     if (i.sampleFilePath)   w.field_string("sampleFilePath", *i.sampleFilePath);
     if (std::any_of(i.studioSynthParams.begin(),i.studioSynthParams.end(),[](int v){return v!=-1;})) {
+        // 16 slots as always, more only when a hidden knob past them is set: files stay as they were.
+        size_t n=i.studioSynthParams.size();
+        while(n>studio::kSynthParamsWrittenAlways&&i.studioSynthParams[n-1]==-1)--n;
         w.key("studioSynthParams");w.begin_array();
-        for(int v:i.studioSynthParams){w.element();w.value_int(std::clamp(v,-1,255));}
+        for(size_t k=0;k<n;++k){w.element();w.value_int(std::clamp(i.studioSynthParams[k],-1,255));}
         w.end_array();
     }
     if (i.fmVoice) w.field_string("fmVoice", studio::fm_sysex::to_hex(*i.fmVoice));
@@ -1093,8 +1140,28 @@ inline void emit_pool(JsonWriter& w, const char* key, const std::vector<T>& pool
 
 // The numbers a song is saved with: the lowest format that holds everything in it, so a song using
 // nothing newer still opens in older apps.
+namespace detail {
+// What format 4 (song) and 2 (instrument) added: older apps would play these wrongly or drop them.
+template <typename Row> bool row_needs_leg_format(const Row& r) {
+    constexpr int kLeg = 0x43;  // FX_LEG, songcore/effects.h
+    return r.fx1Type == kLeg || r.fx2Type == kLeg || r.fx3Type == kLeg ||
+           r.fx1Off || r.fx2Off || r.fx3Off;
+}
+inline bool instrument_needs_new_filter(const Instrument& ins) {
+    return ins.filterType == "ld" || ins.filterType == "k35" || ins.filterType == "nt";
+}
+inline bool song_needs_format_4(const Project& p) {
+    for (const auto& ph : p.phrases)
+        for (const auto& st : ph.steps) if (row_needs_leg_format(st)) return true;
+    for (const auto& t : p.tables)
+        for (const auto& r : t.rows) if (row_needs_leg_format(r)) return true;
+    for (const auto& ins : p.instruments) if (instrument_needs_new_filter(ins)) return true;
+    return false;
+}
+}  // namespace detail
+
 inline FileFormat song_format(const Project& p) {
-    if (detail::chords_authored(p) || detail::chord_banks_used(p)) return FileFormat{4, 4};
+    if (detail::song_needs_format_4(p)) return FileFormat{4, 4};
     if (p.interpMode != 1) return FileFormat{3, 3};
     return p.limiterMode != 0 ? FileFormat{2, 2} : FileFormat{1, 1};
 }
@@ -1203,12 +1270,20 @@ inline std::string serialize_project(const Project& p) {
     return std::move(w.out);
 }
 
+// The numbers a preset is saved with: format 2 only when it holds something format 2 added.
+inline FileFormat instrument_preset_format(const InstrumentPreset& ip) {
+    bool needs2 = detail::instrument_needs_new_filter(ip.instrument);
+    if (ip.tableRows)
+        for (const auto& r : *ip.tableRows) needs2 = needs2 || detail::row_needs_leg_format(r);
+    return needs2 ? INSTRUMENT_FORMAT : FileFormat{1, 1};
+}
+
 // Serialize an InstrumentPreset (.pti).
 inline std::string serialize_instrument_preset(const InstrumentPreset& ip) {
     using namespace detail;
     JsonWriter w{JsonLayout::Minified};
     w.begin_object();
-    emit_format(w, INSTRUMENT_FORMAT);
+    emit_format(w, instrument_preset_format(ip));
     w.key("instrument");
     emit_instrument(w, ip.instrument);
     if (ip.tableRows) {

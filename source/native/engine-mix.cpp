@@ -2,6 +2,8 @@
 // master — processAudioBlock, and processLiveBlock, the live entry every backend calls.
 #include "audio-engine.h"
 #include "engine-voice-ops.h"
+#include "effects/primitives/finite.h"
+#include "effects/instrument-rack.h"
 #include "vendor/tsf/tsf.h"    // TSF API declarations only — TSF_IMPLEMENTATION lives in soundfont-voice.cpp
 #include <cstdint>
 #include <cstring>
@@ -48,6 +50,32 @@ static inline void startNotePitchFx(V& v, const ScheduledNote& note) {
     }
 }
 
+// LEG's pitch on a voice that goes on: `from` = semitones off the new note where the old one sounds
+// now, slid home over the note's legatoFrames, or dropped at once. The row's own PBN or vibrato
+// takes over as on any note; without one, a running vibrato carries on.
+template <typename V>
+static inline void legatoPitchFx(V& v, float from, const ScheduledNote& note) {
+    v.pitchOffset      = 0.0f;
+    v.pitchSlideTarget = 0.0f;
+    v.pitchSlideRate   = 0.0f;
+    v.pitchSliding     = false;
+    if (note.legatoFrames > 0.0f && fabsf(from) > 0.001f) {
+        v.pitchOffset    = from;
+        v.pitchSlideRate = -from / note.legatoFrames;
+        v.pitchSliding   = true;
+    }
+    if (note.pbnRate != 0.0f) {
+        v.pitchSlideRate   = note.pbnRate;
+        v.pitchSlideTarget = (note.pbnRate > 0) ? 127.0f : -127.0f;
+        v.pitchSliding     = true;
+    }
+    if (note.vibratoDepth > 0.01f) {
+        v.vibratoSpeed  = note.vibratoSpeed;
+        v.vibratoDepth  = note.vibratoDepth;
+        v.vibratoActive = true;
+    }
+}
+
 // A SoundFont note onto its track's MIDI channel of the shared tsf* handle, at `frame` inside the
 // current block. Audio thread only; tsf_load_memory() never runs here.
 void AudioEngine::triggerSoundfontNote(const ScheduledNote& note, int frame, int64_t currentFrame,
@@ -60,6 +88,16 @@ void AudioEngine::triggerSoundfontNote(const ScheduledNote& note, int frame, int
     // ⚠️ The handle is not tested here: the UI thread can null it at any moment. `armNote` reads it
     // under the slot's lock and says whether the note is worth setting up.
     SoundfontVoice& sv = sfVoices[t];
+    // LEG: the key stays down, and the wheel takes the channel to the new note.
+    if (note.legatoFrames >= 0.0f && sv.holdsNote(note.sampleId, note.sfSlot)) {
+        const float shift = (float)(note.midiNote - sv.rootNote);
+        legatoPitchFx(sv, sv.legatoShift + sv.pitchOffset - shift, note);
+        sv.legatoShift = shift;
+        // A CHD on the row reshapes a sounding chord, key by key; without one it moves as a whole.
+        if (note.noteOn.chordCount > 0 && sv.chordKeyCount > 0)
+            sv.legatoChord(note.noteOn.chord, std::min<int>(note.noteOn.chordCount, 4), note.legatoFrames);
+        return;
+    }
     // ⚠️ Read before `armNote`, which sets both: is a note still sounding here, and is this the block's
     // first arm? A second one replaces the first, which never sounded.
     const bool wasSounding = sv.isActive;
@@ -85,7 +123,6 @@ void AudioEngine::triggerSoundfontNote(const ScheduledNote& note, int frame, int
         chordWait[k]  = (int)(note.noteOn.strumOrder[k] * note.noteOn.strumStep);
     }
     const float chordGain = 1.0f / sqrtf((float)sv.armChord(chordSemis, chordWait, chordCount));
-    soundfonts[note.sfSlot].lastUsed.store(nextSfUseTick(), std::memory_order_relaxed);  // LRU touch
     trackOnsetFrame[t] = note.targetFrame;   // the authored frame: a late note still pairs with its VTR
     // Mono per track across voice types: an SF note fades a sampler note still sounding here, and
     // the sampler trigger does the reverse. Only after armNote said yes.
@@ -168,8 +205,41 @@ void AudioEngine::triggerSoundfontNote(const ScheduledNote& note, int frame, int
 }
 
 // A sampler note into the voice pool, at `frame` inside the current block. Audio thread only.
+// LEG on the sampler: the voice holding this instrument's note on the track takes the new pitch and
+// goes on — playhead, envelopes, table and chain untouched. False when there is none. A slice is
+// another sound, never a legato.
+bool AudioEngine::legatoSamplerNote(const ScheduledNote& note) {
+    if (note.legatoFrames < 0.0f || note.endPointOverride >= 0 || note.baseFrequency <= 0.0f) return false;
+    for (int i = 0; i < MAX_VOICES; i++) {
+        Voice& v = voices[i];
+        // TrackWerk: a granular voice reads its own pitch, so a LEG there plays as a plain note.
+        if (v.trackId != note.trackId || !v.holdsNote() || v.instrId != note.sampleId ||
+            v.playbackRate <= 0.0f || v.granularMode)
+            continue;
+        // The lowest note is in the rate. A CHD on the row reshapes a sounding chord, note by note;
+        // without one the chord moves as a whole.
+        const songcore::NoteOnPayload& on = note.noteOn;
+        const bool reshape = on.chordCount > 0 && v.chordExtra > 0;
+        const int  low     = reshape ? on.chord[0] : v.chordLow;
+        const float rate = note.frequency / note.baseFrequency * powf(2.0f, (float)low / 12.0f);
+        legatoPitchFx(v, v.pitchOffset + 12.0f * log2f(v.playbackRate / rate), note);
+        if (reshape) v.legatoChord(on.chord, std::min<int>(on.chordCount, 1 + Voice::CHORD_EXTRA), note.legatoFrames);
+        v.chordLow         = low;
+        v.playbackRate     = rate;
+        v.basePlaybackRate = rate;
+        v.baseFrequency    = note.baseFrequency;
+        v.noteOctave = std::max(0, std::min(note.noteOctave, 9));
+        v.notePitch  = std::max(0, std::min(note.notePitch, 11));
+        v.noteKeytrack = (float)((v.noteOctave + 1) * 12 + v.notePitch - 60) / 12.0f;
+        v.modSourceValues[MOD_SRC_KEYTRACK] = v.noteKeytrack;
+        return true;
+    }
+    return false;
+}
+
 void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64_t currentFrame,
                                      float sampleRate) {
+    if (legatoSamplerNote(note)) return;
     // ⚠️ Read before the fade-out below: only a voice still running THIS table hands its rows on — a
     // chain can give the track a different one.
     const TableLane* liveLanes = nullptr;
@@ -258,6 +328,10 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
                               note.tableId, effectiveTicRates, note.noteOctave, note.notePitch, startRows);
             studioVoices[v].start(liveStudioCode(note.sampleId));
             studioVoices[v].set_note_index(lyricNotes[note.sampleId&255]++);
+            // note.volume is the velocity curve, (v/127)^2. A synth that sets its level from velocity itself (as the
+            // hardware it copies) gets the velocity, and the voice's level drops that curve so it isn't applied twice.
+            studioVoices[v].set_velocity(std::sqrt(std::clamp(note.volume, 0.f, 1.f)));
+            if(studioVoices[v].owns_velocity()){voices[v].params.setBase(PARAM_VOL,1.f);voices[v].modDestValues[PARAM_VOL]=voices[v].prevModDestValues[PARAM_VOL]=note.phraseVolume;}
             lyricNotesShown[note.sampleId&255].store(lyricNotes[note.sampleId&255],std::memory_order_relaxed);
             if(studioVoices[v].active())voices[v].studioTuneRatio=songcore::detune_multiplier(instrumentParams[note.sampleId].studioDetune);
             voices[v].setChord(chordSemis, studioVoices[v].active() ? 0 : chordCount, strumWait);
@@ -320,9 +394,11 @@ float AudioEngine::mixTrackBuffer(V& v, int t, float* buf, const BlockMix& c, bo
     // slam a filter still ringing, and above the send tap, so the sends are fed the faded signal
     // and not a waveform cut mid-cycle. The fader is already in the buffer, which makes a SoundFont
     // send post-fader where the sampler's is pre-fader.
+    // On a track with an effects rack only the stop ramp rides here; the mute comes after the rack (mixTrackRacks).
+    const bool racked = t >= 0 && t < 8 && c.rack[t];
     for (int i = 0; i < c.numFrames; i++) {
         const float lerp_t = (float)(i + 1) / (float)c.numFrames;
-        float gate = c.gateStart[t] + (c.gateEnd[t] - c.gateStart[t]) * lerp_t;
+        float gate = racked ? 1.0f : c.gateStart[t] + (c.gateEnd[t] - c.gateStart[t]) * lerp_t;
         if (v.stopFade.moving()) {
             if (i >= v.stopFadeStartFrame) {   // a ramp dispatched mid-block waits for its frame
                 gate *= v.stopFade.next();
@@ -333,6 +409,15 @@ float AudioEngine::mixTrackBuffer(V& v, int t, float* buf, const BlockMix& c, bo
         }
         buf[i * 2]     *= gate;
         buf[i * 2 + 1] *= gate;
+    }
+
+    if (racked) {
+        float peak = 0.0f;
+        for (int i = 0; i < 2 * c.numFrames; i++) {
+            rackBus[t][i] += buf[i];
+            peak = peak_hold(peak, buf[i]);
+        }
+        return peak;
     }
 
     if ((stemsMode == 0 || stemsMode >= 9) && (v.reverbSend.audible() || v.delaySend.audible())) {
@@ -410,6 +495,7 @@ void AudioEngine::processAudioBlock(float* output, int numFrames, int channelCou
     dispatchEvents(b);
     mixSamplerVoices(b);
     mixSoundfontVoices(b);
+    mixTrackRacks(b);
     carryFadesToNextBlock();
     captureTrackScopes(b);
     {
@@ -508,6 +594,13 @@ void AudioEngine::clearBlockScratch(BlockMix& b) {
             memset(trackWaveAccumL[t], 0, frameBytes);
             memset(trackWaveAccumR[t], 0, frameBytes);
         }
+    }
+
+    // The tracks' effects racks: only an active one takes the track's sound (an empty rack changes nothing).
+    for (int t = 0; t < 8; t++) {
+        fxrack::Rack* r = trackRacks[t].load(std::memory_order_acquire);
+        b.rack[t] = r && r->active() ? r : nullptr;
+        if (b.rack[t]) memset(rackBus[t], 0, 2 * frameBytes);
     }
 
     // One instrument's spectrum, only while the EQ screen is monitoring it.
@@ -751,13 +844,13 @@ void AudioEngine::applyParamUpdate(const ScheduledParamUpdate& upd, BlockMix& b)
                     if(voice.studioGainOrigin<0){
                         if(upd.value>1e-6f)voice.studioGainOrigin=upd.value;
                         else{
-                            // Preview encodes authored VOL in velGain; normal notes encode it in
-                            // phraseVol. Recover an initially muted authored source without touching
-                            // TABLE_VOL or any modulation route. An explicit V00 on the same zero
-                            // initial value is indistinguishable in the legacy payload.
+                            // Studio previews and normal notes both encode authored VOL in phraseVol
+                            // (older previews used velGain, so that is reset too). Recover an initially
+                            // muted authored source without touching TABLE_VOL or any modulation route.
+                            // An explicit V00 on the same zero initial value is indistinguishable.
                             voice.studioGainOrigin=1.f;
                             if(voice.trackId==PREVIEW_LANE)voice.params.setBase(PARAM_VOL,1.f);
-                            else voice.modSourceValues[MOD_SRC_PHRASE_VOL]=1.f;
+                            voice.modSourceValues[MOD_SRC_PHRASE_VOL]=1.f;
                         }
                     }
                     voice.studioGainRamp.start(voice.studioLiveGain,upd.value2/voice.studioGainOrigin,GLIDE_SAMPLES);
@@ -808,10 +901,36 @@ void AudioEngine::applyParamUpdate(const ScheduledParamUpdate& upd, BlockMix& b)
 // One scheduled kill, on every voice of its track, at `frame` inside the block.
 void AudioEngine::applyKill(const ScheduledKill& kill, int frame) {
     switch (kill.mode) {
-        // A live key let go of: unlike an OFF, a one-shot plays out (Voice::keyRelease).
-        case KILL_KEY_OFF: forEachVoiceOnTrack(kill.trackId, [&](auto& v) { voiceKeyRelease(v, frame); }); break;
-        // An OFF note: each voice type runs its own release, or fades where it has none.
-        case KILL_SOFT:    forEachVoiceOnTrack(kill.trackId, [&](auto& v) { v.noteOffAt(frame); });       break;
+        // A live key let go of: unlike an OFF, a one-shot plays out (Voice::keyRelease). A synth that
+        // holds its note is not a one-shot and would sound for ever, so it releases as a loop does; a
+        // struck model (studio::synth_needs_strike) rings out like a one-shot.
+        case KILL_KEY_OFF:
+            for (int v = 0; v < MAX_VOICES; v++) {
+                if (!voices[v].isActive || voices[v].trackId != kill.trackId) continue;
+                // A synth that ends its own notes (the SID's ADSR, a held DX gate) gets the note-off and rings
+                // out as a struck one does.
+                const bool own = studioVoices[v].active() && studioVoices[v].owns_release();
+                if (own) { studioVoices[v].release(); voices[v].releaseVolMods(); continue; }   // no fade: it rings out
+                const bool holds = studioVoices[v].active() && !own &&
+                                   !studio::synth_needs_strike(studio::preset_model(studioVoices[v].code()));
+                voices[v].keyRelease(frame, holds);
+            }
+            if (kill.trackId >= 0 && kill.trackId < SF_VOICE_COUNT) voiceKeyRelease(sfVoices[kill.trackId], frame);
+            break;
+        // An OFF note: each voice type runs its own release, or fades where it has none; a synth that ends its
+        // own notes plays its release instead of the fade (the instrument's VOL release still runs with it).
+        case KILL_SOFT:
+            for (int v = 0; v < MAX_VOICES; v++) {
+                if (!voices[v].isActive || voices[v].trackId != kill.trackId) continue;
+                if (studioVoices[v].active() && studioVoices[v].owns_release()) {
+                    studioVoices[v].release();
+                    voices[v].releaseVolMods();   // no fade: it rings out, then decayed() frees it
+                } else {
+                    voices[v].noteOffAt(frame);
+                }
+            }
+            if (kill.trackId >= 0 && kill.trackId < SF_VOICE_COUNT) sfVoices[kill.trackId].noteOffAt(frame);
+            break;
         case KILL_CUT:     forEachVoiceOnTrack(kill.trackId, [&](auto& v) { voiceCut(v, frame); });        break;
         default:           forEachVoiceOnTrack(kill.trackId, [&](auto& v) { voiceKill(v, frame); });       break;
     }
@@ -821,27 +940,176 @@ void AudioEngine::applyKill(const ScheduledKill& kill, int frame) {
 // its table plays a row — so a row starts on its own sample, not on a block edge.
 // The edit lock is a try_lock: while a sample is being rewritten the voices advance unmixed.
 void AudioEngine::mixSamplerVoices(BlockMix& b) {
-    const int numFrames = b.numFrames;
     std::unique_lock<std::mutex> editLock(sampleEditMutex, std::try_to_lock);
+    // helperPool changes only under this lock (setSynthHelpers).
+    if (editLock.owns_lock() && helperPool && mixSamplerVoicesOnHelpers(b)) return;
     for (int v = 0; v < MAX_VOICES; v++) {
         Voice& voice = voices[v];
         if (!voice.isActive) continue;
-        // Per-lane cost (getLaneLoads): two clock reads per sounding voice and block.
-        const auto voiceStart = b.offlineRender ? std::chrono::steady_clock::time_point{} : std::chrono::steady_clock::now();
         const int lane = std::clamp(voice.trackId, 0, 8);
-        for (int from = 0; from < numFrames && voice.isActive; ) {
-            int to = numFrames;
-            if (voice.tableId >= 0) {
-                to = from + processTableTick(voice, from, numFrames - from, b.sampleRate);
-                if (!voice.isFadingOut) storeTic00Cursor(voice.trackId, voice.tableId, voice.lanes);
-            }
-            prepareSamplerPiece(voice, to - from, b.sampleRate);
-            if (editLock.owns_lock() && voice.isActive) mixSamplerPiece(voice, b, from, to);
-            from = to;
-        }
-        if (!b.offlineRender)
-            laneBusyNs[lane] += std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - voiceStart).count();
+        VoiceTarget tgt = sharedTarget(voice, b);
+        laneBusyNs[lane] += mixSamplerVoice(voice, b, editLock.owns_lock(), tgt);
     }
+}
+
+// One sounding voice's whole block, piece by piece. Per-lane cost (getLaneLoads): two clock reads per
+// sounding voice and block; 0 when rendering offline.
+int64_t AudioEngine::mixSamplerVoice(Voice& voice, BlockMix& b, bool editLocked, VoiceTarget& tgt) {
+    const int numFrames = b.numFrames;
+    const auto voiceStart = b.offlineRender ? std::chrono::steady_clock::time_point{} : std::chrono::steady_clock::now();
+    for (int from = 0; from < numFrames && voice.isActive; ) {
+        int to = numFrames;
+        if (voice.tableId >= 0) {
+            to = from + processTableTick(voice, from, numFrames - from, b.sampleRate);
+            if (!voice.isFadingOut) storeTic00Cursor(voice.trackId, voice.tableId, voice.lanes);
+        }
+        prepareSamplerPiece(voice, to - from, b.sampleRate);
+        if (editLocked && voice.isActive) mixSamplerPiece(voice, b, from, to, tgt);
+        from = to;
+    }
+    if (b.offlineRender) return 0;
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - voiceStart).count();
+}
+
+// Whether a voice's table touches only the voice: none, or a blank one (every note runs its instrument's table,
+// mostly blank) with no TIC00 column, which would write the track's cursor. A blank row rolls no dice
+// (chainRngState) and changes nothing. shortcut: a table edited from blank mid-block runs on its helper for that
+// block; tables with only voice-local commands could join the helpers later.
+bool AudioEngine::tableKeepsToItself(const Voice& voice) const {
+    if (voice.tableId < 0) return true;
+    TableRow rows[16];
+    if (!tables.read(voice.tableId, rows)) return true;   // processTableTick does nothing either
+    for (const TableRow& r : rows)
+        if (r.transpose != 0 || r.volume != 0xFF || r.fx1Type || r.fx2Type || r.fx3Type) return false;
+    for (const TableLane& l : voice.lanes)
+        if (l.ticRate == 0x00) return false;
+    return true;
+}
+
+// A list of voices (-1 ends it) rendered in order into their private buffers (mixSamplerVoicesOnHelpers).
+void AudioEngine::renderVoiceList(const int* list) {
+    for (; *list >= 0; ++list) {
+        VoicePrivate& p = voicePrivate[*list];
+        p.busyNs = mixSamplerVoice(voices[*list], *helperBlock.b, true, p.target);
+    }
+}
+
+AudioEngine::VoiceTarget AudioEngine::sharedTarget(const Voice& voice, const BlockMix& b) {
+    const int t = voice.trackId;
+    const bool scoped = t >= 0 && t < TRACK_WAVEFORM_COUNT, metered = t >= 0 && t < 8;
+    const bool racked = t >= 0 && t < 8 && b.rack[t];
+    return {racked ? rackBus[t] : b.output, revSendBufL, revSendBufR, dlySendBufL, dlySendBufR,
+            scoped ? trackWaveAccumL[t] : nullptr, scoped ? trackWaveAccumR[t] : nullptr, instrSpectrumTempL,
+            metered ? &framePeaksPerTrackL[t] : nullptr, metered ? &framePeaksPerTrackR[t] : nullptr,
+            scoped ? &trackWasActive[t] : nullptr};
+}
+
+void AudioEngine::setSynthHelpers(int helpers) {
+    helpers = std::clamp(helpers, 0, MAX_VOICES - 1);
+    if (helpers == synthHelpers()) return;
+    std::unique_ptr<pt::HelperPool> pool;
+    if (helpers > 0) { pool = std::make_unique<pt::HelperPool>(); pool->start(helpers); }
+    {
+        std::lock_guard<std::mutex> lock(sampleEditMutex);   // the callback skips voices meanwhile
+        std::swap(helperPool, pool);
+    }
+}   // the old pool's threads stop here, outside the lock
+
+// Synth voices on spare cores (specs/synth-cores.md). Every sounding voice renders into its own buffers, the
+// synth voices on whichever core takes them, then the audio thread adds them to the block in voice order: each
+// voice adds once per frame and the private buffers start at -0.0 (x + -0.0 == x for every x), so the sums are
+// bit for bit those of the plain loop. On the audio thread only: the voices whose table has anything in it (tables
+// share chainRngState and the TIC00 cursors, in voice order), the sampler voices, and, when one of them is a Mutable
+// synth, every voice drawing on stmlib::Random
+// (studio::draws_shared_random). Those Mutable voices otherwise share ONE unit, rendered in voice
+// order, so the generator they share hands out the same numbers as before. Returns false when there is nothing
+// to share out; the plain loop then runs.
+bool AudioEngine::mixSamplerVoicesOnHelpers(BlockMix& b) {
+    const int n = b.numFrames;
+    if (b.channelCount != 2 || n > PROCESS_SUBBLOCK) return false;
+    HelperBlock& hb = helperBlock;
+    int order[MAX_VOICES], orderCount = 0, noise[MAX_VOICES], noiseCount = 0, mineCount = 0;
+    bool noiseMine = false;
+    hb.unitCount = 0;
+    for (int v = 0; v < MAX_VOICES; v++) {
+        const Voice& voice = voices[v];
+        if (!voice.isActive) continue;
+        order[orderCount++] = v;
+        const studio::Synth& synth = studioVoices[v];
+        const bool synthVoice = synth.active() && voice.sampleData != nullptr;
+        // Both the model playing now and the one the synced row may switch it to in this block.
+        // shortcut: studioCodes can still change mid-block for a slot whose row is stale (rare, a
+        // block's noise order at most); a per-block code snapshot would close it if it ever matters.
+        const int live = synthVoice ? liveStudioCode(voice.instrId) : -1;
+        const studio::SynthParams& liveParams = liveStudioParams(voice.instrId);
+        const bool shared = synthVoice && (synth.code() < 0 || live < 0 ||
+                                           studio::draws_shared_random(synth.code(), liveParams) ||
+                                           studio::draws_shared_random(live, liveParams));
+        const bool apart = synthVoice && tableKeepsToItself(voice);
+        if (shared) { noise[noiseCount++] = v; noiseMine |= !apart; }
+        else if (apart) { hb.units[hb.unitCount][0] = v; hb.units[hb.unitCount][1] = -1; hb.unitCount++; }
+        else hb.mine[mineCount++] = v;
+    }
+    // The noise lane always renders on the audio thread: one core keeps those voices (Elements and Rings are big)
+    // warm in its cache from block to block, where a lane handed to whichever helper is free moves every block.
+    (void)noiseMine;
+    for (int k = 0; k < noiseCount; ++k) hb.mine[mineCount++] = noise[k];
+    hb.mine[mineCount] = -1;
+    if (hb.unitCount == 0 || hb.unitCount + (mineCount > 0 ? 1 : 0) < 2) return false;   // nothing runs alongside
+
+    for (int k = 0; k < orderCount; ++k) {
+        const int v = order[k];
+        const Voice& voice = voices[v];
+        VoicePrivate& p = voicePrivate[v];
+        const int t = voice.trackId;
+        p.toOutput  = stemsMode == 0 || t == stemsMode - 1;
+        const bool racked = t >= 0 && t < 8 && b.rack[t];   // the rack's stage does sends, scopes and meters
+        p.toSends   = !racked && (stemsMode == 0 || stemsMode >= 9);
+        p.scoped    = !racked && b.octaWanted && t >= 0 && t < TRACK_WAVEFORM_COUNT;
+        p.monitored = b.monitoredInstrId >= 0 && voice.instrId == b.monitoredInstrId;
+        // shortcut: every buffer the voice may touch is filled and added whole (about 9 x 256 floats a
+        // voice); tracking the frames each piece wrote would trim that if handhelds need it.
+        if (p.toOutput) std::fill_n(p.output, 2 * n, -0.0f);
+        if (p.toSends) { std::fill_n(p.revL, n, -0.0f); std::fill_n(p.revR, n, -0.0f); std::fill_n(p.dlyL, n, -0.0f); std::fill_n(p.dlyR, n, -0.0f); }
+        if (p.scoped) { std::fill_n(p.scopeL, n, -0.0f); std::fill_n(p.scopeR, n, -0.0f); }
+        if (p.monitored) std::fill_n(p.spectrum, n, -0.0f);
+        p.peakL = p.peakR = 0.0f;
+        p.scopeLive = false;
+        p.busyNs = 0;
+        const bool metered = !racked && t >= 0 && t < 8, scopeable = t >= 0 && t < TRACK_WAVEFORM_COUNT;
+        p.target = {p.output, p.revL, p.revR, p.dlyL, p.dlyR,
+                    scopeable ? p.scopeL : nullptr, scopeable ? p.scopeR : nullptr, p.spectrum,
+                    metered ? &p.peakL : nullptr, metered ? &p.peakR : nullptr, &p.scopeLive};
+    }
+
+    hb.engine = this;
+    hb.b = &b;
+    helperPool->run(hb.unitCount,
+        [](void* ctx, int unit) { static_cast<HelperBlock*>(ctx)->engine->renderVoiceList(static_cast<HelperBlock*>(ctx)->units[unit]); },
+        &hb,
+        [](void* ctx) { static_cast<HelperBlock*>(ctx)->engine->renderVoiceList(static_cast<HelperBlock*>(ctx)->mine); },
+        &hb);
+
+    for (int k = 0; k < orderCount; ++k) {   // voice order: the plain loop's order of additions
+        const int v = order[k];
+        const VoicePrivate& p = voicePrivate[v];
+        const int t = voices[v].trackId;
+        float* const dst = t >= 0 && t < 8 && b.rack[t] ? rackBus[t] : b.output;
+        if (p.toOutput) for (int i = 0; i < 2 * n; ++i) dst[i] += p.output[i];
+        if (p.toSends) for (int i = 0; i < n; ++i) {
+            revSendBufL[i] += p.revL[i]; revSendBufR[i] += p.revR[i];
+            dlySendBufL[i] += p.dlyL[i]; dlySendBufR[i] += p.dlyR[i];
+        }
+        if (p.scoped) for (int i = 0; i < n; ++i) { trackWaveAccumL[t][i] += p.scopeL[i]; trackWaveAccumR[t][i] += p.scopeR[i]; }
+        if (p.monitored) for (int i = 0; i < n; ++i) instrSpectrumTempL[i] += p.spectrum[i];
+        if (t >= 0 && t < 8) {   // a running maximum: the order does not matter
+            if (p.peakL > framePeaksPerTrackL[t]) framePeaksPerTrackL[t] = p.peakL;
+            if (p.peakR > framePeaksPerTrackR[t]) framePeaksPerTrackR[t] = p.peakR;
+        }
+        if (p.scopeLive && t >= 0 && t < TRACK_WAVEFORM_COUNT) trackWasActive[t] = true;
+        laneBusyNs[std::clamp(t, 0, 8)] += p.busyNs;
+    }
+    return true;
 }
 
 // The one place a track's TIC00 cursor is written. ⚠️ Only from the voice that owns the track — a
@@ -925,14 +1193,14 @@ void AudioEngine::prepareSamplerPiece(Voice& voice, int frames, float sampleRate
 }
 
 // One piece of one sampler voice — frames [from, to) of the block — into the output and sends.
-void AudioEngine::mixSamplerPiece(Voice& voice, const BlockMix& b, int from, int to) {
-    if (voice.chordExtra > 0) mixSamplerPieceAs<true>(voice, b, from, to);
-    else                      mixSamplerPieceAs<false>(voice, b, from, to);
+void AudioEngine::mixSamplerPiece(Voice& voice, const BlockMix& b, int from, int to, VoiceTarget& tgt) {
+    if (voice.chordExtra > 0) mixSamplerPieceAs<true>(voice, b, from, to, tgt);
+    else                      mixSamplerPieceAs<false>(voice, b, from, to, tgt);
 }
 
 template <bool Chord>
-void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, int to) {
-    float* const output    = b.output;
+void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, int to, VoiceTarget& tgt) {
+    float* const output    = tgt.output;
     const int numFrames    = b.numFrames;
     const int channelCount = b.channelCount;
 
@@ -1044,7 +1312,8 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
     // the voice, so a field read inside it is reloaded on every sample. What it advances is written
     // back below it — leave it by `break`, never `return`.
     Playhead   ph           = playheadOf(voice, modulatedRate);
-    const bool stereo       = granular || ph.right != nullptr;
+    const bool synthStereo  = generated && synth.stereo();   // a stereo folder synth (PICO D5): its own right channel
+    const bool stereo       = granular || synthStereo || ph.right != nullptr;
     const int  lastReadable = voice.sampleLength - 1;   // the read needs idx + 1
     // The sample read: the downsample's own and LINEAR are today's, the others sample-interp.h's.
     const int interp = b.interpMode, sampleLen = voice.sampleLength;
@@ -1063,7 +1332,7 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
         chord[k]             = ph;
         chord[k].position    = voice.chordPos[k];
         chord[k].loopingBack = voice.chordBack[k];
-        chord[k].rate        = modulatedRate * voice.chordRatio[k];
+        chord[k].rate        = modulatedRate * voice.chordRatioNow(k);
         chordDone[k]         = voice.chordDone[k];
     }
     const float chordIn = voice.chordIn, chordOut = voice.chordOut;
@@ -1115,25 +1384,28 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
     bool      isActive       = voice.isActive;
     bool      ranOut         = false;
 
-    const bool   toSends    = stemsMode == 0 || stemsMode >= 9;
+    // On a track with an effects rack the voice stops after the pan: the rack's stage adds the fader, the mute, the
+    // sends, the meters and the scopes to what the rack gives back (mixTrackRacks).
+    const bool   racked     = trackId >= 0 && trackId < 8 && b.rack[trackId];
+    const bool   toSends    = !racked && (stemsMode == 0 || stemsMode >= 9);
     Ramp&        revLevel   = voice.reverbSend;
     Ramp&        dlyLevel   = voice.delaySend;
     const bool   toReverb   = toSends && revLevel.audible();
     const bool   toDelay    = toSends && dlyLevel.audible();
     const bool   toOutput   = stemsMode == 0 || trackId == stemsMode - 1;
-    float* const revL = revSendBufL; float* const revR = revSendBufR;
-    float* const dlyL = dlySendBufL; float* const dlyR = dlySendBufR;
+    float* const revL = tgt.revL; float* const revR = tgt.revR;
+    float* const dlyL = tgt.dlyL; float* const dlyR = tgt.dlyR;
 
-    const bool metered = trackId >= 0 && trackId < 8;
-    float peakL = metered ? framePeaksPerTrackL[trackId] : 0.0f;
-    float peakR = metered ? framePeaksPerTrackR[trackId] : 0.0f;
+    const bool metered = !racked && trackId >= 0 && trackId < 8;
+    float peakL = metered ? *tgt.peakL : 0.0f;
+    float peakR = metered ? *tgt.peakR : 0.0f;
     // The OCTA scopes: tracks 0-7 and the preview lane, only while the screen is asking.
-    const bool   scoped    = b.octaWanted && trackId >= 0 && trackId < TRACK_WAVEFORM_COUNT;
-    float* const scopeL    = scoped ? trackWaveAccumL[trackId] : nullptr;
-    float* const scopeR    = scoped ? trackWaveAccumR[trackId] : nullptr;
+    const bool   scoped    = !racked && b.octaWanted && trackId >= 0 && trackId < TRACK_WAVEFORM_COUNT;
+    float* const scopeL    = scoped ? tgt.scopeL : nullptr;
+    float* const scopeR    = scoped ? tgt.scopeR : nullptr;
     bool         scopeLive = false;
     const bool   monitored = b.monitoredInstrId >= 0 && voice.instrId == b.monitoredInstrId;
-    float* const spectrum  = instrSpectrumTempL;
+    float* const spectrum  = tgt.spectrum;
 
     for (int i = startFrame; i < to; i++) {
         const int idx = (int)ph.position;
@@ -1169,7 +1441,8 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
             volRoute = volGlideFrom * k + volRoute * (1.0f - k);
         }
         volRouteLast = volRoute;
-        const float trackVol  = (faderFrom + faderStep * tBlock) * (gateFrom + gateStep * tBlock);
+        const float gate      = gateFrom + gateStep * tBlock;
+        const float trackVol  = (faderFrom + faderStep * tBlock) * gate;
         const float antiClick = granular ? fadeIn.next() : antiClickGain(fadeIn, ph);
 
         studio::granular::Frame grainFrame;
@@ -1182,7 +1455,8 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
         }
         float procL = granular ? grainFrame.left : generated ? synth.next(voice.baseFrequency * modulatedRate*voice.studioTuneRatio, b.sampleRate)
                                 : rd(ph.left, idx, frac, effDownsample, ph.rate);
-        float procR = granular ? grainFrame.right : stereo ? rd(ph.right, idx, frac, effDownsample, ph.rate) : procL;
+        float procR = granular ? grainFrame.right : generated ? (synthStereo ? synth.right() : procL)
+                    : stereo ? rd(ph.right, idx, frac, effDownsample, ph.rate) : procL;
         const bool dsBlend = dsFade.moving();
         float      dsOld   = 0.0f;
         if (dsBlend && !generated && !granular) {   // the downsample changed mid-note: the old read fades out
@@ -1217,7 +1491,8 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
                 float cL = rd(c.left, cIdx, cFrac, effDownsample, c.rate);
                 if (dsBlend) cL = rd(c.left, cIdx, cFrac, dsPrev, c.rate) * dsOld + cL * (1.0f - dsOld);
                 procL += cL * g;
-                if (stereo) {
+                if (stereo && !c.right) procR += cL * g;   // a mono chord note under a stereo voice
+                else if (stereo) {
                     float cR = rd(c.right, cIdx, cFrac, effDownsample, c.rate);
                     if (dsBlend) cR = rd(c.right, cIdx, cFrac, dsPrev, c.rate) * dsOld + cR * (1.0f - dsOld);
                     procR += cR * g;
@@ -1241,7 +1516,8 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
         }
         if (!stereo) procR = procL;   // a mono sample feeds both lanes
 
-        // Sends are tapped below everything on the instrument and ABOVE the track fader.
+        // Sends are tapped below everything on the instrument and ABOVE the track fader, but below
+        // the mute, so a muted track stops feeding the reverb and delay.
         float scalar = finalVol * volRoute;
         if constexpr (Chord) scalar *= chordOut;
         procL *= scalar;
@@ -1263,18 +1539,18 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
 
         if (toReverb || toDelay) {
             if (toReverb) {
-                const float rev = revLevel.next();
+                const float rev = revLevel.next() * gate;
                 revL[i] += procL * voiceFade * panL * rev;
                 revR[i] += procR * voiceFade * panR * rev;
             }
             if (toDelay) {
-                const float dly = dlyLevel.next();
+                const float dly = dlyLevel.next() * gate;
                 dlyL[i] += procL * voiceFade * panL * dly;
                 dlyR[i] += procR * voiceFade * panR * dly;
             }
         }
 
-        const float globalMul = trackVol * antiClick;
+        const float globalMul = racked ? antiClick : trackVol * antiClick;
         procL *= globalMul;
         procR *= globalMul;
         if (fading) {   // not an unconditional × fo: the multiplies cost more than the test
@@ -1330,13 +1606,37 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
     // A struck synth model that has rung out keeps no sound for this note: release the voice
     // instead of rendering silence until the next note (the CPU of the Brick's A53 is shared).
     if (generated && isActive && synth.decayed()) ranOut = true;
+    // Nor does one nobody can hear again (ROADMAP Optimisation 15): a VOL envelope at full AMT has ended, with no LFO
+    // before it in slot order, so the level is 0 for good; or its track is muted through the whole block (a muted
+    // track's next note brings it back, as on a hardware tracker; its sends are fed after the mute, so nothing else
+    // hears it either).
+    if (generated && isActive && !ranOut) {
+        if (gateFrom <= 0.0f && gateFrom + gateStep <= 0.0f) ranOut = true;
+        for (int m = 0; m < 4 && !ranOut; m++) {
+            const VoiceModSlot& mod = voice.voiceMods[m];
+            if (mod.type == 0 || mod.stage == 0 || mod.dest != 1) continue;
+            if (mod.type == 3) break;   // an LFO scales the level first: it could lift it past a full envelope
+            const bool done = mod.stage >= ((mod.type == 2 || mod.type == 5) ? 5 : 4);
+            if (done && mod.effectiveAmt >= 1.0f && volume <= 1.0f) ranOut = true;
+        }
+    }
+    if (generated && studioVisualTap.load(std::memory_order_relaxed)) {
+        studio::SynthVisual vis;
+        synth.visual(vis);
+        if (vis.kind != studio::SynthVisual::NONE) {
+            vis.voice = static_cast<int>(&voice - voices);
+            vis.frame = b.startFrame + to;
+            vis.hz = voice.baseFrequency * voice.studioTuneRatio;
+            studioVisual[vis.voice].publish(vis);
+        }
+    }
     if (ranOut) voice.startFadeOut();   // no-op if already fading
     if (chainIdle && chainRan) chain.touch();
     if (metered) {
-        framePeaksPerTrackL[trackId] = peakL;
-        framePeaksPerTrackR[trackId] = peakR;
+        *tgt.peakL = peakL;
+        *tgt.peakR = peakR;
     }
-    if (scopeLive) trackWasActive[trackId] = true;
+    if (scopeLive) *tgt.scopeLive = true;
 }
 
 // Each SoundFont voice is rendered in pieces cut where its table plays a row, as the sampler voices
@@ -1481,8 +1781,9 @@ void AudioEngine::renderSoundfontPiece(SoundfontVoice& sv, int t, tsf* h, const 
         sv.startDelayFrames = 0;
     }
     // The note sounding here keeps the fader it had when a VTR on the next note's step moved it.
-    const float faderStart = sv.faderHeld ? sv.faderHeldStart : b.trackVolStart[t];
-    const float faderEnd   = sv.faderHeld ? sv.faderHeldEnd   : b.trackVolEnd[t];
+    const bool  racked     = t < 8 && b.rack[t];   // the fader comes after the rack (mixTrackRacks)
+    const float faderStart = racked ? 1.0f : sv.faderHeld ? sv.faderHeldStart : b.trackVolStart[t];
+    const float faderEnd   = racked ? 1.0f : sv.faderHeld ? sv.faderHeldEnd   : b.trackVolEnd[t];
     if (!sv.hasArmedNote) {
         // A note-off dispatched mid-block is sent between two renders, so TSF's release begins on
         // its frame: TSF steps its envelope from a render call's first frame.
@@ -1533,11 +1834,62 @@ void AudioEngine::renderSoundfontPiece(SoundfontVoice& sv, int t, tsf* h, const 
             float* const note = sfNoteBuf;
             renderSoundfontKeys(sv, h, t, note, sfStart, to);
             applyGainRamp(note + sfStart * 2, noteFrames, sv.volGainFrom, sv.volGainTo);
-            faderThenChain(sv.chain, note, sfStart, to, b.trackVolStart[t], b.trackVolEnd[t], numFrames, b.interpMode >= INTERP_CUBIC);
+            faderThenChain(sv.chain, note, sfStart, to, racked ? 1.0f : b.trackVolStart[t], racked ? 1.0f : b.trackVolEnd[t],
+                           numFrames, b.interpMode >= INTERP_CUBIC);
             for (int i = sfStart * 2; i < to * 2; i++) sfBuf[i] += note[i];
         }
     }
     sv.volGain = sv.volGainTo;
+}
+
+// The tracks' effects racks (specs/instrument-effects.md): each active rack runs on what its track's voices left after
+// their pan, then the track's mute gate, the sends (tapped above the fader, as a sampler voice's are), the fader, the
+// output, the meters and the scopes, as a voice on a track without a rack does them.
+// shortcut: one send level per track, the sounding voice's (the newest note's instrument); per-voice send levels
+// would need a bus per send, if two instruments ever share a racked track with different sends.
+void AudioEngine::mixTrackRacks(const BlockMix& b) {
+    const int n = b.numFrames;
+    for (int t = 0; t < 8; t++) {
+        if (!b.rack[t]) continue;
+        float* const bus = rackBus[t];
+        b.rack[t]->process(bus, n, b.sampleRate);
+        if (sfVoices[t].isActive) {
+            rackRevLevel[t] = sfVoices[t].reverbSend.goal;
+            rackDlyLevel[t] = sfVoices[t].delaySend.goal;
+        } else {
+            for (int v = 0; v < MAX_VOICES; v++)
+                if (voices[v].isActive && !voices[v].isFadingOut && voices[v].trackId == t) {
+                    rackRevLevel[t] = voices[v].reverbSend.goal;
+                    rackDlyLevel[t] = voices[v].delaySend.goal;
+                }
+        }
+        const bool toSends  = stemsMode == 0 || stemsMode >= 9;
+        const bool toOutput = stemsMode == 0 || t == stemsMode - 1;
+        const float rev = toSends ? rackRevLevel[t] : 0.0f, dly = toSends ? rackDlyLevel[t] : 0.0f;
+        float peakL = 0.0f, peakR = 0.0f;
+        for (int i = 0; i < n; i++) {
+            const float k    = (float)(i + 1) / (float)n;
+            const float gate = b.gateStart[t] + (b.gateEnd[t] - b.gateStart[t]) * k;
+            const float vol  = b.trackVolStart[t] + (b.trackVolEnd[t] - b.trackVolStart[t]) * k;
+            const float l = bus[i * 2] * gate, r = bus[i * 2 + 1] * gate;
+            if (rev > 0.0f) { revSendBufL[i] += l * rev; revSendBufR[i] += r * rev; }
+            if (dly > 0.0f) { dlySendBufL[i] += l * dly; dlySendBufR[i] += r * dly; }
+            const float outL = l * vol, outR = r * vol;
+            if (toOutput) {
+                b.output[i * 2]     += outL;
+                b.output[i * 2 + 1] += outR;
+            }
+            peakL = peak_hold(peakL, outL);
+            peakR = peak_hold(peakR, outR);
+            if (b.octaWanted) {
+                trackWaveAccumL[t][i] += outL;
+                trackWaveAccumR[t][i] += outR;
+            }
+        }
+        framePeaksPerTrackL[t] = fmaxf(framePeaksPerTrackL[t], peakL);
+        framePeaksPerTrackR[t] = fmaxf(framePeaksPerTrackR[t], peakR);
+        if (b.octaWanted && (peakL > 0.0f || peakR > 0.0f)) trackWasActive[t] = true;
+    }
 }
 
 // The intra-block frames above were for THIS block. A voice the block did not mix (the sample
@@ -1577,6 +1929,13 @@ void AudioEngine::mixBuses(const BlockMix& b) {
     const auto at = [numFrames](float start, float end, int i) {
         return start + (end - start) * ((float)(i + 1) / (float)numFrames);
     };
+
+    // Every voice's audio meets here, ahead of everything that keeps state across blocks: the delay and
+    // reverb lines, the master EQ, OTT/DUST and the limiter. A non-finite sample past this point would stay
+    // in them until the app restarts.
+    copy_finite(output, output, numFrames * channelCount);
+    copy_finite(revSendBufL, revSendBufL, numFrames); copy_finite(revSendBufR, revSendBufR, numFrames);
+    copy_finite(dlySendBufL, dlySendBufL, numFrames); copy_finite(dlySendBufR, dlySendBufR, numFrames);
 
     // ⚠️ The dry gate, for soloing a send return: every send has already tapped above this
     // multiply, where eight track mutes would also silence what feeds the reverb.

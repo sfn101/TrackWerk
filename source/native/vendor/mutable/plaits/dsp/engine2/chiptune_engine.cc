@@ -38,7 +38,10 @@ using namespace stmlib;
 void ChiptuneEngine::Init(BufferAllocator* allocator) {
   bass_.Init();
   for (int i = 0; i < kChordNumNotes; ++i) {
-    voice_[i].Init();
+    // TrackWerk: the module's oscillators free-run, so a note finds each detuned pair out of step. A new voice here
+    // started every pair in phase and OCT (its odd voices are inverted) cancelled to silence, swelling over seconds.
+    static const float kStartPhase[kChordNumNotes] = { 0.0f, 0.32f, 0.78f, 0.38f };
+    voice_[i].Init(kStartPhase[i]);
   }
   
   chords_.Init(allocator);

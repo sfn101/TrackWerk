@@ -7,12 +7,14 @@
 #include "ui/studio_help.h"
 #include "ui/live_resample.h"
 #include "ui/premium.h"
+#include "ui/synth_visuals.h"
 #include "ui/brand_graphics.h"
 #include "ui/punch_graphics.h"
 #include "ui/studio_navigation.h"
 #include "ui/studio_synth_picker.h"
 #include "ui/studio_workspace.h"
 #include "studio/synth.h"
+#include "studio/synth_groups.h"
 #include "studio/rack.h"
 #include "studio/punch.h"
 #include "ui/modules/theme_editor.h"
@@ -57,13 +59,28 @@ void studio_card(Canvas& c,int x,int y,int w,int h,const Theme& t,bool focus=fal
  c.fill_rect(x+8,y+h-2,w-16,1,0x34000000u);
  if(focus)c.fill_rect(x+10,y+3,w-20,1,with_alpha(t.rowCursor,.19f));
 }
-int synth_family(int model){return std::max(0,studio_synth_model_group(model)-1);}
+// The engine family a model's tint, emblem and control sheet come from: the picker's old tabs (Plaits, Braids, Rings,
+// Elements, Grain, Studio DSP, Gravity, Spectral, Voices, Vintage, Low End, Added), kept when the tabs became purposes.
+int synth_family(int model){
+ if(model<24)return 0;
+ if(model<72)return 1;
+ if(model<78)return 2;
+ if(model<94)return 3;
+ if(model<102)return 4;
+ if(model<studio::kGravityFirstModel)return 5;
+ if(studio::is_gravity_model(model))return 6;
+ if(studio::is_spectral_model(model))return 7;
+ if(model==studio::kFormantChoirModel||model==studio::kFrogVoiceModel||model==studio::kSingFrogModel)return 8;
+ if(model==studio::kDubSirenModel||model==studio::kAcidBoxModel||model==studio::kReeseBassModel)return 10;
+ if(model<studio::kFirstFolderModel||model==studio::kDx7Model)return 9;
+ return 11;
+}
 Theme synth_theme(const AppState& s){
  Theme t=s.theme;
  // One tint per family after Sample Granular (synth_family). Spectral and Voice were missing before
  // 1.1.0-dev.2 patch 0062: a Spectral model read past the end of this table.
- static constexpr Argb colors[]={0xFF5CD8D0,0xFFB699F3,0xFF78B7EE,0xFFE4BD7A,0xFF8FDEA6,0xFFE89BBE,0xFFE8A37A,0xFF9FC4F8,0xFFF0A0A8,0xFFB8E07A,0xFFFF9A5E};
- static_assert(std::size(colors)==std::tuple_size_v<std::remove_reference_t<decltype(studio_synth_model_groups())>>-1);
+ static constexpr Argb colors[]={0xFF5CD8D0,0xFFB699F3,0xFF78B7EE,0xFFE4BD7A,0xFF8FDEA6,0xFFE89BBE,0xFFE8A37A,0xFF9FC4F8,0xFFF0A0A8,0xFFB8E07A,0xFFFF9A5E,0xFFC8C8D8};
+ static_assert(std::size(colors)==12);   // synth_family's 12 families
  if(t.name!="MONO"&&t.name.find("OLED")==std::string::npos)
   t.rowCursor=mix(t.rowCursor,colors[synth_family(s.studioModel)],t.name=="STUDIO"||t.name=="GRAPHITE"||t.name=="CARBON"?.52f:.20f);
  return t;
@@ -130,7 +147,7 @@ void engine_diagram(Canvas& c,int family,int x,int y,Argb color){
 }
 // One line on what a model is for, shown under its name and in the model list. nullptr: no line of its own.
 enum class SynthSheet { Blocks, Knob, Lcd, Bars };
-// The control sheet of a family (the index of its tab).
+// The control sheet of a family (synth_family + 1: the old tab index).
 SynthSheet synth_sheet(int group){
  switch(group){
   case 2:case 10:return SynthSheet::Lcd;     // Braids (digital), Vintage Chips
@@ -144,12 +161,13 @@ const char* model_blurb(int model){
  if(model==studio::kSidChipModel)return "8-bit chip: pulse, noise, filter, arp";
  if(model==studio::kDcoPolyModel)return "Warm digital oscillators and a filter";
  if(model==studio::kFmSysexModel)return "FM with DX7 voice banks you can load";
+ if(model==studio::kDx7Model)return "The DX7's own FM engine and factory banks";
  if(model==studio::kDubSirenModel)return "Wailing siren: LFO, sweep and ping";
  if(model==studio::kFrogVoiceModel)return "A croaking frog: ri-bbit, throat size";
  if(model==studio::kSingFrogModel)return "Sings the words you type";
  if(model==studio::kAcidBoxModel)return "Squelchy acid bass with accent";
  if(model==studio::kReeseBassModel)return "Wide detuned bass that beats and moves";
- return nullptr;
+ return studio::synth_label(model);   // what it is and what it is for
 }
 const char* gravity_description(int model){
  switch(model-studio::kGravityFirstModel){
@@ -362,8 +380,8 @@ void frog_stage(Canvas& c,const AppState& s,int x,int y,int w,int h){
 }
 // `live`: the AppState for diagrams that draw the sound's own settings and move (DUB SIREN); null elsewhere.
 void synth_diagram(Canvas& c,int model,int x,int y,Argb color,const AppState* live=nullptr){
- if(model==studio::kFmSysexModel){
-  // FM SYSEX: six operators, a stack of three modulating a carrier beside a second stack.
+ if(model==studio::kFmSysexModel||model==studio::kDx7Model){
+  // FM SYSEX and DX7: six operators, a stack of three modulating a carrier beside a second stack.
   const auto dim=with_alpha(color,.38f);
   static constexpr int ox[]={8,8,8,44,44,44},oy[]={0,7,14,0,7,14};
   for(int i=0;i<6;++i){c.panel_rect(x+ox[i],y+oy[i],14,5,0x17000000u,i==2||i==5?color:dim,1);if(oy[i]<14)c.line(x+ox[i]+7,y+oy[i]+5,x+ox[i]+7,y+oy[i]+7,dim);}
@@ -514,7 +532,7 @@ void heading(Canvas& c,const AppState& s){
  if(t.sceneChrome&&!s.studioAppearanceSettings){scene_heading(c,s,transport,active);return;}
  brand::mark(c,18,12,27,t.rowCursor,with_alpha(t.textTitle,.42f));
  c.draw_label(kProductName,57,13,t.textTitle,18);
- c.draw_label("Kid Bunka",194,18,t.textParam,12);
+ c.draw_label("Kid Bunka",std::max(194,57+Canvas::label_width(kProductName,18)+10),18,t.textParam,12);
  label(c,"SELECT  HELP",272,18,t.rowCursor,90,12);
  if(!s.studioAppearanceSettings) {
   c.draw_label("B + Select   Sections",365,18,t.textParam,12);
@@ -620,7 +638,7 @@ void synth_page(Canvas& c,const AppState& s){
  studio_card(c,16,248,608,105,t);
  // Each family has its own control sheet: knobs for the resonators and the low end, an LCD for the digital and chip
  // engines, a bar graph for the spectral ones, the plain blocks for the rest. The numbers and the cursor stay the same.
- const SynthSheet sheet=frogFirst?SynthSheet::Blocks:synth_sheet(studio_synth_model_group(s.studioModel));
+ const SynthSheet sheet=frogFirst?SynthSheet::Blocks:synth_sheet(synth_family(s.studioModel)+1);
  for(int i=0;i<controls;++i){
   const int x=16+i*cellWidth;
   const bool selected=s.studioRow==i+3;
@@ -675,18 +693,7 @@ void synth_page(Canvas& c,const AppState& s){
   // scene motion on a ring breathes around it. Hold L and press the D-pad to move it.
   if(frogFirst)frog_stage(c,s,304,254,312,92);
   else if(frogPage)frog_stage(c,s,224,254,392,92);
-  else{
-  const int px=398,py=254,pw=218,ph=92,inner=8;
-  c.panel_rect(px,py,pw,ph,mix(t.rowEvery4th,t.background,.5f),with_alpha(t.rowCursor,.55f),5);
-  for(int g=1;g<4;++g){c.fill_rect(px+inner+g*(pw-2*inner)/4,py+inner,1,ph-2*inner,with_alpha(t.textParam,.18f));c.fill_rect(px+inner,py+inner+g*(ph-2*inner)/4,pw-2*inner,1,with_alpha(t.textParam,.18f));}
-  const int gx=c.tween(0x2100000u,std::clamp(s.studioHarmonics,0,255)),gy=c.tween(0x2100001u,std::clamp(s.studioTimbre,0,255));
-  const int dx=px+inner+gx*(pw-2*inner-1)/255,dy=py+ph-inner-1-gy*(ph-2*inner-1)/255;
-  c.fill_rect(px+inner,dy,pw-2*inner,1,with_alpha(t.rowCursor,.35f));   // the crosshair
-  c.fill_rect(dx,py+inner,1,ph-2*inner,with_alpha(t.rowCursor,.35f));
-  if(s.settings.sceneMotion){const int phase=int((s.animationMs/90)%6);c.stroke_rect(dx-4-phase,dy-4-phase,9+2*phase,9+2*phase,with_alpha(t.rowCursor,.5f-.08f*phase));}
-  c.fill_rect(dx-2,dy-2,5,5,t.rowCursor);
-  label(c,"HOLD L + D-PAD",px+10,py+ph-20,with_alpha(t.textParam,.8f),pw-20,10);
-  }
+  else visuals::draw_xy_pad(c,398,254,218,92,s.studioHarmonics,s.studioTimbre,s.animationMs,s.settings.sceneMotion,"HOLD L + D-PAD",t);
  }
 
  const bool focus=s.studioRow==studio_synth_apply_row(s);
@@ -782,7 +789,7 @@ void synth_picker_page(Canvas& c,const AppState& s){
   studio_card(c,modelX,153,422,259,t);
   const auto& group=groups[picker.group];
   const int highlighted=studio_synth_group_model(group,picker.item);
-  constexpr int visible=8;
+  constexpr int visible=7;   // the eighth row would sit under the synth's label line
   const int first=std::clamp(picker.item-visible/2,0,std::max(0,group.count-visible));
   const int active=sample_granular_studio(s)?kSampleGranularModel:s.studioModel;
   for(int i=first;i<std::min(group.count,first+visible);++i){
@@ -804,7 +811,7 @@ void synth_picker_page(Canvas& c,const AppState& s){
    label(c,position,modelX+20,390,t.textParam,111);
    synth_diagram(c,highlighted,modelX+324,384,t.rowCursor);
   }
-  if(focusHint)label(c,"Left / Right: Family    Up / Down: Model    R: Sample Granular",22,435,t.textParam,596);
+  if(focusHint)label(c,"Left / Right: Group    Up / Down: Synth    R: Sample Granular",22,435,t.textParam,596);
  }else{
   sound_tabs(c,s,t);
   if(picker.tab==SoundTab::MODEL){
@@ -1060,3 +1067,8 @@ void draw_studio(Canvas& c,const AppState& s){
  label(c,controls,22,458,t.textEmpty,590);
 }
 } // namespace pt::ui
+
+// The frog stage for the synth visuals (synth_visuals.cpp), which draw it as FROGGY's and CROAKER's picture.
+namespace pt::ui::visuals {
+void frog(Canvas& c,const AppState& s,int x,int y,int w,int h){frog_stage(c,s,x,y,w,h);}
+}

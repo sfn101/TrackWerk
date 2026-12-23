@@ -223,6 +223,22 @@ class ExternalConsumer : public IMidiConsumer {
         if (i > 0) pending_.erase(pending_.begin(), pending_.begin() + static_cast<std::ptrdiff_t>(i));
     }
 
+    // The tracks MUTE/SOLO has silenced, bit per track. Applied as notes LEAVE, so a mute is heard at
+    // once rather than after the lookahead: a muted track's note-ons are dropped (its note-offs, CCs
+    // and wheel still go), and the keys it holds now are let go.
+    void set_muted_tracks(uint32_t mask) {
+        std::lock_guard<std::mutex> lk(mu_);
+        const uint32_t newly = mask & ~muted_;
+        muted_ = mask;
+        for (int t = 0; t < POOL_TRACKS; ++t) {
+            if (!(newly & (1u << t))) continue;
+            for (int c = 0; c < 16; ++c)
+                for (int n = 0; n < 128; ++n)
+                    if (heldBy_[t][c][static_cast<size_t>(n)])
+                        send_now(MIDI_NOTE_OFF | static_cast<uint8_t>(c), static_cast<uint8_t>(n), 0);
+        }
+    }
+
     // All notes off now on every channel touched (per note, then CC 123), and the queue dropped.
     void panic() {
         std::lock_guard<std::mutex> lk(mu_);
@@ -362,7 +378,7 @@ class ExternalConsumer : public IMidiConsumer {
         run_wheel(ev.track, ev.frame);
 
         switch (ev.type) {
-            case EV_NOTE_ON:   note_on(ev, ins);  break;
+            case EV_NOTE_ON:   note_on(ev, ins, prev == instr);  break;
             case EV_NOTE_OFF:  end_note(ev.track, ev.frame); break;   // KIL and ADSR release alike
             case EV_CC:        cc_event(ev, ins); break;
             case EV_PROGRAM: program_event(ev, ins); break;
@@ -433,6 +449,7 @@ class ExternalConsumer : public IMidiConsumer {
         bool    on       = false;
         uint8_t channel  = 0;
         uint8_t note     = 0;            // a chord's lowest
+        uint8_t root     = 0;            // the key the note was struck with, before a chord's offsets
         uint8_t chord[3] = {};           // a chord's other notes, each with its own note-off
         uint8_t chordCount = 0;
         int64_t keyOn[4] = {};           // when `note`, then each of `chord`, goes on (a strum)
@@ -447,10 +464,16 @@ class ExternalConsumer : public IMidiConsumer {
         return instrument_routes_external(project_->instruments[static_cast<size_t>(instrument)]);
     }
 
-    void note_on(const Event& ev, const Instrument& ins) {
+    void note_on(const Event& ev, const Instrument& ins, bool sameInstrument) {
         const uint8_t ch = chan(ins);
-        // The previous note ends here — its only end when midiLen is 0.
-        end_note(ev.track, ev.frame);
+        // LEG on a key of this instrument still held: the new key goes on BEFORE the old one goes off,
+        // which is how a mono synth knows to glide rather than restart. Otherwise the previous note
+        // ends here — its only end when midiLen is 0.
+        const ActiveNote held = active_[ev.track];
+        const bool legato = ev.noteOn.legato && sameInstrument && held.on && held.channel == ch &&
+                            held.offFrame > ev.frame;
+        if (legato) active_[ev.track].on = false;
+        else        end_note(ev.track, ev.frame);
 
         if (project_->midiSendProgramChange) send_program(ev.frame, ch, ins);
         // The instrument's VOL rides the velocity, so instruments sharing a channel keep their balance.
@@ -469,11 +492,18 @@ class ExternalConsumer : public IMidiConsumer {
         }
 
         // Ahead of the note, so a PSL's attack starts on the old pitch.
-        start_wheel(ev, ins);
+        int keys[4];
+        int64_t wait[4];
+        int keyCount = midi_keys(ev.noteOn, keys, wait);
+        // LEG with no CHD on a sounding chord: the same chord on the new note.
+        if (legato && ev.noteOn.chordCount == 0 && held.chordCount > 0)
+            keyCount = moved_keys(held, midi_note(ev.noteOn) - held.root, keys, wait);
+        start_wheel(ev, ins, legato, legato ? slide_at(wheel_[ev.track], ev.frame) + held.note - keys[0] : 0.0f);
 
         ActiveNote& a = active_[ev.track];
         a.on = true;
         a.channel = ch;
+        a.root = static_cast<uint8_t>(midi_note(ev.noteOn));
         a.onFrame = ev.frame;
         // ⚠️ The project's tempo, not `on_play`'s fallback, so a LEN gate is the same in play and render.
         const int tempo = tempo_now();
@@ -481,16 +511,18 @@ class ExternalConsumer : public IMidiConsumer {
                          ? ev.frame + ins.midiLen * frames_per_tic(frames_per_step(tempo, sampleRate_))
                          : INT64_MAX;
 
-        // A strummed key whose turn comes after the LEN gate is never sent.
-        int keys[4];
-        int64_t wait[4];
-        const int keyCount = midi_keys(ev.noteOn, keys, wait);
+        // A strummed key whose turn comes after the LEN gate is never sent. Under LEG a key already
+        // held stays down instead of being struck again.
         const int vel  = midi_velocity(ev.noteOn, volCmd ? 1.0f : vol);
         a.chordCount = 0;
+        int64_t firstOn = INT64_MAX;
         for (int k = 0; k < keyCount; ++k) {
             const int64_t on = ev.frame + wait[k];
             if (k > 0 && on >= a.offFrame) continue;
-            send_at(on, MIDI_NOTE_ON | ch, static_cast<uint8_t>(keys[k]), static_cast<uint8_t>(vel));
+            if (!(legato && holds(held, keys[k]))) {
+                send_at(on, MIDI_NOTE_ON | ch, static_cast<uint8_t>(keys[k]), static_cast<uint8_t>(vel));
+                firstOn = std::min(firstOn, on);
+            }
             if (k == 0) {
                 a.note = static_cast<uint8_t>(keys[0]);
                 a.keyOn[0] = on;
@@ -499,7 +531,35 @@ class ExternalConsumer : public IMidiConsumer {
                 a.keyOn[++a.chordCount] = on;
             }
         }
+        // …and only then the old keys the new note does not hold.
+        if (legato) {
+            const int64_t off = firstOn == INT64_MAX ? ev.frame : firstOn;
+            if (!holds(a, held.note)) key_off(ev.track, held, held.note, held.keyOn[0], off);
+            for (int k = 0; k < held.chordCount; ++k)
+                if (!holds(a, held.chord[k])) key_off(ev.track, held, held.chord[k], held.keyOn[k + 1], off);
+        }
         channelUsed_[ch] = true;
+    }
+
+    static bool holds(const ActiveNote& a, int key) {
+        if (a.note == key) return true;
+        for (int k = 0; k < a.chordCount; ++k) if (a.chord[k] == key) return true;
+        return false;
+    }
+
+    // A held chord's keys `by` semitones away, all at once — clamped, two clamped onto one kept once.
+    static int moved_keys(const ActiveNote& held, int by, int out[4], int64_t wait[4]) {
+        int count = 0;
+        for (int k = 0; k <= held.chordCount && k < 4; ++k) {
+            const int v   = (k == 0 ? held.note : held.chord[k - 1]) + by;
+            const int key = v < 0 ? 0 : (v > 127 ? 127 : v);
+            bool again = false;
+            for (int j = 0; j < count; ++j) again |= out[j] == key;
+            if (again) continue;
+            out[count]    = key;
+            wait[count++] = 0;
+        }
+        return count;
     }
 
     // End the track's note at `frame` or its LEN gate, whichever is FIRST.
@@ -530,9 +590,10 @@ class ExternalConsumer : public IMidiConsumer {
         send_at(std::max(on, off), MIDI_NOTE_OFF | a.channel, key, 0);
     }
 
-    // The transpose fields folded in, clamped: B-9 = 131 is a legal phrase note but not MIDI.
+    // PIT and ARP folded in, clamped: B-9 = 131 is a legal phrase note but not MIDI.
+    // `note` already carries the chain and song transpose; `transpose` rides beside it for slices.
     static int midi_note(const NoteOnPayload& n) {
-        const int v = static_cast<int>(n.note) + n.transpose + n.pit + n.arp;
+        const int v = static_cast<int>(n.note) + n.pit + n.arp;
         return v < 0 ? 0 : (v > 127 ? 127 : v);
     }
 
@@ -544,7 +605,7 @@ class ExternalConsumer : public IMidiConsumer {
             wait[0] = 0;
             return 1;
         }
-        const int base = static_cast<int>(n.note) + n.transpose + n.pit + n.arp;
+        const int base = static_cast<int>(n.note) + n.pit + n.arp;
         int count = 0;
         for (int k = 0; k < n.chordCount && k < 4; ++k) {
             const int v = base + n.chord[k];
@@ -779,13 +840,22 @@ class ExternalConsumer : public IMidiConsumer {
         plan_next(w, frame);
     }
 
-    // A note starts everything over but MPB, as a voice does.
-    void start_wheel(const Event& ev, const Instrument& ins) {
+    // A note starts everything over but MPB, as a voice does. A LEG that took over a held key slides
+    // from `legatoFrom` semitones instead of any PSL, or drops straight to the new key, and keeps the
+    // note's FIN and vibrato unless this row brings one.
+    void start_wheel(const Event& ev, const Instrument& ins, bool legato = false, float legatoFrom = 0.0f) {
         Wheel& w = wheel_[ev.track];
-        const int mpb = w.mpb;
+        if (legato) settle(w, ev.frame);
+        const Wheel was = w;
         w = Wheel{};
-        w.mpb  = mpb;
+        w.mpb  = was.mpb;
         w.from = ev.frame;
+        if (legato) {
+            w.fine  = was.fine;
+            w.phase = was.phase;
+            w.speed = was.speed;
+            w.depth = was.depth;
+        }
         wheel_at(ev.track, ins, ev.frame);
 
         const NoteOnPayload& n = ev.noteOn;
@@ -795,6 +865,14 @@ class ExternalConsumer : public IMidiConsumer {
         if (std::fabs(pslOff) > 0.001f && pslDur > 0.0f) {
             w.offset = pslOff;
             w.rate   = -pslOff / std::max(1.0f, pslDur * tic);
+        }
+        if (legato) {
+            w.offset = 0.0f;
+            w.rate   = 0.0f;
+            if (n.legatoTicks > 0 && std::fabs(legatoFrom) > 0.001f) {
+                w.offset = legatoFrom;
+                w.rate   = -legatoFrom / std::max(1.0f, n.legatoTicks * tic);
+            }
         }
         // PBN, semitones a step, takes a PSL's slide over from its offset.
         const float pbn = f32_from_bits(n.pbnRateBits);
@@ -946,6 +1024,9 @@ class ExternalConsumer : public IMidiConsumer {
     }
 
     void emit(const MidiMessage& m, int64_t nowFrame) {
+        if (m.track < POOL_TRACKS && (muted_ & (1u << m.track)) &&
+            (m.bytes[0] & 0xF0) == MIDI_NOTE_ON && m.len == 3 && m.bytes[2] > 0)
+            return;
         const bool isBend = (m.bytes[0] & 0xF0) == MIDI_PITCH_BEND && m.len == 3;
         const int  ch     = m.bytes[0] & 0x0F;
         const int  value  = m.bytes[1] | (m.bytes[2] << 7);
@@ -967,11 +1048,19 @@ class ExternalConsumer : public IMidiConsumer {
     }
 
     // The notes the device holds, per channel, as the bytes left.
+    // ...and per track, which a mute lets go. A key's note-off clears it whichever track sent it.
     void track_sounding(const MidiMessage& m) {
-        const uint8_t kind = m.bytes[0] & 0xF0, ch = m.bytes[0] & 0x0F;
-        if (kind == MIDI_NOTE_ON && m.bytes[2] > 0) soundingOut_[ch].set(m.bytes[1] & 0x7F);
-        else if (kind == MIDI_NOTE_ON || kind == MIDI_NOTE_OFF) soundingOut_[ch].reset(m.bytes[1] & 0x7F);
-        else if (kind == MIDI_CC && m.bytes[1] == MIDI_CC_ALL_NOTES_OFF) soundingOut_[ch].reset();
+        const uint8_t kind = m.bytes[0] & 0xF0, ch = m.bytes[0] & 0x0F, key = m.bytes[1] & 0x7F;
+        if (kind == MIDI_NOTE_ON && m.bytes[2] > 0) {
+            soundingOut_[ch].set(key);
+            if (m.track < POOL_TRACKS) heldBy_[m.track][ch].set(key);
+        } else if (kind == MIDI_NOTE_ON || kind == MIDI_NOTE_OFF) {
+            soundingOut_[ch].reset(key);
+            for (auto& t : heldBy_) t[ch].reset(key);
+        } else if (kind == MIDI_CC && m.bytes[1] == MIDI_CC_ALL_NOTES_OFF) {
+            soundingOut_[ch].reset();
+            for (auto& t : heldBy_) t[ch].reset();
+        }
     }
 
     // RPN 0: the channel's bend range in semitones, then the null RPN, so a CC slot set to 6 later
@@ -1042,6 +1131,9 @@ class ExternalConsumer : public IMidiConsumer {
     TestNote testNote_;          // MIDI TEST's note while its off is owed
     bool     sendingTest_ = false;
     std::bitset<128> soundingOut_[16];   // the notes each channel holds — what a panic ends
+    std::bitset<128> heldBy_[POOL_TRACKS][16];   // the same, by the track that struck them
+    uint32_t         muted_ = 0;                 // set_muted_tracks'
+    static_assert(POOL_TRACKS <= 32, "muted_ holds a bit per track");
 
     Wheel   wheel_[TrackInstruments::LANES];
     int64_t lastDue_ = INT64_MIN;   // the newest "now" `pump` has seen

@@ -6,6 +6,7 @@
 #include "studio/punch.h"
 #include "studio/rack.h"
 #include "studio/synth.h"
+#include "studio/folder_synth.h"
 #include <algorithm>
 #include <cctype>
 
@@ -25,6 +26,18 @@ std::string control_hint(std::string name,int model=-1) {
         if(name=="velocity")return "Velocity is the key strength the voice responds to, as on the original keyboard.";
         if(name=="bank")return "Bank: three built-in banks, then the .syx files of the SysEx folder (DX7 format).";
         if(name=="voice")return "Voice picks one of the bank's 32 voices. The song keeps a copy of it.";
+        if(name=="algorithm")return "Algorithm: which operators modulate which. Patch keeps the voice's own.";
+        if(name=="feedback")return "Feedback: the looped operator, from sine to saw to noise. Patch keeps it.";
+        if(name.rfind("op ",0)==0&&name.find("level")!=std::string::npos)return "Op level, 0-99: loudness on a carrier, brightness on a modulator.";
+        if(name.rfind("op ",0)==0)return "Op 1-6 switch an operator off, as the DX7's operator buttons do.";
+    }
+    // DX7: the same rows as FM SYSEX, on the DX7's own engine; read when a note starts.
+    if(model==studio::kDx7Model){
+        if(name=="brightness")return "Brightness turns the modulators up or down, from the next note.";
+        if(name=="envelope")return "Envelope makes every envelope faster or slower, from the next note.";
+        if(name=="velocity")return "Velocity is the key strength the voice answers. 80 % is neutral.";
+        if(name=="bank")return "Bank: eight DX7 factory banks, then the .syx files of the SysEx folder.";
+        if(name=="voice")return "Voice picks one of the bank's 32 voices. A file voice is kept in the song.";
     }
     // ACID BOX and REESE BASS: the two bass engines.
     if(model==studio::kAcidBoxModel){
@@ -195,7 +208,7 @@ StudioHelpContent studio_help_quick_content(const AppState& s) {
                     "A  Use in this slot, A again keeps it    B  Undo and close",
                     "R  Star a factory sound    A + Up / Down  Page"}};
             return {"Synth models",
-                {"Left / Right  Family    Up / Down  Model", "Hold L  Audition as you browse",
+                {"Left / Right  Group    Up / Down  Synth", "Hold L  Audition as you browse",
                  "A  Choose the highlighted item    B  Return to Synth"}};
         }
         if (sample_granular_studio(s)) {
@@ -309,7 +322,7 @@ StudioHelpContent studio_help_content(const AppState& s,int topic,int page) {
     }
     if(page==0){
         switch(topic){
-        case 0:v={"Choose a target slot. Press A on SYNTH MODEL to browse families.","PRESET: the model's presets, then Right for factory sounds by category.","Hold L to listen, A uses, B undoes. R stars a sound for FAV.","APPLY puts a draft into the slot. LIVE edits reach the linked slot.","On the bottom row, Right selects A/B. Press A to store sound A.","Edit the working sound B. Press A on A/B to swap while listening.","L + R + Start captures a WAV. With transport stopped, it holds the root."};break;
+        case 0:v={"Choose a target slot. Press A on SYNTH MODEL to browse groups.","PRESET: the model's presets, then Right for factory sounds by category.","Hold L to listen, A uses, B undoes. R stars a sound for FAV.","APPLY puts a draft into the slot. LIVE edits reach the linked slot.","On the bottom row, Right selects A/B. Press A to store sound A.","Edit the working sound B. Press A on A/B to swap while listening.","L + R + Start captures a WAV. With transport stopped, it holds the root."};break;
         case 1:v={"FX Rack adds character to the mix. Choose a factory preset, then press A.","Adjust MODULE, MIX, COLOR, TEXTURE and FEEDBACK while listening.","The selected module determines how Color and Texture shape the effect.","ACTIVE switches the Studio processing path. Compare at a similar level.","USER SLOT plus SAVE CUSTOM / LOAD CUSTOM keeps your own FX settings.","The preset library also offers categorized effect starting points."};break;
         case 2:v={"Balance instruments and tracks before raising the master output.","Choose a master preset with A, then refine dynamics and tone.","Threshold and ratio control compression; attack and release shape its motion.","Output gain raises the result; peak ceiling limits final peaks.","Stereo width and high pass change the image and low-frequency content.","Save a custom slot and the project. Listen to an exported mix too."};break;
         case 3:v={"Eight banks contain 64 momentary effects; the visible grid has 4 x 2 pads.","Hold A to perform a pad. Release A to restore the mix.","L + R + Start starts/stops LIVE RESAMPLE from the main tracker or Studio.","This records internal output, including live synth edits and Punch.","In Punch: B + Down chooses Free or 1 / 2 / 4 / 8 bars (60-second cap).","Stop playback, then B + Up imports the take into a free slot for slicing."};break;
@@ -341,6 +354,8 @@ StudioHelpContent studio_help_content(const AppState& s,int topic,int page) {
             const int count=studio_synth_control_count(s),control=s.studioRow-3;
             v={"Engine: "+std::string(studio::model_name(s.studioModel)),"Parameter page: "+studio_synth_page_name(s),
                studio_synth_live(s)?"LIVE: edits update the linked instrument.":"DRAFT: audition first, then Load once to link it."};
+            if(studio::folder_registered(s.studioModel)&&!studio::folder_synth(s.studioModel))
+                v.insert(v.begin()+1,"MISSING SYNTH: this build lacks that added synth. It plays silence; the song keeps it.");
             if(control>=0&&control<count)v.push_back(control_hint(studio_synth_control_label(s,control),s.studioModel));
             for(int i=0;i<count;++i)v.push_back((i==control?"> ":"  ")+studio_synth_control_label(s,i)+" = "+studio_synth_control_value(s,i));
             break;}

@@ -67,7 +67,9 @@ inline int studio_synth_group_index(const StudioSynthModelGroup& g, int model) {
 
 // Sample Granular is a UI choice outside the stable oscillator ID range.
 inline constexpr int kSampleGranularModel = -1;
-const std::array<StudioSynthModelGroup, 12>& studio_synth_model_groups();
+// Sample Granular, then one tab per purpose group that has a synth (studio/synth_groups.h); unused entries have no name.
+inline constexpr int kStudioSynthTabs = 12;
+const std::array<StudioSynthModelGroup, kStudioSynthTabs>& studio_synth_model_groups();
 int studio_synth_model_group_count();
 int studio_synth_model_group(int model);
 std::string studio_synth_preset_label(int model, int variation);

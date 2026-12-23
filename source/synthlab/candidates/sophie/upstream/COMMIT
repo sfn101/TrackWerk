@@ -1,0 +1,6 @@
+DigiSophie (Sophie metallic percussion for the Digitakt), Matt Estela and the digisophie contributors
+https://github.com/soejrd/digisophie
+commit 11d2364f3ea8faabd21bb9942fdc0a79606b4e1a
+files: sophie.c, sophie.h, sophie_sin_table.inc (unchanged), DSP.md, THIRD_PARTY.md
+licence: MIT (LICENSE and THIRD_PARTY.md, read in that commit; the repository's diagnostics/digihealth is GPL-2.0+ and is not copied)
+The same three files are vendored unchanged in ChooChooTracker (chipnomad_lib/external/digisophie, same revision).

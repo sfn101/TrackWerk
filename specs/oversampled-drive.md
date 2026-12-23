@@ -11,7 +11,7 @@ with a small up/down filter pair, removes most of it.
 ## Rule
 
 - **No new setting.** The drive follows the song's interpolation mode (sample-interpolation.md):
-  - LINEAR or NONE: today's drive, unchanged. Old songs load as LINEAR, so they sound identical.
+  - LINEAR or NONE: today's drive, unchanged.
   - CUBIC, SINC 8, SINC 8 LP: 2× drive.
 - **Real-time cap:** the device's interpolation limit applies here too. A device limited to LINEAR does no oversampling,
   whatever the song asks for.

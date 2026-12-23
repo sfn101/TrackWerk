@@ -36,6 +36,9 @@ struct ConfirmDialogState {
         // A song refused as damaged but readable: A repairs and loads it. `arg` says where it came
         // from; B differs (LOAD keeps the open song, RESUME starts an empty one).
         REPAIR_SONG,
+        // PROJECT → SAVE on a song converted from PocketTracker, before its first save: A saves it
+        // as a TrackWerk DX song, which PocketTracker can't fully read; B saves nothing.
+        SAVE_POCKETTRACKER,
     };
 
     // REPAIR_SONG's way in.

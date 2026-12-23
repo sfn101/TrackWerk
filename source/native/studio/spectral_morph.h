@@ -151,7 +151,15 @@ private:
             fWidth[i] = mix(a.formantWidth[i], b.formantWidth[i]);
         }
 
-        update_frequencies(hz, stretch, wanted);
+        // The target shape depends only on x, warp, the two shapes and the partial frequencies: reused
+        // while none of them changed (a still Morph), which spares the exp/log2 per partial.
+        const bool moved = update_frequencies(hz, stretch, wanted);
+        if (!moved && x == keyX_ && warp == keyWarp_ && &a == keyA_ && &b == keyB_) {
+            const float inv = 1.f / float(kUpdateFrames);
+            for (int k = 0; k < count_; ++k) ampStep_[k] = (target_[k] * norm_ - amp_[k]) * inv;
+            return;
+        }
+        keyX_ = x; keyWarp_ = warp; keyA_ = &a; keyB_ = &b;
 
         float energy = 0.f;
         for (int k = 0; k < count_; ++k) {
@@ -161,7 +169,10 @@ private:
             for (int i = 0; i < 3; ++i) {
                 if (fGain[i] <= 0.f) continue;
                 const float octaves = std::log2(freq_[k] / fHz[i]) / fWidth[i];
-                boost += fGain[i] * std::exp(-.5f * octaves * octaves);
+                // Far from a peak exp() is below 1e-13 (and slow as it underflows): gain ≤ 8 times that
+                // added to boost ≥ 1 rounds back to boost, so skipping it is exact.
+                const float e = -.5f * octaves * octaves;
+                if (!(e <= -30.f)) boost += fGain[i] * std::exp(e);
             }
             g *= boost;
             g *= std::clamp((kRate * .42f - freq_[k]) / (kRate * .042f), 0.f, 1.f);   // band edge
@@ -169,13 +180,15 @@ private:
             energy += g * g;
         }
         const float norm = energy > 0.f ? .3f / std::sqrt(energy) : 0.f;
+        norm_ = norm;
         const float inv = 1.f / float(kUpdateFrames);
         for (int k = 0; k < count_; ++k) ampStep_[k] = (target_[k] * norm - amp_[k]) * inv;
     }
 
-    void update_frequencies(float hz, float stretch, int wanted) {
+    // Returns whether the partial set was recomputed.
+    bool update_frequencies(float hz, float stretch, int wanted) {
         // Recomputed only when pitch, the partial count or the stretch actually moved.
-        if (hz == lastHz_ && wanted == lastCount_ && std::fabs(stretch - lastStretch_) < 1e-6f) return;
+        if (hz == lastHz_ && wanted == lastCount_ && std::fabs(stretch - lastStretch_) < 1e-6f) return false;
         lastHz_ = hz;
         lastStretch_ = stretch;
         lastCount_ = wanted;
@@ -193,6 +206,7 @@ private:
             cr_[k] = std::cos(w);
             ci_[k] = std::sin(w);
         }
+        return true;
     }
 
     alignas(16) float re_[kMaxPartials]{}, im_[kMaxPartials]{}, cr_[kMaxPartials]{}, ci_[kMaxPartials]{};
@@ -200,6 +214,9 @@ private:
     float freq_[kMaxPartials]{}, logK_[kMaxPartials]{};
     float lastHz_ = -1.f, lastStretch_ = -1.f, lfo_ = 0.f, position_ = 0.f;
     int lastCount_ = -1, count_ = 0, untilUpdate_ = 0;
+    float keyX_ = -1.f, keyWarp_ = -1.f, norm_ = 0.f;   // the last target shape's inputs and norm
+    const Shape* keyA_ = nullptr;
+    const Shape* keyB_ = nullptr;
 };
 
 }  // namespace studio

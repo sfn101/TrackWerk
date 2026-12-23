@@ -67,7 +67,6 @@ void old_songs() {
     check(same, "every CHD byte plays the same four notes as the old fixed table");
     const std::string text = serialize_project(p);
     check(text.find("\"chords\"") == std::string::npos, "an untouched song saves no chords");
-    check(json::parse(text)["minReader"] == 1, "and keeps the format older apps read");
     Project fresh;
     new_project(fresh);
     check(fresh.chords.size() == 64 && fresh.chords[0].name == "MAJOR" && fresh.chords[15].name == "MINOR 11",
@@ -80,8 +79,8 @@ void old_songs() {
 // CH2, CH3, CH4: the same xy as CHD, on banks 2-4.
 void banks() {
     using namespace songcore;
-    check(FX_CH2 == 0x41 && FX_CH3 == 0x42 && FX_CH4 == 0x43 && effect_name(FX_CH3) == "CH3",
-          "the bank commands sit above upstream last code, 0x40");
+    check(FX_CH2 == 0x80 && FX_CH3 == 0x81 && FX_CH4 == 0x82 && effect_name(FX_CH3) == "CH3",
+          "the bank commands hold the codes of specs/command-codes.md");
     check(chord_ref(FX_CHD, 0x35) == 0x35 && chord_ref(FX_CH4, 0x35) == 0x335 && chord_ref_slot(0x335) == 0x33,
           "CH4 3y names chord 03 of bank 4, slot 33");
     Project p;
@@ -102,7 +101,6 @@ void banks() {
     p.phrases[1].steps[3].fx2Value = 0x30;
     check(pt::ui::chord_usage(p, 0x33) == 1 && pt::ui::chord_usage(p, 0x03) == 0, "the header counts CH4 for its own slot");
     const std::string text = serialize_project(p);
-    check(json::parse(text)["minReader"] == 4, "a song using CH2-CH4 is refused by older apps");
     const Project back = loaded(text);
     check(back.chords[0x33].name == "MINE" &&
               back.phrases[1].steps[3].fx2Type == FX_CH4,
@@ -184,8 +182,7 @@ void files() {
     p.chords[5].notes = {0, 2, 5, 9};
     const std::string text = serialize_project(p);
     const json saved = json::parse(text);
-    check(saved["version"] == 4 && saved["minReader"] == 4, "a song with its own chords saves as format 4");
-    check(check_format(saved, FileFormat{3, 3}) == FormatCheck::TOO_NEW, "an older app refuses it");
+    check(saved["chords"].size() == 64, "a song with its own chords saves all 64");
     const Project back = loaded(text);
     check(back.chords[5].name == "MY CHORD" && back.chords[5].notes == p.chords[5].notes &&
               serialize_project(back) == text,

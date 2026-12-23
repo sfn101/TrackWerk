@@ -42,6 +42,7 @@ int seed_bundled_content(FileSystem& fs, int& seenVersion,
     if (version <= seenVersion) return 0;
 
     int written = 0;
+    bool complete = true;   // a refused folder or write (no storage granted yet) retries next time
     while (std::getline(lines, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         std::string top, name;
@@ -54,13 +55,14 @@ int seed_bundled_content(FileSystem& fs, int& seenVersion,
             if (!fs.is_directory(next) && fs.create_folder(dir, folder).empty()) { ok = false; break; }   // "" also when it exists
             dir = next;
         }
-        if (!ok) continue;
+        if (!ok) { complete = false; continue; }
         const std::string target = dir + "/" + name;
         if (fs.file_exists(target)) continue;   // never over the user's file
         std::string bytes;
         if (read(line, bytes) && fs.write_bytes(target, bytes.data(), bytes.size())) ++written;
+        else complete = false;
     }
-    seenVersion = version;
+    if (complete) seenVersion = version;
     return written;
 }
 

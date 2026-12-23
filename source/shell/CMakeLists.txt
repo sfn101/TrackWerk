@@ -91,6 +91,11 @@ endif()
 # APK ships, minus the Oboe/JNI shell (its ANDROID_PLATFORM_SOURCES, which this directory replaces).
 # Its include roots are PUBLIC, so "audio-engine.h" and "songcore/host.h" just resolve — nothing is
 # restated here and nothing can drift. tools/ptrender already links this exact target.
+# The Synth Lab also builds its candidate synth folders into the engine (studio/folder_synth.h).
+option(PT_SYNTH_LAB "Build synthlab.exe, the synth test bench (Windows only)" OFF)
+if(PT_SYNTH_LAB AND WIN32)
+    set(PT_EXTRA_SYNTH_DIRS ${CMAKE_CURRENT_SOURCE_DIR}/../synthlab/candidates)
+endif()
 add_subdirectory(../native native)
 
 # ─── SDL2 ──────────────────────────────────────────────────────────────────────────────────────
@@ -355,6 +360,12 @@ endif()
 # engine, songcore and the UI in together. It contains no SDL and no POSIX: the seam is exactly at this line, which is
 # what lets tools/ptshot draw a screen with no window at all.
 target_link_libraries(pockettracker-sdl PRIVATE pt-ui)
+
+# The Synth Lab (specs/synth-lab.md): a fork-only Windows tool, off unless asked for, so the app's
+# builds and CI do not change.
+if(PT_SYNTH_LAB AND WIN32)
+    add_subdirectory(../synthlab synthlab)
+endif()
 
 # SDL2 exports different target names depending on how it arrived (system config package vs
 # FetchContent, shared vs static), and an older find module exports plain variables instead.

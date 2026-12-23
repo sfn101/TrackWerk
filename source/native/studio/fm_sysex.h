@@ -76,6 +76,29 @@ inline PackedVoice pack_voice(const uint8_t* v) {
     return p;
 }
 
+// The way back: a packed voice into the 155-byte single-voice layout (operators 6…1, then the global
+// parameters), each field masked to its bits. pack_voice(unpack) gives the same packed bytes back.
+inline void unpack_voice(const uint8_t* p, uint8_t* v) {
+    for (int op = 0; op < 6; ++op) {
+        const uint8_t* s = p + op * 17;
+        uint8_t* d = v + op * 21;
+        for (int i = 0; i < 11; ++i) d[i] = s[i] & 127;
+        d[11] = s[11] & 3;          d[12] = (s[11] >> 2) & 3;      // left / right curve
+        d[13] = s[12] & 7;          d[20] = (s[12] >> 3) & 15;     // rate scaling, detune
+        d[14] = s[13] & 3;          d[15] = (s[13] >> 2) & 7;      // amp mod sens., velocity sens.
+        d[16] = s[14] & 127;                                       // output level
+        d[17] = s[15] & 1;          d[18] = (s[15] >> 1) & 31;     // oscillator mode, coarse
+        d[19] = s[16] & 127;                                       // fine
+    }
+    uint8_t* g = v + 126;
+    for (int i = 0; i < 8; ++i) g[i] = p[102 + i] & 127;
+    g[8] = p[110] & 31;
+    g[9] = p[111] & 7;              g[10] = (p[111] >> 3) & 1;
+    for (int i = 0; i < 4; ++i) g[11 + i] = p[112 + i] & 127;
+    g[15] = p[116] & 1;             g[16] = (p[116] >> 1) & 7;     g[17] = (p[116] >> 4) & 7;
+    for (int i = 0; i < 11; ++i) g[18 + i] = p[117 + i] & 127;     // transpose, name
+}
+
 // The first well-formed bank or single-voice message in `data`.
 inline Bank parse(const uint8_t* data, size_t size) {
     Bank bank;

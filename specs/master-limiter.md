@@ -18,14 +18,10 @@ Before building, measure a real render to confirm the −4 dB.
 - PROJECT gets `LIMITER: CLASSIC / CLEAN`, stored in the song.
   - **CLASSIC** is today's limiter, unchanged.
   - **CLEAN** is the new one.
-- Existing songs (no field) open as CLASSIC, so they sound exactly as before.
 - New songs start as CLEAN.
 - Any song can be switched.
-- **File format (decided 2026-11-27):** a CLEAN song is saved with `version` 2 and `minReader` 2, so an older app
-  that knows file versions (refuse-newer-files.md) refuses it with `UPDATE TO OPEN` instead of playing it through
-  CLASSIC. A CLASSIC song writes no field and stays `version` 1 / `minReader` 1, so it still opens everywhere.
 - Imported songs (M8) start from the default song and stay CLASSIC: their levels were set against it.
-- The old limiter is kept, not replaced: every existing song was mixed through it, and some drive it on purpose.
+- The old limiter is kept, not replaced: some songs drive it on purpose.
 
 ## CLEAN
 
@@ -54,7 +50,7 @@ Before building, measure a real render to confirm the −4 dB.
   - It passes a signal below the ceiling unchanged, after the 1.5 ms delay.
   - Both channels get the same gain.
   - Its exported files are aligned with CLASSIC's, with no added offset.
-- **Song files:** a song without the field loads as CLASSIC, and a new song saves CLEAN.
+- **Song files:** the setting round-trips, and a new song saves CLEAN.
 - Any golden recordings of CLEAN renders are re-recorded. CLASSIC's stay as they are.
 
 ## Out of scope
@@ -65,6 +61,5 @@ Before building, measure a real render to confirm the −4 dB.
 
 ## Help
 
-- SELECT help for PROJECT `LIMITER` (`help_text.h`): what CLASSIC and CLEAN do, the 1.5 ms delay, and old songs
-  staying CLASSIC.
+- SELECT help for PROJECT `LIMITER` (`help_text.h`): what CLASSIC and CLEAN do, and the 1.5 ms delay.
 - Manual, PROJECT section: the `LIMITER` row.

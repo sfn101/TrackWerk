@@ -534,7 +534,7 @@ bool SongcoreHost::preview_studio_synth(const Instrument& draft,const std::strin
     const float target=note_hz(note_to_midi(preview.root));
     const float base=C4_HZ*engine_->getSampleRate()/float(AudioEngine::SAMPLE_RATE);
     engine_->scheduleNote(engine_->getCurrentFrame()+100,slot,AudioEngine::PREVIEW_LANE,
-                         target,base,hex_to_float(preview.volume),1.f,hex_to_float(preview.pan),
+                         target,base,1.f,hex_to_float(preview.volume),hex_to_float(preview.pan),   // full velocity, VOL as level
                          -1,-1,-1,preview.tableTicRate,preview.root.octave,preview.root.pitch);
     return true;
 }
@@ -942,8 +942,10 @@ void SongcoreHost::preview_note(int instrumentId, const Note& note, int64_t dura
     NoteOnPayload& n = ev.noteOn;
     n.note        = static_cast<uint8_t>(note_to_midi(note));
     // ⚠️ The sampler takes VOL as `velGain`; the cable and the SoundFont would square-root it, so
-    // they get full velocity and VOL where a played note has it.
-    const bool fullVelocity = external || ins.instrumentType == InstrumentType::SOUNDFONT;
+    // they get full velocity and VOL where a played note has it. So do Studio synths: one that plays
+    // velocity through its patch (PICO D5, PIANO...) would otherwise preview softer and duller below VOL FF.
+    const bool studioSynth = ins.sampleFilePath && studio::uri_code(ins.sampleFilePath->c_str()) >= 0;
+    const bool fullVelocity = external || ins.instrumentType == InstrumentType::SOUNDFONT || studioSynth;
     n.velocity    = fullVelocity ? 127 : -1;
     n.velGainBits = f32_bits(fullVelocity ? 1.0f : hex_to_float(ins.volume));   // seam arg `volume`
     n.volGainBits = f32_bits(fullVelocity ? hex_to_float(ins.volume) : 1.0f);   // seam arg `phraseVol`

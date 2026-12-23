@@ -228,7 +228,7 @@ void handle_button(const ButtonEvent& e, Dispatcher& d, MapperState& ms, uint64_
     }
 
     if (m.select && !m.a && !m.b && !m.l && !m.r) {
-        if (horizontal && d.on_phrase_overview(e.button)) {
+        if (horizontal && d.on_strip_view(e.button)) {
             ms.selectPressedAlone = false;
             ms.lastAPress = 0;
             ms.phraseSelectHeld |= horizontal;

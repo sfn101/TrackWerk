@@ -578,6 +578,7 @@ add_library(pt-ui STATIC
         ui/modules/navigation_map.cpp
         ui/modules/oscilloscope.cpp
         ui/modules/phrase_editor.cpp
+        ui/modules/strip_views.cpp
         ui/modules/project_editor.cpp
         ui/modules/qwerty_keyboard.cpp
         ui/modules/render_dialog.cpp
@@ -1084,6 +1085,8 @@ if(PT_STUDIO_CHECK OR PT_SAFETY_CHECK)
  target_link_libraries(ptoversampled-drive-check PRIVATE pt-ui)
  add_executable(pthelp-units-check ../tests/studio/help_units.cpp)
  target_link_libraries(pthelp-units-check PRIVATE pt-ui)
+ add_executable(ptstrip-views-check ../tests/studio/top_strip.cpp)
+ target_link_libraries(ptstrip-views-check PRIVATE pt-ui)
  add_executable(ptkey-bar-check ../tests/studio/key_bar.cpp)
  target_link_libraries(ptkey-bar-check PRIVATE pt-ui)
  add_executable(ptchord-editor-check ../tests/studio/chord_editor.cpp)

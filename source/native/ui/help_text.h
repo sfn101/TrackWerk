@@ -37,7 +37,7 @@ inline constexpr int HELP_MAX_CHARS = 32;
 inline constexpr int HELP_TITLE_MAX_CHARS = 26;
 
 inline constexpr int HELP_BODY_LINES = 8;   // the full overlay's room for body…
-inline constexpr int HELP_KEY_LINES = 40;   // …and for controls, one gesture per line; the full help
+inline constexpr int HELP_KEY_LINES = 42;   // …and for controls, one gesture per line; the full help
                                             // scrolls. A line "MOVE:" (capitals and a colon) is a group heading
 inline constexpr char PHRASE_OVERVIEW_HELP[] = "SELECT+←/→ switches overview";
 
@@ -427,6 +427,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "16:9: the chain shown beside"},
      {"MOVE:",
       "B+↑/↓ jumps 16 rows",
+      "SELECT+←/→ top: Audio / Song map",
       "R+→ opens the chain you are on",
       "R+← opens the VISUALIZER",
       "R+↑/↓ PROJECT / MIXER",
@@ -478,6 +479,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "B+←/→ track beside (NAV SONG)",
       "B+↑/↓ song row (NAV SONG)",
       "B+←/→ chain, ↑/↓ 16 (NAV POOL)",
+      "SELECT+←/→ top: Audio / Melody",
       "R+→ opens the phrase you are on",
       "R+← goes back to SONG",
       "R+↑/↓ PROJECT / MIXER",
@@ -546,7 +548,9 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "SELECT+A/B rotates notes +1/-1",
       "SELECT+↑/↓ undo / redo",
       "↑/↓ held, then SELECT: undo/redo",
-      "SELECT+←/→ switches overview",
+      "SELECT+←/→ top: Audio/Notes/Vel.",
+      "Notes: bars show their length",
+      "Marks under a step: FX 1, 2, 3",
       "",
       "COPY:",
       "L+B marks, again: row, screen",
@@ -571,6 +575,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"MOVE:",
       "B+←/→ instrument by 1",
       "B+↑/↓ instrument +16 / -16",
+      "SELECT+←/→ top: Audio / Sample",
       "B goes back to Drumlab (L+A)",
       "R+↑ MODS (not from the pool)",
       "R+↓ MIXER (from the pool: MODS)",
@@ -620,6 +625,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"MOVE:",
       "B+←/→ table by 1",
       "B+↑/↓ table +16 / -16",
+      "SELECT+←/→ top: Audio / Graphs",
       "R+← goes to INSTRUMENT",
       "R+↑/↓ PROJECT / MIXER",
       "",
@@ -735,6 +741,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"MOVE:",
       "←/→ on NAME: name, SAVE, LOAD",
       "B+←/→ scale by 1",
+      "SELECT+←/→ top: Audio / Keyboard",
       "R+↑ CHORD, R+↓ GROOVE",
       "R+←/→ PHRASE",
       "",
@@ -768,6 +775,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "←/→ switches between the two",
       "B+←/→ instrument by 1",
       "B+↑/↓ jumps 16 instruments",
+      "SELECT+←/→ top: Audio / Curve",
       "R+↓ INSTRUMENT, R+↑ INST.POOL",
       "R+←/→ PHRASE / TABLE",
       "",

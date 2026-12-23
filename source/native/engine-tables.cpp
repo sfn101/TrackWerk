@@ -747,6 +747,24 @@ static void lanesOf(const TableLane (&lanes)[TABLE_LANES], int out[TABLE_LANES])
         out[l] = lanes[l].active ? laneMarker(lanes[l].row, lanes[l].lastProcessed) : -1;
 }
 
+static AudioEngine::ModProgress modProgress(const VoiceModSlot& m) {
+    AudioEngine::ModProgress p;
+    if (m.type < 1 || m.type > 5 || m.stage <= 0) return p;
+    p.stage = m.stage;
+    p.value = m.envValue;
+    if (m.type == 3) {
+        p.progress = m.lfoPhase / 6.2831853f;
+        return p;
+    }
+    const bool ahd = m.type == 1 || m.type == 4;
+    const int samples = m.stage == 1 ? m.attackSamples
+                      : m.stage == 2 ? (ahd ? m.holdSamples : m.decaySamples)
+                      : ahd ? m.decaySamples : m.releaseSamples;
+    const float length = samples / fmaxf(m.effectiveRateMult, 1e-6f);
+    p.progress = length >= 1.f ? fminf(1.f, m.stageCounter / length) : 1.f;
+    return p;
+}
+
 // Audio thread, end of every block: what the voice getters below answer from.
 void AudioEngine::publishVoiceView() {
     VoiceView v;
@@ -765,11 +783,14 @@ void AudioEngine::publishVoiceView() {
         d.synthCode=studioVoices[i].code();
         d.position  = src.position;
         lanesOf(src.lanes, d.lanes);
+        if (src.isActive) for (int m = 0; m < 4; m++) v.samplerMods[i][m] = modProgress(src.voiceMods[m]);
     }
     for (int t = 0; t < SF_VOICE_COUNT; t++) {
         const SoundfontVoice& src = sfVoices[t];
         v.sf[t].active  = src.isActive;
+        v.sf[t].instrId = src.instrId;
         v.sf[t].tableId = src.tableId;
+        if (src.isActive) for (int m = 0; m < 4; m++) v.sfMods[t][m] = modProgress(src.voiceMods[m]);
         v.sf[t].note    = src.noteOctave * 12 + src.notePitch;
         lanesOf(src.lanes, v.sf[t].lanes);
         v.tic00Sounding[t].tableId = tic00Sounding[t];
@@ -781,6 +802,16 @@ void AudioEngine::publishVoiceView() {
         }
     }
     voiceViewPublisher.publish(v);
+}
+
+AudioEngine::ModProgress AudioEngine::getModProgress(int instrId, int slot) {
+    if (instrId < 0 || slot < 0 || slot >= 4) return {};
+    const VoiceView& v = voiceView();
+    for (int i = 0; i < MAX_VOICES; i++)
+        if (v.sampler[i].active && !v.sampler[i].fading && v.sampler[i].instrId == instrId) return v.samplerMods[i][slot];
+    for (int t = 0; t < SF_VOICE_COUNT; t++)
+        if (v.sf[t].active && v.sf[t].instrId == instrId) return v.sfMods[t][slot];
+    return {};
 }
 
 static void copyLanes(const int (&from)[TABLE_LANES], int out[TABLE_LANES]) {

@@ -303,6 +303,8 @@ public:
     }
 
     void set_gravity_scale(int scale) { gravity_.set_scale(scale); }
+    // The note's velocity, 0..1, before start(): S KARPLUS NYLON plucks harder (brighter, more nail) with it.
+    void set_velocity(float v) { velocity_ = v; }
     // The picture (SynthVisual). Granular (modes 0-7): per grain g, v[3g] window position 0..1, v[3g+1] its
     // pitch against the note, v[3g+2] its level (0 = silent); events = grains born. Gravity: GravityVoice::visual.
     int visual(float* v, uint32_t& events) const {
@@ -408,8 +410,9 @@ private:
     // choosing the blend and the finger's width (a low-pass), and a touch of nail noise.
     void pluck(float length, float b, float hz) {
         const int n = std::clamp(int(length), 3, 4093);
-        const float beta = std::clamp(.125f * std::pow(hz / 82.f, .45f), .1f, .4f), nail = .5f + .5f * b;
-        const float smooth = std::exp(-6.2831853f * (2500.f + 8000.f * b * b) / sampleRate);
+        // A harder pluck (velocity_) catches more nail and lets go sharper: brighter; a soft one is mostly flesh.
+        const float beta = std::clamp(.125f * std::pow(hz / 82.f, .45f), .1f, .4f), nail = (.5f + .5f * b) * velocity_;
+        const float smooth = std::exp(-6.2831853f * (2500.f + 8000.f * b * b) * velocity_ * velocity_ / sampleRate);
         float y = 0.f, energy = 0.f;
         for (int k = 0; k < n; ++k) {
             const float x = float(k) / float(n);
@@ -587,6 +590,7 @@ private:
 
     int mode_ = 0, grainIndex_ = 0, write_ = 0;
     bool pending_ = false;
+    float velocity_ = 1.f;
     uint32_t random_ = 0x7b16d9e1u;
     float counter_ = 0, phase_ = 0, phase2_ = 0, phase3_ = 0;
     float previousA_=-99,previousB_=-99,previousC_=-99,density_=-1,spread_=-1,grainGain_=1;

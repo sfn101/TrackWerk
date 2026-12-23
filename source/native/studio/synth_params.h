@@ -21,5 +21,6 @@ int synth_param_count(int model);
 const char* synth_param_name(int model,int index);
 int synth_param_default(int model,int index);
 int synth_param_adjust(int model,int index,int value,int direction,bool coarse);
-std::string synth_param_value(int model,int index,int value);
+// all: every param's value (the instrument's SynthParams), for names that hang on another control (a bank's programs).
+std::string synth_param_value(int model,int index,int value,const int* all=nullptr);
 }

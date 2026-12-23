@@ -718,10 +718,11 @@ float dco_decay_seconds(int value){return .01f*std::exp2(8.6f*std::clamp(value,0
 float dco_lfo_hz(int value){return .1f*std::exp2(7.6f*std::clamp(value,0,255)/255.f);}
 float dco_vibrato_cents(int value){return 60.f*std::clamp(value,0,255)/255.f;}
 }
-std::string synth_param_value(int model,int index,int value){
+std::string synth_param_value(int model,int index,int value,const int* all){
  if(model>=kFirstFolderModel){
   const auto* f=folder_synth(model);if(!f||index<0||index>=f->controlCount)return "";
   const auto& c=f->controls[index];if(value<0)value=c.def;value=std::clamp(value,0,255);
+  if(c.choices>1&&f->choiceName)if(const char* n=f->choiceName(index,std::min(value*c.choices/256,c.choices-1),all))return n;
   if(c.choices>1&&c.choiceNames)return c.choiceNames[std::min(value*c.choices/256,c.choices-1)];
   char text[48];std::snprintf(text,sizeof(text),"%.0f %%",100.f*value/255.f);
   if(c.unit&&*c.unit&&std::string(c.unit)!="%")std::snprintf(text,sizeof(text),"%d %s",value,c.unit);
@@ -1636,10 +1637,10 @@ SynthControl synth_control(int model,int index){
  const HiddenKnob& h=k[index-shown];
  c.name=h.name;c.group=h.group;c.slot=h.slot;c.def=h.def;c.role=control_role_from_name(h.name);return c;
 }
-std::string synth_control_value(int model,int index,int value){
+std::string synth_control_value(int model,int index,int value,const int* all){
  const SynthControl c=synth_control(model,index);
  if(c.slot<0)return "";
- if(c.shown||model>=kFirstFolderModel)return synth_param_value(model,c.slot,value);
+ if(c.shown||model>=kFirstFolderModel)return synth_param_value(model,c.slot,value,all);
  const HiddenKnob* k;const int n=hidden_knobs(model,&k);const int at=index-synth_param_count(model);
  if(at<0||at>=n)return "";
  const HiddenKnob& h=k[at];

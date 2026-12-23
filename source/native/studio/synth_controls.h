@@ -45,7 +45,7 @@ std::string synth_macro_choice_name(int model, int index, int choice);
 int          synth_control_count(int model);
 SynthControl synth_control(int model, int index);
 // The value as text ("40 %", "Pulse", "1.20 s"); -1 = the sound's own.
-std::string  synth_control_value(int model, int index, int value);
+std::string  synth_control_value(int model, int index, int value, const int* all = nullptr);
 // One step up or down (coarse: a big step), as TrackWerk's screens step it.
 int          synth_control_adjust(int model, int index, int value, int direction, bool coarse);
 

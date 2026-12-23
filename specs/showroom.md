@@ -77,6 +77,9 @@ JSON. One model per song (`model`); any number of parts (at most 16) play it, ea
 | `fx` | Up to 4 rack effects in order: `effect` (catalog name), `mode`, `mix` 0–255, `on`, `knobs` as `{name: value}` or an array of 4 |
 | `auto` | Lines over time for macros or knobs: `{"knob": ..., "points": [[beat, value], ...]}`. Values are held before the first point and after the last; they are applied every 32 samples |
 | `notes` | `[pitch, start, length, velocity]`, or `{"p", "t", "d", "v"}`. Pitch is MIDI (60 = C4) or a name (`"C#4"`, `"Bb2"`); a list of pitches is a chord. Start and length are in beats; velocity is 1–127 (default 100) |
+| `legato`, `glide` | Part: `"legato": true` makes it mono-legato: a note that starts while the part's last note is still held retunes that voice instead of starting one (no envelope restart). Its pitch moves to the new note linearly in semitones over `glide` seconds (default 0.06; 0 = at once), as the app's LEG command. Touching notes (end = next start) retrigger; overlap them to slide |
+| `slide` (note) | `{"p", "t", "d", "slide": true}`: TB-303 slide into this note. The note before it is held until here (the 303's gate stays up) and slides over the part's `glide`; works in any part. OPEN303 also smooths every move with its own `Slide time` knob, so give its parts `"glide": 0` to hear the 303's slide alone |
+| `accent` (note) | `{"accent": true}` on the synths with an `Accent` macro or knob (OPEN303, ACID BOX): accented notes get the macro at 255 (OPEN303: the ACCENT pot's full amount) or the knob as set, the others 0. A slid note takes its accent without a retrigger, as Open303's slideToNote: the accent's decay and level change, the envelope does not restart. A model without an Accent control fails the score |
 
 Velocity scales the voice by (v/127)^1.5, because the synths themselves take no velocity. On the DX7, E.PIANO and
 others, macro C is the strike's velocity, so set it per part.

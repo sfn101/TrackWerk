@@ -332,7 +332,7 @@ void run_rack(fxrack::Rack& r, Stereo& x, double bpm) {
         r.process(x.data() + 2 * i, static_cast<int>(std::min<size_t>(256, x.size() / 2 - i)), static_cast<float>(kRate));
 }
 
-struct Note { double t, d; int p, v; };
+struct Note { double t, d; int p, v; bool slide = false; int accent = -1; };   // accent -1: not given
 struct Auto { int target; std::vector<std::pair<double, double>> pts; };   // target 0..2 macro A..C, 100+slot a knob
 struct Part {
     std::string name;
@@ -343,6 +343,9 @@ struct Part {
     std::vector<Note> notes;
     std::vector<Auto> autos;
     double gain = 1, pan = 0, release = 0.3, sendRev = 0, sendDel = 0, tuneCents = 0;
+    bool legato = false;    // mono: a note that starts while the last one is held retunes it
+    double glide = 0.06;    // seconds a legato or slide note takes to reach its pitch, as the app's LEG (linear in semitones)
+    int accentTarget = -1;  // the synth's Accent macro or knob, when notes give "accent"
     fxrack::Settings fx{};
 };
 
@@ -408,14 +411,30 @@ int code_of(int model, const Part& p, const std::array<int, 3>& macros) {
 // gets the note-off and rings out; any other fades out over the part's `release` (-60 dB at that time).
 std::vector<float> render_part(int model, const Part& p, double spb, size_t frames) {
     std::vector<float> out(2 * frames, 0.f);
-    struct Voice { std::unique_ptr<studio::Synth> s; float hz, g; int64_t off, age = 0, sinceOff = 0; float fade = 1; bool rel = false, owns = false; };
+    // semi: the note in semitones; slide: semitones off it, moving to 0 by slideStep a sample (LEG's pitch slide).
+    struct Voice { std::unique_ptr<studio::Synth> s; float hz, g; int64_t off, age = 0, sinceOff = 0; float fade = 1; bool rel = false, owns = false;
+                   double semi = 0, slide = 0, slideStep = 0; int accent = -1; };
     std::vector<Voice> live;
     std::array<int, 3> macros = p.macros;
     studio::SynthParams params = p.params;
     int code = code_of(model, p, macros);
     const float relK = static_cast<float>(std::exp(std::log(1e-3) / std::max(0.005, p.release) / kRate));
+    // A voice's own accent: on, the Accent macro at full (OPEN303: the ACCENT pot's amount) or the Accent knob as set; off, 0.
+    const auto voice_update = [&](Voice& v) {
+        if (p.accentTarget < 0 || v.accent < 0) { v.s->update(code, params); return; }
+        std::array<int, 3> m = macros;
+        studio::SynthParams pp = params;
+        if (p.accentTarget < 3) m[static_cast<size_t>(p.accentTarget)] = v.accent ? 255 : 0;
+        else if (!v.accent) pp[static_cast<size_t>(p.accentTarget - 100)] = 0;
+        v.s->update(p.accentTarget < 3 ? studio::custom_code(model, m[0], m[1], m[2]) : code, pp);
+    };
     std::vector<Note> notes = p.notes;
     std::stable_sort(notes.begin(), notes.end(), [](const Note& a, const Note& b) { return a.t < b.t; });
+    // A slide ties the note before it into this one (the 303's gate stays up): that note is held at least until here.
+    for (size_t k = 1; k < notes.size(); ++k)
+        if (notes[k].slide)
+            for (size_t j = k; j-- > 0;)
+                if (notes[j].t < notes[k].t) { notes[j].d = std::max(notes[j].d, notes[k].t - notes[j].t); break; }
     size_t ni = 0;
     for (size_t i = 0; i < frames; ++i) {
         if (!p.autos.empty() && i % 32 == 0) {   // automation, every 32 samples (0.7 ms)
@@ -435,17 +454,32 @@ std::vector<float> render_part(int model, const Part& p, double spb, size_t fram
             if (m2 != macros || p2 != params) {
                 macros = m2; params = p2;
                 code = code_of(model, p, macros);
-                for (Voice& v : live) v.s->update(code, params);
+                for (Voice& v : live) voice_update(v);
             }
         }
         while (ni < notes.size() && static_cast<size_t>(std::llround(notes[ni].t * spb * kRate)) <= i) {
             const Note& n = notes[ni++];
+            const double semi = n.p + p.tuneCents / 100.0;
+            // Legato or slide: the part's newest voice, still held, moves to this pitch; no new voice, no envelope restart.
+            Voice* held = live.empty() ? nullptr : &live.back();
+            if (held && !held->rel && (n.slide || (p.legato && static_cast<int64_t>(i) < held->off))) {
+                held->slide += held->semi - semi;
+                held->semi = semi;
+                held->slideStep = p.glide > 0 ? std::fabs(held->slide) / (p.glide * kRate) : 0;
+                if (held->slideStep == 0) held->slide = 0;
+                held->hz = static_cast<float>(440.0 * std::pow(2.0, (held->semi + held->slide - 69) / 12.0));
+                held->off = std::llround((n.t + n.d) * spb * kRate);
+                if (n.accent >= 0 && n.accent != held->accent) { held->accent = n.accent; voice_update(*held); }
+                continue;
+            }
             Voice v;
             v.s = std::make_unique<studio::Synth>();
             v.s->start(code);
             v.s->set_velocity(std::clamp(n.v, 1, 127) / 127.f);
-            v.s->update(code, params);
-            v.hz = static_cast<float>(440.0 * std::pow(2.0, (n.p - 69 + p.tuneCents / 100.0) / 12.0));
+            v.accent = n.accent;
+            voice_update(v);
+            v.semi = semi;
+            v.hz = static_cast<float>(440.0 * std::pow(2.0, (semi - 69) / 12.0));
             // A synth that copies a real instrument's velocity response sets its own level from it.
             v.g = static_cast<float>((v.s->owns_velocity() ? 1.0 : std::pow(std::clamp(n.v, 1, 127) / 127.0, 1.5)) * p.gain);
             v.off = std::llround((n.t + n.d) * spb * kRate);
@@ -457,6 +491,13 @@ std::vector<float> render_part(int model, const Part& p, double spb, size_t fram
                 v.rel = true;
                 v.owns = v.s->owns_release();
                 if (v.owns) v.s->release();
+            }
+            if (v.slide != 0) {
+                v.slide = v.slide > 0 ? std::max(0.0, v.slide - v.slideStep) : std::min(0.0, v.slide + v.slideStep);
+                v.hz = static_cast<float>(440.0 * std::pow(2.0, (v.semi + v.slide - 69) / 12.0));
+            } else if (v.slideStep != 0) {
+                v.slideStep = 0;
+                v.hz = static_cast<float>(440.0 * std::pow(2.0, (v.semi - 69) / 12.0));
             }
             const float x = v.s->next(v.hz, static_cast<float>(kRate));
             const float ramp = v.age < 48 ? static_cast<float>(v.age + 1) / 48.f : 1.f;   // 1 ms against a start click
@@ -742,6 +783,8 @@ int render_song(const char* scorePath, const char* wavPath) {
             p.sendDel = std::clamp(pj.value("delay", 0.0), 0.0, 1.0);
             p.tuneCents = std::clamp(pj.value("tune", 0.0), -1200.0, 1200.0);
             p.fx = rack_of(pj.value("fx", json()));
+            p.legato = pj.value("legato", false);
+            p.glide = std::clamp(pj.value("glide", 0.06), 0.0, 10.0);
             for (const json& nj : pj.value("notes", json::array())) {
                 json pitch, t, d, v = 100;
                 if (nj.is_array()) {
@@ -749,12 +792,16 @@ int render_song(const char* scorePath, const char* wavPath) {
                     pitch = nj[0]; t = nj[1]; d = nj[2];
                     if (nj.size() > 3) v = nj[3];
                 } else { pitch = nj.at("p"); t = nj.at("t"); d = nj.at("d"); v = nj.value("v", json(100)); }
+                const bool slide = nj.is_object() && nj.value("slide", false);
+                const int accent = nj.is_object() && nj.contains("accent") ? (nj["accent"].get<bool>() ? 1 : 0) : -1;
+                if (accent >= 0 && p.accentTarget < 0) p.accentTarget = target_of(model, "Accent");
                 const double start = t.get<double>() * unit, len = d.get<double>() * unit;
                 if (start < 0 || len <= 0 || start > 4096) throw Fail("a note in \"" + p.name + "\" has a bad start or length");
                 for (const json& one : pitch.is_array() ? pitch : json::array({pitch}))   // a list of pitches is a chord
-                    p.notes.push_back({start, len, pitch_of(one), std::clamp(v.get<int>(), 1, 127)});
+                    p.notes.push_back({start, len, pitch_of(one), std::clamp(v.get<int>(), 1, 127), slide, accent});
                 lastEnd = std::max(lastEnd, start + len);
             }
+            if (p.accentTarget >= 0) for (Note& n : p.notes) n.accent = std::max(n.accent, 0);   // a part with accents: the rest are plain
             noteCount += p.notes.size();
             parts.push_back(std::move(p));
         }

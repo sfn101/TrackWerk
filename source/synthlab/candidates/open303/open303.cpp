@@ -169,7 +169,12 @@ private:
         }
         if (envChanged) envScalerAndOffset();
         accent_ = unit(k[kAccent]) * cByte / 255.0;   // setAccent: the pot, scaled by the note's accent
-        if (accented_) accentGain_ = accent_;
+        if (!fresh_ && (cByte > 0) != accented_) {   // Open303::slideToNote: a slid note takes its accent, no retrigger
+            accented_ = cByte > 0;
+            ampEnv_.setRelease(accented_ ? 50.0 : 1.0);
+            mainEnv_.setDecayTimeConstant(accented_ ? accentDecay_ : normalDecay_);
+        }
+        accentGain_ = accented_ ? accent_ : 0.0;
     }
     // Open303::triggerNote, from silence every time: a voice is reused, so every note starts as a fresh one
     // (Open303 only resets the oscillator and filters when it was idle; the RC stages and the amp envelope too here).

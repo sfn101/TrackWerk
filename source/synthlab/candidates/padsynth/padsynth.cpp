@@ -360,6 +360,11 @@ public:
             const Key key = key_of(k, a, b);
             if (!(key == g_asked)) { g_asked = key; g_pool->request.publish(key); }
             table_ = g_pool->acquire(key);
+            // Offline render only (never the app's audio thread): wait up to 2 s for the worker's table.
+            for (int tries = 0; !table_ && studio::folder_offline.load() && tries < 2000; ++tries) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                table_ = g_pool->acquire(key);
+            }
             if (table_) {
                 waiting_ = false;
                 float best = 1e9f;   // PADnote: the sample nearest the note

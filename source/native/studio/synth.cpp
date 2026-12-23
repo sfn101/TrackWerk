@@ -909,6 +909,8 @@ struct Synth::State {
  float lastOutput=0,transitionFrom=0,tone=0,braidsHeld=0,lastRight=0,transitionFromR=0;bool stereo=false;
  braids::VcoJitterSource braidsJitter; braids::SignatureWaveshaper braidsSignature; braids::Envelope braidsEnv;
  int transitionRemaining=0;float braidsHold=0;
+ // The module's AC-coupled outputs (a few Hz high-pass): P VCF's pulse and B VOSIM carry a large DC the jack never shows.
+ bass_detail::DcBlock plaitsDc;float braidsDcX=0,braidsDcY=0;
  int silentSamples=0;float lastRate=48000;
  // Synth::next's per-sample constants, worked out again only when the code or the output rate changes.
  int clockCode=-1;float clockRate=0;double advance=1;float trim=1,limEnv=0,limRelease=0;int limHold=0,limHoldFrames=0;bool limit=false;
@@ -976,7 +978,7 @@ struct Synth::State {
    else if(dx_held(model,params)&&!released)m.trigger=1.f;   // DX gate: held until the note-off
    plaits.Render(p,m,frames,24);size=24;
    const float auxMix=parameter(lpg?2:0,0);
-   for(int i=0;i<size;++i)out[i]=(frames[i].out*(1-auxMix)+frames[i].aux*auxMix)/32768.f;
+   for(int i=0;i<size;++i){const float v=(frames[i].out*(1-auxMix)+frames[i].aux*auxMix)/32768.f;out[i]=model==0?plaitsDc.process(v):v;}
   }else if(model<24+braidsCount){
    braids.set_shape(static_cast<braids::MacroOscillatorShape>(model-24));
    // Drift (the module's VCO drift: a slow, random pitch wander) and signature (its per-unit waveshaper).
@@ -1000,6 +1002,7 @@ struct Synth::State {
     if(signature>0){const int32_t mix=signature*signature*4095;const int32_t warped=braidsSignature.Transform(shorts[i]);
      shorts[i]=static_cast<int16_t>(shorts[i]+((warped-shorts[i])*mix>>16));}
     float sample=shorts[i]/32768.f;
+    if(model==24+braids::MACRO_OSC_SHAPE_VOSIM){const float y=sample-braidsDcX+.9997f*braidsDcY;braidsDcX=sample;braidsDcY=y;sample=y;}   // 5 Hz at 96 kHz
     if(params[0]>=0){const float levels=std::exp2(float(3+params[0]*12/255));sample=std::round(sample*levels)/levels;}
     if(params[1]>=0){if(braidsHold<=0){braidsHeld=sample;braidsHold+=96000.f/braids_rate(params[1]);}braidsHold-=1;sample=braidsHeld;}
     out[i]=sample;
@@ -1214,7 +1217,7 @@ struct Synth::State {
 Synth::Synth():s_(new State){}
 Synth::~Synth()=default;
 void Synth::reset(){s_->~State();new(s_.get()) State;code_=-1;}
-void Synth::start(int code){code_=valid_code(code)?code:-1;s_->clock.restart(s_->size);std::fill(std::begin(s_->out),std::end(s_->out),0.f);std::fill(std::begin(s_->outR),std::end(s_->outR),0.f);s_->lastRight=0;s_->strike=true;s_->triggerBlocks=7;s_->transitionRemaining=0;s_->lastOutput=0;s_->silentSamples=0;s_->limEnv=0;s_->limHold=0;s_->released=s_->releaseEdge=false;s_->params=default_synth_params();s_->velocity=1.f;}
+void Synth::start(int code){code_=valid_code(code)?code:-1;s_->clock.restart(s_->size);std::fill(std::begin(s_->out),std::end(s_->out),0.f);std::fill(std::begin(s_->outR),std::end(s_->outR),0.f);s_->lastRight=0;s_->strike=true;s_->triggerBlocks=7;s_->transitionRemaining=0;s_->lastOutput=0;s_->silentSamples=0;s_->limEnv=0;s_->limHold=0;s_->released=s_->releaseEdge=false;s_->plaitsDc.reset();s_->braidsDcX=s_->braidsDcY=0.f;s_->params=default_synth_params();s_->velocity=1.f;}
 void Synth::update(int code,const SynthParams& params){
  if(!valid_code(code))return;
  if(code!=code_){

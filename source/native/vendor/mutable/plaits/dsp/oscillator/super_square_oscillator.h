@@ -44,9 +44,9 @@ class SuperSquareOscillator {
   SuperSquareOscillator() { }
   ~SuperSquareOscillator() { }
 
-  void Init() {
-    master_phase_ = 0.0f;
-    slave_phase_ = 0.0f;
+  void Init(float phase = 0.0f) {   // TrackWerk: start phase, so detuned pairs don't begin in step
+    master_phase_ = phase;
+    slave_phase_ = phase;
     next_sample_ = 0.0f;
     high_ = false;
   

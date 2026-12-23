@@ -9,10 +9,15 @@
 // folder gets the next free number, written there once; a number is never reused) and compiles them in.
 // A song or preset stores a synth by that number, so one whose folder is gone still loads: it shows
 // MISSING SYNTH and plays silence until the folder comes back.
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 
 namespace studio {
+
+// Set by an offline render (the Lab's --render-song): a folder synth that builds tables on a worker thread waits for
+// them instead of dropping the note, since an offline render runs faster than the worker. Never set in the app.
+inline std::atomic<bool> folder_offline{false};
 
 struct RomSpec;   // rom_set.h
 

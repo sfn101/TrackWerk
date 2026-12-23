@@ -276,7 +276,7 @@ inline const GrainShapes kGrainShapes;
 class Voice {
 public:
     void start(int mode, float a, float b, float c) {
-        mode_ = mode; pending_ = true; counter_ = 0; grainIndex_ = 0;
+        mode_ = mode; pending_ = true; counter_ = 0; grainIndex_ = 0; lead_ = 0;
         for (auto& g : grains_) g.amplitude = 0;
         if (mode < 8) {
             const GrainShapes& k = kGrainShapes;
@@ -386,13 +386,14 @@ private:
         if (mode_ == 7) { length = 180.f + b * 1100.f; ratio = sequence == 3 ? .5f : 1.f; }
         const float spread = spread_<0?(mode_ == 0 ? c * .012f : mode_ == 3 ? c * .007f : c * .025f):spread_*.08f;
         ratio *= 1.f + spread * noise();
-        g.phase = mode_ == 4 ? 0.f : mode_ == 7 ? a * .5f : wrap(.5f + noise() * .5f);
+        g.phase = mode_ == 4 ? 0.f : mode_ == 7 ? a * .5f : mode_ == 0 ? lead_ : wrap(.5f + noise() * .5f);   // mode 0: in step with the running source, so same-pitch grains add without phase jumps
         g.increment = std::min(.43f, hz / sampleRate * ratio) * (mode_ == 2 || (mode_ == 7 && sequence == 2) ? -1.f : 1.f);
         g.age = 0; g.ageStep = 1.f / length;
         g.amplitude = mode_ == 1 ? .13f : mode_ == 7 ? .58f : .22f;
         counter_ += density_>=0?length/(.5f+23.5f*density_):mode_ == 4 ? sampleRate / hz : mode_ == 7 ? length * (.9f + .8f * c) : length / (3.f + 10.f * c);
     }
     float grain(float hz, float a, float b, float c) {
+        lead_ = wrap(lead_ + hz / sampleRate);
         if (counter_ <= 0.f) spawn(hz, a, b, c);
         counter_ -= 1.f;
         float sum = 0;
@@ -608,7 +609,7 @@ private:
     float counter_ = 0, phase_ = 0, phase2_ = 0, phase3_ = 0;
     float previousA_=-99,previousB_=-99,previousC_=-99,density_=-1,spread_=-1,grainGain_=1;
     int noiseOverride_=-1;
-    float low_ = 0, allpass_ = 0, last_ = 0, previous_ = 0, dc_ = 0;
+    float low_ = 0, allpass_ = 0, last_ = 0, previous_ = 0, dc_ = 0, lead_ = 0;
     std::array<float, 7> phases_{};
     std::array<float, 3> formantLow_{}, formantBand_{}, formantF_{};
     NylonLoop string_{};   // nylon: the string's loop

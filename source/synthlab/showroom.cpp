@@ -720,6 +720,7 @@ int measure(const char* wav, const char* reportPath) {
 
 // ── render ───────────────────────────────────────────────────────────────────────────────────
 int render_song(const char* scorePath, const char* wavPath) {
+    studio::folder_offline.store(true);
     try {
         json s;
         try { s = json::parse(read_text(scorePath)); }

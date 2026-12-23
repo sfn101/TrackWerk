@@ -1407,7 +1407,6 @@ constexpr Trim kTrims[]={
 {171, 9.5f},  // MELLOTRON, -21.5 LUFS, peak -7.8 dBFS
 {172,12.0f},  // D500, -23.6 LUFS, peak -5.0 dBFS
 {173,14.5f},  // PICO M1, -25.5 LUFS, peak -7.9 dBFS
-{175,26.8f},  // PICO D5, -12.0 LUFS with its chorus and the D-50 reverb chip's programs
 };
 const Trim* output_trim(int model){for(const Trim& t:kTrims)if(t.model==model)return &t;return nullptr;}
 // The limiter: soft knee from -3 dBFS, ceiling -1 dBFS, no look-ahead. The envelope jumps to each new peak at once,

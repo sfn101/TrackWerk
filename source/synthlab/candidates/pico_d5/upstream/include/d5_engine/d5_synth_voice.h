@@ -138,10 +138,7 @@ public:
         // 22 and 15. The base register itself is one unit per unit
         // (2 * panel + 54 lands where the VST's cutoff sweep lands), so the
         // factor belongs to the envelope path alone.
-        // TrackWerk: no factor 2. The D-550 bench (sittner/vhla-synth, docs/firmware.md "The envelopes as arithmetic",
-        // la32_registers.md file 0/1) adds the base byte and the ramp level into the cutoff in the same 1/16-octave
-        // units, scale = min(255, depth * f / 64): the doubled depth opened every TVF envelope twice as far.
-        env_units_ = 1.0f * spec.tvf_env_depth * 100.0f * (109.0f / 64.0f)
+        env_units_ = 2.0f * spec.tvf_env_depth * 100.0f * (109.0f / 64.0f)
                      * velTerm * (100.0f / 256.0f) * 0.01f;
         // env_units_ is "chip units per unit of envelope level" -- the
         // Env5 output 0..1 scales it below.

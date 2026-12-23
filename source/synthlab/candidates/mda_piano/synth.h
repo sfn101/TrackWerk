@@ -180,11 +180,16 @@ inline const studio::FolderSynthInfo& info() {
         return true;
     }();
     (void)filled;
-    static const studio::FolderSynthInfo i = {
-        "PIANO", {"Hardness", "Muffle (open)", "Velocity"}, 3, t.controls, kCount, kShown, t.presets, kPresets,
-        true, sizeof(Voice), alignof(Voice),
-        [](void* memory) -> studio::FolderVoice* { return new (memory) Voice; },
-    };
+    static const studio::FolderSynthInfo i = [] {
+        studio::FolderSynthInfo x = {
+            "PIANO", {"Hardness", "Muffle (open)", "Velocity"}, 3, t.controls, kCount, kShown, t.presets, kPresets,
+            true, sizeof(Voice), alignof(Voice),
+            [](void* memory) -> studio::FolderVoice* { return new (memory) Voice; },
+        };
+        x.ownsVelocity = true;  // the original's velocity to hardness, muffling and level
+        x.velocityMacro = 2;
+        return x;
+    }();
     return i;
 }
 

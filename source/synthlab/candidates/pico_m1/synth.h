@@ -182,6 +182,8 @@ inline const studio::FolderSynthInfo& info() {
             [](void* memory) -> studio::FolderVoice* { return new (memory) Voice; },
         };
         x.ownsRelease = true;
+        x.ownsVelocity = true;  // the program's VDA/VDF velocity sensitivity
+        x.velocityMacro = 2;
         x.stereo = true;   // the oscillators' pans and both effects are stereo, as on outputs 1/2   // the program's own VDA release
         x.rom = &kRom;
         return x;

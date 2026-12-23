@@ -247,6 +247,8 @@ inline const studio::FolderSynthInfo& info() {
             [](void* memory) -> studio::FolderVoice* { return new (memory) Voice; },
         };
         x.ownsRelease = true;   // the patch's own TVA release
+        x.ownsVelocity = true;  // each partial's TVA/TVF velocity sensitivity, as the patch sets it
+        x.velocityMacro = 2;
         x.rom = &kRom;
         x.stereo = true;   // the chorus and reverb are stereo, as on the hardware's two outputs
         return x;

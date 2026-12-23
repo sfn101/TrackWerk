@@ -7,6 +7,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <memory>
 #include <mutex>
@@ -38,6 +39,24 @@ struct Set {
 
 std::atomic<const m1::RomTables*> gTables{nullptr};
 std::mutex gLoad;
+
+// A bank's own bytes, behind what the voices see. Append-only: gBanks[i] is written once, under gLoad, before
+// gBankCount publishes it (release).
+struct BankData : Bank {
+    uint8_t global[21], kits[4 * 210], combis[100 * 124], programs[100 * 143];
+    uint32_t crc;
+};
+const BankData* gBanks[kMaxBanks] = {};
+std::atomic<int> gBankCount{0};
+
+uint32_t crc32(const std::vector<uint8_t>& d) {
+    uint32_t c = 0xFFFFFFFFu;
+    for (uint8_t b : d) {
+        c ^= b;
+        for (int k = 0; k < 8; ++k) c = (c & 1) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+    }
+    return c ^ 0xFFFFFFFFu;
+}
 
 struct Fail { std::string what; };
 
@@ -130,24 +149,89 @@ std::vector<uint8_t> unpack7(const uint8_t* b, size_t n) {
     return out;
 }
 
-void load_preload(Set& s, const std::string& dir, studio::RomReport& rep) {
-    for (const auto& p : studio::rom::files(dir)) {
-        if (studio::rom::lower(p.extension().u8string()) != ".syx") continue;
+// The unpacked ALL DATA of a Korg M1 dump (global, kits, combis, then the 100 programs at 13261), or empty.
+std::vector<uint8_t> all_data(const std::vector<uint8_t>& d) {
+    if (d.size() < 9 || !(d[0] == 0xF0 && d[1] == 0x42 && (d[2] & 0xF0) == 0x30 && d[3] == 0x19 && d[4] == 0x50)) return {};
+    size_t end = 8;
+    while (end < d.size() && d[end] != 0xF7) ++end;
+    if (end >= d.size()) return {};
+    std::vector<uint8_t> u = unpack7(d.data() + 8, end - 8);
+    if (u.size() < 13261 + 143 * 100) return {};
+    for (int i = 0; i < 100; ++i)   // every program's name is 7-bit (the M1 writes 0 for a space): noise is not
+        for (int k = 0; k < 10; ++k)
+            if (u[13261 + 143 * i + k] > 127) return {};
+    return u;
+}
+
+// The ALL DATA dumps in `dir`, factory M1preld.syx first, then in the order they arrived (file time), so a song's
+// bank letter stays the same; those already loaded (same bytes) left out.
+struct Dump { std::string name; uint32_t crc; std::vector<uint8_t> data; };
+std::vector<Dump> dumps(const std::string& dir, std::string& refused, bool& any) {
+    std::vector<std::filesystem::path> syx;
+    for (const auto& p : studio::rom::files(dir))
+        if (studio::rom::lower(p.extension().u8string()) == ".syx") syx.push_back(p);
+    auto when = [](const std::filesystem::path& p) {
+        std::error_code ec;
+        return std::filesystem::last_write_time(p, ec);
+    };
+    std::sort(syx.begin(), syx.end(), [&](const auto& x, const auto& y) {
+        const bool fx = studio::rom::lower(x.filename().u8string()) == "m1preld.syx";
+        const bool fy = studio::rom::lower(y.filename().u8string()) == "m1preld.syx";
+        if (fx != fy) return fx;
+        const auto tx = when(x), ty = when(y);
+        return tx != ty ? tx < ty : x < y;
+    });
+    std::vector<Dump> out;
+    const int have = gBankCount.load(std::memory_order_relaxed);
+    for (const auto& p : syx) {
         std::vector<uint8_t> d;
-        if (!studio::rom::read(p, d, 9, 1 << 20)) continue;
-        if (!(d[0] == 0xF0 && d[1] == 0x42 && (d[2] & 0xF0) == 0x30 && d[3] == 0x19 && d[4] == 0x50)) continue;
-        size_t end = 8;
-        while (end < d.size() && d[end] != 0xF7) ++end;
-        if (end >= d.size()) continue;
-        const std::vector<uint8_t> u = unpack7(d.data() + 8, end - 8);
-        if (u.size() < 13261 + 143 * 100) continue;
-        std::memcpy(s.global, u.data(), 21);
-        std::memcpy(s.kits, u.data() + 21, sizeof s.kits);
-        std::memcpy(s.combis, u.data() + 861, sizeof s.combis);
-        std::memcpy(s.programs, u.data() + 13261, sizeof s.programs);
-        rep.files[10].found = true;
-        return;
+        if (!studio::rom::read(p, d, 9, 1 << 20)) { refused += " " + p.filename().u8string(); continue; }
+        const uint32_t c = crc32(d);
+        bool loaded = false, twice = false;
+        for (int k = 0; k < have; ++k) loaded = loaded || gBanks[k]->crc == c;
+        for (const Dump& o : out) twice = twice || o.crc == c;
+        any = any || loaded;
+        if (loaded || twice) continue;
+        std::vector<uint8_t> u = all_data(d);
+        if (u.empty()) { refused += " " + p.filename().u8string(); continue; }
+        any = true;
+        out.push_back({p.stem().u8string(), c, std::move(u)});
     }
+    return out;
+}
+
+// Publishes the dumps as banks after those there, each over `base` (the ROM tables). Returns the banks' list.
+std::string add_banks(const m1::RomTables& base, std::vector<Dump>& ds, std::string& full) {
+    int count = gBankCount.load(std::memory_order_relaxed);
+    for (Dump& d : ds) {
+        if (count >= kMaxBanks) { full += " " + d.name; continue; }
+        auto b = std::make_unique<BankData>();
+        b->crc = d.crc;
+        std::memcpy(b->global, d.data.data(), 21);
+        std::memcpy(b->kits, d.data.data() + 21, sizeof b->kits);
+        std::memcpy(b->combis, d.data.data() + 861, sizeof b->combis);
+        std::memcpy(b->programs, d.data.data() + 13261, sizeof b->programs);
+        for (int i = 0; i < 100; ++i) {   // bytes 0-9 of each program: its name, ASCII (0 and other controls: a space)
+            char name[11] = {};
+            for (int k = 0; k < 10; ++k) {
+                const uint8_t ch = b->programs[143 * i + k];
+                name[k] = ch >= 32 && ch < 127 ? static_cast<char>(ch) : ' ';
+            }
+            for (int k = 9; k >= 0 && name[k] == ' '; --k) name[k] = 0;
+            std::snprintf(b->names[i], sizeof b->names[i], "%02d %s", i, name);
+        }
+        std::snprintf(b->label, sizeof b->label, "%c %s", 'A' + count, d.name.c_str());
+        b->rom = base;
+        b->rom.programs = b->programs;
+        b->rom.combis = b->combis;
+        b->rom.kits = b->kits;
+        b->rom.global = b->global;
+        gBanks[count] = b.release();
+        gBankCount.store(++count, std::memory_order_release);
+    }
+    std::string list;
+    for (int k = 0; k < count; ++k) list += std::string(k ? ", " : " (") + gBanks[k]->label + (k + 1 == count ? ")" : "");
+    return std::to_string(count) + (count == 1 ? " bank" : " banks") + list;
 }
 
 void read_tables(Set& s) {
@@ -246,9 +330,19 @@ bool load(const std::string& dir, studio::RomReport& rep) {
     load_pcm(*s, dir, rep);
     load_coef(*s, dir, rep);
     load_os(*s, dir, rep);
-    load_preload(*s, dir, rep);
+    std::string refused, full;
+    bool any = false;
+    std::vector<Dump> ds = dumps(dir, refused, any);
+    rep.files[10].found = any;
+    if (const m1::RomTables* t = gTables.load(std::memory_order_acquire)) {   // playing already: only new banks
+        if (rep.error.empty()) rep.error = studio::rom::missing(rep);
+        rep.files[10].name += ": " + add_banks(*t, ds, full);
+        if (!refused.empty()) rep.files[10].name += "; not M1 ALL DATA dumps:" + refused;
+        if (!full.empty()) rep.files[10].name += "; no room past bank P:" + full;
+        return true;
+    }
     if (rep.error.empty()) rep.error = studio::rom::missing(rep);
-    if (!rep.error.empty()) return gTables.load(std::memory_order_acquire) != nullptr;
+    if (!rep.error.empty()) return false;
     try {
         read_tables(*s);
     } catch (const Fail& f) {
@@ -256,7 +350,6 @@ bool load(const std::string& dir, studio::RomReport& rep) {
         rep.files[9].found = false;
         return gTables.load(std::memory_order_acquire) != nullptr;
     }
-    if (gTables.load(std::memory_order_acquire)) return true;   // already playing from an earlier load
     m1::RomTables& t = s->rom;
     t.pcm = s->pcm.data();
     t.pcmWords = kPcmWords;
@@ -277,12 +370,15 @@ bool load(const std::string& dir, studio::RomReport& rep) {
         rep.error = "no effects: " + f.what;
         t.fx = nullptr;
     }
-    t.programs = s->programs; t.combis = s->combis; t.kits = s->kits; t.global = s->global;
     t.scale = s->scale;
     s->os.clear();
     s->os.shrink_to_fit();
-    // shortcut: a loaded set lives until the Lab quits (voices may hold it); unload on folder change if ever needed.
-    gTables.store(&s.release()->rom, std::memory_order_release);
+    rep.files[10].name += ": " + add_banks(t, ds, full);
+    if (!refused.empty()) rep.files[10].name += "; not M1 ALL DATA dumps:" + refused;
+    if (!full.empty()) rep.files[10].name += "; no room past bank P:" + full;
+    // shortcut: a loaded set and its banks live until the Lab quits (voices may hold them); never unloaded.
+    s.release();
+    gTables.store(&gBanks[0]->rom, std::memory_order_release);   // after bank A: a voice always finds one
     return true;
 }
 
@@ -358,11 +454,7 @@ void recognise(const std::vector<studio::RomCandidate>& files, std::vector<char>
             if (n == "ic30.bin" || n == "ic26.bin" || n == "ic20.bin") { if (coef_ok(files[i].data)) keep[i] = 1; }
             else halves.push_back(i);
         } else if (n.size() > 4 && n.compare(n.size() - 4, 4, ".syx") == 0 && sz >= 9 && sz <= (1u << 20)) {
-            const std::vector<uint8_t>& d = files[i].data;
-            if (!(d[0] == 0xF0 && d[1] == 0x42 && (d[2] & 0xF0) == 0x30 && d[3] == 0x19 && d[4] == 0x50)) continue;
-            size_t end = 8;
-            while (end < d.size() && d[end] != 0xF7) ++end;
-            if (end < d.size() && unpack7(d.data() + 8, end - 8).size() >= 13261 + 143 * 100) keep[i] = 1;
+            if (!all_data(files[i].data).empty()) keep[i] = 1;
         }
     }
     std::vector<uint8_t> img;
@@ -374,6 +466,8 @@ void recognise(const std::vector<studio::RomCandidate>& files, std::vector<char>
 }  // namespace
 
 const m1::RomTables* tables() { return gTables.load(std::memory_order_acquire); }
+int bank_count() { return gBankCount.load(std::memory_order_acquire); }
+const Bank* bank(int i) { return i >= 0 && i < bank_count() ? gBanks[i] : nullptr; }
 const studio::RomSpec kRom = {"M1", &load, &ready, &bench, &recognise};
 
 }  // namespace tw_synth_pico_m1

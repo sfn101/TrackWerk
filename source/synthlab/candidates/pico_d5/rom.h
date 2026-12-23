@@ -6,31 +6,39 @@
 
 namespace tw_synth_pico_d5 {
 
-inline constexpr int kMaxPatches = 128;   // two 64-patch banks (the Patch knob's choices)
+inline constexpr int kBankSize = 64;   // one SysEx dump: the D-50's 64 patches, 11..88
+inline constexpr int kMaxBanks = 16;   // A..P, the Bank knob's choices
+
+// One bank: a SysEx dump's patches (PND50-00.syx is A), or upstream's 8 hand-built ones when there is no dump.
+// Immutable once published: voices and the UI read it while later banks load.
+struct Bank {
+    std::vector<d5::PatchSpec> patches;   // 1..64
+    std::vector<uint16_t> reverbs;        // reverb types 17-32 from its dump (16 x 94 words), or empty
+    char names[kBankSize][24] = {};       // "11 Fantasia", as the D-50's display
+    char label[40] = {};                  // "A PND50-00"
+    uint32_t crc = 0;                     // its file's CRC32: a file already loaded is never added again
+};
 
 struct Set {
     std::vector<int16_t> pcm;            // the decoded PCM space, chip A then chip B
-    std::vector<d5::PatchSpec> patches;  // from the SysEx banks, else upstream's 8 hand-built patches
     // Reverb type programs (chip_reverb.h), 94 words each: types 1-16 from the program EPROM (empty if its table
-    // isn't where v2.22 and the D-550 keep it), types 17-32 per SysEx bank (empty if a dump lacks them).
+    // isn't where v2.22 and the D-550 keep it), types 17-32 from the patch's bank (Bank::reverbs).
     std::vector<uint16_t> romReverbs;
-    std::vector<std::vector<uint16_t>> bankReverbs;
-    std::vector<int> patchBank;          // per patch: its bank in bankReverbs, -1 for the built-in patches
-    // The program of `type` (0..31) for patch `patch`, or nullptr. shortcut: a type 17-32 its bank lacks plays the
-    // ROM type 16 below it; a bank with its own RAM types never needs that.
-    const uint16_t* reverb(int patch, int type) const {
+    // The program of `type` (0..31) for a patch of bank `b`, or nullptr. shortcut: a type 17-32 its bank lacks plays
+    // the ROM type 16 below it; a bank with its own RAM types never needs that.
+    const uint16_t* reverb(const Bank& b, int type) const {
         if (type < 0 || type > 31) return nullptr;
-        if (type >= 16 && patch >= 0 && patch < static_cast<int>(patchBank.size())) {
-            const int b = patchBank[static_cast<size_t>(patch)];
-            if (b >= 0 && !bankReverbs[static_cast<size_t>(b)].empty())
-                return bankReverbs[static_cast<size_t>(b)].data() + (type - 16) * 94;
-        }
+        if (type >= 16 && !b.reverbs.empty()) return b.reverbs.data() + (type - 16) * 94;
         const int t = type & 15;
         return romReverbs.empty() ? nullptr : romReverbs.data() + t * 94;
     }
 };
 
-// The loaded set, or nullptr until the ROMs have loaded (acquire: everything it points at is ready).
+// The banks loaded so far (acquire); banks are only ever added, never changed or freed.
+int bank_count();
+const Bank* bank(int i);   // nullptr past bank_count()
+
+// The loaded set, or nullptr until the ROMs have loaded (acquire: everything it points at is ready, bank A too).
 const Set* tables();
 extern const studio::RomSpec kRom;
 

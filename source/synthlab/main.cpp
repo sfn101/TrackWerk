@@ -2895,7 +2895,7 @@ void synth_page(Lab& lab) {
                     if (fmBank) names.push_back(pt::ui::fm_library_bank_label(lab.fmLib, k, model));
                     else if (fmVoice && pt::ui::fm_library_voice(lab.fmLib, fmBankNow, k, fv, model))
                         names.push_back(std::to_string(k + 1) + " " + studio::fm_sysex::voice_name(fv));
-                    else names.push_back(studio::synth_control_value(model, i, values[k]));
+                    else names.push_back(studio::synth_control_value(model, i, values[k], s.params.data()));
                     if (std::abs(values[k] - v) < best) { best = std::abs(values[k] - v); at = k; }
                     if (std::abs(values[k] - def) < bestReset) { bestReset = std::abs(values[k] - def); reset = k; }
                 }
@@ -2912,7 +2912,7 @@ void synth_page(Lab& lab) {
                     if (std::abs(values[k] - v) < std::abs(values[at] - v)) at = k;
                     if (std::abs(values[k] - def) < std::abs(values[reset] - def)) reset = k;
                 }
-                const std::string shown = studio::synth_control_value(model, i, values[at]) + (stored < 0 ? " *" : "");
+                const std::string shown = studio::synth_control_value(model, i, values[at], s.params.data()) + (stored < 0 ? " *" : "");
                 if (knob(c.name, &at, 0, n - 1, reset, shown, true)) { stored = values[at]; changed = true; }
                 text_tooltip(control_tip(what, fmt("%s%s: %d clicks, as on the hardware. * = the preset's own value. Right-click returns to it.",
                                                    c.name, hidden.c_str(), n)));
@@ -6089,6 +6089,56 @@ int run_check(Lab& lab, const std::string& root) {
                                 iok ? "PASS" : "FAIL", imp.copied, imp.ignored, again.copied, got.c_str());
             folderOk = folderOk && ok && iok;
             fs::remove_all(tr, ec);
+            // ROM banks (specs/rom-banks.md): the knob shows bank A's names; a second dump (the factory one, its first
+            // sound renamed "Z...") loads at once as bank B with its own names; the same dump again adds nothing.
+            for (const lab::RomSynth& r : lab.roms.list()) {
+                const studio::FolderSynthInfo* fi = r.info;
+                const std::string folder = fi->rom->folder;
+                const fs::path factory = studio::rom::find(r.dir, folder == "D5" ? "PND50-00.syx" : "M1preld.syx");
+                std::vector<uint8_t> d;
+                if (!fi->rom->ready() || !fi->choiceName || !studio::rom::read(factory, d, 9, 1u << 20)) continue;
+                const int m = r.model;
+                const int bankAt = fi->controlCount - 1, choices = fi->controls[bankAt].choices;
+                auto value = [&](int choice) { return (2 * choice + 1) * 128 / choices; };
+                int nBanks = 0;   // the banks loaded now: the first choice without a name past its letter
+                while (nBanks < choices && studio::synth_param_value(m, bankAt, value(nBanks)).size() > 1) ++nBanks;
+                if (folder == "D5") {   // patch 11's first name character, at 02 03 00 (byte 0x8000 + 384), checksum redone
+                    for (size_t i = 0; i + 10 < d.size(); ++i) {
+                        if (d[i] != 0xF0 || d[i + 1] != 0x41 || d[i + 3] != 0x14 || d[i + 4] != 0x12) continue;
+                        size_t e = i;
+                        while (e < d.size() && d[e] != 0xF7) ++e;
+                        const size_t addr = d[i + 5] * 16384u + d[i + 6] * 128u + d[i + 7], want = 0x8000 + 384;
+                        if (e >= d.size() || want < addr || want >= addr + (e - i - 10)) continue;
+                        d[i + 8 + want - addr] = 26;   // 'Z'
+                        int sum = 0;
+                        for (size_t k = i + 5; k + 1 < e; ++k) sum += d[k];
+                        d[e - 1] = static_cast<uint8_t>((128 - sum % 128) % 128);
+                    }
+                } else {   // program 00's first name byte, unpacked offset 13261, in the 7-in-8 packing
+                    const size_t off = 13261, at = 8 + off / 7 * 8;
+                    if (at + 8 < d.size()) { d[at + 1 + off % 7] = 'Z'; d[at] &= static_cast<uint8_t>(~(1u << (off % 7))); }
+                }
+                const fs::path tb = fs::temp_directory_path(ec) / "synthlab-rom-banks";
+                fs::remove_all(tb, ec);
+                fs::create_directories(tb, ec);
+                { std::ofstream o(tb / "second.syx", std::ios::binary); o.write(reinterpret_cast<const char*>(d.data()), static_cast<std::streamsize>(d.size())); }
+                studio::RomReport rep1, rep2;
+                studio::SynthParams params = studio::default_synth_params();
+                const std::string a0 = studio::synth_param_value(m, 0, params[0], params.data());
+                fi->rom->load(tb.u8string(), rep1);
+                fi->rom->load(tb.u8string(), rep2);
+                params[static_cast<size_t>(bankAt)] = value(nBanks);
+                const std::string label = studio::synth_param_value(m, bankAt, value(nBanks));
+                const std::string b0 = studio::synth_param_value(m, 0, params[0], params.data());
+                const std::string after = nBanks + 1 < choices ? studio::synth_param_value(m, bankAt, value(nBanks + 1)) : "";
+                const bool bok = a0.find(' ') != std::string::npos && label.size() > 2 && b0.size() > 3 && b0[3] == 'Z' &&
+                                 after.size() == 1;
+                if (f) std::fprintf(f, "%s: ROM banks %s: A plays \"%s\"; a second dump loads at once as \"%s\", playing \"%s\"; "
+                                       "again: none added (\"%s\")\n", bok ? "PASS" : "FAIL", folder.c_str(), a0.c_str(),
+                                    label.c_str(), b0.c_str(), after.c_str());
+                folderOk = folderOk && bok;
+                fs::remove_all(tb, ec);
+            }
         }
     }
     for (int n = 0; n < studio::folder_built_count(); ++n) {

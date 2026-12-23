@@ -7,6 +7,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <memory>
 #include <mutex>
@@ -21,6 +22,19 @@ constexpr uint32_t kPcmA = 0x1461C0FB, kPcmB = 0xE50599BF, kPcmCombined = 0xE2AE
 
 std::atomic<const Set*> gTables{nullptr};
 std::mutex gLoad;
+// Append-only: gBanks[i] is written once, under gLoad, before gBankCount publishes it (release).
+const Bank* gBanks[kMaxBanks] = {};
+std::atomic<int> gBankCount{0};
+
+// A patch's name: 18 characters at 384 (the Patch common block), the D-50's own code: 0 space, 1-26 A-Z, 27-52 a-z,
+// 53-61 1-9, 62 0, 63 '-'.
+void patch_name(const std::vector<uint8_t>& body, int index, char* out, size_t n) {
+    static const char kChars[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz1234567890-";
+    char name[19] = {};
+    for (int k = 0; k < 18; ++k) name[k] = body[384 + static_cast<size_t>(k)] < 64 ? kChars[body[384 + static_cast<size_t>(k)]] : ' ';
+    for (int k = 17; k >= 0 && name[k] == ' '; --k) name[k] = 0;
+    std::snprintf(out, n, "%d%d %s", index / 8 + 1, index % 8 + 1, name);
+}
 
 uint32_t crc32(const std::vector<uint8_t>& d) {
     static uint32_t table[256];
@@ -174,57 +188,81 @@ bool load(const std::string& dir, studio::RomReport& rep) {
                  {"Program EPROM (IC22, 64 KB: v1.04 to v2.22)", !prom.empty()}};
     rep.error = studio::rom::missing(rep);
 
-    // SysEx banks: the factory PND50-00.syx first, then the rest by name; at most kMaxPatches patches.
-    std::sort(syx.begin(), syx.end(), [](const auto& x, const auto& y) {
-        const bool fx = studio::rom::lower(x.filename().u8string()) == "pnd50-00.syx";
-        const bool fy = studio::rom::lower(y.filename().u8string()) == "pnd50-00.syx";
-        return fx != fy ? fx : x < y;
-    });
-    std::vector<std::vector<uint8_t>> banks;
-    std::vector<std::vector<uint16_t>> bankReverbs;
-    std::vector<int> patchBank;
-    std::string refused;
-    for (const auto& p : syx) {
-        std::vector<uint8_t> d;
-        auto got = studio::rom::read(p, d, 10, 1u << 20) ? sysex_patches(d) : std::vector<std::vector<uint8_t>>{};
-        if (got.empty()) { refused += " " + p.filename().u8string(); continue; }
-        bool used = false;
-        for (auto& body : got)
-            if (banks.size() < static_cast<size_t>(kMaxPatches)) {
-                banks.push_back(std::move(body));
-                patchBank.push_back(static_cast<int>(bankReverbs.size()));
-                used = true;
-            }
-        if (used) bankReverbs.push_back(sysex_reverbs(d));
-    }
-    if (!banks.empty() || !refused.empty())
-        rep.files.push_back({"SysEx patch banks (*.syx, optional): " + std::to_string(banks.size()) + " patches" +
-                             (refused.empty() ? "" : "; not D-50 dumps or bad checksums:" + refused), true});
-    else
-        rep.files.push_back({"SysEx patch banks (*.syx, optional): none, the 8 built-in patches play", true});
-
-    if (!rep.error.empty() || gTables.load(std::memory_order_acquire)) return gTables.load(std::memory_order_acquire) != nullptr;
-    auto s = std::make_unique<Set>();
-    s->pcm.reserve(a.size() / 2 + b.size() / 2);
-    decode(a, s->pcm);
-    decode(b, s->pcm);
-    if (s->pcm.size() != d5::kPcmWords) {
-        rep.error = "the PCM ROMs decode to the wrong size";
+    if (!rep.error.empty() && !gTables.load(std::memory_order_acquire)) {
+        rep.files.push_back({"SysEx patch banks (*.syx, optional): read once the ROMs are there", true});
         return false;
     }
-    if (banks.empty())
+    std::unique_ptr<Set> fresh;
+    const Set* set = gTables.load(std::memory_order_acquire);
+    if (!set) {   // the first load: the PCM and the reverb ROM, for good
+        fresh = std::make_unique<Set>();
+        fresh->pcm.reserve(a.size() / 2 + b.size() / 2);
+        decode(a, fresh->pcm);
+        decode(b, fresh->pcm);
+        if (fresh->pcm.size() != d5::kPcmWords) {
+            rep.error = "the PCM ROMs decode to the wrong size";
+            return false;
+        }
+        fresh->romReverbs = eprom_reverbs(prom);
+        set = fresh.get();
+    }
+
+    // SysEx banks, one per dump, added after those already loaded (never replaced): the factory PND50-00.syx first,
+    // then the rest in the order they arrived (file time), so a song's bank letter stays the same.
+    auto when = [](const std::filesystem::path& p) {
+        std::error_code ec;
+        return std::filesystem::last_write_time(p, ec);
+    };
+    std::sort(syx.begin(), syx.end(), [&](const auto& x, const auto& y) {
+        const bool fx = studio::rom::lower(x.filename().u8string()) == "pnd50-00.syx";
+        const bool fy = studio::rom::lower(y.filename().u8string()) == "pnd50-00.syx";
+        if (fx != fy) return fx;
+        const auto tx = when(x), ty = when(y);
+        return tx != ty ? tx < ty : x < y;
+    });
+    int count = gBankCount.load(std::memory_order_relaxed);
+    std::string refused, full;
+    auto add = [&](std::unique_ptr<Bank> bk, const std::string& file) {
+        std::snprintf(bk->label, sizeof bk->label, "%c %s", 'A' + count, file.c_str());
+        gBanks[count] = bk.release();
+        gBankCount.store(++count, std::memory_order_release);
+    };
+    for (const auto& p : syx) {
+        std::vector<uint8_t> d;
+        if (!studio::rom::read(p, d, 10, 1u << 20)) { refused += " " + p.filename().u8string(); continue; }
+        const uint32_t c = crc32(d);
+        bool have = false;
+        for (int k = 0; k < count; ++k) have = have || gBanks[k]->crc == c;
+        if (have) continue;
+        const auto got = sysex_patches(d);
+        if (got.empty()) { refused += " " + p.filename().u8string(); continue; }
+        if (count >= kMaxBanks) { full += " " + p.filename().u8string(); continue; }
+        auto bk = std::make_unique<Bank>();
+        bk->crc = c;
+        bk->reverbs = sysex_reverbs(d);
+        for (size_t k = 0; k < got.size(); ++k) {
+            bk->patches.push_back(d5::patch_from_bytes(got[k].data(), set->pcm.data()));
+            patch_name(got[k], static_cast<int>(k), bk->names[k], sizeof bk->names[k]);
+        }
+        add(std::move(bk), p.stem().u8string());
+    }
+    if (count == 0) {   // no dump: upstream's 8 hand-built patches are bank A
+        auto bk = std::make_unique<Bank>();
         for (int i = 0; i < d5::kPresetCount; ++i) {
             d5::Preset pr = d5::preset(i);
-            d5::preset_bind(pr.spec, s->pcm.data(), pr.pcm1, pr.pcm2);
-            s->patches.push_back(pr.spec);
+            d5::preset_bind(pr.spec, set->pcm.data(), pr.pcm1, pr.pcm2);
+            bk->patches.push_back(pr.spec);
+            std::snprintf(bk->names[i], sizeof bk->names[i], "%d%d %s", i / 8 + 1, i % 8 + 1, pr.name);
         }
-    for (const auto& body : banks) s->patches.push_back(d5::patch_from_bytes(body.data(), s->pcm.data()));
-    s->romReverbs = eprom_reverbs(prom);
-    s->bankReverbs = std::move(bankReverbs);
-    s->patchBank = std::move(patchBank);
-    s->patchBank.resize(s->patches.size(), -1);   // the built-in patches: no bank
-    // shortcut: a loaded set lives until the Lab quits (voices may hold it); unload on folder change if ever needed.
-    gTables.store(s.release(), std::memory_order_release);
+        add(std::move(bk), "built-in");
+    }
+    std::string list;
+    for (int k = 0; k < count; ++k) list += std::string(k ? ", " : " (") + gBanks[k]->label + (k + 1 == count ? ")" : "");
+    rep.files.push_back({"SysEx patch banks (*.syx, optional): " + std::to_string(count) + " bank" + (count == 1 ? "" : "s") + list +
+                         (refused.empty() ? "" : "; not D-50 dumps or bad checksums:" + refused) +
+                         (full.empty() ? "" : "; no room past bank P:" + full), true});
+    // shortcut: a loaded set and its banks live until the Lab quits (voices may hold them); never unloaded.
+    if (fresh) gTables.store(fresh.release(), std::memory_order_release);   // after bank A: a voice always finds one
     return true;
 }
 
@@ -255,6 +293,8 @@ double bench();
 }  // namespace
 
 const Set* tables() { return gTables.load(std::memory_order_acquire); }
+int bank_count() { return gBankCount.load(std::memory_order_acquire); }
+const Bank* bank(int i) { return i >= 0 && i < bank_count() ? gBanks[i] : nullptr; }
 const studio::RomSpec kRom = {"D5", &load, &ready, &bench, &recognise};
 
 }  // namespace tw_synth_pico_d5

@@ -2278,27 +2278,27 @@ void sounds_page(Lab& lab) {
 }
 
 // The synths by purpose group (studio/synth_groups.h, the same groups as the app's picker), lightest first in each.
-// PLAITS, BRAIDS and the other merged synths show once in each group their engines are in, their engines picked on the
-// Synth tab. EXTRA SYNTHS come last: kept in the Lab, not offered in the app.
+// PLAITS, BRAIDS and the other merged synths show once, in MULTI-ENGINE at the top, their engines picked on the Synth
+// tab by type. EXTRA SYNTHS come last: kept in the Lab, not offered in the app (an extra engine is listed there alone).
 void synth_list(Lab& lab) {
     gCpu.step();
     const std::vector<int>& models = gCpu.models;
-    struct Entry { int group, model; };   // a merged entry: the first of its engines in that group
+    static constexpr int kMulti = -1;     // the MULTI-ENGINE group: sorts before the purpose groups
+    struct Entry { int group, model; };   // a merged entry: its home engine
     std::vector<Entry> entries;
-    for (int m : models) {
-        const int group = studio::synth_group(m);
-        const Merged* g = merged_of(m);
-        if (g && group != studio::kGroupExtra) {
-            bool first = true;   // the merged synth's first engine in this group stands for it
-            for (int e = g->first; e < m && first; ++e) first = studio::synth_group(e) != group;
-            if (!first) continue;
-        }
-        entries.push_back({group, m});
+    for (const Merged& g : kMerged) {
+        int home = -1;
+        for (int e = g.first; e < g.last && home < 0; ++e) home = studio::synth_is_extra(e) ? -1 : e;
+        if (std::find(models.begin(), models.end(), home) == models.end()) continue;
+        if (!studio::synth_is_extra(g.home)) home = g.home;
+        entries.push_back({kMulti, home});
     }
-    auto in_entry = [](const Entry& en, int e) { return studio::synth_group(e) == en.group; };
+    for (int m : models)
+        if (!merged_of(m) || studio::synth_is_extra(m)) entries.push_back({studio::synth_group(m), m});
+    auto in_entry = [](const Entry& en, int e) { return en.group == kMulti && !studio::synth_is_extra(e); };
     auto range = [&](const Entry& en, float* lo, float* hi) {   // a merged entry's cheapest and dearest engine
         *lo = 1e9f; *hi = -1.f;
-        const Merged* g = studio::synth_is_extra(en.model) ? nullptr : merged_of(en.model);
+        const Merged* g = en.group == kMulti ? merged_of(en.model) : nullptr;
         const int first = g ? g->first : en.model, last = g ? g->last : en.model + 1;
         for (int e = first; e < last; ++e) {
             if (g && !in_entry(en, e)) continue;
@@ -2313,6 +2313,7 @@ void synth_list(Lab& lab) {
         const Entry& ea = entries[a];
         const Entry& eb = entries[b];
         if (ea.group != eb.group) return ea.group < eb.group;
+        if (ea.group == kMulti) return false;   // kMerged's order: PLAITS, BRAIDS, RINGS...
         const float ca = gCpu.of(ea.model) < 0.f ? 1e9f : gCpu.of(ea.model), cb = gCpu.of(eb.model) < 0.f ? 1e9f : gCpu.of(eb.model);
         return ca < cb;
     });
@@ -2334,7 +2335,7 @@ void synth_list(Lab& lab) {
     for (size_t k : order) {
         const Entry& en = entries[k];
         const int m = en.model;
-        const Merged* g = en.group == studio::kGroupExtra ? nullptr : merged_of(m);
+        const Merged* g = en.group == kMulti ? merged_of(m) : nullptr;
         const char* merged = g ? g->name : nullptr;
         std::string name = merged ? merged : studio::model_name(m);
         int engines = 0;
@@ -2347,7 +2348,12 @@ void synth_list(Lab& lab) {
             if (!found) continue;
         }
         if (en.group != lastGroup) {
-            ImGui::SeparatorText(studio::synth_group_name(en.group));
+            ImGui::SeparatorText(en.group == kMulti ? studio::kMultiEngineGroupName : studio::synth_group_name(en.group));
+            if (en.group == kMulti) {
+                ImGui::PushTextWrapPos(0.f);
+                ImGui::TextDisabled("%s", studio::kMultiEngineInfo);
+                ImGui::PopTextWrapPos();
+            }
             if (en.group == studio::kGroupExtra) {
                 ImGui::PushTextWrapPos(0.f);
                 ImGui::TextDisabled("%s", studio::kExtraSynthsInfo);
@@ -2357,11 +2363,11 @@ void synth_list(Lab& lab) {
         }
         const Slot& s = lab.slot[lab.active];
         ImGui::Indent(10.f);
-        const bool selected = s.isSynth && (g ? merged_of(s.model) == g && studio::synth_group(s.model) == en.group : s.model == m);
+        const bool selected = s.isSynth && (g ? merged_of(s.model) == g && !studio::synth_is_extra(s.model) : s.model == m);
         const std::string label = g && engines == 1 ? fmt("     %s  %s##m%d", name.c_str(), engine_name(m).c_str(), m)   // its one engine here
                                 : g ? fmt("     %s (%d %s)##m%d", name.c_str(), engines, g->unit, m)
                                     : fmt("%3d  %s##m%d", m, name.c_str(), m);
-        if (ImGui::Selectable(label.c_str(), selected) && !selected) lab.pick_model(g && in_entry(en, g->home) ? g->home : m, 0);
+        if (ImGui::Selectable(label.c_str(), selected) && !selected) lab.pick_model(m, 0);
         if (const char* about = g ? nullptr : studio::synth_label(m)) text_tooltip(about);
         float lo = 0.f, hi = 0.f;
         range(en, &lo, &hi);

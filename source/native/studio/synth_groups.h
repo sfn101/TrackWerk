@@ -215,6 +215,11 @@ inline int synth_group(int model) { const SynthGroupEntry* e = synth_group_entry
 inline bool synth_is_extra(int model) { return synth_group(model) == kGroupExtra; }
 // One plain line: what the synth is and what it is for. nullptr: none.
 inline const char* synth_label(int model) { const SynthGroupEntry* e = synth_group_entry(model); return e ? e->label : nullptr; }
+// The synths made of many engines (PLAITS, BRAIDS, RINGS, ELEMENTS, GRANULAR, STUDIO, GRAVITY, SPECTRAL) list once, under this
+// name, not once per purpose group: their engines are picked inside the synth, by type (the purpose groups above).
+inline const char* kMultiEngineGroupName = "MULTI-ENGINE";
+inline const char* kMultiEngineInfo =
+    "One synth, many engines: pick the engine inside the synth, sorted by type (leads, bass, keys...).";
 inline const char* kExtraSynthsInfo =
     "These synths are kept in the Lab, not in the app: they overlap others or are niche. Songs that use one still "
     "play. A step to add one to the app is planned (not built yet).";

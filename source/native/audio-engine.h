@@ -254,6 +254,10 @@ public:
     // Copy the exact loaded PCM range on the editor thread. Either plane may be omitted.
     bool copySampleRegion(int id, int first, int end, float* left, float* right) const;
     float getSamplePlaybackPosition(int id);  // 0.0-1.0 fraction of active voice, or -1 if silent
+    // Where mod slot `slot` is in the instrument's sounding voice, for MODS' curve. Stages as in
+    // VoiceModSlot; 0 = nothing runs. `progress` is 0..1 through the stage, or through an LFO's cycle.
+    struct ModProgress { int stage = 0; float progress = 0.f, value = 0.f; };
+    ModProgress getModProgress(int instrId, int slot);
     float samplePeak(int id, int startFrame, int endFrame) const;
     float sampleLevelPeak(int id, int startFrame, int endFrame) const;
     void applySampleGain(int id, int startFrame, int endFrame, float factor);
@@ -878,6 +882,7 @@ private:
     // ⚠️ What the UI reads of the voices. Published by the audio thread each block; every voice
     // getter answers from this copy, never from the live voices. A `lanes` entry is a marker, −1 none.
     struct VoiceView {
+        ModProgress samplerMods[MAX_VOICES][4], sfMods[SF_VOICE_COUNT][4];
         struct Sampler {
             bool     active = false, fading = false;
             int      trackId = -1, instrId = -1, tableId = -1, note = -1, loopStart = 0, loopEnd = 0,synthCode=-1;
@@ -887,7 +892,7 @@ private:
         } sampler[MAX_VOICES];
         struct Sf {
             bool active = false;
-            int  tableId = -1, note = -1;
+            int  instrId = -1, tableId = -1, note = -1;
             int  lanes[TABLE_LANES] = {-1, -1, -1};
         } sf[SF_VOICE_COUNT];
         struct Bookmark {

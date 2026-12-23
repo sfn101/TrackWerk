@@ -540,6 +540,14 @@ During playback a `>` appears to the left of the cell each track is on. The eigh
 
 A `>` also marks the playing row on the CHAIN and PHRASE screens. It is only drawn where the screen is showing something that is actually playing — audition a phrase on its own and the chain and song screens stay unmarked, because that phrase need not belong to any chain.
 
+### Song map
+
+**SELECT + LEFT/RIGHT** changes the strip at the top from the oscilloscope to a map of the whole song. Each
+line is a track and each filled cell a bar, so you see where every track plays. An empty row splits the map
+into parts. The cursor's row is marked, and the playheads move over their tracks.
+
+The choice is kept for each screen until you close the app, and every screen starts on the oscilloscope.
+
 ### Controls
 
 | Input | Action |
@@ -553,6 +561,7 @@ A `>` also marks the playing row on the CHAIN and PHRASE screens. It is only dra
 | B + LEFT/RIGHT | Switch between SONG and LIVE mode |
 | SELECT + UP / DOWN | Undo / redo the last edits on this screen (up to 24; history kept until you open another song) |
 | START | Play song from current row |
+| SELECT + LEFT / RIGHT | Top strip: the oscilloscope or the song map |
 
 > [!TIP]
 > You can start playback from any row — not just the beginning. Move the cursor to the row where you want playback to start, then press **START**. Useful for jumping to a specific section while mixing.
@@ -595,6 +604,12 @@ A chain is a sequence of up to 16 phrase references. Each slot has:
 
 When played, the chain loops from slot 00 after the last filled slot.
 
+### Melody view
+
+**SELECT + LEFT/RIGHT** changes the strip at the top from the oscilloscope to the chain's melody: the notes of
+all its phrases side by side, each shifted by its row's **TSP**. The cursor's row is marked, and the playhead
+moves over it.
+
 ### Controls
 
 | Input | Action |
@@ -608,6 +623,7 @@ When played, the chain loops from slot 00 after the last filled slot.
 | B + UP/DOWN | NAV = SONG: the nearest filled song row up / down in this track. NAV = POOL: jump 16 chains |
 | SELECT + UP / DOWN | Undo / redo the last edits on this screen (up to 24; history kept until you open another song) |
 | START | Play the chain from the cursor's row (from the next filled row if that one is empty), then loop it from the top |
+| SELECT + LEFT / RIGHT | Top strip: the oscilloscope or the chain's melody |
 
 > [!TIP]
 > Use **TSP** to play the same phrase at multiple pitches without copying it. One phrase can become a verse, chorus, and bridge by giving it different TSP values across chain slots — `07` = +7 semitones (a perfect fifth up), `0C` = +12 (one octave up).
@@ -634,6 +650,16 @@ The phrase editor has 16 rows (steps 00–0F) and 5 columns:
 
 Notes are written as pitch + octave: `C-4`, `C#4`, `D-4`, … `G-9`. Range is **C-0 to G-9**. Middle C = `C-4` (MIDI note 60).
 
+### NOTES and VELOCITY views
+
+**SELECT + LEFT/RIGHT** cycles the strip at the top: the oscilloscope, NOTES, VELOCITY.
+
+- **NOTES** draws each note as a bar that lasts until the note stops: at the next note, an `OFF`, a `KIL`, or
+  the end of the phrase. A `CHD` command shows as its stacked notes.
+- **VELOCITY** draws each step's **V**.
+- In both, small marks under a step show its commands, one place for each FX slot. A faint mark is a command
+  that is switched off.
+
 ### Controls
 
 | Input | Action |
@@ -651,6 +677,7 @@ Notes are written as pitch + octave: `C-4`, `C#4`, `D-4`, … `G-9`. Range is **
 | L + R | Switch every command in this phrase back on: one thing per press, most recent first, as with muted tracks |
 | SELECT + UP / DOWN | Undo / redo the last edits of this phrase (up to 24) |
 | START | Play the phrase from the cursor's step, then loop it from the top |
+| SELECT + LEFT / RIGHT | Top strip: the oscilloscope, NOTES or VELOCITY |
 
 ### Fill
 
@@ -723,6 +750,12 @@ works stays lit even when its two halves are in different phrases of the same ch
 The INSTRUMENT screen configures how a sample or SF2 preset is played, or what an outside MIDI device is sent.
 
 Navigate here with **R+RIGHT** from PHRASE. Use **B+LEFT/RIGHT** to switch between instruments without leaving the screen, and **B+UP/DOWN** to jump 16 at a time.
+
+### Sample view
+
+**SELECT + LEFT/RIGHT** changes the strip at the top from the oscilloscope to the instrument's waveform, with
+its START, END and loop points, and its slices. The markers move as you edit those rows. While the instrument
+sounds, a line shows where it is in the sample.
 
 ### WAV instrument parameters
 
@@ -1240,6 +1273,12 @@ change stretches it along with the rest of that column.
 
 By default, instrument N uses table N. Override per-note with the **TBL** phrase effect.
 
+### Graph view
+
+**SELECT + LEFT/RIGHT** changes the strip at the top from the oscilloscope to graphs of the table over its 16
+rows: **N**, **VOL** and one FX column's values. The FX graph is the column the cursor is in, or FX1 when the
+cursor is on N or VOL. The cursor's row is marked, and the playhead moves over it.
+
 ### Controls
 
 | Input | Action |
@@ -1253,6 +1292,7 @@ By default, instrument N uses table N. Override per-note with the **TBL** phrase
 | L + R | Switch every command in this table back on (same as phrase) |
 | SELECT + UP / DOWN | Undo / redo the last edits on this screen (up to 24; history kept until you open another song) |
 | L + B / copy / paste | Selection, copy, paste (same as phrase) |
+| SELECT + LEFT / RIGHT | Top strip: the oscilloscope or the table's graphs |
 
 ---
 
@@ -1424,6 +1464,11 @@ While you are typing, the note cell follows the last `SCA` or `SCG` written **at
 > [!NOTE]
 > That look-up reads the phrase on screen and nothing else. A scale command in an earlier phrase of the same chain, or an `SCG` typed on another track, still applies when the song plays — but the note cell you are typing into will not know about it and will offer scale `00`.
 
+### Keyboard view
+
+**SELECT + LEFT/RIGHT** changes the strip at the top from the oscilloscope to a piano octave: the notes of the
+scale are lit and the root of its KEY is marked.
+
 ### Controls
 
 | Input | Action |
@@ -1435,6 +1480,7 @@ While you are typing, the note cell follows the last `SCA` or `SCG` written **at
 | A + B | On the name, put the slot back to Chromatic — all twelve notes on |
 | A + UP/DOWN | The same as A + LEFT/RIGHT — none of these cells has a large step |
 | B + LEFT/RIGHT | Previous / next scale |
+| SELECT + LEFT / RIGHT | Top strip: the oscilloscope or the keyboard |
 
 ---
 
@@ -1502,6 +1548,11 @@ Example: MOD1 (LFO) with DEST=MOD A targeting MOD2 (AHD) — the LFO rhythmicall
 > [!TIP]
 > **LFO RETG** mode resets the phase on every new note, giving a predictable and consistent modulation shape on each hit. Use **FREE** only when you want the LFO to drift independently of your notes — useful for slow pad movement but unpredictable on drums.
 
+### Curve view
+
+**SELECT + LEFT/RIGHT** changes the strip at the top from the oscilloscope to the shape of the slot the cursor
+is in: its envelope or its LFO wave. While a note of this instrument plays, a dot rides the curve.
+
 ### Controls
 
 | Input | Action |
@@ -1513,6 +1564,7 @@ Example: MOD1 (LFO) with DEST=MOD A targeting MOD2 (AHD) — the LFO rhythmicall
 | A + B | Reset to default |
 | B + LEFT/RIGHT | Previous / next instrument |
 | B + UP/DOWN | Jump 16 instruments |
+| SELECT + LEFT / RIGHT | Top strip: the oscilloscope or the slot's curve |
 
 ---
 
@@ -3508,6 +3560,7 @@ exports and sample-editor saves keep their own folders.
 | A + UP / DOWN | ±16 chain IDs |
 | A + B | Delete (set to --) |
 | B + UP / DOWN | Page up / down (16 rows) |
+| SELECT + LEFT / RIGHT | Top strip: the oscilloscope or the song map |
 
 ---
 
@@ -3520,6 +3573,7 @@ exports and sample-editor saves keep their own folders.
 | A + UP / DOWN | ±16 (PHR), ±12 semitones (TSP) |
 | A + B | Delete slot |
 | B + LEFT / RIGHT | NAV = SONG: next filled song cell left / right. NAV = POOL: previous / next chain |
+| SELECT + LEFT / RIGHT | Top strip: the oscilloscope or the chain's melody |
 
 ---
 
@@ -3532,6 +3586,7 @@ exports and sample-editor saves keep their own folders.
 | A + UP / DOWN | ±1 octave (note), ±16 (other) |
 | A + B | Clear note / FX; V back to 7F; OFF on an empty note |
 | B + LEFT / RIGHT | NAV = SONG: another track's phrase. NAV = POOL: previous / next phrase |
+| SELECT + LEFT / RIGHT | Top strip: the oscilloscope, NOTES or VELOCITY |
 
 ---
 
@@ -3547,6 +3602,7 @@ exports and sample-editor saves keep their own folders.
 | A + B | Reset to default |
 | B + LEFT / RIGHT | Previous / next instrument |
 | B + UP / DOWN | Jump 16 instruments |
+| SELECT + LEFT / RIGHT | Top strip: the oscilloscope or the sample |
 
 ---
 
@@ -3576,6 +3632,7 @@ exports and sample-editor saves keep their own folders.
 | B + LEFT / RIGHT | Previous / next table |
 | B + UP / DOWN | Jump 16 tables |
 | L + B | Enter selection mode |
+| SELECT + LEFT / RIGHT | Top strip: the oscilloscope or the table's graphs |
 
 ---
 
@@ -3605,6 +3662,7 @@ exports and sample-editor saves keep their own folders.
 | A + B | Reset to default |
 | B + LEFT / RIGHT | Previous / next instrument |
 | B + UP / DOWN | Jump 16 instruments |
+| SELECT + LEFT / RIGHT | Top strip: the oscilloscope or the slot's curve |
 
 ---
 

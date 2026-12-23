@@ -28,6 +28,7 @@ public:
         poll_eq_spectrum(host, state, now_ms);
         poll_sample_editor(host, state);
         poll_sample_ram(engine, state);
+        poll_strip_view(engine, host, state);
     }
 
 private:
@@ -357,6 +358,35 @@ private:
           }
         }
     }
+
+    // INSTRUMENT's waveform and MODS' dot in the top strip, only while their view is up. The waveform is
+    // binned again when the instrument, its audio or the strip's width changes.
+    void poll_strip_view(AudioEngine& engine, songcore::SongcoreHost& host, AppState& state) {
+        const bool on = state.project && strip_view_on(state) && !state.studioOpen;
+        const int  id = state.currentInstrument;
+        state.stripMod = {};
+        if (on && state.currentScreen == ScreenType::MODS) {
+            const auto mod = engine.getModProgress(id, state.modCursorPair * 2 + state.modCursorSide);
+            state.stripMod = {mod.stage, mod.progress, mod.value};
+        }
+        state.stripPosition = -1.f;
+        if (!on || state.currentScreen != ScreenType::INSTRUMENT) return;
+        state.stripPosition = host.sample_playback_position(id);
+        const int      frames = host.sample_length(id), bins = strip_plot_width();
+        const uint32_t gen    = host.sample_generation(id);
+        if (id == stripInst_ && gen == stripGen_ && frames == state.stripFrames && bins == stripBins_) return;
+        stripInst_ = id;
+        stripGen_  = gen;
+        stripBins_ = bins;
+        state.stripFrames = frames;
+        state.stripWave.clear();
+        if (frames <= 0) return;
+        // The picture only: without the memory for it the strip says NO SAMPLE.
+        try { state.stripWave = host.sample_waveform(id, bins, 0, frames); } catch (const std::bad_alloc&) {}
+    }
+
+    int      stripInst_ = -1, stripBins_ = 0;
+    uint32_t stripGen_  = 0;
 
     float waveform_[WAVEFORM_SIZE]                            = {};
     float trackWaveforms_[TRACK_WAVEFORM_COUNT * WAVEFORM_SIZE] = {};

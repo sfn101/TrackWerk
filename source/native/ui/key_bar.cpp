@@ -14,20 +14,22 @@ namespace {
 // Each screen's unique shortcuts, most useful first; at most KEY_BAR_MAX_ITEMS. Checked against the
 // dispatcher (the shortcut audit of 2026-11-27).
 constexpr KeyBarItem SONG_ITEMS[]       = {{"R+→", "chain"}, {"R+B", "mute"}, {"R+A", "solo"},
-                                           {"B+←/→", "live"}};
-constexpr KeyBarItem CHAIN_ITEMS[]      = {{"R+→", "phrase"}, {"R+←", "song"}, {"B+←/→", "track"},
-                                           {"L+B", "mark"}};
+                                           {"SELECT+←/→", "view"}, {"B+←/→", "live"}};
+constexpr KeyBarItem CHAIN_ITEMS[]      = {{"R+→", "phrase"}, {"R+←", "song"}, {"SELECT+←/→", "view"},
+                                           {"B+←/→", "track"}, {"L+B", "mark"}};
 constexpr KeyBarItem PHRASE_ITEMS[]     = {{"R+→", "inst"}, {"SELECT+↑/↓", "undo/redo"},
                                            {"SELECT+←/→", "overview"}, {"L+→", "fill"}};
-constexpr KeyBarItem INSTRUMENT_ITEMS[] = {{"R+↑", "mods"}, {"R+→", "table"}, {"B+←/→", "next inst"},
-                                           {"R+SELECT", "studio"}};
-constexpr KeyBarItem TABLE_ITEMS[]      = {{"R+←", "inst"}, {"B+←/→", "table"}, {"A+START", "audition"},
+constexpr KeyBarItem INSTRUMENT_ITEMS[] = {{"R+↑", "mods"}, {"R+→", "table"}, {"SELECT+←/→", "view"},
+                                           {"B+←/→", "next inst"}, {"R+SELECT", "studio"}};
+constexpr KeyBarItem TABLE_ITEMS[]      = {{"R+←", "inst"}, {"B+←/→", "table"}, {"SELECT+←/→", "view"},
+                                           {"A+START", "audition"},
                                            {"L+B", "mark"}};
 constexpr KeyBarItem GROOVE_ITEMS[]     = {{"R+↓", "phrase"}, {"R+↑", "scale"}, {"B+←/→", "groove"},
                                            {"B+↑/↓", "qnt"}};
-constexpr KeyBarItem SCALE_ITEMS[]      = {{"R+↓", "groove"}, {"B+←/→", "scale"}, {"R+←/→", "phrase"}};
-constexpr KeyBarItem MODS_ITEMS[]       = {{"R+↓", "inst"}, {"R+↑", "pool"}, {"B+←/→", "next inst"},
-                                           {"A+START", "audition"}};
+constexpr KeyBarItem SCALE_ITEMS[]      = {{"R+↓", "groove"}, {"B+←/→", "scale"}, {"SELECT+←/→", "view"},
+                                           {"R+←/→", "phrase"}};
+constexpr KeyBarItem MODS_ITEMS[]       = {{"R+↓", "inst"}, {"R+↑", "pool"}, {"SELECT+←/→", "view"},
+                                           {"B+←/→", "next inst"}, {"A+START", "audition"}};
 constexpr KeyBarItem INST_POOL_ITEMS[]  = {{"R+→", "edit"}, {"R+↓", "mods"}, {"A+START", "audition"},
                                            {"B+↑/↓", "jump 16"}};
 constexpr KeyBarItem MIXER_ITEMS[]      = {{"R+B", "mute"}, {"R+A", "solo"}, {"L+R", "all on"},

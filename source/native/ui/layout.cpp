@@ -40,6 +40,11 @@ bool phrase_overview_visible(const AppState& s) {
            s.phraseOverview != PhraseOverview::AUDIO && s.currentPhrase >= 0 &&
            static_cast<size_t>(s.currentPhrase) < s.project->phrases.size();
 }
+
+// Is the strip showing the screen's own view instead of the oscilloscope?
+bool own_strip_view(const AppState& s) {
+    return phrase_overview_visible(s) || (s.project && strip_view_on(s) && !editor_overlay_up(s));
+}
 }  // namespace
 
 void TrackerLayout::draw(Canvas& c, const AppState& s) {
@@ -386,14 +391,22 @@ void TrackerLayout::draw_full_screen(Canvas& c, const AppState& s) {
     draw_confirm_dialog(c, s.confirm, t);
 }
 
-// ─── The oscilloscope or Phrase overview ──────────────────────────────────────────────────────────
+namespace {
+const songcore::Instrument& current_instrument(const AppState& s);
+TableState table_state(const AppState& s);
+ScaleState scale_state(const AppState& s);
+}  // namespace
+
+// ─── The oscilloscope or the screen's own view ──────────────────────────────────────────────────────────
 void TrackerLayout::draw_scope_strip(Canvas& c, const AppState& s, int y, int h) {
     const Theme& t = s.theme;
 
     if (phrase_overview_visible(s)) {
         PhraseOverviewState view{s.project->phrases[static_cast<size_t>(s.currentPhrase)],
                                  s.playheads, t, s.phraseOverview, s.cursorRow};
-        view.height = h;
+        view.height  = h;
+        view.width   = scope_width();
+        view.project = s.project;
         if (s.selection.active) {
             const auto bounds = s.selection.bounds();
             view.selectedFirst = bounds.topLeftRow;
@@ -401,6 +414,27 @@ void TrackerLayout::draw_scope_strip(Canvas& c, const AppState& s, int y, int h)
         }
         phraseEditor_.draw_overview(c, SIDE_SPACER, y, view);
         return;
+    }
+    if (own_strip_view(s)) {
+        const StripFrame f{SIDE_SPACER, y, scope_width(), h};
+        const int modSlot = s.modCursorPair * 2 + s.modCursorSide;
+        switch (s.currentScreen) {
+            case ScreenType::SONG:
+                draw_song_strip(c, f, t, *s.project, s.songScrollPosition + s.cursorRow, s.cursorColumn, s.playheads);
+                return;
+            case ScreenType::CHAIN:
+                draw_chain_strip(c, f, t, *s.project, s.currentChain, s.cursorRow, s.playheads);
+                return;
+            case ScreenType::INSTRUMENT:
+                draw_sample_strip(c, f, t, {current_instrument(s), s.stripWave, s.stripFrames, s.stripPosition});
+                return;
+            case ScreenType::MODS:
+                draw_mod_strip(c, f, t, current_instrument(s).modSlots[static_cast<size_t>(modSlot)], modSlot, s.stripMod);
+                return;
+            case ScreenType::TABLE: draw_table_strip(c, f, table_state(s)); return;
+            case ScreenType::SCALE: draw_scale_strip(c, f, scale_state(s)); return;
+            default: break;
+        }
     }
 
     oscilloscope_.draw_sized(c, SIDE_SPACER, y, scope_width(), h, scope_state(s));
@@ -753,7 +787,7 @@ bool TrackerLayout::has_falling_meters(const AppState& s) const {
     if (vt != VisualizerType::SPECTRUM && vt != VisualizerType::SPECTRUM_PEAKS) return false;
     if (full_screen_module(s) || s.helpOpen || s.helpFull) return false;
     if (s.currentScreen == ScreenType::VISUALIZER && !editor_overlay_up(s) && !visualizer_.bars_at_rest()) return true;
-    return !phrase_overview_visible(s) && !oscilloscope_.bars_at_rest();
+    return !own_strip_view(s) && !oscilloscope_.bars_at_rest();
 }
 
 // ─── The status line, top-left of the scope strip ────────────────────────────────────────────────
@@ -761,7 +795,9 @@ void TrackerLayout::draw_status_line(Canvas& c, const AppState& s, int scopeY) c
     if (draw_chord_hint(c, s, scopeY)) return;
     if (s.statusMessage.empty()) {
         statusShown_.clear();   // the same message later enters again
-        if (s.settings.helpMode != static_cast<int>(HelpMode::OFF)) {
+        // The key bar says it too, and the strip it shortens leaves no room above a view.
+        const bool said = key_bar_shown(s) && own_strip_view(s);
+        if (s.settings.helpMode != static_cast<int>(HelpMode::OFF) && !said) {
             shaded_label(c, "SELECT HELP", SIDE_SPACER + 10, scopeY + 10, s.theme.textParam, s.theme.background, 12);
             // A newcomer on an empty song learns that a guided start exists, until it was finished
             // once (firstBeatDone). Never while it runs, never with help switched OFF.

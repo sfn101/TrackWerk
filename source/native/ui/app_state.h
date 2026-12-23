@@ -34,6 +34,7 @@
 #include "ui/modules/midi_settings.h"   // AudioLoad
 #include "ui/modules/theme_editor.h"
 #include "ui/modules/settings_editor.h"
+#include "ui/modules/strip_views.h"
 #include "ui/first_beat.h"
 #include "ui/platform_caps.h"
 #include "ui/playhead.h"
@@ -210,6 +211,13 @@ struct AppState {
     // Which slot of each pool is being edited.
     int currentPhrase     = 0;
     PhraseOverview phraseOverview = PhraseOverview::AUDIO;
+    // The other screens whose top strip shows its own view, a bit per ScreenType. Never saved.
+    uint32_t stripViews = 0;
+    // What INSTRUMENT's and MODS' views show, read back by EngineFeed only while they are up.
+    std::vector<float> stripWave;
+    int    stripFrames   = 0;
+    float  stripPosition = -1.f;
+    ModDot stripMod;
     int currentChain      = 0;
     int currentInstrument = 0;
     int currentTable      = 0;
@@ -508,6 +516,11 @@ inline bool modal_backdrop_active(const AppState& s) {
 inline bool full_screen_module(const AppState& s) {
     return s.currentScreen == ScreenType::FILE_BROWSER ||
            (s.currentScreen == ScreenType::SAMPLE_EDITOR && !s.eq.isOpen);
+}
+
+// Has the screen's own top strip view been picked over AUDIO? PHRASE has `phraseOverview` instead.
+inline bool strip_view_on(const AppState& s) {
+    return strip_view_screen(s.currentScreen) && (s.stripViews >> static_cast<int>(s.currentScreen) & 1u);
 }
 
 // Keep `row` inside SONG's 16-row window.

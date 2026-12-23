@@ -209,7 +209,7 @@ class InputDispatcher {
     bool phrase_editor_context() const;
     bool on_phrase_history(Button direction, bool reclaimArrow);
     bool on_phrase_history_arrow(Button direction);
-    bool on_phrase_overview(Button direction);
+    bool on_strip_view(Button direction);   // the top strip: AUDIO or the screen's own views
     bool arm_phrase_rotation();
     void on_phrase_rotate(Button action);
 

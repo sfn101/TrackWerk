@@ -18,7 +18,7 @@ struct KeyBarItem {
 };
 
 inline constexpr int KEY_BAR_H = 16;        // px, at the canvas's foot
-inline constexpr int KEY_BAR_MAX_ITEMS = 4; // before SELECT HELP
+inline constexpr int KEY_BAR_MAX_ITEMS = 5; // before SELECT HELP
 
 // The screen's own items; `count` is set to how many (0 for a screen with none).
 const KeyBarItem* key_bar_items(ScreenType screen, int& count);

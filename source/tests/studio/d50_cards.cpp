@@ -131,11 +131,15 @@ int main(int argc, char** argv) {
     ok(render(*eng, silent) > .001f, "an empty reverb program leaves the dry note");
     prog[13] = 8000; prog[2] = 1600; prog[19] = 13181;            // a delay: write, right and left reads (steps 15, 03, 37)
     prog[39 + 53] = prog[39 + 27] = 0x2200; prog[39 + 17] = 0x1400;   // its mark, steps 7A and 3F at 1; left level 1/2
+    eng = std::make_unique<Engine>();   // the last note's state gone: only the reverb differs
     eng->play(pr.spec, prog.data());
     ok(render(*eng, own) > .001f, "a card's delay program renders");
-    size_t first = 0;
+    size_t start = 0, first = 0;
+    while (start < silent.size() && std::fabs(silent[start]) < 1e-6f) ++start;
     while (first < own.size() && own[first] == silent[first]) ++first;
-    ok(first / 2 >= 6400 && first / 2 < 6700, "its echo comes after its own 200 ms");
+    std::printf("      the note starts at frame %zu, its echo at %zu\n", start / 2, first / 2);
+    ok(first / 2 >= start / 2 + 6300 && first / 2 < start / 2 + 6500, "its echo comes after its own 200 ms");
+    eng = std::make_unique<Engine>();
     eng->play(pr.spec, nullptr);
     ok(render(*eng, stock) > .001f && stock != own, "without a card program upstream's reverb plays");
     bool finite = true;
@@ -149,7 +153,10 @@ int main(int argc, char** argv) {
     finite = true;
     for (int t = 0; t < 60; ++t) {   // any patch the reader lets through
         std::vector<Bytes> body(1, Bytes(448));
-        do for (uint8_t& b : body[0]) b = rnd() & 127; while (!sane(body));
+        for (uint8_t& b : body[0]) b = rnd() & 127;
+        for (const auto& c : {std::pair<int, int>{138, 6}, {330, 6}, {170, 7}, {402, 8}, {414, 31}, {7, 99}, {6, 1}, {14, 30}})
+            body[0][static_cast<size_t>(c.first)] = static_cast<uint8_t>(body[0][static_cast<size_t>(c.first)] % (c.second + 1));
+        finite = finite && sane(body);
         eng->play(d5::patch_from_bytes(body[0].data(), pcm.data()), nullptr);
         finite = finite && render(*eng, out) >= 0.f;
     }

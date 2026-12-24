@@ -4,6 +4,7 @@
 #include "ui/screens_dx.h"
 #include "ui/key_bar.h"
 #include "ui/studio.h"
+#include "ui/studio_pages_dx.h"
 #include "ui/scene_picker.h"
 #include "ui/scene_layout.h"
 #include "ui/scene_animation.h"
@@ -60,7 +61,7 @@ void TrackerLayout::draw(Canvas& c, const AppState& s) {
     }
     if(s.splashProgress>=0){if(s.settings.motion==MOTION_SHOW)draw_extreme_splash(c,s.theme,s.splashProgress);else draw_mark_splash(c,s.theme);return;}
     if(s.attractActive){demo_fx::draw_attract(c,s,s.animationMs-s.attractStarted);return;}
-    if(s.showActive){demo_fx::draw_show(c,s,&showPeaks_);return;}
+    if(s.showActive){if(s.settings.look==LOOK_OLD)demo_fx::draw_show(c,s,&showPeaks_);else demo_fx::draw_show_dx(c,s,&showPeaks_);return;}
     if(s.localSampleRange.isOpen){
         // A 640-wide screen, centred on a wide canvas; it paints the whole background itself.
         {const Canvas::OriginScope inMiddle(c, wide_dx());draw_local_sample_range(c,s.localSampleRange,s.theme);}
@@ -70,7 +71,7 @@ void TrackerLayout::draw(Canvas& c, const AppState& s) {
         const Canvas::OriginScope inMiddle(c, wide_dx());
         draw_scene_picker(c, s.scenePicker, s.theme, s.settings.motion == MOTION_SHOW ? s.animationMs : 0);
     } else if (draw_sounds_dx(c, s)) {
-    } else if (draw_studio_dx(c, s)) {   // the Studio's SYNTH page in the new look; the other pages follow below
+    } else if (draw_studio_dx(c, s)) {   // every page of the Studio in the new look
         if (!draw_dialogs_dx(c, s) && s.qwerty.isOpen) qwerty_.draw(c, s.qwerty, s.theme);
     } else if (s.studioOpen) {
         // As the sample range: centred, painting the whole background itself.
@@ -814,7 +815,7 @@ void TrackerLayout::draw_overlays(Canvas& c, const AppState& s) {
         draw_map_picker(c, s.mapPicker, t);
         if (s.project) draw_instrument_picker(c, s.instrumentPicker, s.project->instruments, t);
     }
-    if (send_editor_drawn(s)) draw_send_editor(c, s.sendEditor, *s.project, t);
+    if (send_editor_drawn(s) && !draw_send_editor_dx(c, s)) draw_send_editor(c, s.sendEditor, *s.project, t);
     if (draw_dialogs_dx(c, s)) return;
     draw_render_dialog(c, s.renderDialog, *s.project, s.isRendering, s.renderProgress, t);
     if (s.qwerty.isOpen) qwerty_.draw(c, s.qwerty, t);

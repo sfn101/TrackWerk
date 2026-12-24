@@ -1,5 +1,6 @@
 #include "ui/studio.h"
 #include "ui/screens_dx.h"
+#include "ui/look_dx.h"
 #include "studio/sing_text.h"
 #include "ui/demo_font_style.h"
 #include "ui/scene_layout.h"
@@ -192,7 +193,11 @@ void frog_stage(Canvas& c,const AppState& s,int x,int y,int w,int h){
  const float T=moving?float(s.animationMs%600000)/1000.f:0.f;
  const float mouth=std::clamp(s.studioHarmonics,0,255)/255.f,second=std::clamp(s.studioTimbre,0,255)/255.f,third=std::clamp(s.studioMorph,0,255)/255.f;
  const Argb line=t.rowCursor,dim=with_alpha(t.rowCursor,.42f);
- const Argb green=0xFF67E58Cu,orange=0xFFFF9B5Eu,pink=0xFFFF7FC6u,gold=0xFFFFE27Au,water=0xFF58B8E8u;
+ Argb green=0xFF67E58Cu,orange=0xFFFF9B5Eu,pink=0xFFFF7FC6u,gold=0xFFFFE27Au,water=0xFF58B8E8u;
+ if(s.settings.look!=LOOK_OLD){   // the palette's own colours: the frog green stays the first track's
+  const PaletteDx pal=make_look(s.settings).pal;
+  green=pal.track[0];water=pal.track[1];gold=pal.track[2];pink=pal.track[3];orange=pal.track[5];
+ }
  // The level of the sound, smoothed (rises quickly, falls slowly); a rising edge is a new note.
  static float level=0.f,lastRaw=0.f,hopStart=-10.f;
  static uint32_t lastMs=0;
@@ -352,7 +357,7 @@ void frog_stage(Canvas& c,const AppState& s,int x,int y,int w,int h){
  for(int bar=0;bar<3;++bar){const int bh=1+int((moving?level:.4f)*6.f*(1.f-.2f*bar)*(.8f+.2f*std::sin(T*6.f+bar*2.f)));c.fill_rect(x+8+bar*60,y+21-bh,40,bh,with_alpha(orange,.35f));}
  std::snprintf(text,sizeof(text),"JAW %.1f cm",.2f+open*.12f);label(c,text,x+w-84,y+22,orange,80,11);
  std::snprintf(text,sizeof(text),"LIPS %.1f cm",.3f+mouth*1.1f);label(c,text,x+w-84,y+36,pink,80,11);
- if(!sing){std::snprintf(text,sizeof(text),"TONGUE %.1f",std::clamp(flick>0.f?flick:open/(14.f*S),0.f,1.f));label(c,text,x+w-84,y+50,green,80,11);}   // FROGGY shows the karaoke here
+ if(!sing){std::snprintf(text,sizeof(text),"TONGUE %.1f",std::clamp(flick>0.f?flick:open/(14.f*S),0.f,1.f));label(c,text,x+w-84,y+50,t.textParam,80,11);}   // FROGGY shows the karaoke here
  if(sing){
   // Karaoke: the word being sung in gold with one dot per syllable (the sung one filled), the next word beneath it.
   const std::string defaultText="ribbit ribbit quack la la";
@@ -1130,6 +1135,13 @@ void draw_studio(Canvas& c,const AppState& s){
 } // namespace pt::ui
 
 // The frog stage for the synth visuals (synth_visuals.cpp), which draw it as FROGGY's and CROAKER's picture.
+namespace pt::ui {
+std::string studio_model_about(int model){
+ if(studio::multi_engine_of(model))return studio::kMultiEngineInfo;
+ if(studio::is_gravity_model(model))return gravity_description(model);
+ const char* blurb=model_blurb(model);return blurb?blurb:"";
+}
+}
 namespace pt::ui::visuals {
 void frog(Canvas& c,const AppState& s,int x,int y,int w,int h){frog_stage(c,s,x,y,w,h);}
 }

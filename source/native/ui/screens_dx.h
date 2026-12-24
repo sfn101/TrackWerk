@@ -40,7 +40,7 @@ bool draw_sounds_dx(Canvas& c, const AppState& s);
 // Its rows in `tab`, valid until the next call (ui/studio_view.cpp).
 const std::vector<SoundEntry>& browser_rows(const AppState& s, SoundTab tab);
 
-// The Studio's SYNTH page (ui/studio_sheet.h); false for its other pages, its help and its pickers.
+// Every page of the Studio, with its help and pickers (ui/studio_pages_dx.h); false in the earlier look.
 bool draw_studio_dx(Canvas& c, const AppState& s);
 
 // The bottom line of a tracker screen (`chord`: a held CHD's notes, or ""), and a slow load's strip.

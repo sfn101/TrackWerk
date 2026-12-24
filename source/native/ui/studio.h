@@ -21,6 +21,7 @@ bool studio_import_take(AppState&,songcore::SongcoreHost&,AudioEngine&,FileSyste
 std::string studio_value(const AppState&,int row);
 std::string studio_label(const AppState&,int row);
 int studio_rows(int tab);
+std::string studio_model_about(int model);   // one line: what the synth is
 void open_studio_synth(AppState&,const songcore::Instrument&);
 bool studio_synth_live(const AppState&);
 int studio_synth_page_count(const AppState&);

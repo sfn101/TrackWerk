@@ -186,11 +186,11 @@ drawing in LINE on a branch; **old** = still to do. A new screen or pop-up is ad
 | Tracker screens | SONG, CHAIN, PHRASE, INSTRUMENT (every type), TABLE, MIXER, GROOVE, SCALE, CHORD, MODS, INST POOL, EFFECTS (master, reverb, delay), EQ editor | - |
 | Strip and frame | sidebar, page map, status messages, key bar, selection and clipboard marks | the top strip's views (not drawn at all in the new look yet) |
 | Settings and files | THEME, COLOURS, SETTINGS, PROJECT, file lists, MIDI, MIDI MAP, audio drivers, EXTRA SYNTHS | - |
-| Studio | synth page simple and advanced, sound browser | FX, MASTER, PUNCH, RECORD, DRUMLAB (and its step detail), SOURCE (files, timeline, history, collections), granular, SHOW, Studio settings, FM library, send editor, preset lists, model and engine lists, Studio help |
+| Studio | synth page simple and advanced, sound browser (with the FM library), FX, MASTER, PUNCH, RECORD, DRUMLAB (and its step detail), SOURCES (files, timeline, history, collections), HARMONY, granular, SHOW, Studio settings, send editor, preset lists, sections, model and engine lists, Studio help | - |
 | Sampler | slice, edit, fx, file, stretch editor | sample range strip, live resample strip and mark |
 | Dialogs | confirm, keyboard, render, loading strip, help panel, effect helper, instrument picker, map picker | help overlay (the full help) |
-| Playing and watching | - | PERFORM, VISUALIZER, SHOW, the idle demo, first-beat guide, start-up picture |
-| Pictures | filter, envelope and wave on the synth page | each synth's own animated picture, XY pad, algorithm, LFO and mod shapes, granular grains, meters |
+| Playing and watching | - | PERFORM, VISUALIZER, the idle demo, first-beat guide, start-up picture |
+| Pictures | filter, envelope, wave, drive and LFO shapes on the synth page, XY pad, FM routing, the frog, granular grains, the Studio's meters | - |
 | Around the screen | - | the on-screen buttons and frame on phones |
 
 - **The bottom line** of a tracker screen holds the message of the moment, else a held chord's notes, else the screen's keys
@@ -229,8 +229,10 @@ drawing in LINE on a branch; **old** = still to do. A new screen or pop-up is ad
 - **Platforms:** all. No theme may cost more per frame than today's heaviest scene; patterns and TRANSIT's lines are
   redrawn only when they change.
 
-- **Studio in LINE, as built:** the Studio's other sections and the granular page keep their present drawing in the
-  theme's colours. No MODS / RACK, COST or CPU: the app has no such figures yet. XY PAD is a tab beside FILTER and AMP.
+- **Studio in LINE, as built:** every section is drawn by `studio_pages_dx.*` and the `screens_dx_*` files beside it.
+  The Studio settings' COLORS, SURFACE and TYPEFACE act on the CLASSIC look only, and the scene picker opens only
+  there *(default)*. MASTER shows the true order: HP, SAT, COMP, WIDTH, OUT, PEAK, then the MIXER's EQ, OTT, LIMIT. A
+  synth without its own subject (the frog has one) shows its curves, no animated scene *(default)*. No MODS / RACK, COST or CPU: the app has no such figures yet. XY PAD is a tab beside FILTER and AMP.
   Operators, routing lines and engines come from each synth's own part list; a synth without one shows its groups.
 
 ## Order

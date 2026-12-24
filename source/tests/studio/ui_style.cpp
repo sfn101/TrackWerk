@@ -8,6 +8,7 @@
 #include "studio/folder_synth.h"
 #include "studio/synth.h"
 #include "ui/studio.h"
+#include "ui/sample_granular_ui.h"
 #include "ui/studio_sheet.h"
 #include "ui/style.h"
 #include "ui/scene_layout.h"
@@ -32,6 +33,10 @@ using namespace pt::ui;
 
 namespace {
 int failures = 0;
+struct NoSources : SourceBackend {
+    bool command(const std::string&, const std::string&) override { return true; }
+    std::string state_json() override { return {}; }
+};
 void check(bool ok, const std::string& what) {
     if (ok) return;
     std::printf("FAIL  %s\n", what.c_str());
@@ -408,6 +413,98 @@ std::vector<Shot> dx_shots() {
     });
     sounds("sounds-model", SoundTab::MODEL, [](AppState&) {});
     sounds("sounds-empty", SoundTab::FAV, [](AppState& s) { s.settings.soundFavorites.clear(); });
+    // The Studio's other sections, their boxes, its lists and its help.
+    const auto section = [&](const char* name, int tab, std::function<void(AppState&)> more) {
+        add(name, ScreenType::PHRASE, [=](AppState& s) {
+            s.studioOpen = true; s.studioTab = tab; s.currentInstrument = 3;
+            more(s);
+        });
+    };
+    section("studio-fx", 1, [](AppState& s) { s.studioRow = 4; });
+    section("studio-fx-top", 1, [](AppState& s) { s.studioRow = 0; });
+    section("studio-master", 2, [](AppState& s) { s.studioRow = 4; });
+    section("studio-punch", 3, [](AppState& s) { s.studioRow = 0; });
+    section("studio-record", 4, [](AppState& s) { s.studioRow = 0; });
+    section("studio-settings", 6, [](AppState& s) { s.studioRow = 1; });
+    const auto drums = [&](const char* name, std::function<void(DrumLabState&)> more) {
+        section(name, 5, [=](AppState& s) { drumlab_generate(s.drumLab); more(s.drumLab); });
+    };
+    drums("studio-drums", [](DrumLabState& d) { d.row = 2; });
+    drums("studio-drums-map", [](DrumLabState& d) { d.genre = DRUMLAB_MAP; d.row = 3; drumlab_generate(d); });
+    drums("studio-drums-lanes", [](DrumLabState& d) { d.genre = DRUMLAB_EUCLIDEAN; d.row = 10; d.steps = 64; drumlab_generate(d); });
+    drums("studio-drums-step", [](DrumLabState& d) { d.gridFocused = true; d.row = 9; d.gridStep = 4; });
+    drums("studio-drums-apply", [](DrumLabState& d) { d.row = 20; d.footerAction = 3; d.confirmApply = true; d.status = "PRESS A AGAIN TO ADD 2 BARS AT SONG ROW 10"; });
+    drums("studio-drums-help", [](DrumLabState& d) { d.showHelp = true; });
+    const auto sources = [&](const char* name, int row, std::function<void(SourceSamplerState&)> more) {
+        section(name, 7, [=](AppState& s) {
+            auto& r = s.sourceSampler;
+            static NoSources none;
+            r.backend = &none;
+            r.row = row;
+            r.providerAvailable.fill(true);
+            static const char* const titles[] = {"An Evening of Early Jazz, Volume Two", "Radio Drama", "Piano Rolls 1912", "Field Recordings From the Northern Coast"};
+            for (int i = 0; i < 24; ++i) {
+                SourceSamplerItem item;
+                item.id = std::to_string(i); item.title = titles[i % 4]; item.creator = "An Orchestra With a Long Name"; item.kind = "audio";
+                item.durationMs = 61000 * (i + 1); item.license = i % 2 ? "https://creativecommons.org/publicdomain/zero/1.0/" : "https://creativecommons.org/licenses/by-nc-nd/4.0/";
+                r.results.push_back(item);
+            }
+            r.selectedResult = 4; r.openedResult = 3;
+            r.status = "24 results.";
+            more(r);
+        });
+    };
+    sources("studio-sources", 2, [](SourceSamplerState& r) { r.query = "OLD JAZZ RECORDS FROM CHICAGO"; r.col = 0; });
+    sources("studio-sources-empty", 0, [](SourceSamplerState& r) { r.results.clear(); r.selectedResult = -1; });
+    sources("studio-sources-cut", 7, [](SourceSamplerState& r) {
+        r.durationMs = 3723400; r.positionMs = 1800000; r.inMs = 1790000; r.outMs = 1812500; r.playing = true; r.clipReady = true; r.listFocused = false;
+        r.title = r.results[3].title; r.licenseUrl = r.results[3].license;
+    });
+    sources("studio-sources-list", 3, [](SourceSamplerState& r) { r.listFocused = true; r.sortTitle = true; });
+    sources("studio-sources-radio", 6, [](SourceSamplerState& r) {
+        r.live = r.liveAvailable = r.liveHistoryAvailable = r.liveRewound = r.playing = true; r.liveHistorySeconds = 300;
+        r.liveWindowEndMs = 300000; r.livePlayheadMs = 240000; r.inMs = 230000; r.outMs = 250000; r.liveInSet = r.liveOutSet = true;
+    });
+    sources("studio-sources-record", 9, [](SourceSamplerState& r) { r.live = r.recording = true; r.progress = .4; });
+    sources("studio-sources-choice", 0, [](SourceSamplerState& r) { r.choiceList = 1; r.choiceCursor = 2; });
+    sources("studio-sources-link", 2, [](SourceSamplerState& r) { r.linkOpen = true; r.link = "https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=abcdefghijk"; });
+    sources("studio-sources-shelves", 2, [](SourceSamplerState& r) { r.collectionOpen = true; r.collectionProvider = 0; });
+    sources("studio-sources-stations", 2, [](SourceSamplerState& r) { r.collectionOpen = true; r.collectionProvider = 3; r.liveAvailable = true; });
+    sources("studio-sources-help", 2, [](SourceSamplerState& r) { r.showHelp = true; });
+    section("studio-harmony", 8, [](AppState& s) { harmony_load(s.harmony, false, s.project); s.harmony.initialized = true; s.harmony.slots[1].locked = true; s.harmony.cursor = 3; });
+    section("studio-harmony-fill", 8, [](AppState& s) { harmony_load(s.harmony, false, s.project); s.harmony.initialized = true; s.harmony.count = 8; s.harmony.cursor = 12; s.harmony.confirm = true; });
+    const auto grains = [&](const char* name, std::function<void(AppState&)> more) {
+        section(name, 0, [=](AppState& s) {
+            s.currentInstrument = 0;
+            sample_granular_open(s, s.project->instruments[0]);
+            auto& g = s.sampleGranular;
+            g.waveformReady = true;
+            for (size_t i = 0; i < g.waveform.size(); ++i) g.waveform[i] = (i % 2 ? 1.f : -1.f) * std::fabs(std::sin(float(i) * .03f)) * .8f;
+            more(s);
+        });
+    };
+    grains("studio-grains", [](AppState& s) { s.studioRow = 3; });
+    grains("studio-grains-low", [](AppState& s) { s.studioRow = 9; });
+    grains("studio-grains-presets", [](AppState& s) { sample_granular_open_preset_picker(s); });
+    section("studio-sections", 0, [](AppState& s) { s.studioWorkspace.open = true; s.studioWorkspace.selected = 4; });
+    const auto list = [&](const char* name, StudioSynthPickerMode mode) {
+        section(name, 0, [=](AppState& s) { open_studio_synth(s, s.project->instruments[3]); s.studioSynthPicker.mode = mode; });
+    };
+    list("studio-models", StudioSynthPickerMode::Model);
+    list("studio-engines", StudioSynthPickerMode::Engine);
+    for (int page = 0; page < 3; ++page)
+        section(page == 0 ? "studio-help" : page == 1 ? "studio-help-2" : "studio-help-3", 0, [=](AppState& s) { s.studioHelp = true; s.studioHelpTopic = page * 2; s.studioHelpPage = page; });
+    add("studio-keyboard", ScreenType::PHRASE, [](AppState& s) {
+        open_studio_synth(s, s.project->instruments[3]);
+        s.qwerty.isOpen = true; s.qwerty.text = "SUNSET DRIVE"; s.qwerty.textCursor = 12;
+    });
+    add("send-reverb", ScreenType::MIXER, [](AppState& s) { s.sendEditor.isOpen = true; s.sendEditor.cursorRow = int(EffectsRow::REV_DECAY); });
+    add("send-delay", ScreenType::MIXER, [](AppState& s) { s.sendEditor.isOpen = true; s.sendEditor.cursorRow = int(EffectsRow::DLY_SAVE); });
+    static std::vector<float> tracks(8 * WAVEFORM_SIZE);
+    for (size_t i = 0; i < tracks.size(); ++i) tracks[i] = .06f * float(1 + i / WAVEFORM_SIZE % 5) * std::sin(float(i) * .1f);
+    add("show", ScreenType::SONG, [](AppState& s) {
+        s.showActive = true; s.trackWaveforms = tracks.data(); s.trackMask = 0xff; s.project->tracks[2].mute = true; s.project->name = "NIGHTBUS";
+    });
     const auto picker = [](AppState& s, int row, bool colors) {
         s.currentScreen = ScreenType::SETTINGS;
         const LookValues keep = s.settings;
@@ -609,8 +706,8 @@ int main(int argc, char** argv) {
                     canvas->log_text(&log);
                     layout.draw(*canvas, s);
                     canvas->log_text(nullptr);
-                    if (shot.name.rfind("dialog", 0) == 0) {   // the card covers the screen under it: only its own texts count
-                        s.confirm = {}; s.qwerty = {}; s.renderDialog = {}; s.audioDrivers = {}; s.extraSynths = {}; s.loading = {};
+                    if (shot.name.rfind("dialog", 0) == 0 || shot.name.rfind("send-", 0) == 0 || shot.name == "studio-keyboard") {   // the card covers the screen under it: only its own texts count
+                        s.confirm = {}; s.qwerty = {}; s.sendEditor = {}; s.renderDialog = {}; s.audioDrivers = {}; s.extraSynths = {}; s.loading = {};
                         s.fxHelper = {}; s.mapPicker = {}; s.instrumentPicker = {}; s.helpOpen = false;
                         s.sampleEditor.levelEdit = {}; s.sampleEditor.stretchOpen = s.sampleEditor.showConfirmClose = false;
                         std::vector<Canvas::TextMark> under;

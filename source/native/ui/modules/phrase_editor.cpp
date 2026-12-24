@@ -115,11 +115,11 @@ void PhraseEditorModule::draw_overview(Canvas& c, int x, int y, const PhraseOver
         int chord = -1;
         for (int slot = 1; slot <= 3; ++slot)
             if (songcore::step_fx_type(played, slot) == songcore::FX_CHD) chord = songcore::step_fx_value(played, slot);
-        if (chord < 0) continue;
-        songcore::NoteScale scale;
-        if (s.project) scale = songcore::phrase_note_scale(*s.project, s.phrase, step, played.instrument);
+        if (chord < 0 || !s.project) continue;
+        const songcore::NoteScale scale = songcore::phrase_note_scale(*s.project, s.phrase, step, played.instrument);
         const int root = scale.snap(notes[step]);
-        chordCount[step] = songcore::chord_notes(chord, root, scale.scale, scale.key, chords[step]);
+        chordCount[step] = songcore::chord_notes(songcore::song_chord_shape(*s.project, chord), chord, root, scale.scale,
+                                                  scale.key, chords[step]);
         for (int i = 0; i < chordCount[step]; ++i) {
             chords[step][i] += root;
             low = std::min(low, chords[step][i]);

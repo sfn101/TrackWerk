@@ -145,11 +145,12 @@ void editor(const StudioPage& v) {
         }
     };
     actions(0, 5, v.x, l.px(390), v.w);
-    const int left = l.px(290);
+    const int left = l.px(326);
     actions(5, 3, v.x, l.px(418), left);
     const auto& snap = g.snapshot;
     std::string status = granular_recording_status(take);
     if (take.state == Take::Idle && take.message.empty() && !granular_recording_has_take(take)) {
+        status = "RECORDS A STEREO WAV";
         if (snap.active && snap.rateClamped) status = "RATE LIMITED";
         else if (snap.active && snap.activeGrains >= kMax && snap.skippedSpawns) status = "ALL GRAINS IN USE";
     }

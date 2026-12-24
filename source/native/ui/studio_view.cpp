@@ -1,4 +1,5 @@
 #include "ui/studio.h"
+#include "ui/screens_dx.h"
 #include "studio/sing_text.h"
 #include "ui/demo_font_style.h"
 #include "ui/scene_layout.h"
@@ -735,6 +736,7 @@ void synth_page(Canvas& c,const AppState& s){
  scope(c,371,386,240,20,s.waveform,WAVEFORM_SIZE,t);
 }
 
+} // namespace
 // The sound browser's rows for `tab`, read-only: FAV / RECENT from settings, a category as scanned.
 // (A category is not copied: ALL holds 2048 entries.)
 const std::vector<SoundEntry>& browser_rows(const AppState& s,SoundTab tab){
@@ -748,6 +750,7 @@ const std::vector<SoundEntry>& browser_rows(const AppState& s,SoundTab tab){
  return listed;
 }
 
+namespace {
 void sound_tabs(Canvas& c,const AppState& s,const Theme& t){
  // Each tab as wide as its name (the Studio font is proportional); the free width spreads evenly,
  // so all twelve read in full across the 608 px card.

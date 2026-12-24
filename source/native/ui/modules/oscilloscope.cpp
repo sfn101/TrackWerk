@@ -237,9 +237,10 @@ void OscilloscopeModule::draw_octa(Canvas& c, int x, int y, const float* tracks,
             lane_rect(lane, 8, lx, ly, lw, lh);
             c.fill_rect(lx, ly, lw, lh, t.vizBackground);
             c.fill_rect(lx + 4, ly + lh / 2, lw - 8, 1, with_alpha(t.vizCenterLine, .6f));
+            if (lh < 16) continue;   // the strip's stacked lanes are lower than a number
             const std::string number = std::to_string(lane + 1);
-            c.draw_label(number, lx + lw - 6 - Canvas::label_width(number, 11), ly + lh - 15,
-                         with_alpha(t.textEmpty, .8f), 11);
+            c.draw_label(number, lx + lw - 6 - Canvas::label_width(number, 10), ly + lh - 15,
+                         with_alpha(t.textEmpty, .8f), 10);
         }
         return;
     }

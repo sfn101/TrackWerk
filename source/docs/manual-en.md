@@ -205,7 +205,7 @@ shows; nothing in it is edited. From top to bottom:
 │ 2  ---      │  While playing, a row's left edge takes the colour of its
 │ …           │  instrument, and the row flashes on every new note.
 │ 8  ---      │
-│ [logo] ▪▪▫  │  some scenes only: a decoration that moves in time while playing
+│ ▪▪▫         │  some scenes only: a decoration, moving in time with SETTINGS > MOTION on SHOW
 │  S C P I T  │  the navigation map: where you are, and where R + D-pad goes
 └─────────────┘
 ```
@@ -216,6 +216,22 @@ With the side panel on the left, the navigation map is at the top and the rest f
 and your current column are drawn; on arrival the screen's full name shows for a moment.
 
 **Status line** — brief messages (e.g., `SAVED`, `RESAMPLED TO INST 0C`) that auto-dismiss after a few seconds.
+
+### How screens are laid out
+
+Every screen is built from the same few parts:
+
+- **Title** — the band at the top: the screen's name, then what it is about (`INSTRUMENT 00`). Its second
+  part is always in the same place, so you can read where you are at a glance.
+- **Tabs** — on screens with several pages, one row of names under the title. The current one is underlined.
+- **Sections** — a small name with a line after it (`SHAPE`, `SEND`) starts a group of rows. The cursor skips it.
+- **Rows** — a name on the left, its value beside it. A word followed by a dim **>** does something, or opens
+  something, when you press **A**.
+- **Status line** — the last line of the editor: messages, and on the right what is selected or copied.
+- **Key bar** — the foot of the screen: the button combinations this screen adds (SETTINGS > KEY BAR).
+
+The colours mean the same everywhere: the accent is the cursor, white is a value you can change, grey is a
+name or an empty cell, and red is clipping or something that destroys work.
 
 Some screens (SAMPLE EDITOR, EQ EDITOR, THEME EDITOR) open as full-screen overlays that temporarily replace the main layout.
 
@@ -1676,6 +1692,8 @@ Under the tracks:
 - **EQ** — the master EQ slot; press A to open the EQ EDITOR
 - **OTT** / **DUST** — depth of the master bus effect chosen on the EFFECTS screen
 - **LIM** — how hard the mix is pushed into the final limiter (`00` = no push)
+- **OUTPUT MAX** — the loudest moment since it was cleared: left, right, what reached the limiter, and the
+  headroom left under it. Press **A** on MIX to clear it.
 
 The master volume is applied to everything — the eight tracks **and** the reverb and delay
 returns — so pulling MIX down takes the tails with it.
@@ -1929,6 +1947,9 @@ this panel is how you export one of them without the others.
 ## 20. SETTINGS Screen
 
 The SETTINGS screen is opened from the PROJECT screen (cursor on SETTINGS row, press A). Press **B** to return to PROJECT.
+
+The rows stand in six sections: SCREEN, SOUND, EDITING, LOOK, FILES and HELP. A name too long for its row
+(a sound driver, a theme) scrolls while the cursor is on it, unless MOTION is OFF.
 
 All value rows are edited with **A + D-pad**. A single **A** press is reserved for the three action rows: APPEARANCE (opens the Appearance page), THEME (opens the editor) and TEMPLATE (SAVE / CLEAR).
 
@@ -3945,7 +3966,7 @@ RECENT holds the last 24 sounds used.
 
 Every model also has Output tone and Drive. CROAKER's pages are named Stage, Frog, Croak, Air. For echo and space, use the instrument's reverb and delay sends.
 
-**The frog stage.** Froggy and Croaker draw a frog on their first page (Stage) and on the XY pad page. Its mouth and throat follow the level of what is playing; the firefly is the XY pad's dot. The readouts F1, F2 and F3 are the formants the current settings give an "ah". Froggy shows the word being sung, with one dot per syllable. The picture moves only while SETTINGS > APPEARANCE > Motion is ON.
+**The frog stage.** Froggy and Croaker draw a frog on their first page (Stage) and on the XY pad page. Its mouth and throat follow the level of what is playing; the firefly is the XY pad's dot. The readouts F1, F2 and F3 are the formants the current settings give an "ah". Froggy shows the word being sung, with one dot per syllable. The picture moves only while SETTINGS > MOTION isn't OFF.
 
 **Sample Granular.** **A + DOWN** on SYNTH MODEL switches the page to Sample Granular, which plays a loaded recording as grains.
 

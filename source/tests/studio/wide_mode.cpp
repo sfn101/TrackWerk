@@ -256,8 +256,8 @@ int main(int argc, char** argv) {
         struct Ref { ScreenType screen; uint64_t hash; };
         const Ref refs[] = {
             {ScreenType::SONG, 0xb7518d7b94c33abbull}, {ScreenType::PHRASE, 0x2e8bbb40d10c153aull},
-            {ScreenType::INSTRUMENT, 0x1dddeaaf8e904b82ull}, {ScreenType::MIXER, 0xfd51f55bd2016516ull},
-            {ScreenType::SETTINGS, 0x57064cbe5a814d37ull},
+            {ScreenType::INSTRUMENT, 0xe660adf8bc5b6200ull}, {ScreenType::MIXER, 0x6e371d427f368f34ull},
+            {ScreenType::SETTINGS, 0x19f21e452a204457ull},
         };
         for (const Ref& r : refs) {
             state.currentScreen = r.screen;
@@ -279,7 +279,7 @@ int main(int argc, char** argv) {
         write_bmp(*canvas, dir / "audio-drivers-wide.bmp");
         const auto at = [&](int x, int y) { return canvas->pixels()[static_cast<size_t>(y) * DESIGN_W + x]; };
         const int boxL = (DESIGN_W - 620) / 2, boxR = boxL + 619;
-        check(at(boxL, 240) == state.theme.textTitle && at(boxR, 240) == state.theme.textTitle,
+        check(at(boxL, 240) == state.theme.rowCursor && at(boxR, 240) == state.theme.rowCursor,
               "16:9: the AUDIO DRIVERS box sits in the middle");
         state.audioDrivers.isOpen = false;
 
@@ -327,7 +327,7 @@ int main(int argc, char** argv) {
             if (p.keyboard) {   // a dialog: it dims the whole canvas, and its frame sits in the middle
                 int l = -1, r = -1;
                 for (int x = 0; x < DESIGN_W; ++x)
-                    if (at(x, 240) == st.theme.textTitle) { if (l < 0) l = x; r = x; }
+                    if (at(x, 240) == st.theme.rowCursor) { if (l < 0) l = x; r = x; }
                 check(l > 0 && std::abs((l + r) - (DESIGN_W - 1)) <= 1, "16:9: the lyric keyboard sits in the middle");
                 continue;
             }

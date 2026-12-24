@@ -5,7 +5,7 @@
 // with no `default`, so a new cell warns at every switch.
 //   NAME   — columns 1 / 2 / 3: TYPE, then the source LOAD and EDIT where the type has them.
 //   TRIPLE — columns 1 / 3 / 5.   DUAL — columns 1 / 3.   SINGLE — column 1.
-//   SOURCE — the .pti preset's SAVE + LOAD, columns 2 / 3.   SPACER — skipped.
+//   SOURCE — the .pti preset's SAVE + LOAD, columns 2 / 3.   SPACER — a section's name, skipped.
 // ⚠️ The cursor stores a row's number: a row inserted mid-table moves every cursor below it.
 
 #include <cstddef>
@@ -36,11 +36,14 @@ struct InstrumentRow {
     InstrumentRowKind kind;
     InstrumentCell    cells[3];   // in the order of the kind's columns (`instrument_row_columns`)
     int               ccSlot;     // CC rows: which of the instrument's CC slots; −1 elsewhere
+    const char*       section = "";   // SPACER rows: the rule's name
 
     constexpr InstrumentRow(InstrumentRowKind k, InstrumentCell a = InstrumentCell::NONE,
                             InstrumentCell b = InstrumentCell::NONE,
                             InstrumentCell c = InstrumentCell::NONE, int slot = -1)
         : kind(k), cells{a, b, c}, ccSlot(slot) {}
+    constexpr InstrumentRow(const char* name)
+        : kind(InstrumentRowKind::SPACER), cells{}, ccSlot(-1), section(name) {}
 };
 
 namespace instrument_rows {
@@ -52,18 +55,19 @@ inline constexpr InstrumentRow SAMPLER[] = {
     {K::SINGLE, C::NAME},                                //  1
     {K::TRIPLE, C::ROOT, C::DETUNE, C::TIC},             //  2
     {K::TRIPLE, C::VOL, C::TSP, C::PAN},                 //  3
-    {K::SINGLE, C::STUDIO},                              //  4
+    {K::DUAL, C::STUDIO, C::RECORD},                     //  4
     {K::SOURCE, C::PRESET_SAVE, C::PRESET_LOAD},         //  5
-    {K::SINGLE, C::RECORD},                              //  6
+    {"SHAPE"},                                           //  6
     {K::DUAL, C::DRIVE, C::FILTER},                      //  7
     {K::DUAL, C::CRUSH, C::FREQ},                        //  8
     {K::DUAL, C::DOWNSAMPLE, C::RES},                    //  9
-    {K::SPACER},                                         // 10
-    {K::DUAL, C::REV, C::DEL},                           // 11
-    {K::DUAL, C::EQ, C::SLICE},                          // 12
-    {K::DUAL, C::LOOP, C::START},                        // 13
-    {K::DUAL, C::LOOP_START, C::END},                    // 14
-    {K::DUAL, C::LOOP_END, C::REVERSE},                  // 15
+    {"SEND"},                                            // 10
+    {K::TRIPLE, C::REV, C::DEL, C::EQ},                  // 11
+    {"SAMPLE"},                                          // 12
+    {K::SINGLE, C::SLICE},                               // 13
+    {K::DUAL, C::LOOP, C::START},                        // 14
+    {K::DUAL, C::LOOP_START, C::END},                    // 15
+    {K::DUAL, C::LOOP_END, C::REVERSE},                  // 16
 };
 
 // No EDIT and no sample window; PATCH picks a patch inside the SF2.
@@ -72,36 +76,33 @@ inline constexpr InstrumentRow SOUNDFONT[] = {
     {K::SINGLE, C::NAME},                                //  1
     {K::TRIPLE, C::ROOT, C::DETUNE, C::TIC},             //  2
     {K::TRIPLE, C::VOL, C::TSP, C::PAN},                 //  3
-    {K::SINGLE, C::STUDIO},                              //  4
+    {K::DUAL, C::STUDIO, C::RECORD},                     //  4
     {K::SOURCE, C::PRESET_SAVE, C::PRESET_LOAD},         //  5
     {K::SINGLE, C::PATCH},                               //  6
-    {K::SINGLE, C::RECORD},                              //  7
+    {"SHAPE"},                                           //  7
     {K::DUAL, C::DRIVE, C::FILTER},                      //  8
     {K::DUAL, C::CRUSH, C::FREQ},                        //  9
     {K::DUAL, C::DOWNSAMPLE, C::RES},                    // 10
-    {K::SPACER},                                         // 11
-    {K::SINGLE, C::REV},                                 // 12
-    {K::SINGLE, C::DEL},                                 // 13
-    {K::SINGLE, C::EQ},                                  // 14
+    {"SEND"},                                            // 11
+    {K::TRIPLE, C::REV, C::DEL, C::EQ},                  // 12
 };
 
 // Every cell is a byte the device is sent. DUALs, because BANK prints four hex digits.
 inline constexpr InstrumentRow EXTERNAL[] = {
-    {K::NAME, C::TYPE, C::SOURCE_LOAD},                    //  0
+    {K::NAME, C::TYPE, C::SOURCE_LOAD},                  //  0
     {K::SINGLE, C::NAME},                                //  1
     {K::DUAL, C::MIDI_CHANNEL, C::MIDI_BANK},            //  2
     {K::DUAL, C::MIDI_PROGRAM, C::MIDI_LENGTH},          //  3
-    {K::SINGLE, C::STUDIO},                              //  4
+    {K::DUAL, C::STUDIO, C::RECORD},                     //  4
     {K::SOURCE, C::PRESET_SAVE, C::PRESET_LOAD},         //  5
-    {K::SINGLE, C::RECORD},                              //  6
-    {K::DUAL, C::VOL, C::PAN},                           //  7
-    {K::DUAL, C::TSP, C::TIC},                           //  8
+    {K::DUAL, C::VOL, C::PAN},                           //  6
+    {K::DUAL, C::TSP, C::TIC},                           //  7
+    {"CONTROL"},                                         //  8
     {K::DUAL, C::CC_NUMBER, C::CC_VALUE, C::NONE, 0},    //  9
     {K::DUAL, C::CC_NUMBER, C::CC_VALUE, C::NONE, 1},    // 10
     {K::DUAL, C::CC_NUMBER, C::CC_VALUE, C::NONE, 2},    // 11
     {K::DUAL, C::CC_NUMBER, C::CC_VALUE, C::NONE, 3},    // 12
-    {K::SPACER},                                         // 13
-    {K::SINGLE, C::MIDI_BEND},                           // 14
+    {K::SINGLE, C::MIDI_BEND},                           // 13
 };
 }  // namespace instrument_rows
 

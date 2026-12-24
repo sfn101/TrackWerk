@@ -11,7 +11,7 @@ namespace pt::ui {
 namespace {
 
 constexpr int NAME_X  = 10;    // the label column
-constexpr int VALUE_X = 156;   // the value column
+constexpr int VALUE_X = 163;   // the value column
 
 // The value column starts where "PROG CHG" ends, to leave room for long OS port names; a longer
 // name is cut from the end — the distinguishing word is usually first.
@@ -98,7 +98,7 @@ void MidiModule::draw(Canvas& c, int x, int y, const MidiState& s) const {
 
     c.draw_text("MIDI", labelX, y + TEXT_PADDING, t.textTitle, CHAR_SPACING, FONT_SCALE);
 
-    const int firstRowY = y + TEXT_PADDING + style::BODY_TOP;
+    const int firstRowY = y + style::BODY_TOP;
     const auto rowY = [&](MidiRow row) { return firstRowY + midi_row_offset_y(row, ROW_HEIGHT); };
 
     const auto on_row = [&](MidiRow row) { return s.cursorRow == static_cast<int>(row); };

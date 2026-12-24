@@ -151,6 +151,16 @@ Each drawn by one function in a new `ui/style.h` (calls into `Canvas`), used by 
 - *(default)* The push plays for a move along the screen map only; dialogs, overlays and jumps appear at once.
 - *(default)* OFF shows no splash at all, and Studio > Appearance keeps its own MOTION row for the same setting.
 
+## Choices made while building steps 1 to 3 *(default)*
+
+- Row 1 starts 24 px under the top of the title band; the status line is the 17 px under row 17.
+- A name the user typed (song, instrument, file) keeps its small letters; the interface's own words are capitals.
+- INSTRUMENT has no SOURCE rule: its title is right above those rows. EXTERNAL's own rows get a CONTROL rule.
+- MODS shows each picture beside rows 4 to 6 in 4:3 too: it fits, and under the rows it did not.
+- PROJECT's value column is 10, SETTINGS' is 11: TRANSPOSE has 9 letters, VISUALIZER 10.
+- SAVE COPY LOAD NEW on PROJECT carry no `>`: four of them are 2 px too wide for the row. EXIT carries none either.
+- SETTINGS scrolls by whole rows. A long value walks on the cursor row; with MOTION OFF it is cut with `…`.
+
 ### The frame
 
 - **Decided 2026-12-21: the Studio sits inside the frame** (499 px on 4:3), approved by the user after the picture

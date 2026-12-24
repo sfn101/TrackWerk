@@ -16,11 +16,12 @@ using songcore::ModType;
 namespace {
 
 // The two slots of a pair, side by side.
-constexpr int NAME_X1 = 10;   // left slot: labels
-constexpr int VAL_X1  = 80;   // left slot: values
-constexpr int NAME_X2 = 320;  // right slot
-constexpr int VAL_X2  = 390;
-
+constexpr int NAME_X1 = style::col_x(0, 0);    // left slot: labels
+constexpr int VAL_X1  = style::col_x(0, 5);    // left slot: values
+constexpr int NAME_X2 = style::col_x(0, 15);   // right slot
+constexpr int VAL_X2  = style::col_x(0, 20);
+// The picture, beside the three rows whose values are short (ATK, HOLD, DEC): from the slot's label.
+constexpr int SHAPE_DX = 10 * CHAR_W, SHAPE_W = 4 * CHAR_W - 8, SHAPE_ROW = 3, SHAPE_ROWS = 3;
 
 // "???" if the stored index is out of range.
 std::string at_or_unknown(const std::vector<std::string>& list, int index) {
@@ -93,9 +94,9 @@ std::string mod_row_value(const ModSlot& slot, int row_index, int slot_index) {
 // ─── The shape preview ───────────────────────────────────────────────────────────────────────────
 // What the slot does over time, from its own values: an envelope (attack, hold or decay/sustain,
 // release) or two cycles of the LFO's shape. Drawn only; the engine's curves are its own.
-static void draw_mod_shape(Canvas& c, int x, int y, int w, int h, const ModSlot& slot, Argb ink, const Theme& t) {
-    c.fill_rect(x, y, w, h, with_alpha(t.background, .6f));
-    c.stroke_rect(x, y, w, h, with_alpha(t.textParam, .3f));
+static void draw_mod_shape(Canvas& c, int x, int y, int w, int h, const ModSlot& slot, const Theme& t) {
+    const Argb ink = t.vizWave;
+    style::picture_box(c, x, y, w, h, t);
     const int ix = x + 3, iw = w - 6, iy = y + 3, ih = h - 6;
     float pts[64];
     const int n = 64;
@@ -160,7 +161,7 @@ void ModulationModule::draw(Canvas& c, int x, int y, const ModulationState& s) c
                 FONT_SCALE);
 
     // The second pair starts where the first ended: its depth depends on the types.
-    int pairTopY = y + TEXT_PADDING + ROW_HEIGHT + 6;
+    int pairTopY = y + style::BODY_TOP;
 
     for (int pair = 0; pair < 2; ++pair) {
         const ModSlot& left  = ins.modSlots[static_cast<size_t>(pair * 2)];
@@ -170,17 +171,13 @@ void ModulationModule::draw(Canvas& c, int x, int y, const ModulationState& s) c
         const int rightRows = songcore::mod_slot_row_count(right);
         const int pairRows  = leftRows > rightRows ? leftRows : rightRows;
 
-        // The pair's headers dim when the cursor is in the other pair.
-        const Argb headerColor = (pair == s.cursorPair) ? t.textParam : t.textEmpty;
-        c.draw_text("MOD" + std::to_string(pair * 2 + 1), x + NAME_X1, pairTopY, headerColor,
-                    CHAR_SPACING, FONT_SCALE);
-        c.draw_text("MOD" + std::to_string(pair * 2 + 2), x + NAME_X2, pairTopY, headerColor,
-                    CHAR_SPACING, FONT_SCALE);
+        style::section(c, x + NAME_X1, pairTopY, x + NAME_X2 - CHAR_W, "MOD" + std::to_string(pair * 2 + 1), t);
+        style::section(c, x + NAME_X2, pairTopY, x + WIDTH - SIDE_SPACER, "MOD" + std::to_string(pair * 2 + 2), t);
 
         const int dataStartY = pairTopY + ROW_HEIGHT;
 
         for (int rowIdx = 0; rowIdx < pairRows; ++rowIdx) {
-            const int  textY       = dataStartY + rowIdx * ROW_HEIGHT;
+            const int  textY       = dataStartY + rowIdx * ROW_HEIGHT + TEXT_PADDING;
             const bool isCursorRow = (pair == s.cursorPair && rowIdx == s.cursorRow);
 
             const bool activePair = (pair == s.cursorPair);
@@ -196,12 +193,8 @@ void ModulationModule::draw(Canvas& c, int x, int y, const ModulationState& s) c
                 // The cursor is the value cell alone; the label says which row and which slot.
                 const bool onCell = isCursorRow && activePair && (s.cursorSide == side);
 
-                // A Scene's wide face would run label into value ("TYPEAHD"): the narrower label face.
-                if (t.sceneChrome > 0)
-                    c.draw_label(label, x + nameX, textY, onCell ? cursor_mark_ink(t) : t.textParam, 12);
-                else
-                    c.draw_text(label, x + nameX, textY, onCell ? cursor_mark_ink(t) : t.textParam,
-                                CHAR_SPACING, FONT_SCALE);
+                c.draw_text(label, x + nameX, textY, onCell ? cursor_mark_ink(t) : t.textParam, CHAR_SPACING,
+                            FONT_SCALE);
                 draw_cursor_cell(c, value, x + valX, textY, onCell, t.textValue, t);
             };
 
@@ -209,14 +202,11 @@ void ModulationModule::draw(Canvas& c, int x, int y, const ModulationState& s) c
             draw_side(right, rightRows, 1, NAME_X2, VAL_X2);
         }
 
-        // The shape each slot makes, a strip on its header line (the editor shows ~500 px, so the
-        // right slot has no room beside its rows): AHD, DRUM, TRIG, ADSR and LFO.
+        // The shape each slot makes: AHD, DRUM, TRIG, ADSR and LFO.
         for (int side = 0; side < 2; ++side) {
-            const ModSlot& slot = side == 0 ? left : right;
-            if ((side == 0 ? leftRows : rightRows) < 6) continue;
-            const bool active = pair == s.cursorPair && s.cursorSide == side;
-            draw_mod_shape(c, x + (side == 0 ? NAME_X1 : NAME_X2) + 80, pairTopY - 2, 90, ROW_HEIGHT - 2,
-                           slot, active ? t.rowCursor : with_alpha(t.textValue, .7f), t);
+            if ((side == 0 ? leftRows : rightRows) < SHAPE_ROW + SHAPE_ROWS) continue;
+            draw_mod_shape(c, x + (side == 0 ? NAME_X1 : NAME_X2) + SHAPE_DX, dataStartY + SHAPE_ROW * ROW_HEIGHT + 2,
+                           SHAPE_W, SHAPE_ROWS * ROW_HEIGHT - 4, side == 0 ? left : right, t);
         }
 
         // Past the header, the rows and a blank row.

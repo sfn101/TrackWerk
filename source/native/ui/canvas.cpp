@@ -634,6 +634,8 @@ void blend_bit_row(uint32_t* dest, const uint8_t* bits, uint32_t first, int coun
 void Canvas::draw_text(const std::string& text, int x, int y, Argb color, int spacing,
                        int font_scale) {
     const Absolute at(*this, x);
+    if (textLog_) textLog_->push_back({text, {x, y, text_width(text, spacing, font_scale), 5 * font_scale},
+                                       {clipX_, clipY_, clipW_, clipH_}, font_scale, color, false});
     int cx = x;
     for (size_t i = 0; i < text.size();) {
         const auto cp=next_codepoint(text,i);
@@ -671,6 +673,8 @@ void Canvas::draw_label(const std::string& text, int x, int y, Argb color, int s
     if (size <= 0 || clipW_ <= 0 || clipH_ <= 0 || (color >> 24) == 0) return;
     const Absolute at(*this, x);
     auto font = label_font(size);
+    if (textLog_) textLog_->push_back({text, {x, y, label_width(text, size), font.height},
+                                       {clipX_, clipY_, clipW_, clipH_}, size, color, true});
     const detail::DemoAlpha custom=fontStyle_?detail::demo_label_pixels(fontStyle_,size):detail::DemoAlpha{};
     if (static_cast<int64_t>(y) + font.height <= clipY_ || y >= clipY_ + clipH_) return;
     const int top = static_cast<int>(std::max<int64_t>(0, static_cast<int64_t>(clipY_) - y));
@@ -792,6 +796,19 @@ std::string Canvas::clip_text(const std::string& text, int max_glyphs) {
         if (++n > max_glyphs) return text.substr(0, cut) + "\xE2\x80\xA6";
     }
     return text;
+}
+
+std::string Canvas::marquee(const std::string& text, int cells) {
+    const int over = glyph_count(text) - cells;
+    if (over <= 0 || clockMs_ == 0 || !motion_) return clip_text(text, cells);
+    constexpr int STEP_MS = 250, REST = 4;   // steps it rests at each end
+    tweenUntil_ = std::max(tweenUntil_, clockMs_ + STEP_MS);   // keeps the frames coming
+    const int step = static_cast<int>(clockMs_ / STEP_MS % static_cast<uint64_t>(over + 2 * REST));
+    size_t from = 0;
+    for (int skip = std::clamp(step - REST, 0, over); skip > 0; --skip) next_codepoint(text, from);
+    size_t to = from;
+    for (int n = 0; n < cells; ++n) next_codepoint(text, to);
+    return text.substr(from, to - from);
 }
 
 std::string Canvas::clip_text_head(const std::string& text, int max_glyphs) {

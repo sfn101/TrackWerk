@@ -2,7 +2,10 @@
 // dialog with a filled song, in 4:3 and 16:9. Portable, no assert.
 // usage: ptui-style-check <demo song> [picture folder]
 #include "songcore/project_io.h"
+#include "ui/key_bar.h"
 #include "ui/layout.h"
+#include "ui/style.h"
+#include "ui/scene_layout.h"
 #include "ui/modules/instrument_editor.h"
 
 #include <cmath>
@@ -11,7 +14,10 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <algorithm>
+#include <map>
 #include <memory>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -113,6 +119,61 @@ std::vector<Shot> shots() {
     over("eq", [](AppState& s) { s.eq.isOpen = true; });
     return all;
 }
+
+// ── What every frame must hold (specs/ui-redesign.md, Tests) ─────────────────────────────────────
+float luminance(Argb c) {
+    const auto part = [&](int shift) {
+        const float v = float(c >> shift & 0xFF) / 255.f;
+        return v <= .03928f ? v / 12.92f : std::pow((v + .055f) / 1.055f, 2.4f);
+    };
+    return .2126f * part(16) + .7152f * part(8) + .0722f * part(0);
+}
+float contrast(Argb a, Argb b) {
+    const float x = luminance(a) + .05f, y = luminance(b) + .05f;
+    return x > y ? x / y : y / x;
+}
+
+std::map<std::string, int> seen;   // one line per kind of fault, whatever the number of themes
+void fault(const std::string& what) { if (seen[what]++ == 0) check(false, what); }
+
+// Tables keep their own columns, 10 px between cells: these x, counted from column 0, and no other.
+const std::map<std::string, std::vector<int>> tableColumns = {
+    {"chain", {40, 90, 160}},
+    {"chord", {125, 336, 412}},   // a 12-letter name has to fit between its label and SAVE
+    {"effects", {110, 144, 260, 370}},
+    {"groove", {40, 130, 198, 215, 370}},
+    {"mixer", {4, 5, 57, 58, 111, 164, 217, 270, 376}},
+    {"phrase", {40, 105, 150, 180, 195, 250, 295, 350, 395, 450}},
+    {"pool", {4, 46, 287, 337, 387, 437, 471}},
+    {"scale", {40, 100, 325, 370}},
+    {"settings", {379}},          // the version, against the right edge
+    {"song", {56, 112, 168, 224, 280, 336, 392, 448}},
+    {"table", {40, 100, 161, 216, 277, 332, 380, 393, 448}},
+};
+
+void check_text(const std::vector<Canvas::TextMark>& log, const std::string& shot, bool keyBar, int editorY) {
+    const int barTop = DESIGN_H - KEY_BAR_H;
+    for (const auto& m : log) {
+        const std::string what = shot + ": \"" + m.text + "\" ";
+        if (m.text.empty() || (m.ink >> 24) == 0) continue;
+        if (m.at.y >= m.clip.y + m.clip.h || m.at.y + m.at.h <= m.clip.y) continue;   // scrolled away
+        if (m.at.x >= m.clip.x + m.clip.w || m.at.x + m.at.w <= m.clip.x) continue;
+        if (m.at.x < m.clip.x || m.at.x + m.at.w > m.clip.x + m.clip.w) fault(what + "is cut at the side of its box");
+        if (m.at.y < m.clip.y || m.at.y + m.at.h > m.clip.y + m.clip.h) fault(what + "is cut at the top or foot of its box, y " + std::to_string(m.at.y) + "+" + std::to_string(m.at.h) + " in " + std::to_string(m.clip.y) + "+" + std::to_string(m.clip.h));
+        if (m.label ? m.size != 10 : m.size != 2 && m.size != 3) fault(what + "has size " + std::to_string(m.size));
+        if (keyBar && m.at.y < barTop && m.at.y + m.at.h > barTop) fault(what + "runs under the key bar");
+        if (editorY >= 0 && !m.label && m.size == 3 && m.at.x < EDITOR_CLIP_RIGHT && m.at.y >= editorY && m.at.y < editorY + style::STATUS_TOP) {
+            const int y = m.at.y - TEXT_PADDING - editorY;
+            // Blocks may stand SCREEN_SPACER further apart, so up to three of those are on the rows too.
+            const int off = (y - style::BODY_TOP) % ROW_HEIGHT;
+            if (y != 0 && off % SCREEN_SPACER) fault(what + "is off the rows, y " + std::to_string(y));
+            const int col = m.at.x - 2 * SIDE_SPACER;
+            const auto own = tableColumns.find(shot.substr(0, shot.find_first_of("- ")));
+            const bool allowed = own != tableColumns.end() && std::find(own->second.begin(), own->second.end(), col) != own->second.end();
+            if (col % CHAR_W && !allowed) fault(what + "is off the columns, x " + std::to_string(m.at.x - 2 * SIDE_SPACER));
+        }
+    }
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -127,9 +188,33 @@ int main(int argc, char** argv) {
     std::vector<float> wave(4096);
     for (size_t i = 0; i < wave.size(); ++i) wave[i] = .5f * std::sin(float(i) * .05f);
 
+    // Pictures: the default theme and a light one. Without a folder: every built-in and three made up.
+    std::vector<Theme> themes = {theme_default(), theme_by_name("DAYLIGHT", VisualizerType::SCOPE)};
+    if (argc < 3) {
+        themes = theme_builtins();
+        std::mt19937 rng(24);
+        for (int i = 0; i < 3; ++i) {
+            Theme r = theme_default();
+            r.name = "RANDOM " + std::to_string(i + 1);
+            const auto dark = [&] { return Argb(0xFF000000u | (rng() & 0x1F1F1Fu)); };
+            const auto light = [&] { return Argb(0xFF000000u | (rng() & 0xFFFFFFu) | 0xA0A0A0u); };
+            r.background = dark(); r.rowEvery4th = dark();
+            r.rowCursor = light(); r.rowSelection = light(); r.textTitle = light(); r.textParam = light(); r.textValue = light();
+            r.surfaceStyle = i * 5;
+            themes.push_back(r);
+        }
+    }
+    for (const Theme& t : themes)
+        for (const Argb ground : {t.background, t.rowEvery4th}) {
+            const std::string where = t.name + (ground == t.background ? " on GROUND" : " on BAND");
+            const float v = contrast(t.textValue, ground), l = contrast(t.textParam, ground);
+            check(v >= 4.5f, "VALUE contrast " + std::to_string(v) + ", " + where);
+            check(l >= 3.f, "LABEL contrast " + std::to_string(l) + ", " + where);
+        }
+
     for (bool wide : {false, true}) {
         set_design_width(wide);
-        for (const Theme& theme : {theme_default(), theme_by_name("DAYLIGHT", VisualizerType::SCOPE)}) {
+        for (const Theme& theme : themes) {
             for (const Shot& shot : shots()) {
                 auto project = song;
                 AppState s;
@@ -147,7 +232,28 @@ int main(int argc, char** argv) {
                 shot.set(s);
                 auto canvas = std::make_unique<Canvas>();
                 TrackerLayout layout;
+                std::vector<Canvas::TextMark> log;
+                canvas->log_text(&log);
                 layout.draw(*canvas, s);
+                canvas->log_text(nullptr);
+                const bool bar = key_bar_shown(s);
+                // Under a dialog or the help the editor still shows, but the dialog has its own rows.
+                const bool plain = shot.name.rfind("dialog", 0) && shot.name.rfind("help", 0) && shot.name != "eq" && shot.name != "send-editor";
+                const int editorY = !plain ? -1 : scene_layout(s.theme).scopeBottom ? SCREEN_SPACER : EDITOR_Y - (bar ? KEY_BAR_H : 0);
+                check_text(log, shot.name + std::string(wide ? " (wide)" : ""), bar && shot.name.rfind("help", 0), editorY);
+
+                // Motion OFF: the same frame at any clock.
+                if (&theme == &themes[0]) {
+                    auto first = std::make_unique<Canvas>(), later = std::make_unique<Canvas>();
+                    TrackerLayout a, b;
+                    s.settings.motion = MOTION_OFF;
+                    s.animationMs = 1000; a.draw(*first, s);
+                    s.animationMs = 7777; b.draw(*later, s);
+                    bool same = true;
+                    for (int y = 0; y < DESIGN_H && same; ++y)
+                        for (int x = 0; x < DESIGN_W && same; ++x) same = first->pixels()[size_t(y) * DESIGN_W + x] == later->pixels()[size_t(y) * DESIGN_W + x];
+                    if (!same) fault(shot.name + ": moves with Motion OFF");
+                }
                 if (argc > 2) {
                     const std::string name = shot.name + (wide ? "-wide-" : "-43-") + (theme.name == "DAYLIGHT" ? "light" : "dark") + ".bmp";
                     write_bmp(std::filesystem::path(argv[2]) / name, *canvas);

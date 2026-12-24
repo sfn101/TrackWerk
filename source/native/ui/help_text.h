@@ -1809,7 +1809,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"Master gain before effects.",
       "New songs start at -3 dB.",
       "OUTPUT MAX is the output peak.",
-      "LIMITER IN MAX is its input.",
+      "LIMITER: what goes into it.",
       "L+A lowers tracks together.",
       "The loudest moves to -6 dB.",
       "A VMV command can move MIX.",

@@ -11,11 +11,15 @@ namespace pt::ui {
 
 namespace {
 
-constexpr int NAME_X     = 10;   // the row label
-constexpr int VAL1_X     = 190;  // the primary value
-constexpr int SUBLABEL_X = 355;  // the secondary column's own label (STR / VOL / POW)
-constexpr int VAL2_X     = 408;  // the secondary value
-
+// The grid (ui/style.h): the row label, the value, the second value's own label (STR / VOL / POW) and
+// the second value. The longest label has 10 letters.
+constexpr int NAME_X     = style::col_x(0, 0);
+constexpr int VAL1_X     = style::col_x(0, 11);
+constexpr int SKIN_X     = style::col_x(0, 22);   // after FULLSCREEN
+constexpr int SUBLABEL_X = style::col_x(0, 20);
+constexpr int VAL2_X     = style::col_x(0, 24);
+constexpr int VALUE_COLS = 17;                    // from the value to the panel's edge
+constexpr int PANEL_W    = 499;
 
 }  // namespace
 
@@ -45,15 +49,14 @@ void SettingsModule::draw(Canvas& c, int x, int y, const SettingsState& s) const
     // The running build, right-aligned: what a bug report asks for.
     if (!s.appVersion.empty()) {
         const std::string version = "V" + s.appVersion;
-        c.draw_text(version, x + WIDTH - NAME_X - Canvas::text_width(version, CHAR_SPACING, FONT_SCALE),
+        c.draw_text(version, x + PANEL_W - NAME_X - Canvas::text_width(version, CHAR_SPACING, FONT_SCALE),
                     y + TEXT_PADDING, t.textEmpty, CHAR_SPACING, FONT_SCALE);
     }
 
-    const int firstRowY = y + TEXT_PADDING + style::BODY_TOP;
+    const int firstRowY = y + style::BODY_TOP;
 
-    // ── Scroll ───────────────────────────────────────────────────────────────────────────────────
-    // ── Scroll: only debug builds overflow; derived from the cursor row each frame ───────────────
-    const int viewportH = HEIGHT - (firstRowY - y);
+    // ── Scroll: whole rows, derived from the cursor row each frame; the status line stays clear ──
+    const int viewportH = style::STATUS_TOP - style::BODY_TOP;
     const int contentH  = settings_content_height(s.caps, ROW_HEIGHT);
     const int maxScroll = std::max(0, contentH - viewportH);
     const int cursorTop =
@@ -76,6 +79,17 @@ void SettingsModule::draw(Canvas& c, int x, int y, const SettingsState& s) const
         draw_cursor_cell(c, value, val1X, ry + TEXT_PADDING, on_cell(row, 1), t.textValue, t);
     };
 
+    // A row whose value opens something; a long name walks while the cursor is on it.
+    const auto door_row = [&](SettingsRow row, const char* name, const std::string& value) {
+        if (!settings_row_visible(row, s.caps)) return;
+        c.draw_text(name, labelX, rowY(row) + TEXT_PADDING,
+                    on_row(row) ? cursor_mark_ink(t) : t.textParam, CHAR_SPACING, FONT_SCALE);
+        style::action(c, value, val1X, rowY(row), on_cell(row, 1), t);
+    };
+    const auto long_value = [&](SettingsRow row, const std::string& value, int cells) {
+        return on_row(row) ? c.marquee(value, cells) : Canvas::clip_text(value, cells);
+    };
+
     // The second value behind its own little label (STR / VOL / POW).
     const auto dual_row = [&](SettingsRow row, const char* name, const std::string& value1,
                               const char* sublabel, const std::string& value2) {
@@ -93,9 +107,16 @@ void SettingsModule::draw(Canvas& c, int x, int y, const SettingsState& s) const
     // Every row is drawn through `rowY`; clipped to the viewport.
     const Canvas::ClipScope rowsClip(c, x, firstRowY, WIDTH, viewportH);
 
+    for (const SettingsRow row : SETTINGS_DISPLAY_ORDER)
+        if (const char* name = settings_section(row))
+            style::section(c, labelX, rowY(row) - ROW_HEIGHT, x + PANEL_W, name, t);
+
     // ── LAYOUT, and its skin column when the layout is skinned ───────────────────────────────────
     if (v.skinCount > 0) {
-        dual_row(SettingsRow::LAYOUT, "LAYOUT", s.layoutText, "", s.skinText);
+        param_row(SettingsRow::LAYOUT, "LAYOUT", s.layoutText);
+        if (settings_row_visible(SettingsRow::LAYOUT, s.caps))
+            draw_cursor_cell(c, s.skinText, x + SKIN_X, rowY(SettingsRow::LAYOUT) + TEXT_PADDING,
+                             on_cell(SettingsRow::LAYOUT, 2), t.textValue, t);
     } else {
         param_row(SettingsRow::LAYOUT, "LAYOUT", s.layoutText);
     }
@@ -119,9 +140,7 @@ void SettingsModule::draw(Canvas& c, int x, int y, const SettingsState& s) const
 
     dual_row(SettingsRow::OVERLAY, "OVERLAY", s.overlayText, "STR", hex2(v.overlayStrength));
 
-    // An OS driver name: 18 characters to the panel edge.
-    param_row(SettingsRow::AUDIO_OUT, "AUDIO OUT",
-              Canvas::clip_text(s.audioOutText, (WIDTH - VAL1_X - NAME_X) / CHAR_W));
+    param_row(SettingsRow::AUDIO_OUT, "AUDIO OUT", long_value(SettingsRow::AUDIO_OUT, s.audioOutText, VALUE_COLS));
     // Information only: the value stays faded. The cursor may land on it, for its SELECT help.
     if (settings_row_visible(SettingsRow::LATENCY, s.caps)) {
         const int ry = rowY(SettingsRow::LATENCY);
@@ -165,15 +184,9 @@ void SettingsModule::draw(Canvas& c, int x, int y, const SettingsState& s) const
     }
     param_row(SettingsRow::KEY_BAR, "KEY BAR", on_off(v.keyBar));
 
-    // THEME: the name and a ">" (A opens the editor). ⚠️ The name is clipped two glyphs short so a
-    // long name cannot push the ">" out.
-    {
-        constexpr int VALUE_COLS = (WIDTH - 10 - VAL1_X) / CHAR_W;
-        param_row(SettingsRow::APPEARANCE, "APPEARANCE", "PALETTE / FONT >");
-        // "THEME COLORS" (12 letters) ran into its value; the row is the theme.
-        param_row(SettingsRow::THEME, "THEME",
-                  Canvas::clip_text(s.themeName, VALUE_COLS - 2) + " >");
-    }
+    door_row(SettingsRow::APPEARANCE, "APPEARANCE", "PALETTE / FONT");
+    // "THEME COLORS" (12 letters) ran into its value; the row is the theme.
+    door_row(SettingsRow::THEME, "THEME", long_value(SettingsRow::THEME, s.themeName, VALUE_COLS - 1));
 
     {
         static constexpr const char* MOTION_NAMES[3] = {"OFF", "CALM", "SHOW"};
@@ -188,8 +201,7 @@ void SettingsModule::draw(Canvas& c, int x, int y, const SettingsState& s) const
                     on_row(row) ? cursor_mark_ink(t) : t.textParam, CHAR_SPACING, FONT_SCALE);
         const char* options[2] = {"SAVE", "CLEAR"};
         for (int i = 0; i < 2; ++i) {
-            draw_cursor_cell(c, options[i], val1X + i * 80, ry + TEXT_PADDING,
-                             on_cell(row, i + 1), t.textValue, t);
+            style::action(c, options[i], val1X + i * 6 * CHAR_W, ry, on_cell(row, i + 1), t);
         }
     }
 

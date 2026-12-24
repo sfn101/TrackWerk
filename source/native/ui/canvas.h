@@ -64,6 +64,9 @@ public:
     // `forwardOnly`: a step back (a playhead wrapping to the top) jumps instead of sweeping back.
     int tween(uint32_t key, int target, bool forwardOnly = false);
     bool tweening(uint64_t nowMs) const { return tweenUntil_ > nowMs; }
+    // The `cells` letters of a long text that show now: it walks to its end and starts again. Without
+    // motion it is cut like any other (clip_text).
+    std::string marquee(const std::string& text, int cells);
     Rect cursor_mark() const { return cursorMark_; }
     // A list that scrolls marks its viewport and how far its content is scrolled, in pixels; `id`
     // tells lists apart. The shell slides the content from the last offset to this one (slide).
@@ -116,6 +119,11 @@ public:
     void draw_glyph(const Glyph& g, int x, int y, Argb color, int font_scale);
 
     // UTF-8; each code point advances `5 * font_scale + spacing`.
+    // Checks only: every text drawn from here on, with the clip it was drawn under (canvas pixels).
+    // `size` is draw_text's font_scale, or draw_label's size.
+    struct TextMark { std::string text; Rect at, clip; int size = 0; Argb ink = 0; bool label = false; };
+    void log_text(std::vector<TextMark>* log) { textLog_ = log; }
+
     void draw_text(const std::string& text, int x, int y, Argb color, int spacing, int font_scale);
 
     // Proportional interface text. Sizes 12/18 use 14/21-pixel ink atlases;
@@ -194,6 +202,7 @@ private:
     };
 
     int ox_ = 0;
+    std::vector<TextMark>* textLog_ = nullptr;
     std::vector<uint32_t> px_;
     Rect cursorMark_;
     Rect focusMark_;

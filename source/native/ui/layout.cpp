@@ -1046,7 +1046,7 @@ void TrackerLayout::draw_track_rail(Canvas& c, const AppState& s, int x, int y, 
         }
     } else if (brand::expressive_material(t)) {
         brand::mark(c, x + 12, markY, 21, t.rowCursor, with_alpha(t.textTitle, .35f));
-        c.draw_label("DX", x + 41, markY + 4, t.textParam, 12);
+        c.draw_label("DX", x + 41, markY + 4, t.textParam, 10);
     }
 
     NavigationMapState ns;

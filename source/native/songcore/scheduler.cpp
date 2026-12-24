@@ -1185,7 +1185,7 @@ void Sequencer::resolve_step(StepPlay& s) {
     if (instrument_routes_external(instrument)) {
         const int inert = chord_legato_inert_slot(s.effectiveStep);
         if (inert > 0) {
-            if (step_fx_type(s.effectiveStep, inert) == FX_CHD) s.params.chordValue.reset();
+            if (is_chord_fx(step_fx_type(s.effectiveStep, inert))) s.params.chordValue.reset();
             else                                                 s.params.legatoTicks.reset();
         }
     }
@@ -1770,7 +1770,7 @@ void Sequencer::apply_chord(NoteArgs& a) const {
     a.chordCount = 0;
     if (a.chord < 0) return;
     const int sounding = (a.noteOctave + 1) * 12 + a.notePitch + a.pit + a.arp;
-    a.chordCount = chord_notes(a.chord, sounding, scale_for_note(a), track_scale_key(clampi(a.track, 0, 7)),
+    a.chordCount = chord_notes(song_chord_shape(*project_, a.chord), a.chord, sounding, scale_for_note(a), track_scale_key(clampi(a.track, 0, 7)),
                                a.chordNotes);
 }
 

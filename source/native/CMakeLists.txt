@@ -242,6 +242,7 @@ set(ENGINE_CORE_SOURCES
         engine-soundfont.cpp
         engine-tables.cpp
         engine-mix.cpp
+        chord-preview.cpp   # the CHORD screen's own four-voice preview
         # Helper threads that render synth voices on spare cores (specs/synth-cores.md).
         helper_pool.cpp
         transient-detector.cpp
@@ -545,6 +546,7 @@ add_library(pt-ui STATIC
         ui/dispatch/screens/project.cpp
         ui/dispatch/screens/sample_editor.cpp
         ui/dispatch/screens/scale_groove.cpp
+        ui/dispatch/screens/chord.cpp
         ui/dispatch/screens/sequencer.cpp
         ui/dispatch/sub_screens.cpp
         ui/layout.cpp
@@ -576,10 +578,12 @@ add_library(pt-ui STATIC
         ui/modules/navigation_map.cpp
         ui/modules/oscilloscope.cpp
         ui/modules/phrase_editor.cpp
+        ui/modules/strip_views.cpp
         ui/modules/project_editor.cpp
         ui/modules/qwerty_keyboard.cpp
         ui/modules/render_dialog.cpp
         ui/modules/scale_editor.cpp
+        ui/modules/chord_editor.cpp
         ui/modules/sample_editor.cpp
         ui/modules/settings_editor.cpp
         ui/modules/song_editor.cpp
@@ -839,6 +843,9 @@ if(PT_STUDIO_CHECK)
  add_executable(ptharmony-check ../tests/studio/harmony.cpp)
  target_link_libraries(ptharmony-check PRIVATE pt-ui)
  target_compile_options(ptharmony-check PRIVATE -UNDEBUG)
+ add_executable(ptengine-picker-check ../tests/studio/engine_picker.cpp)
+ target_link_libraries(ptengine-picker-check PRIVATE pt-ui)
+ target_compile_options(ptengine-picker-check PRIVATE -UNDEBUG)
  add_executable(ptstudio-navigation-check ../tests/studio/navigation.cpp)
  target_link_libraries(ptstudio-navigation-check PRIVATE pt-ui)
  target_compile_options(ptstudio-navigation-check PRIVATE -UNDEBUG)
@@ -1079,11 +1086,20 @@ if(PT_STUDIO_CHECK OR PT_SAFETY_CHECK)
  target_link_libraries(ptoversampled-drive-check PRIVATE pt-ui)
  add_executable(pthelp-units-check ../tests/studio/help_units.cpp)
  target_link_libraries(pthelp-units-check PRIVATE pt-ui)
+ add_executable(ptstrip-views-check ../tests/studio/top_strip.cpp)
+ target_link_libraries(ptstrip-views-check PRIVATE pt-ui)
  add_executable(ptkey-bar-check ../tests/studio/key_bar.cpp)
  target_link_libraries(ptkey-bar-check PRIVATE pt-ui)
+ add_executable(ptchord-editor-check ../tests/studio/chord_editor.cpp)
+ target_link_libraries(ptchord-editor-check PRIVATE pt-ui)
+# It reads the preview notes from the tree's content/Preview/Chords.
+target_compile_definitions(ptchord-editor-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
  # DX7, the Studio's folder synth on MSFA (studio/synths/dx7/): renders, kept voices, save and load.
  add_executable(ptdx7-check ../tests/studio/dx7.cpp)
  target_link_libraries(ptdx7-check PRIVATE pt-ui)
+ # Every folder synth renders, or says which of the user's files it lacks (specs/synth-lab-to-app.md).
+ add_executable(ptfolder-synths-check ../tests/studio/folder_synths.cpp)
+ target_link_libraries(ptfolder-synths-check PRIVATE pt-mutable)
  add_executable(ptshortcut-fixes-check ../tests/studio/shortcut_fixes.cpp)
  target_link_libraries(ptshortcut-fixes-check PRIVATE pt-ui)
  # The bundled demo songs and samples (ui/bundled_content.h), read from the tree's content/.

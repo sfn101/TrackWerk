@@ -27,6 +27,8 @@ struct PhraseOverviewState {
     int cursorRow = 0;
     int selectedFirst = -1, selectedLast = -1;
     int height = 70;   // the strip's height: OscilloscopeModule::HEIGHT, less the key bar while it shows
+    int width  = 0;    // and its width; 0 = OscilloscopeModule::WIDTH
+    const songcore::Project* project = nullptr;   // what holds a chord to a scale; null = no scale
 };
 
 // Session-local history for one phrase. Only an exact expected revision may be restored.

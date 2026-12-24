@@ -173,7 +173,8 @@ void SDLCALL SdlAudioEngine::audioCallback(void* userdata, Uint8* out, int lenBy
     auto* self = static_cast<SdlAudioEngine*>(userdata);
 
 #if defined(__linux__) && defined(PT_HANDHELD)
-    static bool priorityRaised = false;   // the audio thread is the only caller
+    // Per thread: a reopened device (a USB card coming or going) runs a new one.
+    static thread_local bool priorityRaised = false;
     if (!priorityRaised) {
         priorityRaised = true;
         raise_audio_thread_priority();

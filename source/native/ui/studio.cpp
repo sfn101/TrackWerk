@@ -5,6 +5,7 @@
 #include "ui/studio_synth_picker.h"
 #include "ui/demo_font_style.h"
 #include "studio/synth.h"
+#include "studio/synth_groups.h"
 #include "studio/rack.h"
 #include "studio/punch.h"
 #include "songcore/project_io.h"
@@ -145,14 +146,14 @@ std::string display_control(int key,int v){
 }
 std::string value(const AppState& s,int row){const auto& p=*s.project;
  if(sample_granular_studio(s)){if(row==0)return std::to_string(s.currentInstrument);if(row==1)return "SAMPLE GRANULAR";if(row==2)return s.sampleGranular.presetName;return sample_granular_control_value(s,row-3);}
- if(s.studioTab==0){if(row==0)return std::to_string(s.currentInstrument);if(row==1)return studio::model_name(s.studioModel);if(row==2)return s.studioSynthCustom?"CUSTOM MACROS":studio::preset_name(studio::preset_code(s.studioModel,s.studioVariation));if(row>=3&&row<=5){const int values[]={s.studioHarmonics,s.studioTimbre,s.studioMorph};return display_control(-1,values[row-3]);}return s.studioConfirm?"A AGAIN TO REPLACE":"LOAD INTO INSTRUMENT";}
+ if(s.studioTab==0){if(row==0)return std::to_string(s.currentInstrument);if(row==1||row==kStudioEngineRow)return studio::model_name(s.studioModel);if(row==2)return s.studioSynthCustom?"CUSTOM MACROS":studio::preset_name(studio::preset_code(s.studioModel,s.studioVariation));if(row>=3&&row<=5){const int values[]={s.studioHarmonics,s.studioTimbre,s.studioMorph};return display_control(-1,values[row-3]);}return s.studioConfirm?"A AGAIN TO REPLACE":"LOAD INTO INSTRUMENT";}
  if(s.studioTab==1){if(row==10)return "BROWSE CATEGORIES";if(row==0)return studio::effect_preset_name(s.studioEffectPreset);if(row==7)return std::to_string(s.studioFxUserSlot+1)+" / 16";if(row>=8)return row==8?"SAVE CUSTOM":"LOAD CUSTOM";int key=row==1?studio::FX:row==2?studio::FX_MIX:row==3?studio::COLOR:row==4?studio::TEXTURE:row==5?studio::FEEDBACK:studio::ENABLE;return key==studio::FX?studio::effect_name(p.studioMaster[key]):display_control(key,p.studioMaster[key]);}
  if(s.studioTab==2){if(row==14)return "BROWSE CATEGORIES";if(row==0)return studio::master_preset_name(s.studioMasterPreset);if(row==11)return std::to_string(s.studioMasterUserSlot+1)+" / 16";if(row>=12)return row==12?"SAVE CUSTOM":"LOAD CUSTOM";return display_control(masterKey(row),p.studioMaster[masterKey(row)]);}
  return row==0?studio::punch_name(s.studioPunch):"HOLD A TO PERFORM";
 }
 std::string label(const AppState& s,int row){
  if(sample_granular_studio(s)){if(row==0)return "TARGET SLOT";if(row==1)return "SAMPLE ENGINE";if(row==2)return "GRAIN PRESET";if(row==studio_synth_apply_row(s))return "ACTION";return sample_granular_control_label(s,row-3);}
- if(s.studioTab==0){const char* x[]={"TARGET SLOT","SYNTH MODEL","PRESET","HARMONICS","TIMBRE","MORPH","APPLY"};return x[row];}
+ if(s.studioTab==0){if(row==kStudioEngineRow){const auto* m=studio::multi_engine_of(s.studioModel);return m?m->picker:"ENGINE";}const char* x[]={"TARGET SLOT","SYNTH MODEL","PRESET","HARMONICS","TIMBRE","MORPH","APPLY"};return x[row];}
  if(s.studioTab==1){const char* x[]={"FACTORY PRESET","MODULE","MIX","COLOR","TEXTURE","FEEDBACK","ACTIVE","USER SLOT","SAVE CUSTOM","LOAD CUSTOM","FX LIBRARY"};return x[row];}
  if(s.studioTab==2)return row==14?"MASTER LIBRARY":row==0?"FACTORY PRESET":row==11?"USER SLOT":row>=12?"MASTER PRESET":controls[masterKey(row)];
  return row==0?"PUNCH EFFECT":"PERFORMANCE";

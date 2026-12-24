@@ -225,6 +225,22 @@ inline Theme theme_palette(const char* name, Argb ground, Argb panel, Argb accen
     return t;
 }
 
+// theme_palette with its own text colours instead of STUDIO's cool, bluish ones. The meters climb
+// from the values' colour through the selection's to coral, which is the playhead's too.
+inline Theme theme_warm(const char* name, Argb ground, Argb panel, Argb accent, Argb title,
+                        Argb selection, Argb value, Argb label, Argb empty) {
+    Theme t = theme_palette(name, ground, panel, accent, title, selection);
+    t.textValue = value;
+    t.textParam = label;
+    t.textEmpty = empty;
+    t.meterLow = value;
+    t.meterMid = selection;
+    t.meterHigh = 0xFFF86848;
+    derive_borrowed_colors(t);
+    t.textPlayhead = t.meterHigh;
+    return t;
+}
+
 // A light ground with dark ink. theme_palette takes its text colours from the dark STUDIO theme;
 // here they come from the ink, as on the light Scene presets (scene_presets.h).
 inline Theme theme_light(const char* name, Argb ground, Argb panel, Argb accent, Argb ink, Argb selection) {
@@ -417,10 +433,15 @@ inline std::vector<Theme> theme_builtins() {
             theme_light("DAYLIGHT", 0xFFF4F2EC, 0xFFE1DDD2, 0xFF1D4ED8, 0xFF1A1C20, 0xFF8A3A00),
             theme_light("NEWSPRINT", 0xFFF3F1EA, 0xFFDEDACD, 0xFF151515, 0xFF161616, 0xFFB3261E),
             theme_light("SUNNY LCD", 0xFFC6D1B0, 0xFFB2BD99, 0xFF1F2A14, 0xFF1B2411, 0xFF2A3B17),
-            theme_light("HIGH CONTRAST", 0xFFFFFFFF, 0xFFE4E4E4, 0xFF000000, 0xFF000000, 0xFF0047FF)};
+            theme_light("HIGH CONTRAST", 0xFFFFFFFF, 0xFFE4E4E4, 0xFF000000, 0xFF000000, 0xFF0047FF),
+            // Append only: warm console themes (specs/warm-console-themes.md).
+            theme_warm("CORAL CONSOLE", 0xFF181818, 0xFF242420, 0xFFF86848, 0xFFE4E0CC, 0xFFF0B078, 0xFFE4E0CC, 0xFF9C9C98, 0xFF5C5C58),
+            theme_warm("CREAM KEYS", 0xFF181818, 0xFF242420, 0xFFE4E0CC, 0xFFF86848, 0xFFF0B078, 0xFFE4E0CC, 0xFF9C9C98, 0xFF5C5C58),
+            theme_warm("CORAL OLED", 0xFF000000, 0xFF1A1A18, 0xFFF86848, 0xFFE4E0CC, 0xFFF0B078, 0xFFE4E0CC, 0xFF9C9C98, 0xFF5C5C58),
+            theme_light("CORAL DAY", 0xFFEDE8D8, 0xFFDDD6C2, 0xFFC8432A, 0xFF1C1C18, 0xFF9A5A1E)};
     const int styles[] = {0,5,6,3,1,5,6,1,4,7,1,5,7,6,7,7,2,1,3,4,6,5,0,2,8,10,11,9,8,11,10,9,
-                          12,14,13,12,15,16,17,17, 7,8,5,6,5,14,3,7,1,7, 6,3,7,7};
-    static_assert(sizeof(styles)/sizeof(styles[0])==54,"Each built-in palette needs a material");
+                          12,14,13,12,15,16,17,17, 7,8,5,6,5,14,3,7,1,7, 6,3,7,7, 7,7,7,3};
+    static_assert(sizeof(styles)/sizeof(styles[0])==58,"Each built-in palette needs a material");
     for(size_t i=0;i<themes.size();++i) themes[i].surfaceStyle=styles[i];
     return themes;
 }

@@ -29,7 +29,6 @@ void NavigationMapModule::draw(Canvas& c, int x, int y, const NavigationMapState
             grid[NAV_MAIN_ROW][gcol] = SCREEN_GRID[NAV_MAIN_ROW][gcol];
         for (int row = 0; row < NAV_ROWS; ++row) grid[row][col] = SCREEN_GRID[row][col];
     }
-
     // The pool's INSTRUMENT cell (row 0 / col 4); on an INSTRUMENT reached from the pool it is the
     // current position.
     const bool onPoolInstrument = (s.currentScreen == ScreenType::INSTRUMENT && s.instrumentFromPool);

@@ -272,7 +272,7 @@ static int strumForChord(const TableRow rows[16], const TableLane (&lanes)[TABLE
         if (!lanes[s].active) continue;
         int t3[3], v3[3];
         rowFx(rows[followSteering(rows, lanes[s].row, s)], t3, v3);
-        if (t3[s] == FX_CHD || t3[s] == FX_ARPEGGIO) return -1;
+        if (songcore::is_chord_fx(t3[s]) || t3[s] == FX_ARPEGGIO) return -1;
         if (t3[s] == FX_ARC) return v3[s];
     }
     return -1;
@@ -483,10 +483,12 @@ bool AudioEngine::processTableRow(V& voice, const TableRow (&rows)[16], const Ta
 
             // At the note's start, in a column that steps per note (TIC 00, FC, FE): elsewhere the
             // row comes mid-note.
-            case FX_CHD: {
+            case FX_CHD: case FX_CH2: case FX_CH3: case FX_CH4: {
                 if (L.ticRate != 0x00 && L.ticRate != 0xFC && L.ticRate != 0xFE) break;
                 int semis[songcore::CHORD_MAX_NOTES] = {}, wait[songcore::CHORD_MAX_NOTES] = {};
-                const int n = songcore::chord_notes(fxValue, 0, nullptr, 0, semis);
+                const int ref = (fxType == FX_CH2 ? 0x100 : fxType == FX_CH3 ? 0x200 : fxType == FX_CH4 ? 0x300 : 0) |
+                                (fxValue & 0xFF);
+                const int n = songcore::chord_notes(chordShapeFor(ref), ref, 0, nullptr, 0, semis);
                 const int arc = strumForChord(rows, voice.lanes, lane);
                 const int t = voice.getTrackId();
                 const bool strum = arc > 0 && (arc & 0x0F) > 0 && n > 1 && t >= 0 && t < SF_VOICE_COUNT;
@@ -682,6 +684,28 @@ void AudioEngine::applyTableRamps(V& voice, const TableRow* rows,
     }
 }
 
+void AudioEngine::setChord(int slot, int count, const int semitones[4]) {
+    if (slot < 0 || slot >= songcore::POOL_CHORDS || count < 1 || count > songcore::CHORD_MAX_NOTES) return;
+    uint64_t w = static_cast<uint64_t>(count);
+    for (int i = 0; i < count; ++i)
+        w |= static_cast<uint64_t>(std::clamp(semitones[i], 0, 0xFF)) << (8 * (i + 1));
+    chordWords[slot].store(w, std::memory_order_release);
+}
+
+songcore::ChordShape AudioEngine::chordShapeFor(int chdValue) const {
+    const int slot = songcore::chord_ref_slot(chdValue);
+    const uint64_t w = chordWords[slot].load(std::memory_order_acquire);
+    if (w == 0) {   // not pushed yet: the slot's new-song chord
+        songcore::ChordShape c;
+        if (slot < songcore::CHORD_PRESET_COUNT) c = songcore::chord_shape(songcore::CHORD_PRESETS[slot]);
+        return c;
+    }
+    songcore::ChordShape c;
+    c.count = static_cast<int>(w & 0xFF);
+    for (int i = 0; i < c.count; ++i) c.semitones[i] = static_cast<int>((w >> (8 * (i + 1))) & 0xFF);
+    return c;
+}
+
 void AudioEngine::loadTable(int tableId, const uint8_t* rowData) {
     if (tableId < 0 || tableId >= 256) return;
 
@@ -723,6 +747,24 @@ static void lanesOf(const TableLane (&lanes)[TABLE_LANES], int out[TABLE_LANES])
         out[l] = lanes[l].active ? laneMarker(lanes[l].row, lanes[l].lastProcessed) : -1;
 }
 
+static AudioEngine::ModProgress modProgress(const VoiceModSlot& m) {
+    AudioEngine::ModProgress p;
+    if (m.type < 1 || m.type > 5 || m.stage <= 0) return p;
+    p.stage = m.stage;
+    p.value = m.envValue;
+    if (m.type == 3) {
+        p.progress = m.lfoPhase / 6.2831853f;
+        return p;
+    }
+    const bool ahd = m.type == 1 || m.type == 4;
+    const int samples = m.stage == 1 ? m.attackSamples
+                      : m.stage == 2 ? (ahd ? m.holdSamples : m.decaySamples)
+                      : ahd ? m.decaySamples : m.releaseSamples;
+    const float length = samples / fmaxf(m.effectiveRateMult, 1e-6f);
+    p.progress = length >= 1.f ? fminf(1.f, m.stageCounter / length) : 1.f;
+    return p;
+}
+
 // Audio thread, end of every block: what the voice getters below answer from.
 void AudioEngine::publishVoiceView() {
     VoiceView v;
@@ -741,11 +783,14 @@ void AudioEngine::publishVoiceView() {
         d.synthCode=studioVoices[i].code();
         d.position  = src.position;
         lanesOf(src.lanes, d.lanes);
+        if (src.isActive) for (int m = 0; m < 4; m++) v.samplerMods[i][m] = modProgress(src.voiceMods[m]);
     }
     for (int t = 0; t < SF_VOICE_COUNT; t++) {
         const SoundfontVoice& src = sfVoices[t];
         v.sf[t].active  = src.isActive;
+        v.sf[t].instrId = src.instrId;
         v.sf[t].tableId = src.tableId;
+        if (src.isActive) for (int m = 0; m < 4; m++) v.sfMods[t][m] = modProgress(src.voiceMods[m]);
         v.sf[t].note    = src.noteOctave * 12 + src.notePitch;
         lanesOf(src.lanes, v.sf[t].lanes);
         v.tic00Sounding[t].tableId = tic00Sounding[t];
@@ -757,6 +802,16 @@ void AudioEngine::publishVoiceView() {
         }
     }
     voiceViewPublisher.publish(v);
+}
+
+AudioEngine::ModProgress AudioEngine::getModProgress(int instrId, int slot) {
+    if (instrId < 0 || slot < 0 || slot >= 4) return {};
+    const VoiceView& v = voiceView();
+    for (int i = 0; i < MAX_VOICES; i++)
+        if (v.sampler[i].active && !v.sampler[i].fading && v.sampler[i].instrId == instrId) return v.samplerMods[i][slot];
+    for (int t = 0; t < SF_VOICE_COUNT; t++)
+        if (v.sf[t].active && v.sf[t].instrId == instrId) return v.sfMods[t][slot];
+    return {};
 }
 
 static void copyLanes(const int (&from)[TABLE_LANES], int out[TABLE_LANES]) {

@@ -32,6 +32,7 @@
 #include "ui/modules/phrase_editor.h"
 #include "ui/modules/project_editor.h"
 #include "ui/modules/qwerty_keyboard.h"
+#include "ui/modules/chord_editor.h"
 #include "ui/modules/scale_editor.h"
 #include "ui/modules/sample_editor.h"
 #include "ui/modules/settings_editor.h"
@@ -129,6 +130,7 @@ private:
     TableModule           tableModule_;
     GrooveModule          grooveModule_;
     ScaleModule           scaleModule_;
+    ChordModule           chordModule_;
     InstrumentEditorModule instrumentEditor_;
     InstrumentPoolModule  instrumentPool_;
     ModulationModule      modulation_;

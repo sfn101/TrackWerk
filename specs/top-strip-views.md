@@ -1,6 +1,7 @@
 # Top strip views
 
-Agreed 2026-11-27 (from the help phase B2 discussion). Not started.
+Agreed 2026-11-27 (from the help phase B2 discussion). Built 2026-12-23, all 8 steps; choices made while building are
+marked *(default)*.
 
 ## Goal
 
@@ -31,6 +32,21 @@ gets views of its own there, so what a screen edits can also be seen: one item, 
 6. **MODS: the shapes.** The envelope or LFO of the cursor's slot as a curve, with a dot riding it while a note plays.
 7. **TABLE: the columns as graphs.** The table's volume and pitch (and an FX value column) drawn over its 16 rows.
 8. **SCALE: the keyboard.** A small piano octave lighting the scale's notes, the key's root marked.
+
+### Choices made while building
+
+- No screen used SELECT + LEFT/RIGHT for anything else, so it is the key everywhere. Each screen besides PHRASE has one
+  view of its own. *(default)*
+- Note lengths leave out what playback decides at random or by count (`NTH`, `CHA`, `DEL`). *(default)*
+- A `CHD` chord is held to the scale the phrase itself sets (`SCA`/`SCG` at or above the step), as the note cell is.
+  *(default)*
+- SONG's map is at least 16 rows wide, so a short song does not fill the strip with a few big blocks. *(default)*
+- MODS draws a random LFO (`RND`, `DRK`) as a fixed stepped picture, and gives an envelope's sustain a quarter of the
+  width. *(default)*
+- TABLE's FX graph is the FX column the cursor is in, else FX1. *(default)*
+- The key bar holds 5 items instead of 4; those that do not fit are left out, as before. *(default)*
+- With the key bar on, a view hides the strip's SELECT HELP label: the bar says it, and the label covered the view.
+  *(default)*
 
 ## Platform and file effects
 

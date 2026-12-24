@@ -54,6 +54,28 @@ int folder_built_model(int index) {
     return -1;
 }
 
+namespace {
+std::string g_root;
+}
+void set_data_root(const std::string& root) { g_root = root; }
+const std::string& data_root() { return g_root; }
+
+void load_user_files() {
+    for (int i = 0, n = folder_built_count(); i < n; ++i) {   // folder_synth() calls info(), which reads data files
+        const FolderSynthInfo* f = folder_synth(folder_built_model(i));
+        if (!f || !f->rom) continue;
+        RomReport report;
+        f->rom->load(g_root + "/ROMS/" + f->rom->folder, report);
+    }
+}
+
+const char* folder_missing(int model) {
+    const FolderSynthInfo* f = folder_synth(model);
+    if (!f) return nullptr;
+    if (f->rom) return f->rom->ready() ? nullptr : "NEEDS YOUR ROM FILES IN THE ROMS FOLDER: SEE THE MANUAL";
+    return f->missing ? f->missing() : nullptr;
+}
+
 bool folder_is_candidate(int model) {
     const auto* b = find(model);
     return b && b->candidate;

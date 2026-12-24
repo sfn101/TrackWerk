@@ -20,10 +20,12 @@
 #include "ui/input_dispatcher.h"
 #include "ui/layout.h"
 #include "ui/studio.h"
+#include "studio/folder_synth.h"
 #include "ui/live_resample.h"
 #include "ui/sample_granular_recording.h"
 #include "ui/modules/oscilloscope.h"   // WAVEFORM_SIZE
 #include "ui/scale_io.h"              // seed_scale_bank
+#include "ui/chord_io.h"              // seed_chord_bank
 #include "ui/groove_io.h"             // seed_groove_bank
 #include "ui/settings_store.h"
 #include "ui/bundled_content.h"   // the demo songs and the lessons' samples
@@ -264,6 +266,28 @@ bool open_boot_project(const AppConfig& cfg, SongcoreHost& host) {
     return true;
 }
 
+// One file of content/: beside the program, or assets/content/ in the APK (SDL reads both through
+// SDL_RWFromFile). Capped at 64 MiB.
+bool read_bundled(const std::string& rel, std::string& out) {
+#ifdef __ANDROID__
+    const std::string base = "content/";
+#else
+    char* exeDir = SDL_GetBasePath();
+    const std::string base = std::string(exeDir ? exeDir : "") + "content/";
+    SDL_free(exeDir);
+#endif
+    SDL_RWops* rw = SDL_RWFromFile((base + rel).c_str(), "rb");
+    if (!rw) return false;
+    const Sint64 n = SDL_RWsize(rw);
+    bool ok = n >= 0 && n <= (Sint64{64} << 20);
+    if (ok) {
+        out.resize(static_cast<size_t>(n));
+        ok = n == 0 || SDL_RWread(rw, out.data(), 1, static_cast<size_t>(n)) == static_cast<size_t>(n);
+    }
+    SDL_RWclose(rw);
+    return ok;
+}
+
 // Creates the app folders at boot: a handheld user's first move is copying samples onto the card.
 void make_app_folders(const AppConfig& cfg, ui::FileSystem& filesystem) {
     if (const int moved = ui::move_old_preset_folders(filesystem); moved > 0)
@@ -299,9 +323,9 @@ void make_app_folders(const AppConfig& cfg, ui::FileSystem& filesystem) {
 }
 
 // settings.json, then config.json and the factory banks.
-// The factory scales and grooves, only into a folder with none, so a user's pruning is kept. At boot,
+// The factory scales, grooves and chords, only into a folder with none, so a user's pruning is kept. At boot,
 // and again when a folder is granted under the running app: on a fresh Android install that is after
-// boot, so boot alone left both folders empty until the next launch.
+// boot, so boot alone left the folders empty until the next launch.
 void seed_factory_files(ui::FileSystem& filesystem) {
     if (const int seeded = ui::seed_scale_bank(filesystem); seeded > 0)
         std::printf("files:   seeded %d factory scales in %s\n", seeded,
@@ -310,32 +334,16 @@ void seed_factory_files(ui::FileSystem& filesystem) {
     if (const int seeded = ui::seed_groove_bank(filesystem); seeded > 0)
         std::printf("files:   seeded %d factory grooves in %s\n", seeded,
                     filesystem.grooves_directory().c_str());
+
+    if (const int seeded = ui::seed_chord_bank(filesystem); seeded > 0)
+        std::printf("files:   seeded %d factory chords in %s\n", seeded,
+                    ui::chords_directory(filesystem).c_str());
 }
 
-// The release's demo songs and lesson samples, into Projects/ and Samples/ once per content version:
-// content/ beside the program, or assets/content/ in the APK (SDL reads both through SDL_RWFromFile).
+// The release's demo songs and lesson samples, into Projects/ and Samples/ once per content version.
 // Again when storage is first granted while running: a version counts as seen only once every file landed.
 void seed_bundled(ui::FileSystem& filesystem, ui::AppState& state) {
-#ifdef __ANDROID__
-    const std::string base = "content/";
-#else
-    char* exeDir = SDL_GetBasePath();
-    const std::string base = std::string(exeDir ? exeDir : "") + "content/";
-    SDL_free(exeDir);
-#endif
-    const int added = ui::seed_bundled_content(filesystem, state.settings.bundledContent,
-                                               [&](const std::string& rel, std::string& out) {
-        SDL_RWops* rw = SDL_RWFromFile((base + rel).c_str(), "rb");
-        if (!rw) return false;
-        const Sint64 n = SDL_RWsize(rw);
-        bool ok = n >= 0 && n <= (Sint64{64} << 20);
-        if (ok) {
-            out.resize(static_cast<size_t>(n));
-            ok = n == 0 || SDL_RWread(rw, out.data(), 1, static_cast<size_t>(n)) == static_cast<size_t>(n);
-        }
-        SDL_RWclose(rw);
-        return ok;
-    });
+    const int added = ui::seed_bundled_content(filesystem, state.settings.bundledContent, read_bundled);
     if (added) std::printf("content:  added %d bundled files (demo songs, lesson samples)\n", added);
 }
 
@@ -668,6 +676,8 @@ class FrameLoop {
     bool midiThru;
 
     Uint64 lastStatus = 0;
+    bool      loggedPlaying = false;   // what the last status line said
+    long long loggedLate    = -1;
 
     // The red status lines as last logged, so each failure is written once.
     std::string loggedStatus, loggedBrowserStatus;
@@ -1660,11 +1670,7 @@ void FrameLoop::frame_motion() {
             if (motionPage >= 0 && !(motionPage & 1) && !(page & 1) && was != is_) {
                 if (was >= 1000 && is_ >= 1000) dx = is_ > was ? 1 : -1;
                 else if (was < 1000 && is_ < 1000) {
-                    const auto a = static_cast<ui::ScreenType>(was), b = static_cast<ui::ScreenType>(is_);
-                    const int ra = ui::detail::screen_row(a), rb = ui::detail::screen_row(b);
-                    const int ca = ui::screen_column(a), cb = ui::screen_column(b);
-                    if (ra >= 0 && rb >= 0 && ra != rb) dy = rb > ra ? 1 : -1;
-                    else if (ca >= 0 && cb >= 0 && ca != cb) dx = cb > ca ? 1 : -1;
+                    ui::nav_slide(static_cast<ui::ScreenType>(was), static_cast<ui::ScreenType>(is_), dx, dy);
                 }
             }
             const T kind = is(F::UNSCII) || is(F::ANSI)     ? T::DISSOLVE
@@ -1712,6 +1718,11 @@ void FrameLoop::print_status(Uint64 now) {
     if (!cfg.console || now - lastStatus < 1000) return;
 
     lastStatus = now;
+    const bool      playing = host.is_playing();
+    const long long late    = engineRef.getBlockTiming().lateBlocks;
+    if (!cfg.consoleIsTerminal && playing == loggedPlaying && late == loggedLate) return;
+    loggedPlaying = playing;
+    loggedLate    = late;
     const ui::TrackPlayhead& t0 = state.playheads[0];
     const AudioEngine::BlockTiming bt = engineRef.getBlockTiming();
     std::printf(
@@ -1826,6 +1837,9 @@ int run(const AppConfig& cfg) {
 
     // Before the first load, so another install's absolute media paths are re-rooted onto ours.
     host.set_app_root(cfg.appRoot);
+    // Before the first folder synth is asked for: their data files and the user's ROMs live under it.
+    studio::set_data_root(cfg.appRoot);
+    studio::load_user_files();
 
     // Before the project loads, so an EXTERNAL instrument is routed from its first note.
     host.set_midi_out(cfg.midiOut);
@@ -1867,6 +1881,9 @@ int run(const AppConfig& cfg) {
     log_startup_phase("app folders preparation begin");
     make_app_folders(cfg, filesystem);
     log_startup_phase("app folders preparation ready");
+
+    // The CHORD screen's built-in sounds: content/Preview/Chords and two made in code, held for good.
+    engineRef.chord_preview().install(pt::load_chord_preview_sounds(read_bundled));
 
     // SETTINGS > SCREEN sizes the canvas, so it is read before the window, texture and canvas exist.
     {

@@ -34,6 +34,7 @@
 #include "ui/modules/midi_settings.h"   // AudioLoad
 #include "ui/modules/theme_editor.h"
 #include "ui/modules/settings_editor.h"
+#include "ui/modules/strip_views.h"
 #include "ui/first_beat.h"
 #include "ui/platform_caps.h"
 #include "ui/playhead.h"
@@ -164,6 +165,12 @@ struct AppState {
     int scaleCursorRow    = 0;
     // SCALE's NAME row only; selection and clipboard see one column of degrees.
     int scaleCursorColumn = 0;
+    int chordCursorRow    = 0;
+    int chordCursorColumn = 0;   // CHORD's NAME row only
+    int chordVoicing      = 0;   // the VOICING row: how START lays the chord out. Never saved
+    int chordCleared      = 7;   // the last note A+B cleared, which A on a `--` row brings back
+    int chordSound        = 0;   // CHORD's SOUND row: a built-in sound (pt::CHORD_SOUND_NAMES), or INST after them
+    int chordKeyCursor    = 0;   // CHORD's KEYS row: which key, +0..+36 above the root
 
     // Walks the row table in ui/instrument_row_layout.h.
     int instrumentCursorRow    = 0;
@@ -210,11 +217,19 @@ struct AppState {
     // Which slot of each pool is being edited.
     int currentPhrase     = 0;
     PhraseOverview phraseOverview = PhraseOverview::AUDIO;
+    // The other screens whose top strip shows its own view, a bit per ScreenType. Never saved.
+    uint32_t stripViews = 0;
+    // What INSTRUMENT's and MODS' views show, read back by EngineFeed only while they are up.
+    std::vector<float> stripWave;
+    int    stripFrames   = 0;
+    float  stripPosition = -1.f;
+    ModDot stripMod;
     int currentChain      = 0;
     int currentInstrument = 0;
     int currentTable      = 0;
     int currentGroove     = 0;
     int currentScale      = 0;   // which of the 16 slots the SCALE screen is showing, 0-15
+    int currentChord      = 0;   // which of the song's 64 chords the CHORD screen is showing
 
     // ── Playback, read back each frame ───────────────────────────────────────────────────────────
     // One playhead per track, each independent (ui/playhead.h).
@@ -304,7 +319,9 @@ struct AppState {
         LOAD_STUDIO_FX,     // a .ptfx into the independent Studio FX group
         LOAD_STUDIO_MASTER, // a .ptmaster into the independent mastering group
         LOAD_GRANULAR_SAMPLE, // audio, with existing long-WAV Crop support
-        LOAD_GRANULAR_PRESET  // .ptgrain settings or explicit relative sample patch
+        LOAD_GRANULAR_PRESET, // .ptgrain settings or explicit relative sample patch
+        LOAD_CHORD,           // a .ptc into the chord the CHORD screen is showing
+        LOAD_HARMONY_CHORD    // a .ptc into bank 3 or 4 for Studio's Harmony — and back to it
     };
     BrowserPurpose browserPurpose = BrowserPurpose::LOAD_SOURCE;
 
@@ -508,6 +525,11 @@ inline bool modal_backdrop_active(const AppState& s) {
 inline bool full_screen_module(const AppState& s) {
     return s.currentScreen == ScreenType::FILE_BROWSER ||
            (s.currentScreen == ScreenType::SAMPLE_EDITOR && !s.eq.isOpen);
+}
+
+// Has the screen's own top strip view been picked over AUDIO? PHRASE has `phraseOverview` instead.
+inline bool strip_view_on(const AppState& s) {
+    return strip_view_screen(s.currentScreen) && (s.stripViews >> static_cast<int>(s.currentScreen) & 1u);
 }
 
 // Keep `row` inside SONG's 16-row window.

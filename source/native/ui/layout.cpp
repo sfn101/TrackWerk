@@ -40,6 +40,11 @@ bool phrase_overview_visible(const AppState& s) {
            s.phraseOverview != PhraseOverview::AUDIO && s.currentPhrase >= 0 &&
            static_cast<size_t>(s.currentPhrase) < s.project->phrases.size();
 }
+
+// Is the strip showing the screen's own view instead of the oscilloscope?
+bool own_strip_view(const AppState& s) {
+    return phrase_overview_visible(s) || (s.project && strip_view_on(s) && !editor_overlay_up(s));
+}
 }  // namespace
 
 void TrackerLayout::draw(Canvas& c, const AppState& s) {
@@ -386,14 +391,22 @@ void TrackerLayout::draw_full_screen(Canvas& c, const AppState& s) {
     draw_confirm_dialog(c, s.confirm, t);
 }
 
-// ─── The oscilloscope or Phrase overview ──────────────────────────────────────────────────────────
+namespace {
+const songcore::Instrument& current_instrument(const AppState& s);
+TableState table_state(const AppState& s);
+ScaleState scale_state(const AppState& s);
+}  // namespace
+
+// ─── The oscilloscope or the screen's own view ──────────────────────────────────────────────────────────
 void TrackerLayout::draw_scope_strip(Canvas& c, const AppState& s, int y, int h) {
     const Theme& t = s.theme;
 
     if (phrase_overview_visible(s)) {
         PhraseOverviewState view{s.project->phrases[static_cast<size_t>(s.currentPhrase)],
                                  s.playheads, t, s.phraseOverview, s.cursorRow};
-        view.height = h;
+        view.height  = h;
+        view.width   = scope_width();
+        view.project = s.project;
         if (s.selection.active) {
             const auto bounds = s.selection.bounds();
             view.selectedFirst = bounds.topLeftRow;
@@ -401,6 +414,27 @@ void TrackerLayout::draw_scope_strip(Canvas& c, const AppState& s, int y, int h)
         }
         phraseEditor_.draw_overview(c, SIDE_SPACER, y, view);
         return;
+    }
+    if (own_strip_view(s)) {
+        const StripFrame f{SIDE_SPACER, y, scope_width(), h};
+        const int modSlot = s.modCursorPair * 2 + s.modCursorSide;
+        switch (s.currentScreen) {
+            case ScreenType::SONG:
+                draw_song_strip(c, f, t, *s.project, s.songScrollPosition + s.cursorRow, s.cursorColumn, s.playheads);
+                return;
+            case ScreenType::CHAIN:
+                draw_chain_strip(c, f, t, *s.project, s.currentChain, s.cursorRow, s.playheads);
+                return;
+            case ScreenType::INSTRUMENT:
+                draw_sample_strip(c, f, t, {current_instrument(s), s.stripWave, s.stripFrames, s.stripPosition});
+                return;
+            case ScreenType::MODS:
+                draw_mod_strip(c, f, t, current_instrument(s).modSlots[static_cast<size_t>(modSlot)], modSlot, s.stripMod);
+                return;
+            case ScreenType::TABLE: draw_table_strip(c, f, table_state(s)); return;
+            case ScreenType::SCALE: draw_scale_strip(c, f, scale_state(s)); return;
+            default: break;
+        }
     }
 
     oscilloscope_.draw_sized(c, SIDE_SPACER, y, scope_width(), h, scope_state(s));
@@ -532,6 +566,20 @@ GrooveState groove_state(const AppState& s) {
     gs.quantize     = s.grooveQuantize;
     gs.theme        = s.theme;
     return gs;
+}
+
+ChordState chord_state(const AppState& s) {
+    ChordState cs{s.project->chords[static_cast<size_t>(s.currentChord)]};
+    cs.slot         = s.currentChord;
+    cs.voicing      = s.chordVoicing;
+    cs.sound        = s.chordSound;
+    cs.usedOn       = chord_usage(*s.project, s.currentChord);
+    cs.keyCursor    = s.chordKeyCursor;
+    cs.scaleMask    = chord_scale_mask(*s.project);
+    cs.cursorRow    = s.chordCursorRow;
+    cs.cursorColumn = s.chordCursorColumn;
+    cs.theme        = s.theme;
+    return cs;
 }
 
 ScaleState scale_state(const AppState& s) {
@@ -702,6 +750,7 @@ void TrackerLayout::draw_editor(Canvas& c, const AppState& s, int x, int y, int 
         case ScreenType::TABLE:      tableModule_.draw(c, x, y, table_state(s)); break;
         case ScreenType::GROOVE:     grooveModule_.draw(c, x, y, groove_state(s)); break;
         case ScreenType::SCALE:      scaleModule_.draw(c, x, y, scale_state(s)); break;
+        case ScreenType::CHORD:      chordModule_.draw(c, x, y, chord_state(s)); break;
         case ScreenType::INSTRUMENT: instrumentEditor_.draw(c, x, y, instrument_state(s)); break;
         case ScreenType::INST_POOL:  instrumentPool_.draw(c, x, y, pool_state(s)); break;
         case ScreenType::MODS:       modulation_.draw(c, x, y, mods_state(s)); break;
@@ -753,7 +802,7 @@ bool TrackerLayout::has_falling_meters(const AppState& s) const {
     if (vt != VisualizerType::SPECTRUM && vt != VisualizerType::SPECTRUM_PEAKS) return false;
     if (full_screen_module(s) || s.helpOpen || s.helpFull) return false;
     if (s.currentScreen == ScreenType::VISUALIZER && !editor_overlay_up(s) && !visualizer_.bars_at_rest()) return true;
-    return !phrase_overview_visible(s) && !oscilloscope_.bars_at_rest();
+    return !own_strip_view(s) && !oscilloscope_.bars_at_rest();
 }
 
 // ─── The status line, top-left of the scope strip ────────────────────────────────────────────────
@@ -761,7 +810,9 @@ void TrackerLayout::draw_status_line(Canvas& c, const AppState& s, int scopeY) c
     if (draw_chord_hint(c, s, scopeY)) return;
     if (s.statusMessage.empty()) {
         statusShown_.clear();   // the same message later enters again
-        if (s.settings.helpMode != static_cast<int>(HelpMode::OFF)) {
+        // The key bar says it too, and the strip it shortens leaves no room above a view.
+        const bool said = key_bar_shown(s) && own_strip_view(s);
+        if (s.settings.helpMode != static_cast<int>(HelpMode::OFF) && !said) {
             shaded_label(c, "SELECT HELP", SIDE_SPACER + 10, scopeY + 10, s.theme.textParam, s.theme.background, 12);
             // A newcomer on an empty song learns that a guided start exists, until it was finished
             // once (firstBeatDone). Never while it runs, never with help switched OFF.
@@ -816,8 +867,9 @@ bool TrackerLayout::draw_chord_hint(Canvas& c, const AppState& s, int scopeY) co
         const songcore::Phrase&     ph   = p.phrases[static_cast<size_t>(s.currentPhrase)];
         const songcore::PhraseStep& step = ph.steps[static_cast<size_t>(s.cursorRow)];
         const int                   slot = (col - 3) / 2;
-        if (songcore::step_fx_type(step, slot) != songcore::FX_CHD) return false;
-        value = songcore::step_fx_value(step, slot);
+        const int type = songcore::step_fx_type(step, slot);
+        if (!songcore::is_chord_fx(type)) return false;
+        value = songcore::chord_ref(type, songcore::step_fx_value(step, slot));
         if (!songcore::note_is_pitch(step.note)) {
             where = "NEEDS A NOTE ON THIS ROW";
         } else {
@@ -833,8 +885,8 @@ bool TrackerLayout::draw_chord_hint(Canvas& c, const AppState& s, int scopeY) co
             p.tables[static_cast<size_t>(s.currentTable)].rows[static_cast<size_t>(s.tableCursorRow)];
         const int slot = (col - 4) / 2;
         const int type = slot == 0 ? r.fx1Type : slot == 1 ? r.fx2Type : r.fx3Type;
-        if (type != songcore::FX_CHD) return false;
-        value = slot == 0 ? r.fx1Value : slot == 1 ? r.fx2Value : r.fx3Value;
+        if (!songcore::is_chord_fx(type)) return false;
+        value = songcore::chord_ref(type, slot == 0 ? r.fx1Value : slot == 1 ? r.fx2Value : r.fx3Value);
         // The row's transpose moves the note the chord is built on: 00-7F up, 80-FF down.
         const int tsp = r.transpose < 0x80 ? r.transpose : r.transpose - 256;
         root = std::max(0, std::min(127, 60 + tsp));
@@ -842,7 +894,7 @@ bool TrackerLayout::draw_chord_hint(Canvas& c, const AppState& s, int scopeY) co
         return false;
     }
 
-    std::string head  = std::string(songcore::chord_name(value)) + "  " + songcore::chord_layout_name(value);
+    std::string head  = songcore::chord_name(p, value) + "  " + songcore::chord_layout_name(value);
     std::string notes = where;
     if (where.empty()) {
         if (s.currentScreen == ScreenType::PHRASE) {
@@ -852,7 +904,7 @@ bool TrackerLayout::draw_chord_hint(Canvas& c, const AppState& s, int scopeY) co
             notes = "ON " + songcore::note_name(songcore::note_from_midi(root)) + ":";
         }
         int semis[songcore::CHORD_MAX_NOTES];
-        const int n = songcore::chord_notes(value, root, scale, key, semis);
+        const int n = songcore::chord_notes(songcore::song_chord_shape(p, value), value, root, scale, key, semis);
         for (int i = 0; i < n; ++i) {
             if (!notes.empty()) notes += ' ';
             notes += songcore::note_name(songcore::note_from_midi(root + semis[i]));

@@ -1,0 +1,21 @@
+The CHORD screen's preview sounds: sources and licences
+
+The app plays these when START previews a chord (SOUND row). They are not copied into your folders.
+
+piano-c4.wav, piano-c6.wav     Grand Piano, Steinway B (sustain pedal down)
+bowed-c4.wav, bowed-c5.wav     Psaltery, bowed (long bow)
+organ-c4.wav, organ-c6.wav     Pipe Organ, quiet manual
+harp-d4.wav, harp-c5.wav       Concert Harp
+vibes-d4.wav, vibes-c5.wav     Vibraphone, soft mallets
+
+  Versilian Community Sample Library (VCSL), https://github.com/sgossner/VCSL, CC0 1.0 (public domain).
+  Trimmed, mono, normalised; organ and bowed carry a crossfaded loop in a `smpl` chunk.
+
+violin-c4.wav, violin-c6.wav     Solo Violin, arco with vibrato
+strings-c4.wav, strings-d5.wav   Viola Section, sustained with vibrato
+
+  Versilian Studios Chamber Orchestra 2, Community Edition (VSCO 2 CE),
+  https://github.com/sgossner/VSCO-2-CE, CC0 1.0 (public domain).
+  Trimmed, mono, normalised, with a crossfaded loop in a `smpl` chunk.
+
+E.PIANO and PAD are made by TrackWerk's own code at start.

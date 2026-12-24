@@ -3,9 +3,11 @@
 
 #include <cstdlib>
 
+#include "songcore/chords.h"
 #include "songcore/scales.h"
 #include "ui/helpers.h"
 #include "ui/modules/oscilloscope.h"
+#include "ui/modules/strip_views.h"
 #include "ui/step_grid.h"
 
 #include <algorithm>
@@ -84,12 +86,12 @@ void PhraseEditHistory::clear() {
 
 void PhraseEditorModule::draw_overview(Canvas& c, int x, int y, const PhraseOverviewState& s) const {
     const Theme& t = s.theme;
-    constexpr int width = OscilloscopeModule::WIDTH;
-    const int height = s.height;
-    constexpr int slotWidth = 28, slots = songcore::PHRASE_ROWS;
-    constexpr int plotWidth = slots * slotWidth;
+    const int width = s.width > 0 ? s.width : OscilloscopeModule::WIDTH, height = s.height;
+    const StripFrame frame{x, y, width, height};
+    constexpr int slots = songcore::PHRASE_ROWS;
+    const int slotWidth = frame.plot_width() / slots, plotWidth = slots * slotWidth;
     // At 70 px: the plot from y+28 to y+61, the status line above it; a shorter strip scales both.
-    const int left = x + 10, top = y + height * 28 / 70, baseline = y + height - 9;
+    const int left = frame.left(), top = frame.top(), baseline = frame.baseline();
     const int plot = baseline - top;   // 33 at 70 px
     const bool velocity = s.view == PhraseOverview::VELOCITY;
     c.panel_rect(x, y, width, height, t.vizBackground, with_alpha(t.textParam,.18f), 4);
@@ -104,6 +106,25 @@ void PhraseEditorModule::draw_overview(Canvas& c, int x, int y, const PhraseOver
         if (notes[step] < 0) continue;
         low = std::min(low, notes[step]);
         high = std::max(high, notes[step]);
+    }
+    // A CHD step's other notes, as playback stacks them.
+    int chords[slots][songcore::CHORD_MAX_NOTES] = {}, chordCount[slots] = {};
+    for (int step = 0; step < count && !velocity; ++step) {
+        if (notes[step] < 0) continue;
+        const PhraseStep played = songcore::as_played(s.phrase.steps[step]);
+        int chord = -1;
+        for (int slot = 1; slot <= 3; ++slot)
+            if (songcore::step_fx_type(played, slot) == songcore::FX_CHD) chord = songcore::step_fx_value(played, slot);
+        if (chord < 0 || !s.project) continue;
+        const songcore::NoteScale scale = songcore::phrase_note_scale(*s.project, s.phrase, step, played.instrument);
+        const int root = scale.snap(notes[step]);
+        chordCount[step] = songcore::chord_notes(songcore::song_chord_shape(*s.project, chord), chord, root, scale.scale,
+                                                  scale.key, chords[step]);
+        for (int i = 0; i < chordCount[step]; ++i) {
+            chords[step][i] += root;
+            low = std::min(low, chords[step][i]);
+            high = std::max(high, chords[step][i]);
+        }
     }
     for (const auto& head : s.playheads)
         if (head.phraseId == s.phrase.id && head.step >= 0 && head.step < slots) ++playing[head.step];
@@ -130,7 +151,25 @@ void PhraseEditorModule::draw_overview(Canvas& c, int x, int y, const PhraseOver
     for (int guide : {top + plot * 9 / 33, top + plot * 17 / 33, top + plot * 25 / 33, baseline + 1})
         c.fill_rect(left, guide, plotWidth, 1, with_alpha(t.textParam,.22f));
 
-    int previousX = -1, previousY = -1;
+    if (!velocity) {
+        // Each note a bar for as long as it lasts: a bright head, then its tail.
+        NoteBar bars[slots];
+        const int n = phrase_note_bars(s.phrase, bars);
+        for (int i = 0; i < n; ++i) {
+            const NoteBar& bar = bars[i];
+            if (notes[bar.step] < 0) continue;
+            const float dim = hop < 0 || bar.step < hop ? 1.f : .36f;
+            const int x0 = left + bar.start * slotWidth / songcore::TICS_PER_STEP + 2;
+            const int x1 = std::max(x0 + 2, left + bar.end * slotWidth / songcore::TICS_PER_STEP - 1);
+            const auto lane = [&](int pitch) {
+                const int py = baseline - 3 - std::clamp(pitch - bottomPitch, 0, range) * (plot - 11) / range;
+                c.fill_rect(x0, py - 1, x1 - x0, 3, with_alpha(t.vizWave, .5f * dim));
+                c.fill_rect(x0, py - 1, std::min(9, x1 - x0), 3, with_alpha(t.vizWave, dim));
+            };
+            if (!chordCount[bar.step]) lane(notes[bar.step]);
+            for (int k = 0; k < chordCount[bar.step]; ++k) lane(chords[bar.step][k]);
+        }
+    }
     for (int step = 0; step < slots; ++step) {
         const int mid = left + step * slotWidth + slotWidth / 2;
         const bool reached = hop < 0 || step < hop;
@@ -142,18 +181,20 @@ void PhraseEditorModule::draw_overview(Canvas& c, int x, int y, const PhraseOver
             } else {
                 c.fill_rect(mid - 1, baseline, 3, 1, with_alpha(t.textEmpty,.6f));
             }
-            previousX = -1;
         } else if (velocity) {
             const int value = std::clamp(s.phrase.steps[step].volume, 0, 127);
             const int bar = std::max(2, value * (plot - 9) / 127);
             c.fill_rect(mid - 6, baseline - bar + 1, 13, bar, ink);
-        } else {
-            const int point = baseline - 3 - std::clamp(notes[step] - bottomPitch, 0, range) * (plot - 11) / range;
-            if (reached && previousX >= 0)
-                c.line(previousX, previousY, mid, point, with_alpha(t.vizWave,.48f));
-            c.fill_rect(mid - 5, point - 1, 11, 3, ink);
-            previousX = reached ? mid : -1;
-            previousY = point;
+        }
+        // Under the step, a mark for each FX slot that holds a command; faint = switched off.
+        if (step < count) {
+            const PhraseStep& cell = s.phrase.steps[step];
+            const PhraseStep played = songcore::as_played(cell);
+            for (int slot = 1; slot <= 3; ++slot)
+                if (songcore::step_fx_type(cell, slot) != songcore::FX_NONE)
+                    c.fill_rect(mid + slot * 7 - 16, baseline + 4, 5, 3,
+                                with_alpha(t.textValue, songcore::step_fx_type(played, slot) == songcore::FX_NONE ? .3f
+                                                        : reached ? 1.f : .5f));
         }
     }
 

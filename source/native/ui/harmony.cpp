@@ -51,19 +51,48 @@ constexpr const char* kRows[] = {
     "ROOT","SHAPE","VOICING","STRUM","GENERATE","LOOP","WRITE PHRASE"
 };
 constexpr int kSlot = 5;
+constexpr int kShape = 7;
 constexpr int kGenerate = 10;
 constexpr int kLoop = 11;
 constexpr int kWrite = 12;
 
 int wrap(int n, int count) { return (n % count + count) % count; }
 
-int closest_inversion(const HarmonySlot& previous, int note, int shape) {
+// The song's chord for a CHD byte; with no song, the built-in shape.
+songcore::ChordShape shape_of(const songcore::Project* p, int chord) {
+    return p ? songcore::song_chord_shape(*p, chord)
+             : songcore::chord_shape(songcore::Chord(songcore::chord_ref_slot(chord)));
+}
+
+void voicing(const songcore::Project* p, int chord, int out[4]) { songcore::chord_voicing(shape_of(p, chord), chord, out); }
+
+std::string chord_name(const songcore::Project* p, int chord) {
+    if (!p) return songcore::Chord(songcore::chord_ref_slot(chord)).name;
+    const int bank = songcore::chord_ref_slot(chord) / songcore::CHORD_BANK_SIZE;   // CH2-CH4 say so
+    return (bank ? std::string(songcore::effect_name(songcore::chord_fx_for_bank(bank))) + " " : std::string()) +
+           songcore::chord_name(*p, chord);
+}
+
+bool slot_empty(const songcore::Project* p, int slot) {
+    return p && slot < int(p->chords.size()) && songcore::chord_slot_empty(p->chords[static_cast<size_t>(slot)]);
+}
+
+// SHAPE steps through all 64 chords, over the empty ones.
+int next_shape(const songcore::Project* p, int slot, int d) {
+    for (int step = 1; step <= songcore::POOL_CHORDS; ++step) {
+        const int candidate = wrap(slot + d * step, songcore::POOL_CHORDS);
+        if (!slot_empty(p, candidate)) return candidate;
+    }
+    return slot;
+}
+
+int closest_inversion(const songcore::Project* p, const HarmonySlot& previous, int note, int shape) {
     int from[4];
-    songcore::chord_voicing(previous.chord, from);
+    voicing(p, previous.chord, from);
     int result = 0, best = 1000;
     for (int inversion = 0; inversion < 4; ++inversion) {
         int to[4];
-        songcore::chord_voicing(shape | inversion, to);
+        voicing(p, shape | inversion, to);
         int distance = 0;
         for (int i = 0; i < 4; ++i) distance += std::abs(previous.note + from[i] - note - to[i]);
         if (distance < best) { best = distance; result = inversion; }
@@ -89,7 +118,7 @@ int next_instrument(int id, int direction, const songcore::SongcoreHost& host) {
 
 void initialize(HarmonyState& h, int instrument, const songcore::SongcoreHost& host) {
     h.instrument = available(instrument,host) ? instrument : next_instrument(instrument,1,host);
-    harmony_load(h, false);
+    harmony_load(h, false, &host.project());
     h.initialized = true;
 }
 
@@ -110,7 +139,7 @@ bool harmony_supported(const songcore::Instrument& instrument) {
            (!instrument.sampleFilePath || studio::uri_code(instrument.sampleFilePath->c_str()) < 0);
 }
 
-void harmony_load(HarmonyState& h, bool keepLocks) {
+void harmony_load(HarmonyState& h, bool keepLocks, const songcore::Project* project) {
     const auto& recipe = kRecipes[h.style][h.preset];
     for (int i = 0; i < h.count; ++i) {
         auto& slot = h.slots[i];
@@ -118,7 +147,7 @@ void harmony_load(HarmonyState& h, bool keepLocks) {
         const int recipeSlot = i % 4;
         const int note = 48 + wrap(h.key + recipe.roots[recipeSlot], 12);
         const int shape = recipe.shapes[recipeSlot] << 4;
-        slot = {note, shape | (i ? closest_inversion(h.slots[i-1], note, shape) : 0), false};
+        slot = {note, shape | (i ? closest_inversion(project, h.slots[i-1], note, shape) : 0), false};
     }
 }
 
@@ -136,10 +165,36 @@ bool harmony_fill_phrase(const HarmonyState& h, songcore::Phrase& phrase) {
         step.note = songcore::note_from_midi(h.slots[i].note);
         step.instrument = h.instrument;
         step.volume = 0x7f;
-        step.fx1Type = songcore::FX_CHD;
-        step.fx1Value = h.slots[i].chord;
+        const int slot = songcore::chord_ref_slot(h.slots[i].chord);
+        step.fx1Type = songcore::chord_fx_for_bank(slot / songcore::CHORD_BANK_SIZE);
+        step.fx1Value = (slot % songcore::CHORD_BANK_SIZE) << 4 | (h.slots[i].chord & 15);
         if (h.strum) { step.fx2Type = songcore::FX_ARC; step.fx2Value = h.strum; }
     }
+    return true;
+}
+
+bool harmony_take_chord(HarmonyState& h, songcore::Project& p, songcore::Chord chord) {
+    for (int i = int(p.chords.size()); i < songcore::POOL_CHORDS; ++i) p.chords.emplace_back(i);
+    const int first = 2 * songcore::CHORD_BANK_SIZE;
+    int target = -1;
+    for (int i = first; i < songcore::POOL_CHORDS && target < 0; ++i) {
+        const auto& c = p.chords[static_cast<size_t>(i)];
+        if (c.name == chord.name && c.notes == chord.notes) target = i;
+    }
+    for (int i = first; i < songcore::POOL_CHORDS && target < 0; ++i)
+        if (songcore::chord_slot_empty(p.chords[static_cast<size_t>(i)])) target = i;
+    if (target < 0) {
+        h.status = "Banks 3 and 4 are full. Free a slot on the CHORD screen.";
+        return false;
+    }
+    chord.id = p.chords[static_cast<size_t>(target)].id;
+    p.chords[static_cast<size_t>(target)] = chord;
+    auto& slot = h.slots[h.slot];
+    slot.chord = target << 4 | (slot.chord & 15);
+    static const char HEX[] = "0123456789ABCDEF";
+    h.status = (chord.name.empty() ? std::string("Chord") : chord.name) + " is now " +
+               songcore::effect_name(songcore::chord_fx_for_bank(target / songcore::CHORD_BANK_SIZE)) + " " +
+               HEX[target % songcore::CHORD_BANK_SIZE] + "y.";
     return true;
 }
 
@@ -169,16 +224,19 @@ bool harmony_button(const ButtonEvent& event, AppState& s, songcore::SongcoreHos
             harmony_stop(h, host);
             h.seed ^= h.seed << 13; h.seed ^= h.seed >> 17; h.seed ^= h.seed << 5;
             h.preset = (h.preset + 1 + h.seed % 7) % 8;
-            harmony_load(h, true);
+            harmony_load(h, true, &host.project());
             const int change = 1 + ((h.seed >> 8) % (h.count - 2));
             auto& varied = h.slots[change];
             if (!varied.locked) {
                 const bool ambient = h.style == 5;
                 const int shape = (ambient ? 11 : 8) << 4;
                 if (!ambient) varied.note = 48 + wrap(h.slots[change+1].note + 7,12);
-                varied.chord = shape | closest_inversion(h.slots[change-1], varied.note, shape);
+                varied.chord = shape | closest_inversion(&host.project(), h.slots[change-1], varied.note, shape);
             }
             h.status = "Variation ready. Locked slots kept.";
+        } else if (h.cursor == kShape) {
+            harmony_stop(h, host);
+            h.loadChord = true;
         } else if (h.cursor == kLoop && h.loop) {
             harmony_stop(h, host);
         } else if (h.cursor == kSlot || h.cursor == kLoop || h.cursor == kWrite) {
@@ -238,13 +296,13 @@ bool harmony_button(const ButtonEvent& event, AppState& s, songcore::SongcoreHos
             for (auto& entry : h.slots) entry.note = std::clamp(entry.note+d, 24, 83);
             break;
         }
-        case 1: h.style = wrap(h.style+d, std::size(kStyles)); h.preset = 0; harmony_load(h,false); break;
-        case 2: h.preset = wrap(h.preset+d,8); harmony_load(h,false); break;
+        case 1: h.style = wrap(h.style+d, std::size(kStyles)); h.preset = 0; harmony_load(h,false,&host.project()); break;
+        case 2: h.preset = wrap(h.preset+d,8); harmony_load(h,false,&host.project()); break;
         case 3: h.instrument = next_instrument(h.instrument,d,host); break;
-        case 4: h.count = h.count == 4 ? 8 : 4; h.slot = std::min(h.slot,h.count-1); harmony_load(h,true); break;
+        case 4: h.count = h.count == 4 ? 8 : 4; h.slot = std::min(h.slot,h.count-1); harmony_load(h,true,&host.project()); break;
         case kSlot: h.slot = wrap(h.slot+d,h.count); break;
         case 6: slot.note = std::clamp(slot.note+d,24,83); break;
-        case 7: slot.chord = (wrap((slot.chord>>4)+d,16)<<4) | (slot.chord&15); break;
+        case kShape: slot.chord = next_shape(&host.project(), songcore::chord_ref_slot(slot.chord), d) << 4 | (slot.chord&15); break;
         case 8: slot.chord = (slot.chord&0xf0) | wrap((slot.chord&15)+d,16); break;
         case 9: h.strum = wrap(h.strum+d,5); break;
         default: break;
@@ -282,10 +340,10 @@ void harmony_panel(Canvas& c, int x, int y, int w, int h, const Theme& t, Argb e
 }
 
 // The chord's degree in the key: "I", "ii", "bVII" … (lower case for minor and diminished chords).
-std::string degree(int key, const HarmonySlot& slot) {
+std::string degree(const songcore::Project* p, int key, const HarmonySlot& slot) {
     static constexpr const char* names[] = {"I","bII","II","bIII","III","IV","#IV","V","bVI","VI","bVII","VII"};
     std::string d = names[wrap(slot.note - key, 12)];
-    const std::string chord = songcore::chord_name(slot.chord);
+    const std::string chord = chord_name(p, slot.chord);
     if (chord.find("MINOR") != std::string::npos || chord.find("DIMINISHED") != std::string::npos)
         for (auto& ch : d) if (ch != 'b' && ch != '#') ch = static_cast<char>(ch - 'A' + 'a');
     if (chord.find("DIMINISHED") != std::string::npos) d += "o";
@@ -294,9 +352,10 @@ std::string degree(int key, const HarmonySlot& slot) {
 
 // One octave from C as a piano: seven white keys, five narrow black keys over them; the chord's
 // pitch classes are lit.
-void mini_keys(Canvas& c, int x, int y, int whiteW, const HarmonySlot& slot, const Theme& t, Argb lit) {
+void mini_keys(Canvas& c, const songcore::Project* p, int x, int y, int whiteW, const HarmonySlot& slot,
+               const Theme& t, Argb lit) {
     int notes[4];
-    songcore::chord_voicing(slot.chord, notes);
+    voicing(p, slot.chord, notes);
     bool on[12] = {};
     for (int n : notes) on[wrap(slot.note + n, 12)] = true;
     static constexpr int whites[7] = {0, 2, 4, 5, 7, 9, 11};
@@ -349,12 +408,12 @@ void harmony_draw(Canvas& c, const AppState& s) {
         c.panel_rect(x, y, cardW, cardH, face, focus ? accent : with_alpha(muted, .3f), 4);
         if (focus && h.cursor == kSlot) c.mark_cursor(x, y, cardW, cardH);
         const std::string name = root_name(slot.note).substr(0, root_name(slot.note).size() - 1) + " " +
-                                 songcore::chord_name(slot.chord);
-        c.draw_label(degree(h.key, slot), x + 7, y + 4, focus ? accent : muted, 12);
+                                 chord_name(s.project, slot.chord);
+        c.draw_label(degree(s.project, h.key, slot), x + 7, y + 4, focus ? accent : muted, 12);
         if (slot.locked) padlock(c, x + cardW - 15, y + 5, focus ? accent : muted);
         c.draw_label(Canvas::clip_label(name, cardW - 14, compact ? 12 : 14), x + 7, y + (compact ? 20 : 22),
                      focus ? ink : mix_rgb(ink, muted, 30), compact ? 12 : 14);
-        if (!compact) mini_keys(c, x + 7, y + 46, 14, slot, t, focus ? accent : mix_rgb(accent, muted, 35));
+        if (!compact) mini_keys(c, s.project, x + 7, y + 46, 14, slot, t, focus ? accent : mix_rgb(accent, muted, 35));
         if (i == h.sounding) {
             const int width = 18 + std::abs((s.blinkPhaseMs / 8) % 120 - 60);
             c.fill_rect(x + 4, y + cardH - 5, std::min(width, cardW - 8), 3, accent);
@@ -369,7 +428,8 @@ void harmony_draw(Canvas& c, const AppState& s) {
     const std::array<std::string,13> values{{
         kNotes[h.key],kStyles[h.style],kRecipes[h.style][h.preset].name,instrumentName,
         std::to_string(h.count) + " slots",std::to_string(h.slot+1),
-        root_name(slot.note),songcore::chord_name(slot.chord),songcore::chord_layout_name(slot.chord),
+        root_name(slot.note),h.cursor == kShape ? chord_name(s.project, slot.chord) + "  A: File" : chord_name(s.project, slot.chord),
+        songcore::chord_layout_name(slot.chord),
         h.strum ? std::to_string(h.strum)+" ticks" : "Off",
         "A: New variation",h.loop?"A: Stop":"A: Preview",h.confirm?"A: Confirm":"A: Fill empty phrase"
     }};
@@ -398,7 +458,7 @@ void harmony_draw(Canvas& c, const AppState& s) {
     if (!h.sparkUntil) {
         const auto& shown = h.sounding >= 0 ? h.slots[h.sounding] : slot;
         int notes[4];
-        songcore::chord_voicing(shown.chord, notes);
+        voicing(s.project, shown.chord, notes);
         c.draw_label("VOICING", 440, 272, accent, 12);
         c.draw_label(Canvas::clip_label(songcore::chord_layout_name(shown.chord), 100, 12),
                      610 - Canvas::label_width(Canvas::clip_label(songcore::chord_layout_name(shown.chord), 100, 12), 12),

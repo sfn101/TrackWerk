@@ -21,6 +21,7 @@
 12. [TABLE Screen](#12-table-screen)
 13. [GROOVE Screen](#13-groove-screen)
 14. [SCALE Screen](#14-scale-screen)
+14a. [CHORD Screen](#14a-chord-screen)
 15. [MODULATION Screen](#15-modulation-screen)
 16. [MIXER Screen](#16-mixer-screen)
 17. [EFFECTS Screen](#17-effects-screen)
@@ -234,12 +235,14 @@ Row 0  PERFORM   PERFORM    SCALE    INST POOL   PERFORM
 Row 1  PROJ       PROJ      GROOVE     MODS       PROJ
 Row 2  SONG      CHAIN     PHRASE     INST       TABLE
 Row 3  MIXER     MIXER     MIXER      MIXER      MIXER
-Row 4  EFFECTS   EFFECTS   EFFECTS    EFFECTS    EFFECTS
+Row 4  EFFECTS   EFFECTS   CHORD      EFFECTS    EFFECTS
 ```
 
 > **SCALE** and **INST POOL** (Row 0) only appear in column 2 and 3 respectively; the rest of Row 0 is **PERFORM**.  
 > **GROOVE** and **MODS** (Row 1) only appear in column 2 and 3 respectively; the rest of Row 1 is **PROJECT**.  
-> **MIXER** and **EFFECTS** (rows 3–4) fill every column, so **R + DOWN** reaches them from any screen on Row 2.  
+> **MIXER** (Row 3) fills every column, so **R + DOWN** reaches it from any screen on Row 2.  
+> **CHORD** is at the bottom of column 2, under PHRASE and MIXER; **EFFECTS** fills the rest of Row 4. Column 2
+> wraps round: **R + UP** on SCALE goes to **CHORD**, and **R + DOWN** on CHORD goes back to SCALE.  
 > **R + LEFT** on SONG opens the **VI** (visualizer); **R + RIGHT** leaves it.
 
 | Combo | Action |
@@ -540,6 +543,14 @@ During playback a `>` appears to the left of the cell each track is on. The eigh
 
 A `>` also marks the playing row on the CHAIN and PHRASE screens. It is only drawn where the screen is showing something that is actually playing — audition a phrase on its own and the chain and song screens stay unmarked, because that phrase need not belong to any chain.
 
+### Song map
+
+**SELECT + LEFT/RIGHT** changes the strip at the top from the oscilloscope to a map of the whole song. Each
+line is a track and each filled cell a bar, so you see where every track plays. An empty row splits the map
+into parts. The cursor's row is marked, and the playheads move over their tracks.
+
+The choice is kept for each screen until you close the app, and every screen starts on the oscilloscope.
+
 ### Controls
 
 | Input | Action |
@@ -553,6 +564,7 @@ A `>` also marks the playing row on the CHAIN and PHRASE screens. It is only dra
 | B + LEFT/RIGHT | Switch between SONG and LIVE mode |
 | SELECT + UP / DOWN | Undo / redo the last edits on this screen (up to 24; history kept until you open another song) |
 | START | Play song from current row |
+| SELECT + LEFT / RIGHT | Top strip: the oscilloscope or the song map |
 
 > [!TIP]
 > You can start playback from any row — not just the beginning. Move the cursor to the row where you want playback to start, then press **START**. Useful for jumping to a specific section while mixing.
@@ -595,6 +607,12 @@ A chain is a sequence of up to 16 phrase references. Each slot has:
 
 When played, the chain loops from slot 00 after the last filled slot.
 
+### Melody view
+
+**SELECT + LEFT/RIGHT** changes the strip at the top from the oscilloscope to the chain's melody: the notes of
+all its phrases side by side, each shifted by its row's **TSP**. The cursor's row is marked, and the playhead
+moves over it.
+
 ### Controls
 
 | Input | Action |
@@ -608,6 +626,7 @@ When played, the chain loops from slot 00 after the last filled slot.
 | B + UP/DOWN | NAV = SONG: the nearest filled song row up / down in this track. NAV = POOL: jump 16 chains |
 | SELECT + UP / DOWN | Undo / redo the last edits on this screen (up to 24; history kept until you open another song) |
 | START | Play the chain from the cursor's row (from the next filled row if that one is empty), then loop it from the top |
+| SELECT + LEFT / RIGHT | Top strip: the oscilloscope or the chain's melody |
 
 > [!TIP]
 > Use **TSP** to play the same phrase at multiple pitches without copying it. One phrase can become a verse, chorus, and bridge by giving it different TSP values across chain slots — `07` = +7 semitones (a perfect fifth up), `0C` = +12 (one octave up).
@@ -634,6 +653,16 @@ The phrase editor has 16 rows (steps 00–0F) and 5 columns:
 
 Notes are written as pitch + octave: `C-4`, `C#4`, `D-4`, … `G-9`. Range is **C-0 to G-9**. Middle C = `C-4` (MIDI note 60).
 
+### NOTES and VELOCITY views
+
+**SELECT + LEFT/RIGHT** cycles the strip at the top: the oscilloscope, NOTES, VELOCITY.
+
+- **NOTES** draws each note as a bar that lasts until the note stops: at the next note, an `OFF`, a `KIL`, or
+  the end of the phrase. A `CHD` command shows as its stacked notes.
+- **VELOCITY** draws each step's **V**.
+- In both, small marks under a step show its commands, one place for each FX slot. A faint mark is a command
+  that is switched off.
+
 ### Controls
 
 | Input | Action |
@@ -651,6 +680,7 @@ Notes are written as pitch + octave: `C-4`, `C#4`, `D-4`, … `G-9`. Range is **
 | L + R | Switch every command in this phrase back on: one thing per press, most recent first, as with muted tracks |
 | SELECT + UP / DOWN | Undo / redo the last edits of this phrase (up to 24) |
 | START | Play the phrase from the cursor's step, then loop it from the top |
+| SELECT + LEFT / RIGHT | Top strip: the oscilloscope, NOTES or VELOCITY |
 
 ### Fill
 
@@ -723,6 +753,12 @@ works stays lit even when its two halves are in different phrases of the same ch
 The INSTRUMENT screen configures how a sample or SF2 preset is played, or what an outside MIDI device is sent.
 
 Navigate here with **R+RIGHT** from PHRASE. Use **B+LEFT/RIGHT** to switch between instruments without leaving the screen, and **B+UP/DOWN** to jump 16 at a time.
+
+### Sample view
+
+**SELECT + LEFT/RIGHT** changes the strip at the top from the oscilloscope to the instrument's waveform, with
+its START, END and loop points, and its slices. The markers move as you edit those rows. While the instrument
+sounds, a line shows where it is in the sample.
 
 ### WAV instrument parameters
 
@@ -1240,6 +1276,12 @@ change stretches it along with the rest of that column.
 
 By default, instrument N uses table N. Override per-note with the **TBL** phrase effect.
 
+### Graph view
+
+**SELECT + LEFT/RIGHT** changes the strip at the top from the oscilloscope to graphs of the table over its 16
+rows: **N**, **VOL** and one FX column's values. The FX graph is the column the cursor is in, or FX1 when the
+cursor is on N or VOL. The cursor's row is marked, and the playhead moves over it.
+
 ### Controls
 
 | Input | Action |
@@ -1253,6 +1295,7 @@ By default, instrument N uses table N. Override per-note with the **TBL** phrase
 | L + R | Switch every command in this table back on (same as phrase) |
 | SELECT + UP / DOWN | Undo / redo the last edits on this screen (up to 24; history kept until you open another song) |
 | L + B / copy / paste | Selection, copy, paste (same as phrase) |
+| SELECT + LEFT / RIGHT | Top strip: the oscilloscope or the table's graphs |
 
 ---
 
@@ -1424,6 +1467,11 @@ While you are typing, the note cell follows the last `SCA` or `SCG` written **at
 > [!NOTE]
 > That look-up reads the phrase on screen and nothing else. A scale command in an earlier phrase of the same chain, or an `SCG` typed on another track, still applies when the song plays — but the note cell you are typing into will not know about it and will offer scale `00`.
 
+### Keyboard view
+
+**SELECT + LEFT/RIGHT** changes the strip at the top from the oscilloscope to a piano octave: the notes of the
+scale are lit and the root of its KEY is marked.
+
 ### Controls
 
 | Input | Action |
@@ -1435,6 +1483,87 @@ While you are typing, the note cell follows the last `SCA` or `SCG` written **at
 | A + B | On the name, put the slot back to Chromatic — all twelve notes on |
 | A + UP/DOWN | The same as A + LEFT/RIGHT — none of these cells has a large step |
 | B + LEFT/RIGHT | Previous / next scale |
+| SELECT + LEFT / RIGHT | Top strip: the oscilloscope or the keyboard |
+
+---
+
+## 14a. CHORD Screen
+
+The song's 64 chords, in four banks of 16. **CHD** plays bank 1, **CH2** bank 2, **CH3** bank 3 and **CH4** bank 4:
+`CHD 3y` plays chord `03` of bank 1, `CH4 3y` chord `03` of bank 4. Change a chord here and every command that uses it
+plays the new notes.
+
+Navigate here: CHORD is at the bottom of column 2, under MIXER. **R+DOWN** from MIXER reaches it, and **R+UP** on
+SCALE wraps round to it; **R+DOWN** on CHORD wraps back to SCALE.
+
+```
+CHD CHORD 03        USED ON 4 STEPS
+BANK       1   PLAYED BY CHD
+SLOT       03  CHD 3Y PLAYS IT
+NAME       *SUS4         SAVE  LOAD
+
+NOTE 1     +0   R
+NOTE 2     +5   4
+NOTE 3     +7   5
+NOTE 4     +10  b7
+
+VOICING    ROOT
+SOUND      PIANO
+[ three octaves of keys, C F G A# lit ]
+START PLAYS: C-4 F-4 G-4 A#4
+```
+
+| Row | Meaning |
+|---|---|
+| Top line | Which chord, and how many CHD commands in the song's phrases and tables use it, so you can see what an edit reaches. `NOT USED` when none does. |
+| BANK | Which bank of 16 the rows below show, `1`–`4`, and the command that plays it: CHD, CH2, CH3 or CH4. **A+LEFT/RIGHT** changes it; SLOT keeps its place. |
+| SLOT | Which chord of the bank, `00`–`0F`: the `X` of that bank's command. **B+LEFT/RIGHT** steps through all 64 from any row, on into the next bank. |
+| NAME | A+LEFT/RIGHT steps through the 31 built-in chords and loads the one you land on. **A** opens the keyboard to type your own name, up to 12 letters; the CHD hint shows it. Changing a note afterwards puts a `*` before the name. **SAVE** and **LOAD** write and read chord files. |
+| NOTE 1–4 | Each note as a distance above the played note in semitones, with its name beside it (`+3 b3`, `+7 5`, `+14 9`). **A+UP/DOWN** moves a semitone, **A+LEFT/RIGHT** an octave, from `+1` to `+36` (three octaves). A note the chord already has is skipped. NOTE 1 is the root and is always `+0`. **A+B** clears a note to `--`; the notes below it move up. **A** on a `--` row brings a note back. |
+| VOICING | How **START** lays the chord out when you listen to it here: the same 16 layouts as CHD's `Y`. Nothing is saved; in a song, CHD's `Y` picks the layout. |
+| SOUND | What **START** plays the chord on. `PIANO`, `E.PIANO`, `PAD`, `STRINGS` (a string section), `VIOLIN`, `BOWED` (a bowed psaltery), `ORGAN`, `HARP` and `VIBES` are built-in sounds with four voices, so you hear all four notes whatever instruments the song has. `INST` plays it on the current instrument, as CHD does in the song: a Studio synth plays only the root there. **B+UP/DOWN** changes the sound from any row, even while the chord rings. Nothing is saved. |
+| KEYS | Three octaves of keys from the root. The chord's notes are lit, the notes of the song's scale `00` have a dot, the root has a line. **LEFT/RIGHT** moves along the keys and **A** adds the key to the chord or takes it away (four notes at most; the root stays). The line under the keys says what A will do. |
+
+**START** plays the chord at C-4 on the SOUND row's sound, and **START** again stops it. While it rings, every edit is
+heard at once: a changed note is struck again, a new chord, voicing or sound takes over. Leaving the screen stops it.
+On `INST` the chord plays on the current instrument, or on the first instrument with a sound if the current one has
+none (the screen says which). While the song plays, START stops the song as on every screen.
+
+The built-in sounds are only for listening on this screen. In the song, CHD plays the chord on the step's instrument.
+
+A chord of three notes plays its root an octave up as the fourth note, as the built-in triads always have, so all 16
+layouts still work. A chord of one or two notes repeats them an octave up the same way.
+
+### The built-in chords, and chord files
+
+A new song starts with the 16 chords CHD has always played in bank 1, in the same order (see the table under
+**CHD**), so older songs sound exactly as they did. Bank 2 holds the other 15 built-in chords, so CH2 plays them
+without any editing; banks 3 and 4 start empty (the root alone), ready for your own. The NAME row also offers
+seven more shapes: `OCTAVE`, `FIFTH`, `6/9`, `SPREAD 10`
+(a spread major 7 over a tenth), `7 FLAT 9`, `HALF DIM` and `DIM 7`, and eight more common four-note chords:
+`7 SUS4`, `MIN MAJ 7`, `AUG 7`, `DOM 9`, `DOM 13`, `MAJ 7 #11`, `QUARTAL` (stacked fourths) and `CLUSTER`.
+
+Any four notes within three octaves make a chord here: no shape is forbidden, because close clusters and wide
+spreads are both used in real music. Only the same note twice is skipped, since it would sound once.
+
+**SAVE** names the chord and writes it to `Presets/Chords` as a `.ptc` file; **LOAD** reads one into the chord you are
+looking at. The first time the app finds that folder empty it writes all 31 built-in chords there as files, to
+load, edit and share. A chord file from a newer TrackWerk is refused, as songs are.
+
+### Controls
+
+| Input | Action |
+|---|---|
+| D-pad UP/DOWN | Move between rows |
+| D-pad LEFT/RIGHT | On the name row, move between the name, SAVE and LOAD |
+| A + LEFT/RIGHT | Change SLOT / step through the built-in chords / a note up or down an octave / change VOICING |
+| A + UP/DOWN | A note up or down a semitone |
+| A | On NAME, type a name. On SAVE or LOAD, run it. On a `--` note, bring a note back |
+| A + B | On a note, clear it |
+| B + LEFT/RIGHT | Previous / next chord |
+| B + UP/DOWN | Next / previous SOUND, even while the chord rings |
+| D-pad LEFT/RIGHT on KEYS | Move along the keys; **A** adds or removes that key |
+| START | Hear the chord; START again stops it |
 
 ---
 
@@ -1502,6 +1631,11 @@ Example: MOD1 (LFO) with DEST=MOD A targeting MOD2 (AHD) — the LFO rhythmicall
 > [!TIP]
 > **LFO RETG** mode resets the phase on every new note, giving a predictable and consistent modulation shape on each hit. Use **FREE** only when you want the LFO to drift independently of your notes — useful for slow pad movement but unpredictable on drums.
 
+### Curve view
+
+**SELECT + LEFT/RIGHT** changes the strip at the top from the oscilloscope to the shape of the slot the cursor
+is in: its envelope or its LFO wave. While a note of this instrument plays, a dot rides the curve.
+
 ### Controls
 
 | Input | Action |
@@ -1513,6 +1647,7 @@ Example: MOD1 (LFO) with DEST=MOD A targeting MOD2 (AHD) — the LFO rhythmicall
 | A + B | Reset to default |
 | B + LEFT/RIGHT | Previous / next instrument |
 | B + UP/DOWN | Jump 16 instruments |
+| SELECT + LEFT / RIGHT | Top strip: the oscilloscope or the slot's curve |
 
 ---
 
@@ -1835,7 +1970,7 @@ The Appearance page has four rows:
 | Typeface | The lettering of the grid, Studio, browser and sample editor: CLASSIC and 16 others. It does not change the palette. |
 | Motion | ON / OFF. ON animates the cursor, lists, tabs and the Studio pictures. OFF keeps the interface still; the playing row stays marked. |
 
-The DAYLIGHT family (NEWSPRINT, SUNNY LCD, WHITE PRINT, HIGH CONTRAST) has light backgrounds for a screen used outdoors. A design choice never changes the song. THEME still opens the THEME EDITOR for single colours.
+The DAYLIGHT family (NEWSPRINT, SUNNY LCD, WHITE PRINT, HIGH CONTRAST) has light backgrounds for a screen used outdoors. CORAL CONSOLE, CREAM KEYS and CORAL OLED are calm, warm dark themes with cream text and a coral accent; CORAL DAY is their light version. A design choice never changes the song. THEME still opens the THEME EDITOR for single colours.
 
 ### Wide mode (16:9)
 
@@ -1889,7 +2024,7 @@ The top row lets you cycle through built-in themes and save or load custom theme
 
 | Cursor position (channel) | Action |
 |---|---|
-| 0 — theme name | A+LEFT/RIGHT to cycle built-in themes: CLASSIC, AMBER, BLUE, MONO, BUBBLEGUM, BLUE OLED, AMBER OLED |
+| 0 — theme name | A+LEFT/RIGHT to cycle built-in themes: CLASSIC, AMBER, BLUE, MONO, BUBBLEGUM, BLUE OLED, AMBER OLED, CORAL CONSOLE, CREAM KEYS, CORAL OLED, CORAL DAY and the rest |
 | 1 — SAVE | Press A to save the current theme to a `.ptt` file |
 | 2 — LOAD | Press A to load a theme from a `.ptt` file |
 
@@ -1942,6 +2077,10 @@ ROW CURSOR and ROW SELECT are the two blocks text is read *against*, so pick the
 | AMBER | Warm amber/orange tones, reminiscent of an old CRT monitor |
 | BLUE | Cool blue tones throughout, from deep navy rows to a pale sky-blue header |
 | MONO | Grayscale — pure black/white/grey, no color |
+| CORAL CONSOLE | Warm graphite, cream text, coral cursor, apricot selection |
+| CREAM KEYS | The same graphite with a cream cursor and coral titles |
+| CORAL OLED | CORAL CONSOLE on true black, for OLED screens |
+| CORAL DAY | Cream paper, dark ink and a deep coral cursor, for daylight |
 
 ---
 
@@ -2126,8 +2265,12 @@ Persists across steps. Configure with **ARC**.
 ### CHD `XY` — Chord
 
 The row's note plays as a chord of four notes, on its own track and through the instrument's one
-filter and effects. `X` picks the chord, `Y` how its notes are laid out. Hold **A** on the value to
-see the chord's name and notes over the visualizer.
+filter and effects. `X` picks one of the 16 chords of bank 1, `Y` how its notes are laid out. The chords
+are edited on the [CHORD screen](#14a-chord-screen); a new song starts with the ones below.
+
+**CH2**, **CH3** and **CH4** work exactly like CHD, with the same `XY`, on chord banks 2, 3 and 4: 64 chords in all.
+A new song has the other built-in chords in bank 2 (`CH2 0Y` is OCTAVE, `CH2 EY` CLUSTER) and banks 3 and 4 empty. Hold
+**A** on the value to see the chord's name and notes over the visualizer.
 
 | X | Chord | X | Chord |
 |---|---|---|---|
@@ -2141,6 +2284,7 @@ see the chord's name and notes over the visualizer.
 | `7` | minor 7 | `F` | minor 11 |
 
 `0`–`5` are three-note chords; their fourth note is the lowest one an octave up.
+Edit a chord on the CHORD screen and every CHD with that `X` plays the new notes.
 
 | Y | Layout |
 |---|---|
@@ -2322,7 +2466,7 @@ ticks, on PSL's scale.
   move a playing note (CUT, RES, FIN, DRV, REV and the like) work beside it as on any row.
 - With nothing sounding (the note ran out, an OFF or KIL ended it, it is in its release) or with
   another instrument sounding, the row plays as a plain note.
-- A chord moves as a whole. With a CHD on the row, each of its notes slides to the new chord's, lowest
+- A chord moves as a whole. With a CHD (or CH2, CH3, CH4) on the row, each of its notes slides to the new chord's, lowest
   to lowest. A slice note always plays plain.
 - Studio synths glide too: the synth keeps running and only its pitch moves.
 - On a SoundFont instrument the glide is the pitch wheel, so it reaches four octaves at most.
@@ -3154,7 +3298,7 @@ Swap `VTR` for `VMV` to fade the whole mix instead, or for `REV` to open a rever
 
 1. Navigate to SETTINGS (PROJECT → SETTINGS row → A).
 2. Move to the THEME row and press **A** to open the THEME EDITOR.
-3. On row 0, use A+LEFT/RIGHT on the theme name to cycle through built-in themes (CLASSIC, AMBER, BLUE, MONO, BUBBLEGUM, BLUE OLED, AMBER OLED).
+3. On row 0, use A+LEFT/RIGHT on the theme name to cycle through built-in themes (CLASSIC, AMBER, BLUE, MONO, BUBBLEGUM, BLUE OLED, AMBER OLED, CORAL CONSOLE, CREAM KEYS, CORAL OLED, CORAL DAY and the rest).
 4. Move down to any color row, then LEFT/RIGHT to select R/G/B, and A+LEFT/RIGHT to adjust.
 5. When you are happy with the look, move back to row 0, move RIGHT to SAVE, and press A.
 
@@ -3397,6 +3541,8 @@ exports and sample-editor saves keep their own folders.
 | From | To | How |
 |---|---|---|
 | Any Row 2 screen | GROOVE | R + UP (column 2) |
+| GROOVE | SCALE | R + UP (column 2) |
+| SCALE | CHORD | R + UP |
 | INSTRUMENT | MODULATION | R + UP (column 3) |
 | Any Row 2 screen | MIXER | R + DOWN |
 | MIXER | EFFECTS | R + DOWN |
@@ -3491,6 +3637,7 @@ exports and sample-editor saves keep their own folders.
 | A + UP / DOWN | ±16 chain IDs |
 | A + B | Delete (set to --) |
 | B + UP / DOWN | Page up / down (16 rows) |
+| SELECT + LEFT / RIGHT | Top strip: the oscilloscope or the song map |
 
 ---
 
@@ -3503,6 +3650,7 @@ exports and sample-editor saves keep their own folders.
 | A + UP / DOWN | ±16 (PHR), ±12 semitones (TSP) |
 | A + B | Delete slot |
 | B + LEFT / RIGHT | NAV = SONG: next filled song cell left / right. NAV = POOL: previous / next chain |
+| SELECT + LEFT / RIGHT | Top strip: the oscilloscope or the chain's melody |
 
 ---
 
@@ -3515,6 +3663,7 @@ exports and sample-editor saves keep their own folders.
 | A + UP / DOWN | ±1 octave (note), ±16 (other) |
 | A + B | Clear note / FX; V back to 7F; OFF on an empty note |
 | B + LEFT / RIGHT | NAV = SONG: another track's phrase. NAV = POOL: previous / next phrase |
+| SELECT + LEFT / RIGHT | Top strip: the oscilloscope, NOTES or VELOCITY |
 
 ---
 
@@ -3530,6 +3679,7 @@ exports and sample-editor saves keep their own folders.
 | A + B | Reset to default |
 | B + LEFT / RIGHT | Previous / next instrument |
 | B + UP / DOWN | Jump 16 instruments |
+| SELECT + LEFT / RIGHT | Top strip: the oscilloscope or the sample |
 
 ---
 
@@ -3559,6 +3709,7 @@ exports and sample-editor saves keep their own folders.
 | B + LEFT / RIGHT | Previous / next table |
 | B + UP / DOWN | Jump 16 tables |
 | L + B | Enter selection mode |
+| SELECT + LEFT / RIGHT | Top strip: the oscilloscope or the table's graphs |
 
 ---
 
@@ -3577,6 +3728,20 @@ exports and sample-editor saves keep their own folders.
 
 ---
 
+### CHORD SCREEN
+
+| Input | Action |
+|---|---|
+| A + UP / DOWN | A note up or down a semitone |
+| A + LEFT / RIGHT | A note up or down an octave; on SLOT, NAME or VOICING, step through |
+| A | NAME: type a name. SAVE / LOAD: run it. `--` note: bring a note back |
+| A + B | Clear a note |
+| B + LEFT / RIGHT | Previous / next chord |
+| START | Hear the chord |
+| R + DOWN | Back to SCALE |
+
+---
+
 ### MODULATION SCREEN
 
 | Input | Action |
@@ -3588,6 +3753,7 @@ exports and sample-editor saves keep their own folders.
 | A + B | Reset to default |
 | B + LEFT / RIGHT | Previous / next instrument |
 | B + UP / DOWN | Jump 16 instruments |
+| SELECT + LEFT / RIGHT | Top strip: the oscilloscope or the slot's curve |
 
 ---
 
@@ -3636,7 +3802,8 @@ Open with **A** on an EQ cell.
 |---|---|---|---|
 | ARP | Arpeggio | `XY` = intervals | Persists — cancel with `ARP 00` |
 | ARC | Arpeggio Config | `XY` | High nibble=mode (0=UP 1=DN 2=PP 3=RND), low=speed |
-| CHD | Chord | `XY` | X = one of 16 chords, Y = inversion and layout. This row's note only. ARC right of it strums it. In a table: columns at TIC 00, FC, FE |
+| CHD | Chord | `XY` | X = one of the 16 chords of bank 1 (CHORD screen), Y = inversion and layout. This row's note only. ARC right of it strums it. In a table: columns at TIC 00, FC, FE |
+| CH2, CH3, CH4 | Chord from bank 2, 3, 4 | `XY` | As CHD, from chord bank 2, 3 or 4 |
 | CHA | Chance | `XY` | X = chance of the nearest filled FX to its left (or the note), Y = to its right (0=never F=always) |
 | NTH | Nth Pass | `XY` | The row plays on pass X of every Y passes of its phrase (Y=0: on pass X only). Phrase only |
 | PRB | Probability | `XX` | The row plays with a chance of XX/256 on each pass (00 and FF always). Same rows every play and export. Phrase only |
@@ -3725,7 +3892,7 @@ Studio is where sounds are made and shaped: synths, effects, the master stage, P
 
 **Help in Studio.** **SELECT** opens a short QUICK HELP for the page you are on. **A** switches to the detailed help, which has three pages (Workflow, Controls, Current context; LEFT/RIGHT) for each of nine topics (UP/DOWN). **B** or **SELECT** closes it. Opening help stops a held Punch or a preview.
 
-**Synth page.** The rows are TARGET SLOT, SYNTH MODEL, PRESET, three macros (HARMONICS, TIMBRE, MORPH on most models; each model names its own), and APPLY. There are 128 models with 16 sounds each.
+**Synth page.** The rows are TARGET SLOT, SYNTH MODEL, PRESET, three macros (HARMONICS, TIMBRE, MORPH on most models; each model names its own), and APPLY. A multi-engine synth has one more row under SYNTH MODEL, its engine (see "Multi-engine synths" below). There are 128 models with 16 sounds each.
 
 - **A** on SYNTH MODEL or PRESET opens the picker. **Hold L** to audition while you browse.
 - **A + arrows** edits a value (UP/DOWN in larger steps). **R + LEFT/RIGHT** changes page. **Hold L** auditions the sound.
@@ -3749,7 +3916,7 @@ RECENT holds the last 24 sounds used.
 
 **DX7 (Vintage Chips).** The DX7's own FM engine: msfa, the engine Dexed grew from, with the DX7's envelopes, keyboard scaling, pitch envelope and LFO. It takes FM SYSEX's place. The **Bank** row offers the DX7's eight factory banks, ROM1A to ROM4B, then the `.syx` files of the `SysEx/` folder; **Voice** picks one of the bank's 32 voices. A factory voice is built into the app; a voice from a file is copied into the song, as with FM SYSEX. The sixteen named sounds are factory voices. **Brightness** turns the modulators up or down (up to about 12 dB), **Envelope** makes every envelope of the voice up to 16 times faster or slower, both as stored at their centre; **Velocity** is the key strength the voice answers (about 80 % is the DX7's neutral). The voice, the macros and the bank are read when a note starts, so a change is heard from the next note. The voice's envelopes hold their sustain for the whole note; the instrument's envelope shapes the release. The operators themselves (algorithm, frequencies, levels, envelopes) can't be edited yet: that comes with the Advanced Synth Studio.
 
-**PICO D5 and PICO M1 (Synth Lab, your own ROMs).** Copies of the Roland D-50 and the Korg M1 that play only from your own ROM dumps, put in place with **LOAD ROMS**. The first import installs what the synth needs to run; later imports only add to it, so the synth keeps working. Each SysEx dump is a **Bank**: A is the factory one (`PND50-00.syx` for the D-50, `M1preld.syx` for the M1), then B, C… up to P, in the order you added them. A new dump plays at once, without a restart; banks are never replaced or removed. **Patch** (D5, 64 per bank) and **Program** (M1, 100 per bank) show the number and the name as the hardware's display does: `11 Fantasia`, `00 Universe`. A song keeps its bank and sound; if that bank isn't loaded, it plays bank A. Sound and waveform cards (M1 PCM cards, D-50 PCM cards) are not read yet.
+**PICO D5 and PICO M1 (your own ROMs).** Copies of the Roland D-50 and the Korg M1 that play only from your own ROM dumps, put in the `ROMS/D5/` and `ROMS/M1/` folders of TrackWerk's data folder. The Synth Lab's **LOAD ROMS** fills them on a PC; on a phone or handheld, copy the two folders over. TrackWerk reads them when it starts. Without them the synth is silent and SELECT's help says **NEEDS YOUR ROM FILES**. The first import installs what the synth needs to run; later imports only add to it, so the synth keeps working. Each SysEx dump is a **Bank**: A is the factory one (`PND50-00.syx` for the D-50, `M1preld.syx` for the M1), then B, C… up to P, in the order you added them. A new dump plays at once, without a restart; banks are never replaced or removed. **Patch** (D5, 64 per bank) and **Program** (M1, 100 per bank) show the number and the name as the hardware's display does: `11 Fantasia`, `00 Universe`. A song keeps its bank and sound; if that bank isn't loaded, it plays bank A. Sound and waveform cards (M1 PCM cards, D-50 PCM cards) are not read yet.
 
 **Velocity on the Lab's hardware copies.** On PICO D5, PICO M1 and PIANO the **Velocity** macro is how hard every note strikes, times the note's own velocity (the V column); the patch's own velocity response then shapes tone and level, as on the hardware (macro at full = played 1:1). On ACCORDION velocity is bellows pressure: a harder note swells faster, louder and with brighter reeds. On NYLON a harder pluck catches more nail and sounds brighter. Auditioning a note (A on a cell, Studio's preview) plays at full velocity, with the instrument's VOL as plain volume, so the preview has the patch's full tone at any VOL.
 
@@ -3801,9 +3968,26 @@ Punch changes only what you hear; it never rewrites notes. Help, STOP, a bank ch
 A bar length is counted at the song's tempo, and every take stops at 60 seconds. On the Synth page with the song stopped, L + R + START records the synth sound on its own. The take is saved in the background; the status line says when it is ready. B + UP needs a stopped song and an empty target slot, and refuses while the sample editor holds unsaved edits; the take is kept either way. The last take is still offered after a restart.
 
 
-**Studio > Synth, model picker.** Synths are grouped by what they are for, the same groups as in the Synth Lab: **KEYS** (pianos, electric pianos, organs, clavinet, accordion), **STRINGS & PADS**, **SYNTHS & LEADS** (analog polys, supersaws, sync leads), **BASS**, **PLUCKED & MALLETS** (guitars, harps, bells, mallets), **VOICES**, **FM & DIGITAL**, **CHIPS & RETRO** (game consoles and home computers), **DRUMS & PERC**, **TEXTURES & GRAINS** and **EXPERIMENTAL**. The first tab is Sample Granular; a group with no synth in this build has no tab. Engines of PLAITS, BRAIDS, RINGS and ELEMENTS sit in the group of what each one does (P KICK under DRUMS & PERC, P STRING under PLUCKED & MALLETS). LEFT/RIGHT changes the group, UP/DOWN the synth, A chooses. Under each synth a line says what it is and what it is for. The preset row shows the position (for example `4 / 16`).
+**Studio > Synth, model picker.** Synths are grouped by what they are for, the same groups as in the Synth Lab: **KEYS** (pianos, electric pianos, organs, clavinet, accordion), **STRINGS & PADS**, **SYNTHS & LEADS** (analog polys, supersaws, sync leads), **BASS**, **PLUCKED & MALLETS** (guitars, harps, bells, mallets), **VOICES**, **FM & DIGITAL**, **CHIPS & RETRO** (game consoles and home computers), **DRUMS & PERC**, **TEXTURES & GRAINS** and **EXPERIMENTAL**. The first tab is Sample Granular and the second **MULTI-ENGINE**, the synths made of many engines (next paragraph); a group with no synth in this build has no tab. LEFT/RIGHT changes the group, UP/DOWN the synth, A chooses. Under each synth a line says what it is and what it is for. The preset row shows the position (for example `4 / 16`).
 
-**Extra synths.** 31 synths that overlap others or are niche (the DX banks inside Plaits, FM SYSEX, YM2151, OPLL, D500, JX10, CROAKER and others) are kept in the Synth Lab under **EXTRA SYNTHS** and are not offered in the app's picker. A song that uses one still opens and plays. A step to add an extra synth to the app is planned, not built yet.
+**Multi-engine synths.** Eight synths are one synth with many engines inside. Each is one entry in the MULTI-ENGINE group, and its engine is picked on a row of its own, right under SYNTH MODEL:
+
+| Synth | Its engine row | What is inside |
+|---|---|---|
+| PLAITS | ENGINE | Virtual analog, FM, wavetable, speech, strings, drums and more |
+| BRAIDS | SHAPE | Raw digital shapes: saws, sync, vowels, noise, plucked and struck models |
+| RINGS | RESONATOR | Resonators: struck and plucked bodies |
+| ELEMENTS | MODEL | Bowed, blown and struck physical models |
+| GRANULAR | CLOUD | Grain clouds |
+| STUDIO | ENGINE | TrackWerk's own digital engines |
+| GRAVITY | SCENE | Sounds driven by simulated physics |
+| SPECTRAL | ENGINE | Engines that build the sound from its spectrum |
+
+Choosing one of them in the model picker loads its home engine and opens its presets, as for any synth. Choosing the synth the slot already uses keeps its engine. On the engine row, **A + LEFT/RIGHT** steps one engine and **A** opens the full list: a header for each type of sound, the lightest engine first under each, UP/DOWN to move, **A + UP/DOWN** for a page, **hold L** to listen, **A** to use it, **B** to go back. **A new engine loads its first preset**, because the three macros mean something else on each engine. The word on the right is what one voice asks of the processor, compared with PLAITS' virtual analog: **LIGHT** (up to about twice as much), **MID** (up to three and a half times) or **HEAVY** (more). On a small handheld, prefer LIGHT engines for chords. The song stores the engine itself, so songs made before this list sound the same and open on their engine.
+
+**Extra synths.** 31 synths that overlap others or are niche (the DX banks inside Plaits, FM SYSEX, YM2151, OPLL, D500, JX10, CROAKER and others) are not offered in the app's picker; the Synth Lab lists them under **EXTRA SYNTHS**. A song that uses one still opens and plays. A step to add an extra synth to the app is planned, not built yet.
+
+**MELLOTRON and D500 (your own data files).** Neither ships any recording. MELLOTRON plays `Sounds/Built-in/mellotron-tapes.bin` and D500 plays `Sounds/Built-in/d500-data.bin` in TrackWerk's data folder; `make-tapes.py` and `make-data.py`, in the source tree's `native/studio/synths/mellotron/` and `d500/`, make them on a PC. TrackWerk reads them when it starts. Without its file the synth is silent and SELECT's help says which file is needed.
 
 **MISSING SYNTH.** A song or preset made with an added synth that this build does not have shows the engine as **MISSING SYNTH** and plays silence on that instrument. Everything else in the song plays. The song keeps the synth and its settings, so opening it in a build that has the synth plays it again; saving does not lose them.
 
@@ -3875,13 +4059,14 @@ Each saved take keeps a `.source.json` file with its title, creator, links and l
 | INSTRUMENT | The sound used: a loaded sample, a SoundFont or an external MIDI instrument (not a Studio synth) |
 | LENGTH | 4 or 8 chord slots |
 | CHORD SLOT | LEFT/RIGHT chooses a slot. Hold **A** to hear it, **L** locks or unlocks it |
-| ROOT / SHAPE / VOICING | Edit the selected slot |
+| ROOT / SHAPE / VOICING | Edit the selected slot. ROOT is any note, so any progression can be built, not only the presets'. SHAPE steps through all the song's chords, banks 1–4 (empty slots are skipped); a chord from bank 2–4 shows its command, as `CH3 MINE` |
+| SHAPE, **A** | Loads a chord file (`.ptc`) from `Presets/Chords` into the song's first empty slot of bank 3, else bank 4, and gives it to the selected slot. Loading the same file again reuses its slot. Edit it later on the [CHORD screen](#14a-chord-screen) |
 | STRUM | Spreads the chord's notes (0–4) |
 | GENERATE | **A** varies the unlocked slots; locked slots stay |
 | LOOP | **A** plays all slots in turn; **A** again stops |
 | WRITE PHRASE | **A** twice writes the chords into the current phrase |
 
-Harmony plays only while the song is stopped. WRITE PHRASE works when Studio was opened from an empty phrase on the PHRASE screen: each slot becomes a note with a `CHD` command (and `ARC` when STRUM is set), spread evenly over the 16 rows. A phrase with anything in it is left alone. Back on PHRASE, **SELECT + UP** undoes the write.
+Harmony plays only while the song is stopped. WRITE PHRASE works when Studio was opened from an empty phrase on the PHRASE screen: each slot becomes a note with a `CHD` command, or `CH2`, `CH3`, `CH4` for a chord from banks 2–4 (and `ARC` when STRUM is set), spread evenly over the 16 rows. A phrase with anything in it is left alone. Back on PHRASE, **SELECT + UP** undoes the write.
 
 ---
 
@@ -3905,11 +4090,17 @@ points to where the manual explains it in full.
 ### Files and safety
 
 - **Songs from a newer TrackWerk are refused** with `UPDATE TO OPEN` instead of being opened with parts missing. Songs
-  that use LIMITER CLEAN or an INTERP other than LINEAR need this version; switch them back to share with older ones.
+  that use LIMITER CLEAN or an INTERP other than LINEAR need this version; switch them back to
+  share with older ones.
 - **Damaged songs can be repaired** on request (`FILE DAMAGED - REPAIR?`).
 - **Safe saving:** the last five versions in `Backups/`, a locked file left alone and saved beside it as
   `NAME-backup.twx`, a read-only folder falling back to `Projects/`.
 - **COPY** saves the song under a new name and keeps the old file. See [PROJECT Screen](#19-project-screen).
+
+### Song
+
+- **The song's own chords.** The CHORD screen (bottom of column 2, or R+UP on SCALE) edits the song's 64 chords in four banks (CHD, CH2, CH3, CH4), with 31 built-in
+  shapes, a keyboard to build any four-note chord, and `.ptc` chord files. See [CHORD Screen](#14a-chord-screen).
 
 ### Screen
 

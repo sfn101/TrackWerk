@@ -386,37 +386,15 @@ const char* subgroup_of(int model) {
         default: return "Novelty and voice";
     }
 }
-// PLAITS (models 0-23) and BRAIDS (24-71) are one synth each in the list, with an engine picker (specs/plaits-braids.md).
-// RINGS (72-77) and ELEMENTS (78-93) the same way: one synth, a picker for its resonator or model.
-struct Merged { const char* name; int first, last, home; const char* picker; const char* unit; const char* group; };
-const Merged kMerged[] = {
-    {"PLAITS", 0, 24, 8, "ENGINE", "engines", "Macro oscillators"},          // opens on its virtual analog
-    {"BRAIDS", 24, 72, 24, "SHAPE", "shapes", "Macro oscillators"},
-    {"RINGS", 72, 78, 72, "RESONATOR", "resonators", "Physical models"},
-    {"ELEMENTS", 78, 94, 78, "MODEL", "models", "Physical models"},
-    {"GRANULAR", 94, 102, 94, "CLOUD", "clouds", "Granular"},
-    {"STUDIO", 102, studio::kGravityFirstModel, 102, "ENGINE", "engines", "Studio engines"},
-    {"GRAVITY", studio::kGravityFirstModel, studio::kGravityFirstModel + studio::kGravityModelCount, studio::kGravityFirstModel,
-     "SCENE", "scenes", "Physics"},
-    {"SPECTRAL", studio::kSpectralFirstModel, studio::kSpectralFirstModel + studio::kSpectralModelCount, studio::kSpectralFirstModel,
-     "ENGINE", "engines", "Spectral (FFT)"},
-};
-const Merged* merged_of(int model) {
-    for (const Merged& m : kMerged)
-        if (model >= m.first && model < m.last) return &m;
-    return nullptr;
-}
+// PLAITS, BRAIDS and the other multi-engine synths are one synth each in the list, with an engine picker
+// (specs/plaits-braids.md). Their table is shared with the app: studio/synth_groups.h.
+using Merged = studio::MultiEngineSynth;
+const Merged* merged_of(int model) { return studio::multi_engine_of(model); }
 bool is_plaits(int model) { return model >= 0 && model < 24; }
 const char* merged_name(int model) { const Merged* m = merged_of(model); return m ? m->name : nullptr; }
-// An engine's own name, without the P / B prefix the app's list uses.
-std::string engine_name(int model) {
-    std::string n = studio::model_name(model);
-    const size_t space = n.find(' ');   // the family's prefix: P, B, R, E, G, S, SP
-    if (merged_of(model) && space != std::string::npos && space <= 2) n = n.substr(space + 1);
-    return n;
-}
+using studio::engine_name;
 // The group a synth shows in in the list: the merged ones are macro oscillators.
-const char* list_group(int model) { const Merged* m = merged_of(model); return m ? m->group : subgroup_of(model); }
+const char* list_group(int model) { const Merged* m = merged_of(model); return m ? m->family : subgroup_of(model); }
 // One voice's CPU: the best of three quarter seconds of the model's first preset at 220 Hz, as a percentage of one core
 // running at 48 kHz. Measured in the Lab, on this computer, one model a frame (synth_list).
 float measure_cpu(int model) {
@@ -434,6 +412,42 @@ float measure_cpu(int model) {
         seconds = std::min(seconds, std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
     }
     return static_cast<float>(seconds / 0.25 * 100.0);
+}
+
+// --cpu-table: the multi-engine synths' tables for studio/synth_groups.h, as C lines on the standard output (or in a
+// file): engines by type, lightest first, each with its CPU tier. Tiers are relative to P VIRTUAL ANALOG, so a slower or
+// busy computer gives the same ones: every engine is timed once per pass and its best pass counts (about half a minute).
+int cpu_table(const char* path) {
+    FILE* f = path ? std::fopen(path, "w") : stdout;
+    if (!f) return 1;
+    std::unordered_map<int, float> cost;
+    for (int pass = 0; pass < 50; ++pass)
+        for (const Merged& g : studio::kMultiEngineSynths)
+            for (const auto& e : g) {
+                const float c = measure_cpu(e.model);
+                auto it = cost.emplace(e.model, c).first;
+                it->second = std::min(it->second, c);
+            }
+    const float unit = std::max(cost[8], 1e-6f);
+    for (const Merged& g : studio::kMultiEngineSynths) {
+        std::vector<int> order;
+        for (const auto& e : g) order.push_back(e.model);
+        std::sort(order.begin(), order.end(), [&](int a, int b) {
+            const int ga = studio::synth_group(a), gb = studio::synth_group(b);
+            return ga != gb ? ga < gb : cost[a] != cost[b] ? cost[a] < cost[b] : a < b;
+        });
+        std::string id = g.name;
+        std::transform(id.begin() + 1, id.end(), id.begin() + 1, ::tolower);
+        std::fprintf(f, "inline constexpr MultiEngineItem k%s[] = {\n", id.c_str());
+        for (int m : order) {
+            const float x = cost[m] / unit;
+            std::fprintf(f, "    {%d, %s},   // %s, %s: %.1f\n", m, x < 2.2f ? "kCpuLight" : x < 3.5f ? "kCpuMid" : "kCpuHeavy",
+                         studio::model_name(m), studio::synth_group_name(studio::synth_group(m)), x);
+        }
+        std::fprintf(f, "};\n");
+    }
+    if (path) std::fclose(f);
+    return 0;
 }
 
 // ── the MIDI file player ─────────────────────────────────────────────────────────────────────
@@ -1987,19 +2001,12 @@ struct CpuTable {
     float of(int model) const { auto it = cost.find(model); return it == cost.end() ? -1.f : it->second; }
 } gCpu;
 
-// A merged synth's engines in picker order, EXTRA SYNTHS left out: by purpose group (synth_groups.h), lightest first.
+// A merged synth's engines in picker order (the shared table's), EXTRA SYNTHS left out: they are listed on their own.
 std::vector<int> engines_of(int model) {
     std::vector<int> out;
-    const Merged* g = merged_of(model);
-    if (!g) return out;
-    for (int m = g->first; m < g->last; ++m)
-        if (!studio::synth_is_extra(m)) out.push_back(m);   // EXTRA SYNTHS are listed on their own
-    std::stable_sort(out.begin(), out.end(), [](int a, int b) {
-        const int ra = studio::synth_group(a), rb = studio::synth_group(b);
-        if (ra != rb) return ra < rb;
-        const float ca = gCpu.of(a) < 0.f ? 1e9f : gCpu.of(a), cb = gCpu.of(b) < 0.f ? 1e9f : gCpu.of(b);
-        return ca < cb;
-    });
+    if (const Merged* g = merged_of(model))
+        for (const auto& e : *g)
+            if (!studio::synth_is_extra(e.model)) out.push_back(e.model);
     return out;
 }
 
@@ -2286,22 +2293,12 @@ void synth_list(Lab& lab) {
     static constexpr int kMulti = -1;     // the MULTI-ENGINE group: sorts before the purpose groups
     struct Entry { int group, model; };   // a merged entry: its home engine
     std::vector<Entry> entries;
-    for (const Merged& g : kMerged) {
-        int home = -1;
-        for (int e = g.first; e < g.last && home < 0; ++e) home = studio::synth_is_extra(e) ? -1 : e;
-        if (std::find(models.begin(), models.end(), home) == models.end()) continue;
-        if (!studio::synth_is_extra(g.home)) home = g.home;
-        entries.push_back({kMulti, home});
-    }
+    for (const Merged& g : studio::kMultiEngineSynths) entries.push_back({kMulti, g.home});
     for (int m : models)
         if (!merged_of(m) || studio::synth_is_extra(m)) entries.push_back({studio::synth_group(m), m});
-    auto in_entry = [](const Entry& en, int e) { return en.group == kMulti && !studio::synth_is_extra(e); };
     auto range = [&](const Entry& en, float* lo, float* hi) {   // a merged entry's cheapest and dearest engine
         *lo = 1e9f; *hi = -1.f;
-        const Merged* g = en.group == kMulti ? merged_of(en.model) : nullptr;
-        const int first = g ? g->first : en.model, last = g ? g->last : en.model + 1;
-        for (int e = first; e < last; ++e) {
-            if (g && !in_entry(en, e)) continue;
+        for (int e : en.group == kMulti ? engines_of(en.model) : std::vector<int>{en.model}) {
             const float c = gCpu.of(e);
             if (c < 0.f) { *lo = *hi = -1.f; return; }
             *lo = std::min(*lo, c); *hi = std::max(*hi, c);
@@ -2313,7 +2310,7 @@ void synth_list(Lab& lab) {
         const Entry& ea = entries[a];
         const Entry& eb = entries[b];
         if (ea.group != eb.group) return ea.group < eb.group;
-        if (ea.group == kMulti) return false;   // kMerged's order: PLAITS, BRAIDS, RINGS...
+        if (ea.group == kMulti) return false;   // the shared table's order: PLAITS, BRAIDS, RINGS...
         const float ca = gCpu.of(ea.model) < 0.f ? 1e9f : gCpu.of(ea.model), cb = gCpu.of(eb.model) < 0.f ? 1e9f : gCpu.of(eb.model);
         return ca < cb;
     });
@@ -2338,13 +2335,11 @@ void synth_list(Lab& lab) {
         const Merged* g = en.group == kMulti ? merged_of(m) : nullptr;
         const char* merged = g ? g->name : nullptr;
         std::string name = merged ? merged : studio::model_name(m);
-        int engines = 0;
-        if (g)
-            for (int e = g->first; e < g->last; ++e) engines += in_entry(en, e);
+        const std::vector<int> members = g ? engines_of(m) : std::vector<int>{};
+        const int engines = static_cast<int>(members.size());
         if (!f.empty() && upper(name).find(f) == std::string::npos) {
             bool found = false;   // a merged synth is found by any of its engines' names in this group
-            if (g)
-                for (int e = g->first; e < g->last; ++e) found = found || (in_entry(en, e) && upper(studio::model_name(e)).find(f) != std::string::npos);
+            for (int e : members) found = found || upper(studio::model_name(e)).find(f) != std::string::npos;
             if (!found) continue;
         }
         if (en.group != lastGroup) {
@@ -6169,7 +6164,7 @@ int run_check(Lab& lab, const std::string& root) {
     for (int n = 0; n < studio::folder_built_count(); ++n) {
         const int m = studio::folder_built_model(n);
         const auto* fi = studio::folder_synth(m);
-        if (fi->rom && !fi->rom->ready()) continue;   // silent until the user's ROMs load: checked above
+        if (studio::folder_missing(m)) continue;   // silent without the user's ROMs (checked above) or data file (ptfolder-synths-check)
         const float p = peak(studio::preset_code(m, 0), studio::default_synth_params());
         bool ok = p > .01f && p < 4.f && fi->controlCount > 0;
         for (int pr = 0; pr < fi->presetCount; ++pr)
@@ -6382,7 +6377,7 @@ int run_check(Lab& lab, const std::string& root) {
                 studio::Synth s;
                 s.start(code); s.update(code, studio::default_synth_params());
                 if (s.owns_release() != fi->ownsRelease) bad += fmt(" folder %d owns_release", m);
-                if (!fi->ownsRelease || fi->struck || (fi->rom && !fi->rom->ready())) continue;
+                if (!fi->ownsRelease || fi->struck || studio::folder_missing(m)) continue;
                 const double on = rms(s, 24000);
                 s.release();
                 const double tail = rms(s, 480), end = (rms(s, 480000), rms(s, 4800));
@@ -7378,6 +7373,7 @@ int main(int argc, char** argv) {
     if (argc > 4 && std::strcmp(argv[1], "--profile") == 0) return profile(std::atoi(argv[2]), std::atoi(argv[3]) != 0, argv[4]);
     if (argc > 2 && std::strcmp(argv[1], "--dump-moving") == 0) return dump_synths(argv[2], true);
     if (argc > 3 && std::strcmp(argv[1], "--dump-model") == 0) return dump_model(std::atoi(argv[2]), argv[3]);
+    if (argc > 1 && std::strcmp(argv[1], "--cpu-table") == 0) return cpu_table(argc > 2 ? argv[2] : nullptr);
     const bool check = argc > 1 && std::strcmp(argv[1], "--check") == 0;
     if (argc > 2 && std::strcmp(argv[1], "--scan") == 0) {
         // --scan <folder>: which .mid files under it the Lab's reader refuses (one per line), then the counts.
@@ -7423,6 +7419,7 @@ int main(int argc, char** argv) {
     engine->onResumeRequested = [&audio] { audio.resumeStream(); };
 
     const std::string root = pt::ui::default_app_root();
+    studio::set_data_root(root);   // the folder synths' data files; the Lab reads ROMs itself (roms.h)
     pt::ui::StdFileSystem fs(root);
     Lab lab;
     {

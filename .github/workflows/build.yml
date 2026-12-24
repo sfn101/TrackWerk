@@ -121,7 +121,13 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           build/windows/native/Release/ptkey-bar-check.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          build/windows/native/Release/ptchord-editor-check.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          build/windows/native/Release/ptstrip-views-check.exe "$env:RUNNER_TEMP/ptstrip-views-check"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           build/windows/native/Release/ptdx7-check.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          build/windows/native/Release/ptfolder-synths-check.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           build/windows/native/Release/ptshortcut-fixes-check.exe "$env:RUNNER_TEMP/ptshortcut-fixes-check"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

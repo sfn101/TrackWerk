@@ -26,7 +26,7 @@ uint64_t hash(const Canvas& c){uint64_t h=1469598103934665603ull;for(int i=0;i<6
 }
 int main(int argc,char** argv){
  assert(argc==2);const fs::path out=argv[1];fs::create_directories(out);
- const auto themes=theme_builtins();assert(themes.size()==50&&kSurfaceStyleCount==18);
+ const auto themes=theme_builtins();assert(themes.size()==58&&kSurfaceStyleCount==18);
  Canvas canvas;std::set<uint64_t> materials;
  for(int style=0;style<kSurfaceStyleCount;++style){
   canvas.set_surface_style(style);canvas.surface_rect(0,0,640,480,0xFF000000);

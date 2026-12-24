@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-#include "ui/std_filesystem.h"
+#include "studio/folder_synth.h"
 
 namespace tw_synth_d500 {
 namespace {
@@ -95,8 +95,7 @@ const Data& data() {
     // Made once and kept for the program's life: the voices read its samples on the audio thread.
     static const Data* const d = [] {
         auto* fresh = new Data;
-        // shortcut: the Lab's data folder (pt-ui's), read here; at the move into the app the host passes its root.
-        if (!read_data(pt::ui::default_app_root() + "/Sounds/Built-in/" + kDataFile, *fresh)) {
+        if (!read_data(studio::data_root() + "/Sounds/Built-in/" + kDataFile, *fresh)) {
             delete fresh;
             fresh = new Data;
         }

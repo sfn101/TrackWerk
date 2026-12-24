@@ -175,7 +175,11 @@ bool InputDispatcher::phrase_editor_context() const {
     return s_.currentScreen == ScreenType::PHRASE && s_.project && !s_.studioOpen && !top_layer();
 }
 
-bool InputDispatcher::on_phrase_overview(Button direction) {
+bool InputDispatcher::on_strip_view(Button direction) {
+    if (strip_view_screen(s_.currentScreen) && s_.project && !s_.studioOpen && !top_layer()) {
+        s_.stripViews ^= 1u << static_cast<int>(s_.currentScreen);   // AUDIO and one view: either way is the other
+        return true;
+    }
     if (!phrase_editor_context()) return false;
     constexpr int modes = 3;
     const int delta = direction == Button::DPAD_RIGHT ? 1 : -1;

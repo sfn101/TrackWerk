@@ -24,6 +24,7 @@
 #include "ui/modules/eq_editor.h"
 #include "ui/modules/file_browser.h"
 #include "ui/modules/groove_editor.h"
+#include "ui/modules/chord_editor.h"
 #include "ui/modules/scale_editor.h"
 #include "ui/modules/instrument_editor.h"
 #include "ui/modules/instrument_pool.h"
@@ -209,7 +210,7 @@ class InputDispatcher {
     bool phrase_editor_context() const;
     bool on_phrase_history(Button direction, bool reclaimArrow);
     bool on_phrase_history_arrow(Button direction);
-    bool on_phrase_overview(Button direction);
+    bool on_strip_view(Button direction);   // the top strip: AUDIO or the screen's own views
     bool arm_phrase_rotation();
     void on_phrase_rotate(Button action);
 
@@ -479,6 +480,7 @@ class InputDispatcher {
     TableModule            table_{};
     GrooveModule           groove_{};
     ScaleModule            scale_{};
+    ChordModule            chordModule_{};
     InstrumentEditorModule instrument_{};
     InstrumentPoolModule   pool_{};
     ModulationModule       mods_{};
@@ -1048,6 +1050,21 @@ class InputDispatcher {
 
     // Write `<dir>/<name>.ptg` (the keyboard's GROOVE_SAVE).
     void save_groove_as(const std::string& dir, const std::string& typed_text);
+
+    // ── CHORD (ui/dispatch/screens/chord.cpp) ───────────────────────────────────────────────────
+
+    GestureResult chord_screen(Gesture g);
+    CursorContext chord_context() const;
+    bool          chord_edit(const InputAction& action);
+    ChordState    chord_state(const songcore::Project& p) const;
+    // A: NAME opens the keyboard, SAVE / LOAD, a `--` NOTE row brings a note back.
+    void chord_row_action();
+    // Write `<dir>/<name>.ptc` (the keyboard's CHORD_SAVE).
+    void save_chord_as(const std::string& dir, const std::string& typed_text);
+    // START on CHORD: the chord on SOUND, kept in step with edits until START again or the screen is left.
+    void chord_preview_start();
+    // Restart a ringing preview after its slot, layout or sound changed; nothing when it is quiet.
+    void chord_preview_follow();
 
     // ── MIXER and EFFECTS (ui/dispatch/screens/mixer.cpp) ────────────────────────────────────────
 

@@ -40,10 +40,13 @@ extern SoundfontVoice sfVoices[SF_VOICE_COUNT];
 #include "live-resampler.h"
 #include "sample-interp.h"
 #include "common/local_wav_source.h"
+#include "chord-preview.h"
 #include "helper_pool.h"
 #include "studio/sample_granular.h"
 #include "studio/granular_exchange.h"
 #include "studio/granular_disk_take.h"
+
+namespace songcore { struct ChordShape; }
 
 class AudioEngine {
 public:
@@ -104,6 +107,8 @@ public:
     // Stable engine-owned reader; control/snapshot methods are never audio-callback work.
     pt::LocalWavSource& local_wav_source() noexcept { return localWavSource_; }
     const pt::LocalWavSource& local_wav_source() const noexcept { return localWavSource_; }
+    // The CHORD screen's four-voice preview (chord-preview.h), mixed after the master chain.
+    pt::ChordPreview& chord_preview() noexcept { return chordPreview_; }
 
     // The rate every platform opens its stream at; where the hardware runs another, the system
     // converts. One rate everywhere, so a project and its export sound the same on every device.
@@ -254,6 +259,10 @@ public:
     // Copy the exact loaded PCM range on the editor thread. Either plane may be omitted.
     bool copySampleRegion(int id, int first, int end, float* left, float* right) const;
     float getSamplePlaybackPosition(int id);  // 0.0-1.0 fraction of active voice, or -1 if silent
+    // Where mod slot `slot` is in the instrument's sounding voice, for MODS' curve. Stages as in
+    // VoiceModSlot; 0 = nothing runs. `progress` is 0..1 through the stage, or through an LFO's cycle.
+    struct ModProgress { int stage = 0; float progress = 0.f, value = 0.f; };
+    ModProgress getModProgress(int instrId, int slot);
     float samplePeak(int id, int startFrame, int endFrame) const;
     float sampleLevelPeak(int id, int startFrame, int endFrame) const;
     void applySampleGain(int id, int startFrame, int endFrame, float factor);
@@ -434,6 +443,10 @@ public:
 
     // 16 rows × 8 bytes: transpose, volume, then three (fxType, fxValue) pairs.
     void loadTable(int tableId, const uint8_t* rowData);
+
+    // One of the song's 64 chords, for a table's CHD-CH4: `count` (1-4) intervals above the note. Until set,
+    // a slot plays its built-in shape. Any thread; the audio thread reads it without a lock.
+    void setChord(int slot, int count, const int semitones[4]);
 
     // Each table column's playhead row on this track, −1 for a column not running.
     void getVoiceTableRows(int trackId, int out[TABLE_LANES]);
@@ -721,6 +734,8 @@ public:
 
     // One column's row: lane 0 also carries transpose and volume. Returns true when the row only
     // steered the lane (HOP/THO) and the row it now stands on must play in this same tic.
+    // The chord a reference names (chords.h; a CHD byte is bank 1): setChord's slot, else its new-song chord.
+    songcore::ChordShape chordShapeFor(int chdValue) const;
     template <typename V> bool processTableRow(V& voice, const TableRow (&rows)[16], const TableRow& row, int lane,
                                                bool shouldAdvance, int atFrame, float sampleRate,
                                                bool applyNV = true);
@@ -878,6 +893,7 @@ private:
     // ⚠️ What the UI reads of the voices. Published by the audio thread each block; every voice
     // getter answers from this copy, never from the live voices. A `lanes` entry is a marker, −1 none.
     struct VoiceView {
+        ModProgress samplerMods[MAX_VOICES][4], sfMods[SF_VOICE_COUNT][4];
         struct Sampler {
             bool     active = false, fading = false;
             int      trackId = -1, instrId = -1, tableId = -1, note = -1, loopStart = 0, loopEnd = 0,synthCode=-1;
@@ -887,7 +903,7 @@ private:
         } sampler[MAX_VOICES];
         struct Sf {
             bool active = false;
-            int  tableId = -1, note = -1;
+            int  instrId = -1, tableId = -1, note = -1;
             int  lanes[TABLE_LANES] = {-1, -1, -1};
         } sf[SF_VOICE_COUNT];
         struct Bookmark {
@@ -1144,6 +1160,9 @@ private:
     StagedTable<SfEnvOverride, 256> sfEnvOverrides;
 
     TableStore tables;             // 256 tables; the audio thread reads them without a lock
+    // setChord's slots, one word each so a read never tears: byte 0 the count, bytes 1-4 the
+    // intervals. 0 = never set.
+    std::atomic<uint64_t> chordWords[64] = {};   // songcore::POOL_CHORDS
     std::mutex tableWriteMutex;
 
     NoteQueue noteQueue;
@@ -1361,4 +1380,5 @@ private:
     // Its Pimpl/worker is constructed before any backend opens its callback. File duration
     // never grows the bounded preview ring, and no host-owned pointer reaches the callback.
     pt::LocalWavSource localWavSource_;
+    pt::ChordPreview chordPreview_;
 };

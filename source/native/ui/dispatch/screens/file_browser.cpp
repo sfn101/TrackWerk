@@ -10,6 +10,7 @@
 #include "ui/sample_granular_presets.h"
 #include "ui/groove_io.h"
 #include "ui/scale_io.h"
+#include "ui/chord_io.h"
 #include "ui/std_filesystem.h"   // path_name / path_stem / path_extension / to_lower
 #include "ui/theme_io.h"
 #include "ui/lifecycle.h"        // load_failed_message
@@ -238,7 +239,8 @@ void InputDispatcher::close_file_browser(bool viaBack) {
     end_selection(s_.fileBrowser);
     s_.currentScreen = s_.previousScreen;
     if (s_.browserPurpose == AppState::BrowserPurpose::LOAD_STUDIO_FX ||
-        s_.browserPurpose == AppState::BrowserPurpose::LOAD_STUDIO_MASTER) s_.studioOpen = true;
+        s_.browserPurpose == AppState::BrowserPurpose::LOAD_STUDIO_MASTER ||
+        s_.browserPurpose == AppState::BrowserPurpose::LOAD_HARMONY_CHORD) s_.studioOpen = true;
     if(s_.sampleGranular.browserReturn&&(s_.browserPurpose==AppState::BrowserPurpose::LOAD_GRANULAR_SAMPLE||s_.browserPurpose==AppState::BrowserPurpose::LOAD_GRANULAR_PRESET)){
         if(s_.browserPurpose==AppState::BrowserPurpose::LOAD_GRANULAR_PRESET)s_.sampleGranular.presetDirectory=s_.fileBrowser.currentDirectory;
         if(s_.sampleGranular.browserFromEditor)s_.previousScreen=s_.sampleGranular.browserEditorReturn;
@@ -522,6 +524,35 @@ void InputDispatcher::browser_confirm() {
             mark_modified();
             close_file_browser();
             set_status(s_, "SCALE LOADED", true);
+            return;
+        }
+
+        case AppState::BrowserPurpose::LOAD_CHORD: {
+            // Into a copy that keeps the slot's id, committed only once it parses (the scale load's guards).
+            songcore::Chord loaded = host_.project().chords[static_cast<size_t>(s_.currentChord)];
+            if (ext != CHORD_FILE_EXT || !load_chord_file(fs_, path, loaded)) {
+                set_status(b, load_failed_message(fs_, path, songcore::CHORD_FORMAT, "LOAD FAILED"), false);
+                return;
+            }
+            host_.edit_project().chords[static_cast<size_t>(s_.currentChord)] = loaded;
+            mark_modified();
+            close_file_browser();
+            set_status(s_, "CHORD LOADED", true);
+            return;
+        }
+
+        case AppState::BrowserPurpose::LOAD_HARMONY_CHORD: {
+            songcore::Chord loaded(0);
+            if (ext != CHORD_FILE_EXT || !load_chord_file(fs_, path, loaded)) {
+                set_status(b, load_failed_message(fs_, path, songcore::CHORD_FORMAT, "LOAD FAILED"), false);
+                return;
+            }
+            if (!harmony_take_chord(s_.harmony, host_.edit_project(), loaded)) {
+                set_status(b, "BANKS 3 AND 4 FULL", false);
+                return;
+            }
+            mark_modified();
+            close_file_browser();
             return;
         }
 

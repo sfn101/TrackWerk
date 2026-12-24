@@ -166,7 +166,7 @@ void ui(const std::filesystem::path& out){
  input.event(Button::DPAD_RIGHT,ButtonAction::PRESSED,a);assert(engine->studioRack.punch==0&&!state.studioAUsed);
  assert(songcore::serialize_project(host.project())==original);
  state.studioOpen=true;state.studioTab=6;
- const auto themes=theme_builtins();assert(themes.size()==54);std::set<std::string> names;
+ const auto themes=theme_builtins();assert(themes.size()==58);std::set<std::string> names;
  const char* legacyThemes[]={"STUDIO","MIDNIGHT","PLUM","MOSS","COPPER","GLACIER","ROSE","GRAPHITE","ULTRAVIOLET","CLASSIC","AMBER","BLUE","MONO","BUBBLEGUM","BLUE OLED","AMBER OLED","CARBON","TITANIUM","SAHARA","DEEP CIRCUIT","VELVET","BLUEPRINT","EMBER","OBSIDIAN"};
  const int legacyStyles[]={0,5,6,3,1,5,6,1,4,7,1,5,7,6,7,7,2,1,3,4,6,5,0,2};
  for(int i=0;i<24;++i){assert(themes[i].name==legacyThemes[i]);assert(themes[i].surfaceStyle==legacyStyles[i]);}
@@ -181,6 +181,12 @@ void ui(const std::filesystem::path& out){
  const int daylightStyles[]={6,3,7,7};
  for(int i=0;i<4;++i){const auto& d=themes[i+50];assert(d.name==daylightThemes[i]&&d.surfaceStyle==daylightStyles[i]);
   assert(light_ground(d.background)&&!light_ground(d.textValue));}
+ // Appended warm console themes: three dark ones with cream text and a coral playhead, one light.
+ const char* warmThemes[]={"CORAL CONSOLE","CREAM KEYS","CORAL OLED","CORAL DAY"};
+ const int warmStyles[]={7,7,7,3};
+ for(int i=0;i<4;++i){const auto& w=themes[i+54];assert(w.name==warmThemes[i]&&w.surfaceStyle==warmStyles[i]&&w.fontOverride==-1);
+  if(i<3)assert(w.textValue==0xFFE4E0CC&&w.textParam==0xFF9C9C98&&w.textEmpty==0xFF5C5C58&&w.textPlayhead==0xFFF86848);
+  else assert(light_ground(w.background)&&!light_ground(w.textValue));}
  assert(theme_default().name=="STUDIO"&&theme_default().surfaceStyle==0&&theme_default().visualizerType==VisualizerType::OCTA);
  for(size_t i=0;i<themes.size();++i){const auto& theme=themes[i];assert(names.insert(theme.name).second);Theme restoredTheme;
   assert(parse_theme(serialize_theme(theme),restoredTheme));assert(serialize_theme(theme)==serialize_theme(restoredTheme));
@@ -197,7 +203,7 @@ void ui(const std::filesystem::path& out){
  assert(config.keyboard[Button::A]->at(0)=="X"&&config.keyboard[Button::SELECT]->at(0)=="Tab"&&config.gamepad[Button::A]->at(0)=="b"&&config.repeat.delay==630&&config.repeat.interval==47);
  std::string savedMapping;assert(fs.read_file(fs.config_path(),savedMapping)&&savedMapping==mapping);
  for(int style=0;style<kSurfaceStyleCount;++style){custom.surfaceStyle=style;Theme roundtrip;assert(parse_theme(serialize_theme(custom),roundtrip));assert(roundtrip.surfaceStyle==style);}
- std::cout<<"PASS: shortcut orders, 8-bank pad navigation, held A/release/help/page/exit/stop safety, running sequencer audio, project unchanged, all 40 existing theme names/material IDs plus 10 new themes, 50 theme roundtrips, 18 materials and saved settings preserved.\n";
+ std::cout<<"PASS: shortcut orders, 8-bank pad navigation, held A/release/help/page/exit/stop safety, running sequencer audio, project unchanged, all built-in theme names/material IDs and theme roundtrips, 18 materials and saved settings preserved.\n";
 }
 }
 int main(int argc,char** argv){assert(argc==2);const std::filesystem::path out=argv[1];std::filesystem::create_directories(out);dsp();ui(out);}

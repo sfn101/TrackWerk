@@ -22,6 +22,7 @@
 #include "ui/modules/midi_map_editor.h"
 #include "ui/modules/modulation.h"
 #include "ui/modules/sample_editor.h"
+#include "ui/modules/chord_editor.h"
 #include "ui/modules/scale_editor.h"
 #include "ui/screen.h"
 #include "ui/settings_row_layout.h"
@@ -36,7 +37,7 @@ inline constexpr int HELP_MAX_CHARS = 32;
 inline constexpr int HELP_TITLE_MAX_CHARS = 26;
 
 inline constexpr int HELP_BODY_LINES = 8;   // the full overlay's room for body…
-inline constexpr int HELP_KEY_LINES = 40;   // …and for controls, one gesture per line; the full help
+inline constexpr int HELP_KEY_LINES = 42;   // …and for controls, one gesture per line; the full help
                                             // scrolls. A line "MOVE:" (capitals and a colon) is a group heading
 inline constexpr char PHRASE_OVERVIEW_HELP[] = "SELECT+←/→ switches overview";
 
@@ -396,6 +397,16 @@ enum class HelpTopic {
     SET_INTERP_LIMIT,
     SET_LATENCY,
     SET_KEY_BAR,
+    SCREEN_CHORD,
+    CHORD_SLOT,
+    CHORD_NAME,
+    CHORD_SAVE,
+    CHORD_LOAD,
+    CHORD_NOTE,
+    CHORD_VOICING,
+    CHORD_KEYS,
+    CHORD_SOUND,
+    CHORD_BANK,
 
     COUNT
 };
@@ -416,6 +427,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "16:9: the chain shown beside"},
      {"MOVE:",
       "B+↑/↓ jumps 16 rows",
+      "SELECT+←/→ top: Audio / Song map",
       "R+→ opens the chain you are on",
       "R+← opens the VISUALIZER",
       "R+↑/↓ PROJECT / MIXER",
@@ -467,6 +479,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "B+←/→ track beside (NAV SONG)",
       "B+↑/↓ song row (NAV SONG)",
       "B+←/→ chain, ↑/↓ 16 (NAV POOL)",
+      "SELECT+←/→ top: Audio / Melody",
       "R+→ opens the phrase you are on",
       "R+← goes back to SONG",
       "R+↑/↓ PROJECT / MIXER",
@@ -535,7 +548,9 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "SELECT+A/B rotates notes +1/-1",
       "SELECT+↑/↓ undo / redo",
       "↑/↓ held, then SELECT: undo/redo",
-      "SELECT+←/→ switches overview",
+      "SELECT+←/→ top: Audio/Notes/Vel.",
+      "Notes: bars show their length",
+      "Marks under a step: FX 1, 2, 3",
       "",
       "COPY:",
       "L+B marks, again: row, screen",
@@ -560,6 +575,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"MOVE:",
       "B+←/→ instrument by 1",
       "B+↑/↓ instrument +16 / -16",
+      "SELECT+←/→ top: Audio / Sample",
       "B goes back to Drumlab (L+A)",
       "R+↑ MODS (not from the pool)",
       "R+↓ MIXER (from the pool: MODS)",
@@ -609,6 +625,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"MOVE:",
       "B+←/→ table by 1",
       "B+↑/↓ table +16 / -16",
+      "SELECT+←/→ top: Audio / Graphs",
       "R+← goes to INSTRUMENT",
       "R+↑/↓ PROJECT / MIXER",
       "",
@@ -724,7 +741,9 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"MOVE:",
       "←/→ on NAME: name, SAVE, LOAD",
       "B+←/→ scale by 1",
-      "R+↓ GROOVE, R+←/→ PHRASE",
+      "SELECT+←/→ top: Audio / Keyboard",
+      "R+↑ CHORD, R+↓ GROOVE",
+      "R+←/→ PHRASE",
       "",
       "EDIT:",
       "A+D-PAD on NAME: built-in scale",
@@ -756,6 +775,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "←/→ switches between the two",
       "B+←/→ instrument by 1",
       "B+↑/↓ jumps 16 instruments",
+      "SELECT+←/→ top: Audio / Curve",
       "R+↓ INSTRUMENT, R+↑ INST.POOL",
       "R+←/→ PHRASE / TABLE",
       "",
@@ -818,7 +838,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "or DUST amount and the limiter."},
      {"MOVE:",
       "D-PAD tracks, REV/DEL, master",
-      "R+↓ goes to EFFECTS",
+      "R+↓ EFFECTS, CHORD under PHRASE",
       "R+↑ goes back up the column",
       "R+←/→ main screen beside",
       "",
@@ -3349,6 +3369,143 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "START) are left out. OFF gives",
       "the space back to the screen."},
      {"A+←/→ turns it ON or OFF"}},
+    /* SCREEN_CHORD */
+    {"CHORD: the chords CHD plays", "64 chords in four banks: CHD,", "CH2, CH3, CH4 xy play them.",
+     {"Each chord is up to four notes",
+      "above the note it is played on.",
+      "Change one here and every",
+      "command that uses it changes",
+      "too: the top line says how",
+      "many. A new song has 16 common",
+      "chords in bank 1, more in bank",
+      "2, and banks 3 and 4 empty."},
+     {"MOVE:",
+      "←/→ on NAME: name, SAVE, LOAD",
+      "B+←/→ chord by 1, across banks",
+      "R+↑ MIXER, R+↓ SCALE",
+      "R+←/→ CHAIN or INST",
+      "",
+      "EDIT:",
+      "A+D-PAD on NAME: built-in chord",
+      "A on NAME types a name",
+      "A+↑/↓ on a note: a semitone",
+      "A+←/→ on a note: an octave",
+      "A+B on a note clears it",
+      "A on -- brings a note back",
+      "A on a key of KEYS adds it or",
+      "takes it away",
+      "",
+      "PLAY:",
+      "START plays the chord on C-4",
+      "START again stops it, edits",
+      "are heard while it plays",
+      "B+↑/↓ changes the SOUND",
+      "R+START plays the whole song",
+      "",
+      "BASICS:",
+      "D-PAD moves the cursor",
+      "SELECT opens help",
+      "SELECT+START opens the show view",
+      "L+SELECT opens Studio PUNCH",
+      "R+SELECT opens Studio SYNTH",
+      "L+R held 1 s opens audio drivers"}},
+    /* CHORD_SLOT */
+    {"SLOT: which chord of the bank", "CHD x plays chord x of bank 1,", "CH2 x of bank 2, and so on.",
+     {"Picks which of the bank 16",
+      "chords the rows below show.",
+      "CHD 3y plays chord 03 of bank",
+      "1, CH4 3y chord 03 of bank 4."},
+     {"A+←/→ picks the chord",
+      "B+←/→ steps through all 64,",
+      "from any row"}},
+    /* CHORD_NAME */
+    {"NAME: what the chord is called", "The CHD hint shows this name.", "A star means notes changed.",
+     {"A+D-PAD steps through the 31",
+      "built-in chords, which replaces",
+      "the notes below. A opens the",
+      "keyboard to type your own name.",
+      "A star before the name means a",
+      "note was changed, so it is no",
+      "longer the chord it is named."},
+     {"A+D-PAD picks a built-in chord",
+      "A types a name, up to 12 letters"}},
+    /* CHORD_SAVE */
+    {"SAVE: keep this chord", "Writes a file you can load", "into any other song.",
+     {"Saves this chord under a name in",
+      "the Chords folder. LOAD can then",
+      "open it in any song."},
+     {"A opens the keyboard to name it",
+      "START on the keyboard saves",
+      "SELECT+B on the keyboard cancels"}},
+    /* CHORD_LOAD */
+    {"LOAD: open a chord", "Replaces the name and notes", "of this chord.",
+     {"Opens the file browser on your",
+      "saved chords. Loading one",
+      "replaces this chord, so every",
+      "CHD that uses it changes too."},
+     {"A opens the file browser",
+      "A there loads it, B goes back"}},
+    /* CHORD_NOTE */
+    {"NOTE: one note of the chord", "How far above the played note,", "+1 to +36 semitones.",
+     {"The distance in semitones,",
+      "with its name beside it: +3 is",
+      "a minor third, +7 a fifth.",
+      "NOTE 1 is always the root.",
+      "-- is not used: a chord of",
+      "three notes plays its root",
+      "an octave up as the fourth."},
+     {"A+↑/↓ moves a semitone",
+      "A+←/→ moves an octave",
+      "A+B clears it, the notes below",
+      "move up",
+      "A on -- brings a note back"}},
+    /* CHORD_VOICING */
+    {"VOICING: how START plays it", "Only for listening here. CHD y", "picks the voicing in a song.",
+     {"Lays the chord out as CHD y",
+      "does: root, inversions, drop-2,",
+      "drop-3 or spread. START plays",
+      "it. Nothing is saved."},
+     {"A+←/→ picks the voicing",
+      "START plays the chord"}},
+    /* CHORD_KEYS */
+    {"KEYS: build the chord by ear", "Three octaves from the root.", "Lit keys are in the chord.",
+     {"Pick any key to add it to the",
+      "chord or take it away: up to",
+      "four notes, the root always",
+      "in. Dots mark the notes of the",
+      "song scale 00, the line on the",
+      "first key is the root. The",
+      "line under the keys says what",
+      "A will do."},
+     {"←/→ moves along the keys",
+      "A adds or removes the key",
+      "START plays the chord"}},
+    /* CHORD_SOUND */
+    {"SOUND: what START plays it on", "A built-in sound, four voices,", "or INST, the current instrument.",
+     {"PIANO, E.PIANO, PAD, STRINGS,",
+      "VIOLIN, BOWED, ORGAN, HARP and",
+      "VIBES play all four notes on",
+      "any song. INST plays it on the",
+      "instrument, as CHD does in the",
+      "song: a Studio synth plays the",
+      "root only. Only for listening",
+      "here: it is not saved."},
+     {"A+↑/↓ picks the sound",
+      "B+↑/↓ from any row, even while",
+      "it plays",
+      "START plays the chord"}},
+    /* CHORD_BANK */
+    {"BANK: which 16 chords", "The song has 64 chords in four", "banks: CHD, CH2, CH3, CH4.",
+     {"Bank 1 is played by CHD, bank",
+      "2 by CH2, bank 3 by CH3 and",
+      "bank 4 by CH4, each as xy:",
+      "x the chord, y the voicing.",
+      "A new song has the 16 common",
+      "chords in bank 1, more built-in",
+      "chords in bank 2, and banks 3",
+      "and 4 empty for your own."},
+     {"A+←/→ picks the bank",
+      "SLOT keeps its place"}},
 };
 
 // ─── Rules 2 and 3, as compile errors — at runtime they fail silently ────────────────────────────
@@ -3458,6 +3615,7 @@ inline HelpTopic help_screen_topic(ScreenType screen) {
         case ScreenType::MIDI_MAP:      return HelpTopic::SCREEN_MIDI_MAP;
         case ScreenType::PERFORM:       return HelpTopic::SCREEN_PERFORM;
         case ScreenType::VISUALIZER:    return HelpTopic::SCREEN_VISUALIZER;
+        case ScreenType::CHORD:         return HelpTopic::SCREEN_CHORD;
     }
     return HelpTopic::NONE;
 }
@@ -3578,6 +3736,21 @@ inline HelpTopic groove_cell_topic(int column, int panel_row, int panel_column) 
 }
 
 // SCALE: the NAME row has three cells; the rows below are degrees.
+inline HelpTopic chord_cell_topic(int row, int column) {
+    switch (row) {
+        case CHORD_BANK_ROW: return HelpTopic::CHORD_BANK;
+        case CHORD_SLOT_ROW: return HelpTopic::CHORD_SLOT;
+        case CHORD_NAME_ROW:
+            return column == CHORD_NAME_COL_SAVE ? HelpTopic::CHORD_SAVE
+                 : column == CHORD_NAME_COL_LOAD ? HelpTopic::CHORD_LOAD
+                                                 : HelpTopic::CHORD_NAME;
+        case CHORD_VOICING_ROW: return HelpTopic::CHORD_VOICING;
+        case CHORD_KEYS_ROW:    return HelpTopic::CHORD_KEYS;
+        case CHORD_SOUND_ROW:   return HelpTopic::CHORD_SOUND;
+        default: return chord_row_note(row) >= 0 ? HelpTopic::CHORD_NOTE : HelpTopic::NONE;
+    }
+}
+
 inline HelpTopic scale_cell_topic(int row, int column) {
     if (row == SCALE_NAME_ROW) {
         if (column == SCALE_NAME_COL_SAVE) return HelpTopic::SCALE_SAVE;
@@ -3935,6 +4108,9 @@ inline HelpTopic help_topic(const AppState& s) {
             break;
         case ScreenType::SCALE:
             cell = detail::scale_cell_topic(s.scaleCursorRow, s.scaleCursorColumn);
+            break;
+        case ScreenType::CHORD:
+            cell = detail::chord_cell_topic(s.chordCursorRow, s.chordCursorColumn);
             break;
         case ScreenType::MODS:
             // Guarded like INSTRUMENT.

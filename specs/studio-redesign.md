@@ -169,6 +169,7 @@ MODS, so a change on one shows on the other.
     shown to the user as a picture first.
   - Pictures: `drafts/studio-advanced-in-frame.png` (OB POLY, knob pages), `drafts/studio-advanced-dx7-table.png`
     (DX7 OSC table), `drafts/studio-advanced-dx7-colour.png` (DX7 with operator colours).
+  - Newer pictures in the six themes, and the table or one-part choice: `themes.md`, "Big synths in ADVANCED".
 - **Every control kind** of `synth_controls.h`: knobs (CONTINUOUS, NOTCHED), lists (A + LEFT/RIGHT steps, A opens the
   list), switches (A toggles), text (FROGGY's words, the QWERTY keyboard). An inactive control is drawn DIM with its
   reason in the status line (`synth_control_inactive_reason`).

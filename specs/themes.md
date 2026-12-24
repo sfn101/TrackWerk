@@ -223,6 +223,27 @@ Asked for by the user on 2026-12-24. Pictures: `themes/screens20-1-studio-simple
 - LINE still ends its Studio tabs in a scroll tab (`SOURCES >`): all eight fit, but too close together.
 - The sidebar's left or right setting has no effect on these screens.
 
+## Big synths in ADVANCED (drawn 2026-12-24, waiting for the user's choice) *(default)*
+
+Rules for tables: `studio-redesign.md`, ADVANCED. Pictures: `themes/screens21-1-d5a.png` to `screens21-5-dxb.png`.
+
+| Synth | Parts | Settings (counted by hand from the code) |
+|---|---|---|
+| D500 | 4 partials in 2 tones | about 280; the app shows 12 today |
+| PICO D5 | same shape as D500 | not counted |
+| DX7 | 6 operators | about 145 |
+| YM2612, YM2151, OPL3 | 4 operators | 42 for the YM2612; the other two not counted |
+
+- **Choice A, the table:** one coloured column per part, one row per setting, one page per subject.
+- **Choice B, one part at a time:** the part names on top pick the part; its settings and curves fill the page.
+- **Proposed:** A is the page that opens; A on a column's name opens B for that part, B goes back.
+- **Both:** lines above the names show which part feeds which (DX7 algorithm) or which are paired (D500 tones). A part
+  that is off has an outlined name and dim values, hatched where the theme tints its columns.
+- **Part colours:** mint, blue, yellow, pink, lilac, orange, fixed in every theme. POCKET colours only the names; its
+  value bars go when rows are under 24 px.
+- **To build it:** a folder synth has at most 48 controls today (`kSynthParams`). D500 and DX7 need more.
+- Not drawn: wide, X1.5 and X2.
+
 ## Scrolling: showing that there is more
 
 *(default)*, waiting for the user. It replaces the small triangle, and it replaces turning whole pages wherever this

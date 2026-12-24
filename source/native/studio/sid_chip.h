@@ -84,7 +84,8 @@ public:
 
     // Macros 0..1; wave, chip (0 = 6581, 1 = 8580), mode as indices; resonance and pwm 0..1; speed 1..8.
     void render(float* out, int frames, float hz, float colour, float arp, float cutoff, int wave, int chip, int mode,
-                float resonance, float pwm, int speed) {
+                float resonance, float pwm, int speed, const float* written = nullptr, int writtenCount = 0) {
+        // written: a chord command's notes (ratios to hz, at most 4), stepped through instead of the Arp macro's chord.
         wave = std::clamp(wave, 0, kWaveCount - 1);
         mode = std::clamp(mode, 0, kModeCount - 1);
         colour = std::clamp(colour, 0.f, 1.f);
@@ -108,11 +109,11 @@ public:
         const float ringRatio = .5f * std::exp2(3.f * colour);
         const float bandScale = std::sqrt(k);
         // The arpeggio's pitches only change with the note: worked out once per call, not per sample.
-        const int notes = kChordSize[chord];
+        const int notes = writtenCount > 0 ? std::min(writtenCount, 4) : kChordSize[chord];
         float noteF[4], noteDt[4];
         for (int n = 0; n < notes; ++n) {
             const float semis = chord == 0 ? 0.f : float(kChords[chord][n]);
-            noteF[n] = std::clamp(hz * std::exp2(semis / 12.f), 1.f, 8000.f);
+            noteF[n] = std::clamp(hz * (writtenCount > 0 ? written[n] : std::exp2(semis / 12.f)), 1.f, 8000.f);
             noteDt[n] = std::min(noteF[n] / kRate, .45f);
         }
 

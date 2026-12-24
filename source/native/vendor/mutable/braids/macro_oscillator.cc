@@ -175,6 +175,17 @@ const int16_t intervals[65] = {
   24 SEMI - 4, 24 SEMI, 24 SEMI
 };
 
+bool MacroOscillator::TripleIsChord(int16_t parameter_1, int16_t parameter_2) {
+  for (int16_t p : { parameter_1, parameter_2 }) {  // the interpolation of RenderTriple
+    int16_t detune_1 = intervals[p >> 9];
+    int16_t detune_2 = intervals[((p >> 8) + 1) >> 1];
+    uint16_t xfade = p << 8;
+    int16_t detune = detune_1 + ((detune_2 - detune_1) * xfade >> 16);
+    if (detune >= 128 || detune <= -128) return true;
+  }
+  return false;
+}
+
 void MacroOscillator::RenderTriple(
     const uint8_t* sync,
     int16_t* buffer,

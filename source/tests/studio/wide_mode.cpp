@@ -8,6 +8,7 @@
 #include "songcore/project_io.h"
 #include "songcore/project_ops.h"
 #include "studio/synth.h"
+#include "ui/theme_dx.h"
 #include "ui/style.h"
 #include "ui/layout.h"
 #include "ui/modules/oscilloscope.h"
@@ -116,6 +117,7 @@ int main(int argc, char** argv) {
     project.phrases[0].steps[5].note = songcore::Note::C4();
     project.phrases[1].steps[5].note = songcore::Note{2, 4};   // D-4
     AppState state;
+    state.settings.look = LOOK_OLD;   // this file checks the earlier looks; ui_style.cpp the new ones
     state.project = &project;
     state.theme = theme_classic();
     state.currentScreen = ScreenType::PHRASE;
@@ -257,7 +259,7 @@ int main(int argc, char** argv) {
         const Ref refs[] = {
             {ScreenType::SONG, 0xb7518d7b94c33abbull}, {ScreenType::PHRASE, 0x2e8bbb40d10c153aull},
             {ScreenType::INSTRUMENT, 0xe660adf8bc5b6200ull}, {ScreenType::MIXER, 0x6e371d427f368f34ull},
-            {ScreenType::SETTINGS, 0x19f21e452a204457ull},
+            {ScreenType::SETTINGS, 0xd5e9df2a01dbcabeull},
         };
         for (const Ref& r : refs) {
             state.currentScreen = r.screen;
@@ -296,6 +298,7 @@ int main(int argc, char** argv) {
         songcore::SongcoreHost host{engine.get(), 48000};
         check(host.push_project(songcore::serialize_project(songcore::make_default_project())), "a Studio project loads");
         AppState st;
+        st.settings.look = LOOK_OLD;
         st.project = &host.edit_project();
         st.theme = theme_classic();
         st.studioOpen = true;

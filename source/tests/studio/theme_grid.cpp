@@ -28,7 +28,7 @@ constexpr std::array styles = {
 void check_persistence(StdFileSystem& files) {
     Theme theme;
     SettingsValues settings;
-    const auto legacy = R"({"appTheme":{"name":"OLD","surfaceStyle":3},"visualizer":2,"abxy":2})";
+    const auto legacy = R"({"appTheme":{"name":"OLD","surfaceStyle":3},"visualizer":2,"abxy":2,"look":6})";
     assert(files.write_file(files.settings_path(), legacy));
     assert(load_settings(files, settings, theme));
     assert(theme.name == "OLD" && theme.surfaceStyle == 3 && settings.abxyIndex == 2);
@@ -155,6 +155,7 @@ void check_rendering() {
     AppState state;
     state.project = &project;
     state.theme = theme_classic();
+    state.settings.look = LOOK_OLD;   // the grids belong to the earlier themes
     state.cursorColumn = 1;
     state.cursorRow = 5;
     state.isPlaying = true;

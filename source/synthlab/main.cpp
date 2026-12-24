@@ -2800,7 +2800,7 @@ void synth_page(Lab& lab) {
     const std::string current = s.custom ? std::string("CUSTOM (macros moved)")
                                          : studio::preset_name(studio::preset_code(model, s.variation));
     if (ImGui::BeginCombo(merged_of(model) && !studio::synth_is_extra(model) ? "##preset" : "Preset", current.c_str())) {
-        for (int v = 0; v < studio::variation_count(); ++v) {
+        for (int v = 0; v < studio::variation_count(model); ++v) {
             const int code = studio::preset_code(model, v);
             if (code < 0) continue;
             if (ImGui::Selectable(fmt("%2d  %s", v, studio::preset_name(code).c_str()).c_str(), !s.custom && v == s.variation))
@@ -6688,7 +6688,7 @@ int audit_synths(const char* path, const char* roms_root) {
             studio::RomReport rep;
             fs->rom->load(std::string(roms_root) + "/" + fs->rom->folder, rep);
         }
-        for (int p = 0; p < 16; ++p) {
+        for (int p = 0; p < studio::variation_count(m); ++p) {
             const int code = studio::preset_code(m, p);
             if (code < 0 || (p > 0 && studio::preset_model(code) != m)) break;
             for (float hz : {110.f, 880.f, 1760.f}) {

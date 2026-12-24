@@ -116,7 +116,7 @@ private:
 
 static_assert(sizeof(Voice) <= studio::kFolderVoiceBytes && alignof(Voice) <= 16, "the voice must fit the synth's memory");
 
-// Sixteen named sounds from the factory banks (bank, voice), with the banks' own names.
+// Every factory voice is a named sound: these favourites (bank, voice) first, then the banks in order.
 struct Named { const char* name; int bank, voice; };
 constexpr Named kNamed[] = {
     {"E.Piano 1", 0, 10}, {"Piano 1", 0, 7},      {"Brass 1", 0, 0},       {"Strings 1", 0, 3},
@@ -124,8 +124,8 @@ constexpr Named kNamed[] = {
     {"Vibe 1", 0, 20},    {"Marimba", 0, 21},     {"Koto", 0, 22},         {"Flute 1", 0, 23},
     {"Tubular Bells", 0, 25}, {"Syn-Lead 1", 0, 13}, {"Syn-Bass 1", 3, 14}, {"Shimmer", 3, 22},
 };
-constexpr int kPresets = static_cast<int>(sizeof(kNamed) / sizeof(kNamed[0]));
-static_assert(kPresets == 16, "a folder synth has 1..16 named sounds");
+constexpr int kFirst = static_cast<int>(sizeof(kNamed) / sizeof(kNamed[0]));
+constexpr int kPresets = studio::kDx7FactoryBanks * 32;
 
 }  // namespace
 
@@ -199,14 +199,27 @@ const studio::FolderSynthInfo& info() {
     struct Tables {
         int values[kPresets][kControls] = {};
         studio::FolderPreset presets[kPresets];
+        char names[kPresets][11];
     };
     // Filled in place: the presets point into the same tables, so a copy would leave them dangling.
     static Tables t{};
     static const bool filled = [] {
+        int favourites[kFirst], order[kPresets];
+        for (int p = 0; p < kFirst; ++p) favourites[p] = kNamed[p].bank * 32 + kNamed[p].voice;
+        studio::favourites_first(favourites, order);
         for (int p = 0; p < kPresets; ++p) {
-            t.values[p][kBankControl] = studio::fm_index_value(kNamed[p].bank);
-            t.values[p][kVoiceControl] = studio::fm_index_value(kNamed[p].voice);
-            t.presets[p] = {kNamed[p].name, {128, 128, 200}, t.values[p]};
+            const int bank = order[p] / 32, voice = order[p] % 32;
+            t.values[p][kBankControl] = studio::fm_index_value(bank);
+            t.values[p][kVoiceControl] = studio::fm_index_value(voice);
+            if (p >= kFirst) {   // the bank's own name: 10 characters, runs of spaces made one
+                unsigned char packed[128];
+                studio::dx7_factory_voice(bank, voice, packed);
+                int n = 0;
+                for (int c = 118; c < 128; ++c)
+                    if (packed[c] != ' ' || (n && t.names[p][n - 1] != ' ')) t.names[p][n++] = static_cast<char>(packed[c]);
+                if (n && t.names[p][n - 1] == ' ') t.names[p][n - 1] = 0;
+            }
+            t.presets[p] = {p < kFirst ? kNamed[p].name : t.names[p], {128, 128, 200}, t.values[p]};
         }
         return true;
     }();

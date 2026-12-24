@@ -53,9 +53,14 @@ inline constexpr Patch kPatches[] = {
     // made for the knobs: a half-sine square-ish lead and a plucked bass
     {"Half Lead", 0, 0, {0x21, 0x21, 0x1C, 0x1D, 0xF0, 0xF0, 0x0F, 0x0F}},
     {"Pluck Bass", 0, 0, {0x01, 0x01, 0x18, 0x05, 0xF6, 0xF4, 0x45, 0x55}},
+    // the rest of both chips' instruments
+    {"Oboe", 0, 6, {}},         {"Horn", 0, 9, {}},        {"Synth", 0, 10, {}},      {"Harpsichord", 0, 11, {}},
+    {"Vibraphone", 0, 12, {}},  {"Acoustic Bass", 0, 14, {}}, {"E.Guitar", 0, 15, {}},
+    {"VRC7 Guitar", 1, 2, {}},  {"VRC7 Flute", 1, 4, {}},  {"VRC7 Clarinet", 1, 5, {}}, {"VRC7 Trumpet", 1, 7, {}},
+    {"VRC7 Organ", 1, 8, {}},   {"VRC7 Vibes", 1, 10, {}}, {"VRC7 Vibraphone", 1, 11, {}}, {"VRC7 Tutti", 1, 12, {}},
+    {"VRC7 Synth Bass", 1, 14, {}},
 };
 inline constexpr int kPresets = static_cast<int>(sizeof(kPatches) / sizeof(kPatches[0]));
-static_assert(kPresets <= 16, "at most 16 presets");
 
 // Knobs: each a bit field of the eight instrument bytes (byte, shift, width), or the chip / instrument choice.
 enum Field { kChip, kInst, kBits };

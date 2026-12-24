@@ -39,7 +39,7 @@ bool draw_sounds_dx(Canvas& c, const AppState& s) {
     const bool presets = pick.tab == SoundTab::MODEL;
     static const std::vector<SoundEntry> none;
     const auto& sounds = presets ? none : browser_rows(s, pick.tab);
-    const int count = presets ? studio::variation_count() : static_cast<int>(sounds.size());
+    const int count = presets ? studio::variation_count(s.studioModel) : static_cast<int>(sounds.size());
     const int row = std::clamp(presets ? pick.item : pick.rows[static_cast<size_t>(pick.tab)], 0, std::max(0, count - 1));
     const int first = std::clamp(row - ROWS / 2, 0, std::max(0, count - ROWS));
     const int nameX = x + 28, typeX = x + 28 + w * 32 / 100, kindW = d.width("PERCUSSION"), kindX = x + w - 8 - kindW;

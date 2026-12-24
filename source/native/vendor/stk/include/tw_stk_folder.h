@@ -102,7 +102,7 @@ template <class S> struct varies_per_note<S, std::void_t<decltype(S::kVariesPerN
 template <class S>
 const studio::FolderSynthInfo& folder_info() {
     static_assert(S::kCount <= kMaxKnobs && S::kCount <= studio::kSynthParams, "too many knobs");
-    static_assert(S::kPresetCount >= 1 && S::kPresetCount <= 16, "1..16 presets");
+    static_assert(S::kPresetCount >= 1 && S::kPresetCount <= studio::kMaxVariations, "a sound at least");
     static_assert(sizeof(typename S::V) <= studio::kFolderVoiceBytes && alignof(typename S::V) <= 16, "the voice must fit");
     struct Tables {
         studio::FolderControl controls[S::kCount];

@@ -42,7 +42,7 @@ inline constexpr Knob kKnobs[] = {
 };
 inline constexpr int kCount = static_cast<int>(sizeof(kKnobs) / sizeof(kKnobs[0]));
 inline constexpr int kShown = 12;
-inline constexpr int kPresets = 16;   // the first 16 of the 25 factory programs
+inline constexpr int kPresets = MOOG_NPROGRAMS;   // all 25 factory programs
 static_assert(kCount <= studio::kSynthParams, "a folder synth has at most kSynthParams knobs");
 
 inline int to_byte(float v) { return static_cast<int>(std::lround((v < 0.f ? 0.f : v > 1.f ? 1.f : v) * 255.f)); }

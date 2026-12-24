@@ -85,7 +85,6 @@ inline constexpr Patch kPatches[] = {
     {"Noise Tom",                 {3, 2, 15, 0, 2, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0}},
 };
 inline constexpr int kPresets = static_cast<int>(sizeof(kPatches) / sizeof(kPatches[0]));
-static_assert(kPresets <= 16, "at most 16 presets");
 
 inline int patch_choice(const Patch& p, int k) { return k < kHead ? p.v[k] : wave_sample(0, k - kSample0); }
 

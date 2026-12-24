@@ -638,7 +638,7 @@ void synth_page(Canvas& c,const AppState& s){
  label(c,"PRESET",28,191,t.textParam,75);
  const auto variation=s.studioSynthCustom?"Custom macros":studio_synth_preset_label(s.studioModel,s.studioVariation);
  label(c,variation,111,188,t.textValue,340,18);
- if(!s.studioSynthCustom)label(c,std::to_string(s.studioVariation+1)+" / "+std::to_string(studio::variation_count()),462,191,t.textParam,56,12);
+ if(!s.studioSynthCustom)label(c,std::to_string(s.studioVariation+1)+" / "+std::to_string(studio::variation_count(s.studioModel)),462,191,t.textParam,56,12);
  label(c,"A: Choose",527,191,s.studioRow==2?t.rowCursor:t.textParam,86);
 
  const std::string page=studio_synth_page_name(s)+"   "+std::to_string(s.studioSynthPage+1)+" / "+std::to_string(studio_synth_page_count(s));
@@ -880,11 +880,11 @@ void synth_picker_page(Canvas& c,const AppState& s){
  }else{
   sound_tabs(c,s,t);
   if(picker.tab==SoundTab::MODEL){
-   // The current model's sixteen presets, as before; Up / Down walk them in order.
-   const int count=studio::variation_count();
-   const int columnSize=(count+1)/2;
-   for(int i=0;i<count;++i){
-    const int x=16+(i/columnSize)*309,y=178+(i%columnSize)*29;
+   // The current model's presets, sixteen to a page; Up / Down walk them in order.
+   const int count=studio::variation_count(s.studioModel);
+   const int first=picker.item/16*16;
+   for(int i=first;i<std::min(count,first+16);++i){
+    const int x=16+((i-first)/8)*309,y=178+((i-first)%8)*29;
     const bool focus=i==picker.item;
     studio_card(c,x,y,299,26,t,focus);
     label(c,studio_synth_preset_label(s.studioModel,i),x+15,y+5,focus?t.rowCursor:t.textValue,206,14);

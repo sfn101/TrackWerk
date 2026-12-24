@@ -46,7 +46,7 @@ inline constexpr int kCount = static_cast<int>(sizeof(kKnobs) / sizeof(kKnobs[0]
 inline constexpr int kShown = 12;
 static_assert(kCount <= studio::kSynthParams, "a folder synth has at most kSynthParams knobs");
 
-// The presets: 15 factory patches across the range, and one with the arpeggiator on.
+// The presets: 15 favourites, one with the arpeggiator on, then the rest of the 56 factory patches in order.
 struct PresetDef { int patch; bool arp; int arpMode, arpRange; const char* name; };
 inline constexpr PresetDef kPresetDefs[] = {
     {0, false, 0, 0, nullptr},  {3, false, 0, 0, nullptr},  {6, false, 0, 0, nullptr},  {8, false, 0, 0, nullptr},
@@ -55,7 +55,8 @@ inline constexpr PresetDef kPresetDefs[] = {
     {39, false, 0, 0, nullptr}, {43, false, 0, 0, nullptr}, {55, false, 0, 0, nullptr},
     {36, true, JUNO_ARP_UPDOWN, 1, "Popcorn Arp"},
 };
-inline constexpr int kPresets = static_cast<int>(sizeof(kPresetDefs) / sizeof(kPresetDefs[0]));
+inline constexpr int kFirst = static_cast<int>(sizeof(kPresetDefs) / sizeof(kPresetDefs[0]));
+inline constexpr int kPresets = JUNO_NPROGRAMS + 1;   // + Popcorn Arp
 // One voice card's level, brought to its neighbours' (Strings 1 at 220 Hz near DCO POLY's).
 inline constexpr float kTrim = 7.f;   // first sound peaks about 0.5 at 220 Hz, 3 dB under the DX7, as its neighbours
 
@@ -199,8 +200,11 @@ const studio::FolderSynthInfo& info() {
                                        : kJunoParams[param].type == JUNO_T_SWITCH ? kSwitch : kJunoParams[param].labels;
             t.controls[k] = {kKnobs[k].name, kKnobs[k].group, "", stored(k, 1), n, names};
         }
+        int favourites[kFirst - 1], order[JUNO_NPROGRAMS];
+        for (int p = 0; p < kFirst - 1; ++p) favourites[p] = kPresetDefs[p].patch;
+        studio::favourites_first(favourites, order);
         for (int p = 0; p < kPresets; ++p) {
-            const PresetDef& d = kPresetDefs[p];
+            const PresetDef d = p < kFirst ? kPresetDefs[p] : PresetDef{order[p - 1], false, 0, 0, nullptr};
             for (int k = 0; k < kCount; ++k) t.values[p][k] = stored(k, d.patch + 1);
             if (d.arp) {
                 for (int k = 0; k < kCount; ++k) {

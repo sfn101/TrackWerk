@@ -54,7 +54,8 @@ retirement. Best sound and lowest CPU come first. When the two conflict, measure
 
 ## 7. Presets
 
-- 1 to 16 named sounds, chosen by ear, covering the synth's range (bass, lead, pad, keys, effect), each with its macros and, when needed, every control.
+- **The creators' whole bank ships, every sound under its own name** (the owner's decision, 2026-12-24): favourites may come first (`studio::favourites_first`), nothing is left out. A synth can have up to 4096 named sounds.
+- A synth that comes without a bank gets our own named sounds, chosen by ear, covering its range (bass, lead, pad, keys, effect), each with its macros and, when needed, every control.
 - Factory banks the original ships (DX7 ROMs) stay built in. A user's voice is copied into the song, so the song plays without the file.
 
 ## 8. Picture

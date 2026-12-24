@@ -424,7 +424,7 @@ bool studio_synth_open_picker_for_row(AppState& s,songcore::SongcoreHost& host){
   picker.item=at==engines.end()?0:static_cast<int>(at-engines.begin());
  }else{
   picker.mode=StudioSynthPickerMode::Preset;
-  picker.item=std::clamp(s.studioVariation,0,studio::variation_count()-1);
+  picker.item=std::clamp(s.studioVariation,0,studio::variation_count(s.studioModel)-1);
   picker.tab=s.soundLastTab;     // the browser reopens where it was left
   picker.rows=s.soundLastRows;
  }
@@ -608,7 +608,7 @@ bool studio_synth_picker_button(const ButtonEvent& e,AppState& s,songcore::Songc
    picker.tab=static_cast<SoundTab>(std::clamp(static_cast<int>(picker.tab)+step,0,kSoundTabCount-1));
    if(picker.tab!=SoundTab::MODEL)browser_entry(s,fs);   // first visit reads the tab's folders
   }else if(picker.tab==SoundTab::MODEL){
-   picker.item=std::clamp(picker.item+step*jump,0,studio::variation_count()-1);
+   picker.item=std::clamp(picker.item+step*jump,0,studio::variation_count(s.studioModel)-1);
   }else{
    const int count=static_cast<int>(browser_entries(s,fs).size());
    auto& row=picker.rows[static_cast<size_t>(picker.tab)];
@@ -829,7 +829,7 @@ void studio_synth_edit(AppState& s,songcore::SongcoreHost& host,AudioEngine& eng
   if(coarse&&direction>0)store_synth_reference(s);
   return;
  }
- if(row==2){select_preset(s,host,engine,(s.studioVariation+direction+studio::variation_count())%studio::variation_count());return;}
+ if(row==2){select_preset(s,host,engine,(s.studioVariation+direction+studio::variation_count(s.studioModel))%studio::variation_count(s.studioModel));return;}
  const int i=row-3;if(i<0||i>=studio_synth_control_count(s))return;int* value=nullptr;auto& p=s.studioDraft;const int k=kind(s);
  const auto previousDraft=p;
  if(k==0){int* v[]={&s.studioHarmonics,&s.studioTimbre,&s.studioMorph};value=v[i];s.studioSynthCustom=true;}

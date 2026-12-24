@@ -404,10 +404,10 @@ int gravity_default_scale(int model) {
 }
 bool factory_code_valid(int code) {
  if(code<0 || (code&(1<<30)))return false;
- // Folder synths always use the extended form, any of their 16 sounds (a missing folder's too).
- if((code&extendedFlag)&&(code&~(extendedFlag|0xfff))==0&&extended_model(code)>=kFirstFolderModel){
+ // Folder synths always use the extended form, any of their sounds (a missing folder's too).
+ if((code&extendedFlag)&&(code&~(extendedFlag|0xfffff))==0&&extended_model(code)>=kFirstFolderModel){
   const int m=extended_model(code);if(!folder_registered(m))return false;
-  const auto* f=folder_synth(m);return f?(code&15)<f->presetCount:true;
+  const auto* f=folder_synth(m);return f?extended_variation(code)<f->presetCount:true;
  }
  if(code&extendedFlag)return (code&~(extendedFlag|0xfff))==0 && extended_model(code)<model_count() && (code&15)>=4 && (code&15)<variation_count();
  return code<model_count()*variations;
@@ -520,17 +520,20 @@ const char* macro_name(int model,int index){
  return extras[model-legacyModels-elementsProfiles][index];
 }
 int variation_count(){return static_cast<int>(sizeof(variants)/sizeof(*variants));}
+int variation_count(int model){
+ const auto* f=model>=kFirstFolderModel?folder_synth(model):nullptr;return f?f->presetCount:variation_count();
+}
 int preset_code(int model,int variant){
  if(model>=kFirstFolderModel){
   const auto* f=folder_synth(model);
-  if(!folder_registered(model)||variant<0||variant>=(f?f->presetCount:16))return -1;
+  if(!folder_registered(model)||variant<0||variant>=(f?f->presetCount:kMaxVariations))return -1;
   return encode_extended(model,variant);
  }
  if(model<0||model>=model_count()||variant<0||variant>=variation_count())return -1;
  return variant<variations?model*variations+variant:encode_extended(model,variant);
 }
 int preset_model(int code){return (code&kCustomFlag)?custom_model(code):(code&extendedFlag)?extended_model(code):code/variations;}
-int preset_variation(int code){return (code&(1<<30))?0:(code&extendedFlag)?code&15:code%variations;}
+int preset_variation(int code){return (code&(1<<30))?0:(code&extendedFlag)?extended_variation(code):code%variations;}
 std::array<int,3> preset_macros(int code){
  if(preset_model(code)>=kFirstFolderModel){
   const auto* f=folder_synth(preset_model(code));const int v=preset_variation(code);
@@ -942,7 +945,8 @@ struct Synth::State {
   std::memset(static_cast<void*>(&rings),0,sizeof(rings));std::memset(static_cast<void*>(&elements),0,sizeof(elements));stmlib::BufferAllocator a(memory,sizeof(memory));plaits.Init(&a);braids.Init();braidsJitter.Init();braidsEnv.Init();braidsEnv.Trigger(braids::ENV_SEGMENT_DEAD);braidsSignature.Init(0x2B5E1D37u);rings.Init(reverbR);rings.set_polyphony(1);elements.Init(reverbE);}
  void fill(int code,float hz){
   const int model=model_id(code),var=code&(1<<30)?0:preset_variation(code);
-  float a=macroA[var],b=macroB[var],c=macroC[var];
+  const int macroVar=var<variation_count()?var:0;   // a folder synth's later sounds: its own macros, set below
+  float a=macroA[macroVar],b=macroB[macroVar],c=macroC[macroVar];
   if(code&kCustomFlag){a=custom_macro(code,0)/127.f;b=custom_macro(code,1)/127.f;c=custom_macro(code,2)/127.f;}
   else if(const auto* preset=named_preset(model,var)){const auto& m=preset->macros;a=m[0]/255.f;b=m[1]/255.f;c=m[2]/255.f;}
   if(hz!=noteHz){noteHz=hz;heard=false;noteValue=69.f+12.f*std::log2(std::max(8.f,hz)/440.f);}

@@ -54,8 +54,8 @@ static_assert(kCount <= studio::kSynthParams, "a folder synth has at most kSynth
 inline constexpr int kCarriers[8] = {8, 8, 8, 8, 10, 14, 14, 15};   // bit n = op n+1 (M1, C1, M2, C2)
 inline constexpr int kSlot[4] = {0, 16, 8, 24};                     // M1, C1, M2, C2 in register order
 
-// The knob voice every DX21 preset rests its knobs on, then the factory sounds: DX21 voices (voice = its number
-// + 1) and two made for the chip's own knobs (op = {tl, mul, ar, d1r, d2r, d1l, rr, dt1, dt2, ks}).
+// The knob voice every DX21 preset rests its knobs on, then the first sounds: DX21 voices (voice = its number
+// + 1; the rest of the 128 follow in order) and two made for the chip's own knobs (op = {tl, mul, ar, d1r, d2r, d1l, rr, dt1, dt2, ks}).
 inline constexpr Op kRest[4] = {{30, 1, 31, 8, 2, 4, 8, 0, 0, 1}, {4, 1, 31, 6, 2, 3, 8, 0, 0, 1},
                                 {34, 3, 31, 10, 3, 6, 8, 3, 0, 1}, {6, 1, 31, 6, 2, 3, 8, 0, 0, 1}};
 #define TW_DX21(name, n) {name, n + 1, 4, 5, 0, 0, {kRest[0], kRest[1], kRest[2], kRest[3]}}
@@ -70,8 +70,8 @@ inline constexpr Patch kPatches[] = {
                                      {127, 1, 31, 0, 0, 0, 15, 0, 0, 0}, {6, 1, 31, 16, 12, 15, 12, 0, 0, 0}}},
 };
 #undef TW_DX21
-inline constexpr int kPresets = static_cast<int>(sizeof(kPatches) / sizeof(kPatches[0]));
-static_assert(kPresets <= 16, "at most 16 presets");
+inline constexpr int kFirst = static_cast<int>(sizeof(kPatches) / sizeof(kPatches[0])), kFirstDx21 = kFirst - 2;
+inline constexpr int kPresets = 128 + 2;
 
 inline int field(const Patch& p, const Knob& k) {
     const Op& o = p.op[k.op];
@@ -257,9 +257,14 @@ inline const studio::FolderSynthInfo& info() {
                                      : k.field == kNoise ? kSwitch : t.numberNames;
             t.controls[i] = {k.name, k.group, "", choice_byte(field(kPatches[0], k), k.choices), k.choices, names};
         }
+        int favourites[kFirstDx21], order[128];
+        for (int p = 0; p < kFirstDx21; ++p) favourites[p] = kPatches[p].voice - 1;
+        studio::favourites_first(favourites, order);
         for (int p = 0; p < kPresets; ++p) {
-            for (int i = 0; i < kCount; ++i) t.values[p][i] = choice_byte(field(kPatches[p], kKnobs[i]), kKnobs[i].choices);
-            t.presets[p] = {kPatches[p].name, {128, 128, 128}, t.values[p]};
+            Patch patch = kPatches[p < kFirst ? p : 0];
+            if (p >= kFirst) { patch.voice = order[p - 2] + 1; patch.name = dx21_patches[order[p - 2]].name; }
+            for (int i = 0; i < kCount; ++i) t.values[p][i] = choice_byte(field(patch, kKnobs[i]), kKnobs[i].choices);
+            t.presets[p] = {patch.name, {128, 128, 128}, t.values[p]};
         }
         return true;
     }();

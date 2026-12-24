@@ -114,7 +114,7 @@ Names are the control names in `studio/synth_controls.h` (and `synth_help.cpp`),
 | MONK, MME, MELLOTRON (169-171) | the batch picks 3 under this rule | — |
 | ROM engines M1, D5 (173, 175) | PART / TONE, — | — |
 
-D500, JX10, YM2151 and OPLL go to the Lab's EXTRA SYNTHS; JV, RD and CM are dropped; the STK instruments but
+YM2151 and OPLL go to the Lab's EXTRA SYNTHS (D500 and JX10 came back 2026-12-24); JV, RD and CM are dropped; the STK instruments but
 SHAKERS were removed on 2026-12-08 (GM SoundFont sounds replace them).
 
 Rows marked "the batch picks" belong to synths still being built (batches 7-12, `synth-build-notes.md`): their

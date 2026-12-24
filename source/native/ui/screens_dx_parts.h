@@ -25,5 +25,7 @@ CellState dx_cell_state(const AppState& s, int row, int col, bool cursor, bool e
 void draw_table_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeParts& p);
 void draw_mixer_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeParts& p);
 void draw_instrument_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeParts& p);
+// GROOVE, SCALE, CHORD, INST POOL, MODS, EFFECTS and the EQ (ui/screens_dx_editors.cpp); false: none of them is up.
+bool draw_editor_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeParts& p);
 
 }  // namespace pt::ui

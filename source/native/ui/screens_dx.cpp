@@ -196,6 +196,7 @@ bool draw_screen_dx(Canvas& c, const AppState& s) {
     DxLook l = make_look(s.settings);
     c.set_palette_font(l.pal.font);
     const ThemeParts& p = theme_parts(l.kind);
+    if (draw_editor_dx(c, s, l, p)) return true;   // first: the EQ opens over any screen
     if (sc == ScreenType::INSTRUMENT) return draw_instrument_dx(c, s, l, p), true;
     if (sc == ScreenType::TABLE) return draw_table_dx(c, s, l, p), true;
     if (sc == ScreenType::MIXER) return draw_mixer_dx(c, s, l, p), true;

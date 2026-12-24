@@ -816,7 +816,12 @@ bool TrackerLayout::has_falling_meters(const AppState& s) const {
     if (s.studioOpen) return s.studioTab == 3 && s.studioAUsed && !s.studioHelp;
 
     // The EQ editor's panel, asked what it last drew.
-    if (s.eq.isOpen && !eq_.spectrum_at_rest()) return true;
+    if (s.eq.isOpen) {
+        // The new look draws the levels as they come: nothing falls after them.
+        if (s.settings.look == LOOK_OLD ? !eq_.spectrum_at_rest()
+                                        : s.eqSpectrum && std::any_of(s.eqSpectrum, s.eqSpectrum + std::max(0, s.eqSpectrumCount), [](float v) { return v > 0.f; }))
+            return true;
+    }
 
     // ⚠️ Only when the mixer is drawn: under an overlay a falling marker never ages and the loop pins
     // at 60 Hz.

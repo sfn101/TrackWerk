@@ -109,6 +109,10 @@ public:
     // "+3.5" / "-12.0".
     static std::string format_gain_db(float db);
 
+    // The three bands' gain at one frequency, clamped to ±VIS_DB.
+    static float combined_gain_db(const std::vector<songcore::EqBand>& bands, float freq,
+                                  float sampleRate);
+
     // The last drawn spectrum was empty, so the idle gate has nothing to redraw.
     bool spectrum_at_rest() const { return spectrumAtRest_; }
 
@@ -120,10 +124,6 @@ private:
     // 0 dB is the centre line.
     static int db_to_pixel(float db);
     static int freq_to_pixel(float freq);
-
-    // The three bands' gain at one frequency, clamped to ±VIS_DB.
-    static float combined_gain_db(const std::vector<songcore::EqBand>& bands, float freq,
-                                  float sampleRate);
 
     // The response curve, one dB per column. Keyed by a content hash: `handle_input` edits a band in
     // place, so only its contents can say it is stale.

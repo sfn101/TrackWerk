@@ -94,11 +94,8 @@ std::string mod_row_value(const ModSlot& slot, int row_index, int slot_index) {
 // ─── The shape preview ───────────────────────────────────────────────────────────────────────────
 // What the slot does over time, from its own values: an envelope (attack, hold or decay/sustain,
 // release) or two cycles of the LFO's shape. Drawn only; the engine's curves are its own.
-static void draw_mod_shape(Canvas& c, int x, int y, int w, int h, const ModSlot& slot, const Theme& t) {
-    const Argb ink = t.vizWave;
-    style::picture_box(c, x, y, w, h, t);
-    const int ix = x + 3, iw = w - 6, iy = y + 3, ih = h - 6;
-    float pts[64];
+std::vector<float> mod_shape_points(const ModSlot& slot) {
+    std::vector<float> pts(64);
     const int n = 64;
     if (slot.type == ModType::LFO) {
         uint32_t seed = 0x5EEDu;
@@ -139,9 +136,18 @@ static void draw_mod_shape(Canvas& c, int x, int y, int w, int h, const ModSlot&
             pts[i] = std::clamp(v, 0.f, 1.f);
         }
     }
+    return pts;
+}
+
+static void draw_mod_shape(Canvas& c, int x, int y, int w, int h, const ModSlot& slot, const Theme& t) {
+    const Argb ink = t.vizWave;
+    style::picture_box(c, x, y, w, h, t);
+    const int ix = x + 3, iw = w - 6, iy = y + 3, ih = h - 6;
+    const std::vector<float> pts = mod_shape_points(slot);
+    const int n = int(pts.size());
     int px = ix, py = iy + ih - int(pts[0] * float(ih));
     for (int i = 1; i < n; ++i) {
-        const int qx = ix + (i * iw) / (n - 1), qy = iy + ih - int(pts[i] * float(ih));
+        const int qx = ix + (i * iw) / (n - 1), qy = iy + ih - int(pts[size_t(i)] * float(ih));
         for (int fx = px; fx < qx; ++fx) c.fill_rect(fx, std::min(py, qy), 1, iy + ih - std::min(py, qy), with_alpha(ink, .12f));
         c.line(px, py, qx, qy, ink);
         px = qx; py = qy;

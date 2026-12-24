@@ -249,7 +249,8 @@ void check_line(const std::vector<Canvas::TextMark>& log, const Canvas& canvas, 
 
 // The screens the new look draws itself.
 bool line_shot(const std::string& name) {
-    for (const char* start : {"song", "chain", "phrase", "instrument", "table", "mixer", "studio"})
+    for (const char* start : {"song", "chain", "phrase", "instrument", "table", "mixer", "studio", "groove", "scale", "chord", "pool",
+                              "mods", "effects", "eq"})
         if (name.rfind(start, 0) == 0) return name != "phrase-step";
     return false;
 }

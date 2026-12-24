@@ -375,4 +375,37 @@ void LineTheme::key_hints(Canvas& c, const DxLook& l, const std::string& hints, 
     text(c, l, hints, x, y, l.label_ink(), 12);
 }
 
+void LineTheme::blocks(Canvas& c, const DxLook& l, const std::vector<DxBlock>& b, const Rect& r, int track) const {
+    for (const DxBlock& k : b) {
+        const int x0 = r.x + int(std::clamp(k.x, 0.f, 1.f) * float(r.w)), x1 = r.x + int(std::clamp(k.x + k.w, 0.f, 1.f) * float(r.w));
+        const int y0 = r.y + int(std::clamp(k.y, 0.f, 1.f) * float(r.h)), y1 = r.y + int(std::clamp(k.y + k.h, 0.f, 1.f) * float(r.h));
+        c.fill_rect(x0, y0, std::max(1, x1 - x0), std::max(1, y1 - y0),
+                    k.tone == BlockTone::QUIET ? l.empty_ink() : k.tone == BlockTone::LIT ? ground_ink(l.pal) : l.track(std::max(0, track)));
+    }
+}
+
+void LineTheme::keyboard(Canvas& c, const DxLook& l, const std::vector<DxPianoKey>& keys, const Rect& r, int track) const {
+    static constexpr int WHITE_OF[12] = {0, -1, 1, -1, 2, 3, -1, 4, -1, 5, -1, 6}, WHITES_BEFORE[12] = {0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6};
+    const int n = int(keys.size()), last = n - 1;
+    if (n <= 0) return;
+    const int whites = last / 12 * 7 + WHITES_BEFORE[last % 12] + (WHITE_OF[last % 12] >= 0 ? 1 : 0);
+    const Argb tr = l.track(std::max(0, track)), ink = ground_ink(l.pal), off = mix(l.pal.ground, ink, .22f);
+    const auto edge = [&](int i) { return r.x + i * r.w / whites; };
+    const int bw = std::max(l.px(5), r.w / whites * 6 / 10), bh = r.h * 6 / 10;
+    for (const bool black : {false, true}) for (int i = 0; i < n; ++i) {
+        if ((WHITE_OF[i % 12] < 0) != black) continue;
+        const DxPianoKey& k = keys[size_t(i)];
+        const int at = i / 12 * 7 + WHITES_BEFORE[i % 12];
+        const int x = black ? edge(at) - bw / 2 : edge(at) + 1, w = black ? bw : edge(at + 1) - edge(at) - l.px(2), h = black ? bh : r.h;
+        const Argb fill = k.lit ? ink : k.on ? tr : black ? l.pal.ground : off, mark = k.lit || k.on ? l.ink_on(fill) : l.label_ink();
+        if (black) c.fill_rect(x - l.px(1), r.y, w + l.px(2), h + l.px(1), l.pal.ground);
+        c.fill_rect(x, r.y, w, h, fill);
+        if (black && !k.on && !k.lit) c.stroke_rect(x, r.y, w, h, l.empty_ink());
+        const int dot = std::min(l.px(4), w - 2);
+        if (k.root) c.fill_rect(x + l.px(2), r.y + h - l.px(6), w - l.px(4), l.px(3), mark);          // a bar: the root
+        else if (k.dot) c.fill_rect(x + (w - dot) / 2, r.y + h - l.px(4) - dot, dot, dot, mark);       // a dot: in the scale
+        if (k.cursor) for (int o = 0; o < l.px(2); ++o) c.stroke_rect(x - l.px(1) - o, r.y - l.px(1) - o, w + 2 * (l.px(1) + o), h + 2 * (l.px(1) + o), ink);
+    }
+}
+
 }  // namespace pt::ui

@@ -529,6 +529,7 @@ add_library(pt-ui STATIC
         ui/screens_dx_instrument.cpp
         ui/screens_dx_mixer.cpp
         ui/screens_dx_table.cpp
+        ui/screens_dx_editors.cpp
         ui/screens_dx_studio.cpp
         ui/studio_sheet.cpp
         ui/themes/theme_line.cpp

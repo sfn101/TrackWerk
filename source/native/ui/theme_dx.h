@@ -70,6 +70,11 @@ struct ChannelStrip {
 struct DxPart { std::string name; bool on = true; unsigned feeds = 0; Argb ink = 0; };   // feeds: bit n = it modulates part n
 // A curve: points 0..1 from the left foot; `stops` are the settings it is made of.
 struct DxPlot { std::string name; std::vector<std::pair<float, float>> line, stops; bool middle = false; };
+// A filled block, in fractions of its rect from the top left. QUIET: a mark or a rest; LIT: the one under the cursor or sounding.
+enum class BlockTone { QUIET, NORMAL, LIT };
+struct DxBlock { float x = 0.f, y = 0.f, w = 0.f, h = 0.f; BlockTone tone = BlockTone::NORMAL; };
+// One key of a piano keyboard that starts on a C. on: part of the scale or chord; dot: a note one could add; lit: sounding now.
+struct DxPianoKey { bool on = false, root = false, dot = false, lit = false, cursor = false; };
 
 class ThemeParts {
 public:
@@ -140,6 +145,9 @@ public:
     // A dialog's card and a key-hint line ("R Tab  B Back").
     virtual void dialog(Canvas& c, const DxLook& l, const Rect& r, const std::string& title) const = 0;
     virtual void key_hints(Canvas& c, const DxLook& l, const std::string& hints, int x, int y) const = 0;
+    // Filled blocks (a groove's steps, a reverb's tail, a spectrum), and a piano keyboard.
+    virtual void blocks(Canvas& c, const DxLook& l, const std::vector<DxBlock>& b, const Rect& r, int track) const = 0;
+    virtual void keyboard(Canvas& c, const DxLook& l, const std::vector<DxPianoKey>& keys, const Rect& r, int track) const = 0;
     // The width `frame` keeps for the sidebar.
     virtual int  sidebar_width(const DxLook& l) const { return l.px(95); }
 };

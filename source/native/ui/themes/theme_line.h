@@ -40,6 +40,8 @@ public:
     void part_row(Canvas& c, const DxLook& l, const std::vector<DxPart>& parts, int current, const Rect& r, bool cursor) const override;
     void dialog(Canvas& c, const DxLook& l, const Rect& r, const std::string& title) const override;
     void key_hints(Canvas& c, const DxLook& l, const std::string& hints, int x, int y) const override;
+    void blocks(Canvas& c, const DxLook& l, const std::vector<DxBlock>& b, const Rect& r, int track) const override;
+    void keyboard(Canvas& c, const DxLook& l, const std::vector<DxPianoKey>& keys, const Rect& r, int track) const override;
 
 protected:
     // The ground and the title line from `x` on, up to `right`.

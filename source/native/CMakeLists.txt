@@ -1102,6 +1102,11 @@ target_compile_definitions(ptchord-editor-check PRIVATE PT_TREE="${CMAKE_CURRENT
  # DX7, the Studio's folder synth on MSFA (studio/synths/dx7/): renders, kept voices, save and load.
  add_executable(ptdx7-check ../tests/studio/dx7.cpp)
  target_link_libraries(ptdx7-check PRIVATE pt-ui)
+ # Big synths: the settings past the 48 slots, their lists, round trips and sound (studio/big_synth.h).
+ add_executable(ptbig-synths-check ../tests/studio/big_synths.cpp)
+ target_link_libraries(ptbig-synths-check PRIVATE pt-ui)
+ target_include_directories(ptbig-synths-check PRIVATE studio ../native/studio/synths/pico_d5/upstream/include)
+ target_compile_options(ptbig-synths-check PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
  # Every folder synth renders, or says which of the user's files it lacks (specs/synth-lab-to-app.md).
  add_executable(ptfolder-synths-check ../tests/studio/folder_synths.cpp)
  target_link_libraries(ptfolder-synths-check PRIVATE pt-mutable)

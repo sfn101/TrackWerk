@@ -24,7 +24,8 @@ Choices marked *(default)* are Claude's, open to the user's review.
 8. **The Studio, ADVANCED included, is in the main window** (studio-redesign.md). **The sampler may stay its own
    window above the main one,** as today, as long as it is drawn in the theme.
 9. **The theme picker is redesigned** ("it looks horrible"). Choosing by up/down as today is fine, or something better.
-10. Colours code things: a track has the same colour on every screen. Never colour as the only clue: a number, name or
+10. **An optional background pattern** (2026-12-24), subtle, never taking from the information or distracting.
+11. Colours code things: a track has the same colour on every screen. Never colour as the only clue: a number, name or
     position always says the same.
 
 ## The six themes
@@ -34,9 +35,13 @@ Choices marked *(default)* are Claude's, open to the user's review.
 | 1 | **LINE** (was A) | Text on a bare ground, no boxes; thin lines for values | right | CHARCOAL |
 | 1 | **TILES** (was B) | Every filled cell is a solid flat block in its track's colour | right | CLAY |
 | 1 | **FIELD** (was C) | One big colour panel says which track you are on; the rest is calm | left | PLUM |
-| 2 | **KEYS** | A physical thing: keycaps, knobs, fader caps, holes where nothing is set | right | MILK |
+| 2 | **POCKET** | A groovebox: one big backlit screen, its light is the colour of the track you are on; dark LCD blocks on it; the value under the cursor shown large at the top; a row of 16 step lamps below | right | POP |
 | 2 | **DESKTOP** | Small windows on a desk, the sidebar is the taskbar | left | LAGOON |
-| 2 | **HORIZON** | Dithered evening sky, shaded raster bars, tubes with a reflection | right | DUSK |
+| 2 | **TRANSIT** | A city transit map: each track is a coloured line, a stop where the chain changes; in PHRASE the line bends with the melody | right | CITY |
+
+KEYS and HORIZON, the first drawings for places 4 and 6, were turned down on 2026-12-24: KEYS looked too much like
+TILES, and the user did not like HORIZON. TILES stays. Controls are the same in every theme: rows go down, columns
+across, and POCKET's step lamps only show, they are not something to press.
 
 The names are *(default)*. Pictures: [themes/](themes/); the code that drew them, with the app's own canvas, is in `themes/sketch/` (never shipped).
 
@@ -45,7 +50,7 @@ The names are *(default)*. Pictures: [themes/](themes/); the code that drew them
 - Any palette works in any theme. A theme remembers its own last palette, font, changed colours and side *(default)*.
 - A palette has: ground, panel, text, label, empty, and **8 track colours**; plus cursor, playhead, warning and
   signal, which follow from those unless changed *(default)*.
-- New: CHARCOAL, CLAY, PLUM, OAT, MILK, LAGOON, DUSK and others drawn with the pictures. Today's named themes are
+- New: CHARCOAL, CLAY, PLUM, OAT, POP, CITY, MILK, LAGOON, DUSK and others drawn with the pictures. Today's named themes are
   converted: their ground, panel, text and accent are kept and 8 track colours are chosen to fit.
 - Palettes that end up looking the same are merged *(default)*; the list of merged names goes to the user first.
 - The six Studio ADVANCED pastels are the base of CHARCOAL. The user's rule from 2026-12-21 holds: no bright green and no
@@ -64,18 +69,28 @@ The names are *(default)*. Pictures: [themes/](themes/); the code that drew them
 - Every font passes: `0`/`O`/`D`, `8`/`B`, `1`/`I`, `5`/`S`, `6`/`G` can be told apart at the smallest size. COMPACT GRID
   fails `8`/`B` today: fix its `B`.
 
+## Background pattern
+
+- A row in the picker, for any theme: NONE, DOTS, GRID, DIAGONAL, WAVES, CONTOUR, WEAVE, STARS, RINGS. Every theme
+  starts on NONE *(default)*. The choice is saved with the theme's other settings.
+- Drawn only on the bare ground: never on a panel, cell, button, window or POCKET's screen. The pattern is the ground
+  colour moved 7.5% towards the text colour (9.5% on light palettes) *(default)*.
+- It never moves, and is drawn once and kept, so it costs handhelds nothing per frame.
+- These replace the 18 surface materials (`kSurfaceStyleCount`, `theme.h`) *(default)*. When building, reuse the drawing
+  of a material that matches (Etched Contours, Carbon Weave, Precision Grid, Pixel Constellation).
+
 ## The theme picker
 
 - SETTINGS > THEME opens one full screen: six pictures, 3 × 2, each the theme's real SONG screen in small.
 - D-pad moves over the pictures; the app takes the look at once, so the whole screen is the preview.
-- Under them, rows with left/right: PALETTE, FONT, SIDEBAR (LEFT / RIGHT), COLOURS (opens the one-by-one list, with
+- Under them, rows with left/right: PALETTE, FONT, SIDEBAR (LEFT / RIGHT), BACKGROUND, COLOURS (opens the one-by-one list, with
   RANDOM, SAVE and LOAD, which today's editor has).
 - A keeps it, B goes back to what it was *(default)*.
 
 ## What goes
 
 Surface materials, scene families, the grid-style choices and today's scene picker: each theme decides these now
-*(default)*. SHOW motion's scene animations move into HORIZON or go *(default)*.
+*(default)*. SHOW motion's scene animations go *(default)*.
 
 ## How it is built *(default)*
 
@@ -86,13 +101,13 @@ Surface materials, scene families, the grid-style choices and today's scene pick
 - `dx/ui-redesign` steps 1 to 3 already moved many screens to shared parts; that is the starting point.
 - No song-format change. `settings.json` gains theme, and per theme palette, font, colours and side. A missing or
   unknown value gives the default.
-- Handhelds: HORIZON's sky is drawn once and kept. No theme may cost more per frame than today's heaviest scene.
+- Handhelds: the background pattern and TRANSIT's lines are redrawn only when they change. No theme may cost more per frame than today's heaviest scene.
 
 ## Order
 
 1. Pictures of the last three themes and the picker; the user approves.
 2. Shared parts + LINE on every screen, palettes, sidebar side, the picker.
-3. TILES, FIELD, KEYS, DESKTOP, HORIZON, one at a time, every screen each, pictures checked.
+3. TILES, FIELD, POCKET, DESKTOP, TRANSIT, one at a time, every screen each, pictures checked.
 4. Smooth fonts. 5. Remove the old themes, materials and picker. 6. Help, manual, hand test.
 
 ## Tests

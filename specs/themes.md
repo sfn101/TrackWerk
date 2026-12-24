@@ -43,6 +43,19 @@ KEYS and HORIZON, the first drawings for places 4 and 6, were turned down on 202
 TILES, and the user did not like HORIZON. TILES stays. Controls are the same in every theme: rows go down, columns
 across, and POCKET's step lamps only show, they are not something to press.
 
+**POCKET, after the user's second look (2026-12-24, "I really love what you did"):** the frame, sidebar and bottom bar are
+exactly the colour of the dark inside the screen. It has a flipped version: dark screen, and the body in the track's
+colour. Both stay, as a picker row SCREEN: LIGHT / DARK, shown for POCKET only, starting on LIGHT *(default)*.
+
+**TRANSIT's melody (proposed, waiting for the user):** PHRASE keeps note, volume, instrument and FX1-FX3, and the melody
+runs down a narrow lane beside them, each stop on its own step's row. On the FX4-5 page (16-track songs,
+sixteen-tracks.md) the lane stays and only the effect columns change. CHAIN shows each row's phrase as a small melody
+line beside PHRASE and TRANSPOSE. The other choice drawn: the melody as a strip above PHRASE, like today's NOTES view.
+
+**Every theme's PHRASE must show three effect columns.** The first pictures of LINE, TILES, FIELD and DESKTOP show one
+or two: that is a mistake in the pictures. The top strip's views (top-strip-views.md) need a place in every theme too;
+no picture shows one yet.
+
 The names are *(default)*. Pictures: [themes/](themes/); the code that drew them, with the app's own canvas, is in `themes/sketch/` (never shipped).
 
 ## Palettes
@@ -83,7 +96,7 @@ The names are *(default)*. Pictures: [themes/](themes/); the code that drew them
 
 - SETTINGS > THEME opens one full screen: six pictures, 3 × 2, each the theme's real SONG screen in small.
 - D-pad moves over the pictures; the app takes the look at once, so the whole screen is the preview.
-- Under them, rows with left/right: PALETTE, FONT, SIDEBAR (LEFT / RIGHT), BACKGROUND, COLOURS (opens the one-by-one list, with
+- Under them, rows with left/right: PALETTE, FONT, SIDEBAR (LEFT / RIGHT), BACKGROUND, SCREEN (POCKET only), COLOURS (opens the one-by-one list, with
   RANDOM, SAVE and LOAD, which today's editor has).
 - A keeps it, B goes back to what it was *(default)*.
 

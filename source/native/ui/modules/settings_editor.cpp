@@ -175,6 +175,11 @@ void SettingsModule::draw(Canvas& c, int x, int y, const SettingsState& s) const
                   Canvas::clip_text(s.themeName, VALUE_COLS - 2) + " >");
     }
 
+    {
+        static constexpr const char* MOTION_NAMES[3] = {"OFF", "CALM", "SHOW"};
+        param_row(SettingsRow::MOTION, "MOTION", MOTION_NAMES[clamp(v.motion, 0, 2)]);
+    }
+
     // TEMPLATE: a button row, two options, no value.
     if (settings_row_visible(SettingsRow::TEMPLATE, s.caps)) {
         const SettingsRow row = SettingsRow::TEMPLATE;
@@ -256,6 +261,7 @@ CursorContext SettingsModule::cursor_context(const SettingsState& s) const {
         case SettingsRow::INTERP_DEF: return cc::enum_cycle(v.interpDefault, INTERP_MODE_COUNT);
         case SettingsRow::INTERP_LIM: return cc::enum_cycle(v.interpLimit, INTERP_MODE_COUNT);
         case SettingsRow::KEY_BAR:    return cc::toggle_binary(v.keyBar);
+        case SettingsRow::MOTION:     return cc::enum_cycle(v.motion, 3);
 
         // A opens the theme editor.
         case SettingsRow::APPEARANCE: return cc::read_only();
@@ -335,6 +341,7 @@ SettingsInputResult SettingsModule::handle_input(SettingsValues& v, Theme& theme
                 static_cast<VisualizerType>(index_in(static_cast<int>(visualizer_names().size())));
             break;
 
+        case SettingsRow::MOTION: v.motion = clamp(value, 0, 2); break;
         case SettingsRow::HELP: v.helpMode = clamp(value, 0, 2); break;
         case SettingsRow::INTERP_DEF: v.interpDefault = clamp(value, 0, INTERP_MODE_COUNT - 1); break;
         case SettingsRow::INTERP_LIM: v.interpLimit   = clamp(value, 0, INTERP_MODE_COUNT - 1); break;

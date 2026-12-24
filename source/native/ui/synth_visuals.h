@@ -57,7 +57,7 @@ void draw_dx7_scaling(Canvas& c, int x, int y, int w, int h, int breakPoint, int
 
 // ── the XY pad ──────────────────────────────────────────────────────────────────────────────────
 // X is macro A, Y macro B (0..255, up is more). The dot glides (Canvas::tween); with motion a ring breathes.
-void draw_xy_pad(Canvas& c, int x, int y, int w, int h, int a, int b, uint64_t ms, bool motion, const std::string& hint, const Theme& t);
+void draw_xy_pad(Canvas& c, int x, int y, int w, int h, int a, int b, const std::string& hint, const Theme& t);
 
 // ── the big animation ───────────────────────────────────────────────────────────────────────────
 struct SceneInput {

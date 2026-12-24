@@ -477,9 +477,8 @@ bool studio_button(const ButtonEvent& e,AppState& s,songcore::SongcoreHost& host
     if(s.theme.sceneChrome)s.theme.fontOverride=font;
     else {s.settings.fontStyle=font;s.theme.fontOverride=-1;}
    }
-   // A two-item list, ON then OFF: Right sets OFF, Left sets ON. Direction-bound, so a held key's
-   // auto-repeat cannot flip it back (a toggle per PRESSED did).
-   if(s.studioRow==3)s.settings.sceneMotion=dir<0;
+   // OFF, CALM, SHOW: it stops at the ends, so a held key's auto-repeat cannot run past the choice.
+   if(s.studioRow==3)s.settings.motion=std::clamp(s.settings.motion+dir,int(MOTION_OFF),int(MOTION_SHOW));
   }
  }
  return true;

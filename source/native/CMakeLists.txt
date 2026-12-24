@@ -1092,6 +1092,8 @@ if(PT_STUDIO_CHECK OR PT_SAFETY_CHECK)
  target_link_libraries(ptstrip-views-check PRIVATE pt-ui)
  add_executable(ptkey-bar-check ../tests/studio/key_bar.cpp)
  target_link_libraries(ptkey-bar-check PRIVATE pt-ui)
+ add_executable(ptui-style-check ../tests/studio/ui_style.cpp)
+ target_link_libraries(ptui-style-check PRIVATE pt-ui)
  add_executable(ptchord-editor-check ../tests/studio/chord_editor.cpp)
  target_link_libraries(ptchord-editor-check PRIVATE pt-ui)
 # It reads the preview notes from the tree's content/Preview/Chords.

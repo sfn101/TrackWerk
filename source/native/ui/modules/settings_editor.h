@@ -37,6 +37,8 @@ inline constexpr int TOUCH_AUTO = 0, TOUCH_ALWAYS = 1, TOUCH_OFF = 2;
 // SETTINGS > SCALING, crispest to softest. ⚠️ settings.json stores the number.
 inline constexpr int SCALING_INT = 0, SCALING_SHARP = 1, SCALING_BILINEAR = 2;
 
+enum { MOTION_OFF, MOTION_CALM, MOTION_SHOW };   // SettingsValues::motion
+
 struct SettingsValues {
     // ── The device rows (Android; the shell hides them) ──────────────────────────────────────────
     int  layoutIndex       = 0;
@@ -102,12 +104,11 @@ struct SettingsValues {
     bool wideScreen         = false;
     // Stable appearance-only ID; 0 preserves existing installs. Independent of theme presets.
     int fontStyle           = 0;
-    // Appearance > Motion: the Scene animations (ui/scene_animation.h). OFF keeps the screens still;
-    // the playing-row band and the scope stay, they carry information. Saved only when OFF, so an
-    // existing settings.json is unchanged byte for byte.
-    bool sceneMotion        = true;
+    // MOTION (specs/ui-redesign.md). OFF: nothing moves but data. CALM: the four timings of ui/style.h.
+    // SHOW: also the scene animations, the splash and the idle demo. Saved only when not CALM.
+    int motion              = MOTION_CALM;
     // Sources > Provider: YouTube search through yt-dlp. Off until the player opts in (it runs a
-    // third-party helper and conflicts with YouTube's terms). Saved only when ON, like sceneMotion.
+    // third-party helper and conflicts with YouTube's terms). Saved only when ON, like motion.
     bool sourceYoutube      = false;
     bool insertBefore       = true;
     bool cursorRemember     = false;

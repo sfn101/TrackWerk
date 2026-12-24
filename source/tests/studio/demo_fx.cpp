@@ -257,14 +257,14 @@ int main(int argc, char** argv) {
             if (studio) st.studioTab = 1; else st.currentScreen = ScreenType::PHRASE;
             st.animationMs = 3300;
             l.draw(c, st);
-            st.settings.sceneMotion = false;
+            st.settings.motion = MOTION_OFF;
             st.animationMs = 3320;
             l.draw(c, st);
             Canvas off;
             TrackerLayout fresh;
             fresh.draw(off, st);
             assert(!l.has_motion(3320) && differing(c, off, 0, 0, DESIGN_W, DESIGN_H) == 0);
-            st.settings.sceneMotion = true;
+            st.settings.motion = MOTION_SHOW;
         }
         st.studioOpen = false;
     }
@@ -432,7 +432,7 @@ int main(int argc, char** argv) {
         st.animationMs = 1010;
         l.draw(c, st);
         assert(l.has_motion(1050));
-        st.settings.sceneMotion = false;
+        st.settings.motion = MOTION_OFF;
         st.animationMs = 1050;
         l.draw(c, st);
         TrackerLayout other;
@@ -465,30 +465,15 @@ int main(int argc, char** argv) {
         assert(!l.has_motion(5400));
         assert(differing(lit, after, 0, 0, DESIGN_W, DESIGN_H) > 100);
     }
-    // ── Frame motion (Canvas::afterglow, Canvas::blinds) ─────────────────────────────────────
+    // ── Page push (Canvas::transition) ─────────────────────────────────────
     {
         Canvas now = blank(), before = blank();
         now.fill_rect(0, 0, DESIGN_W, DESIGN_H, 0xffc8c8c8);
         before.fill_rect(0, 0, DESIGN_W, DESIGN_H, 0xff404040);
         std::vector<uint32_t> old(before.pixels(), before.pixels() + DESIGN_W * DESIGN_H);
-        Canvas same = now;
-        same.afterglow(old.data(), 0);
-        assert(differing(same, now, 0, 0, DESIGN_W, DESIGN_H) == 0);   // keep 0: untouched
-        Canvas half = now;
-        half.afterglow(old.data(), 128);
-        assert(half.pixels()[1234] == 0xff848484u);                    // (0xc8 + 0x40) / 2
-        Canvas wipe = now;
-        wipe.blinds(old.data(), 1);
-        int fresh = 0;
-        for (int y = 0; y < DESIGN_H; ++y) fresh += wipe.pixels()[y * DESIGN_W + 7] == 0xffc8c8c8u;
-        assert(fresh == DESIGN_H / 4);                                 // one line in four is new
-        Canvas done = now;
-        done.blinds(old.data(), 4);
-        assert(differing(done, now, 0, 0, DESIGN_W, DESIGN_H) == 0);
-        // Family transitions: at 1 the new frame untouched, half-way a real mix of old and new pixels.
+        // At 1 the new frame untouched, half-way a real mix of old and new pixels.
         using T = Canvas::Transition;
-        for (T kind : {T::BLINDS, T::DISSOLVE, T::WIPE_DOWN, T::WIPE_RIGHT, T::IRIS, T::WIPE_UP, T::WIPE_LEFT,
-                       T::PUSH_RIGHT, T::PUSH_LEFT, T::PUSH_DOWN, T::PUSH_UP}) {
+        for (T kind : {T::PUSH_RIGHT, T::PUSH_LEFT, T::PUSH_DOWN, T::PUSH_UP}) {
             Canvas full = now;
             full.transition(old.data(), kind, 1.f);
             assert(differing(full, now, 0, 0, DESIGN_W, DESIGN_H) == 0);
@@ -509,8 +494,7 @@ int main(int argc, char** argv) {
         std::vector<uint32_t> old(size_t(DESIGN_W) * DESIGN_H, 0xff404040u);
         const Canvas::Rect stage{131, 80, 499, 390};
         using T = Canvas::Transition;
-        for (T kind : {T::BLINDS, T::DISSOLVE, T::WIPE_DOWN, T::WIPE_RIGHT, T::IRIS, T::WIPE_UP, T::WIPE_LEFT,
-                       T::PUSH_RIGHT, T::PUSH_LEFT, T::PUSH_DOWN, T::PUSH_UP}) {
+        for (T kind : {T::PUSH_RIGHT, T::PUSH_LEFT, T::PUSH_DOWN, T::PUSH_UP}) {
             for (float progress : {.2f, .5f, .8f}) {
                 Canvas c = fresh;
                 c.transition(old.data(), kind, progress, 0xff00ff00u, stage);
@@ -527,32 +511,6 @@ int main(int argc, char** argv) {
             Canvas done = fresh;
             done.transition(old.data(), kind, 1.f, 0xff00ff00u, stage);
             assert(differing(done, fresh, 0, 0, DESIGN_W, DESIGN_H) == 0);
-        }
-    }
-    // The row-wise iris equals the per-pixel rule of 0092 at every step the shell draws, ring included.
-    {
-        Canvas fresh;
-        fresh.clear(0xffc8c8c8u);
-        std::vector<uint32_t> old(size_t(DESIGN_W) * DESIGN_H, 0xff404040u);
-        for (float progress : {.02f, .2f, .4f, .6f, .8f, .95f}) {
-            for (Argb edge : {Argb{0}, Argb{0xff00ff00u}}) {
-                Canvas c = fresh;
-                c.transition(old.data(), Canvas::Transition::IRIS, progress, edge);
-                const float r = progress * 1.15f;
-                int wrong = 0;
-                for (int y = 0; y < DESIGN_H; ++y) {
-                    const float dy = (y - DESIGN_H / 2) / float(DESIGN_H / 2);
-                    for (int x = 0; x < DESIGN_W; ++x) {
-                        const float dx = (x - DESIGN_W / 2) / float(DESIGN_W / 2);
-                        const float d = dx * dx + dy * dy;
-                        const uint32_t want = d > r * r ? 0xff404040u
-                                            : (edge >> 24) && d > (r - .02f) * (r - .02f) ? 0xff00ff00u
-                                                                                         : 0xffc8c8c8u;
-                        wrong += c.pixels()[y * DESIGN_W + x] != want;
-                    }
-                }
-                assert(wrong == 0);
-            }
         }
     }
     // Smooth scrolling: a list of 20-pixel rows, each row filled with its content number, scrolled
@@ -670,6 +628,6 @@ int main(int argc, char** argv) {
             }
     }
     std::cout << "ptdemo-fx-check: starfield, plasma, copper and scroller confined and deterministic; attract parts, "
-                 "loop and per-design look; COPPER / STARFIELD / PLASMA react to sound and save by name; afterglow, blinds and eleven transitions exact, also limited to a stage, the iris pixel-equal to the per-pixel rule; smooth scrolling lands on every in-between list exactly and the lists mark their scroll; status entrance, cursor glide, edit flash and rail trigger LEDs settle exactly; show peak caps hold and fall; reference colours stay per number and the volume bar follows VOL; instrument colours mark used slots; CHAIN and PHRASE titles underline in their colour; the colour cache follows every theme; Studio tab and screen-map highlights glide and settle; knob, fader and dynamics curve ease and settle; the cursor glides between synth controls; the phrase and chain playheads glide forward and jump at the wrap; Motion off ends running effects at once\n";
+                 "loop and per-design look; COPPER / STARFIELD / PLASMA react to sound and save by name; the four pushes exact, also limited to a stage; smooth scrolling lands on every in-between list exactly and the lists mark their scroll; status entrance, cursor glide, edit flash and rail trigger LEDs settle exactly; show peak caps hold and fall; reference colours stay per number and the volume bar follows VOL; instrument colours mark used slots; CHAIN and PHRASE titles underline in their colour; the colour cache follows every theme; Studio tab and screen-map highlights glide and settle; knob, fader and dynamics curve ease and settle; the cursor glides between synth controls; the phrase and chain playheads glide forward and jump at the wrap; Motion off ends running effects at once\n";
     return 0;
 }

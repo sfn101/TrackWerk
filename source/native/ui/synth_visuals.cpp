@@ -222,7 +222,7 @@ void draw_shaper(Canvas& c, int x, int y, int w, int h, float drive, bool fold, 
 }
 
 // ── the XY pad (moved from Studio's synth page, which now calls this) ──────────────────────────
-void draw_xy_pad(Canvas& c, int px, int py, int pw, int ph, int a, int b, uint64_t ms, bool motion, const std::string& hint, const Theme& t) {
+void draw_xy_pad(Canvas& c, int px, int py, int pw, int ph, int a, int b, const std::string& hint, const Theme& t) {
     const int inner = 8;
     c.panel_rect(px, py, pw, ph, mix(t.rowEvery4th, t.background, .5f), with_alpha(t.rowCursor, .55f), 5);
     for (int g = 1; g < 4; ++g) {
@@ -233,10 +233,6 @@ void draw_xy_pad(Canvas& c, int px, int py, int pw, int ph, int a, int b, uint64
     const int dx = px + inner + gx * (pw - 2 * inner - 1) / 255, dy = py + ph - inner - 1 - gy * (ph - 2 * inner - 1) / 255;
     c.fill_rect(px + inner, dy, pw - 2 * inner, 1, with_alpha(t.rowCursor, .35f));   // the crosshair
     c.fill_rect(dx, py + inner, 1, ph - 2 * inner, with_alpha(t.rowCursor, .35f));
-    if (motion) {
-        const int phase = static_cast<int>((ms / 90) % 6);
-        c.stroke_rect(dx - 4 - phase, dy - 4 - phase, 9 + 2 * phase, 9 + 2 * phase, with_alpha(t.rowCursor, .5f - .08f * phase));
-    }
     c.fill_rect(dx - 2, dy - 2, 5, 5, t.rowCursor);
     if (!hint.empty()) premium::label(c, hint, px + 10, py + ph - 20, with_alpha(t.textParam, .8f), pw - 20, 10);
 }

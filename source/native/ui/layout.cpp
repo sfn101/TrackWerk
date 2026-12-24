@@ -17,6 +17,7 @@
 #include "songcore/scales.h"
 #include "ui/clipboard.h"
 #include "ui/helpers.h"
+#include "ui/style.h"
 #include "ui/modules/fx_helper_overlay.h"
 #include "ui/modules/instrument_picker_overlay.h"
 #include "ui/modules/map_picker_overlay.h"
@@ -50,14 +51,14 @@ bool own_strip_view(const AppState& s) {
 void TrackerLayout::draw(Canvas& c, const AppState& s) {
     c.set_appearance(s.theme, s.settings.fontStyle);
     c.clear_cursor_mark();
-    c.set_clock(s.animationMs, s.settings.sceneMotion,
+    c.set_clock(s.animationMs, s.settings.motion != MOTION_OFF,
                 s.scenePicker >= 0 ? 3000 : s.studioOpen ? 1000 + s.studioTab : static_cast<int>(s.currentScreen));
     // Motion switched off (or no clock): effects already under way end at once, not when they run out.
-    if (s.animationMs == 0 || !s.settings.sceneMotion) {
+    if (s.animationMs == 0 || !s.settings.motion) {
         statusUntil_ = railUntil_ = selectorUntil_ = 0;
         std::fill(std::begin(railStart_), std::end(railStart_), uint64_t{0});
     }
-    if(s.splashProgress>=0){draw_extreme_splash(c,s.theme,s.splashProgress);return;}
+    if(s.splashProgress>=0){if(s.settings.motion==MOTION_SHOW)draw_extreme_splash(c,s.theme,s.splashProgress);else draw_mark_splash(c,s.theme);return;}
     if(s.attractActive){demo_fx::draw_attract(c,s,s.animationMs-s.attractStarted);return;}
     if(s.showActive){demo_fx::draw_show(c,s,&showPeaks_);return;}
     if(s.localSampleRange.isOpen){
@@ -67,7 +68,7 @@ void TrackerLayout::draw(Canvas& c, const AppState& s) {
     if (s.scenePicker >= 0) {
         // A 640-wide screen, centred like the Studio.
         const Canvas::OriginScope inMiddle(c, wide_dx());
-        draw_scene_picker(c, s.scenePicker, s.theme, s.settings.sceneMotion ? s.animationMs : 0);
+        draw_scene_picker(c, s.scenePicker, s.theme, s.settings.motion == MOTION_SHOW ? s.animationMs : 0);
     } else if (s.studioOpen) {
         // As the sample range: centred, painting the whole background itself.
         const Canvas::OriginScope inMiddle(c, wide_dx());
@@ -95,23 +96,23 @@ void TrackerLayout::draw(Canvas& c, const AppState& s) {
     draw_audio_drivers(c, s.audioDrivers, s.theme);
 }
 
-// The cursor's highlight glides from its last cell to the new one: 110 ms, ease-out, a translucent bar
+// The cursor's highlight glides from its last cell to the new one: 120 ms, ease-out, a translucent bar
 // with a bright edge over the content, while the real cursor already shows the destination. Nothing
-// without a running clock (tests, stills), with Motion off, on a page change (the blinds cover that)
+// without a running clock (tests, stills), with Motion off, on a page change (the push covers that)
 // or under a help panel.
 void TrackerLayout::apply_glide(Canvas& c, const AppState& s) {
-    constexpr uint64_t kGlideMs = 110;
+    constexpr uint64_t kGlideMs = style::FAST_MS;
     const auto mark = c.cursor_mark();
     const uint64_t now = s.animationMs;
     const int page = s.scenePicker >= 0 ? 3000 : s.studioOpen ? 1000 + s.studioTab : static_cast<int>(s.currentScreen);
-    if (now == 0 || !s.settings.sceneMotion || mark.w <= 0 || s.helpOpen || s.helpFull) {
+    if (now == 0 || !s.settings.motion || mark.w <= 0 || s.helpOpen || s.helpFull) {
         glideHave_ = false;
         glideUntil_ = flashUntil_ = 0;
         flashVersion_ = s.projectVersion;
         return;
     }
     // An edit landed (the project changed) while the cursor stayed: its cell flashes for 150 ms.
-    constexpr uint64_t kFlashMs = 150;
+    constexpr uint64_t kFlashMs = style::FLASH_MS;
     if (flashVersion_ >= 0 && s.projectVersion != flashVersion_ && glideHave_ && page == glidePage_) {
         flashStart_ = now;
         flashUntil_ = now + kFlashMs;
@@ -157,16 +158,16 @@ void TrackerLayout::apply_glide(Canvas& c, const AppState& s) {
     c.fill_rect(r.x, r.y + r.h - 1, r.w, 1, with_alpha(ink, .85f * fade));
 }
 
-// A selector's highlight (Studio tabs, the screen map) glides 140 ms, ease-out, from the entry it
+// A selector's highlight (Studio tabs, the screen map) glides 120 ms, ease-out, from the entry it
 // left to the new one, while the page behind it changes. Like the cursor glide: a translucent bar
 // over the content, the real highlight already at the destination; nothing without a clock, with
 // Motion off, or between two different selectors.
 void TrackerLayout::apply_selector_glide(Canvas& c, const AppState& s) {
-    constexpr uint64_t kSelectorMs = 140;
+    constexpr uint64_t kSelectorMs = style::FAST_MS;
     const auto mark = c.selector_mark();
     const uint64_t now = s.animationMs;
-    if (now == 0 || !s.settings.sceneMotion || mark.id < 0 || mark.at.w <= 0 || mark.id != selectorId_) {
-        selectorId_ = now == 0 || !s.settings.sceneMotion ? -1 : mark.id;
+    if (now == 0 || !s.settings.motion || mark.id < 0 || mark.at.w <= 0 || mark.id != selectorId_) {
+        selectorId_ = now == 0 || !s.settings.motion ? -1 : mark.id;
         selectorFrom_ = selectorTarget_ = mark.at;
         selectorUntil_ = 0;
         return;
@@ -446,7 +447,8 @@ OscilloscopeState TrackerLayout::scope_state(const AppState& s) {
     OscilloscopeState os;
     os.waveform = s.waveform;
     os.theme    = t;
-    os.playing     = s.isPlaying && s.settings.sceneMotion;   // Appearance > Motion
+    os.playing     = s.isPlaying && s.settings.motion;
+    os.scenes      = s.settings.motion == MOTION_SHOW;
     os.animationMs = s.animationMs;
     os.bpm         = s.project ? songcore::tempo_in_force(*s.project) : 120;
 
@@ -477,7 +479,7 @@ void TrackerLayout::draw_visualizer_screen(Canvas& c, const AppState& s, int x, 
     constexpr int h = DESIGN_H - EDITOR_Y - SCREEN_SPACER;
     visualizer_.draw_sized(c, x, y, w, h, scope_state(s));
     if (s.vizNameUntilMs <= s.animationMs) return;
-    const float a = std::min(1.f, float(s.vizNameUntilMs - s.animationMs) / 250.f);   // fades over the last 250 ms
+    const float a = std::min(1.f, float(s.vizNameUntilMs - s.animationMs) / float(style::FADE_MS));   // fades at the end
     const auto& names = SettingsModule::visualizer_names();
     const int i = std::clamp(static_cast<int>(s.theme.visualizerType), 0, static_cast<int>(names.size()) - 1);
     const std::string& name = names[static_cast<size_t>(i)];
@@ -826,15 +828,15 @@ void TrackerLayout::draw_status_line(Canvas& c, const AppState& s, int scopeY) c
 
     const std::string text = Canvas::clip_text(s.statusMessage, STATUS_MAX_CHARS);
     const Argb        color = s.statusSuccess ? s.theme.vizWave : error_ink(s.theme);
-    // A new message slides in from the left and fades up over 220 ms, a fine line running out under
+    // A new message slides in from the left and fades up over 120 ms, a fine line running out under
     // it; an error shakes instead. Only with a running clock and Motion on; a still draws it in place.
-    constexpr uint64_t kEnterMs = 220;
+    constexpr uint64_t kEnterMs = style::FAST_MS;
     const uint64_t now = s.animationMs;
     const std::string key = (s.statusSuccess ? "+" : "-") + s.statusMessage;
     if (key != statusShown_) {
         statusShown_ = key;
         statusStart_ = now;
-        statusUntil_ = now && s.settings.sceneMotion ? now + kEnterMs : 0;
+        statusUntil_ = now && s.settings.motion ? now + kEnterMs : 0;
     }
     if (statusUntil_ > now && now >= statusStart_) {
         const float p = float(now - statusStart_) / float(kEnterMs);
@@ -972,9 +974,9 @@ void TrackerLayout::draw_track_rail(Canvas& c, const AppState& s, int x, int y, 
             }
             c.fill_rect(x + 4, textY - 2, 2, ROW_HEIGHT - 2, edge);   // 2 px, clear of the track number
         }
-        // A trigger LED: each step that plays a note on this track flashes its row for 220 ms.
+        // A trigger LED: each step that plays a note on this track flashes its row for 150 ms.
         {
-            constexpr uint64_t kPulseMs = 220;
+            constexpr uint64_t kPulseMs = style::FLASH_MS;
             const TrackPlayhead& ph = s.playheads[i];
             int key = -1;
             if (s.isPlaying && ph.phraseId >= 0 && ph.phraseId < static_cast<int>(p.phrases.size()) && ph.step >= 0 &&
@@ -985,7 +987,7 @@ void TrackerLayout::draw_track_rail(Canvas& c, const AppState& s, int x, int y, 
             const uint64_t now = s.animationMs;
             if (key != railStep_[i]) {
                 railStep_[i] = key;
-                if (key >= 0 && now && s.settings.sceneMotion) {
+                if (key >= 0 && now && s.settings.motion) {
                     railStart_[i] = now;
                     railUntil_ = std::max(railUntil_, now + kPulseMs);
                 }
@@ -1013,7 +1015,7 @@ void TrackerLayout::draw_track_rail(Canvas& c, const AppState& s, int x, int y, 
         int playStep = -1;
         for (const auto& head : s.playheads) if (head.step >= 0) { playStep = head.step; break; }
         namespace sa = scene_animation;
-        const bool animate = s.isPlaying && s.settings.sceneMotion;
+        const bool animate = s.isPlaying && s.settings.motion == MOTION_SHOW;
         if (animate && (family == 0 || family == 4)) { sa::dot_matrix(c, markX, markY, t, s.animationMs, bpm, family == 4); }
         else if (animate && family == 1) { sa::ascii_meter(c, markX, markY, t, s.animationMs, bpm); }
         else if (animate && family == 2) { sa::dos_progress(c, markX + 2, markY + 3, t, playStep, 16); }
@@ -1035,7 +1037,7 @@ void TrackerLayout::draw_track_rail(Canvas& c, const AppState& s, int x, int y, 
                 break;
             case 3:
                 // VECTOR while playing: a turning wireframe cube; otherwise the static zigzag.
-                if (family == scene_animation::VECTOR && s.isPlaying && s.settings.sceneMotion) {
+                if (family == scene_animation::VECTOR && animate) {
                     scene_animation::wire_cube(c, markX + 28, markY + 10, 8.f, with_alpha(t.rowCursor, .85f),
                                                s.animationMs, songcore::tempo_in_force(p));
                     break;
@@ -1048,8 +1050,7 @@ void TrackerLayout::draw_track_rail(Canvas& c, const AppState& s, int x, int y, 
         }
     } else if (brand::expressive_material(t)) {
         brand::mark(c, x + 12, markY, 21, t.rowCursor, with_alpha(t.textTitle, .35f));
-        c.draw_label("BUNKA LAB", x + 41, markY + 4, t.textParam, 12);
-        brand::registration(c, x + 12, markY + 25, 91, t, s.blinkPhaseMs, s.isPlaying);
+        c.draw_label("DX", x + 41, markY + 4, t.textParam, 12);
     }
 
     NavigationMapState ns;
@@ -1060,7 +1061,7 @@ void TrackerLayout::draw_track_rail(Canvas& c, const AppState& s, int x, int y, 
     if (s.navBannerUntilMs > s.animationMs) {
         // 900 ms in all: full for 650, then a 250 ms fade.
         const float remainingMs = float(s.navBannerUntilMs - s.animationMs);
-        ns.bannerLevel = std::min(1.f, remainingMs / 250.f);
+        ns.bannerLevel = std::min(1.f, remainingMs / float(style::FADE_MS));
     }
     navigationMap_.draw(c, x, y + (left ? 10 : height - NavigationMapModule::HEIGHT), ns);
 }

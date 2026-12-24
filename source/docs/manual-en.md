@@ -187,7 +187,7 @@ A + LEFT/RIGHT on the VI screen, which shows the same style across the whole mai
 | RIDGE | The waveform as stacked lines receding into the distance |
 
 COPPR to RIDGE are demo effects in your theme's colours. They move while a song plays and hold still
-when it stops (or with Appearance → Motion off). They follow the song smoothly: they move faster as it
+when it stops (or with SETTINGS → MOTION on OFF). They follow the song smoothly: they move faster as it
 gets louder and surge on each hit, measured against the song's own loudness, so a quiet track moves
 them as much as a loud one. All of them are light, but on a slow handheld SCOPE
 or FLAT leaves the most room for the audio.
@@ -1953,6 +1953,7 @@ All value rows are edited with **A + D-pad**. A single **A** press is reserved f
 | VISUALIZER | SCOPE … RIDGE (23 styles) | Visualizer style for the top bar and the VI screen (see §3 for descriptions). |
 | HELP | NO HINT / QUICK / DETAIL | What a tap of **SELECT** shows: three lines in the visualizer strip (QUICK, and NO HINT, which also hides the SELECT HELP cue), or a full help screen (DETAIL) (see §5.2, *Help on SELECT*). |
 | APPEARANCE | PALETTE / FONT > | Press **A** to open the Appearance page. **B** returns to SETTINGS. |
+| MOTION | OFF / CALM / SHOW | **OFF**: nothing moves but data (meters, scope, the playing row). **CALM** (default): short moves that show what changed: the cursor glides, a list slides, a new page is pushed in from the side you moved to. **SHOW**: also the Scene animations, the intro at start and the demo when the app is left alone. |
 | THEME | theme name > | Shows the current theme name. Press A to open the THEME EDITOR. |
 | TEMPLATE | SAVE / CLEAR | SAVE stores the current project as a template for new projects. CLEAR removes the saved template. |
 | ABXY | AUTO / XBOX / NINTENDO | Which face button your controller has **printed** A. Appears only while a controller is attached. **AUTO** trusts the controller and is right for a handheld's built-in pad and for a real Switch pad. Use **NINTENDO** if A is the right-hand button but the app reads it as B - common with 8BitDo pads in XInput mode, which report themselves as Xbox controllers. **XBOX** = A is the bottom button. Keyboard keys are never affected. |
@@ -1979,7 +1980,7 @@ The Appearance page has four rows:
 | Design collection | **A** opens SCENE PRESETS: 40 complete looks (colours, material, lettering) in ten families of four: UNSCII, ASCII, DOS, TERM, ANSI, RASTER, INTRO, VECTOR, DAYLIGHT and HARDWARE. LEFT/RIGHT changes the family, UP/DOWN the look, **A** applies, **B** goes back. **A + LEFT/RIGHT** on this row steps through the built-in palettes instead. |
 | Material | The surface texture behind panels (18 choices). |
 | Typeface | The lettering of the grid, Studio, browser and sample editor: CLASSIC and 16 others. It does not change the palette. |
-| Motion | ON / OFF. ON animates the cursor, lists, tabs and the Studio pictures. OFF keeps the interface still; the playing row stays marked. |
+| Motion | OFF / CALM / SHOW, the same setting as SETTINGS → MOTION. |
 
 The DAYLIGHT family (NEWSPRINT, SUNNY LCD, WHITE PRINT, HIGH CONTRAST) has light backgrounds for a screen used outdoors. CORAL CONSOLE, CREAM KEYS and CORAL OLED are calm, warm dark themes with cream text and a coral accent; CORAL DAY is their light version. A design choice never changes the song. THEME still opens the THEME EDITOR for single colours.
 

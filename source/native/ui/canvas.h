@@ -73,18 +73,9 @@ public:
 
     // ── Motion over whole frames (shell/app.cpp, after an input or a page change) ────────────────
     // `previous` is DESIGN_W × DESIGN_H pixels of the last frame shown.
-    // Phosphor afterglow: each pixel keeps `keep`/256 of the previous frame (0 = none). A cursor jump
-    // or a scroll step leaves a short fading trail, which reads as more frames than were drawn.
-    void afterglow(const uint32_t* previous, int keep);
-    // Venetian-blind wipe for a page change: of every four lines, the first `shown` (1…3) are the new
-    // frame and the rest still the old one.
-    void blinds(const uint32_t* previous, int shown);
-    // A page change in the style of the design family: where the new frame is not yet revealed at
-    // `progress` (0…1), the previous frame stays. `edge` (alpha 0 = none) marks a moving boundary.
-    // The WIPE_UP / WIPE_LEFT and PUSH_* kinds follow the direction of a move on the screen map:
-    // PUSH_RIGHT slides the old page out to the left while the new one comes in from the right.
-    enum class Transition { BLINDS, DISSOLVE, WIPE_DOWN, WIPE_RIGHT, IRIS, WIPE_UP, WIPE_LEFT,
-                            PUSH_RIGHT, PUSH_LEFT, PUSH_DOWN, PUSH_UP };
+    // A page change: PUSH_RIGHT slides the old page out to the left while the new one comes in from the
+    // right, ease-out over `progress` 0…1. `edge` (alpha 0 = none) marks the moving seam.
+    enum class Transition { PUSH_RIGHT, PUSH_LEFT, PUSH_DOWN, PUSH_UP };
     // `area` limits the change to the page's own part (TrackerLayout and Studio mark it, mark_stage);
     // the default is the whole screen.
     void transition(const uint32_t* previous, Transition kind, float progress, Argb edge = 0,

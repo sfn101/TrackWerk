@@ -19,7 +19,7 @@ using nlohmann::json;
 json& loaded_settings() { static json j = json::object(); return j; }
 
 // ⚠️ Every key serialize_settings writes only sometimes, or turning it off would leave the old value.
-const char* const kOptionalKeys[] = {"fontStyle", "sceneMotion", "sourceYoutube", "sampleGranularFavorites",
+const char* const kOptionalKeys[] = {"fontStyle", "sceneMotion", "motion", "sourceYoutube", "sampleGranularFavorites",
                                      "soundFavorites", "soundRecent", "soundPreviewLevel", "firstBeatDone", "bundledContent",
                                      "wideScreen",
                                      "midi_test_channel"};
@@ -75,7 +75,9 @@ bool load_settings(FileSystem& fs, SettingsValues& values, Theme& theme) {
             if(id>=0&&id<kDemoFontStyleCount)values.fontStyle=static_cast<int>(id);
         }
     }
-    values.sceneMotion        = get_bool(j, "sceneMotion",        true);
+    // "sceneMotion" is the ON / OFF of 1.3: OFF stays OFF, ON becomes CALM.
+    values.motion = clamp(get_int(j, "motion", get_bool(j, "sceneMotion", true) ? MOTION_CALM : MOTION_OFF),
+                          int(MOTION_OFF), int(MOTION_SHOW));
     values.sourceYoutube      = get_bool(j, "sourceYoutube",      false);
     values.insertBefore       = get_bool(j, "insertBefore",       values.insertBefore);
     values.cursorRemember     = get_bool(j, "cursorRemember",     values.cursorRemember);
@@ -199,7 +201,7 @@ std::string serialize_settings(const SettingsValues& values, const Theme& theme)
     j["scaling"]            = values.scaling;
     j["scalingBilinear"]    = values.scaling == SCALING_BILINEAR;   // for older builds
     if(valid_demo_font_style(values.fontStyle))j["fontStyle"]=valid_demo_font_style(values.fontStyle);
-    if(!values.sceneMotion)j["sceneMotion"]=false;
+    if(values.motion!=MOTION_CALM)j["motion"]=values.motion;
     if(values.sourceYoutube)j["sourceYoutube"]=true;
     j["insertBefore"]       = values.insertBefore;
     j["cursorRemember"]     = values.cursorRemember;

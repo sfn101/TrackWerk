@@ -394,10 +394,12 @@ int main(int argc, char** argv) {
     state.scenePicker = -1;
 
     // The start-up splash and VI, to look at.
+    state.settings.motion = MOTION_SHOW;   // the intro; CALM shows the mark
     state.splashProgress = .5f;
     layout.draw(*canvas, state);
     write_bmp(*canvas, dir / "splash-wide.bmp");
     state.splashProgress = -1;
+    state.settings.motion = MOTION_CALM;
     // VI (roadmap 3), the full width beside the rail; these three lines go if VI does.
     state.currentScreen = ScreenType::VISUALIZER;
     layout.draw(*canvas, state);

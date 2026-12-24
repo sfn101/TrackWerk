@@ -209,20 +209,6 @@ void Canvas::clear(Argb color) {
     std::fill(px_.begin(), px_.end(), color);
 }
 
-void Canvas::afterglow(const uint32_t* previous, int keep) {
-    if (!previous || keep <= 0) return;
-    keep = std::min(keep, 255);
-    const uint32_t fresh = static_cast<uint32_t>(256 - keep), old = static_cast<uint32_t>(keep);
-    for (size_t i = 0; i < px_.size(); ++i) {
-        const uint32_t a = px_[i], b = previous[i];
-        if (a == b) continue;
-        // Red+blue and green in two lanes: two multiplies per pixel.
-        const uint32_t rb = (((a & 0xff00ffu) * fresh + (b & 0xff00ffu) * old) >> 8) & 0xff00ffu;
-        const uint32_t g = (((a & 0x00ff00u) * fresh + (b & 0x00ff00u) * old) >> 8) & 0x00ff00u;
-        px_[i] = 0xff000000u | rb | g;
-    }
-}
-
 void Canvas::transition(const uint32_t* previous, Transition kind, float progress, Argb edge, Rect area) {
     if (!previous || progress >= 1.f) return;
     progress = std::max(progress, 0.f);
@@ -233,50 +219,7 @@ void Canvas::transition(const uint32_t* previous, Transition kind, float progres
     if (W <= 0 || H <= 0) return;
     const auto old = [&](int y) { return previous + static_cast<size_t>(y) * DESIGN_W; };
     const auto row = [&](int y) { return px_.data() + static_cast<size_t>(y) * DESIGN_W; };
-    const auto keep = [&](int y, int from, int to) {   // old pixels [from, to) of row y
-        if (to > from) std::copy(old(y) + from, old(y) + to, row(y) + from);
-    };
     switch (kind) {
-        case Transition::BLINDS: {
-            const int shown = static_cast<int>(progress * 4.f);
-            for (int y = Y; y < Y + H; ++y)
-                if ((y - Y) % 4 >= shown) keep(y, X, X + W);
-            return;
-        }
-        case Transition::DISSOLVE:   // 8 × 8 cells in a fixed scrambled order
-            for (int by = 0; by * 8 < H; ++by)
-                for (int bx = 0; bx * 8 < W; ++bx) {
-                    uint32_t h = static_cast<uint32_t>(bx * 73856093) ^ static_cast<uint32_t>(by * 19349663);
-                    h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15;
-                    if (float(h & 1023u) / 1024.f < progress) continue;
-                    for (int y = Y + by * 8; y < std::min(Y + H, Y + by * 8 + 8); ++y)
-                        keep(y, X + bx * 8, std::min(X + W, X + bx * 8 + 8));
-                }
-            return;
-        case Transition::WIPE_DOWN: {
-            const int line = Y + static_cast<int>(progress * H);
-            for (int y = line; y < Y + H; ++y) keep(y, X, X + W);
-            if (edge >> 24) fill_rect(X, std::max(Y, line - 2), W, 2, edge);
-            return;
-        }
-        case Transition::WIPE_UP: {
-            const int line = Y + H - static_cast<int>(progress * H);
-            for (int y = Y; y < line; ++y) keep(y, X, X + W);
-            if (edge >> 24) fill_rect(X, std::min(Y + H - 2, line), W, 2, edge);
-            return;
-        }
-        case Transition::WIPE_RIGHT: {
-            const int column = X + static_cast<int>(progress * W);
-            for (int y = Y; y < Y + H; ++y) keep(y, column, X + W);
-            if (edge >> 24) fill_rect(std::max(X, column - 2), Y, 2, H, edge);
-            return;
-        }
-        case Transition::WIPE_LEFT: {
-            const int column = X + W - static_cast<int>(progress * W);
-            for (int y = Y; y < Y + H; ++y) keep(y, X, column);
-            if (edge >> 24) fill_rect(std::min(X + W - 2, column), Y, 2, H, edge);
-            return;
-        }
         case Transition::PUSH_RIGHT: case Transition::PUSH_LEFT: case Transition::PUSH_DOWN: case Transition::PUSH_UP: {
             // Ease-out: most of the way in the first frames, then it settles.
             const float e = 1.f - (1.f - progress) * (1.f - progress);
@@ -310,45 +253,6 @@ void Canvas::transition(const uint32_t* previous, Transition kind, float progres
                 }
                 const int seam = Y + (down ? off : H - off);
                 if ((edge >> 24) && off > 0) fill_rect(X, std::clamp(seam - 1, Y, Y + H - 2), W, 2, edge);
-            }
-            return;
-        }
-        case Transition::IRIS: {     // an ellipse opening from the centre, row by row
-            // Exactly the per-pixel rule (revealed where dx² + dy² <= r², ring where it also exceeds
-            // (r − .02)²): a square root per row finds each boundary, and the same float test settles
-            // the one or two pixels at it.
-            const float r = progress * 1.15f, inner = r - .02f;
-            const float rr = r * r, ii = inner * inner;
-            const int cx = X + W / 2, cy = Y + H / 2;
-            for (int y = Y; y < Y + H; ++y) {
-                const float dy = (y - cy) / float(H / 2);
-                const auto d = [&](int x) {
-                    const float dx = (x - cx) / float(W / 2);
-                    return dx * dx + dy * dy;
-                };
-                // [lo, hi) where d(x) <= limit, an interval around the centre (empty: lo == hi).
-                const auto span = [&](float limit, int& lo, int& hi) {
-                    if (!(d(cx) <= limit)) { lo = hi = cx; return; }
-                    const float q = limit - dy * dy;
-                    const int s = q > 0 ? static_cast<int>(std::sqrt(q) * (W / 2)) : 0;
-                    hi = std::min(X + W, cx + s + 1);
-                    while (hi < X + W && d(hi) <= limit) ++hi;
-                    while (hi > cx + 1 && !(d(hi - 1) <= limit)) --hi;
-                    lo = std::max(X, cx - s);
-                    while (lo > X && d(lo - 1) <= limit) --lo;
-                    while (lo < cx && !(d(lo) <= limit)) ++lo;
-                };
-                int left, right;
-                span(rr, left, right);
-                keep(y, X, left);
-                keep(y, right, X + W);
-                if (!(edge >> 24) || left == right) continue;
-                int inLeft, inRight;
-                span(ii, inLeft, inRight);
-                if (inLeft == inRight) inLeft = inRight = right;   // no inner part: all ring
-                auto* rowPx = row(y);
-                for (int x = left; x < std::max(left, std::min(inLeft, right)); ++x) rowPx[x] = blend(rowPx[x], edge);
-                for (int x = std::max(inRight, left); x < right; ++x) rowPx[x] = blend(rowPx[x], edge);
             }
             return;
         }
@@ -418,16 +322,6 @@ void Canvas::slide(const uint32_t* previous, Rect view, int distance, int remain
             const auto* from = previous + static_cast<size_t>(old) * DESIGN_W + view.x;
             std::copy(from, from + view.w, row);
         }
-    }
-}
-
-void Canvas::blinds(const uint32_t* previous, int shown) {
-    if (!previous || shown >= 4) return;
-    shown = std::max(shown, 0);
-    for (int y = 0; y < DESIGN_H; ++y) {
-        if (y % 4 < shown) continue;
-        std::copy(previous + static_cast<size_t>(y) * DESIGN_W, previous + static_cast<size_t>(y + 1) * DESIGN_W,
-                  px_.begin() + static_cast<std::ptrdiff_t>(y) * DESIGN_W);
     }
 }
 

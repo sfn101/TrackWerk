@@ -148,6 +148,8 @@ Each drawn by one function in a new `ui/style.h` (calls into `Canvas`), used by 
   `sceneMotion` setting maps OFF → OFF, and **ON → CALM** like everyone else (decided 2026-12-21: CALM is the default for
   everyone, including people who had Motion ON; no migration to SHOW). A user who wants the scene animations, the
   splash and the idle demo again picks SHOW once.
+- *(default)* The push plays for a move along the screen map only; dialogs, overlays and jumps appear at once.
+- *(default)* OFF shows no splash at all, and Studio > Appearance keeps its own MOTION row for the same setting.
 
 ### The frame
 

@@ -36,6 +36,7 @@ struct OscilloscopeState {
 
     // Scene animations (ui/scene_animation.h): only while the sequencer plays.
     bool     playing     = false;
+    bool     scenes      = true;   // MOTION SHOW: the Scene's bars, bar sweep and scroller over the strip
     uint64_t animationMs = 0;
     int      bpm         = 120;
 };

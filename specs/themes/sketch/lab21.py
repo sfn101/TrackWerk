@@ -30,7 +30,8 @@ def grid(out,title,note,items,cols,w=640,foot=()):
 N=['LINE','TILES','FIELD','POCKET','DESKTOP','TRANSIT']
 for k,(a,t,n) in enumerate([('d5a','Choice A, the table: D500, the biggest synth','4 partials, about 50 settings each. One coloured column per partial, one page per subject. L2 has its filter off.'),
  ('d5b','Choice B, one part at a time: D500','The names on top pick the partial. Its colour fills the page.'),
- ('dxa','Choice A, the table: DX7, oscillator page','6 operators, 21 settings each. The lines on top show which operator feeds which. Op 5 is off.'),
+ ('dxa','Choice A, the table: DX7, operators page','6 operators, 21 settings each. The lines on top show which operator feeds which. Op 5 is off.'),
  ('dxe','Choice A, the table: DX7, envelope page','The same six columns, with each envelope drawn above its numbers.'),
  ('dxb','Choice B, one part at a time: DX7','All 21 settings of operator 3 on one page.')]):
     grid('screens21-%d-%s.png'%(k+1,a),t,n,[('P21'+a+str(i),N[i]) for i in range(6)],3)
+grid('screens22-dx7-ops.png','DX7: the operator window','6 operators. Pick one on top; all 21 of its settings are below. Op 5 is off.',[('P21dxb'+str(i),N[i]) for i in range(6)],3)

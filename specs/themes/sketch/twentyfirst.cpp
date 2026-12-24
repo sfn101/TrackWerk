@@ -2,24 +2,24 @@
 // Choice A: a table, one coloured column per part. Choice B: one part at a time. Values are made up.
 #include "twentieth_lib.cpp"
 using VS=std::vector<string>;
-struct Syn{const char*model,*preset;int n;VS id,sub;int off;};
+struct Syn{const char*model,*preset;int n;VS id,sub;int off;bool fm=false;std::vector<std::pair<int,int>>to={};int fb=-1;};
 static const Syn D5{"D500","GLASS PAD",4,{"U1","U2","L1","L2"},{"Synth","Sample","Synth","Synth"},3},
- DX{"DX7","E.PIANO 1",6,{"1","2","3","4","5","6"},{"Out","To 1","Out","To 3","Out","To 5"},4};
-u pc(K19&d,const Syn&s,int i){static const u q[6]={0xFF8FD3B6,0xFF8DB7E8,0xFFF0D27A,0xFFEFA0B4,0xFFB9A2E6,0xFFF2B183};static const int four[4]={0,1,3,5};u c=q[s.n==4?four[i]:i];return d.th==TR?sh(c,-.13f):d.th==PO?sh(c,-.06f):c;}
+ DX{"DX7","E.PIANO 1",6,{"1","2","3","4","5","6"},{"Out","To 1","Out","To 3","Out","To 5"},4,true,{{1,0},{3,2},{5,4}},5};
+u pc(K19&d,const Syn&s,int i){static const u q[6]={0xFF8FD3B6,0xFF8DB7E8,0xFFF0D27A,0xFFEFA0B4,0xFFB9A2E6,0xFFF2B183};static const int four[4]={0,1,3,5};u c=q[s.fm?i:four[i]];return d.th==TR?sh(c,-.13f):d.th==PO?sh(c,-.06f):c;}
 void row1(K19&d,int y,const Syn&s){int w=d.R-d.X,g=d.th==LI?16:8,a=int(w*.33),e=int(w*.23);d.cell(d.X,y,a-g,22,"Model",s.model,-1,1,false);d.cell(d.X+a,y,w-a-e-g,22,"Preset",s.preset,-1,1,false);d.cell(d.R-e,y,e,22,"","Simple",-1,3,false);}
 void hatch(K19&d,int x,int y,int w,int h,u c){for(int j=0;j<h;++j)for(int i=(12-j%12)%12;i<w;i+=12)d.r(x+i,y+j,std::min(2,w-i),1,c);}
 struct PCol{int x[6],w,nw;};
-PCol cols(K19&d,const Syn&s,int nw){PCol c;c.nw=nw;int gp=s.n==4?12:0,g=d.th==LI?10:d.th==TI||d.th==DE?4:6;double cw=(d.R-d.X-nw-gp+g)/double(s.n);c.w=int(cw)-g;for(int i=0;i<s.n;++i)c.x[i]=d.X+nw+int(i*cw)+(i>=2?gp:0);return c;}
+PCol cols(K19&d,const Syn&s,int nw){PCol c;c.nw=nw;int gp=s.fm?0:12,g=d.th==LI?10:d.th==TI||d.th==DE?4:6;double cw=(d.R-d.X-nw-gp+g)/double(s.n);c.w=int(cw)-g;for(int i=0;i<s.n;++i)c.x[i]=d.X+nw+int(i*cw)+(i>=2?gp:0);return c;}
 // one part's name. m: 1 chosen or a table head, 0 not chosen (B)
-void chip(K19&d,const Syn&s,int i,int x,int y,int w,int h,bool full_,bool sel_=false){u c=pc(d,s,i);int th=d.th;bool off=i==s.off;string t=s.n==6?(th==LI?"OP"+s.id[i]:"Op "+s.id[i]):s.id[i];int rad=th==TR?h/2:th==PO?5:0;
+void chip(K19&d,const Syn&s,int i,int x,int y,int w,int h,bool full_,bool sel_=false){u c=pc(d,s,i);int th=d.th;bool off=i==s.off;string t=s.fm&&s.n>2?(th==LI?"OP"+s.id[i]:"Op "+s.id[i]):s.id[i];int rad=th==TR?h/2:th==PO?5:0;
  if(th==PO&&!full_&&!off&&sel_){rr(d,x,y,w,h,rad,d.k.ink);rr(d,x+1,y+1,w-2,h-2,4,c);d.tc(t,x,w,y+(h-12)/2,INK);return;}
  if(full_&&!off){if(th==PO&&sel_){rr(d,x,y,w,h,rad,d.k.ink);d.tc(t,x,w,y+(h-12)/2,d.k.bg);return;}if(th==PO){rr(d,x,y,w,h,rad,d.k.ink);rr(d,x+2,y+2,w-4,h-4,3,c);}else if(th==TR)rr(d,x,y,w,h,rad,c);else if(th==DE)bev(d,x,y,w,h,c);else d.r(x,y,w,h,c);d.tc(t,x,w,y+(h-12)/2,INK);return;}
  d.ol(x,y,w,h,rad,th==PO?d.k.ink:c,d.k.bg);if(th!=PO)d.ol(x+1,y+1,w-2,h-2,rad?rad-1:0,c,d.k.bg);if(off&&(th!=LI||w>85))t+=" off";d.tc(t,x,w,y+(h-12)/2,off?d.k.soft:d.k.ink);}
 // what feeds what, drawn over the names: 22 px
 void links(K19&d,const Syn&s,const PCol&c,int y){int th=d.th;double w=th==TR?4:th==LI?2:th==PO?3:2.4;auto q=[&](int i){return th==PO?d.k.ink:pc(d,s,i);};
- if(s.n==4){const char*n[2]={th==LI?"Mix":"Upper: mix",th==LI?"Ring":"Lower: ring"};for(int k=0;k<2;++k){int a=c.x[k*2]+c.w/2,b=c.x[k*2+1]+c.w/2,tw=d.tw(n[k])+16,m=(a+b)/2;d.tc(n[k],a,b-a,y+3,d.k.ink);track(d,{{double(a),y+20.},{double(a),y+9.},{m-tw/2.,y+9.}},w,q(k*2));track(d,{{m+tw/2.,y+9.},{double(b),y+9.},{double(b),y+20.}},w,q(k*2+1));}return;}
- for(int i=1;i<6;i+=2){double a=c.x[i]+c.w/2-10,b=c.x[i-1]+c.w/2+10;track(d,{{a,y+20.},{a,y+7.},{b,y+7.},{b,y+18.}},w,q(i));track(d,{{b-4,y+14.},{b,y+18.5},{b+4,y+14.}},w,q(i));}
- double a=c.x[5]+c.w/2+4;track(d,{{a,y+20.},{a,y+7.},{a+18,y+7.},{a+18,y+18.}},w,q(5));track(d,{{a+14,y+14.},{a+18,y+18.5},{a+22,y+14.}},w,q(5));}
+ if(!s.fm){const char*n[2]={th==LI?"Mix":"Upper: mix",th==LI?"Ring":"Lower: ring"};for(int k=0;k<2;++k){int a=c.x[k*2]+c.w/2,b=c.x[k*2+1]+c.w/2,tw=d.tw(n[k])+16,m=(a+b)/2;d.tc(n[k],a,b-a,y+3,d.k.ink);track(d,{{double(a),y+20.},{double(a),y+9.},{m-tw/2.,y+9.}},w,q(k*2));track(d,{{m+tw/2.,y+9.},{double(b),y+9.},{double(b),y+20.}},w,q(k*2+1));}return;}
+ for(auto&e:s.to){int g=e.second<e.first?-1:1;double a=c.x[e.first]+c.w/2+10*g,b=c.x[e.second]+c.w/2-10*g;u k=q(e.first);track(d,{{a,y+20.},{a,y+7.},{b,y+7.},{b,y+18.}},w,k);track(d,{{b-4,y+14.},{b,y+18.5},{b+4,y+14.}},w,k);}
+ int g=s.to[0].second<s.to[0].first?1:-1;double a=c.x[s.fb]+c.w/2+4*g,b=a+18*g;track(d,{{a,y+20.},{a,y+7.},{b,y+7.},{b,y+18.}},w,q(s.fb));track(d,{{b-4,y+14.},{b,y+18.5},{b+4,y+14.}},w,q(s.fb));}
 void val(K19&d,const string&s,int x,int w,int y,int h,u c){bool num=s.size()&&(isdigit((unsigned char)s[0])||s[0]=='+'||s[0]=='-');if(d.th==LI){string q=d.up_(s);d.g(q,x+(w-d.gw(q,2))/2,y+(h-10)/2,c,2);}else if(num)d.m(s,x+(w-12*int(s.size()))/2,y+(h-18)/2,c);else d.lc(s,x,w,y+(h-12)/2,c);}
 void tcell(K19&d,const Syn&s,int i,const string&v,int f,int x,int y,int w,int h,bool cur){int th=d.th;u c=pc(d,s,i),k=d.k.ink;bool off=i==s.off,bar=f>=0;u bg=mix(c,d.k.bg,off?.93f:th==TR||th==DE?.66f:.82f),bc=off?mix(c,d.k.bg,.6f):c;double q=std::max(0,f)/100.;if(h<24)bar=bar&&th!=PO;int b=bar?(th==LI?0:th==DE?2:3):0;
  if(cur)k=th==PO||th==TR||th==DE?d.k.bg:INK;else if(off)k=mix(d.k.soft,d.k.bg,.15f);
@@ -40,7 +40,7 @@ void table(K19&d,const Syn&s,int y,int nw,const std::vector<Row_>&R_,int cr,int 
  if(env){u old=d.c;for(int i=0;i<s.n;++i){d.c=th==PO?d.k.ink:i==s.off?mix(pc(d,s,i),d.k.bg,.5f):pc(d,s,i);d.plot(c.x[i],y+2,c.w,ph_-8,dxenv(i),false,{},"");}d.c=old;d.t("Shape",d.X,y+ph_/2-10,d.k.soft);y+=ph_;}
  for(int j=0;j<n;++j){int yy=y+j*rh;d.t(R_[j].n,d.X,yy+(rh-12)/2-(th==LI?(R_[j].f[0]<0?2:1):R_[j].f[0]<0||(th==PO&&rh<24)?1:th==TI?1:3),j==cr?d.k.ink:d.k.soft);for(int i=0;i<s.n;++i)tcell(d,s,i,R_[j].v[i],R_[j].f[i],c.x[i],yy,c.w,rh,j==cr&&i==cc);}
  if(inf)d.t(info,d.X,std::min(y+n*rh+7,d.bot-13),d.k.ink);}
-static const VS T5={"Patch","Tone","LFO","Wave","Filter","Filter env","Amp","Cost"},T7={"Voice","Osc","Env","Scale","LFO","Cost"};
+static const VS T5={"Patch","Tone","LFO","Wave","Filter","Filter env","Amp","Cost"},T7={"Voice","Ops","Env","Scale","LFO","Cost"};
 void D5A(K19&d){BIG="64";WHAT="U1 cutoff";int y;open(d,D5,"5 / 8",T5,4,y);
  table(d,D5,y,d.th==LI?134:100,{{"Filter",{"On","On","On","Off"},{-1,-1,-1,-1}},{"Cutoff",{"64","80","42","50"},{64,80,42,50}},{"Resonance",{"22","0","35","10"},{22,0,35,10}},{"Key follow",{"1/2","1","1/2","0"},{50,100,50,0}},{"Velocity",{"40","60","25","0"},{40,60,25,0}},{"Env amount",{"71","30","88","50"},{71,30,88,50}},{"Bias note",{"C-4","C-4","A-3","C-4"},{-1,-1,-1,-1}},{"Bias",{"0","-3","+2","0"},{50,29,64,50}},{"LFO",{"1","1","2","1"},{-1,-1,-1,-1}},{"LFO amount",{"12","0","34","0"},{12,0,34,0}}},1,0,false,"U1 cutoff 64: lower is darker");}
 void DXA(K19&d){BIG="1.00";WHAT="Op 3 ratio";int y;open(d,DX,"2 / 6",T7,1,y);
@@ -53,8 +53,8 @@ void D5B(K19&d){BIG="64";WHAT="U1 cutoff";int y;open(d,D5,"5 / 8",T5,4,y,"U1");p
  d.plot(d.X,y,(W0-g)/2,p,[](double t){return t<.55?.62:t<.68?.62+.3*std::sin((t-.55)/.13*3.1416):std::max(0.,.62-(t-.68)*2.2);},false,{.62},"U1 filter");d.plot(d.X+(W0+g)/2,y,(W0-g)/2,p,envl,false,{.08,.34,.7},"U1 filter env");y+=p+8;
  struct C_{const char*n,*v;int f;};static const C_ q[10]={{"Cutoff","64",163},{"Resonance","22",56},{"Env amount","71",181},{"Velocity","40",102},{"Key follow","1/2",128},{"Bias","0",128},{"Bias note","C-4",128},{"LFO amount","12",30},{"LFO","1",0},{"Filter","On",255}};
  int w=(W0-3*g)/4;for(int i=0;i<10;++i){string v=q[i].v;int x=d.X+i%4*(w+g),yy=y+i/4*kh;if(i==9)d.swit(x,yy,w,kh-5,q[i].n,true);else d.knob(x,yy,w,kh-5,q[i].n,v,q[i].f,i==0,false);}}
-void DXB(K19&d){BIG="1.00";WHAT="Op 3 ratio";int y;open(d,DX,"2 / 4",{"Voice","Operators","LFO","Cost"},1,y,"Op 3");pick(d,DX,y,2);int W0=d.R-d.X,g=d.th==LI?20:10,rh=std::min(25,(d.bot-y-62)/7),p=std::min(130,d.bot-y-7*rh-8);
- d.plot(d.X,y,(W0-g)/2,p,dxenv(2),false,{.05,.3,.45,.75},"Op 3 envelope");d.plot(d.X+(W0+g)/2,y,(W0-g)/2,p,[](double t){return t<.45?.35+.5*t/.45:.85-.65*(t-.45)/.55;},false,{.45},"Op 3 over the keys");y+=p+8;
+void DXB(K19&d){BIG="1.00";WHAT="Op 3 ratio";int y;open(d,DX,"2 / 4",{"Voice","Ops","LFO","Cost"},1,y,"Op 3");pick(d,DX,y,2);int W0=d.R-d.X,g=d.th==LI?20:10,rh=std::min(25,(d.bot-y-62)/7),p=std::min(130,d.bot-y-7*rh-8);
+ d.plot(d.X,y,(W0-g)/2,p,[e=dxenv(2)](double t){return e(t)*.84;},false,{.05,.3,.45,.75},"Op 3 envelope");d.plot(d.X+(W0+g)/2,y,(W0-g)/2,p,[](double t){return t<.45?.35+.5*t/.45:.85-.65*(t-.45)/.55;},false,{.45},"Op 3 over the keys");y+=p+8;
  struct C_{const char*n,*v;int f,k;};static const C_ q[21]={{"Level","75",193,0},{"Ratio","1.00",-1,0},{"Fine","0",0,0},{"Detune","-7",0,0},{"Mode","Ratio",-1,1},{"Velocity","2",73,0},{"Amp mod","0",0,0},
   {"Rate 1","95",245,0},{"Rate 2","20",52,0},{"Rate 3","20",52,0},{"Rate 4","50",129,0},{"Level 1","99",255,0},{"Level 2","60",155,0},{"Level 3","20",52,0},
   {"Level 4","0",0,0},{"Rate scale","3",109,0},{"Break","C-3",-1,1},{"Left","12",31,0},{"Left curve","-Lin",-1,1},{"Right","30",77,0},{"Right curve","-Exp",-1,1}};

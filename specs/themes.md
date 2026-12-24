@@ -223,9 +223,10 @@ Asked for by the user on 2026-12-24. Pictures: `themes/screens20-1-studio-simple
 - LINE still ends its Studio tabs in a scroll tab (`SOURCES >`): all eight fit, but too close together.
 - The sidebar's left or right setting has no effect on these screens.
 
-## Big synths in ADVANCED (drawn 2026-12-24, waiting for the user's choice) *(default)*
+## Big synths in ADVANCED (one part at a time: the user's choice, 2026-12-24)
 
-Rules for tables: `studio-redesign.md`, ADVANCED. Pictures: `themes/screens21-1-d5a.png` to `screens21-5-dxb.png`.
+Rules for tables: `studio-redesign.md`, ADVANCED. Pictures: `themes/screens22-dx7-ops.png` (DX7),
+`themes/screens21-2-d5b.png` (D500). Not chosen, the table: `screens21-1`, `-3`, `-4`.
 
 | Synth | Parts | Settings (counted by hand from the code) |
 |---|---|---|
@@ -234,10 +235,15 @@ Rules for tables: `studio-redesign.md`, ADVANCED. Pictures: `themes/screens21-1-
 | DX7 | 6 operators | about 145 |
 | YM2612, YM2151, OPL3 | 4 operators | 42 for the YM2612; the other two not counted |
 
-- **Choice A, the table:** one coloured column per part, one row per setting, one page per subject.
-- **Choice B, one part at a time:** the part names on top pick the part; its settings and curves fill the page.
-- **Proposed:** A is the page that opens; A on a column's name opens B for that part, B goes back.
-- **Both:** lines above the names show which part feeds which (DX7 algorithm) or which are paired (D500 tones). A part
+- **One part at a time:** the part names on top pick the part; its settings and curves fill the page in its colour.
+  This page may hold more than 12 settings, so that a whole part is seen at once.
+- **Picking** *(default)*: UP to the names, LEFT/RIGHT picks a part, A turns it on or off.
+- **Names:** an FM synth has **operators**: tab `Ops`, parts `Op 1`, `Op 2`... (LINE: `OPS`, `OP1`). FM synths: DX7 (6),
+  YM2612, YM2151, OPL3 (4 each), OPLL (2, called Modulator and Carrier). The D500 is not FM: its parts are partials.
+  Other synths keep `Osc`.
+- **Each synth gets its own layout** from its own settings, in this style; the DX7 is the example (the user,
+  2026-12-24). They are not all drawn first.
+- **Lines** above the names show which part feeds which (DX7 algorithm) or which are paired (D500 tones). A part
   that is off has an outlined name and dim values, hatched where the theme tints its columns.
 - **Part colours:** mint, blue, yellow, pink, lilac, orange, fixed in every theme. POCKET colours only the names; its
   value bars go when rows are under 24 px.

@@ -149,7 +149,7 @@ MODS, so a change on one shows on the other.
 - **Pages, never scrolling** (decided with the user 2026-12-21): at most 12 knobs a page (4 rows of 3), so every
   control sits in the same place each time. The page bar names every page and shows `3 / 6`.
   - A group with more than 12 different controls splits into numbered pages: `OSC 1`, `OSC 2`.
-  - Repeated parts (operators, voices, layers, partials) are a **table** only when splitting them into pages would
+  - (Replaced for the DX7 and D500, see "Changed by the user" below.) Repeated parts (operators, voices, layers, partials) are a **table** only when splitting them into pages would
     make too many pages (the DX7's 6 operators x ~21 settings); a synth with few repeated parts keeps plain pages.
     In a table each part has its own colour from the theme (header chip, column tint, value bars, its box in the
     algorithm diagram). Six pastel part colours, derived from existing theme
@@ -169,7 +169,9 @@ MODS, so a change on one shows on the other.
     shown to the user as a picture first.
   - Pictures: `drafts/studio-advanced-in-frame.png` (OB POLY, knob pages), `drafts/studio-advanced-dx7-table.png`
     (DX7 OSC table), `drafts/studio-advanced-dx7-colour.png` (DX7 with operator colours).
-  - Newer pictures in the six themes, and the table or one-part choice: `themes.md`, "Big synths in ADVANCED".
+  - **Changed by the user, 2026-12-24:** the synths with many-setting parts (DX7, D500) show one part at a time, not
+    a table. The DX7's pages are `VOICE`, `OPS`, `LFO`, `COST`; FM synths say operators, never `OSC`. This replaces the
+    table example and the ENV and SCALE pages above: `themes.md`, "Big synths in ADVANCED".
 - **Every control kind** of `synth_controls.h`: knobs (CONTINUOUS, NOTCHED), lists (A + LEFT/RIGHT steps, A opens the
   list), switches (A toggles), text (FROGGY's words, the QWERTY keyboard). An inactive control is drawn DIM with its
   reason in the status line (`synth_control_inactive_reason`).

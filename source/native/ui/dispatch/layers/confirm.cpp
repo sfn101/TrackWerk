@@ -119,6 +119,48 @@ void InputDispatcher::confirm_accept() {
                 autosave_clear(fs_);
             break;
 
+        case ConfirmDialogState::Kind::COLLECT_AS: {
+            const std::string folder = collect_folder_name(host_);
+            if (argv == ConfirmDialogState::COLLECT_FOLDER) {
+                s_.collectChoice = argv;
+                // An existing folder asks first, the cursor on CANCEL: a double press decides nothing.
+                if (collect_folder_exists(fs_, folder))
+                    s_.confirm.open(ConfirmDialogState::Kind::COLLECT_EXISTS, ConfirmDialogState::COLLECT_CANCEL);
+                else
+                    collect_song(folder);
+            } else if (argv == ConfirmDialogState::COLLECT_ZIP) {
+                s_.collectChoice = argv;
+                const std::string zip = fs_.songs_directory() + "/" + folder + ".zip";
+                if (fs_.file_exists(zip))
+                    s_.confirm.open(ConfirmDialogState::Kind::ZIP_EXISTS, ConfirmDialogState::COLLECT_CANCEL);
+                else
+                    collect_song(folder, zip);
+            }
+            break;
+        }
+
+        case ConfirmDialogState::Kind::ZIP_EXISTS: {
+            const std::string folder = collect_folder_name(host_);
+            const std::string base   = fs_.songs_directory() + "/" + folder;
+            if (argv == ConfirmDialogState::COLLECT_REPLACE) {
+                collect_song(folder, base + ".zip");
+            } else if (argv == ConfirmDialogState::COLLECT_NEW_COPY) {
+                int n = 2;
+                while (fs_.file_exists(base + "_" + std::to_string(n) + ".zip")) ++n;
+                collect_song(folder, base + "_" + std::to_string(n) + ".zip");
+            }
+            break;
+        }
+
+        case ConfirmDialogState::Kind::BUNDLE_SAVE_EXISTS: {
+            const std::string folder = collect_folder_name(host_);
+            if (argv == ConfirmDialogState::COLLECT_REPLACE)
+                save_bundle(folder);
+            else if (argv == ConfirmDialogState::COLLECT_NEW_COPY)
+                save_bundle(collect_free_folder_name(fs_, folder));
+            break;
+        }
+
         case ConfirmDialogState::Kind::COLLECT_EXISTS: {
             const std::string folder = collect_folder_name(host_);
             if (argv == ConfirmDialogState::COLLECT_REPLACE)

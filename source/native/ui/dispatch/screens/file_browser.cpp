@@ -2,6 +2,7 @@
 
 #include "ui/dispatch/dispatch_common.h"
 #include "ui/studio.h"
+#include "ui/bundle.h"
 #include "studio/m8_import.h"
 #include "songcore/project_io.h"
 
@@ -451,7 +452,16 @@ void InputDispatcher::browser_confirm() {
             mark_modified();return;
         }
 
-        case AppState::BrowserPurpose::LOAD_PROJECT:
+        case AppState::BrowserPurpose::LOAD_PROJECT: {
+            // A zip is unpacked first, and the song inside it is what loads (specs/song-bundles.md).
+            const bool zipped = ext=="zip";
+            std::string songPath = path, mediaBase = fs_.samples_directory();
+            if(zipped){
+                const pt::LoadSpan unpacking(0.0f,0.5f);
+                const std::string refused=open_bundle(fs_,path,songPath,[](float p){return pt::load_tick(p);});
+                if(!refused.empty()){set_status(b,refused,false);return;}
+                mediaBase=fs_.parent_path(songPath);
+            }
             if(ext=="m8s"){
                 std::string blob;if(!fs_.read_file(path,blob)){set_status(b,"M8 READ FAILED",false);return;}
                 const auto directory=fs_.parent_path(path);
@@ -476,15 +486,15 @@ void InputDispatcher::browser_confirm() {
                 s_.confirm.open(ConfirmDialogState::Kind::M8_IMPORT);s_.confirm.details=imported.summary;return;
             }
             // ⚠️ The whole document, returning early: load_project_file is parse, push, media and params.
-            if (!host_.load_project_file(path, fs_.samples_directory())) {
+            if (!host_.load_project_file(songPath, mediaBase)) {
                 // Readable but damaged: offer the repair. The open song is untouched until A.
-                if (host_.last_project_repairable()) {
+                if (!zipped && host_.last_project_repairable()) {
                     s_.repairPendingPath = path;
                     s_.confirm.open(ConfirmDialogState::Kind::REPAIR_SONG, ConfirmDialogState::REPAIR_FROM_LOAD);
                     return;
                 }
                 set_status(b, host_.last_project_damaged() ? std::string("LOAD FAILED: FILE DAMAGED")
-                           : load_failed_message(fs_, path, songcore::SONG_FORMAT, "LOAD FAILED"), false);
+                           : load_failed_message(fs_, songPath, songcore::SONG_FORMAT, "LOAD FAILED"), false);
                 return;
             }
             // ⚠️ A cancelled project load cannot stay half-done (later instruments would play silence):
@@ -497,8 +507,11 @@ void InputDispatcher::browser_confirm() {
                 set_status(s_, "LOAD CANCELLED", true);
                 return;
             }
-            load_project_done(path);
+            if(zipped) absolutize_bundle_media(host_.edit_project(), fs_, mediaBase);
+            load_project_done(songPath);
+            if(zipped) prune_bundle_cache(fs_, songPath);
             return;
+        }
 
         case AppState::BrowserPurpose::LOAD_THEME:
             // ⚠️ Pixels only, returning early. The extension is re-checked (the D-pad leaves the folder),

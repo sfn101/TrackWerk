@@ -197,6 +197,12 @@ inline constexpr const char* SONGS_FOLDER = "Songs";
 // ⚠️ COLLECT and the lookup below must both derive it here, or a collected copy is never found.
 inline std::string collected_media_path(const std::string& path) {
     std::string tail = path_is_absolute(path) ? app_root_relative_tail(path) : path;
+    // A file unpacked from a song bundle keeps its place inside the bundle (".cache/bundle/<id>/…").
+    const size_t bundle = path.find("/.cache/bundle/");
+    if (bundle != std::string::npos) {
+        const size_t id_end = path.find('/', bundle + 15);
+        tail = (id_end == std::string::npos) ? std::string() : path.substr(id_end + 1);
+    }
     // A file from another collected song lands where that song kept it, not under Songs/ again.
     if (tail.rfind("Songs/", 0) == 0) {
         const size_t song_end = tail.find('/', 6);

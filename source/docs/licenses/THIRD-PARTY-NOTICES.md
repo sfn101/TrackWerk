@@ -496,6 +496,7 @@ recorded here regardless — the same rule every vendored component follows.
 
 Used for: decoding the touch-skin, CRT-overlay and theme PNGs (`native/vendor/stb_image/stb_image.h`,
 v2.30). Copyright (c) 2017 Sean Barrett. The full dual-licence statement is at the end of that file.
+Its zlib decoder also unpacks song zips (`native/common/zip_file.cpp`, part of the UI library).
 
 ⚠️ **Shell-side, not in the engine** — the same footnote the SDL2 section carries. `stb_image` is
 compiled into the SDL *shell* (`shell/skin/image.cpp`), so it ships in **every** artifact — the

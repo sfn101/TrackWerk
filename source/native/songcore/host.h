@@ -187,6 +187,11 @@ class SongcoreHost {
 
     // Where the open project's media paths resolve (media_path.h).
     const MediaRoots& media_roots() const { return mediaRoots_; }
+    // The open song moved to another folder (a bundle's first SAVE); nothing is reloaded.
+    void set_media_dirs(const std::string& baseDir, const std::string& projectDir) {
+        mediaRoots_.baseDir = baseDir;
+        mediaRoots_.projectDir = projectDir;
+    }
 
     // ── the param push (engine_setup.h): what the engine holds across project swaps ──
     // ⚠️ Call push_params() after load_media(), or you hear the previous project's settings.

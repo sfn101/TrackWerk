@@ -492,6 +492,8 @@ endif()
 # way instead: pt-ui now has a real linker (`pockettracker-sdl`), so AGP builds it because it packages
 # the thing that needs it — no list to keep in sync.
 add_library(pt-ui STATIC
+        common/zip_file.cpp
+        ui/bundle.cpp
         ui/local_sample_range.cpp
         ui/dispatch/layers/local_sample_range.cpp
         ui/studio.cpp
@@ -1117,6 +1119,16 @@ target_compile_definitions(ptchord-editor-check PRIVATE PT_TREE="${CMAKE_CURRENT
  add_executable(ptslicer-check ../tests/studio/slicer.cpp)
  target_link_libraries(ptslicer-check PRIVATE pt-ui)
  target_compile_definitions(ptslicer-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
+ # PROJECT > COMPACT > DUPS: what merges, undo, and a bit-for-bit render (specs/clean-dups.md).
+ add_executable(ptclean-dups-check ../tests/studio/clean_dups.cpp)
+ target_link_libraries(ptclean-dups-check PRIVATE pt-ui)
+ target_compile_definitions(ptclean-dups-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
+ target_compile_options(ptclean-dups-check PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+ # COLLECT as ZIP and opening a zip, hostile ones included (specs/song-bundles.md).
+ add_executable(ptsong-bundles-check ../tests/studio/song_bundles.cpp)
+ target_link_libraries(ptsong-bundles-check PRIVATE pt-ui)
+ target_compile_definitions(ptsong-bundles-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
+ target_compile_options(ptsong-bundles-check PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
  # The demo songs, built and rendered to WAVs to listen to (a tool, not a check).
  add_executable(demo-song ../tests/studio/demo_song.cpp)
  target_link_libraries(demo-song PRIVATE pt-ui)

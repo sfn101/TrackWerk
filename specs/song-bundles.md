@@ -77,6 +77,15 @@ is untouched, since samples are in memory before the song plays.
   touches the bundle cache.
 - Later option, not built here: WAVs stored as FLAC inside the bundle (needs a FLAC encoder).
 
+## As built *(default)*
+
+- COLLECT asks with the answer-box used elsewhere: FOLDER / ZIP / CANCEL, instead of an AS row and GO.
+- ZIP writes the song as it is on screen, as COLLECT does; no save-first prompt.
+- No miniz: unpacking uses the zlib decoder already in `native/vendor/stb_image`; zips are written with every file stored (no compression), and a deflated entry from another tool is limited to 512 MB.
+- The cache is `.cache/bundle/<id>/` (id from the zip's size and directory) with a `<id>.ok` marker, replacing `source.txt`. Zips are read in place, also on Android.
+- Other caches are deleted after a zip loads, except one the recovery file names.
+- Recordings go to their usual folder and are gathered by the first SAVE.
+
 ## Help
 
 - SELECT help for PROJECT > COLLECT (the FOLDER / ZIP box) and for LOAD (zips open as songs; the first SAVE makes a

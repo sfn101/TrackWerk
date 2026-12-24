@@ -56,7 +56,7 @@ songcore::Project loaded(const std::string& text) {
 
 void old_songs() {
     using namespace songcore;
-    const Project p = loaded("{\"version\":3,\"tempo\":120}");
+    const Project p = loaded("{\"version\":1,\"tempo\":120}");
     check(p.chords.size() == 64 && p.chords[7].name == "MINOR 7", "an old song opens with bank 1 the old 16 chords");
     bool same = true;
     for (int v = 0; v < 256; ++v) {
@@ -238,7 +238,7 @@ void files() {
               serialize_project(back) == text,
           "song chords survive SAVE and LOAD");
 
-    const Project bad = loaded("{\"version\":4,\"chords\":[{\"name\":\"WAY TOO LONG A NAME\",\"notes\":[5,-3,99,"
+    const Project bad = loaded("{\"version\":1,\"chords\":[{\"name\":\"WAY TOO LONG A NAME\",\"notes\":[5,-3,99,"
                                "1,1,1,1,1,1,1,1,1,1,1,1,1]},{\"notes\":[]}]}");
     check(bad.chords[0].notes.size() == CHORD_FILE_NOTES && bad.chords[0].notes[0] == 0 &&
               bad.chords[0].notes[1] == 0 && bad.chords[0].notes[2] == CHORD_NOTE_MAX,

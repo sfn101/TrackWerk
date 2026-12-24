@@ -1,5 +1,7 @@
 # One look: the interface redesign
 
+**2026-12-24: [themes.md](themes.md) wins over this spec** on colours, boxes, frame, themes, materials and the theme picker.
+
 Written 2026-12-20 from the user's request ("the app looks like a Frankenstein stitched together"). New roadmap
 item. Decisions made here by the spec writer, open to the user's review; the questions that need the user are in
 the roadmap report. Inspired by the M8: one font family, flat colour, few sizes, everything on a grid, motion only

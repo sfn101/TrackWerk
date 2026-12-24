@@ -850,7 +850,8 @@ bool TrackerLayout::has_falling_meters(const AppState& s) const {
     if (vt != VisualizerType::SPECTRUM && vt != VisualizerType::SPECTRUM_PEAKS) return false;
     if (full_screen_module(s) || s.helpOpen || s.helpFull) return false;
     if (s.currentScreen == ScreenType::VISUALIZER && !editor_overlay_up(s) && !visualizer_.bars_at_rest()) return true;
-    return !own_strip_view(s) && !oscilloscope_.bars_at_rest();
+    // The new look has no scope strip: bars left from the old look would never fall.
+    return s.settings.look == LOOK_OLD && !own_strip_view(s) && !oscilloscope_.bars_at_rest();
 }
 
 // ─── The status line, under the editor's last row ────────────────────────────────────────────────

@@ -44,13 +44,18 @@ TILES, and the user did not like HORIZON. TILES stays. Controls are the same in 
 across, and POCKET's step lamps only show, they are not something to press.
 
 **POCKET, after the user's second look (2026-12-24, "I really love what you did"):** the frame, sidebar and bottom bar are
-exactly the colour of the dark inside the screen. It has a flipped version: dark screen, and the body in the track's
-colour. Both stay, as a picker row SCREEN: LIGHT / DARK, shown for POCKET only, starting on LIGHT *(default)*.
+exactly the colour of the dark inside the screen. It has a reversed version: dark screen, and the body in the track's
+colour. The user's decision (2026-12-24): one on/off row in the picker, REVERSE COLOURS, shown for POCKET only. OFF is
+the light screen and the default *(default)*.
 
-**TRANSIT's melody (proposed, waiting for the user):** PHRASE keeps note, volume, instrument and FX1-FX3, and the melody
-runs down a narrow lane beside them, each stop on its own step's row. On the FX4-5 page (16-track songs,
-sixteen-tracks.md) the lane stays and only the effect columns change. CHAIN shows each row's phrase as a small melody
-line beside PHRASE and TRANSPOSE. The other choice drawn: the melody as a strip above PHRASE, like today's NOTES view.
+**Five effects (16-track songs, sixteen-tracks.md):** drawn 2026-12-24 (`five-effects.png`) in TRANSIT and POCKET. Note,
+volume, instrument and FX1-FX5 all fit on one 4:3 page with the text at the same size, so PHRASE needs no second page.
+To be checked in the other four themes, and with the pixel fonts, when each is built: a theme or font where five do not
+fit uses the second page of sixteen-tracks.md.
+
+**TRANSIT's melody (proposed, waiting for the user):** a strip above PHRASE in 8- and 16-track songs alike, since the
+lane beside the rows only has room next to three effects. CHAIN shows each row's phrase as a small melody line beside
+PHRASE and TRANSPOSE.
 
 **Every theme's PHRASE must show three effect columns.** The first pictures of LINE, TILES, FIELD and DESKTOP show one
 or two: that is a mistake in the pictures. The top strip's views (top-strip-views.md) need a place in every theme too;
@@ -96,7 +101,7 @@ The names are *(default)*. Pictures: [themes/](themes/); the code that drew them
 
 - SETTINGS > THEME opens one full screen: six pictures, 3 × 2, each the theme's real SONG screen in small.
 - D-pad moves over the pictures; the app takes the look at once, so the whole screen is the preview.
-- Under them, rows with left/right: PALETTE, FONT, SIDEBAR (LEFT / RIGHT), BACKGROUND, SCREEN (POCKET only), COLOURS (opens the one-by-one list, with
+- Under them, rows with left/right: PALETTE, FONT, SIDEBAR (LEFT / RIGHT), BACKGROUND, REVERSE COLOURS (POCKET only), COLOURS (opens the one-by-one list, with
   RANDOM, SAVE and LOAD, which today's editor has).
 - A keeps it, B goes back to what it was *(default)*.
 

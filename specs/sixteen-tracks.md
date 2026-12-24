@@ -41,7 +41,8 @@ There is no device setting: the song decides. 8-track songs stay exactly as toda
 - **8-track songs in wide mode** keep tracks 9-16 hidden, not greyed, so the 8-track look doesn't change pixel by
   pixel (the wide-mode goldens stay).
 - **PHRASE in 16-track songs:** FX4 and FX5. Wide mode shows all five. On 4:3 FX1-3 stay where they are, and
-  moving the cursor right past FX3 turns to a second column page with FX4-5, with the paging arrow.
+  moving the cursor right past FX3 turns to a second column page with FX4-5, with the paging arrow. With
+  the new themes (themes.md) all five fit on one 4:3 page; the second page is only for a theme or font where they do not.
 - Instruments and tables above `7F` are reached as today (two hex digits, `00`-`FF`).
 - **PERFORM** CPU tiles: 16 per song; the tile kinds stay.
 

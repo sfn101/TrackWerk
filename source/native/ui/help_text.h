@@ -1228,7 +1228,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
     /* INST_SOURCE_LOAD */
     {"LOAD: choose an instrument", "Opens samples, synths, presets", "and SoundFonts in one browser.",
      {"Choose Synthesizers to open",
-      "Studio, or Presets for a .pti.",
+      "Studio, or Presets (.pti .ptiz).",
       "Samples and Soundfonts jump to",
       "their folders. The file type",
       "picks the correct loader."},
@@ -1303,9 +1303,10 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
     {"SAVE: keep these settings", "Writes a preset file you can", "load into any instrument.",
      {"Saves all settings of this",
       "instrument to a preset file.",
-      "LOAD can then put them into any",
-      "instrument of any song."},
+      "SAMPLE: INCLUDE stores its",
+      "sample in it too (.ptiz)."},
      {"A opens the keyboard to name it",
+      "A+←/→ there: INCLUDE/PATH ONLY",
       "START on the keyboard saves",
       "SELECT+B on the keyboard cancels"}},
     /* INST_PRESET_LOAD */
@@ -1313,7 +1314,8 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"Opens the file browser on your",
       "saved presets. Loading one",
       "replaces all the settings of",
-      "this instrument."},
+      "this instrument. A .ptiz brings",
+      "its sample along."},
      {"A opens the file browser",
       "A there loads it, B goes back"}},
     /* INST_DRIVE */

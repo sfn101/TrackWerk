@@ -10,6 +10,7 @@
 #include "ui/scale_io.h"         // SCALE_FILE_EXT
 #include "ui/chord_io.h"         // CHORD_FILE_EXT
 #include "ui/project_actions.h"  // project_save_path / save_would_replace_other_song
+#include "ui/preset_bundle.h"
 #include "ui/studio.h"
 #include "studio/sing_text.h"
 
@@ -55,7 +56,7 @@ std::string InputDispatcher::typed_save_path(QwertyContext c, const std::string&
     };
     const songcore::Project& p = host_.project();
     switch (c) {
-        case QwertyContext::INSTRUMENT_SAVE: return file(text, "PRESET", "pti");
+        case QwertyContext::INSTRUMENT_SAVE: return file(text, "PRESET", s_.presetInclude ? "ptiz" : "pti");
         case QwertyContext::THEME_SAVE:      return file(text, "THEME", "ptt");
         case QwertyContext::SCALE_SAVE:      return file(text, "SCALE", SCALE_FILE_EXT);
         case QwertyContext::GROOVE_SAVE:     return file(text, "GROOVE", GROOVE_FILE_EXT);
@@ -95,14 +96,22 @@ void InputDispatcher::open_copy_keyboard(QwertyContext c, const std::string& dir
         if (!fs_.file_exists(typed_save_path(c, dir, name))) break;
     }
     open_qwerty(c, name, kb.label, dir, kb.maxLength, /*clear_on_first_b=*/true);
+    if (c == QwertyContext::INSTRUMENT_SAVE &&
+        preset_has_media(host_.project().instruments[static_cast<size_t>(s_.currentInstrument)]))
+        s_.qwerty.sampleMode = s_.presetInclude ? 0 : 1;
 }
 
 void InputDispatcher::run_typed_save(QwertyContext c, const std::string& dir, const std::string& text) {
     switch (c) {
         case QwertyContext::INSTRUMENT_SAVE: {
             const std::string name = text.empty() ? "PRESET" : text;
-            if (!save_instrument_preset(host_, fs_, s_.currentInstrument, typed_save_path(c, dir, text))) {
-                set_status(s_, "SAVE FAILED", false);
+            const std::string target = typed_save_path(c, dir, text);
+            const std::string failed =
+                s_.presetInclude ? save_preset_bundle(host_, fs_, s_.currentInstrument, target)
+                : save_instrument_preset(host_, fs_, s_.currentInstrument, target) ? std::string()
+                                                                                    : std::string("SAVE FAILED");
+            if (!failed.empty()) {
+                set_status(s_, failed, false);
                 break;
             }
             // The slot takes the name it was saved under.
@@ -149,6 +158,11 @@ GestureResult InputDispatcher::qwerty_layer(Gesture g) {
             break;
 
         case Gesture::B:      delete_char(k);  break;
+
+        case Gesture::A_LEFT:
+        case Gesture::A_RIGHT:
+            if (k.sampleMode >= 0) k.sampleMode = 1 - k.sampleMode;
+            break;
         case Gesture::START:  qwerty_apply();  break;
         // B backspaces. SELECT+B abandons the edit, while bare SELECT opens help.
         case Gesture::SELECT_B: qwerty_cancel(); break;
@@ -184,6 +198,7 @@ void InputDispatcher::qwerty_apply() {
     const QwertyKeyboardState k    = s_.qwerty;   // by value: every arm below closes the keyboard
     const std::string         text = trimmed_text(k);
     s_.qwerty = QwertyKeyboardState{};
+    if (k.context == QwertyContext::INSTRUMENT_SAVE) s_.presetInclude = k.sampleMode == 0;
 
     switch (k.context) {
         case QwertyContext::SOURCE_SEARCH:

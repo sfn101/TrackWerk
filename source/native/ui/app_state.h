@@ -101,6 +101,7 @@ struct AppState {
     // -COPY name (specs/save-under-new-name.md). Kept here because the keyboard is gone by then.
     struct PendingSave { QwertyContext context = QwertyContext::PROJECT_SAVE_AS; std::string dir, text; };
     PendingSave pendingSave;
+    bool presetInclude = false;   // the last SAVE PRESET chose a .ptiz (preset-bundles.md)
     // A repaired song from LOAD that has not been saved yet: its file on disk is still the damaged
     // one, so the first SAVE asks before writing over it.
     bool repairedUnsaved = false;

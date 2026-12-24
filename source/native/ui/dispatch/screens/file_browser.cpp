@@ -1,5 +1,6 @@
 // The file browser — its buttons, opening, the cursor, loading, the file clipboard.
 
+#include "ui/preset_bundle.h"
 #include "ui/dispatch/dispatch_common.h"
 #include "ui/studio.h"
 #include "ui/bundle.h"
@@ -414,13 +415,23 @@ void InputDispatcher::browser_confirm() {
     bool ok = false;
     switch (s_.browserPurpose) {
         case AppState::BrowserPurpose::LOAD_PRESET:
+            if(ext=="ptiz"){
+                const std::string refused=load_preset_bundle(host_,fs_,id,path);
+                if(!refused.empty()){set_status(b,refused,false);return;}
+                ok=true;
+                break;
+            }
             ok = ext=="pti"&&host_.load_instrument_preset(id, path);
             break;
 
         case AppState::BrowserPurpose::LOAD_SOURCE:
             // The extension decides, not the slot's type: an .sf2/.sf3 turns a sampler slot into a
             // SoundFont.
-            if(ext=="pti"){
+            if(ext=="ptiz"){
+                const std::string refused=load_preset_bundle(host_,fs_,id,path);
+                if(!refused.empty()){set_status(b,refused,false);return;}
+                ok=true;
+            }else if(ext=="pti"){
                 ok=host_.load_instrument_preset(id,path);
             }else if (is_soundfont_extension(ext)) {
                 ok = host_.load_soundfont(id, path);
@@ -660,7 +671,7 @@ void InputDispatcher::browser_confirm() {
     // name it took from the replaced source). Both source loads apply it.
     if ((s_.browserPurpose == AppState::BrowserPurpose::LOAD_SOURCE ||
          s_.browserPurpose == AppState::BrowserPurpose::LOAD_SAMPLE_EDITOR) &&
-        ext!="pti"&&sourceId >= 0 && static_cast<size_t>(sourceId) < host_.project().instruments.size()) {
+        ext!="pti"&&ext!="ptiz"&&sourceId >= 0 && static_cast<size_t>(sourceId) < host_.project().instruments.size()) {
         Instrument& ins = host_.edit_project().instruments[static_cast<size_t>(sourceId)];
         if (songcore::instrument_has_default_name(ins) ||
             (!previousAutoName.empty() && ins.name == previousAutoName)) {

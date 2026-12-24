@@ -81,7 +81,7 @@ Press **A** on it. Android's own folder picker opens; pick a folder and confirm.
 Projects/  Samples/  Renders/  Soundfonts/  Themes/  Presets/
 ```
 
-`Presets/` holds what you save from inside a project: `Instruments/`, `Scales/`, `Grooves/`, `Reverbs/` and `Delays/`. Presets from a friend or a download can simply be dropped into `Presets/Inbox/` (over USB, with the app closed): at the next start each readable `.pti`, `.ptr`, `.ptd`, `.pts` or `.ptg` is moved to the matching folder; an existing preset of the same name is never overwritten (the new one becomes `Name_2`), and a file the app cannot read stays in the Inbox.
+`Presets/` holds what you save from inside a project: `Instruments/`, `Scales/`, `Grooves/`, `Reverbs/` and `Delays/`. Presets from a friend or a download can simply be dropped into `Presets/Inbox/` (over USB, with the app closed): at the next start each readable `.pti`, `.ptiz`, `.ptr`, `.ptd`, `.pts` or `.ptg` is moved to the matching folder; an existing preset of the same name is never overwritten (the new one becomes `Name_2`), and a file the app cannot read stays in the Inbox.
 
 Anything already in the folder is left exactly as it is — so if you have used PocketTracker before, pick your existing `Documents/PocketTracker` and every project, sample and theme is where it was.
 
@@ -3110,6 +3110,20 @@ SELECT + B there cancels and nothing is saved. A preset asks even when you save 
 name, because presets do not remember which file they came from. Whatever name you save under becomes
 the name the instrument, scale, groove, reverb or delay row shows, and a saved theme becomes the
 active one.
+
+### Sharing a preset with its sample
+
+A `.pti` preset only remembers where its sample is, so on another machine it plays silence. When the
+instrument plays a sample or SoundFont, the SAVE PRESET keyboard shows a `SAMPLE:` line under
+ABORT/APPLY; **A + LEFT/RIGHT** switches it:
+
+- **INCLUDE** (the default) writes `<name>.ptiz`, one zip holding the preset (`preset.pti`) and the
+  sample (`samples/`). A SoundFont is cut down to the chosen patch when that is possible.
+- **PATH ONLY** writes the plain `.pti`.
+
+LOAD lists both. Loading a `.ptiz` copies its sample to `<home>/Samples/Presets/<preset name>/` (a
+folder of that name already there gets `_2`); a sample already unpacked there is reused. The `.ptiz`
+itself is never changed. You can also drop it in `Presets/Inbox/`.
 
 ### Project files
 

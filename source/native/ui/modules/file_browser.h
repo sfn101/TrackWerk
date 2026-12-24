@@ -61,7 +61,7 @@ inline bool is_soundfont_extension(const std::string& ext) {
 
 inline const std::vector<std::string>& instrument_source_extensions() {
     static const std::vector<std::string> extensions=[] {
-        auto v=sample_extensions();v.push_back("pti");
+        auto v=sample_extensions();v.push_back("pti");v.push_back("ptiz");
         v.insert(v.end(),soundfont_extensions().begin(),soundfont_extensions().end());return v;
     }();
     return extensions;

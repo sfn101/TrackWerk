@@ -1,6 +1,7 @@
 // The three screens that edit one instrument — INSTRUMENT, the POOL and MODS: their buttons, and the
 // TYPE cell's switch.
 
+#include "ui/preset_bundle.h"
 #include "ui/dispatch/dispatch_common.h"
 
 #include "ui/cursor_move.h"
@@ -165,11 +166,12 @@ bool InputDispatcher::instrument_open_at_cursor(bool peek) {
             const std::string name = ins.name.empty() ? songcore::default_instrument_name(ins.id) : ins.name;
             open_qwerty(QwertyContext::INSTRUMENT_SAVE, name, "SAVE PRESET:", dir, /*max_length=*/20,
                         /*clear_on_first_b=*/true);
+            if (preset_has_media(ins)) s_.qwerty.sampleMode = 0;   // INCLUDE is the default
             return true;
         }
         case InstrumentCell::PRESET_LOAD:
             open_file_browser(AppState::BrowserPurpose::LOAD_PRESET, browser_dir(BrowserDir::INSTRUMENTS),
-                              {"pti"});
+                              {"pti", "ptiz"});
             return true;
 
         // NAME and EQ are not here: they live in `open_sub_screen_at_cursor`.

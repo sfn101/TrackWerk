@@ -2,6 +2,8 @@
 
 Brainstormed 2026-11-18, agreed 2026-11-20 after a grill-me session. Built after Sharp scaling (roadmap 9).
 
+**2026-12-24:** [themes.md](themes.md) wins over this spec on layout: which screens keep the sidebar, what the wide screens show, and LINE's PHRASE.
+
 ## Goal
 
 Fill wide screens: RG505, Odin, TrimUI Smart Pro, laptops and tablets. 4:3 stays the default and stays exactly as it is.

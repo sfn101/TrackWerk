@@ -1,5 +1,8 @@
 # 16 tracks and five FX columns
 
+**2026-12-24:** [themes.md](themes.md) wins over this spec on how it looks: SONG and MIXER scroll one track at a time instead of
+turning pages, and PHRASE shows FX1-FX5 at once on 4:3 (LINE shows three and scrolls).
+
 Written 2026-12-20 from the roadmap item (agreed 2026-11-18, redesigned 2026-11-19). Decisions made here by the spec
 writer, open to the user's review.
 

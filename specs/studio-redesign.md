@@ -47,7 +47,7 @@ approved by the user after the picture comparison (`drafts/studio-*.png`).
   own value (as every value in the app).
 - **R + LEFT/RIGHT:** next / previous synth page (as today). On the section rule row, plain LEFT/RIGHT picks the
   shared section; no new combo.
-- **Hold L:** audition the instrument (as today). **B + LEFT/RIGHT:** Studio tabs (as today). **B:** back to the tracker.
+- **Hold L:** audition the instrument (as today). **B + LEFT/RIGHT:** Studio tabs (as today; in ADVANCED, the next part). **B:** back to the tracker.
 - A on `MODEL` / `PRESET` opens the sound browser (as today). A on `ADVANCED` opens ADVANCED.
 - **No DRAFT / APPLY any more:** the Studio edits the instrument directly, as INSTRUMENT does, so what you hear is
   what the song plays. SELECT + UP/DOWN undo and redo the Studio's edits (`undo-everywhere.md`). `A/B` stays: A
@@ -144,7 +144,8 @@ MODS, so a change on one shows on the other.
 - A on `ADVANCED >` replaces rows 3-16 with **every control of the loaded synth**: macros, shown and hidden knobs,
   the synth's own envelopes, and the shared values (the same values, so no switching back), grouped by the
   control list's `group` (`synth_controls.h`), one group per page, a group longer than a page continuing on the
-  next. **R + LEFT/RIGHT** pages; the page list is the section rule's place (`OSC  FILTER  ENV  OPERATORS…`). B
+  next. **R + LEFT/RIGHT** pages, **B + LEFT/RIGHT** goes to the next part (operator, partial, oscillator, filter; decided
+  2026-12-24, see [themes.md](themes.md), "Moving around the Studio"); the page list is the section rule's place (`OSC  FILTER  ENV  OPERATORS…`). B
   closes it, back where you were.
 - **Pages, never scrolling** (decided with the user 2026-12-21): at most 12 knobs a page (4 rows of 3), so every
   control sits in the same place each time. The page bar names every page and shows `3 / 6`.

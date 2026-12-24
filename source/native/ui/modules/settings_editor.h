@@ -217,6 +217,15 @@ struct SettingsState {
     Theme        theme = theme_classic();
 };
 
+// What a row shows: its name, its value, and a second value with its own small label. TEMPLATE: two buttons.
+struct SettingsRowText {
+    const char* label = "";
+    std::string value{};
+    const char* sub = "";
+    std::string value2{};
+};
+SettingsRowText settings_row_text(SettingsRow row, const SettingsState& s);
+
 struct SettingsInputResult {
     bool modified = false;
 };

@@ -53,9 +53,14 @@ volume, instrument and FX1-FX5 all fit on one 4:3 page with the text at the same
 To be checked in the other four themes, and with the pixel fonts, when each is built: a theme or font where five do not
 fit uses the second page of sixteen-tracks.md.
 
-**TRANSIT's melody (proposed, waiting for the user):** a strip above PHRASE in 8- and 16-track songs alike, since the
-lane beside the rows only has room next to three effects. CHAIN shows each row's phrase as a small melody line beside
-PHRASE and TRANSPOSE.
+**TRANSIT's melody (proposed, waiting for the user):** no melody area of its own on PHRASE or CHAIN. The small strip at
+the right of the title shows the oscilloscope, and SELECT + LEFT/RIGHT changes it to the notes or the melody
+(top-strip-views.md). PHRASE keeps a straight line in the track's colour with a stop per note. Drawn 2026-12-24:
+`transit-3-effects.png`, `transit-5-effects.png` (no strip drawn there yet), `transit-chain-final.png`.
+
+**CHAIN, everything planned (`transit-chain-final.png`):** bank digit, phrase, transpose with its bar, hollow empty
+phrases, playing row, song row, strip, key bar, 16 tracks, the two maps. New there and proposed: wide mode's view of the
+phrase under the cursor also on 4:3, and all 16 tracks in the sidebar.
 
 **Every theme's PHRASE must show three effect columns.** The first pictures of LINE, TILES, FIELD and DESKTOP show one
 or two: that is a mistake in the pictures. The top strip's views (top-strip-views.md) need a place in every theme too;

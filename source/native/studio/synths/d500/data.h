@@ -1,6 +1,7 @@
 // D500 (synth.h): the data file, read once (data.cpp): the PCM samples as the engine's SampleBank and the
 // factory patches.
 #pragma once
+#include "big.h"
 #include "params.h"
 
 namespace tw_synth_d500 {
@@ -15,6 +16,8 @@ struct Data {
     const char* namePtrs[kMaxPatches] = {};
     const char* sampleNames[256] = {};   // "Stored" first, then the bank's sample ids
     int patchCount = 0;
+    // What the file says for each extension byte (big.h), as the panel value; NaN: not said, the default.
+    float panel[kMaxPatches][kExtCount];
 };
 
 // Reads the file the first time (off the audio thread: info() calls it). Without it there are no patches and

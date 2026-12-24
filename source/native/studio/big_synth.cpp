@@ -1,6 +1,7 @@
 // Big synths: the control and part lists (big_synth.h). Built once from the synths' own tables, on the UI thread.
 #include "big_synth.h"
 
+#include <cmath>
 #include <cstring>
 #include <cstdlib>
 #include <deque>
@@ -228,6 +229,7 @@ struct Collect {
     void u8(uint8_t&, const tw_synth_pico_d5::Meta& m) { put(m); }
     void in(int&, const tw_synth_pico_d5::Meta& m) { put(m); }
     void fl(float&, const tw_synth_pico_d5::Meta& m, float) { put(m); }
+    void tab(float&, const tw_synth_pico_d5::Meta& m, const float*) { put(m); }
 };
 
 void build_pico(Built& b, const FolderSynthInfo& info) {
@@ -325,10 +327,20 @@ void own_values(const BigSynth& s, const FolderSynthInfo& f, const int* slots, O
         namespace d = tw_synth_d500;
         const d::Data& data = d::data();
         if (data.patchCount <= 0) return;
-        const d::Patch base = data.patches[slots[0] * data.patchCount / 256];
+        const int patch = slots[0] * data.patchCount / 256;
+        const d::Patch base = data.patches[patch];
         const d::Entry* e = d::entries();
         for (int i = 0; i < d::kExtCount; ++i) {
-            // The setting's curve is one way (apply); the patch's value is the step that rebuilds it exactly.
+            // The file's own panel value; a preset may hold a fraction between two steps (inexact: the nearest is shown).
+            const float x = data.panel[patch][i];
+            if (!std::isnan(x)) {
+                const float step = e[i].s->step;
+                const int r = static_cast<int>(std::lround(std::fmin(std::fmax(x / step, -1e6f), 1e6f)));
+                o.raw[i] = r < e[i].s->min ? e[i].s->min : r > e[i].s->max ? e[i].s->max : r;
+                o.exact[i] = std::fabs(static_cast<float>(o.raw[i]) * step - x) < 1e-4f;
+                continue;
+            }
+            // Not in the file: the default. The curve is one way (apply), so find the step that rebuilds it.
             for (int r = e[i].s->min; r <= e[i].s->max; ++r) {
                 d::Patch t = base;
                 d::apply(t, e[i].id, static_cast<float>(r) * e[i].s->step);
@@ -380,6 +392,17 @@ int big_get_own(const BigSynth& s, int code, int controlIndex, const SynthParams
     }
     if (c.slot < 0 || c.slot >= f->controlCount) return set;
     return byte_choice(cache.slots[c.slot], c.max - c.min + 1) + c.min;
+}
+
+void big_put(const BigSynth& s, int code, int controlIndex, SynthParams& p, std::vector<uint8_t>& ext, int raw) {
+    if (controlIndex < 0 || controlIndex >= s.controlCount) return;
+    const BigControl& c = s.controls[controlIndex];
+    // shortcut: where the shown number is rounded (inexact), that step itself cannot be set; a 16-bit byte would lift it.
+    SynthParams p0 = p;
+    std::vector<uint8_t> e0 = ext;
+    big_clear(c, p0, e0);
+    if (raw == big_get_own(s, code, controlIndex, p0, e0)) { p = p0; ext = e0; }
+    else big_set(c, p, ext, raw);
 }
 
 int big_get(const BigControl& c, const SynthParams& p, const std::vector<uint8_t>& ext, bool* own) {

@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdint>
 #include "d5_engine/d5_patch.h"
+#include "d5_engine/d5_patch_map.h"
 #include "studio/synth_params.h"
 
 namespace tw_synth_pico_d5 {
@@ -27,8 +28,19 @@ inline const char* const kKeyModes[] = {"Whole", "Dual", "Split"};
 inline const char* const kEnvEnd[] = {"To silence", "To full"};
 inline const char* const kPEnvModes[] = {"Off", "Positive", "Negative"};
 inline const char* const kStructures[] = {"1", "2", "3", "4", "5", "6", "7"};
+// The ratios of d5::kKeyfollow (the D-50's key follow steps; s1, s2 are its two stretched ones).
+inline const char* const kKfNames[] = {"-1", "-1/2", "-1/4", "0", "1/8", "1/4", "3/8", "1/2", "5/8", "3/4", "7/8", "1",
+                                       "5/4", "3/2", "2", "s1", "s2"};
 
-// A visitor v has u8(uint8_t&, Meta), in(int&, Meta) and fl(float&, Meta, scale): the field takes raw * scale.
+// The P-env levels as the panel's -50..+50 (the ROM's curve, penv_level).
+inline const float* penv_table() {
+    static const struct T { float v[101]; T() { for (int i = 0; i < 101; ++i) v[i] = d5::penv_level(static_cast<uint8_t>(i)); } } t;
+    return t.v;
+}
+
+// A visitor v has u8(uint8_t&, Meta), in(int&, Meta), fl(float&, Meta, scale): the field takes raw * scale, and
+// tab(float&, Meta, table): the field takes table[raw - min]. The patch holds ROM bytes through curves; each control
+// has the ROM's own steps, so the patch's value is one of them.
 template <class V>
 void visit(d5::PatchSpec& s, V& v) {
     auto env = [&](d5::EnvBytes& e, const char* g, int part, int& set, int tone, bool vel) {
@@ -68,11 +80,11 @@ void visit(d5::PatchSpec& s, V& v) {
         }
         v.u8(vo.penv.time_kf, Meta{"time keyfollow", gp, "", 0, 4, 0, -1, -1, nullptr, t});
         v.u8(vo.penv.velo_mode, Meta{"velocity mode", gp, "", 0, 2, 0, -1, -1, nullptr, t});
-        v.fl(vo.penv.l0, Meta{"level 0", gp, "", -50, 50, 0, -1, -1, nullptr, t}, 0.02f);
-        v.fl(vo.penv.l1, Meta{"level 1", gp, "", -50, 50, 0, -1, -1, nullptr, t}, 0.02f);
-        v.fl(vo.penv.l2, Meta{"level 2", gp, "", -50, 50, 0, -1, -1, nullptr, t}, 0.02f);
-        v.fl(vo.penv.sustain, Meta{"sustain", gp, "", -50, 50, 0, -1, -1, nullptr, t}, 0.02f);
-        v.fl(vo.penv.end, Meta{"end", gp, "", -50, 50, 0, -1, -1, nullptr, t}, 0.02f);
+        v.tab(vo.penv.l0, Meta{"level 0", gp, "", -50, 50, 0, -1, -1, nullptr, t}, penv_table());
+        v.tab(vo.penv.l1, Meta{"level 1", gp, "", -50, 50, 0, -1, -1, nullptr, t}, penv_table());
+        v.tab(vo.penv.l2, Meta{"level 2", gp, "", -50, 50, 0, -1, -1, nullptr, t}, penv_table());
+        v.tab(vo.penv.sustain, Meta{"sustain", gp, "", -50, 50, 0, -1, -1, nullptr, t}, penv_table());
+        v.tab(vo.penv.end, Meta{"end", gp, "", -50, 50, 0, -1, -1, nullptr, t}, penv_table());
         for (int p = 0; p < 2; ++p) {
             const int part = t * 2 + p, tone = t;
             int set = 0;
@@ -82,13 +94,13 @@ void visit(d5::PatchSpec& s, V& v) {
             v.fl(y.pw_velo, Meta{"PW velocity", "Wave", "", -7, 7, 0, part, set++, nullptr, tone}, 1.f);
             v.in(vo.coarse[p], Meta{"Coarse", "Pitch", "st", -48, 48, 0, part, set++, nullptr, tone});
             v.fl(vo.fine_cents[p], Meta{"Fine", "Pitch", "cents", -50, 50, 0, part, set++, nullptr, tone}, 1.f);
-            v.fl(vo.keyfollow[p], Meta{"Key follow", "Pitch", "", -16, 32, 8, part, set++, nullptr, tone}, 0.125f);
-            v.fl(y.pitch_keyfollow, Meta{"Filter pitch follow", "Filter", "", -16, 32, 8, part, set++, nullptr, tone}, 0.125f);
+            v.tab(vo.keyfollow[p], Meta{"Key follow", "Pitch", "", 0, 16, 11, part, set++, kKfNames, tone}, d5::kKeyfollow);
+            v.tab(y.pitch_keyfollow, Meta{"Filter pitch follow", "Filter", "", 0, 16, 11, part, set++, kKfNames, tone}, d5::kKeyfollow);
             v.u8(reinterpret_cast<uint8_t&>(vo.penv_mode[p]), Meta{"P-env mode", "Pitch", "", 0, 2, 0, part, set++, kPEnvModes, tone});
             v.fl(y.cutoff, Meta{"Cutoff", "Filter", "", 0, 100, 70, part, set++, nullptr, tone}, 0.01f);
-            v.fl(y.resonance, Meta{"Resonance", "Filter", "", 0, 100, 30, part, set++, nullptr, tone}, 0.01f);
+            v.fl(y.resonance, Meta{"Resonance", "Filter", "", 0, 30, 9, part, set++, nullptr, tone}, 1.f / 30.f);
             v.fl(y.tvf_env_depth, Meta{"Filter env depth", "Filter", "", 0, 100, 40, part, set++, nullptr, tone}, 0.01f);
-            v.fl(y.cutoff_keyfollow, Meta{"Cutoff key follow", "Filter", "", -8, 16, 0, part, set++, nullptr, tone}, 0.125f);
+            v.tab(y.cutoff_keyfollow, Meta{"Cutoff key follow", "Filter", "", 0, 14, 3, part, set++, kKfNames, tone}, d5::kKeyfollow);
             v.fl(y.tvf_velo, Meta{"Filter velocity", "Filter", "", 0, 100, 0, part, set++, nullptr, tone}, 0.01f);
             v.u8(y.tvf_depth_kf, Meta{"Env depth key follow", "Filter", "", 0, 4, 0, part, set++, nullptr, tone});
             env(y.tvf_bytes, "Filter", part, set, tone, false);
@@ -103,6 +115,7 @@ struct Counter {
     void u8(uint8_t&, const Meta&) { ++n; }
     void in(int&, const Meta&) { ++n; }
     void fl(float&, const Meta&, float) { ++n; }
+    void tab(float&, const Meta&, const float*) { ++n; }
 };
 
 // Writes the set bytes onto a patch.
@@ -113,6 +126,7 @@ struct Writer {
     void u8(uint8_t& f, const Meta& m) { const uint8_t b = ext[n++]; if (b != studio::kExtUnset) f = static_cast<uint8_t>(raw(m, b)); }
     void in(int& f, const Meta& m) { const uint8_t b = ext[n++]; if (b != studio::kExtUnset) f = raw(m, b); }
     void fl(float& f, const Meta& m, float scale) { const uint8_t b = ext[n++]; if (b != studio::kExtUnset) f = static_cast<float>(raw(m, b)) * scale; }
+    void tab(float& f, const Meta& m, const float* t) { const uint8_t b = ext[n++]; if (b != studio::kExtUnset) f = t[raw(m, b) - m.min]; }
 };
 
 // Reads the patch's own values: raw[n] for extension byte n, ok[n] = 0 when the patch holds a value the control cannot
@@ -129,6 +143,12 @@ struct Reader {
     void u8(uint8_t& f, const Meta& m) { put(m, f, 1.0); }
     void in(int& f, const Meta& m) { put(m, f, 1.0); }
     void fl(float& f, const Meta& m, float scale) { put(m, f, scale); }
+    void tab(float& f, const Meta& m, const float* t) {
+        int best = 0;
+        for (int i = 1; i <= m.max - m.min; ++i) if (std::fabs(t[i] - f) < std::fabs(t[best] - f)) best = i;
+        ok[n] = std::fabs(t[best] - f) < 1e-6f;
+        raw[n++] = m.min + best;
+    }
 };
 
 inline void apply_ext(d5::PatchSpec& s, const uint8_t* ext) {

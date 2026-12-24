@@ -5,6 +5,8 @@
 //  - the same-setting mapping between parts is complete;
 //  - the ranges fit the extension byte; a malformed extension is dropped on load.
 // Usage: ptbig-synths-check [folder with Sounds/Built-in/d500-data.bin, read only]
+// TW_ONLY=<synth> takes one synth. TW_SHARD=k/n takes every n-th control's sound check, so that n runs (3 at most)
+// share the long sweeps: D500 and PICO D5 take about 1.5 minutes each in three, against 4.5 in one.
 #include "songcore/project_io.h"
 #include "studio/big_synth.h"
 #include "studio/folder_synth.h"
@@ -108,10 +110,7 @@ static const Excuse kExcuses[] = {
     {"DX7", "Pitch env", "Pitch rate 4", "the DX7 voice holds its sustain for the whole note and is never keyed off (the instrument envelope shapes the release), so its release segment is never played"},
     {"PICO D5", "Patch", "Bend range", "the host moves pitch as semitones straight into the engine's bender (set_bend_semis), never as a bender position this range would scale"},
     {"PICO D5", "Patch", "Bank", "banks come from SysEx dumps in ROMS/D5; only PND50-00.syx (bank A) is installed, and a bank that is not loaded plays bank A"},
-    {"PICO D5", "Filter", "time 4", "UNPROVEN: no setup tried made it audible (a release or last envelope segment in the patches tried); not shown to be dead"},
-    {"PICO D5", "Filter", "sustain", "UNPROVEN: no setup tried made it audible (a release or last envelope segment in the patches tried); not shown to be dead"},
-    {"PICO D5", "Filter", "end", "UNPROVEN: no setup tried made it audible (a release or last envelope segment in the patches tried); not shown to be dead"},
-    {"PICO D5", "Amp", "time 4", "UNPROVEN: no setup tried made it audible (a release or last envelope segment in the patches tried); not shown to be dead"},
+    {"PICO D5", "Filter", "end", "heard on Upper P2; on the other partials UNPROVEN: the filter only reaches this level after the key-up and no setup tried made that audible"},
     {"D500", "Patch", "Wheel vibrato", "the mod wheel: the voice interface (Synth) has no wheel"},
     {"D500", "Patch", "Aftertouch vibrato", "channel aftertouch: the voice interface has none"},
     {"D500", "Patch", "Bend range", "the host moves pitch as the instrument tuning (tune_cents), never as the bender input this scales"},
@@ -264,6 +263,15 @@ int main(int argc, char** argv) {
                 for (const char* n : {"time 1", "time 2", "time 3", "time 4"}) pe.push_back(E(n, t, 20));
             }
             setups.push_back({"pitch envelope on", 0, pe});
+            // The fourth envelope segment and the sustain it falls to: the first three over at once, so a held note gets there.
+            std::vector<Set> last = {key, ss, ss2, E("Cutoff", nullptr, 30), E("Filter env depth", nullptr, 90)};
+            for (const char* g : {"Filter", "Amp"}) for (const char* n : {"time 1", "time 2", "time 3"}) last.push_back(E(n, g, 0));
+            // A long way for time 4 to travel (level 3 to sustain), and a release long enough to hear where "end" goes.
+            last.push_back(E("level 3", "Filter", 100)); last.push_back(E("sustain", "Filter", 10)); last.push_back(E("time 5", "Filter", 60)); last.push_back(E("time 5", "Amp", 80));
+            last.push_back(E("Partials on", nullptr, 3)); last.push_back(E("Partial balance", nullptr, 50));
+            for (int v : {0, 2, 5, 8, 11, 14}) setups.push_back({"envelope at its last segment", v, last});
+            // "end" (the filter opens again on release): a quick filter release under a long amp release, the cutoff low.
+            for (int cut : {10, 50, 70}) { std::vector<Set> tail = last; for (const Set& x : {E("Cutoff", nullptr, cut), E("Filter env depth", nullptr, 50), E("time 5", "Filter", 0), E("time 5", "Amp", 90)}) tail.push_back(x); setups.push_back({"a long tail", 0, tail}); }
             setups.push_back({"key mode Split", 0, {E("Key mode", "Patch", 2)}});
             for (int v : {2, 5, 8, 11, 14}) setups.push_back({"another patch", v, {key}});
         } else if (nm == "DX7") {
@@ -323,6 +331,7 @@ int main(int argc, char** argv) {
                 void u8(uint8_t& f, const tw_synth_pico_d5::Meta&) { v.push_back(f); }
                 void in(int& f, const tw_synth_pico_d5::Meta&) { v.push_back(f); }
                 void fl(float& f, const tw_synth_pico_d5::Meta&, float) { v.push_back(f); }
+                void tab(float& f, const tw_synth_pico_d5::Meta&, const float*) { v.push_back(f); }
             };
             Dump d0;
             tw_synth_pico_d5::visit(s0, cnt);
@@ -353,8 +362,12 @@ int main(int argc, char** argv) {
         std::vector<SynthParams> sp(setups.size(), base);
         std::vector<std::vector<uint8_t>> se(setups.size(), baseExt);
         for (size_t k = 0; k < setups.size(); ++k) apply_sets(*big, setups[k], sp[k], se[k]);
-        int proven = 0, needSetup = 0, excusedN = 0, dead = 0;
+        int shard = 0, shards = 1;
+        if (const char* e = std::getenv("TW_SHARD")) if (std::sscanf(e, "%d/%d", &shard, &shards) != 2 || shards < 1 || shard < 0 || shard >= shards) { shard = 0; shards = 1; }
+        int proven = 0, needSetup = 0, excusedN = 0, dead = 0, tried = 0;
         for (int i = 0; i < big->controlCount; ++i) {
+            if (i % shards != shard) continue;
+            ++tried;
             const BigControl& c = big->controls[i];
             bool changed = false;
             for (size_t k = 0; k < setups.size() && !changed; ++k)
@@ -377,8 +390,12 @@ int main(int argc, char** argv) {
                         std::printf("  try %s / %s: lo-hi %g lo-ref %g peak %g\n", setups[k].name, kPlays[pi].name, m, ml, peak(ref));
                         if (std::getenv("TW_WIN")) for (size_t q = 0; q + 24000 <= ref.size(); q += 24000) { float a = 0, b = 0; for (size_t t = q; t < q + 24000; ++t) { a = std::fmax(a, std::fabs(ref[t])); b = std::fmax(b, std::fabs(rhi[t])); } std::printf("     win %zu ref %g hi %g\n", q / 24000, a, b); }
                     }
-                    const std::vector<float> rmd = render(model, setups[k].variation, md, emd, kPlays[pi]);
-                    if (differs(rlo, rhi) || differs(rlo, ref) || differs(rhi, ref) || differs(rlo, rmd) || differs(rmd, rhi)) {
+                    bool heard = differs(rlo, rhi) || differs(rlo, ref) || differs(rhi, ref);
+                    if (!heard) {
+                        const std::vector<float> rmd = render(model, setups[k].variation, md, emd, kPlays[pi]);
+                        heard = differs(rlo, rmd) || differs(rmd, rhi);
+                    }
+                    if (heard) {
                         changed = true;
                         ++proven;
                         if (k > 0 || pi > 0) ++needSetup;
@@ -393,10 +410,10 @@ int main(int argc, char** argv) {
             else { ++dead; std::printf("  NO CHANGE in any setting: %s / %s [part %d]\n", c.group, c.name, c.part); }
         }
         CHECK(dead == 0, "%s: %d controls change nothing", name, dead);
-        std::fflush(stdout); std::printf("  proven audible %d of %d (%d only in a setup or a way of playing), excused one by one %d, dead %d\n", proven, big->controlCount, needSetup, excusedN, dead);
+        std::fflush(stdout); std::printf("  %s: proven audible %d of %d (%d only in a setup or a way of playing), excused one by one %d, dead %d\n", name, proven, tried, needSetup, excusedN, dead);
 
         // An untouched control shows the patch's own value, and writing that value back leaves the sound as it was.
-        if (ext > 0) {
+        if (ext > 0 && shard == 0) {
             int inexact = 0, checked = 0;
             for (int var : {0, 3, 7, 11, 15}) {
                 const int code = preset_code(model, var);
@@ -415,7 +432,22 @@ int main(int argc, char** argv) {
                     if (own) continue;   // the base's own settings
                     const int v = big_get_own(*big, code, i, p, e, &exact);
                     CHECK(v >= c.min && v <= c.max, "%s: %s shows %d, outside its range", name, c.name, v);
-                    if (!exact) { ++inexact; if (names.size() < 200) names += std::string(c.name) + ", "; continue; }
+                    // The screen's write of the shown value leaves the data as it was, exact or not.
+                    SynthParams p4 = p;
+                    std::vector<uint8_t> e4 = e;
+                    big_put(*big, code, i, p4, e4, v);
+                    CHECK(p4 == p && e4 == e, "%s patch %d: putting %s's shown value changed the data", name, var, c.name);
+                    // So does a nudge away and back.
+                    if (c.max > c.min) {
+                        big_put(*big, code, i, p4, e4, v < c.max ? v + 1 : v - 1);
+                        CHECK(!(p4 == p && e4 == e), "%s patch %d: a nudge of %s wrote nothing", name, var, c.name);
+                        big_put(*big, code, i, p4, e4, v);
+                        bool cleared = p4 == p;
+                        for (size_t q = 0; q < e4.size(); ++q) cleared = cleared && e4[q] == (q < e.size() ? e[q] : kExtUnset);
+                        CHECK(cleared, "%s patch %d: %s nudged and back keeps a value", name, var, c.name);
+                    }
+                    // Where the number is exact, writing it as a set value sounds the same too.
+                    if (!exact) { ++inexact; names += std::string(c.name) + " (shows " + std::to_string(v) + "), "; continue; }
                     big_set(c, p2, e2, v);
                     ++checked;
                 }
@@ -435,9 +467,9 @@ int main(int argc, char** argv) {
                     if (differs(before, render(model, var, p3, e3, kPlays[0]))) { ++bad; std::printf("  %s: writing back %s (%d) changes the sound\n", name, c.name, v); }
                 }
                 CHECK(bad == 0, "%s patch %d: %d controls changed the sound when their own value was written back", name, var, bad);
-                if (var == 0 && !names.empty()) std::printf("  not exactly showable on patch 0: %s\n", names.c_str());
+                if (!names.empty()) std::printf("  patch %d, shown rounded to the nearest step (the value is kept): %s\n", var, names.c_str());
             }
-            std::printf("  shows the patch's own value: %d checked over 5 patches, %d inexact (not written back)\n", checked, inexact);
+            std::printf("  shows the patch's own value: %d exact over 5 patches, %d rounded (all written back unchanged)\n", checked, inexact);
         }
     }
     std::printf("%d failure(s)\n", failures);

@@ -76,6 +76,9 @@ synth that has gone silent for 1.5 s stops using CPU.
   silence after; a list of presets that stopped is written to `specs/bench/` for review. A slow-attack check (FM
   swell, attack 3 s) must not stop.
 - Each change measured with `engine-profiler.md`, best of 5 runs, before and after.
+- Items 2-4, measured 2026-12-24 (MSVC, `ptrender-hash` songs, each audio block's minimum over repeated runs,
+  interleaved A B): demo songs 1-5 % faster, SoundFont cases 6-23 % faster, hashes equal. Whole-run timings vary
+  5-7 % between identical exes here, so an earlier "3-6 % slower" reading was noise.
 
 ## Out of scope
 

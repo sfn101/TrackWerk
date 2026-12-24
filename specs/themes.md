@@ -197,10 +197,14 @@ To rebuild the sketch: `fourteen_lib.cpp` is `fourteenth.cpp` with `int main(` r
 
 ## Screen size: X1, X1.5, X2 (proposal 2026-12-24, waiting for the user)
 
-Pictures: `themes/size-text-only.png`, `size-scaled.png`, `size-page2.png`.
+Pictures: `themes/size-text-only.png`, `size-scaled.png`, `size-page2.png`. Final 16-track look: `size16-1-text-or-whole.png`, `size16-2-song.png`, `size16-3-instrument.png`, `size16-4-song-wide.png` (`sketch/sixteenth.cpp`, `lab16.py`).
 
 - One SIZE row in the theme picker, for every theme: X1 (default), X1.5, X2 *(default)*.
 - It scales the text and the grid together. Text alone, a third bigger, already makes the columns touch.
 - PHRASE on a square screen: X1 16 steps and 5 effects; X1.5 12 steps and 3 effects; X2 8 steps and 2 effects.
-- Rows scroll with the cursor. The note column stays while the effects change page (arrow and 1/2). The sidebar shows track numbers only.
+- Rows scroll with the cursor. The note column stays while the effects change page (arrow and 1/2). The sidebar shows the track number and the playing note; the names go.
+- SONG square: X1.5 12 rows and 8 tracks; X2 8 rows and 4 tracks. Wide: X1.5 12 rows, 8 tracks and the chain under the cursor; X2 8 rows and 8 tracks *(default)*.
+- INSTRUMENT square: X1.5 and X2 show two values a line and scroll; the rest of the page is above and below *(default)*.
+- Decoration goes first: the names, the key hints, POCKET's step lamps and the unused map cells *(default)*.
+- The smooth font needs its own letters at 24, 27 and 36 pixels: today it has only 12 and 18, and stretching them looks rough.
 - X2 is the limit: it leaves the room of a 320x240 screen.

@@ -18,7 +18,7 @@ CPS = list(range(32, 127)) + list(range(160, 256)) + [0x2026]
 FACES = [  # C identifier, name, folder, glyph swaps that keep look-alikes apart
     ("Atkinson", "ATKINSON HYPERLEGIBLE", "atkinsonhyperlegible", {}),
     ("Inter", "INTER", "inter", {"I": "I.1", "l": "l.ss02", "0": "zero.slash"}),   # its ss02
-    ("Plex", "IBM PLEX MONO", "ibmplexmono", {}),
+    ("Plex", "COLUMN MONO", "ibmplexmono", {}),
     ("JetBrains", "JETBRAINS MONO", "jetbrainsmono", {}),
     ("B612", "B612 MONO", "b612mono", {}),
 ]

@@ -26290,7 +26290,7 @@ inline constexpr DxFont kDxFonts[kDxFontCount]={
     {"LIBERATION SANS",{{12,uiFont12Height,uiFont12Glyphs,uiFont12Pixels,8},{18,uiFont18Height,uiFont18Glyphs,uiFont18Pixels,8},{24,28,dxLiberation24Glyphs,dxLiberation24Bits,4},{27,32,dxLiberation27Glyphs,dxLiberation27Bits,4},{36,42,dxLiberation36Glyphs,dxLiberation36Bits,4}}},
     {"ATKINSON HYPERLEGIBLE",{{12,14,dxAtkinson12Glyphs,dxAtkinson12Bits,4},{18,21,dxAtkinson18Glyphs,dxAtkinson18Bits,4},{24,28,dxAtkinson24Glyphs,dxAtkinson24Bits,4},{27,32,dxAtkinson27Glyphs,dxAtkinson27Bits,4},{36,42,dxAtkinson36Glyphs,dxAtkinson36Bits,4}}},
     {"INTER",{{12,14,dxInter12Glyphs,dxInter12Bits,4},{18,21,dxInter18Glyphs,dxInter18Bits,4},{24,28,dxInter24Glyphs,dxInter24Bits,4},{27,32,dxInter27Glyphs,dxInter27Bits,4},{36,42,dxInter36Glyphs,dxInter36Bits,4}}},
-    {"IBM PLEX MONO",{{12,14,dxPlex12Glyphs,dxPlex12Bits,4},{18,21,dxPlex18Glyphs,dxPlex18Bits,4},{24,28,dxPlex24Glyphs,dxPlex24Bits,4},{27,32,dxPlex27Glyphs,dxPlex27Bits,4},{36,42,dxPlex36Glyphs,dxPlex36Bits,4}}},
+    {"COLUMN MONO",{{12,14,dxPlex12Glyphs,dxPlex12Bits,4},{18,21,dxPlex18Glyphs,dxPlex18Bits,4},{24,28,dxPlex24Glyphs,dxPlex24Bits,4},{27,32,dxPlex27Glyphs,dxPlex27Bits,4},{36,42,dxPlex36Glyphs,dxPlex36Bits,4}}},
     {"JETBRAINS MONO",{{12,14,dxJetBrains12Glyphs,dxJetBrains12Bits,4},{18,21,dxJetBrains18Glyphs,dxJetBrains18Bits,4},{24,28,dxJetBrains24Glyphs,dxJetBrains24Bits,4},{27,32,dxJetBrains27Glyphs,dxJetBrains27Bits,4},{36,42,dxJetBrains36Glyphs,dxJetBrains36Bits,4}}},
     {"B612 MONO",{{12,14,dxB61212Glyphs,dxB61212Bits,4},{18,21,dxB61218Glyphs,dxB61218Bits,4},{24,28,dxB61224Glyphs,dxB61224Bits,4},{27,32,dxB61227Glyphs,dxB61227Bits,4},{36,42,dxB61236Glyphs,dxB61236Bits,4}}},
 };

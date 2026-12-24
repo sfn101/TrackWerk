@@ -743,6 +743,7 @@ Used for: the typefaces a theme or palette can pick. They are compiled into the 
 letters (`native/ui/font_dx.h`, baked by `tools/fonts/bake_ui_fonts.py` from the files in
 github.com/google/fonts), so this notice and the licence text ship in **every** artifact.
 `font_dx.h` also holds Liberation Sans at three larger sizes, under its notice above.
+The baked IBM Plex Mono is a Modified Version, so the app calls it COLUMN MONO, not by its Reserved Font Name.
 
 ```
 Copyright 2020 Braille Institute of America, Inc.  (Atkinson Hyperlegible)

@@ -99,9 +99,9 @@ Rect LineTheme::frame(Canvas& c, const DxLook& l, const std::string& title, int 
     }
     for (int i = 0; i < 5; ++i) {
         const bool lit = i == side.screen;
-        const int x = nx + i * l.px(20);
-        text(c, l, std::string(1, kNav[i]), x, l.px(432), lit ? ground_ink(l.pal) : l.empty_ink(), 18);
-        if (lit) c.fill_rect(x, l.px(451), l.px(15), l.px(3), l.track(std::max(0, side.currentTrack)));
+        const int x = tx + i * l.px(15);   // in line with the tempo and the tracks, clear of the content
+        text(c, l, std::string(1, kNav[i]), x, l.px(436), lit ? ground_ink(l.pal) : l.empty_ink(), 12);
+        if (lit) c.fill_rect(x, l.px(449), l.px(10), l.px(3), l.track(std::max(0, side.currentTrack)));
     }
     return r;
 }
@@ -118,7 +118,7 @@ void LineTheme::cell(Canvas& c, const DxLook& l, const std::string& s, int x, in
     switch (st) {
         case CellState::CURSOR: c.fill_rect(x, y - 1, w, h + 2, tr); ink = l.ink_on(tr); break;
         case CellState::SELECTED: c.fill_rect(x, y - 1, w, h + 2, mix(l.pal.ground, tr, .35f)); break;
-        case CellState::PLAYING: c.fill_rect(x, y + h - l.px(2), w, l.px(3), ink); break;
+        case CellState::PLAYING: c.fill_rect(x, y + l.px(1), l.px(3), h - l.px(2), ink); break;   // inside its own row
         case CellState::EMPTY: case CellState::DIM: ink = l.empty_ink(); break;
         case CellState::SOFT: ink = l.label_ink(); break;
         default: break;

@@ -146,7 +146,8 @@ void draw_phrase(DxScreen& x) {
     const songcore::Phrase& ph = s.project->phrases[static_cast<size_t>(s.currentPhrase)];
     const int track = std::max(0, pointer_track(s));
     // Cursor columns: 0 step, 1 note, 2 volume, 3 instrument, then name and value of each effect.
-    const int nx = x.r.x + l.px(32), vx = x.r.x + l.px(98), ix = x.r.x + l.px(144), f0 = x.r.x + l.px(194), pitch = l.px(l.wide ? 104 : 86);
+    const auto at = [&](int square, int wide) { return x.r.x + l.px(l.wide ? wide : square); };   // wide: the columns take the whole width
+    const int nx = at(32, 46), vx = at(98, 142), ix = at(144, 206), f0 = at(194, 290), pitch = l.px(l.wide ? 144 : 86);
     x.p.column_head(x.c, l, "NOTE", nx, x.r.y, 0, -1, s.cursorColumn == 1);
     x.p.column_head(x.c, l, "VOL", vx, x.r.y, 0, -1, s.cursorColumn == 2);
     x.p.column_head(x.c, l, "INS", ix, x.r.y, 0, -1, s.cursorColumn == 3);

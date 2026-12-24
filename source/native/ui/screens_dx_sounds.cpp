@@ -19,11 +19,11 @@ namespace pt::ui {
 bool draw_sounds_dx(Canvas& c, const AppState& s) {
     const auto& pick = s.studioSynthPicker;
     if (s.settings.look == LOOK_OLD || !s.studioOpen || s.studioHelp || s.studioWorkspace.open || pick.mode != StudioSynthPickerMode::Preset) return false;
-    constexpr int ROWS = 12, H = 25;
+    constexpr int ROWS = 12, H = 24;
     const Dx d = dx_begin(c, s);
     const DxLook& l = d.l;
     const int track = s.project ? std::clamp(pointer_track(s), 0, 7) : 0;
-    const Rect r = d.p.frame_full(c, l, "SOUNDS", track, top_line(s, "FOR INSTRUMENT " + hex2(s.currentInstrument) + (studio_synth_live(s) ? "" : " (DRAFT)")));
+    const Rect r = d.p.frame_full(c, l, "SOUNDS", track, top_line(s, "FOR INST " + hex2(s.currentInstrument) + (studio_synth_live(s) ? "" : " (DRAFT)")));
     const Argb mark = l.track(track);
 
     // The kinds, LEFT / RIGHT walks them.
@@ -31,10 +31,10 @@ bool draw_sounds_dx(Canvas& c, const AppState& s) {
     for (int i = 0; i < kSoundTabCount; ++i) {
         const bool on = i == static_cast<int>(pick.tab);
         const int w = d.text(sound_tab_name(static_cast<SoundTab>(i)), r.x, r.y + i * H + 6, on ? d.ink() : l.label_ink());
-        if (on) c.fill_rect(r.x, r.y + i * H + 19, w, 2, mark);
+        if (on) c.fill_rect(r.x, r.y + i * H + 18, w, 2, mark);
     }
-    const int x = r.x + 114, w = r.x + r.w - x;
-    c.fill_rect(x - 9, r.y, 1, ROWS * H - 3, l.empty_ink());
+    const int x = r.x + 124, w = r.x + r.w - x;
+    c.fill_rect(x - 16, r.y, 1, ROWS * H - 3, l.empty_ink());
 
     const bool presets = pick.tab == SoundTab::MODEL;
     static const std::vector<SoundEntry> none;
@@ -86,7 +86,7 @@ bool draw_sounds_dx(Canvas& c, const AppState& s) {
     }
 
     // Where the list is, the level sounds are heard at, and the scroll tabs.
-    const int lineY = r.y + ROWS * H + 2;
+    const int lineY = r.y + ROWS * H + 6;
     const int last = std::min(count, first + ROWS);
     d.text(count ? std::to_string(first + 1) + "-" + std::to_string(last) + " OF " + std::to_string(count) : "0 SOUNDS", nameX, lineY + 5, l.label_ink());
     if (last < count || first > 0) {
@@ -96,7 +96,7 @@ bool draw_sounds_dx(Canvas& c, const AppState& s) {
     }
 
     // The listening panel: what is heard, and what the buttons do with the sound under the cursor.
-    const int panelY = lineY + 26, panelH = 444 - panelY, waveW = r.w * 40 / 100, mid = panelY + panelH / 2;
+    const int panelY = lineY + 30, panelH = 60, waveW = r.w * 40 / 100, mid = panelY + panelH / 2;
     c.fill_rect(r.x, mid, waveW, 1, l.empty_ink());
     if (pick.previewSounding && s.waveform) {
         int from = mid;
@@ -120,12 +120,12 @@ bool draw_sounds_dx(Canvas& c, const AppState& s) {
         level += " " + std::to_string(s.settings.soundPreviewLevel) + "%";
         if (ceiling > 0 && s.settings.soundPreviewLevel > ceiling) level += ", MAX " + std::to_string(ceiling);
     }
-    dx_label(d, level, textX, panelY + 19, textW, 18, l.label_ink());
-    dx_label(d, keys, textX, panelY + 38, textW, 18, pick.confirmReplace ? d.ink() : l.label_ink());
+    dx_label(d, level, textX, panelY + 21, textW, 18, l.label_ink());
+    dx_label(d, keys, textX, panelY + 42, textW, 18, pick.confirmReplace ? d.ink() : l.label_ink());
 
-    if (!s.studioMessage.empty()) dx_label(d, s.studioMessage, r.x, 444, r.w, 20, d.ink());
+    if (!s.studioMessage.empty()) dx_label(d, s.studioMessage, r.x, 448, r.w, 20, d.ink());
     else if (s.settings.helpMode != static_cast<int>(HelpMode::OFF))
-        dx_label(d, presets ? "LEFT/RIGHT KIND   UP/DOWN SOUND   SELECT HELP" : "LEFT/RIGHT KIND   A+D-PAD PAGE, LEVEL", r.x, 444, r.w, 20, l.label_ink());
+        dx_label(d, presets ? "LEFT/RIGHT KIND   UP/DOWN SOUND   SELECT HELP" : "LEFT/RIGHT KIND   A+D-PAD PAGE, LEVEL", r.x, 448, r.w, 20, l.label_ink());
     return true;
 }
 

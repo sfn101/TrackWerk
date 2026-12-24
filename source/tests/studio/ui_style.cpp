@@ -393,7 +393,13 @@ std::vector<Shot> dx_shots() {
 }
 
 int main(int argc, char** argv) {
-    if (argc < 2) { std::puts("usage: ptui-style-check <demo song> [picture folder]"); return 2; }
+    if (argc < 2) { std::puts("usage: ptui-style-check <demo song> [picture folder] [only the LINE screens starting with this,or this]"); return 2; }
+    const std::string only = argc > 3 ? "," + std::string(argv[3]) + "," : "";   // while working on a screen
+    const auto wanted = [&](const std::string& name) {
+        for (size_t i = 0; i + 1 < only.size(); i = only.find(',', i + 1))
+            if (const std::string start = only.substr(i + 1, only.find(',', i + 1) - i - 1); name.rfind(start, 0) == 0) return true;
+        return only.empty();
+    };
     std::ifstream file(argv[1], std::ios::binary);
     const auto json = nlohmann::json::parse(file, nullptr, false);
     check(!json.is_discarded(), "the demo song parses");
@@ -429,6 +435,7 @@ int main(int argc, char** argv) {
         }
 
     for (bool wide : {false, true}) {
+        if (!only.empty()) break;
         set_design_width(wide);
         for (const Theme& theme : themes) {
             for (const Shot& shot : shots()) {
@@ -517,6 +524,7 @@ int main(int argc, char** argv) {
         for (int side : {1, 2})
             for (int pal = 0; pal < palette_count(); ++pal)
                 for (const Shot& shot : dx_shots()) {
+                    if (!wanted(shot.name)) continue;
                     auto project = song;
                     AppState s;
                     s.project = &project;
@@ -590,7 +598,7 @@ int main(int argc, char** argv) {
     int sheets = 0;
     std::map<std::string, int> cut;
     for (const int pal : {0, 4})
-        for (int model = 0; model < studio::kMaxModels; ++model) {
+        for (int model = 0; model < studio::kMaxModels && only.empty(); ++model) {
             if (model >= 128 && !studio::folder_synth(model)) continue;
             set_design_width(pal != 0);
             auto project = song;
@@ -622,7 +630,7 @@ int main(int argc, char** argv) {
                 for (size_t part = 0; part < (int(tab) == sheet.partTab ? sheet.parts.size() : 1); ++part, studio_sheet_part(s, 1)) draw(" " + sheet.tabs[tab] + " " + std::to_string(part));
         }
     for (const auto& [text, times] : cut) std::printf("cut  %s  x%d\n", text.c_str(), times);
-    check(sheets > 1000, "every synth's Studio pages were drawn");
+    check(sheets > 1000 || !only.empty(), "every synth's Studio pages were drawn");
     set_design_width(false);
     std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures ? 1 : 0;

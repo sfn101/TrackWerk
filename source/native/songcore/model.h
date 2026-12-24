@@ -488,6 +488,9 @@ struct Instrument {
     // FM SYSEX's own voice, 128 packed bytes in the DX7 bank layout (studio/fm_sysex.h); absent = the
     // built-in banks. Carried by the song so it sounds the same without the .syx file it came from.
     std::optional<std::array<uint8_t,128>> fmVoice;
+    // Big synths (studio/big_synth.h): settings past the 48 slots, kSynthExtMax bytes of value - min (255 = the sound's
+    // own); empty for every other synth. Saved as sparse [index, byte] pairs.
+    std::vector<uint8_t> studioSynthExt;
     // FROGGY's words (up to 120 characters, studio/sing_text.h); empty = the built-in line. Carried by the
     // song, each note sings the next syllable.
     std::string lyric;

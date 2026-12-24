@@ -1,5 +1,5 @@
 #pragma once
-// The PROJECT screen's NEW and the two COMPACTs, on the document alone; telling the engine is the
+// The PROJECT screen's NEW and the three COMPACTs, on the document alone; telling the engine is the
 // host's job (SongcoreHost::new_project / clean_inst).
 
 #include <algorithm>
@@ -66,6 +66,65 @@ inline void clean_unused_seq(Project& project) {
 
     for (int i = 0; i < static_cast<int>(project.phrases.size()); ++i)
         if (used.phrases.count(i) == 0) project.phrases[static_cast<size_t>(i)] = Phrase(i);
+}
+
+struct DupCounts { int phrases = 0, chains = 0; };
+
+// PRB and NTH draw and count by the phrase's own number, so such a phrase keeps it. CHA, RND and RNL
+// draw from the track's random stream (scheduler), so they merge.
+inline bool phrase_mergeable(const Phrase& phrase) {
+    bool filled = false;   // a factory phrase has nothing to free
+    for (const PhraseStep& s : phrase.steps) {
+        for (int slot = 1; slot <= 3; ++slot)
+            if (step_fx_type(s, slot) == FX_NTH || step_fx_type(s, slot) == FX_PRB) return false;
+        filled = filled || s.note != Note::EMPTY() || s.instrument != PhraseStep{}.instrument ||
+                 s.volume != PhraseStep{}.volume || s.fx1Type || s.fx1Value || s.fx2Type || s.fx2Value ||
+                 s.fx3Type || s.fx3Value || s.fx1Off || s.fx2Off || s.fx3Off;
+    }
+    return filled;
+}
+
+inline bool same_steps(const Phrase& a, const Phrase& b) {
+    return std::equal(a.steps.begin(), a.steps.end(), b.steps.begin(), b.steps.end(),
+                      [](const PhraseStep& x, const PhraseStep& y) {
+        return x.note == y.note && x.instrument == y.instrument && x.volume == y.volume &&
+               x.fx1Type == y.fx1Type && x.fx1Value == y.fx1Value && x.fx2Type == y.fx2Type &&
+               x.fx2Value == y.fx2Value && x.fx3Type == y.fx3Type && x.fx3Value == y.fx3Value &&
+               x.fx1Off == y.fx1Off && x.fx2Off == y.fx2Off && x.fx3Off == y.fx3Off;
+    });
+}
+
+// COMPACT → DUPS: identical phrases, then identical chains, merge into the lowest-numbered copy and the
+// others go back to factory. `keepPhrase` / `keepChain` (the ones open on screen) are never emptied.
+inline DupCounts merge_duplicates(Project& project, int keepPhrase = -1, int keepChain = -1) {
+    DupCounts merged;
+    auto& phrases = project.phrases;
+    auto& chains  = project.chains;
+
+    for (int i = 0; i < static_cast<int>(phrases.size()); ++i) {
+        if (!phrase_mergeable(phrases[i])) continue;
+        for (int j = i + 1; j < static_cast<int>(phrases.size()); ++j) {
+            if (j == keepPhrase || !same_steps(phrases[i], phrases[j])) continue;
+            for (Chain& c : chains)
+                std::replace(c.phraseRefs.begin(), c.phraseRefs.end(), j, i);
+            phrases[j] = Phrase(j);
+            ++merged.phrases;
+        }
+    }
+
+    for (int i = 0; i < static_cast<int>(chains.size()); ++i) {
+        const auto& refs = chains[i].phraseRefs;
+        if (std::all_of(refs.begin(), refs.end(), [](int ref) { return ref < 0; })) continue;
+        for (int j = i + 1; j < static_cast<int>(chains.size()); ++j) {
+            if (j == keepChain || chains[j].phraseRefs != chains[i].phraseRefs ||
+                chains[j].transposeValues != chains[i].transposeValues) continue;
+            for (Track& t : project.tracks)
+                std::replace(t.chainRefs.begin(), t.chainRefs.end(), j, i);
+            chains[j] = Chain(j);
+            ++merged.chains;
+        }
+    }
+    return merged;
 }
 
 // COMPACT → INST: every instrument, table and groove the song does not reach back to factory.

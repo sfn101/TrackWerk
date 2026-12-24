@@ -496,6 +496,7 @@ recorded here regardless — the same rule every vendored component follows.
 
 Used for: decoding the touch-skin, CRT-overlay and theme PNGs (`native/vendor/stb_image/stb_image.h`,
 v2.30). Copyright (c) 2017 Sean Barrett. The full dual-licence statement is at the end of that file.
+Its zlib decoder also unpacks song zips (`native/common/zip_file.cpp`, part of the UI library).
 
 ⚠️ **Shell-side, not in the engine** — the same footnote the SDL2 section carries. `stb_image` is
 compiled into the SDL *shell* (`shell/skin/image.cpp`), so it ships in **every** artifact — the
@@ -1697,7 +1698,7 @@ That's all there is to it!
 
 ### CLAVINET's recording — CC BY 3.0
 
-The sound bank compiled into CLAVINET is "Lith's Realistic Clavinet" by Lithalean / Mike77154
+CLAVINET's sound bank (`content/clav.bank`) is "Lith's Realistic Clavinet" by Lithalean / Mike77154
 (musical-artifacts), as ToneWerk packs it, under Creative Commons Attribution 3.0,
 https://creativecommons.org/licenses/by/3.0/.
 

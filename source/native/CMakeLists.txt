@@ -492,6 +492,14 @@ endif()
 # way instead: pt-ui now has a real linker (`pockettracker-sdl`), so AGP builds it because it packages
 # the thing that needs it — no list to keep in sync.
 add_library(pt-ui STATIC
+        common/zip_file.cpp
+        ui/bundle.cpp
+        ui/preset_bundle.cpp
+        ui/trash.cpp
+        ui/file_cleanup.cpp
+        ui/loop_render.cpp
+        ui/modules/trash_box.cpp
+        ui/dispatch/layers/trash.cpp
         ui/local_sample_range.cpp
         ui/dispatch/layers/local_sample_range.cpp
         ui/studio.cpp
@@ -1145,9 +1153,15 @@ target_compile_definitions(ptchord-editor-check PRIVATE PT_TREE="${CMAKE_CURRENT
  # DX7, the Studio's folder synth on MSFA (studio/synths/dx7/): renders, kept voices, save and load.
  add_executable(ptdx7-check ../tests/studio/dx7.cpp)
  target_link_libraries(ptdx7-check PRIVATE pt-ui)
+ # Big synths: the settings past the 48 slots, their lists, round trips and sound (studio/big_synth.h).
+ add_executable(ptbig-synths-check ../tests/studio/big_synths.cpp)
+ target_link_libraries(ptbig-synths-check PRIVATE pt-ui)
+ target_include_directories(ptbig-synths-check PRIVATE studio ../native/studio/synths/pico_d5/upstream/include)
+ target_compile_options(ptbig-synths-check PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
  # Every folder synth renders, or says which of the user's files it lacks (specs/synth-lab-to-app.md).
  add_executable(ptfolder-synths-check ../tests/studio/folder_synths.cpp)
  target_link_libraries(ptfolder-synths-check PRIVATE pt-mutable)
+ target_compile_definitions(ptfolder-synths-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
  add_executable(ptshortcut-fixes-check ../tests/studio/shortcut_fixes.cpp)
  target_link_libraries(ptshortcut-fixes-check PRIVATE pt-ui)
  # The bundled demo songs and samples (ui/bundled_content.h), read from the tree's content/.
@@ -1159,10 +1173,34 @@ target_compile_definitions(ptchord-editor-check PRIVATE PT_TREE="${CMAKE_CURRENT
  add_executable(ptslicer-check ../tests/studio/slicer.cpp)
  target_link_libraries(ptslicer-check PRIVATE pt-ui)
  target_compile_definitions(ptslicer-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
+ # PROJECT > COMPACT > DUPS: what merges, undo, and a bit-for-bit render (specs/clean-dups.md).
+ add_executable(ptclean-dups-check ../tests/studio/clean_dups.cpp)
+ target_link_libraries(ptclean-dups-check PRIVATE pt-ui)
+ target_compile_definitions(ptclean-dups-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
+ target_compile_options(ptclean-dups-check PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+ # Presets that carry their sample, hostile ones included (specs/preset-bundles.md).
+# COMPACT > FILES, the trash and LOOP RENDER (specs/render-and-files.md).
+add_executable(ptrender-and-files-check ../tests/studio/render_and_files.cpp)
+target_link_libraries(ptrender-and-files-check PRIVATE pt-ui)
+target_compile_definitions(ptrender-and-files-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
+target_compile_options(ptrender-and-files-check PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_executable(ptpreset-bundles-check ../tests/studio/preset_bundles.cpp)
+target_link_libraries(ptpreset-bundles-check PRIVATE pt-ui)
+target_compile_definitions(ptpreset-bundles-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
+target_compile_options(ptpreset-bundles-check PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+# COLLECT as ZIP and opening a zip, hostile ones included (specs/song-bundles.md).
+ add_executable(ptsong-bundles-check ../tests/studio/song_bundles.cpp)
+ target_link_libraries(ptsong-bundles-check PRIVATE pt-ui)
+ target_compile_definitions(ptsong-bundles-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
+ target_compile_options(ptsong-bundles-check PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
  # The demo songs, built and rendered to WAVs to listen to (a tool, not a check).
  add_executable(demo-song ../tests/studio/demo_song.cpp)
  target_link_libraries(demo-song PRIVATE pt-ui)
  target_compile_definitions(demo-song PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
+ # Hashes of rendered audio, to compare before and after an engine change (a tool: no golden values).
+ add_executable(ptrender-hash ../tests/studio/render_hash.cpp)
+ target_link_libraries(ptrender-hash PRIVATE pt-ui)
+ target_compile_definitions(ptrender-hash PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
  if(NOT PT_STUDIO_CHECK)   # upstream's file-validation check; the Linux build adds it in its own block
   add_executable(ptfile-validation-check ../tests/studio/file_validation.cpp)
   target_link_libraries(ptfile-validation-check PRIVATE songcore)

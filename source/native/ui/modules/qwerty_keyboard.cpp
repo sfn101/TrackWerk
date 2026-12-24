@@ -218,7 +218,7 @@ void QwertyKeyboardOverlay::draw(Canvas& c, const QwertyKeyboardState& s, const 
     constexpr int TEXTROW_OFF = 0;    // the edited text, under the title bar
     constexpr int KEYROWS_OFF = 36;   // the first key row, below the edited text
     const int contentH = KEYROWS_OFF + (s.total_rows() - 1) * (CELLH + ROWGAP) + CELLH;
-    const int BOXH = style::TITLE_H + contentH + 2 * style::DIALOG_PAD;
+    const int BOXH = style::TITLE_H + contentH + 2 * style::DIALOG_PAD + (s.sampleMode < 0 ? 0 : 30);
     const int BOXY = (DESIGN_H - BOXH) / 2;
     const int contentY = style::dialog_row(BOXY, 0);
     style::dialog(c, BOXX, BOXY, BOXW, BOXH, s.fieldLabel, t);
@@ -320,6 +320,11 @@ void QwertyKeyboardOverlay::draw(Canvas& c, const QwertyKeyboardState& s, const 
         const int         lw    = static_cast<int>(label.size()) * ACHARW;
         c.draw_text(label, btnX + (ABTNW - lw) / 2, actionRowY + (CELLH - 5 * AFS) / 2,
                     cursor ? cursor_cell_ink(t) : t.textParam, CS, AFS);
+    }
+    if (s.sampleMode >= 0) {
+        const std::string row = s.sampleMode == 0 ? "SAMPLE: INCLUDE" : "SAMPLE: PATH ONLY";
+        const int         rw  = static_cast<int>(row.size()) * ACHARW;
+        c.draw_text(row, BOXX + (BOXW - rw) / 2, actionRowY + CELLH + 12, t.textValue, CS, AFS);
     }
 }
 

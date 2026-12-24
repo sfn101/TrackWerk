@@ -185,7 +185,7 @@ drawing in LINE on a branch; **old** = still to do. A new screen or pop-up is ad
 |---|---|---|
 | Tracker screens | SONG, CHAIN, PHRASE, INSTRUMENT (every type), TABLE, MIXER, GROOVE, SCALE, CHORD, MODS, INST POOL, EFFECTS (master, reverb, delay), EQ editor | - |
 | Strip and frame | sidebar, page map, status messages, key bar, selection and clipboard marks | the top strip's views (not drawn at all in the new look yet) |
-| Settings and files | THEME, COLOURS, SETTINGS, PROJECT, file lists, MIDI, MIDI MAP, audio drivers, EXTRA SYNTHS | - |
+| Settings and files | THEME, COLOURS, SETTINGS, PROJECT, file lists, MIDI, MIDI MAP, audio drivers, EXTRA SYNTHS, TRASH | - |
 | Studio | synth page simple and advanced, sound browser (with the FM library), FX, MASTER, PUNCH, RECORD, DRUMLAB (and its step detail), SOURCES (files, timeline, history, collections), HARMONY, granular, SHOW, Studio settings, send editor, preset lists, sections, model and engine lists, Studio help | - |
 | Sampler | slice, edit, fx, file, stretch editor | sample range strip, live resample strip and mark |
 | Dialogs | confirm, keyboard, render, loading strip, help panel, effect helper, instrument picker, map picker | help overlay (the full help) |

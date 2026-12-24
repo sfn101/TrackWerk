@@ -124,6 +124,10 @@ install -m 755 "$BIN" "$STAGE/TrackWerk"
 install -m 755 "$SRC/shell/linux/install-desktop.sh" "$STAGE/install-desktop.sh"
 cp "$SRC/docs/images/logo-app.png"                 "$STAGE/trackwerk.png"
 
+# CLAVINET's sound bank, read beside the program (the demo songs of content/ aren't in this package).
+mkdir -p "$STAGE/content"
+cp "$SRC/content/clav.bank"                        "$STAGE/content/clav.bank"
+
 mkdir -p "$STAGE/licenses"
 cp "$SRC/LICENSE"                                  "$STAGE/licenses/LICENSE"
 cp "$SRC/docs/licenses/THIRD-PARTY-NOTICES.md"     "$STAGE/licenses/THIRD-PARTY-NOTICES.md"
@@ -194,7 +198,7 @@ tar tzf "$TARBALL"
 # back out of the finished file — sizes included, because a zero-byte member also extracts cleanly.
 echo
 echo "read back out of the tarball:"
-for NEEDED in "TrackWerk" "README.txt" "install-desktop.sh" "trackwerk.png" "licenses/LICENSE" "licenses/THIRD-PARTY-NOTICES.md" \
+for NEEDED in "TrackWerk" "content/clav.bank" "README.txt" "install-desktop.sh" "trackwerk.png" "licenses/LICENSE" "licenses/THIRD-PARTY-NOTICES.md" \
               "licenses/CREDITS.md" "licenses/OFL-1.1-LiberationSans.txt" "licenses/OFL-1.1-QuinqueFive.txt" \
               "licenses/libogg-COPYING" "licenses/libopus-COPYING" \
               "licenses/libopus-LICENSE_PLEASE_READ.txt" "licenses/Mutable-Instruments-MIT.txt" "licenses/Mutable-Instruments-PROVENANCE.txt" "licenses/Mutable-stmlib-LICENSE" "licenses/DaisySP-GPL-CONVERSION.txt"; do

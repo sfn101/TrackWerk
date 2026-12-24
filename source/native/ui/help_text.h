@@ -162,6 +162,8 @@ enum class HelpTopic {
     PROJECT_EXPORT_MIDI,
     PROJECT_COMPACT_SEQ,
     PROJECT_COMPACT_INST,
+    PROJECT_COMPACT_DUPS,
+    PROJECT_COMPACT_FILES,
     PROJECT_SYSTEM,
     PROJECT_MIDI,
     PROJECT_EXIT,
@@ -905,7 +907,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "R+SELECT opens Studio SYNTH",
       "L+R held 1 s opens audio drivers"}},
     /* SCREEN_FILE_BROWSER */
-    {"FILE BROWSER", "A picks. SELECT+A renames,", "SELECT+B asks to delete.",
+    {"FILE BROWSER", "A picks. SELECT+A renames,", "SELECT+B moves to the trash.",
      {"Samples reopen the last folder,",
       "file and scroll with REMEMBER.",
       "REFRESH starts at Samples.",
@@ -924,7 +926,9 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "A on a long WAV: pick a part",
       "START plays the file you are on",
       "SELECT+A renames what you are on",
-      "SELECT+B asks to delete",
+      "SELECT+B deletes, to the trash",
+      "TRASH row: A restores, deletes",
+      "SELECT+B on TRASH empties it",
       "SELECT+R makes a new folder",
       "SELECT+A on a top folder: HOME",
       "SELECT+B on a top folder: forget",
@@ -1236,7 +1240,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
     /* INST_SOURCE_LOAD */
     {"LOAD: choose an instrument", "Opens samples, synths, presets", "and SoundFonts in one browser.",
      {"Choose Synthesizers to open",
-      "Studio, or Presets for a .pti.",
+      "Studio, or Presets (.pti .ptiz).",
       "Samples and Soundfonts jump to",
       "their folders. The file type",
       "picks the correct loader."},
@@ -1311,9 +1315,10 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
     {"SAVE: keep these settings", "Writes a preset file you can", "load into any instrument.",
      {"Saves all settings of this",
       "instrument to a preset file.",
-      "LOAD can then put them into any",
-      "instrument of any song."},
+      "SAMPLE: INCLUDE stores its",
+      "sample in it too (.ptiz)."},
      {"A opens the keyboard to name it",
+      "A+←/→ there: INCLUDE/PATH ONLY",
       "START on the keyboard saves",
       "SELECT+B on the keyboard cancels"}},
     /* INST_PRESET_LOAD */
@@ -1321,7 +1326,8 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"Opens the file browser on your",
       "saved presets. Loading one",
       "replaces all the settings of",
-      "this instrument."},
+      "this instrument. A .ptiz brings",
+      "its sample along."},
      {"A opens the file browser",
       "A there loads it, B goes back"}},
     /* INST_DRIVE */
@@ -1569,11 +1575,11 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
     /* PROJECT_LOAD */
     {"LOAD: open another song", "Opens the file browser to", "pick one.",
      {"Opens the file browser on your",
-      ".twx songs. With changes, asks",
-      "first: B keeps your work. A",
-      "damaged song offers a repair.",
-      "A song from a newer TrackWerk",
-      "is refused: update to open it."},
+      "songs and .zip bundles. A zip",
+      "saves as a folder on first SAVE.",
+      "With changes, asks first: B",
+      "keeps your work. A damaged song",
+      "offers a repair."},
      {"A opens the file browser",
       "A there loads it, B goes back",
       "REPAIR: A fixes, loads unsaved",
@@ -1626,6 +1632,21 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "memory they took. It cannot be",
       "undone, so save first."},
      {"A asks, then cleans"}},
+    /* PROJECT_COMPACT_DUPS */
+    {"DUPS: merge identical patterns", "Identical phrases and then", "chains become one each.",
+     {"The song sounds the same and",
+      "the copies are freed. A phrase",
+      "with PRB or NTH, and the phrase",
+      "and chain last opened, stay.",
+      "SELECT+UP on SONG undoes it."},
+     {"A counts, then asks"}},
+    /* PROJECT_COMPACT_FILES */
+    {"FILE: trash unused audio", "Recordings, loops and samples", "that nothing plays.",
+     {"Checks every song and preset.",
+      "If one cannot be read, nothing",
+      "is moved. Files go to trash,",
+      "and the browser restores them."},
+     {"A lists the size, then asks"}},
     /* PROJECT_SYSTEM */
     {"SETTINGS: how the app works", "A opens the settings screen,", "B comes back here.",
      {"Display, buttons, help, theme",
@@ -3148,14 +3169,14 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "changed."},
      {"A+D-PAD picks OFF, TEMPO or FULL"}},
     /* PROJECT_COLLECT */
-    {"COLLECT: Gather the song", "Copies the song and its sounds", "into one folder in Songs.",
+    {"COLLECT: Gather the song", "Copies the song and its sounds", "into a folder or zip in Songs.",
      {"Copies the song and every sample",
-      "and SoundFont it plays into a",
-      "folder named after it, in Songs.",
-      "Move that folder to share the",
+      "and SoundFont it plays, into a",
+      "folder or one .zip in Songs, to",
+      "share. LOAD opens the zip as a",
       "song. Your own files stay put."},
-     {"A collects. If the folder is",
-      "there, it asks what to do:",
+     {"A asks FOLDER or ZIP",
+      "If it exists, it asks again:",
       "REPLACE, NEW COPY or CANCEL"}},
     /* INST_STUDIO */
     {"STUDIO: shape this sound", "Opens synths, effects and", "mastering for this instrument.",
@@ -3811,7 +3832,9 @@ inline HelpTopic project_cell_topic(int row, int column) {
         case ProjectRow::EXPORT:
             return column == 1 ? HelpTopic::PROJECT_EXPORT_MIX : column == 2 ? HelpTopic::PROJECT_EXPORT_STEMS : HelpTopic::PROJECT_EXPORT_MIDI;
         case ProjectRow::COMPACT:
-            return column == 1 ? HelpTopic::PROJECT_COMPACT_SEQ : HelpTopic::PROJECT_COMPACT_INST;
+            return column == 1 ? HelpTopic::PROJECT_COMPACT_SEQ
+                 : column == 2 ? HelpTopic::PROJECT_COMPACT_INST
+                 : column == 3 ? HelpTopic::PROJECT_COMPACT_DUPS : HelpTopic::PROJECT_COMPACT_FILES;
         case ProjectRow::SYSTEM:    return HelpTopic::PROJECT_SYSTEM;
         case ProjectRow::MIDI:      return HelpTopic::PROJECT_MIDI;
         case ProjectRow::EXIT:      return HelpTopic::PROJECT_EXIT;

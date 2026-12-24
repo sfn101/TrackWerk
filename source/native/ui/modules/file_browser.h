@@ -16,6 +16,7 @@
 
 namespace pt::ui {
 
+inline constexpr const char* kTrashEntry = "/@trash";   // the TRASH row under ".."
 inline constexpr int BROWSER_VISIBLE_ROWS = 19;   // per column
 
 // Two columns on a wide canvas (38 entries on screen), one in 4:3.
@@ -61,7 +62,7 @@ inline bool is_soundfont_extension(const std::string& ext) {
 
 inline const std::vector<std::string>& instrument_source_extensions() {
     static const std::vector<std::string> extensions=[] {
-        auto v=sample_extensions();v.push_back("pti");
+        auto v=sample_extensions();v.push_back("pti");v.push_back("ptiz");
         v.insert(v.end(),soundfont_extensions().begin(),soundfont_extensions().end());return v;
     }();
     return extensions;

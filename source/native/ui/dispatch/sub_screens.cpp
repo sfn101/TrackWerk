@@ -20,6 +20,9 @@ int InputDispatcher::visible_effect_type_count() const {
 bool InputDispatcher::defer_a_to_release() const {
     InputDispatcher& self = const_cast<InputDispatcher&>(*this);
 
+    // SAVE PRESET's keyboard holds A for A+LEFT/RIGHT on its SAMPLE row.
+    if (s_.qwerty.isOpen && s_.qwerty.sampleMode >= 0) return true;
+
     // ⚠️ No cell opens a sub-screen under a layer (else every A in the EQ editor is deferred), except the
     // send editor's own INP EQ and TIME.
     if (const auto* layer = top_layer()) {

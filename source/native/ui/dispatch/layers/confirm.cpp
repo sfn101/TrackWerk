@@ -3,6 +3,7 @@
 
 #include "ui/dispatch/dispatch_common.h"
 
+#include "songcore/project_ops.h"
 #include "ui/lifecycle.h"        // the crash-recovery autosave — clear / load
 
 #include <algorithm>
@@ -64,6 +65,21 @@ void InputDispatcher::confirm_accept() {
             break;
         }
 
+        case ConfirmDialogState::Kind::CLEAN_FILES:
+            trash_unused_files();
+            break;
+
+        case ConfirmDialogState::Kind::MERGE_DUPS: {
+            const auto before = SequenceHistory::take(host_.project(), -1);
+            const songcore::DupCounts n =
+                songcore::merge_duplicates(host_.edit_project(), s_.currentPhrase, s_.currentChain);
+            seqHistory_.record(before, host_.project());   // SELECT+UP on SONG brings it all back
+            mark_modified();
+            set_status(s_, "MERGED " + std::to_string(n.phrases) + " PHRASES, " +
+                           std::to_string(n.chains) + " CHAINS", true);
+            break;
+        }
+
         case ConfirmDialogState::Kind::LOAD_PROJECT:   // the work is let go once a file is chosen
             open_project_loader();
             break;
@@ -106,6 +122,48 @@ void InputDispatcher::confirm_accept() {
             else if (!recover_from_autosave(/*repair=*/true))
                 autosave_clear(fs_);
             break;
+
+        case ConfirmDialogState::Kind::COLLECT_AS: {
+            const std::string folder = collect_folder_name(host_);
+            if (argv == ConfirmDialogState::COLLECT_FOLDER) {
+                s_.collectChoice = argv;
+                // An existing folder asks first, the cursor on CANCEL: a double press decides nothing.
+                if (collect_folder_exists(fs_, folder))
+                    s_.confirm.open(ConfirmDialogState::Kind::COLLECT_EXISTS, ConfirmDialogState::COLLECT_CANCEL);
+                else
+                    collect_song(folder);
+            } else if (argv == ConfirmDialogState::COLLECT_ZIP) {
+                s_.collectChoice = argv;
+                const std::string zip = fs_.songs_directory() + "/" + folder + ".zip";
+                if (fs_.file_exists(zip))
+                    s_.confirm.open(ConfirmDialogState::Kind::ZIP_EXISTS, ConfirmDialogState::COLLECT_CANCEL);
+                else
+                    collect_song(folder, zip);
+            }
+            break;
+        }
+
+        case ConfirmDialogState::Kind::ZIP_EXISTS: {
+            const std::string folder = collect_folder_name(host_);
+            const std::string base   = fs_.songs_directory() + "/" + folder;
+            if (argv == ConfirmDialogState::COLLECT_REPLACE) {
+                collect_song(folder, base + ".zip");
+            } else if (argv == ConfirmDialogState::COLLECT_NEW_COPY) {
+                int n = 2;
+                while (fs_.file_exists(base + "_" + std::to_string(n) + ".zip")) ++n;
+                collect_song(folder, base + "_" + std::to_string(n) + ".zip");
+            }
+            break;
+        }
+
+        case ConfirmDialogState::Kind::BUNDLE_SAVE_EXISTS: {
+            const std::string folder = collect_folder_name(host_);
+            if (argv == ConfirmDialogState::COLLECT_REPLACE)
+                save_bundle(folder);
+            else if (argv == ConfirmDialogState::COLLECT_NEW_COPY)
+                save_bundle(collect_free_folder_name(fs_, folder));
+            break;
+        }
 
         case ConfirmDialogState::Kind::COLLECT_EXISTS: {
             const std::string folder = collect_folder_name(host_);

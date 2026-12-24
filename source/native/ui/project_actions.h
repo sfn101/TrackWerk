@@ -3,6 +3,7 @@
 // SAVE, EXPORT, RESAMPLE and the song template: where the host meets the FileSystem.
 
 #include <functional>
+#include <optional>
 #include <set>
 #include <string>
 
@@ -68,9 +69,14 @@ std::string collect_free_folder_name(FileSystem& fs, const std::string& folder);
 
 // Songs/<folder>/<folder>.twx plus a copy of every sample and SoundFont the song plays, the .twx
 // naming the copies relative to itself. An existing folder is written into, its files replaced.
-// The open document and its file are untouched.
+// The open document and its file are untouched. `saved` receives the document as written, once it is.
 ActionResult collect_project(const songcore::SongcoreHost& host, FileSystem& fs,
-                             const std::string& folder, const std::function<void(float)>& progress);
+                             const std::string& folder, const std::function<void(float)>& progress,
+                             std::optional<songcore::Project>* saved = nullptr);
+
+// What COLLECT gathers, as one zip (specs/song-bundles.md). An existing zip is replaced.
+ActionResult zip_project(const songcore::SongcoreHost& host, FileSystem& fs, const std::string& zipPath,
+                         const std::function<void(float)>& progress);
 
 // The rows a render covers and how many times. ⚠️ `startRow < 0` is the whole song.
 struct RenderRange {

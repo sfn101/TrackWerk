@@ -81,7 +81,7 @@ Press **A** on it. Android's own folder picker opens; pick a folder and confirm.
 Projects/  Samples/  Renders/  Soundfonts/  Themes/  Presets/
 ```
 
-`Presets/` holds what you save from inside a project: `Instruments/`, `Scales/`, `Grooves/`, `Reverbs/` and `Delays/`. Presets from a friend or a download can simply be dropped into `Presets/Inbox/` (over USB, with the app closed): at the next start each readable `.pti`, `.ptr`, `.ptd`, `.pts` or `.ptg` is moved to the matching folder; an existing preset of the same name is never overwritten (the new one becomes `Name_2`), and a file the app cannot read stays in the Inbox.
+`Presets/` holds what you save from inside a project: `Instruments/`, `Scales/`, `Grooves/`, `Reverbs/` and `Delays/`. Presets from a friend or a download can simply be dropped into `Presets/Inbox/` (over USB, with the app closed): at the next start each readable `.pti`, `.ptiz`, `.ptr`, `.ptd`, `.pts` or `.ptg` is moved to the matching folder; an existing preset of the same name is never overwritten (the new one becomes `Name_2`), and a file the app cannot read stays in the Inbox.
 
 Anything already in the folder is left exactly as it is — so if you have used PocketTracker before, pick your existing `Documents/PocketTracker` and every project, sample and theme is where it was.
 
@@ -497,6 +497,8 @@ sending notes to MIDI OUT, and the keys it holds on your external gear are let g
 
 A synth note on a muted track stops for good, to save CPU: unmute, and that track sounds again from its
 next note. Samples carry on silently and come back where they are.
+
+A held synth that has gone silent for 1.5 s stops using CPU. Its next note sounds as always.
 
 **Hold or latch.** Which button you let go of first decides what happens:
 
@@ -935,6 +937,15 @@ own.
 | START | Preview highlighted audio (WAV / MP3 / FLAC / OGG / OPUS / M4A) or video file |
 
 The browser can also manage files — see [section 25](#25-file-management).
+
+### The trash
+
+Deleting with **SELECT+B** moves the file or folder into `.trash` in the TrackWerk folder. While it
+holds something, a **TRASH (count, size)** row sits at the top of the browser. **A** on it lists what
+was deleted; **A** on a line offers **RESTORE**, **DELETE FOREVER** or **CANCEL**. A file whose old
+place is taken comes back as `name_2`. **SELECT+B** on the TRASH row (or in the list) asks
+**EMPTY TRASH?**, which cannot be undone. Items older than 30 days are removed when the app starts.
+Files outside the TrackWerk folder are deleted at once, as before.
 
 A load that takes more than a moment puts a **LOADING** line across the top of the screen with the
 file's name and how far along it is. **B** stops it: nothing is loaded, and the slot keeps what it
@@ -1894,15 +1905,21 @@ Navigate here: **R+UP** from SONG or CHAIN.
 |---|---|
 | SAVE | Save the song as `<NAME>.twx`. A song opened from a file saves back into that file's folder; a new, recovered or imported song goes to `Projects/`. If that folder can't be written (read-only, or no permission on Android) it saves in `Projects/` and says `FOLDER READ-ONLY: SAVED IN PROJECTS`. If that file belongs to another song (two songs with the same name), choose REPLACE, NEW COPY (`<NAME>_2`) or CANCEL; the cursor starts on CANCEL. Whatever SAVE replaces is first kept in `<home>/Backups/<NAME>_bak1.twx` (the last five versions: `_bak1` is the newest); to go back, copy one into `Projects/` and rename it. If the song's file is held by another program (OneDrive or a virus scanner on Windows), the file is left untouched and the song is saved beside it as `<NAME>-backup.twx`, with `FILE LOCKED: SAVED AS <NAME>-backup.twx`; load it from LOAD like any song. A later locked save never replaces that backup: it writes `<NAME>-backup-2.twx`, then `-backup-3`, and so on. |
 | COPY | Save as: save the song under a new name and keep the old file. The keyboard opens on `<NAME>-COPY` (`-COPY-2`, `-COPY-3`… if that is taken too). START saves it beside the old file, and the copy becomes the open song: its NAME changes and the next SAVE writes to the copy. A name you type that is already in use asks `SONG EXISTS - OVERWRITE?` again; it is never numbered for you. SELECT + B cancels and nothing changes. |
-| LOAD | Open file browser to load a project. With unsaved changes, **LOAD PROJECT?** asks first: A opens the browser, B keeps your work. A damaged song asks `FILE DAMAGED - REPAIR?` (see below). Only `.twx` songs (and M8 `.m8s` files) are listed. |
-| COLLECT | Copy the song and every sample and SoundFont it plays into `<home>/Songs/ProjectName/`. Move or share that folder and the song opens anywhere. If the folder is already there, choose REPLACE, NEW COPY (`ProjectName_2`) or CANCEL. Two different samples with the same file name are both kept, the second as `kick_2.wav`. |
+| LOAD | Open file browser to load a project. With unsaved changes, **LOAD PROJECT?** asks first: A opens the browser, B keeps your work. A damaged song asks `FILE DAMAGED - REPAIR?` (see below). `.twx` songs, `.zip` song bundles and M8 `.m8s` files are listed (see *Opening a zip*). |
+| COLLECT | Copy the song and every sample and SoundFont it plays. A asks **FOLDER** or **ZIP** (LEFT/RIGHT, A); the cursor starts on your last answer. FOLDER writes `<home>/Songs/ProjectName/`; ZIP writes `<home>/Songs/ProjectName.zip` (see *Share a song as one zip*). If it is already there, choose REPLACE, NEW COPY (`ProjectName_2`) or CANCEL. Two different samples with the same file name are both kept, the second as `kick_2.wav`. |
 | EXPORT — MIX | Open the RENDER panel, set to a stereo WAV (offline, faster than real-time). |
 | EXPORT — STEMS | Open the RENDER panel, set to one stereo WAV stem per active track, plus reverb and delay send returns. |
 | EXPORT — MIDI | Write the song as a Standard MIDI File to `Renders/ProjectName_0001.mid` at once (no panel): tempo, one MIDI track per audible track on its own channel, notes with the chain and project transpose, the step volume as velocity and the project swing. The tracker's effect commands, grooves and sounds are not in the file; the message says so when steps had effects. |
 | CLEAN SEQ | Remove unused chains and phrases (with confirmation dialog). |
 | CLEAN INST | Remove unused instruments (with confirmation dialog). |
+| COMPACT — DUPS | Merge identical phrases, then identical chains, into the lowest-numbered copy, so the pools have room again and the song sounds the same. A box shows the count first, for example `MERGE: 12 PHRASES, 3 CHAINS` (A merges, B cancels); with nothing to merge it says `NO DUPLICATES`. Phrases must match in every step: note, volume, instrument and all commands (on or off); chains must name the same phrases with the same transposes. A phrase holding `PRB` or `NTH` is never merged (their results depend on the phrase number), and the phrase and chain you last had open keep their numbers. SELECT+UP on SONG, CHAIN or TABLE undoes the whole merge. |
+| COMPACT — FILE | Cleaning files: moves audio that no song or preset uses to the trash. It looks in `Samples/Recordings`, `Recordings`, `Samples/Resampled`, `Samples/Loops` and the open song's own folder. The box shows the count and size first, for example `UNUSED: 23 FILES, 412 MB` (A moves them, B cancels). A file named by any song or preset, the autosave or the open song counts as used; if one song or preset cannot be read, nothing is moved and its name is shown. |
 | SETTINGS | Open the SETTINGS screen (press A). |
 | MIDI | Open the MIDI screen (press A) — see [section 22](#22-midi-screen). |
+
+**Share a song as one zip.** COLLECT > ZIP writes one file holding the song, `samples/` and `CREDITS.txt`, laid out like a collected folder, so unzipping it by hand gives a working song folder. It holds the song as it is on screen. The files are stored without compression.
+
+**Opening a zip.** LOAD a `.zip` and its song plays at once; the zip is never changed. Zips from other tools work if they hold exactly one `.twx` (otherwise `NO SONG IN ZIP` or `SEVERAL SONGS IN ZIP: UNPACK IT FIRST`). The first **SAVE** makes a normal folder, `Songs/ProjectName/`, with the samples in it, including anything recorded or edited since the zip was opened. A zip with unsafe file names, more than 4096 files or more than 2 GB unpacked is refused (`ZIP REFUSED: …`).
 
 **Credits for found sounds.** When the song plays a sample taken from Studio > Sources, EXPORT and COLLECT also write a credits file: `<name>-CREDITS.txt` beside a mix or in the stems folder, and `CREDITS.txt` in the collected song folder. It lists each found sound with its creator, licence and links, then the sounds that are not cleared for a release. It is a reading aid; the licence page it links to is what counts.
 
@@ -1948,7 +1965,7 @@ this panel is how you export one of them without the others.
 > reverb tail, the delay repeats and any tables carry across each repeat with no seam.
 
 > [!WARNING]
-> **CLEAN SEQ** and **CLEAN INST** are **permanent** — there is no undo. Save your project before running them, in case you remove something you still needed.
+> **CLEAN SEQ** and **CLEAN INST** are **permanent** — there is no undo. Save your project before running them, in case you remove something you still needed. **DUPS** can be undone.
 
 > [!TIP]
 > **EXPORT → MIX** renders faster than real-time. A 3-minute song typically exports in a few seconds. The status line shows the output filename when done.
@@ -3191,6 +3208,20 @@ name, because presets do not remember which file they came from. Whatever name y
 the name the instrument, scale, groove, reverb or delay row shows, and a saved theme becomes the
 active one.
 
+### Sharing a preset with its sample
+
+A `.pti` preset only remembers where its sample is, so on another machine it plays silence. When the
+instrument plays a sample or SoundFont, the SAVE PRESET keyboard shows a `SAMPLE:` line under
+ABORT/APPLY; **A + LEFT/RIGHT** switches it:
+
+- **INCLUDE** (the default) writes `<name>.ptiz`, one zip holding the preset (`preset.pti`) and the
+  sample (`samples/`). A SoundFont is cut down to the chosen patch when that is possible.
+- **PATH ONLY** writes the plain `.pti`.
+
+LOAD lists both. Loading a `.ptiz` copies its sample to `<home>/Samples/Presets/<preset name>/` (a
+folder of that name already there gets `_2`); a sample already unpacked there is reused. The `.ptiz`
+itself is never changed. You can also drop it in `Presets/Inbox/`.
+
 ### Project files
 
 - Format: `.twx` (JSON with a version field; `.ptp` songs from earlier builds do not open)
@@ -3251,6 +3282,15 @@ sample — handy for grabbing a sound straight from a clip without a separate co
 - `SysEx/`: DX7 voice banks (`.syx`) for the FM SYSEX and DX7 synths. Files are read in name order; up to 29 files are used (DX7 lists the first 24, after its 8 factory banks), unreadable or oversized ones are skipped.
 - `Presets/Lyrics/`: Froggy's lyric templates (`.txt`). The first look at an empty folder writes a few starter lines.
 - `Samples/Resampled/`: live resample takes, named `LiveTake_<time>_<n>.wav`.
+
+### Loop render
+
+In **Studio > RECORD** with the internal master as source, **LOOP RENDER** writes the song as a
+seamless loop. **Left/Right** picks 1, 2, 4, 8, 16 or 32 bars, **A** renders. It starts at the SONG
+cursor row (or the rows marked on SONG) and repeats them until the bars are full. What still rings at
+the end is added onto the start. A bar is four beats of the song's TEMPO. The WAV goes to
+`<home>/Samples/Loops/` with the tempo in its name and loop points, and loads into the first free
+instrument with LOOP on.
 
 ### Resampled instruments
 

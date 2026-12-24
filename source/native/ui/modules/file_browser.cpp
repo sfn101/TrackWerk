@@ -1,4 +1,5 @@
 #include "ui/modules/file_browser.h"
+#include "ui/trash.h"
 
 #include "ui/helpers.h"
 #include "ui/std_filesystem.h"
@@ -193,6 +194,21 @@ std::vector<BrowserItem> build_item_list(FileSystem& fs, const std::string& dire
     std::vector<BrowserItem> actions;
     std::vector<BrowserItem> folders;
     std::vector<BrowserItem> files;
+    // TRASH, only when it holds something (specs/render-and-files.md §3).
+    const std::string home = home_directory(fs);
+    if (!home.empty() && (compare_path(home) == compare_path(directory) || path_inside(home, directory))) {
+        const std::vector<TrashItem> gone = list_trash(fs);
+        if (!gone.empty()) {
+            int count = 0;
+            int64_t bytes = 0;
+            for (const TrashItem& i : gone) { count += i.files; bytes += i.size; }
+            BrowserItem row;
+            row.kind        = BrowserItem::Kind::ACTION;
+            row.path        = kTrashEntry;
+            row.displayName = "TRASH (" + std::to_string(count) + ", " + size_label(bytes) + ")";
+            actions.push_back(std::move(row));
+        }
+    }
     for (const FileInfo& e : entries) {
         // An ACTION row is neither hidden nor filtered, and is drawn verbatim: its name is a sentence.
         if (e.isAction) {

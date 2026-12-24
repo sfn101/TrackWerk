@@ -21,6 +21,7 @@ None touches volume, envelopes, modulation, tables or the song format.
 1. **Punch idle skip** (`studio/punch.cpp`): while no pad is held, copy the audio into Punch's history a block at
    a time (two `memcpy`s at the wrap) instead of sample by sample. Keep today's guard that turns NaN into silence:
    the block is checked once and a block holding a NaN is written as zeros, exactly as today per sample.
+   *(default)* A block holding a NaN or an infinity takes the old loop: today only the bad sample is silenced, not the block.
 2. **SoundFont chain skip** (`engine-mix.cpp`, `faderThenChain`): when the instrument's filter, drive and (later)
    rack are all off, skip the `processStereo` loop, as the sampler voices already do. The fader ramp still runs.
 3. **No multiply by 1.0** (`mixTrackBuffer`): when `gateStart == gateEnd == 1` and no stop fade moves, skip the
@@ -32,6 +33,9 @@ None touches volume, envelopes, modulation, tables or the song format.
    heard once (above −80 dB), so a slow swell is never cut before it rises; and P SPEECH is left out (it pauses
    and talks again). Gaps it closes (measured 2026-11-25): FROGGY (16 of 16 presets) and the DX7 voices that
    replaced FM SYSEX (`fm-sysex-retire.md`; re-measure them, the 9-of-16 figure was FM SYSEX).
+   *(default)* A change of pitch or of a control on a held note starts the wait for sound over, so a slide, a sweep
+   or a live knob on a silent note is never cut before it is heard. Once a silent voice has stopped, a later
+   control change does not bring it back; the next note does.
 
 Item 5 is the only one that is not bit-identical by construction: a note that stays below −80 dB for 1.5 s and
 then rises again would be lost. The first guard covers swells; the check below proves the rest on all presets.
@@ -72,6 +76,9 @@ synth that has gone silent for 1.5 s stops using CPU.
   silence after; a list of presets that stopped is written to `specs/bench/` for review. A slow-attack check (FM
   swell, attack 3 s) must not stop.
 - Each change measured with `engine-profiler.md`, best of 5 runs, before and after.
+- Items 2-4, measured 2026-12-24 (MSVC, `ptrender-hash` songs, each audio block's minimum over repeated runs,
+  interleaved A B): demo songs 1-5 % faster, SoundFont cases 6-23 % faster, hashes equal. Whole-run timings vary
+  5-7 % between identical exes here, so an earlier "3-6 % slower" reading was noise.
 
 ## Out of scope
 

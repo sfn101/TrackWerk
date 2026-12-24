@@ -326,6 +326,24 @@ std::vector<Shot> dx_shots() {
         s.extraSynths.isOpen = true; s.extraSynths.cursor = 9;
         s.settings.extraSynths = {extra_synth_models()[8], extra_synth_models()[9]};
     });
+    add("dialog-trash", ScreenType::FILE_BROWSER, [](AppState& s) {
+        s.trashBox.isOpen = true; s.trashBox.cursor = 1; s.trashBox.ask = TrashBoxState::Ask::ITEM;
+        for (int i = 0; i < 15; ++i) {
+            TrashItem item;
+            item.rel = i == 1 ? "Samples/Recorded/A VERY LONG TAKE NAME THAT DOES NOT FIT ON ITS LINE.wav" : "Projects/OLD SONG " + std::to_string(i) + ".twx";
+            item.when = 1766500000; item.size = 48000 * (i + 1); item.files = 1;
+            s.trashBox.items.push_back(item);
+        }
+    });
+    add("dialog-trash-empty", ScreenType::FILE_BROWSER, [](AppState& s) {
+        s.trashBox.isOpen = true; s.trashBox.ask = TrashBoxState::Ask::EMPTY;
+        TrashItem item; item.rel = "Projects/OLD SONG.twx"; item.when = 1766500000; item.size = 48000; item.files = 3;
+        s.trashBox.items = {item};
+    });
+    add("dialog-qwerty-sample", ScreenType::PROJECT, [](AppState& s) {
+        s.qwerty.isOpen = true; s.qwerty.fieldLabel = "SAVE PRESET"; s.qwerty.text = "PAD"; s.qwerty.textCursor = 3; s.qwerty.sampleMode = 1;
+    });
+    add("dialog-collect", ScreenType::PROJECT, [](AppState& s) { s.confirm.open(ConfirmDialogState::Kind::COLLECT_AS); });
     add("song-status", ScreenType::SONG, [](AppState& s) {
         s.statusMessage = "NOT SAVED: THE DISK IS FULL, FREE SOME SPACE AND SAVE AGAIN"; s.statusSuccess = false;
     });
@@ -707,7 +725,7 @@ int main(int argc, char** argv) {
                     layout.draw(*canvas, s);
                     canvas->log_text(nullptr);
                     if (shot.name.rfind("dialog", 0) == 0 || shot.name.rfind("send-", 0) == 0 || shot.name == "studio-keyboard") {   // the card covers the screen under it: only its own texts count
-                        s.confirm = {}; s.qwerty = {}; s.sendEditor = {}; s.renderDialog = {}; s.audioDrivers = {}; s.extraSynths = {}; s.loading = {};
+                        s.confirm = {}; s.qwerty = {}; s.sendEditor = {}; s.renderDialog = {}; s.audioDrivers = {}; s.extraSynths = {}; s.trashBox = {}; s.loading = {};
                         s.fxHelper = {}; s.mapPicker = {}; s.instrumentPicker = {}; s.helpOpen = false;
                         s.sampleEditor.levelEdit = {}; s.sampleEditor.stretchOpen = s.sampleEditor.showConfirmClose = false;
                         std::vector<Canvas::TextMark> under;

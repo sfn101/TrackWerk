@@ -93,6 +93,8 @@ def main():
                         'sha256':sha(binary),'bytes':binary.stat().st_size,'version':version}
             shutil.copytree(source/'factory',stage/'factory')
             manifest['factory_pack_id']=factory_pack_id
+            copy(source/'content/clav.bank',stage/'content/clav.bank')
+            manifest['clav_bank_sha256']=sha(source/'content/clav.bank')
             (stage/'update-manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
             copy(source/'docs/brick/UPDATE-EXISTING-INSTALL.txt',stage/'UPDATE-EXISTING-INSTALL.txt')
             licenses(source,stage/'licenses')
@@ -107,6 +109,7 @@ def main():
             for p in (source/'app/src/main/assets/fonts').glob('*.ttf'):
                 copy(p,app/'fonts'/p.name)
             shutil.copytree(source/'factory',app/'factory')
+            copy(source/'content/clav.bank',app/'content/clav.bank')
             provenance=json.loads((source/'external/helper-provenance.json').read_text())
             expected={'yt-dlp':provenance['yt_dlp']['sha256'],'qjs':provenance['quickjs']['binary_sha256']}
             expected.update({n:v['sha256'] for n,v in provenance['iphone_helpers'].items()})

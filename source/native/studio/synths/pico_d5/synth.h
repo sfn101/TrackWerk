@@ -24,6 +24,7 @@
 #include "sample-interp.h"
 #include "studio/folder_synth.h"
 #include "rom.h"
+#include "big.h"
 
 namespace tw_synth_pico_d5 {
 
@@ -126,13 +127,14 @@ inline int bank_byte(int k) { return (2 * k + 1) * 128 / kMaxBanks; }
 
 class Voice final : public studio::FolderVoice {
 public:
-    Voice() { for (int& v : last_) v = -1; }
+    Voice() { for (int& v : last_) v = -1; std::memset(extCopy_, studio::kExtUnset, sizeof(extCopy_)); }
     void start(float hz) override {
         if (!set_) set_ = tables();
         note_ = note_for(hz);
         key_ = key_for(note_);
         strike_ = true;
     }
+    void set_extra(const uint8_t* ext) override { ext_ = ext; }
     void release() override {
         if (set_) eng_.release();
         strike_ = false;
@@ -184,7 +186,12 @@ private:
         // A bank that isn't loaded (a song from another set of dumps) plays bank A.
         const Bank* bk = bank(controls[2] * kMaxBanks / 256);
         if (!bk) bk = bank(0);
-        if (controls[0] == last_[0] && ma == last_[1] && mb == last_[2] && fx == fx_ && bk == bank_) return;
+        // The settings past the 48 slots (big.h): a change retunes the patch like a macro does.
+        uint8_t ext[studio::kSynthExtMax];
+        if (ext_) std::memcpy(ext, ext_, sizeof(ext)); else std::memset(ext, studio::kExtUnset, sizeof(ext));
+        const bool extSame = std::memcmp(ext, extCopy_, sizeof(ext)) == 0;
+        if (extSame && controls[0] == last_[0] && ma == last_[1] && mb == last_[2] && fx == fx_ && bk == bank_) return;
+        std::memcpy(extCopy_, ext, sizeof(ext));
         const bool newPatch = controls[0] != last_[0] || bk != bank_;
         bank_ = bk;
         last_[0] = controls[0];
@@ -192,6 +199,7 @@ private:
         last_[2] = mb;
         fx_ = fx;
         d5::PatchSpec spec = bk->patches[static_cast<size_t>(controls[0] * kBankSize / 256) % bk->patches.size()];
+        apply_ext(spec, ext);   // the settings past the 48 slots win over the patch's own, before the macros
         auto clamp01 = [](float v) { return v < 0.f ? 0.f : v > 1.f ? 1.f : v; };
         for (d5::ToneSpec* t : {&spec.upper, &spec.lower})
             for (d5::SynthSpec& s : t->voice.synth) {
@@ -204,6 +212,8 @@ private:
     }
 
     Engine eng_;
+    const uint8_t* ext_ = nullptr;
+    uint8_t extCopy_[studio::kSynthExtMax];
     const Set* set_ = nullptr;
     const Bank* bank_ = nullptr;
     int last_[3];

@@ -77,6 +77,10 @@ class InputDispatcher {
     void arm_studio_autosave();
     void apply_harmony_phrase();
     void open_imported_sample_editor() {open_sample_editor();}
+    // Studio > RECORD > LOOP RENDER, once AppState asks for it.
+    void render_studio_loop();
+    // At start: empty what has been in the trash for 30 days, and say so.
+    void purge_old_trash();
     // Long WAV browser entry. Public for native workflow checks and alternative frontends.
     bool open_large_sample(const std::string& path,const std::string& title,bool autoPlay=false,bool onlyIfNeeded=false);
     void open_source_search() {
@@ -720,6 +724,12 @@ class InputDispatcher {
     void close_audio_drivers() { s_.audioDrivers.isOpen = false; }
     bool extra_synths_open() const { return s_.extraSynths.isOpen; }
     GestureResult extra_synths_layer(Gesture g);
+    bool trash_open() const { return s_.trashBox.isOpen; }
+    GestureResult trash_layer(Gesture g);
+    void open_trash(bool empty);
+    void close_trash();
+    void clean_files();
+    void trash_unused_files();
 
     // ── The theme editor (ui/dispatch/layers/theme.cpp), over SETTINGS ──
     // ⚠️ SAVE raises the keyboard on top of it, so QWERTY sits above THEME in the layer stack.
@@ -807,6 +817,8 @@ class InputDispatcher {
     // SAVE itself, once any question is answered.
     void save_now();
     void save_to_song_file();
+    // A zipped song's first SAVE: Songs/<folder>/ with its samples (specs/song-bundles.md).
+    void save_bundle(const std::string& folder);
     // First beat's own new project under a free name (FIRSTBEAT, FIRSTBEAT2 …), so SAVE never overwrites.
     void begin_first_beat();
 
@@ -824,7 +836,8 @@ class InputDispatcher {
     void paint_progress();
 
     // COLLECT into Songs/<folder>, its percentage on the PROJECT screen while it copies.
-    void collect_song(const std::string& folder);
+    // With `zipPath`, one zip instead (specs/song-bundles.md).
+    void collect_song(const std::string& folder, const std::string& zipPath = {});
 
     // ── The RENDER dialog (ui/modules/render_dialog.h) ──────────────────────────────────────────
 

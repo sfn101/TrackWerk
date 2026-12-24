@@ -343,6 +343,15 @@ inline Instrument parse_instrument(const json& j, int index) {
                 const auto v=checked_int((*it)[k], -2);
                 if(v>=-1&&v<=255)i.studioSynthParams[k]=static_cast<int>(v);
             }
+    // Big synths' settings past the 48 slots: [index, byte] pairs; an out-of-range pair is dropped, the rest kept.
+    if (const auto it=j.find("studioSynthExt");it!=j.end()&&it->is_array())
+        for(const auto& pr:*it)
+            if(pr.is_array()&&pr.size()==2&&pr[0].is_number_integer()&&pr[1].is_number_integer()) {
+                const auto k=checked_int(pr[0], -1), v=checked_int(pr[1], -1);
+                if(k<0||k>=studio::kSynthExtMax||v<0||v>=studio::kExtUnset)continue;
+                if(i.studioSynthExt.empty())i.studioSynthExt.assign(studio::kSynthExtMax,studio::kExtUnset);
+                i.studioSynthExt[static_cast<size_t>(k)]=static_cast<uint8_t>(v);
+            }
     // A voice that is not exactly 256 hex digits of 7-bit bytes is dropped, not half-read.
     if (const auto it=j.find("fmVoice");it!=j.end()&&it->is_string()) {
         studio::fm_sysex::PackedVoice v{};
@@ -1036,6 +1045,13 @@ inline void emit_instrument(JsonWriter& w, const Instrument& i) {
         while(n>studio::kSynthParamsWrittenAlways&&i.studioSynthParams[n-1]==-1)--n;
         w.key("studioSynthParams");w.begin_array();
         for(size_t k=0;k<n;++k){w.element();w.value_int(std::clamp(i.studioSynthParams[k],-1,255));}
+        w.end_array();
+    }
+    if (i.studioSynthExt.size()==static_cast<size_t>(studio::kSynthExtMax)&&
+        std::any_of(i.studioSynthExt.begin(),i.studioSynthExt.end(),[](uint8_t b){return b!=studio::kExtUnset;})) {
+        w.key("studioSynthExt");w.begin_array();
+        for(size_t k=0;k<i.studioSynthExt.size();++k)
+            if(i.studioSynthExt[k]!=studio::kExtUnset){w.element();w.begin_array();w.element();w.value_int(static_cast<int>(k));w.element();w.value_int(i.studioSynthExt[k]);w.end_array();}
         w.end_array();
     }
     if (i.fmVoice) w.field_string("fmVoice", studio::fm_sysex::to_hex(*i.fmVoice));

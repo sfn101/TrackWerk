@@ -972,8 +972,9 @@ void input_page(Canvas& c,const AppState& s){
  {
   const bool monitorFocus=s.studioRow==6,refreshFocus=s.studioRow==7;
   studio_card(c,16,382,190,44,t,monitorFocus);
-  label(c,"A  MONITOR",28,389,monitorFocus?t.rowCursor:t.textParam,168,12);
-  label(c,internal?"external inputs only":(v.monitor?"ON":"OFF"),28,404,monitorFocus?t.rowCursor:internal?t.textParam:(v.monitor?t.meterHigh:t.textValue),168,internal?12:18);
+  // The internal mix has nothing to monitor; its cell is LOOP RENDER instead.
+  label(c,internal?"A  LOOP RENDER":"A  MONITOR",28,389,monitorFocus?t.rowCursor:t.textParam,168,12);
+  label(c,internal?"< "+std::to_string(s.loopBars)+" BARS >":std::string(v.monitor?"ON":"OFF"),28,404,monitorFocus?t.rowCursor:internal?t.textValue:(v.monitor?t.meterHigh:t.textValue),168,internal?16:18);
   studio_card(c,210,382,196,44,t,refreshFocus);
   label(c,"A  REFRESH",222,389,refreshFocus?t.rowCursor:t.textParam,174,12);
   label(c,"MIC / USB inputs",222,404,refreshFocus?t.rowCursor:t.textValue,174,16);

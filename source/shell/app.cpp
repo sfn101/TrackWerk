@@ -24,6 +24,7 @@
 #include "ui/look_dx.h"
 #include "ui/studio.h"
 #include "studio/folder_synth.h"
+#include "studio/synths/clavinet/synth.h"
 #include "ui/live_resample.h"
 #include "ui/sample_granular_recording.h"
 #include "ui/modules/oscilloscope.h"   // WAVEFORM_SIZE
@@ -35,6 +36,7 @@
 #include "ui/demo_fx.h"
 #include "ui/scene_animation.h"
 
+#include "skin/assets.h"
 #include "skin/device_skin.h"
 #include "skin/skin.h"
 #include "skin/overlay.h"
@@ -1224,6 +1226,10 @@ void FrameLoop::handle_input(Uint64 now) {
         else if(state.projectVersion!=oldProjectVersion)
             dispatch.arm_studio_autosave();
         if(state.harmony.write)dispatch.apply_harmony_phrase();
+        if(state.pendingLoopRender){
+            state.pendingLoopRender=false;
+            dispatch.render_studio_loop();
+        }
         if(state.pendingSampleEditor){
             state.pendingSampleEditor=false;
             dispatch.open_imported_sample_editor();
@@ -1824,6 +1830,8 @@ int run(const AppConfig& cfg) {
     // Before the first folder synth is asked for: their data files and the user's ROMs live under it.
     studio::set_data_root(cfg.appRoot);
     studio::load_user_files();
+    if (!tw_synth_clavinet::set_bank(ptshell::read_asset("content/clav.bank")))
+        std::printf("CLAVINET: content/clav.bank is missing or damaged - its notes stay silent\n");
 
     // Before the project loads, so an EXTERNAL instrument is routed from its first note.
     host.set_midi_out(cfg.midiOut);
@@ -1979,6 +1987,8 @@ int run(const AppConfig& cfg) {
         case BR::DROPPED:  std::printf("autosave: FOUND but UNREADABLE - dropped\n"); break;
         case BR::KEPT:     std::printf("autosave: FOUND - from a newer TrackWerk, kept\n"); break;
     }
+
+    dispatch.purge_old_trash();
 
     // After boot_recovery, so a backgrounding during start-up cannot save over the autosave in question.
     SDL_AddEventWatch(on_app_event, &bg);

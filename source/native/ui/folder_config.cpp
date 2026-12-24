@@ -1,3 +1,4 @@
+#include "common/zip_file.h"
 #include "ui/folder_config.h"
 
 #include "common/byte_source.h"        // pt_path_is_uri — one rule for what a URI is
@@ -199,7 +200,7 @@ int import_preset_inbox(FileSystem& fs, int* rejected) {
     if (inbox.empty()) { if (rejected) *rejected = 0; return 0; }
     struct Kind { const char* extension; std::string (FileSystem::*dir)(); };
     static const Kind kKinds[] = {
-        {"pti", &FileSystem::instruments_directory}, {"ptr", &FileSystem::reverbs_directory},
+        {"pti", &FileSystem::instruments_directory}, {"ptiz", &FileSystem::instruments_directory}, {"ptr", &FileSystem::reverbs_directory},
         {"ptd", &FileSystem::delays_directory},      {"pts", &FileSystem::scales_directory},
         {"ptg", &FileSystem::grooves_directory},
     };
@@ -211,8 +212,10 @@ int import_preset_inbox(FileSystem& fs, int* rejected) {
         for (const Kind& k : kKinds) if (ext == k.extension) kind = &k;
         if (!kind) continue;   // not a preset: left alone, not counted
         std::string text;
-        const auto json = fs.read_file(f.path, text) ? nlohmann::json::parse(text, nullptr, false) : nlohmann::json();
-        bool ok = json.is_object();
+        std::vector<pt::ZipEntry> zipped;
+        const bool bundle = ext == "ptiz";
+        const auto json = !bundle && fs.read_file(f.path, text) ? nlohmann::json::parse(text, nullptr, false) : nlohmann::json();
+        bool ok = bundle ? pt::zip_list(f.path, zipped).empty() : json.is_object();
         if (ok && ext == "pti") {
             songcore::InstrumentPreset preset;
             ok = songcore::parse_instrument_preset_checked(text, preset);

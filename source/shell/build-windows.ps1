@@ -314,6 +314,7 @@ try {
                           'TrackWerk/README.txt',
                           'TrackWerk/docs/manual-en.md',
                           'TrackWerk/content/MANIFEST.txt',
+                          'TrackWerk/content/clav.bank',
                           'TrackWerk/content/Projects/Demos/SUNSET-DRIVE.twx',
                           'TrackWerk/content/Samples/TrackWerk Lessons/piano-gymnopedie-chops.wav',
                           'TrackWerk/content/Samples/TrackWerk Lessons/SOURCES.txt',

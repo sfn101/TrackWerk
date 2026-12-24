@@ -47,8 +47,8 @@ One built-in chord list for the whole app:
   diminished, as 4-note shapes. Named `OCTAVE`, `FIFTH`, `6/9`, `SPREAD 10`, `7 FLAT 9`, `HALF DIM`, `DIM 7`: the grid
   font has no lowercase, so `b9` would read `B9`.
 
-- **Nothing else is forbidden:** clusters and wide spreads are real chords. Maqam quarter tones will need a cents value per
-  note later; the note list leaves room for that without a format break.
+- **Nothing else is forbidden:** clusters and wide spreads are real chords. Quarter tones live in
+  the scale, never here (`maqam-microtones.md`).
 - **Factory files:** the first time `Presets/Chords` is empty, all built-in chords are written there as `.ptc`.
 - **START** falls back to the first instrument with a sound when the current one has none.
 - **More presets (2026-12-05):** `7 SUS4`, `MIN MAJ 7`, `AUG 7`, `DOM 9`, `DOM 13`, `MAJ 7 #11`, `QUARTAL`, `CLUSTER` (31 in all).
@@ -116,3 +116,14 @@ One built-in chord list for the whole app:
   (the same name and notes already there are reused, so loading twice takes one slot), and becomes the selected
   slot's chord. Both banks full: refused, with a message. Banks 1-2 are never written by Harmony.
 - Presets stay bank 1 recipes. Out of scope: Harmony writing chords into banks 1-2.
+
+## Exact shapes and SMOOTH (decided 2026-12-24, not built)
+
+- **A chord plays its shape exactly.** The scale stops moving chord notes; it only tunes them
+  (`maqam-microtones.md`, which owns the change). No cents in the CHORD screen.
+- **SMOOTH**, one action in the effect helper on a `CHD`-`CH4` value in PHRASE *(default place)*. It picks the layout
+  (the value's second digit, which already exists) whose notes move least from the previous chord in the phrase, and
+  writes it into the step. Same chord, same notes, different order. It is a one-time edit: visible, undoable,
+  changeable by hand, and nothing happens during playback. No chord above it: it says so and changes nothing.
+- Test: C major root position, then F major: SMOOTH picks the layout with the smallest total movement of all 16.
+- Help: the helper's SMOOTH line, `CHD`'s SELECT help, the manual's chord section.

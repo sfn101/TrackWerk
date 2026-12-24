@@ -112,6 +112,8 @@ struct ReverbModule {
         sleep.observe(inL, inR, outL, outR, numFrames, static_cast<int>(sampleRate));
     }
 
+    bool asleep() const { return sleep.asleep; }
+
   private:
     BusSleep sleep;
 

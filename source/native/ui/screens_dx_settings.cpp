@@ -183,7 +183,7 @@ void draw_project_dx(Canvas& c, const AppState& s, const ProjectState& state) {
                 if (state.isRendering) d.text(percent(state.renderProgress), valueX, y + 6, d.ink());
                 else buttons({"MIX", "STEMS", "MIDI"});
                 break;
-            case ProjectRow::COMPACT: name("COMPACT"); buttons({"SEQ", "INST"}); break;
+            case ProjectRow::COMPACT: name("COMPACT"); buttons({"SEQ", "INST", "DUPS", "FILE"}); break;
             case ProjectRow::SYSTEM:  name("SYSTEM"); buttons({"SETTINGS", "STUDIO"}); break;
             case ProjectRow::MIDI:    buttons({"MIDI"}); break;
             case ProjectRow::EXIT:    buttons({"EXIT"}); break;
@@ -373,9 +373,11 @@ void draw_confirm(const Dx& d, const ConfirmDialogState& s) {
             dx_label(d, s.details[i], r.x, r.y + static_cast<int>(i) * 28, r.w, 24, i == 0 ? l.pal.label : l.pal.text);
         return;
     }
-    const std::string question = confirm_dialog_title(s.kind, s.arg);
-    const std::vector<std::string> answers = s.is_choice() ? std::vector<std::string>{"REPLACE", "NEW COPY", "CANCEL"}
-                                                           : std::vector<std::string>{"A  YES", "B  NO"};
+    using Kind = ConfirmDialogState::Kind;
+    const std::string question = s.kind == Kind::CLEAN_FILES && !s.details.empty() ? s.details[0] : confirm_dialog_title(s.kind, s.arg);
+    std::vector<std::string> answers{"A  YES", "B  NO"};
+    if (s.kind == Kind::COLLECT_AS) answers = {"FOLDER", "ZIP", "CANCEL"};
+    else if (s.is_choice()) answers = {"REPLACE", "NEW COPY", "CANCEL"};
     dx_question(d, question, answers, s.is_choice() ? s.arg : -1);
 }
 
@@ -403,7 +405,7 @@ void draw_render(const Dx& d, const AppState& app) {
 void draw_keyboard(const Dx& d, const QwertyKeyboardState& s) {
     constexpr int CELL = 46, KEY_H = 26, STEP = 30;
     const DxLook& l = d.l;
-    const Rect r = dx_card(d, 10 * CELL + 32, 42 + 36 + s.total_rows() * STEP + 12, s.fieldLabel);
+    const Rect r = dx_card(d, 10 * CELL + 32, 42 + 36 + s.total_rows() * STEP + 12 + (s.sampleMode < 0 ? 0 : 24), s.fieldLabel);
 
     // The text, scrolled so its cursor (a line under the letter) stays in view; ".." where more is hidden.
     const int more = d.width("..") + 10;
@@ -433,6 +435,7 @@ void draw_keyboard(const Dx& d, const QwertyKeyboardState& s) {
     const int half = 5 * CELL - 3, y = top + s.action_row_index() * STEP;
     dx_key(d, "SEL+B  ABORT", r.x, y, half, KEY_H, on(s.action_row_index(), 0));
     dx_key(d, "START  APPLY", r.x + 5 * CELL, y, half, KEY_H, on(s.action_row_index(), 1));
+    if (s.sampleMode >= 0) dx_label(d, s.sampleMode == 0 ? "SAMPLE: INCLUDE" : "SAMPLE: PATH ONLY", r.x, y + STEP, r.w, 20, l.pal.text, 1);
 }
 
 // A list in a card: the row's height, its band under the cursor, the scroll tabs on the title's line and under the list.
@@ -488,6 +491,38 @@ void draw_extras(const Dx& d, const ExtraSynthsState& s, const std::vector<int>&
     dx_label(d, foot, r.x, y + 24, r.w, 20, d.l.pal.label);
 }
 
+void draw_trash(const Dx& d, const TrashBoxState& s) {
+    constexpr int ROWS = 12;
+    using Ask = TrashBoxState::Ask;
+    const int total = static_cast<int>(s.items.size());
+    int files = 0;
+    int64_t bytes = 0;
+    for (const TrashItem& i : s.items) files += i.files, bytes += i.size;
+    const std::string held = std::to_string(files) + (files == 1 ? " FILE, " : " FILES, ") + size_label(bytes);
+    const Rect r = dx_card(d, 600, 42 + ROWS * CARD_ROW + 82, "TRASH");
+    const int dateW = d.width("00-00-00"), sizeW = d.width("9999MB"), dateX = r.x + r.w - dateW, sizeX = dateX - 16 - sizeW;
+    card_list(d, r, std::clamp(s.cursor - ROWS / 2, 0, std::max(0, total - ROWS)), ROWS, total, s.cursor, [&](int i, int y, Argb ink, Argb quiet) {
+        const TrashItem& item = s.items[static_cast<size_t>(i)];
+        dx_label(d, item.rel.substr(item.rel.find_last_of('/') + 1), r.x, y, sizeX - 12 - r.x, CARD_ROW - 2, ink);
+        dx_label(d, size_label(item.size), sizeX, y, sizeW, CARD_ROW - 2, quiet, 2);
+        dx_label(d, trash_day(item.when), dateX, y, dateW, CARD_ROW - 2, quiet, 2);
+    });
+    const int y = r.y + ROWS * CARD_ROW + 4, tabs = total > ROWS ? 80 : 0;
+    const std::string from = s.cursor < total ? s.items[static_cast<size_t>(s.cursor)].rel : "";
+    dx_label(d, !s.message.empty() ? s.message : from, r.x, y, r.w - tabs, 20, d.l.pal.text);
+    if (s.ask == Ask::ITEM) {
+        int x = r.x + 6, i = 0;
+        for (const char* a : {"RESTORE", "DELETE FOREVER", "CANCEL"}) {
+            const int w = d.width(a) + 20;
+            dx_key(d, a, x - 6, y + 26, w, 26, s.choice == i++);
+            x += w + 8;
+        }
+        return;
+    }
+    dx_label(d, s.ask == Ask::EMPTY ? "EMPTY TRASH?   " + held + "   A YES   B NO" : held + "   A OPTIONS   SELECT+B EMPTY   B CLOSE",
+             r.x, y + 28, r.w, 20, s.ask == Ask::EMPTY ? red_on(d.l.pal.panel) : d.l.pal.label);
+}
+
 }  // namespace
 
 bool draw_dialogs_dx(Canvas& c, const AppState& s) {
@@ -504,11 +539,12 @@ bool draw_dialogs_dx(Canvas& c, const AppState& s) {
 
 bool draw_lists_dx(Canvas& c, const AppState& s) {
     if (s.settings.look == LOOK_OLD) return false;
-    if (!s.extraSynths.isOpen && !s.audioDrivers.isOpen) return true;
+    if (!s.extraSynths.isOpen && !s.audioDrivers.isOpen && !s.trashBox.isOpen) return true;
     c.reset_clip();
     const Dx d = dx_begin(c, s);
     if (s.extraSynths.isOpen) draw_extras(d, s.extraSynths, s.settings.extraSynths);
     if (s.audioDrivers.isOpen) draw_outputs(d, s.audioDrivers);
+    if (s.trashBox.isOpen) draw_trash(d, s.trashBox);
     return true;
 }
 

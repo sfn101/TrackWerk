@@ -65,13 +65,13 @@ void ProjectModule::draw(Canvas& c, int x, int y, const ProjectState& s) const {
 
     // ── A button row: EXPORT, COMPACT, SYSTEM ───────────────────────────────────────────────────
     const auto button_row = [&](ProjectRow row, const char* name,
-                                std::initializer_list<const char*> options) {
+                                std::initializer_list<const char*> options, int gap = 2 * CHAR_W) {
         label(row, name);
         int optionX = valueX;
         int index   = 1;
         for (const char* option : options) {
             style::action(c, option, optionX, rowY(row), on_cell(row, index), t);
-            optionX += (Canvas::glyph_count(option) + 2) * CHAR_W;
+            optionX += Canvas::glyph_count(option) * CHAR_W + gap;
             ++index;
         }
     };
@@ -126,7 +126,8 @@ void ProjectModule::draw(Canvas& c, int x, int y, const ProjectState& s) const {
         button_row(ProjectRow::EXPORT, "EXPORT", {"MIX", "STEMS", "MIDI"});
     }
 
-    button_row(ProjectRow::COMPACT, "COMPACT", {"SEQ", "INST"});
+    // Four words only fit packed: FILE ends 6 px inside the editor's edge.
+    button_row(ProjectRow::COMPACT, "COMPACT", {"SEQ", "INST", "DUPS", "FILE"}, 12);
 
     button_row(ProjectRow::SYSTEM, "SYSTEM", {"SETTINGS", "STUDIO"});
 

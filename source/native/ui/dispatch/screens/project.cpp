@@ -2,6 +2,9 @@
 
 #include "ui/dispatch/dispatch_common.h"
 
+#include "songcore/project_ops.h"
+#include "ui/bundle.h"
+#include "ui/lifecycle.h"   // autosave_clear
 #include "ui/navigation.h"
 #include "ui/studio.h"
 
@@ -48,6 +51,15 @@ void InputDispatcher::leave_to(ScreenType back) {
 }
 
 void InputDispatcher::save_now() {
+    // A song still playing out of a zip has no folder of its own yet.
+    if (in_bundle_cache(s_.projectPath) || uses_bundle_cache(host_.project())) {
+        const std::string folder = collect_folder_name(host_);
+        if (collect_folder_exists(fs_, folder))
+            s_.confirm.open(ConfirmDialogState::Kind::BUNDLE_SAVE_EXISTS, ConfirmDialogState::COLLECT_CANCEL);
+        else
+            save_bundle(folder);
+        return;
+    }
     before_save();
     const ActionResult r = save_project(host_, fs_, s_);
     if (r.ok) {
@@ -56,9 +68,48 @@ void InputDispatcher::save_now() {
     set_status(s_, r.message, r.ok);
 }
 
+void InputDispatcher::save_bundle(const std::string& folder) {
+    if (s_.isCollecting) return;
+    if (folder != collect_folder_name(host_)) host_.edit_project().name = folder;   // NEW COPY's NAME_2
+    before_save();
+
+    s_.isCollecting    = true;
+    s_.collectProgress = 0.0f;
+    const std::string where = std::string(songcore::SONGS_FOLDER) + "/" + folder;
+    set_status(s_, "SAVED AS A FOLDER: " + where + " (SAMPLES INCLUDED)", true);
+    paint_progress();
+
+    std::optional<songcore::Project> saved;
+    const ActionResult r = collect_project(host_, fs_, folder, [this](float p) {
+        s_.collectProgress = p;
+        paint_progress();
+    }, &saved);
+    s_.isCollecting    = false;
+    s_.collectProgress = 0.0f;
+    if (!saved) {
+        set_status(s_, r.message, r.ok);
+        return;
+    }
+
+    // The open document now names the folder's copies; the same audio, so nothing is reloaded.
+    songcore::Project& open = host_.edit_project();
+    for (size_t i = 0; i < open.instruments.size() && i < saved->instruments.size(); ++i) {
+        open.instruments[i].sampleFilePath = saved->instruments[i].sampleFilePath;
+        open.instruments[i].soundfontPath  = saved->instruments[i].soundfontPath;
+    }
+    const std::string songDir = fs_.songs_directory() + "/" + folder;
+    host_.set_media_dirs(fs_.samples_directory(), songDir);
+    s_.projectPath         = songDir + "/" + folder + ".twx";
+    s_.savedProjectVersion = s_.projectVersion;
+    s_.repairedUnsaved     = false;
+    autosavePending_       = false;
+    autosave_clear(fs_);
+    set_status(s_, r.ok ? "SAVED AS A FOLDER: " + where + " (SAMPLES INCLUDED)" : r.message, r.ok);
+}
+
 // SAVE onto the song's own file; another document's file of this name is never replaced unasked.
 void InputDispatcher::save_to_song_file() {
-    if (save_replaces_other(host_, fs_, s_))
+    if (!in_bundle_cache(s_.projectPath) && save_replaces_other(host_, fs_, s_))
         s_.confirm.open(ConfirmDialogState::Kind::SAVE_EXISTS, ConfirmDialogState::COLLECT_CANCEL);
     else
         save_now();
@@ -66,7 +117,7 @@ void InputDispatcher::save_to_song_file() {
 
 void InputDispatcher::open_project_loader() {
     open_file_browser(AppState::BrowserPurpose::LOAD_PROJECT, browser_dir(BrowserDir::PROJECTS),
-                      {"twx", "m8s"});
+                      {"twx", "m8s", "zip"});
 }
 
 // ─── What A does ─────────────────────────────────────────────────────────────────────────────────
@@ -98,16 +149,9 @@ void InputDispatcher::project_action() {
             }
             break;
 
-        case ProjectRow::COLLECT: {
-            // An existing folder asks first, the cursor on CANCEL: a double press decides nothing.
-            const std::string folder = collect_folder_name(host_);
-            if (collect_folder_exists(fs_, folder))
-                s_.confirm.open(ConfirmDialogState::Kind::COLLECT_EXISTS,
-                                ConfirmDialogState::COLLECT_CANCEL);
-            else
-                collect_song(folder);
+        case ProjectRow::COLLECT:
+            s_.confirm.open(ConfirmDialogState::Kind::COLLECT_AS, s_.collectChoice);
             break;
-        }
 
         case ProjectRow::EXPORT:
             // Both open the RENDER panel; the button picks MIX or STEMS.
@@ -125,6 +169,17 @@ void InputDispatcher::project_action() {
                 s_.confirm.open(ConfirmDialogState::Kind::CLEAN_SEQ);
             else if (s_.projectCursorColumn == 2)
                 s_.confirm.open(ConfirmDialogState::Kind::CLEAN_INST);
+            else if (s_.projectCursorColumn == 4)
+                clean_files();
+            else if (s_.projectCursorColumn == 3) {   // DUPS: count on a copy first
+                songcore::Project copy = host_.project();
+                const songcore::DupCounts n =
+                    songcore::merge_duplicates(copy, s_.currentPhrase, s_.currentChain);
+                if (n.phrases || n.chains)
+                    s_.confirm.open(ConfirmDialogState::Kind::MERGE_DUPS, n.phrases << 16 | n.chains);
+                else
+                    set_status(s_, "NO DUPLICATES", true);
+            }
             break;
 
         case ProjectRow::SYSTEM:

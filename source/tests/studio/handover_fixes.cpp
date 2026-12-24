@@ -154,7 +154,8 @@ void live_model_checks() {
     // MORPH was synced but before the next sync. The synced row describes the previous source, so a
     // note on the new source must play CSAW on factory parameters, never MORPH from the old row.
     {
-        AudioEngine e; e.setDeviceSampleRate(48000);
+        auto ep = std::make_unique<AudioEngine>(); AudioEngine& e = *ep;   // too big for the 1 MB Windows stack
+        e.setDeviceSampleRate(48000);
         const int csawCode = studio::preset_code(24, 0), morphCode = studio::preset_code(25, 0);
         float data[kBlock * 2];
         assert(e.loadSampleFromWavFile(slot, studio::uri(csawCode).c_str()) > 0);

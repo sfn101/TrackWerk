@@ -379,6 +379,11 @@ static void faderThenChain(InstrumentChain& chain, float* buf, int from, int to,
         }
     }
     const int frames = to - from;
+    if (frames > 0 && chain.idle()) {   // as the sampler voices: nothing on or fading leaves the samples as they are
+        chain.touch();
+        chain.drive.osPrimed = false;
+        return;
+    }
     for (int i = from; i < to; i++) {
         chain.filter.setInterpolatedCoeffs((float)(i - from + 1) / (float)frames);
         chain.processStereo(buf[i * 2], buf[i * 2 + 1]);
@@ -396,7 +401,9 @@ float AudioEngine::mixTrackBuffer(V& v, int t, float* buf, const BlockMix& c, bo
     // send post-fader where the sampler's is pre-fader.
     // On a track with an effects rack only the stop ramp rides here; the mute comes after the rack (mixTrackRacks).
     const bool racked = t >= 0 && t < 8 && c.rack[t];
-    for (int i = 0; i < c.numFrames; i++) {
+    const bool open   = racked || (c.gateStart[t] == 1.0f && c.gateEnd[t] == 1.0f);
+    const bool gated  = !open || v.stopFade.moving() || stopFadeDone;   // else every gate is 1: nothing to multiply
+    for (int i = 0; gated && i < c.numFrames; i++) {
         const float lerp_t = (float)(i + 1) / (float)c.numFrames;
         float gate = racked ? 1.0f : c.gateStart[t] + (c.gateEnd[t] - c.gateStart[t]) * lerp_t;
         if (v.stopFade.moving()) {
@@ -1232,7 +1239,7 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
         }
     }
     const studio::Synth::SourceLoan sourceLoan(synth,loanData,loanLength,loanGeneration,loanRate);
-    if(synth.active()){synth.set_fm_voice(liveStudioFmVoice(voice.instrId));synth.set_lyric(liveStudioLyric(voice.instrId));synth.update(liveStudioCode(voice.instrId),liveStudioParams(voice.instrId));}
+    if(synth.active()){synth.set_fm_voice(liveStudioFmVoice(voice.instrId));synth.set_extra(liveStudioExt(voice.instrId));synth.set_lyric(liveStudioLyric(voice.instrId));synth.update(liveStudioCode(voice.instrId),liveStudioParams(voice.instrId));}
     const bool generated = synth.active();
     const int granularIndex=int(&voice-voices);
     const bool granular=configureGranularVoice(granularIndex,b.sampleRate);
@@ -1947,6 +1954,7 @@ void AudioEngine::mixBuses(const BlockMix& b) {
         }
     }
 
+    const bool delayAsleep = delaySend.sleep.asleep, reverbAsleep = reverbSend.asleep();
     // Delay first, so its output can feed the reverb.
     delaySend.process(dlySendBufL, dlySendBufR, dlyWetL, dlyWetR, numFrames);
     if (b.dlyToRevStart > 0.0f || b.dlyToRevEnd > 0.0f) {
@@ -1969,6 +1977,11 @@ void AudioEngine::mixBuses(const BlockMix& b) {
             }
         }
     }
+    // Both slept through the block (falling asleep again takes a second of quiet): the returns are zeros. The dry
+    // gate can leave a -0, which the sum below turns into 0.
+    if (delayAsleep && delaySend.sleep.asleep && reverbAsleep && reverbSend.asleep() &&
+        b.dryGateStart >= 1.0f && b.dryGateEnd >= 1.0f)
+        return;
     for (int i = 0; i < numFrames; i++) {
         // ⚠️ A return's mute rides below its module, so a muted reverb keeps building its tail.
         const float rvReturn = at(b.revReturnStart, b.revReturnEnd, i);

@@ -53,6 +53,7 @@ inline constexpr int QWERTY_ACTION_COLS = 2;
 
 struct QwertyKeyboardState {
     bool        isOpen    = false;
+    int         sampleMode = -1;   // SAVE PRESET's SAMPLE row: -1 none, 0 INCLUDE, 1 PATH ONLY
     std::string text;              // UTF-8: a name from the card can hold any letter
     int         maxLength = 20;    // in letters
 

@@ -1,40 +1,54 @@
-# Maqam microtones
+# Scale tuning (maqam and microtones)
 
 Written 2026-12-20 from the roadmap item "Maqam microtones" (agreed 2026-11-19). Decisions made here by the spec
 writer, open to the user's review.
 
 ## Goal
 
-Play Arabic, Turkish and Persian maqam music in tune. Each scale degree already stores a cents offset in songs and
-`.pts` files (`Scale::offset`, `songcore/model.h`, −2400..+2400, marked ⏸️ unused) but nothing plays or shows it.
-Make it real: a note snapped by a scale plays at its degree's offset.
+Play maqam and any other microtonal music in tune, on everything that makes a sound. The user's decision
+(2026-12-24): **tuning lives in the scale**, nowhere else, and affects the whole song, notes and chords alike.
+**Every sound source follows it**; "the engine can't" is a thing to fix, not a limit to document.
+
+`Scale::offset` (cents per degree, −2400..+2400, `songcore/model.h`) already saves; nothing plays or shows it yet.
 
 ## Decisions
 
-- **Where the cents travel:** the scheduler already turns a note into a `frequency` (`ScheduledNote`,
-  `note-queue.h`). When a scale snaps a note, the scheduler multiplies that frequency by `2^(cents/1200)` of the
-  degree. For offset 0 the factor is exactly 1.0f and is skipped, so every existing song renders bit for bit the
-  same and the event layout doesn't change.
-- **Which notes:** only notes a scale acts on (the track's scale from `SCA`/`SCG` or the song's scale) take the
-  offset. A note typed while the scale is chromatic and every offset 0: unchanged. A chromatic scale with offsets
-  (all degrees enabled, some shifted) does shift notes: that is how a maqam with every note "in" is written.
-- **Samples:** exact (the voice's rate). **Each chord note** (`CHD`, the chord banks) takes its own degree's offset
-  through its own `chordRatio`.
-- **Synths:** exact (they take a frequency).
-- **SoundFonts:** TinySoundFont's per-channel tuning (`tsf_channel_set_tuning`, one channel per track). One tuning
-  per channel means a chord's notes share the root's offset, and a release tail retunes when the next note starts.
-  Accepted: no change to TinySoundFont (no vendor edit). The manual says SoundFont chords in maqam play the root's
-  offset. (`fluidsynth-eval.md` would remove the limit: FluidSynth tunes per key.)
-- **External MIDI:** approximately, through pitch bend on the track's channel (`MPB`'s path), range ±2 semitones;
-  chords share one bend. Shown in the manual.
-- **Offsets outside ±100 cents** are allowed (the stored range), so a degree can be moved a whole step for scales
-  that need it.
+Three jobs, one place each:
+
+| Job | Where | What it decides |
+|---|---|---|
+| Which notes sound together | CHORD screen, `CHD` | The shape, exactly as designed |
+| Which notes the keys give, and how each is tuned | SCALE screen | On/off and cents for each of the 12 notes |
+| Making the pitch | Sample, SoundFont, synth, MIDI | Plays the exact pitch it is given |
+
+- **A chord plays exactly the shape designed.** The scale no longer moves a chord's notes: `chord_notes` loses its
+  `scale` and `key` arguments and the snapping inside it. For a minor chord, pick the minor shape. The note typed in
+  the phrase is still held to the scale, as today, and the chord is built on it.
+- **Tuning covers all 12 notes, also those switched off.** Off only means a typed note doesn't land there. A chord
+  note that falls on one still finds its tuning.
+- **One rule for every pitch:** cents = `offset[(sounding note − key) mod 12]`, by the note that sounds. It applies to
+  phrase notes, each chord note, and every whole-semitone move (`PIT`, `ARP`, table transpose, a table's `CHD`), so
+  an arpeggio is as in tune as the chord. Slides glide between tuned pitches. A chromatic scale with tuning works.
+- **Exempt as today:** an instrument with TRANSPOSE off, and slices.
+- **Pitch travels with cents.** A chord note is an int8 semitone today (`NoteOnPayload::chord`), which would lose the
+  quarter tone. The note and each chord note carry semitones plus cents to the engine. The engine also gets the
+  scale's 12 cents and key at note start, for tables. A shift of 0 is skipped, so untuned songs render the same.
+- **Samples:** each note at its own rate.
+- **SoundFonts:** each key gets its own shift through `tsf_channel_set_key_shift`, already in our TinySoundFont for
+  slides, so a chord's notes tune separately. To handle: note-on resets the shift to 0, and the shift matches by
+  key, so a release tail of the same key must keep the tuning it had.
+- **Synths:** they are started with a frequency, and chords give each note its own voice (`chords-on-synths.md`).
+  Several round to a key to choose a sample or patch zone; each must add the remainder back. The test below covers
+  every synth, and one that fails is fixed. Real chips have pitch steps (YM2151: 1/64 semitone); nearest step.
+- **External MIDI:** a single note is tuned by pitch bend, scaled to the instrument's BEND. A channel has one bend, so
+  a chord whose notes need different tuning uses one MIDI channel per note: CHORD CHANNELS on the MIDI instrument,
+  1 (default) to 4 *(default)*. The receiving gear must listen on those channels; at 1 the root's bend is shared.
 
 ## Controls
 
 ### SCALE screen
 
-- A **CENTS** column beside each of the 12 degrees: A+Left/Right ±1 cent, A+Up/Down ±10, A+B back to 0. Values
+- A **TUNE** column (cents) beside each of the 12 degrees: A+Left/Right ±1 cent, A+Up/Down ±10, A+B back to 0. Values
   shown as `+50`, `-14`, `0`. Range −2400..+2400 as stored.
 - The cursor moves into it with Right from the degree's on/off cell (today the last column).
 
@@ -56,35 +70,40 @@ SCALE (cents column, presets), PHRASE (marks). No new screen.
 
 ## File format and version
 
-- No new field: `offset` already saves, in songs and `.pts` scale files. Today it is always 0.
+`offset` already saves, in songs and `.pts` files. CHORD CHANNELS is a new field on the MIDI instrument. No old files
+to support.
 
 ## Platforms
 
-One multiply per note start. No cost anywhere.
+All platforms. A few multiplies per note start and per table step; no cost while a note holds.
 
 ## Real time
 
-The offset is applied in the scheduler (UI/sequencer side) into the note's frequency. Live scale edits reach new
-notes only, through the existing scale update path; nothing new on the audio thread except the SoundFont tuning
-call, which the SoundFont voice already makes per note start on the audio thread with no allocation.
+The scheduler works out cents for phrase notes and chords. Table steps look them up on the audio thread in the 12
+values the note brought with it: fixed arrays, no allocation, no lock. Live scale edits reach new notes only.
 
 ## Owns / doesn't own
 
-- Owns: playing and editing offsets, maqam presets, PHRASE marks.
-- Doesn't own: the chord list (`chord-editor.md`, chords follow offsets through this spec's rule), SoundFont engine
-  choice (`fluidsynth-eval.md`).
+- Owns: tuning end to end (SCALE screen, scheduler, every sound source), removing chord snapping, maqam presets,
+  PHRASE marks.
+- Doesn't own: chord shapes and the SMOOTH button (`chord-editor.md`), synth chord voices (`chords-on-synths.md`).
 
 ## Tests
 
-- Every golden bit-identical (all offsets 0).
-- A sample at C-4 in a scale with D −50 cents: D-4 plays at exactly 2^(1.5/12) of C (host render, pitch check).
-- A chord with two shifted degrees: each note at its own ratio.
-- `.pts` round trip keeps offsets.
+- Untuned songs with no chord on a scaled track: goldens unchanged. Chords on scaled tracks change on purpose.
+- MAJOR on D in C major plays D F# A: the shape, not a guess.
+- Rast (E and B at −50): MAJOR on C plays C, E −50, G, on a sample, a SoundFont and a synth, each within 2 cents.
+- **Every synth:** one note at 0 and at −50 cents; the measured difference is 50 ±2 cents, or the chip's nearest
+  step. Unpitched synths (drums, noise) are listed and skipped.
+- A table arpeggio and a table `CHD` come out tuned like the phrase. A SoundFont release tail keeps its pitch.
+- MIDI: bend values for a single note, and for a chord at CHORD CHANNELS 1 and 4.
+- `.pts` and `.twx` round trips keep the tuning.
 
 ## Help
 
-SELECT help for the CENTS column and the maqam presets; `SCA`/`SCG` help mentions offsets; manual: a "Maqam and
-microtones" section with the SoundFont and MIDI limits.
+SELECT help for the TUNE column, the maqam presets and CHORD CHANNELS; `SCA`/`SCG` help mentions tuning; `CHD`'s help
+and the manual's chord section lose "each note of the chord moves into the scale"; manual: a "Scale tuning and maqam"
+section, with the MIDI channel rule.
 
 ## Out of scope
 

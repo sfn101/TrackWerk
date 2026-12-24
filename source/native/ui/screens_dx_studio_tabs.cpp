@@ -183,7 +183,7 @@ void record_page(const StudioPage& v) {
     v.p.button(v.c, l, record, v.x, l.px(256), w, l.px(36), s.studioRow == 4, v.tint);
     const bool hasTake = internal ? mix.frames > 0 && !mix.active && !mix.saving && !mix.failed && !mix.path.empty() : !in.path.empty();
     v.p.button(v.c, l, hasTake ? "USE TAKE >" : "NO TAKE YET", v.x, l.px(302), w, l.px(28), s.studioRow == 5, v.tint);
-    v.p.control(v.c, l, "MONITOR", internal ? "INPUTS ONLY" : in.monitor ? "ON" : "OFF", v.x, l.px(346), w, -1, s.studioRow == 6, v.tint);
+    v.p.control(v.c, l, internal ? "LOOP RENDER" : "MONITOR", internal ? std::to_string(s.loopBars) + (s.loopBars == 1 ? " BAR" : " BARS") : in.monitor ? "ON" : "OFF", v.x, l.px(346), w, -1, s.studioRow == 6, v.tint);
     v.p.button(v.c, l, "LOOK FOR INPUTS AGAIN", v.x, l.px(382), w, l.px(24), s.studioRow == 7, v.tint);
 
     std::string status, detail;

@@ -1,3 +1,4 @@
+#include <set>
 #include "ui/project_actions.h"
 #include "ui/source_credits.h"
 #include "songcore/wav_writer.h"   // the writer's backup suffix
@@ -12,6 +13,7 @@
 #include <vector>
 
 #include "common/byte_source.h"   // pt_fopen / pt_remove / pt_rename
+#include "common/zip_file.h"
 #include "songcore/project_io.h"
 #include "songcore/midi_export.h"
 #include "songcore/render.h"
@@ -294,9 +296,12 @@ bool save_would_replace_other_song(FileSystem& fs, const AppState& s, const std:
     return s.projectPath.empty() || !same_file(s.projectPath, target);
 }
 
-ActionResult collect_project(const songcore::SongcoreHost& host, FileSystem& fs,
-                             const std::string& folder, const std::function<void(float)>& progress) {
-    const std::string songSub = std::string(songcore::SONGS_FOLDER) + "/" + folder;
+namespace {
+
+// The COLLECT itself, into any app folder. `saved` and `files` (relative to it) once the song is written.
+ActionResult collect_into(const songcore::SongcoreHost& host, FileSystem& fs, const std::string& songSub,
+                          const std::string& folder, const std::function<void(float)>& progress,
+                          std::optional<songcore::Project>* saved, std::vector<std::string>* files) {
     const std::string songDir = fs.make_app_folder(songSub);
     if (songDir.empty()) return ActionResult{false, "COLLECT FAILED"};
     const std::string songDirSlash = songDir + "/";
@@ -425,10 +430,61 @@ ActionResult collect_project(const songcore::SongcoreHost& host, FileSystem& fs,
     source_credits_write(host.project(), host.media_roots(), fs, songDir + "/CREDITS.txt");
     fs.forget_listing(fs.songs_directory());
     fs.forget_listing(songDir);
+    if (saved) *saved = copy;
+    if (files) {
+        files->push_back(folder + ".twx");
+        if (fs.file_exists(songDir + "/CREDITS.txt")) files->push_back("CREDITS.txt");
+        std::set<std::string> media;   // a file played from the folder itself is not in `copies`
+        for (const std::string* stored : paths)
+            if (stored->rfind("/@mutable/", 0) != 0 && fs.file_exists(songDir + "/" + *stored)) media.insert(*stored);
+        for (const std::string& rel : media) {
+            files->push_back(rel);
+            if (fs.file_exists(songDir + "/" + rel + ".source.json")) files->push_back(rel + ".source.json");
+        }
+    }
 
     if (failed > 0)  return ActionResult{false, "COLLECTED: " + std::to_string(failed) + " NOT COPIED"};
     if (missing > 0) return ActionResult{false, "COLLECTED: " + std::to_string(missing) + " MISSING"};
     return ActionResult{true, "COLLECTED: " + songSub};
+}
+
+}  // namespace
+
+ActionResult collect_project(const songcore::SongcoreHost& host, FileSystem& fs,
+                             const std::string& folder, const std::function<void(float)>& progress,
+                             std::optional<songcore::Project>* saved) {
+    return collect_into(host, fs, std::string(songcore::SONGS_FOLDER) + "/" + folder, folder, progress, saved,
+                        nullptr);
+}
+
+ActionResult zip_project(const songcore::SongcoreHost& host, FileSystem& fs, const std::string& zipPath,
+                         const std::function<void(float)>& progress) {
+    // Gathered in a staging folder first, so the zip holds exactly what a collected folder would.
+    const std::string stageSub = ".cache/zipstage";
+    const std::string stage    = fs.make_app_folder(stageSub);
+    if (stage.empty()) return ActionResult{false, "ZIP FAILED"};
+    fs.delete_path(stage);   // an interrupted one
+
+    std::vector<std::string> files;
+    const auto half = [&progress](float from) {
+        return [&progress, from](float p) { if (progress) progress(from + p * 0.5f); };
+    };
+    const ActionResult gathered = collect_into(host, fs, stageSub,
+                                               songcore::project_file_name(host.project().name), half(0.0f),
+                                               nullptr, &files);
+    bool ok = !files.empty();
+    if (ok) {
+        std::vector<pt::ZipSource> sources;
+        for (const std::string& rel : files) sources.push_back({rel, stage + "/" + rel});
+        const auto packing = half(0.5f);
+        ok = pt::zip_write(zipPath, sources, [&packing](float p) { packing(p); return true; });
+    }
+    fs.delete_path(stage);
+    fs.forget_listing(fs.songs_directory());
+    if (!ok) return ActionResult{false, "ZIP FAILED"};
+    if (!gathered.ok) return gathered;   // "COLLECTED: 1 MISSING" says what the zip lacks
+    return ActionResult{true, "ZIPPED: " + std::string(songcore::SONGS_FOLDER) + "/" +
+                                  zipPath.substr(zipPath.find_last_of("/\\") + 1)};
 }
 
 // ─── EXPORT → MIX ────────────────────────────────────────────────────────────────────────────────

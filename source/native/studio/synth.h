@@ -159,6 +159,9 @@ public:
  // FM SYSEX's voice (128 packed bytes, fm_sysex.h) or nullptr for the built-in banks. Audio thread;
  // copies the bytes, so the caller's buffer may change afterwards.
  void set_fm_voice(const uint8_t* packed);
+ // Big synths: the instrument's extension bytes (kSynthExtMax, synth_params.h) or nullptr. Audio thread; keeps the
+ // pointer (no copy), so it must stay valid through the update/next calls of this block.
+ void set_extra(const uint8_t* ext);
  // FROGGY: the instrument's packed lyric (sing_text.h, 385 bytes, copied) or nullptr for the built-in one,
  // and the number of the note being started (the engine counts notes per instrument).
  void set_lyric(const uint8_t* packed);
@@ -188,7 +191,8 @@ public:
  bool stereo() const;
  bool active() const { return code_>=0; }
  // A struck model (synth_needs_strike) that has been below -80 dBFS for kDecayedSeconds: it cannot
- // sound again without a new note, so the host may fade the voice out and stop rendering it.
+ // sound again without a new note, so the host may fade the voice out and stop rendering it. A held model
+ // too, once it has been heard (a slow swell is waited for) and its pitch and controls have stood still since.
  static constexpr float kDecayedSeconds = 1.5f;
  bool decayed() const;
  // The note-off. A synth that ends its own notes (owns_release: the SID with its ADSR on, a DX patch with

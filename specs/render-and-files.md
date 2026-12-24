@@ -80,3 +80,13 @@ The loop render runs on the export worker; file work on the UI side. Nothing on 
 ## Out of scope
 
 - Cleaning outside the TrackWerk folder; a cloud backup; undoing EMPTY TRASH.
+
+## As built
+
+- *(default)* LOOP RENDER takes the MONITOR cell of Studio > RECORD while the source is internal.
+- *(default)* It starts at the SONG cursor row and runs to the end of its section, repeating until the bars are full; marked SONG rows replace that range.
+- *(default)* The tail is what rings for up to 10 s after the cut. A bar is four beats of the song TEMPO; T commands inside the range do not move the cut.
+- *(default)* A file counts as used when any song or preset names a file with the same name, in any folder. Every `.twx`, `.twx.bak`, `.ptp` and `.pti` under the home is read; a damaged one, or a `.twx`/`.pti` from a newer version, cleans nothing. A `.ptp` only has to be readable: its version numbers belong to the original TrackWerk. `.ptiz` presets carry their own sample.
+- Only audio files (wav, aif, aiff, flac, mp3, ogg, sf2, sf3) are moved.
+- Each deletion is one trash item in `.trash/<seconds>_<n>/`. Items stamped before 2025 (a device with no clock) are never purged.
+- *(default)* The COMPACT button reads `FILE`, not `FILES`: four words and a readable gap do not fit beside the side panel.

@@ -106,7 +106,11 @@ inline std::string temp_path_for(const std::string& path) {
 #else
     const long pid = static_cast<long>(::getpid());
 #endif
+#if defined(_WIN32)
+    const size_t slash = path.find_last_of("/\\");
+#else
     const size_t slash = path.find_last_of('/');
+#endif
     const std::string dir = slash == std::string::npos ? std::string() : path.substr(0, slash + 1);
     return dir + kTempPrefix + std::to_string(pid) + "-" + std::to_string(counter.fetch_add(1)) + ".tmp";
 }

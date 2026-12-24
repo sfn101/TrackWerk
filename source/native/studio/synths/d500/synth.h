@@ -20,6 +20,7 @@
 #include <cmath>
 #include <cstring>
 #include <new>
+#include "big.h"
 #include "data.h"
 #include "studio/folder_synth.h"
 #include "upstream/include/la/resampler.h"
@@ -45,6 +46,7 @@ public:
         key_ = key_ < 0 ? 0 : key_ > 127 ? 127 : key_;
         pending_ = true;
     }
+    void set_extra(const uint8_t* ext) override { ext_ = ext; }
     void release() override { voice_.note_off(); }
     void render(float* out, int frames, float hz, float a, float b, float c, const int* controls) override {
         const Data& d = data();
@@ -53,6 +55,7 @@ public:
             if (d.patchCount > 0) {
                 patch_ = d.patches[choice(controls[kPatch], d.patchCount)];
                 shape(patch_, a, b, c, controls, d.bank.size());
+                apply_ext(patch_, ext_, d.bank.size());   // the settings past the 48 slots (big.h) win over the knobs
                 gain_ = la::curves::db_to_gain(patch_.level_db) * kVoiceGain;
                 // Glide starts from the last note this voice played.
                 const float from = last_key_ >= 0 && patch_.spec.portamento ? static_cast<float>(last_key_)
@@ -128,11 +131,13 @@ private:
     int key_ = 60, last_key_ = -1;
     uint32_t notes_ = 0;
     bool pending_ = false;
+    const uint8_t* ext_ = nullptr;
 };
 
 static_assert(sizeof(Voice) <= studio::kFolderVoiceBytes && alignof(Voice) <= 16, "the voice must fit the synth's memory");
 
 inline const studio::FolderSynthInfo& info() {
+    (void)entries();   // built here, on the UI thread, before any note reads it on the audio thread
     const Data& d = data();   // the first call, at the synth list's making: off the audio thread
     static const char* const kNoData[] = {"(no data)"};
     static const char* const kStructures[] = {"Stored", "1 S+S", "2 S*S", "3 P+S", "4 P*S", "5 S*P", "6 P+P", "7 P*P"};

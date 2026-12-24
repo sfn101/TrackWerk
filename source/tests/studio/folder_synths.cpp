@@ -4,9 +4,13 @@
 #include "studio/folder_synth.h"
 #include "studio/synth.h"
 #include "studio/synth_groups.h"
+#include "studio/synths/clavinet/synth.h"
 
 #include <cmath>
 #include <cstdio>
+#include <fstream>
+#include <iterator>
+#include <vector>
 
 using namespace studio;
 
@@ -14,6 +18,19 @@ int main() {
     int failures = 0, extras = 0;
     set_data_root("no-such-folder");   // no ROMs, tapes or data here
     load_user_files();
+    {   // CLAVINET's bank: nothing, a cut file and a damaged one are refused and leave it silent; the shipped one plays.
+        std::ifstream in(PT_TREE "/content/clav.bank", std::ios::binary);
+        const std::vector<std::uint8_t> good((std::istreambuf_iterator<char>(in)), {});
+        std::vector<std::uint8_t> cut(good.begin(), good.begin() + good.size() / 2), bad = good;
+        if (!bad.empty()) bad[bad.size() / 2] ^= 1;
+        failures += tw_synth_clavinet::set_bank({}) || tw_synth_clavinet::set_bank(cut) || tw_synth_clavinet::set_bank(bad);
+        failures += !folder_missing(168);
+        Synth s;
+        s.start(preset_code(168, 0));
+        for (int n = 0; n < 4800; ++n) failures += s.next(220.f, 48000.f) != 0.f;
+        failures += !tw_synth_clavinet::set_bank(good) || folder_missing(168);
+        std::printf("%s: CLAVINET's bank file\n", failures ? "FAIL" : "ok  ");
+    }
     for (int i = 0; i < folder_built_count(); ++i) {
         const int model = folder_built_model(i);
         const FolderSynthInfo* f = folder_synth(model);

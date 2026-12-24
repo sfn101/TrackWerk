@@ -42,6 +42,7 @@
 #include "showroom.h"
 #include "vendor/tsf/tsf.h"
 #include "sdl/sdl-audio-engine.h"
+#include "skin/assets.h"
 #include "songcore/chords.h"
 #include "songcore/host.h"
 #include "studio/synth.h"
@@ -52,6 +53,7 @@
 #include "studio/synth_controls.h"
 #include "studio/synth_help.h"
 #include "studio/folder_synth.h"
+#include "studio/synths/clavinet/synth.h"
 #include "ui/app_state.h"
 #include "ui/fm_library.h"
 #include "ui/canvas.h"
@@ -6770,6 +6772,73 @@ int dump_synths(const char* path, bool moving = false) {
     return 0;
 }
 
+// `synthlab --dump-held <file> [first model] [last model]` (specs/free-savings.md item 5): every held sound that falls
+// silent for good. Each preset held 10 s, then preset 0 with each macro and control at 0 and at 255. A sound that was
+// heard and then stayed under -80 dBFS for 1.5 s is played on for 30 s more: "revives" if anything came back. "kept"
+// where Synth::decayed() leaves it running. A line with "revives" and no "kept" is a lost sound; their count is the exit code.
+int dump_held(const char* path, int first, int last) {
+    FILE* f = std::fopen(path, "w");
+    if (!f) return 1;
+    int lost = 0;
+    const auto hold = [&](int code, const studio::SynthParams& params, const char* what) {
+        studio::Synth synth;
+        synth.start(code);
+        synth.update(code, params);
+        bool heard = false;
+        int quiet = 0, stop = -1, back = -1;
+        float peak = 0;
+        bool reported = false;
+        for (int i = 0; i < (stop < 0 ? 480000 : stop + 1440000) && back < 0; ++i) {
+            const float v = std::max(std::fabs(synth.next(220.f, 48000.f)), std::fabs(synth.right()));
+            if (v >= 1e-4f) { heard = true; quiet = 0; if (stop >= 0) { back = i; peak = v; } else peak = std::max(peak, v); }
+            else if (heard && ++quiet >= 72000 && stop < 0) stop = i;
+            reported = reported || synth.decayed();
+        }
+        if (stop < 0 && !reported) return;
+        const int m = studio::preset_model(code);
+        std::fprintf(f, "%3d %-18s %-22s", m, studio::model_name(m), what);
+        if (stop >= 0) std::fprintf(f, " stops %5.2f s", stop / 48000.0);
+        if (back >= 0) std::fprintf(f, " revives %5.2f s", back / 48000.0);
+        if (!reported) std::fprintf(f, " kept");
+        if (reported && (back >= 0 || stop < 0)) { std::fprintf(f, " LOST"); ++lost; }
+        std::fprintf(f, "\n");
+        std::fflush(f);
+    };
+    for (int m : every_model()) {
+        if (m < first || m > last || studio::synth_needs_strike(m)) continue;
+        const auto* fs = studio::folder_synth(m);
+        const studio::SynthParams base = studio::default_synth_params();
+        char what[64];
+        for (int p = 0; p < (fs ? fs->presetCount : 16); ++p) {
+            const int code = studio::preset_code(m, p);
+            if (code < 0) continue;
+            std::snprintf(what, sizeof what, "preset %d", p);
+            hold(code, base, what);
+        }
+        const int code = studio::preset_code(m, 0);
+        if (code < 0) continue;
+        const auto mac = studio::preset_macros(code);
+        for (int v : {0, 255}) {
+            for (int i = 0; i < studio::macro_count(m); ++i) {
+                int mm[3] = {mac[0], mac[1], mac[2]};
+                mm[i] = v;
+                std::snprintf(what, sizeof what, "%.14s=%d", studio::macro_name(m, i), v);
+                hold(studio::custom_code(m, mm[0], mm[1], mm[2]), base, what);
+            }
+            for (int i = 0; i < studio::synth_control_count(m); ++i) {
+                const studio::SynthControl c = studio::synth_control(m, i);
+                studio::SynthParams pp = base;
+                pp[static_cast<size_t>(c.slot)] = v;
+                std::snprintf(what, sizeof what, "%.14s=%d", c.name, v);
+                hold(code, pp, what);
+            }
+        }
+    }
+    std::fprintf(f, "models %d-%d done, %d lost\n", first, last, lost);
+    std::fclose(f);
+    return lost ? 1 : 0;
+}
+
 // `synthlab --loudness <file> [<ROMS folder>]`: how loud each model plays at the default volume (synth-build-notes.md, Loudness).
 // Its first four sounds, each C3 then C4 held 1 s (then 0.5 s of its own release, if it owns one), one voice at
 // 48 kHz, every knob unset. Integrated loudness as ITU-R BS.1770 (K-weighted, 400 ms blocks every 100 ms, gated at
@@ -7362,6 +7431,8 @@ int sf_compare(int argc, char** argv) {
 }
 
 int main(int argc, char** argv) {
+    if (!tw_synth_clavinet::set_bank(ptshell::read_asset("content/clav.bank")))
+        std::printf("CLAVINET: content/clav.bank is missing or damaged - its notes stay silent\n");
     // The showroom tools (specs/showroom.md): offline, no window, no Lab settings.
     if (argc > 2 && std::strcmp(argv[1], "--catalog") == 0) {
         showroom::LabInfo info;
@@ -7379,6 +7450,7 @@ int main(int argc, char** argv) {
     if (argc > 3 && std::strcmp(argv[1], "--sf-compare") == 0) return sf_compare(argc, argv);
     if (argc > 2 && std::strcmp(argv[1], "--sound-report") == 0) return sound_report(argv[2]);
     if (argc > 2 && std::strcmp(argv[1], "--dump-synths") == 0) return dump_synths(argv[2]);
+    if (argc > 2 && std::strcmp(argv[1], "--dump-held") == 0) return dump_held(argv[2], argc > 3 ? std::atoi(argv[3]) : 0, argc > 4 ? std::atoi(argv[4]) : 255);
     if (argc > 2 && std::strcmp(argv[1], "--loudness") == 0) return loudness(argv[2], argc > 3 ? argv[3] : nullptr);
     if (argc > 2 && std::strcmp(argv[1], "--audit") == 0) return audit_synths(argv[2], argc > 3 ? argv[3] : nullptr);
     if (argc > 3 && std::strcmp(argv[1], "--fm-compare") == 0) return fm_compare(argv[2], argv[3]);

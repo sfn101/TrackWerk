@@ -54,6 +54,9 @@ public:
     // FM SYSEX keeps it), or nullptr: called before every render, the bytes valid until the next call. A synth
     // that keeps no patch (all but DX7) ignores it.
     virtual void set_patch(const uint8_t* packed) { (void)packed; }
+    // Big synths (big_synth.h): the instrument's settings past the 48 slots, kSynthExtMax bytes (each value - min of its
+    // setting, 255 = the sound's own) or nullptr; called with set_patch, valid until the render that follows.
+    virtual void set_extra(const uint8_t* ext) { (void)ext; }
     // The note-off, before the next render, for a synth whose info says ownsRelease: it plays its own release
     // from here (a pipe dying away, a pad fading) and must then fall silent; the host neither fades nor cuts it.
     // Without ownsRelease it is never called and the instrument's envelope ends the note.
@@ -98,6 +101,8 @@ struct FolderSynthInfo {
     // Optional: a data file the user makes from their own files is absent (every note is silent): the line
     // the Studio shows, or nullptr. ROM synths use `rom` instead.
     const char* (*missing)() = nullptr;
+    // Optional: the control and part lists of a big synth (big_synth.h), which reach past the 48 slots.
+    const struct BigSynth* big = nullptr;
 };
 
 inline constexpr int kFirstFolderModel = 128;   // built-in models are 0..127

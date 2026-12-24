@@ -1232,7 +1232,7 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
         }
     }
     const studio::Synth::SourceLoan sourceLoan(synth,loanData,loanLength,loanGeneration,loanRate);
-    if(synth.active()){synth.set_fm_voice(liveStudioFmVoice(voice.instrId));synth.set_lyric(liveStudioLyric(voice.instrId));synth.update(liveStudioCode(voice.instrId),liveStudioParams(voice.instrId));}
+    if(synth.active()){synth.set_fm_voice(liveStudioFmVoice(voice.instrId));synth.set_extra(liveStudioExt(voice.instrId));synth.set_lyric(liveStudioLyric(voice.instrId));synth.update(liveStudioCode(voice.instrId),liveStudioParams(voice.instrId));}
     const bool generated = synth.active();
     const int granularIndex=int(&voice-voices);
     const bool granular=configureGranularVoice(granularIndex,b.sampleRate);

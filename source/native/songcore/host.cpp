@@ -475,13 +475,14 @@ bool SongcoreHost::load_sample(int id, const std::string& path) {
 
 bool SongcoreHost::update_studio_synth(int id,const std::string& uri,const studio::SynthParams& params,
                                       const std::optional<std::array<uint8_t,128>>* fmVoice,
-                                      const std::string* lyric) {
+                                      const std::string* lyric,const std::vector<uint8_t>* ext) {
     if(!engine_||id<0||id>=static_cast<int>(project_.instruments.size()))return false;
     Instrument& ins=project_.instruments[id];
     const int code=studio::uri_code(uri.c_str());
     if(code<0||ins.instrumentType!=InstrumentType::SAMPLER||!ins.sampleFilePath||
        studio::uri_code(ins.sampleFilePath->c_str())<0||ins.sampleId<0||ins.sampleId>=256)return false;
     for(int value:params)if(value< -1||value>255)return false;
+    if(ext&&!ext->empty()&&ext->size()!=static_cast<size_t>(studio::kSynthExtMax))return false;
     // Allocate the metadata string before publishing. An allocation failure cannot leave the
     // callback playing a different preset from the one held by the document.
     std::string stored(uri);
@@ -489,17 +490,21 @@ bool SongcoreHost::update_studio_synth(int id,const std::string& uri,const studi
     // changes it, and a non-FM model never reads it.
     const auto previousVoice=ins.fmVoice;
     const std::string previousLyric=ins.lyric;
+    const auto previousExt=ins.studioSynthExt;
+    if(ext)engine_->setStudioSynthExt(ins.sampleId,ext->empty()?nullptr:ext->data());
     if(fmVoice)engine_->setStudioFmVoice(ins.sampleId,*fmVoice?(*fmVoice)->data():nullptr);
     if(lyric)engine_->setStudioLyricText(ins.sampleId,*lyric);
     if(!engine_->setLiveStudioSynth(ins.sampleId,code,params)){
         if(fmVoice)engine_->setStudioFmVoice(ins.sampleId,previousVoice?previousVoice->data():nullptr);
         if(lyric)engine_->setStudioLyricText(ins.sampleId,previousLyric);
+        if(ext)engine_->setStudioSynthExt(ins.sampleId,previousExt.empty()?nullptr:previousExt.data());
         return false;
     }
     *ins.sampleFilePath=std::move(stored);
     ins.studioSynthParams=params;
     if(fmVoice)ins.fmVoice=*fmVoice;
     if(lyric)ins.lyric=*lyric;
+    if(ext)ins.studioSynthExt=*ext;
     ins.granularEnabled=false;
     push_sample_granular(*engine_,ins,routing_,0);
     return true;
@@ -516,6 +521,7 @@ bool SongcoreHost::preview_studio_synth(const Instrument& draft,const std::strin
     }
     engine_->setStudioFmVoice(slot,draft.fmVoice?draft.fmVoice->data():nullptr);
     engine_->setStudioLyricText(slot,draft.lyric);
+    engine_->setStudioSynthExt(slot,draft.studioSynthExt.size()==static_cast<size_t>(studio::kSynthExtMax)?draft.studioSynthExt.data():nullptr);
     if(!engine_->setLiveStudioSynth(slot,code,draft.studioSynthParams))return false;
     Instrument preview=draft;
     preview.sampleId=slot;preview.instrumentType=InstrumentType::SAMPLER;
@@ -591,6 +597,14 @@ bool parse_instrument_preset_checked(const std::string& blob, InstrumentPreset& 
     if(values.contains("studioSynthParams")){
         const auto& params=values.at("studioSynthParams");if(!params.is_array())return false;
         for(const auto& value:params)if(!value.is_number_integer()||value.get<int64_t>()< -1||value.get<int64_t>()>255)return false;
+    }
+    if(values.contains("studioSynthExt")){
+        const auto& ext=values.at("studioSynthExt");if(!ext.is_array())return false;
+        for(const auto& pr:ext){
+            if(!pr.is_array()||pr.size()!=2||!pr[0].is_number_integer()||!pr[1].is_number_integer())return false;
+            const int64_t k=pr[0].get<int64_t>(),v=pr[1].get<int64_t>();
+            if(k<0||k>=studio::kSynthExtMax||v<0||v>=studio::kExtUnset)return false;
+        }
     }
     if(values.contains("granular")&&!detail::valid_granular_object(values["granular"]))return false;
     if(values.contains("fmVoice")){

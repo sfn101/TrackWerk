@@ -313,7 +313,8 @@ class SongcoreHost {
     // leaves them as they are.
     bool update_studio_synth(int id,const std::string& uri,const studio::SynthParams& params,
                              const std::optional<std::array<uint8_t,128>>* fmVoice=nullptr,
-                             const std::string* lyric=nullptr);
+                             const std::string* lyric=nullptr,
+                             const std::vector<uint8_t>* ext=nullptr);   // big synths' settings past the 48 slots; nullptr leaves them
     // An isolated held audition in the reserved media slot. The draft never enters the project.
     bool preview_studio_synth(const Instrument& draft,const std::string& uri,bool restart);
     void update_studio_voice(const Instrument& before,const Instrument& after,int sampleSlot=-1);

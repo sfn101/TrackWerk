@@ -33,6 +33,8 @@ std::string confirm_dialog_title(ConfirmDialogState::Kind kind, int arg) {
         case ConfirmDialogState::Kind::M8_IMPORT: return "M8 IMPORT";
         case ConfirmDialogState::Kind::CLEAN_SEQ:   return "CLEAN SEQ?";
         case ConfirmDialogState::Kind::CLEAN_INST:  return "CLEAN INST?";
+        case ConfirmDialogState::Kind::MERGE_DUPS:
+            return "MERGE: " + std::to_string(arg >> 16) + " PHRASES, " + std::to_string(arg & 0xFFFF) + " CHAINS";
         case ConfirmDialogState::Kind::NEW_PROJECT: return "NEW PROJECT?";
         case ConfirmDialogState::Kind::LOAD_PROJECT: return "LOAD PROJECT?";
         case ConfirmDialogState::Kind::CHANGE_TYPE: return "CHANGE TYPE?";

@@ -1120,6 +1120,11 @@ target_compile_definitions(ptchord-editor-check PRIVATE PT_TREE="${CMAKE_CURRENT
  add_executable(demo-song ../tests/studio/demo_song.cpp)
  target_link_libraries(demo-song PRIVATE pt-ui)
  target_compile_definitions(demo-song PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
+ # PROJECT > COMPACT > DUPS: what merges, undo, and a bit-for-bit render (specs/clean-dups.md).
+ add_executable(ptclean-dups-check ../tests/studio/clean_dups.cpp)
+ target_link_libraries(ptclean-dups-check PRIVATE pt-ui)
+ target_compile_definitions(ptclean-dups-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
+ target_compile_options(ptclean-dups-check PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
  if(NOT PT_STUDIO_CHECK)   # upstream's file-validation check; the Linux build adds it in its own block
   add_executable(ptfile-validation-check ../tests/studio/file_validation.cpp)
   target_link_libraries(ptfile-validation-check PRIVATE songcore)

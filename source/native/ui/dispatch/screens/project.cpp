@@ -2,6 +2,7 @@
 
 #include "ui/dispatch/dispatch_common.h"
 
+#include "songcore/project_ops.h"
 #include "ui/navigation.h"
 #include "ui/studio.h"
 
@@ -125,6 +126,15 @@ void InputDispatcher::project_action() {
                 s_.confirm.open(ConfirmDialogState::Kind::CLEAN_SEQ);
             else if (s_.projectCursorColumn == 2)
                 s_.confirm.open(ConfirmDialogState::Kind::CLEAN_INST);
+            else if (s_.projectCursorColumn == 3) {   // DUPS: count on a copy first
+                songcore::Project copy = host_.project();
+                const songcore::DupCounts n =
+                    songcore::merge_duplicates(copy, s_.currentPhrase, s_.currentChain);
+                if (n.phrases || n.chains)
+                    s_.confirm.open(ConfirmDialogState::Kind::MERGE_DUPS, n.phrases << 16 | n.chains);
+                else
+                    set_status(s_, "NO DUPLICATES", true);
+            }
             break;
 
         case ProjectRow::SYSTEM:

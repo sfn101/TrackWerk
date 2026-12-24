@@ -1861,6 +1861,7 @@ Navigate here: **R+UP** from SONG or CHAIN.
 | EXPORT — MIDI | Write the song as a Standard MIDI File to `Renders/ProjectName_0001.mid` at once (no panel): tempo, one MIDI track per audible track on its own channel, notes with the chain and project transpose, the step volume as velocity and the project swing. The tracker's effect commands, grooves and sounds are not in the file; the message says so when steps had effects. |
 | CLEAN SEQ | Remove unused chains and phrases (with confirmation dialog). |
 | CLEAN INST | Remove unused instruments (with confirmation dialog). |
+| COMPACT — DUPS | Merge identical phrases, then identical chains, into the lowest-numbered copy, so the pools have room again and the song sounds the same. A box shows the count first, for example `MERGE: 12 PHRASES, 3 CHAINS` (A merges, B cancels); with nothing to merge it says `NO DUPLICATES`. Phrases must match in every step: note, volume, instrument and all commands (on or off); chains must name the same phrases with the same transposes. A phrase holding `PRB` or `NTH` is never merged (their results depend on the phrase number), and the phrase and chain you last had open keep their numbers. SELECT+UP on SONG, CHAIN or TABLE undoes the whole merge. |
 | SETTINGS | Open the SETTINGS screen (press A). |
 | MIDI | Open the MIDI screen (press A) — see [section 22](#22-midi-screen). |
 
@@ -1908,7 +1909,7 @@ this panel is how you export one of them without the others.
 > reverb tail, the delay repeats and any tables carry across each repeat with no seam.
 
 > [!WARNING]
-> **CLEAN SEQ** and **CLEAN INST** are **permanent** — there is no undo. Save your project before running them, in case you remove something you still needed.
+> **CLEAN SEQ** and **CLEAN INST** are **permanent** — there is no undo. Save your project before running them, in case you remove something you still needed. **DUPS** can be undone.
 
 > [!TIP]
 > **EXPORT → MIX** renders faster than real-time. A 3-minute song typically exports in a few seconds. The status line shows the output filename when done.

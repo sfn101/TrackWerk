@@ -162,6 +162,7 @@ enum class HelpTopic {
     PROJECT_EXPORT_MIDI,
     PROJECT_COMPACT_SEQ,
     PROJECT_COMPACT_INST,
+    PROJECT_COMPACT_DUPS,
     PROJECT_SYSTEM,
     PROJECT_MIDI,
     PROJECT_EXIT,
@@ -1617,6 +1618,14 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "memory they took. It cannot be",
       "undone, so save first."},
      {"A asks, then cleans"}},
+    /* PROJECT_COMPACT_DUPS */
+    {"DUPS: merge identical patterns", "Identical phrases and then", "chains become one each.",
+     {"The song sounds the same and",
+      "the copies are freed. A phrase",
+      "with PRB or NTH, and the phrase",
+      "and chain last opened, stay.",
+      "SELECT+UP on SONG undoes it."},
+     {"A counts, then asks"}},
     /* PROJECT_SYSTEM */
     {"SETTINGS: how the app works", "A opens the settings screen,", "B comes back here.",
      {"Display, buttons, help, theme",
@@ -3723,7 +3732,8 @@ inline HelpTopic project_cell_topic(int row, int column) {
         case ProjectRow::EXPORT:
             return column == 1 ? HelpTopic::PROJECT_EXPORT_MIX : column == 2 ? HelpTopic::PROJECT_EXPORT_STEMS : HelpTopic::PROJECT_EXPORT_MIDI;
         case ProjectRow::COMPACT:
-            return column == 1 ? HelpTopic::PROJECT_COMPACT_SEQ : HelpTopic::PROJECT_COMPACT_INST;
+            return column == 1 ? HelpTopic::PROJECT_COMPACT_SEQ
+                 : column == 2 ? HelpTopic::PROJECT_COMPACT_INST : HelpTopic::PROJECT_COMPACT_DUPS;
         case ProjectRow::SYSTEM:    return HelpTopic::PROJECT_SYSTEM;
         case ProjectRow::MIDI:      return HelpTopic::PROJECT_MIDI;
         case ProjectRow::EXIT:      return HelpTopic::PROJECT_EXIT;

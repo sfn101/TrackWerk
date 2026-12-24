@@ -18,6 +18,7 @@ struct ConfirmDialogState {
         M8_IMPORT,
         CLEAN_SEQ,     // PROJECT → COMPACT → SEQ
         CLEAN_INST,    // PROJECT → COMPACT → INST
+        MERGE_DUPS,    // PROJECT → COMPACT → DUPS; `arg` is phrases << 16 | chains
         NEW_PROJECT,   // PROJECT → NEW, when DIRTY
         LOAD_PROJECT,  // PROJECT → LOAD, when DIRTY: a load replaces the work and deletes its autosave
         CHANGE_TYPE,   // INSTRUMENT → TYPE, when the slot already has a source loaded

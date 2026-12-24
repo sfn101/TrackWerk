@@ -171,7 +171,7 @@ enum class ProjectRow {
     NAME      = 2,   // 20 characters, one per cursor column
     PROJECT   = 3,   // SAVE | COPY | LOAD | NEW
     EXPORT    = 4,   // MIX | STEMS | MIDI
-    COMPACT   = 5,   // SEQ | INST
+    COMPACT   = 5,   // SEQ | INST | DUPS
     SYSTEM    = 6,   // SETTINGS >
     MIDI      = 7,   // MIDI >     — only where the MIDI screens are built
     EXIT      = 8,   // EXIT       — only where a launcher takes the process back
@@ -252,7 +252,7 @@ inline int project_row_max_column(ProjectRow row) {
         case ProjectRow::PROJECT: return 4;   // SAVE | COPY | LOAD | NEW
         case ProjectRow::SYSTEM: return 2;
         case ProjectRow::EXPORT:  return 3;   // MIX | STEMS | MIDI
-        case ProjectRow::COMPACT: return 2;   // SEQ | INST
+        case ProjectRow::COMPACT: return 3;   // SEQ | INST | DUPS
         // ⚠️ TAP is a cell of its own: on the value cell every A+UP would count as a tap.
         case ProjectRow::TEMPO:   return 2;   // the value | TAP
         default:                  return 1;

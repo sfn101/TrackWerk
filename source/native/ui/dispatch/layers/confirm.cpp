@@ -3,6 +3,7 @@
 
 #include "ui/dispatch/dispatch_common.h"
 
+#include "songcore/project_ops.h"
 #include "ui/lifecycle.h"        // the crash-recovery autosave — clear / load
 
 #include <algorithm>
@@ -61,6 +62,17 @@ void InputDispatcher::confirm_accept() {
             const int failed = host_.last_media_load().failed;
             set_status(s_, failed > 0 ? "CLEANED: " + std::to_string(failed) + " MISSING" : "INST CLEANED",
                        failed == 0);
+            break;
+        }
+
+        case ConfirmDialogState::Kind::MERGE_DUPS: {
+            const auto before = SequenceHistory::take(host_.project(), -1);
+            const songcore::DupCounts n =
+                songcore::merge_duplicates(host_.edit_project(), s_.currentPhrase, s_.currentChain);
+            seqHistory_.record(before, host_.project());   // SELECT+UP on SONG brings it all back
+            mark_modified();
+            set_status(s_, "MERGED " + std::to_string(n.phrases) + " PHRASES, " +
+                           std::to_string(n.chains) + " CHAINS", true);
             break;
         }
 

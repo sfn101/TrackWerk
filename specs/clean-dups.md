@@ -26,13 +26,16 @@ pools have room again, and the song sounds exactly the same.
 
 - A phrase with `PRB` or `NTH` anywhere: their draws and pass counts use the phrase's own number (`effects.h`
   `prb_salt`, `scheduler.cpp` `phrasePasses`).
-- A phrase with `CHA`, `RND` or `RNL`, until a test shows their randomness doesn't depend on the phrase number. The
-  build checks this in `scheduler.cpp`; if it doesn't, these are merged too and the spec is updated.
+- `CHA`, `RND` and `RNL` phrases DO merge: their draws come from the track's random stream (`scheduler.cpp`
+  `rng_int`), not from the phrase number. Checked when built.
 - A chain whose phrases didn't merge stays as it is.
 - A phrase or chain that a `HOP`/`THO` target, the LIVE queue or the cursor's open screen refers to by number keeps
   its number (it is the lowest copy, or it is left out).
 
 ## Undo
+
+*(default)* "Open screen" means the phrase and chain last opened (`currentPhrase`, `currentChain`): a duplicate among
+them is left alone. Factory-empty phrases and chains without a phrase are not counted.
 
 COMPACT DUPS is one step of the song undo (`ui/sequence_history.h`: the grid, chains and phrases), so SELECT+UP on
 SONG brings everything back. If the history can't hold it, the confirm box adds `SAVE FIRST?` as the other COMPACT

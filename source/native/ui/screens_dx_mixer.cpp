@@ -1,0 +1,81 @@
+#include "ui/screens_dx_parts.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "ui/helpers.h"
+#include "ui/mixer_cell_layout.h"
+#include "ui/modules/mixer.h"
+#include "ui/song_pointer.h"
+
+namespace pt::ui {
+
+namespace {
+
+// Faders and meters share one scale, -42 to +6 dB, so a setting and its level read against each other.
+float scale_of_gain(float gain) {
+    return (std::clamp(20.f * std::log10(std::max(gain, .00001f)), -42.f, 6.f) + 42.f) / 48.f;
+}
+
+}  // namespace
+
+void draw_mixer_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeParts& p) {
+    constexpr int TRACKS = 8;
+    const songcore::Project& project = *s.project;
+    const int row = s.mixerMasterRow, column = s.mixerCursorColumn;
+    const MixerCell cur = mixer_cell_at(row, column);
+    const int shown = column < TRACKS && row == 0 ? column : -1, tint = std::max(0, shown);
+    const Rect r = p.frame(c, l, "MIXER", shown, sidebar_info(s, 4));
+    if (cur == MixerCell::MASTER_VOL) {
+        const std::string hint = "A CLEAR  L+A TRIM";
+        p.key_hints(c, l, hint, r.x + r.w - l.px(8) - p.text_width(l, hint, 12), l.px(24));
+    }
+    const int right = r.x + r.w - l.px(4), allW = l.px(48), gap = l.px(6);
+    const int cw = (right - r.x - allW - l.px(18)) / TRACKS, top = r.y + l.px(2), h = l.px(312);
+
+    const auto strip = [&](int index, const std::string& name, int x, int w, int volume, const float* peaks, bool audible, bool cursor) {
+        ChannelStrip st;
+        st.name = name;
+        st.value = hex2(volume);
+        st.note = cursor || index < 0 ? mixer_fader_db(volume) : "";
+        const float gain = songcore::hex_to_float(volume);
+        st.fader = gain > 0.f ? scale_of_gain(gain) : 0.f;
+        for (int k = 0; k < 2; ++k) st.level[k] = audible && peaks && peaks[k] > 0.f ? scale_of_gain(peaks[k]) : 0.f;
+        st.audible = audible;
+        st.cursor = cursor;
+        st.track = index;
+        p.channel_strip(c, l, st, x, top, w, h);
+    };
+    for (int t = 0; t < TRACKS; ++t)
+        strip(t, std::to_string(t + 1), r.x + t * cw, cw - gap, project.tracks[static_cast<size_t>(t)].volume, s.trackPeaks + t * 2,
+              songcore::track_audible(project, t) && songcore::dry_audible(project), cur == MixerCell::TRACK_VOL && column == t);
+    strip(-1, "ALL", right - allW, allW, project.masterVolume, s.masterPeaks, true, cur == MixerCell::MASTER_VOL);
+
+    int y = top + l.px(318);
+    p.section(c, l, "MASTER", r.x, y, right - r.x, tint);
+    y += l.px(17);
+    const int pw = (right - r.x + l.px(8)) / 3, w = pw - l.px(16);
+    const auto cell = [&](int at, const char* label, const std::string& value, float bar, bool cursor) {
+        p.control(c, l, label, value, r.x + at % 3 * pw, y + at / 3 * l.px(25), w, bar, cursor, tint);
+    };
+    const bool ott = project.masterBusFx == 0;
+    const int depth = ott ? project.ottDepth : project.dustDepth;
+    const auto part = [](int v) { return float(v) / 255.f; };
+    cell(0, "REVERB", hex2(project.reverbWet), part(project.reverbWet), cur == MixerCell::REV_WET);
+    cell(1, "DELAY", hex2(project.delayWet), part(project.delayWet), cur == MixerCell::DLY_WET);
+    cell(2, "EQ", project.masterEqSlot < 0 ? "--" : hex2(project.masterEqSlot), -1.f, cur == MixerCell::MASTER_EQ);
+    cell(3, ott ? "OTT" : "DUST", hex2(depth), part(depth), cur == MixerCell::MASTER_FX);
+    cell(4, "LIMITER", hex2(project.limiterPreGain), part(project.limiterPreGain), cur == MixerCell::LIMITER);
+    cell(5, "MIX", hex2(project.masterVolume), part(project.masterVolume), cur == MixerCell::MASTER_VOL);
+
+    // Since the last CLEAR (A on MIX).
+    const float peak = std::max(s.masterMaximum[0], s.masterMaximum[1]);
+    const std::string loud = mixer_peak_db(peak), room = mixer_headroom(s.limiterInputMaximum);
+    const bool number = !room.empty() && std::isdigit(static_cast<unsigned char>(room.back()));
+    const std::string left = "LOUDEST " + loud + (loud == "--" || loud == "OVER" ? "" : " DB"), rest = number ? "ROOM LEFT " + room + " DB" : room;
+    y += l.px(57);
+    p.text(c, l, left, r.x, y, l.label_ink(), 12);
+    p.text(c, l, rest, right - p.text_width(l, rest, 12), y, l.label_ink(), 12);
+}
+
+}  // namespace pt::ui

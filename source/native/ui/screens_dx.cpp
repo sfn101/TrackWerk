@@ -5,23 +5,10 @@
 
 #include "ui/helpers.h"
 #include "ui/look_dx.h"
+#include "ui/screens_dx_parts.h"
 #include "ui/song_pointer.h"
 
 namespace pt::ui {
-
-namespace {
-
-constexpr int FX = 3;   // effects of a phrase step
-constexpr int ROWS = 16, SONG_ROWS = 256;   // SONG_ROWS: hex2 row numbers, as the old SONG editor *(default)*
-
-struct Ctx {
-    Canvas& c;
-    const AppState& s;
-    DxLook l;
-    const ThemeParts& p;
-    Rect r;
-    int rowH, cellH, y0;
-};
 
 SidebarInfo sidebar_info(const AppState& s, int screen) {
     SidebarInfo si;
@@ -37,25 +24,30 @@ SidebarInfo sidebar_info(const AppState& s, int screen) {
     return si;
 }
 
-CellState state_of(const AppState& s, int row, int col, bool cursor, bool empty, bool playing) {
+CellState dx_cell_state(const AppState& s, int row, int col, bool cursor, bool empty, bool playing) {
     if (cursor) return CellState::CURSOR;
     if (s.selection_mode() && s.is_cell_selected(row, col)) return CellState::SELECTED;
     if (playing) return CellState::PLAYING;
     return empty ? CellState::EMPTY : CellState::NORMAL;
 }
 
+namespace {
+
+constexpr int FX = 3;   // effects of a phrase step
+constexpr int ROWS = 16, SONG_ROWS = 256;   // SONG_ROWS: hex2 row numbers, as the old SONG editor *(default)*
+
 int transpose_of(const songcore::Chain& ch, int i) {
     return i < static_cast<int>(ch.transposeValues.size()) ? static_cast<int8_t>(ch.transposeValues[static_cast<size_t>(i)]) : 0;
 }
 
 // Up at the right of the title line, down under the last row; `w`: the grid's width.
-void scroll_tabs(Ctx& x, int first, int total, int w) {
+void scroll_tabs(DxScreen& x, int first, int total, int w) {
     const int px = x.r.x + w - x.l.px(50);
     if (first > 0) x.p.scroll_tab(x.c, x.l, hex2(first - 1), '^', px, x.l.px(18));
     if (first + ROWS < total) x.p.scroll_tab(x.c, x.l, hex2(first + ROWS), 'v', px, x.y0 + ROWS * x.rowH + x.l.px(4));
 }
 
-void draw_song(Ctx& x) {
+void draw_song(DxScreen& x) {
     const AppState& s = x.s;
     const DxLook& l = x.l;
     const int first = std::clamp(s.songScrollPosition, 0, SONG_ROWS - ROWS);
@@ -71,7 +63,7 @@ void draw_song(Ctx& x) {
             const int id = row < static_cast<int>(refs.size()) ? refs[static_cast<size_t>(row)] : -1;
             const bool playing = s.isPlaying && s.playheads[t].songRow == row && id >= 0;
             x.p.cell(x.c, l, id < 0 ? "--" : hex2(id), col(t), y, cellW, x.cellH,
-                     state_of(s, row, t + 1, row == s.cursorRow && t == s.cursorColumn - 1, id < 0, playing), t);
+                     dx_cell_state(s, row, t + 1, row == s.cursorRow && t == s.cursorColumn - 1, id < 0, playing), t);
         }
     }
     scroll_tabs(x, first, SONG_ROWS, l.px(490));
@@ -99,7 +91,7 @@ Fx effect_of(const songcore::PhraseStep& st, int f) {
     return f == 0 ? Fx{st.fx1Type, st.fx1Value} : f == 1 ? Fx{st.fx2Type, st.fx2Value} : Fx{st.fx3Type, st.fx3Value};
 }
 
-void draw_chain(Ctx& x) {
+void draw_chain(DxScreen& x) {
     const AppState& s = x.s;
     const DxLook& l = x.l;
     const songcore::Chain& ch = s.project->chains[static_cast<size_t>(s.currentChain)];
@@ -115,8 +107,8 @@ void draw_chain(Ctx& x) {
         if (s.isPlaying) for (const TrackPlayhead& ph : s.playheads) playing |= ph.chainId == ch.id && ph.chainRow == i;
         x.p.row_label(x.c, l, hex1(i), x.r.x, y, l.px(20), i % 4 == 0, i == s.cursorRow, playing);
         x.p.cell(x.c, l, ref < 0 ? "--" : hex2(ref), cx, y, l.px(52), x.cellH,
-                 state_of(s, i, 1, i == s.cursorRow && s.cursorColumn == 1, ref < 0, false), track);
-        const CellState ts = state_of(s, i, 2, i == s.cursorRow && s.cursorColumn == 2, ref < 0, false);
+                 dx_cell_state(s, i, 1, i == s.cursorRow && s.cursorColumn == 1, ref < 0, false), track);
+        const CellState ts = dx_cell_state(s, i, 2, i == s.cursorRow && s.cursorColumn == 2, ref < 0, false);
         x.p.cell(x.c, l, ref < 0 ? "--" : hex2(tsp & 0xFF), tx, y, l.px(48), x.cellH, ts == CellState::NORMAL && !tsp ? CellState::SOFT : ts, track);
         if (ref >= 0) x.p.signed_bar(x.c, l, tsp, ax, y, x.cellH, l.px(50), l.px(82), track);
     }
@@ -148,7 +140,7 @@ void draw_chain(Ctx& x) {
     }
 }
 
-void draw_phrase(Ctx& x) {
+void draw_phrase(DxScreen& x) {
     const AppState& s = x.s;
     const DxLook& l = x.l;
     const songcore::Phrase& ph = s.project->phrases[static_cast<size_t>(s.currentPhrase)];
@@ -168,7 +160,7 @@ void draw_phrase(Ctx& x) {
         bool playing = false;
         if (s.isPlaying) for (const TrackPlayhead& h : s.playheads) playing |= h.phraseId == ph.id && h.step == i;
         const auto state = [&](int k, bool empty, bool repeats) {
-            const CellState st2 = state_of(s, i, k, i == s.cursorRow && s.cursorColumn == k, empty, false);
+            const CellState st2 = dx_cell_state(s, i, k, i == s.cursorRow && s.cursorColumn == k, empty, false);
             return st2 == CellState::NORMAL && repeats ? CellState::SOFT : st2;
         };
         x.p.row_label(x.c, l, hex1(i), x.r.x - l.px(3), y, l.px(21), i % 4 == 0, i == s.cursorRow, playing, true);
@@ -193,17 +185,20 @@ void draw_song_dx(Canvas& c, const AppState& s, const DxLook& l) {
     SidebarInfo si = sidebar_info(s, 0);
     si.subtitle = s.project->name;
     const Rect r = p.frame(c, l, "SONG", -1, si);
-    Ctx x{c, s, l, p, r, l.px(22), l.px(19), r.y + l.px(24)};
+    DxScreen x{c, s, l, p, r, l.px(22), l.px(19), r.y + l.px(24)};
     draw_song(x);
 }
 
 bool draw_screen_dx(Canvas& c, const AppState& s) {
     if (!s.project || s.settings.look == LOOK_OLD) return false;
     const ScreenType sc = s.currentScreen;
-    if (sc != ScreenType::SONG && sc != ScreenType::CHAIN && sc != ScreenType::PHRASE) return false;
     DxLook l = make_look(s.settings);
     c.set_palette_font(l.pal.font);
     const ThemeParts& p = theme_parts(l.kind);
+    if (sc == ScreenType::INSTRUMENT) return draw_instrument_dx(c, s, l, p), true;
+    if (sc == ScreenType::TABLE) return draw_table_dx(c, s, l, p), true;
+    if (sc == ScreenType::MIXER) return draw_mixer_dx(c, s, l, p), true;
+    if (sc != ScreenType::SONG && sc != ScreenType::CHAIN && sc != ScreenType::PHRASE) return false;
     const int screen = sc == ScreenType::SONG ? 0 : sc == ScreenType::CHAIN ? 1 : 2;
     const char* name = sc == ScreenType::SONG ? "SONG" : sc == ScreenType::CHAIN ? "CHAIN" : "PHRASE";
     const int id = sc == ScreenType::CHAIN ? s.currentChain : sc == ScreenType::PHRASE ? s.currentPhrase : -1;
@@ -213,7 +208,7 @@ bool draw_screen_dx(Canvas& c, const AppState& s) {
     // SONG's columns are the tracks: its title carries the song's name instead.
     const std::string title = id >= 0 ? std::string(name) + " " + hex2(id) : name;
     Rect r = p.frame(c, l, title, sc == ScreenType::SONG ? -1 : track, si);
-    Ctx x{c, s, l, p, r, l.px(22), l.px(19), r.y + l.px(24)};
+    DxScreen x{c, s, l, p, r, l.px(22), l.px(19), r.y + l.px(24)};
     if (sc == ScreenType::SONG) draw_song(x);
     else if (sc == ScreenType::CHAIN) draw_chain(x);
     else draw_phrase(x);

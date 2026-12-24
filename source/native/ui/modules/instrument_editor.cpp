@@ -100,6 +100,15 @@ std::string shown_upper(std::string v) {
     return v;
 }
 
+const char* type_text(const Instrument& ins) {
+    switch (ins.instrumentType) {
+        case InstrumentType::SOUNDFONT: return "SOUNDFONT";
+        case InstrumentType::EXTERNAL:  return "EXTERNAL";
+        case InstrumentType::SAMPLER:   break;
+    }
+    return ins.sampleFilePath && studio::uri_code(ins.sampleFilePath->c_str()) >= 0 ? "SYNTH" : "SAMPLER";
+}
+
 std::string cell_text(Cell cell, int cc_slot_index, const InstrumentEditorState& s) {
     const Instrument& ins = s.instrument;
     switch (cell) {
@@ -166,6 +175,13 @@ std::string cell_text(Cell cell, int cc_slot_index, const InstrumentEditorState&
 }
 
 }  // namespace
+
+std::string instrument_cell_label(Cell cell, int cc) { return cell_label(cell, cc); }
+std::string instrument_cell_text(Cell cell, int cc, const InstrumentEditorState& s) {
+    // The column holds eight small letters beside TYPE.
+    if (cell == Cell::TYPE && s.instrument.instrumentType == InstrumentType::SOUNDFONT) return "SF2";
+    return cell == Cell::TYPE ? type_text(s.instrument) : cell_text(cell, cc, s);
+}
 
 // ─── Draw ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -276,13 +292,7 @@ void InstrumentEditorModule::draw_type_load_row(Canvas& c, int x, int y, int nam
     const bool c2 = onRow && cursor_column == 2;
     const bool c3 = onRow && cursor_column == 3;
 
-    // Lowercase, as the other cycling cells here.
-    const char* typeText = ins.sampleFilePath&&studio::uri_code(ins.sampleFilePath->c_str())>=0?"SYNTH":"SAMPLER";
-    switch (type) {
-        case InstrumentType::SOUNDFONT: typeText = "SOUNDFONT"; break;
-        case InstrumentType::EXTERNAL:  typeText = "EXTERNAL";  break;
-        case InstrumentType::SAMPLER:   break;
-    }
+    const char* typeText = type_text(ins);
 
     c.draw_text("TYPE", name_x, textY, c1 ? cursor_mark_ink(t) : t.textParam, CHAR_SPACING, FONT_SCALE);
     draw_cursor_cell(c, typeText, x + TRIPLE_V1, textY, c1, t.textValue, t);

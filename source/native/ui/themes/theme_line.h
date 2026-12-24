@@ -25,7 +25,9 @@ public:
     void value_bar(Canvas& c, const DxLook& l, int x, int y, int w, float fraction, int track) const override;
     void control(Canvas& c, const DxLook& l, const std::string& label, const std::string& value, int x, int y, int w,
                  float bar, bool cursor, int track) const override;
-    void section(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w) const override;
+    void channel_strip(Canvas& c, const DxLook& l, const ChannelStrip& s, int x, int y, int w, int h) const override;
+    void button(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int h, bool cursor, int track) const override;
+    void section(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int track) const override;
     void scroll_tab(Canvas& c, const DxLook& l, const std::string& s, char dir, int x, int y) const override;
     void picture_box(Canvas& c, const DxLook& l, int x, int y, int w, int h, const std::string& title) const override;
     void meter(Canvas& c, const DxLook& l, int x, int y, int w, int h, float v, int track) const override;

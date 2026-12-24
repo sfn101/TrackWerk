@@ -8,6 +8,7 @@
 #include "ui/style.h"
 #include "ui/scene_layout.h"
 #include "ui/modules/instrument_editor.h"
+#include "ui/mixer_cell_layout.h"
 
 #include <cmath>
 #include <cstdint>
@@ -15,6 +16,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <set>
 #include <algorithm>
 #include <map>
 #include <memory>
@@ -71,6 +73,12 @@ std::vector<Shot> shots() {
         ins.instrumentType = songcore::InstrumentType::SOUNDFONT;
         ins.soundfontPath = std::string("bank.sf2");
         s.sfPresetName = "GRAND PIANO"; s.sfPresetCount = 128;
+    });
+    screen("instrument-external", ScreenType::INSTRUMENT, [](AppState& s) {
+        s.currentInstrument = 122;
+        auto& ins = s.project->instruments[122];
+        ins.instrumentType = songcore::InstrumentType::EXTERNAL;
+        ins.name = "BASS STATION";
     });
     screen("table", ScreenType::TABLE);
     screen("groove", ScreenType::GROOVE);
@@ -203,13 +211,22 @@ void check_line(const std::vector<Canvas::TextMark>& log, const Canvas& canvas, 
     }
 }
 
+// The screens the new look draws itself.
+bool line_shot(const std::string& name) {
+    for (const char* start : {"song", "chain", "phrase", "instrument", "table", "mixer"})
+        if (name.rfind(start, 0) == 0) return name != "phrase-step";
+    return false;
+}
+
 // The new look's screens. Those the earlier themes draw too come from shots().
 std::vector<Shot> dx_shots() {
     std::vector<Shot> all;
-    for (const Shot& shot : shots())
-        for (const char* name : {"song", "song-play", "chain", "phrase", "project", "project-low", "settings", "settings-low", "dialog-confirm", "dialog-choice",
+    for (const Shot& shot : shots()) {
+        if (line_shot(shot.name)) all.push_back(shot);
+        for (const char* name : {"project", "project-low", "settings", "settings-low", "dialog-confirm", "dialog-choice",
                                  "dialog-long", "dialog-m8", "dialog-render", "dialog-rendering", "dialog-qwerty"})
             if (shot.name == name) all.push_back(shot);
+    }
     const auto add = [&](const char* name, ScreenType screen, std::function<void(AppState&)> more) {
         all.push_back({name, [=](AppState& s) { s.currentScreen = screen; more(s); }});
     };
@@ -426,6 +443,37 @@ int main(int argc, char** argv) {
         }
     }
 
+    // The new look's INSTRUMENT page: the D-pad reaches every setting the earlier look has.
+    for (const auto type : {songcore::InstrumentType::SAMPLER, songcore::InstrumentType::SOUNDFONT, songcore::InstrumentType::EXTERNAL}) {
+        std::set<std::pair<int, int>> seen;
+        std::vector<InstrumentCursor> open{{0, 1}};
+        while (!open.empty()) {
+            const InstrumentCursor at = open.back();
+            open.pop_back();
+            if (!seen.insert({at.row, at.column}).second) continue;
+            for (const auto& d : {std::pair{1, 0}, std::pair{-1, 0}, std::pair{0, 1}, std::pair{0, -1}}) open.push_back(instrument_grid_step(type, at, d.first, d.second));
+        }
+        for (int r = 0; r < instrument_row_count(type); ++r)
+            for (int i = 0; i < 3; ++i) {
+                const InstrumentRow row = instrument_row(type, r);
+                if (row.cells[i] != InstrumentCell::NONE)
+                    check(seen.count({r, instrument_row_column(row.kind, i)}) == 1, "INSTRUMENT type " + std::to_string(int(type)) + ": the D-pad reaches row " + std::to_string(r) + " cell " + std::to_string(i));
+            }
+    }
+
+    {   // and its MIXER
+        std::set<std::pair<int, int>> seen;
+        std::vector<MixerCursor> open{{0, 0}};
+        while (!open.empty()) {
+            const MixerCursor at = open.back();
+            open.pop_back();
+            if (!seen.insert({at.row, at.column}).second) continue;
+            for (const auto& d : {std::pair{1, 0}, std::pair{-1, 0}, std::pair{0, 1}, std::pair{0, -1}}) open.push_back(mixer_grid_step(at, d.first, d.second));
+        }
+        for (int r = 0; r < 4; ++r)
+            for (int col = 0; col < 9; ++col) check(mixer_cell_exists(r, col) == (seen.count({r, col}) == 1), "MIXER: the D-pad and cell " + std::to_string(r) + "," + std::to_string(col));
+    }
+
     // LINE: the new look's screens (square and wide, sidebar both sides, every palette).
     for (bool wide : {false, true}) {
         set_design_width(wide);
@@ -441,6 +489,9 @@ int main(int argc, char** argv) {
                     s.settings.keyBar = true;
                     s.settings.firstBeatDone = true;
                     s.settings.motion = MOTION_OFF;
+                    s.masterPeaks[0] = .7f; s.masterPeaks[1] = .6f;
+                    s.masterMaximum[0] = .7f; s.masterMaximum[1] = .6f; s.limiterInputMaximum = .7f;
+                    for (int i = 0; i < 16; ++i) s.trackPeaks[i] = .02f + i * .03f;
                     shot.set(s);
                     if (shot.name != "song") {   // playing, with transposes and effects: the marks an idle demo does not show
                         s.isPlaying = true;
@@ -457,6 +508,21 @@ int main(int argc, char** argv) {
                             steps[size_t(i)].fx1Type = songcore::FX_LAT; steps[size_t(i)].fx1Value = 0x40 + i;
                             steps[size_t(i + 1) % 16].fx3Type = songcore::FX_LAT; steps[size_t(i + 1) % 16].fx3Value = 0xA0 + i;
                         }
+                        for (auto& ins : project.instruments) {
+                            auto& m = ins.modSlots;
+                            m[0].type = songcore::ModType::LFO; m[0].dest = songcore::ModDest::VOLUME; m[0].amount = 0x40;
+                            m[1].type = songcore::ModType::AHD; m[1].dest = songcore::ModDest::FILTER_CUTOFF;
+                        }
+                        auto& rows = project.tables[size_t(s.currentTable)].rows;
+                        for (int i = 0; i < 16; i += 5) {
+                            rows[size_t(i)].transpose = tsp[(i / 5 + 4) % 8]; rows[size_t(i)].volume = 0x80 + i;
+                            rows[size_t(i)].fx1Type = songcore::FX_LAT; rows[size_t(i)].fx1Value = 0x40 + i;
+                            rows[size_t(i + 1) % 16].fx3Type = songcore::FX_LAT; rows[size_t(i + 1) % 16].fx3Value = 0xA0 + i;
+                        }
+                        s.tablePlaybackRows[0] = 4; s.tablePlaybackRows[1] = 7; s.tablePlaybackRows[2] = 1;
+                        if (shot.name == "table" && side == 2) { s.tableCursorRow = 5; s.tableCursorColumn = 4; }
+                        if (shot.name == "mixer" && side == 2) { s.mixerCursorColumn = 2; }
+                        if (shot.name.rfind("instrument", 0) == 0 && side == 2) s.instrumentCursorRow = 8;
                         if (shot.name == "phrase" && side == 2) { s.cursorRow = 3; s.cursorColumn = 5; }
                         if (shot.name == "chain" && side == 2) { s.cursorRow = 2; s.cursorColumn = 2; }
                     }

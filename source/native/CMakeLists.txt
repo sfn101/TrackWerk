@@ -526,6 +526,9 @@ add_library(pt-ui STATIC
         ui/screens_dx_sampler.cpp
         ui/screens_dx_settings.cpp
         ui/screens_dx_sounds.cpp
+        ui/screens_dx_instrument.cpp
+        ui/screens_dx_mixer.cpp
+        ui/screens_dx_table.cpp
         ui/themes/theme_line.cpp
         ui/themes/theme_tiles.cpp
         ui/themes/theme_field.cpp

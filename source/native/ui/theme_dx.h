@@ -58,6 +58,14 @@ struct SidebarInfo {
 // SOFT: a value that repeats the row above, or one shown for reading only.
 enum class CellState { NORMAL, EMPTY, CURSOR, SELECTED, PLAYING, DIM, SOFT };
 
+struct ChannelStrip {
+    std::string name, value, note;   // note: a few small words under the value, empty when there is nothing to say
+    float fader = 0.f;               // both 0 to 1 on one scale
+    float level[2] = {0.f, 0.f};     // left and right, the sound as it is
+    bool audible = true, cursor = false;
+    int track = -1;                  // -1: the whole mix
+};
+
 class ThemeParts {
 public:
     virtual ~ThemeParts() = default;
@@ -96,8 +104,12 @@ public:
     // A named setting: label left, value right, an optional bar under it.
     virtual void control(Canvas& c, const DxLook& l, const std::string& label, const std::string& value, int x, int y,
                          int w, float bar, bool cursor, int track) const = 0;
-    // A heading rule: "SHAPE ----------".
-    virtual void section(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w) const = 0;
+    // One MIXER track (or the whole mix): fader, level, value.
+    virtual void channel_strip(Canvas& c, const DxLook& l, const ChannelStrip& s, int x, int y, int w, int h) const = 0;
+    // A setting that opens something when pressed (LOAD, STUDIO), `h` high.
+    virtual void button(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int h, bool cursor, int track) const = 0;
+    // A heading rule: "SHAPE ----------", in the track's colour.
+    virtual void section(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int track = 0) const = 0;
     // "more this way": `9 >`, `0A v`; dir is one of '<', '>', '^', 'v'. Drawn at its own x, y.
     virtual void scroll_tab(Canvas& c, const DxLook& l, const std::string& s, char dir, int x, int y) const = 0;
     // A box for a picture (scope, chain under the cursor, meter).

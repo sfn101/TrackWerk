@@ -1064,7 +1064,7 @@ struct Lab {
         if (chordSlot < 0) { out.push_back(midi); return out; }
         const int value = (chordSlot << 4) | voicing;
         int semis[songcore::CHORD_MAX_NOTES];
-        const int n = songcore::chord_notes(value, midi, nullptr, 0, semis);
+        const int n = songcore::chord_notes(songcore::chord_shape(songcore::Chord(chordSlot)), value, midi, nullptr, 0, semis);
         for (int i = 0; i < n; ++i) if (midi + semis[i] >= 0 && midi + semis[i] < 128) out.push_back(midi + semis[i]);
         return out;
     }
@@ -4004,11 +4004,11 @@ void piano(Lab& lab) {
     ImGui::SetNextItemWidth(220);
     // shortcut: main has CHD's 16 built-in chords; follow the song's chord banks once chord-editor merges.
     const std::string chordLabel = lab.chordSlot < 0 ? std::string("Single notes")
-        : fmt("CHD %X: %s", lab.chordSlot, songcore::chord_name(lab.chordSlot << 4));
+        : fmt("CHD %X: %s", lab.chordSlot, songcore::Chord(lab.chordSlot).name.c_str());
     if (ImGui::BeginCombo("Chord", chordLabel.c_str())) {
         if (ImGui::Selectable("Single notes", lab.chordSlot < 0)) lab.chordSlot = -1;
         for (int sl = 0; sl < 16; ++sl)
-            if (ImGui::Selectable(fmt("CHD %X: %s", sl, songcore::chord_name(sl << 4)).c_str(), sl == lab.chordSlot))
+            if (ImGui::Selectable(fmt("CHD %X: %s", sl, songcore::Chord(sl).name.c_str()).c_str(), sl == lab.chordSlot))
                 lab.chordSlot = sl;
         ImGui::EndCombo();
     }

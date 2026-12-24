@@ -62,8 +62,10 @@ On CHAIN the strip shows only the melody of the phrase under the cursor, never a
 
 **TRANSIT's line, neat (the user, 2026-12-24: the first one looked crowded and sloppy):** 3 px wide, smooth edges, 45-degree
 bends halfway between notes so every stop sits on a flat piece, and no grid lines or cursor block behind the strip.
-Stops: solid dots 7 px across (A) or open circles 8 px across (B), the cursor's stop bigger and dark; the user picks.
-Round shapes and pills get the same smooth edges, which the app's canvas must learn. `neat-phrase.png`, `neat-chain.png`.
+Stops (the user's choice): PHRASE has open circles 8 px across, CHAIN solid dots 7 px across. The stop under the cursor
+keeps its ring in the track's colour and is filled dark, 11 px across; CHAIN's melody strip has no such stop, its row
+line does *(default)*. `transit-line-final.png`; the two versions before it: `neat-phrase.png`, `neat-chain.png`.
+Round shapes and pills get the same smooth edges, which the app's canvas must learn.
 
 **CHAIN, everything planned (`transit-chain-final.png`):** bank digit, phrase, transpose with its bar, hollow empty
 phrases, playing row, song row, strip, key bar, 16 tracks, the two maps. New there: wide mode's view of the

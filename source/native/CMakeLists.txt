@@ -1105,6 +1105,7 @@ target_compile_definitions(ptchord-editor-check PRIVATE PT_TREE="${CMAKE_CURRENT
  # Every folder synth renders, or says which of the user's files it lacks (specs/synth-lab-to-app.md).
  add_executable(ptfolder-synths-check ../tests/studio/folder_synths.cpp)
  target_link_libraries(ptfolder-synths-check PRIVATE pt-mutable)
+ target_compile_definitions(ptfolder-synths-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
  add_executable(ptshortcut-fixes-check ../tests/studio/shortcut_fixes.cpp)
  target_link_libraries(ptshortcut-fixes-check PRIVATE pt-ui)
  # The bundled demo songs and samples (ui/bundled_content.h), read from the tree's content/.

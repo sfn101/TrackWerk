@@ -21,6 +21,7 @@
 #include "ui/layout.h"
 #include "ui/studio.h"
 #include "studio/folder_synth.h"
+#include "studio/synths/clavinet/synth.h"
 #include "ui/live_resample.h"
 #include "ui/sample_granular_recording.h"
 #include "ui/modules/oscilloscope.h"   // WAVEFORM_SIZE
@@ -32,6 +33,7 @@
 #include "ui/demo_fx.h"
 #include "ui/scene_animation.h"
 
+#include "skin/assets.h"
 #include "skin/device_skin.h"
 #include "skin/skin.h"
 #include "skin/overlay.h"
@@ -1840,6 +1842,8 @@ int run(const AppConfig& cfg) {
     // Before the first folder synth is asked for: their data files and the user's ROMs live under it.
     studio::set_data_root(cfg.appRoot);
     studio::load_user_files();
+    if (!tw_synth_clavinet::set_bank(ptshell::read_asset("content/clav.bank")))
+        std::printf("CLAVINET: content/clav.bank is missing or damaged - its notes stay silent\n");
 
     // Before the project loads, so an EXTERNAL instrument is routed from its first note.
     host.set_midi_out(cfg.midiOut);

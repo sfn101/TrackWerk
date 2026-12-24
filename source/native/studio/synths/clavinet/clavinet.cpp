@@ -6,8 +6,11 @@
 // (E1..E7) and slides, vibrato and fine tune move its rate (4-point Hermite; 44.1 to 48 kHz only upsamples).
 #include "synth.h"
 
+#include <atomic>
 #include <cmath>
+#include <cstring>
 #include <new>
+#include <utility>
 
 #include "upstream/dsp.h"
 #include "upstream/hybrid_bank.h"
@@ -16,20 +19,13 @@
 namespace tw_synth_clavinet {
 namespace {
 
-// The bank image (synth.cmake writes it from bank/clav.bank), 16-byte aligned as HybridBank::attach needs.
-alignas(16) const uint64_t kImage[] = {
-#include "clavinet_bank.inc"
-};
-static_assert(sizeof(kImage) == pmp::kHybridClavBankSize, "bank/clav.bank is not the image of upstream/hybrid_clav_bank.h");
-struct Bank {
-    pmp::HybridBank bank;
-    Bank() {
-        if (!bank.attach(reinterpret_cast<const uint8_t*>(kImage), sizeof(kImage))) bank = pmp::HybridBank();
-    }
-};
+// The bank set_bank() accepted, or null: every note is silent. Published once and never freed, so the audio thread
+// reads it without a lock.
+std::atomic<const pmp::HybridBank*> gBank{nullptr};
 const pmp::HybridBank& bank() {
-    static const Bank b;
-    return b.bank;
+    static const pmp::HybridBank none;
+    const pmp::HybridBank* b = gBank.load(std::memory_order_acquire);
+    return b ? *b : none;
 }
 
 enum K { kVelocity, kHardness, kDecay, kUnison, kStretch, kDamper, kRelease, kSlowShare, kSlowT60, kLevel, kCount };
@@ -158,8 +154,26 @@ static_assert(sizeof(Voice) <= studio::kFolderVoiceBytes && alignof(Voice) <= 16
 
 }  // namespace
 
+bool set_bank(std::vector<std::uint8_t> file) {
+    if (gBank.load(std::memory_order_acquire)) return true;
+    if (file.size() != pmp::kHybridClavBankSize) return false;
+    static std::vector<std::uint8_t> image;
+    static pmp::HybridBank attached;
+    image = std::move(file);
+    // HybridBank::attach needs 16-byte alignment, which a 32-bit allocator doesn't promise.
+    if (reinterpret_cast<std::uintptr_t>(image.data()) % 16) image.resize(image.size() + 15);
+    const std::size_t skip = (16 - reinterpret_cast<std::uintptr_t>(image.data()) % 16) % 16;
+    if (skip) std::memmove(image.data() + skip, image.data(), pmp::kHybridClavBankSize);
+    if (!attached.attach(image.data() + skip, pmp::kHybridClavBankSize)) {   // checks its CRCs and every range
+        attached = pmp::HybridBank();
+        image = {};
+        return false;
+    }
+    gBank.store(&attached, std::memory_order_release);
+    return true;
+}
+
 const studio::FolderSynthInfo& info() {
-    bank();   // read the bank now, off the audio thread
     static const studio::FolderControl kControls[kCount] = {
         {"Velocity", "Strike", "", 200},       // 1..127, 100
         {"Hardness", "Strike", "%", 128},      // -200..+200 %: +100 = the timbre of 32 velocity steps harder
@@ -199,6 +213,7 @@ const studio::FolderSynthInfo& info() {
             [](void* memory) -> studio::FolderVoice* { return new (memory) Voice; },
         };
         s.ownsRelease = true;
+        s.missing = []() -> const char* { return bank().valid() ? nullptr : "CLAVINET'S SOUND FILE IS MISSING: INSTALL TRACKWERK AGAIN"; };
         return s;
     }();
     return i;

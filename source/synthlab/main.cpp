@@ -42,6 +42,7 @@
 #include "showroom.h"
 #include "vendor/tsf/tsf.h"
 #include "sdl/sdl-audio-engine.h"
+#include "skin/assets.h"
 #include "songcore/chords.h"
 #include "songcore/host.h"
 #include "studio/synth.h"
@@ -52,6 +53,7 @@
 #include "studio/synth_controls.h"
 #include "studio/synth_help.h"
 #include "studio/folder_synth.h"
+#include "studio/synths/clavinet/synth.h"
 #include "ui/app_state.h"
 #include "ui/fm_library.h"
 #include "ui/canvas.h"
@@ -7429,6 +7431,8 @@ int sf_compare(int argc, char** argv) {
 }
 
 int main(int argc, char** argv) {
+    if (!tw_synth_clavinet::set_bank(ptshell::read_asset("content/clav.bank")))
+        std::printf("CLAVINET: content/clav.bank is missing or damaged - its notes stay silent\n");
     // The showroom tools (specs/showroom.md): offline, no window, no Lab settings.
     if (argc > 2 && std::strcmp(argv[1], "--catalog") == 0) {
         showroom::LabInfo info;

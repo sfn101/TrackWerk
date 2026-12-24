@@ -600,7 +600,6 @@ void synth_page(Canvas& c,const AppState& s){
  const auto t=synth_theme(s);
  const bool live=studio_synth_live(s);
  const auto target=songcore::hex2(s.currentInstrument);
- const auto& group=studio_synth_model_groups()[studio_synth_model_group(s.studioModel)];
  const bool hasTarget=s.project&&s.currentInstrument>=0&&s.currentInstrument<int(s.project->instruments.size());
  studio_card(c,16,100,154,70,t,s.studioRow==0);
  label(c,"TARGET SLOT",28,108,t.textParam,130);
@@ -608,12 +607,25 @@ void synth_page(Canvas& c,const AppState& s){
  chip(c,live?"LIVE":"DRAFT",77,126,79,t,live);
  if(hasTarget)label(c,s.project->instruments[s.currentInstrument].name,28,153,t.textParam,130);
 
+ if(const auto* synth=studio::multi_engine_of(s.studioModel)){
+  // A multi-engine synth: its name, and its engine on a row of its own below.
+  const auto choice=[&](int y,int row,const char* title,const std::string& value,int width){
+   studio_card(c,180,y,444,33,t,s.studioRow==row);
+   label(c,title,194,y+10,t.textParam,92,12);
+   label(c,value,290,y+7,t.textValue,width,18);
+   label(c,"A: Choose",527,y+9,s.studioRow==row?t.rowCursor:t.textParam,86);
+  };
+  choice(100,1,"SYNTH MODEL",synth->name,130);
+  synth_diagram(c,s.studioModel,430,107,t.rowCursor,&s);
+  choice(137,kStudioEngineRow,synth->picker,studio::engine_name(s.studioModel),228);
+ }else{
  studio_card(c,180,100,444,70,t,s.studioRow==1);
  label(c,"SYNTH MODEL",194,108,t.textParam,132);
  label(c,"A: Choose",527,108,s.studioRow==1?t.rowCursor:t.textParam,86);
  label(c,studio::model_name(s.studioModel),194,128,t.textValue,322,20);
- label(c,studio::is_gravity_model(s.studioModel)?gravity_description(s.studioModel):model_blurb(s.studioModel)?model_blurb(s.studioModel):group.name,194,153,t.textParam,316);
+ label(c,studio::is_gravity_model(s.studioModel)?gravity_description(s.studioModel):model_blurb(s.studioModel)?model_blurb(s.studioModel):studio::synth_group_name(studio::synth_group(s.studioModel)),194,153,t.textParam,316);
  synth_diagram(c,s.studioModel,526,134,t.rowCursor,&s);
+ }
 
  studio_card(c,16,178,608,42,t,s.studioRow==2);
  label(c,"PRESET",28,191,t.textParam,75);
@@ -756,6 +768,45 @@ void sound_tabs(Canvas& c,const AppState& s,const Theme& t){
  }
 }
 
+// The engine list of a multi-engine synth: a header per type, lightest engine first, each with its CPU tier.
+void engine_list(Canvas& c,const AppState& s,const Theme& t){
+ const auto engines=studio_synth_engines(s.studioModel);
+ const int count=static_cast<int>(engines.size());
+ if(!count)return;
+ const int item=std::clamp(s.studioSynthPicker.item,0,count-1);
+ std::vector<int> lines;   // an engine's place in the list, or -1 for the header of the type that follows
+ int marked=0;
+ for(int i=0;i<count;++i){
+  if(!i||studio::synth_group(engines[i])!=studio::synth_group(engines[i-1]))lines.push_back(-1);
+  if(i==item)marked=static_cast<int>(lines.size());
+  lines.push_back(i);
+ }
+ studio_card(c,16,153,608,259,t);
+ constexpr int visible=8,rowH=25,top=159;
+ const int total=static_cast<int>(lines.size());
+ const int first=std::clamp(marked-visible/2,0,std::max(0,total-visible));
+ for(int n=first;n<std::min(total,first+visible);++n){
+  const int y=top+(n-first)*rowH;
+  if(lines[n]<0){
+   label(c,studio::synth_group_name(studio::synth_group(engines[lines[n+1]])),30,y+8,t.rowCursor,300,12);
+   c.fill_rect(30,y+rowH-2,580,1,with_alpha(t.textParam,.25f));
+   continue;
+  }
+  const int id=engines[lines[n]];
+  const bool focus=lines[n]==item;
+  if(focus){c.panel_rect(22,y,596,rowH-2,mix(t.rowEvery4th,t.rowCursor,.15f),t.rowCursor,4);c.mark_cursor(22,y,596,rowH-2);}
+  label(c,studio::engine_name(id),44,y+4,focus?t.rowCursor:t.textValue,330,14);
+  if(id==s.studioModel)label(c,"CURRENT",430,y+5,t.textParam,75,12);
+  label(c,studio::engine_cpu_name(studio::multi_engine_item(id)->cpu),548,y+5,t.textParam,62,12);
+ }
+ c.mark_scroll(20,22,top,596,visible*rowH,first*rowH);
+ const int id=engines[item];
+ if(studio::is_gravity_model(id))label(c,gravity_description(id),36,367,t.textParam,480,14);
+ else if(model_blurb(id))label(c,model_blurb(id),36,367,t.textParam,480,14);
+ label(c,std::to_string(item+1)+" / "+std::to_string(count),36,390,t.textParam,111);
+ synth_diagram(c,id,526,384,t.rowCursor);
+}
+
 void synth_picker_page(Canvas& c,const AppState& s){
  const auto t=synth_theme(s);
  const auto& picker=s.studioSynthPicker;
@@ -763,10 +814,11 @@ void synth_picker_page(Canvas& c,const AppState& s){
  const bool live=studio_synth_live(s);
  // A message (a use, a star, the preview level) takes the hint line, as on the Studio's pages.
  const bool focusHint=s.studioMessage.empty();
- const bool factoryTab=!model&&picker.tab!=SoundTab::MODEL;
+ const auto* multi=picker.mode==StudioSynthPickerMode::Engine?studio::multi_engine_of(s.studioModel):nullptr;
+ const bool factoryTab=!model&&!multi&&picker.tab!=SoundTab::MODEL;
  studio_card(c,16,100,608,44,t);
- label(c,model?"SYNTH MODEL":factoryTab?"SOUNDS":"PRESET",29,112,t.textValue,180,18);
- if(!model)label(c,factoryTab?"Factory instrument presets":studio::model_name(s.studioModel),165,115,t.textParam,285,14);
+ label(c,model?"SYNTH MODEL":multi?multi->picker:factoryTab?"SOUNDS":"PRESET",29,112,t.textValue,180,18);
+ if(!model)label(c,factoryTab?"Factory instrument presets":multi?multi->name:studio::model_name(s.studioModel),165,115,t.textParam,285,14);
  const std::string target="Slot "+songcore::hex2(s.currentInstrument)+(live?" / LIVE":" / DRAFT");
  label(c,target,481,116,t.rowCursor,128,12);
  if(model){
@@ -775,29 +827,29 @@ void synth_picker_page(Canvas& c,const AppState& s){
   const int familyX=railRight?446:16;
   const int modelX=railRight?16:202;
   studio_card(c,familyX,153,178,259,t);
-  // Eight families fit the card at 31 px; a ninth (Spectral) tightens the rows to 27 px, a tenth (Voice)
-  // to 25 px, an eleventh (Vintage) to 23 px.
+  // Eight families fit the card at 31 px; each one after tightens the rows, down to 19 px for thirteen.
   const int families=studio_synth_model_group_count();
-  const int familyStep=families>11?21:families>10?23:families>9?25:families>8?27:31;
+  const int familyStep=families>12?19:families>11?21:families>10?23:families>9?25:families>8?27:31;
   const int familyTop=families>10?158:161;   // eleven rows end 3 px above the card's lower edge
   for(int i=0;i<families;++i){
    const bool focus=i==picker.group;
    const int y=familyTop+i*familyStep;
    if(focus)c.panel_rect(familyX+6,y,166,familyStep-2,mix(t.rowEvery4th,t.rowCursor,.16f),t.rowCursor,4);
-   label(c,groups[i].name,familyX+14,y+7,focus?t.rowCursor:t.textValue,150,14);
+   label(c,groups[i].name,familyX+14,y+(familyStep<21?3:familyStep<23?5:7),focus?t.rowCursor:t.textValue,150,14);
   }
   studio_card(c,modelX,153,422,259,t);
   const auto& group=groups[picker.group];
   const int highlighted=studio_synth_group_model(group,picker.item);
   constexpr int visible=7;   // the eighth row would sit under the synth's label line
   const int first=std::clamp(picker.item-visible/2,0,std::max(0,group.count-visible));
-  const int active=sample_granular_studio(s)?kSampleGranularModel:s.studioModel;
+  const int active=sample_granular_studio(s)?kSampleGranularModel:studio_synth_entry(s.studioModel);
   for(int i=first;i<std::min(group.count,first+visible);++i){
    const int y=161+(i-first)*27;
    const int id=studio_synth_group_model(group,i);
    const bool focus=i==picker.item;
    if(focus){c.panel_rect(modelX+6,y,410,25,mix(t.rowEvery4th,t.rowCursor,.15f),t.rowCursor,4);c.mark_cursor(modelX+6,y,410,25);}
-   label(c,id==kSampleGranularModel?"Sample Granular":studio::model_name(id),modelX+20,y+5,focus?t.rowCursor:t.textValue,307,14);
+   const auto* synth=studio::multi_engine_of(id);
+   label(c,id==kSampleGranularModel?"Sample Granular":synth?synth->name:studio::model_name(id),modelX+20,y+5,focus?t.rowCursor:t.textValue,307,14);
    if(id==active)label(c,"CURRENT",modelX+338,y+6,t.textParam,65,12);
   }
   c.mark_scroll(20+16*picker.group,modelX+6,161,410,visible*27,first*27);   // one family's models slide
@@ -806,12 +858,16 @@ void synth_picker_page(Canvas& c,const AppState& s){
    label(c,"Load or crop the source in the Sample Granular editor.",modelX+20,225,t.textParam,383,12);
   }else{
    const std::string position=std::to_string(picker.item+1)+" / "+std::to_string(group.count);
-   if(studio::is_gravity_model(highlighted))label(c,gravity_description(highlighted),modelX+20,364,t.textParam,375,14);
+   if(studio::multi_engine_of(highlighted))label(c,studio::kMultiEngineInfo,modelX+20,364,t.textParam,383,12);
+   else if(studio::is_gravity_model(highlighted))label(c,gravity_description(highlighted),modelX+20,364,t.textParam,375,14);
    else if(model_blurb(highlighted))label(c,model_blurb(highlighted),modelX+20,364,t.textParam,300,14);
    label(c,position,modelX+20,390,t.textParam,111);
    synth_diagram(c,highlighted,modelX+324,384,t.rowCursor);
   }
   if(focusHint)label(c,"Left / Right: Group    Up / Down: Synth    R: Sample Granular",22,435,t.textParam,596);
+ }else if(multi){
+  engine_list(c,s,t);
+  if(focusHint)label(c,"Up / Down: Engine    A + Up / Down: Page",22,435,t.textParam,596);
  }else{
   sound_tabs(c,s,t);
   if(picker.tab==SoundTab::MODEL){
@@ -1047,6 +1103,7 @@ void draw_studio(Canvas& c,const AppState& s){
  const bool granular=sample_granular_studio(s);
  const char* synthHint=s.studioRow==1?"A: Choose model    A + Down: Sample Granular":
     s.studioRow==2?"A: Choose preset    A + Left / Right: Step presets":
+    s.studioRow==kStudioEngineRow?"A: Choose from the list    A + Left / Right: Step engines":
     s.studioRow==0?"A + arrows: Change target slot":
     s.studioRow==studio_synth_apply_row(s)?(s.studioSynthCompare.focused?
       "Left: Apply    A: Store or swap    A + Up: Store new A":"Right: A/B compare    A: Apply    Hold L: Audition"):

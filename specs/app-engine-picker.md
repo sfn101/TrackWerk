@@ -24,6 +24,17 @@ The Lab's `kMerged` (`synthlab/main.cpp:392`): PLAITS (ENGINE, 0-23), BRAIDS (SH
 - **CPU tiers:** the Lab measures CPU at run time (`measure_cpu`, `gCpu`). A new `synthlab --cpu-table` prints the tiers as C lines (silent, offline, no window), pasted once into `synth_groups.h`; run it again when an engine changes. The display order inside each type follows the same measure.
 - App: `studio_synth_model_groups` builds the MULTI-ENGINE group from the table and skips member engines in the purpose groups; the Studio page adds the ENGINE row and its list (`studio_view.cpp:598+` page, `:761+` picker drawing).
 
+## Decisions made while building *(default)*
+
+- **Tiers** are the cost of one voice relative to P VIRTUAL ANALOG on the same computer, so a slow or busy one prints the same: LIGHT under 2.2 times, MID under 3.5 times, HEAVY above (the measured costs have gaps there, so runs agree).
+- **Choosing the synth already in use** in the model picker keeps its engine; any other multi-engine synth loads its home engine.
+- **A + Left/Right on Synth Model** counts a multi-engine synth as one step.
+- **The list** shows the engine's description, its place (3 / 16) and CURRENT; A + Up/Down moves a page. A returns to the engine row, not to the presets.
+- **The engine row** stops at the first and last engine. Its row number (`kStudioEngineRow`) is out of the 0-6 range, so every other row keeps its number.
+- **On screen** the row takes the lower half of the Synth Model card, so the cards below keep their places and the page its height.
+- **An extra engine in a song** still belongs to its synth: the row shows it, and stepping goes to the offered engines.
+- **One filter** decides what is offered: `studio_synth_offered` (`studio_synth.cpp`). `extra-synths.md` adds the user's list there.
+
 ## File format and platforms
 
 - No format change: an instrument still saves its engine's own model number in `sampleFilePath` (`/@mutable/…`, `native/studio/synth.cpp:555-557`). Every song made before this sounds the same and opens on its engine.

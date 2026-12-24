@@ -492,7 +492,7 @@ int main(int argc, char** argv) {
         const std::string beforeB = r.bytes();
         r.open_browser(7);
         r.to_tab(SoundTab::PAD);
-        assert(s.soundLibrary.root == (homeB / kSoundPackFolder).string());
+        assert(fsys::path(s.soundLibrary.root) == homeB / kSoundPackFolder);   // as paths: Windows has two separators
         assert(pads().size() == 1 && pads()[0].key == bKey && pads()[0].family == "B Only");
         assert(s.soundLibrary.entries[static_cast<size_t>(SoundTab::ALL)].empty() ||
                s.soundLibrary.entries[static_cast<size_t>(SoundTab::ALL)].size() == 1);
@@ -528,7 +528,7 @@ int main(int argc, char** argv) {
         // The draw follows too: opened on PAD after a move, the first frame already shows the new pack.
         r.fs.folder = homeB.string();
         r.open_browser(7);
-        assert(s.studioSynthPicker.tab == SoundTab::PAD && s.soundLibrary.root == (homeB / kSoundPackFolder).string() &&
+        assert(s.studioSynthPicker.tab == SoundTab::PAD && fsys::path(s.soundLibrary.root) == homeB / kSoundPackFolder &&
                pads().size() == 1 && pads()[0].key == bKey);
         r.b();
         r.fs.folder.clear();

@@ -6,6 +6,7 @@
 #include "studio/punch.h"
 #include "studio/rack.h"
 #include "studio/synth.h"
+#include "studio/synth_groups.h"
 #include "studio/folder_synth.h"
 #include <algorithm>
 #include <cctype>
@@ -207,6 +208,13 @@ StudioHelpContent studio_help_quick_content(const AppState& s) {
                     "Hold L  Listen (slot unchanged)    A + Left / Right  Preview level",
                     "A  Use in this slot, A again keeps it    B  Undo and close",
                     "R  Star a factory sound    A + Up / Down  Page"}};
+            if (const auto* synth=studio::multi_engine_of(s.studioModel); synth && s.studioSynthPicker.mode==StudioSynthPickerMode::Engine)
+                return {std::string(synth->name)+" / "+synth->picker, {"Up / Down  Browse, by type, lightest first    A + Up / Down  Page",
+                    "Hold L  Audition    LIGHT, MID, HEAVY  CPU per voice",
+                    "A  Use it: its first preset loads    B  Return to Synth"}};
+            if (studio_synth_model_groups()[s.studioSynthPicker.group].name==studio::kMultiEngineGroupName)
+                return {"Multi-engine synths", {"One synth each, made of many engines", "A  Choose    Then pick its engine on the row under SYNTH MODEL",
+                    "Left / Right  Group    Up / Down  Synth    Hold L  Audition"}};
             return {"Synth models",
                 {"Left / Right  Group    Up / Down  Synth", "Hold L  Audition as you browse",
                  "A  Choose the highlighted item    B  Return to Synth"}};
@@ -217,6 +225,9 @@ StudioHelpContent studio_help_quick_content(const AppState& s) {
                  "A + arrows  Edit the focused value", "Hold R + Select  Audition the sample",
                  "R + Left / Right  Change parameter page"}};
         }
+        if (const auto* synth=studio::multi_engine_of(s.studioModel); synth && s.studioRow==kStudioEngineRow)
+            return {std::string(synth->name)+" / "+synth->picker, {"A + Left / Right  Step to the next engine",
+                "A  All its engines by type, with their CPU cost", "A new engine loads its first preset: its macros differ"}};
         return {"Synth / "+studio_synth_page_name(s), {"A on Model or Preset  Browse sounds",
             "A + arrows  Edit the focused value", "Hold L  Audition    R + Left / Right  Change page",
             "A on Apply  Link the draft to this instrument"}};
@@ -322,7 +333,7 @@ StudioHelpContent studio_help_content(const AppState& s,int topic,int page) {
     }
     if(page==0){
         switch(topic){
-        case 0:v={"Choose a target slot. Press A on SYNTH MODEL to browse groups.","PRESET: the model's presets, then Right for factory sounds by category.","Hold L to listen, A uses, B undoes. R stars a sound for FAV.","APPLY puts a draft into the slot. LIVE edits reach the linked slot.","On the bottom row, Right selects A/B. Press A to store sound A.","Edit the working sound B. Press A on A/B to swap while listening.","L + R + Start captures a WAV. With transport stopped, it holds the root."};break;
+        case 0:v={"Choose a target slot. Press A on SYNTH MODEL to browse groups.","MULTI-ENGINE synths: pick the engine on the row under SYNTH MODEL.","PRESET: the model's presets, then Right for factory sounds by category.","Hold L to listen, A uses, B undoes. R stars a sound for FAV.","APPLY puts a draft into the slot. LIVE edits reach the linked slot.","On the bottom row, Right selects A/B. Press A to store sound A.","Edit the working sound B. Press A on A/B to swap while listening.","L + R + Start captures a WAV. With transport stopped, it holds the root."};break;
         case 1:v={"FX Rack adds character to the mix. Choose a factory preset, then press A.","Adjust MODULE, MIX, COLOR, TEXTURE and FEEDBACK while listening.","The selected module determines how Color and Texture shape the effect.","ACTIVE switches the Studio processing path. Compare at a similar level.","USER SLOT plus SAVE CUSTOM / LOAD CUSTOM keeps your own FX settings.","The preset library also offers categorized effect starting points."};break;
         case 2:v={"Balance instruments and tracks before raising the master output.","Choose a master preset with A, then refine dynamics and tone.","Threshold and ratio control compression; attack and release shape its motion.","Output gain raises the result; peak ceiling limits final peaks.","Stereo width and high pass change the image and low-frequency content.","Save a custom slot and the project. Listen to an exported mix too."};break;
         case 3:v={"Eight banks contain 64 momentary effects; the visible grid has 4 x 2 pads.","Hold A to perform a pad. Release A to restore the mix.","L + R + Start starts/stops LIVE RESAMPLE from the main tracker or Studio.","This records internal output, including live synth edits and Punch.","In Punch: B + Down chooses Free or 1 / 2 / 4 / 8 bars (60-second cap).","Stop playback, then B + Up imports the take into a free slot for slicing."};break;

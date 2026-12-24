@@ -675,6 +675,8 @@ class FrameLoop {
     bool midiThru;
 
     Uint64 lastStatus = 0;
+    bool      loggedPlaying = false;   // what the last status line said
+    long long loggedLate    = -1;
 
     // The red status lines as last logged, so each failure is written once.
     std::string loggedStatus, loggedBrowserStatus;
@@ -1715,6 +1717,11 @@ void FrameLoop::print_status(Uint64 now) {
     if (!cfg.console || now - lastStatus < 1000) return;
 
     lastStatus = now;
+    const bool      playing = host.is_playing();
+    const long long late    = engineRef.getBlockTiming().lateBlocks;
+    if (!cfg.consoleIsTerminal && playing == loggedPlaying && late == loggedLate) return;
+    loggedPlaying = playing;
+    loggedLate    = late;
     const ui::TrackPlayhead& t0 = state.playheads[0];
     const AudioEngine::BlockTiming bt = engineRef.getBlockTiming();
     std::printf(

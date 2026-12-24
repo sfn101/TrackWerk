@@ -131,6 +131,12 @@ int main(int argc, char** argv) {
 
     // Resolve the regular session log after the earliest native-entry markers.
     const std::string appRoot = (argc > 3) ? argv[3] : ui::default_app_root();
+    // Asked before the session log takes stdout over.
+#ifdef _WIN32
+    const bool stdoutIsTerminal = false;   // a GUI process: the log file alone
+#else
+    const bool stdoutIsTerminal = isatty(STDOUT_FILENO) != 0;
+#endif
     log_startup_phase("opening session log");
     open_session_log(appRoot);
     log_startup_phase("session log ready");
@@ -251,6 +257,7 @@ int main(int argc, char** argv) {
 
     // A terminal, an ssh session or a PortMaster log — always somewhere to print to.
     cfg.console = true;
+    cfg.consoleIsTerminal = stdoutIsTerminal;
 
     // ⚠️ This main only — on Android the flag would also unlock portrait rotation (app.h).
     cfg.windowed = true;

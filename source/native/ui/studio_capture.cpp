@@ -1,3 +1,4 @@
+#include "ui/loop_render.h"
 #include "ui/studio.h"
 #include "ui/std_filesystem.h"
 #include "ui/live_resample.h"
@@ -37,6 +38,7 @@ void studio_capture_edit(AppState& s,int direction){
   if(s.studioRow==0&&direction<0)studio_capture_select_internal(s);
   return;
  }
+ if(s.studioRow==6&&v.internal_source()){s.loopBars=step_loop_bars(s.loopBars,direction);return;}
  if(s.studioRow==0){
   if(v.internal_source()&&direction>0)studio_capture_refresh(s);
   v.selected=std::clamp(v.selected+direction,0,std::max(0,int(v.inputs.size())-1));
@@ -136,7 +138,10 @@ void studio_capture_refresh(AppState& s,bool scanExternal){
 void studio_capture_action(AppState& s,songcore::SongcoreHost& host,AudioEngine& engine,FileSystem& fs){
  auto& v=s.capture;
  if(s.studioRow==6){
-  if(v.internal_source()){s.studioMessage="Monitor: external inputs only";return;}
+  if(v.internal_source()){
+   if(s.resampleView.active||s.resampleView.saving){s.studioMessage="Stop the resample first";return;}
+   s.pendingLoopRender=true;return;
+  }
   if(!s.captureBackend){s.studioMessage="External monitoring is unavailable";return;}
   v.monitor=!v.monitor;
   if(!s.captureBackend->set_monitor(v.monitor)){

@@ -163,6 +163,7 @@ enum class HelpTopic {
     PROJECT_COMPACT_SEQ,
     PROJECT_COMPACT_INST,
     PROJECT_COMPACT_DUPS,
+    PROJECT_COMPACT_FILES,
     PROJECT_SYSTEM,
     PROJECT_MIDI,
     PROJECT_EXIT,
@@ -897,7 +898,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "R+SELECT opens Studio SYNTH",
       "L+R held 1 s opens audio drivers"}},
     /* SCREEN_FILE_BROWSER */
-    {"FILE BROWSER", "A picks. SELECT+A renames,", "SELECT+B asks to delete.",
+    {"FILE BROWSER", "A picks. SELECT+A renames,", "SELECT+B moves to the trash.",
      {"Samples reopen the last folder,",
       "file and scroll with REMEMBER.",
       "REFRESH starts at Samples.",
@@ -916,7 +917,9 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "A on a long WAV: pick a part",
       "START plays the file you are on",
       "SELECT+A renames what you are on",
-      "SELECT+B asks to delete",
+      "SELECT+B deletes, to the trash",
+      "TRASH row: A restores, deletes",
+      "SELECT+B on TRASH empties it",
       "SELECT+R makes a new folder",
       "SELECT+A on a top folder: HOME",
       "SELECT+B on a top folder: forget",
@@ -1228,7 +1231,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
     /* INST_SOURCE_LOAD */
     {"LOAD: choose an instrument", "Opens samples, synths, presets", "and SoundFonts in one browser.",
      {"Choose Synthesizers to open",
-      "Studio, or Presets for a .pti.",
+      "Studio, or Presets (.pti .ptiz).",
       "Samples and Soundfonts jump to",
       "their folders. The file type",
       "picks the correct loader."},
@@ -1303,9 +1306,10 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
     {"SAVE: keep these settings", "Writes a preset file you can", "load into any instrument.",
      {"Saves all settings of this",
       "instrument to a preset file.",
-      "LOAD can then put them into any",
-      "instrument of any song."},
+      "SAMPLE: INCLUDE stores its",
+      "sample in it too (.ptiz)."},
      {"A opens the keyboard to name it",
+      "A+←/→ there: INCLUDE/PATH ONLY",
       "START on the keyboard saves",
       "SELECT+B on the keyboard cancels"}},
     /* INST_PRESET_LOAD */
@@ -1313,7 +1317,8 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"Opens the file browser on your",
       "saved presets. Loading one",
       "replaces all the settings of",
-      "this instrument."},
+      "this instrument. A .ptiz brings",
+      "its sample along."},
      {"A opens the file browser",
       "A there loads it, B goes back"}},
     /* INST_DRIVE */
@@ -1626,6 +1631,13 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "and chain last opened, stay.",
       "SELECT+UP on SONG undoes it."},
      {"A counts, then asks"}},
+    /* PROJECT_COMPACT_FILES */
+    {"FILE: trash unused audio", "Recordings, loops and samples", "that nothing plays.",
+     {"Checks every song and preset.",
+      "If one cannot be read, nothing",
+      "is moved. Files go to trash,",
+      "and the browser restores them."},
+     {"A lists the size, then asks"}},
     /* PROJECT_SYSTEM */
     {"SETTINGS: how the app works", "A opens the settings screen,", "B comes back here.",
      {"Display, buttons, help, theme",
@@ -3733,7 +3745,8 @@ inline HelpTopic project_cell_topic(int row, int column) {
             return column == 1 ? HelpTopic::PROJECT_EXPORT_MIX : column == 2 ? HelpTopic::PROJECT_EXPORT_STEMS : HelpTopic::PROJECT_EXPORT_MIDI;
         case ProjectRow::COMPACT:
             return column == 1 ? HelpTopic::PROJECT_COMPACT_SEQ
-                 : column == 2 ? HelpTopic::PROJECT_COMPACT_INST : HelpTopic::PROJECT_COMPACT_DUPS;
+                 : column == 2 ? HelpTopic::PROJECT_COMPACT_INST
+                 : column == 3 ? HelpTopic::PROJECT_COMPACT_DUPS : HelpTopic::PROJECT_COMPACT_FILES;
         case ProjectRow::SYSTEM:    return HelpTopic::PROJECT_SYSTEM;
         case ProjectRow::MIDI:      return HelpTopic::PROJECT_MIDI;
         case ProjectRow::EXIT:      return HelpTopic::PROJECT_EXIT;

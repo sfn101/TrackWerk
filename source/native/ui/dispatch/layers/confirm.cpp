@@ -65,6 +65,10 @@ void InputDispatcher::confirm_accept() {
             break;
         }
 
+        case ConfirmDialogState::Kind::CLEAN_FILES:
+            trash_unused_files();
+            break;
+
         case ConfirmDialogState::Kind::MERGE_DUPS: {
             const auto before = SequenceHistory::take(host_.project(), -1);
             const songcore::DupCounts n =

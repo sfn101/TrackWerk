@@ -139,5 +139,9 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           build/windows/native/Release/ptsong-bundles-check.exe "$env:RUNNER_TEMP/ptsong-bundles-check"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          build/windows/native/Release/ptpreset-bundles-check.exe "$env:RUNNER_TEMP/ptpreset-bundles-check"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          build/windows/native/Release/ptrender-and-files-check.exe "$env:RUNNER_TEMP/ptrender-and-files-check"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           build/windows/native/Release/ptfile-validation-check.exe "$env:RUNNER_TEMP/ptfile-validation-check"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

@@ -81,7 +81,7 @@ Press **A** on it. Android's own folder picker opens; pick a folder and confirm.
 Projects/  Samples/  Renders/  Soundfonts/  Themes/  Presets/
 ```
 
-`Presets/` holds what you save from inside a project: `Instruments/`, `Scales/`, `Grooves/`, `Reverbs/` and `Delays/`. Presets from a friend or a download can simply be dropped into `Presets/Inbox/` (over USB, with the app closed): at the next start each readable `.pti`, `.ptr`, `.ptd`, `.pts` or `.ptg` is moved to the matching folder; an existing preset of the same name is never overwritten (the new one becomes `Name_2`), and a file the app cannot read stays in the Inbox.
+`Presets/` holds what you save from inside a project: `Instruments/`, `Scales/`, `Grooves/`, `Reverbs/` and `Delays/`. Presets from a friend or a download can simply be dropped into `Presets/Inbox/` (over USB, with the app closed): at the next start each readable `.pti`, `.ptiz`, `.ptr`, `.ptd`, `.pts` or `.ptg` is moved to the matching folder; an existing preset of the same name is never overwritten (the new one becomes `Name_2`), and a file the app cannot read stays in the Inbox.
 
 Anything already in the folder is left exactly as it is — so if you have used PocketTracker before, pick your existing `Documents/PocketTracker` and every project, sample and theme is where it was.
 
@@ -897,6 +897,15 @@ own.
 | START | Preview highlighted audio (WAV / MP3 / FLAC / OGG / OPUS / M4A) or video file |
 
 The browser can also manage files — see [section 25](#25-file-management).
+
+### The trash
+
+Deleting with **SELECT+B** moves the file or folder into `.trash` in the TrackWerk folder. While it
+holds something, a **TRASH (count, size)** row sits at the top of the browser. **A** on it lists what
+was deleted; **A** on a line offers **RESTORE**, **DELETE FOREVER** or **CANCEL**. A file whose old
+place is taken comes back as `name_2`. **SELECT+B** on the TRASH row (or in the list) asks
+**EMPTY TRASH?**, which cannot be undone. Items older than 30 days are removed when the app starts.
+Files outside the TrackWerk folder are deleted at once, as before.
 
 A load that takes more than a moment puts a **LOADING** line across the top of the screen with the
 file's name and how far along it is. **B** stops it: nothing is loaded, and the slot keeps what it
@@ -1862,6 +1871,7 @@ Navigate here: **R+UP** from SONG or CHAIN.
 | CLEAN SEQ | Remove unused chains and phrases (with confirmation dialog). |
 | CLEAN INST | Remove unused instruments (with confirmation dialog). |
 | COMPACT — DUPS | Merge identical phrases, then identical chains, into the lowest-numbered copy, so the pools have room again and the song sounds the same. A box shows the count first, for example `MERGE: 12 PHRASES, 3 CHAINS` (A merges, B cancels); with nothing to merge it says `NO DUPLICATES`. Phrases must match in every step: note, volume, instrument and all commands (on or off); chains must name the same phrases with the same transposes. A phrase holding `PRB` or `NTH` is never merged (their results depend on the phrase number), and the phrase and chain you last had open keep their numbers. SELECT+UP on SONG, CHAIN or TABLE undoes the whole merge. |
+| COMPACT — FILE | Cleaning files: moves audio that no song or preset uses to the trash. It looks in `Samples/Recordings`, `Recordings`, `Samples/Resampled`, `Samples/Loops` and the open song's own folder. The box shows the count and size first, for example `UNUSED: 23 FILES, 412 MB` (A moves them, B cancels). A file named by any song or preset, the autosave or the open song counts as used; if one song or preset cannot be read, nothing is moved and its name is shown. |
 | SETTINGS | Open the SETTINGS screen (press A). |
 | MIDI | Open the MIDI screen (press A) — see [section 22](#22-midi-screen). |
 
@@ -3111,6 +3121,20 @@ name, because presets do not remember which file they came from. Whatever name y
 the name the instrument, scale, groove, reverb or delay row shows, and a saved theme becomes the
 active one.
 
+### Sharing a preset with its sample
+
+A `.pti` preset only remembers where its sample is, so on another machine it plays silence. When the
+instrument plays a sample or SoundFont, the SAVE PRESET keyboard shows a `SAMPLE:` line under
+ABORT/APPLY; **A + LEFT/RIGHT** switches it:
+
+- **INCLUDE** (the default) writes `<name>.ptiz`, one zip holding the preset (`preset.pti`) and the
+  sample (`samples/`). A SoundFont is cut down to the chosen patch when that is possible.
+- **PATH ONLY** writes the plain `.pti`.
+
+LOAD lists both. Loading a `.ptiz` copies its sample to `<home>/Samples/Presets/<preset name>/` (a
+folder of that name already there gets `_2`); a sample already unpacked there is reused. The `.ptiz`
+itself is never changed. You can also drop it in `Presets/Inbox/`.
+
 ### Project files
 
 - Format: `.twx` (JSON with a version field; `.ptp` songs from earlier builds do not open)
@@ -3171,6 +3195,15 @@ sample — handy for grabbing a sound straight from a clip without a separate co
 - `SysEx/`: DX7 voice banks (`.syx`) for the FM SYSEX and DX7 synths. Files are read in name order; up to 29 files are used (DX7 lists the first 24, after its 8 factory banks), unreadable or oversized ones are skipped.
 - `Presets/Lyrics/`: Froggy's lyric templates (`.txt`). The first look at an empty folder writes a few starter lines.
 - `Samples/Resampled/`: live resample takes, named `LiveTake_<time>_<n>.wav`.
+
+### Loop render
+
+In **Studio > RECORD** with the internal master as source, **LOOP RENDER** writes the song as a
+seamless loop. **Left/Right** picks 1, 2, 4, 8, 16 or 32 bars, **A** renders. It starts at the SONG
+cursor row (or the rows marked on SONG) and repeats them until the bars are full. What still rings at
+the end is added onto the start. A bar is four beats of the song's TEMPO. The WAV goes to
+`<home>/Samples/Loops/` with the tempo in its name and loop points, and loads into the first free
+instrument with LOOP on.
 
 ### Resampled instruments
 

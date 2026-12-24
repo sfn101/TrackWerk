@@ -205,9 +205,9 @@ void QwertyKeyboardOverlay::draw(Canvas& c, const QwertyKeyboardState& s, const 
 
     // The fill: the border grows outward from it (helpers.h).
     constexpr int BOXW = 470;
-    constexpr int BOXH = 228;
+    const     int BOXH = s.sampleMode < 0 ? 228 : 258;
     constexpr int BOXX = (DESIGN_W_4_3 - BOXW) / 2;
-    constexpr int BOXY = (DESIGN_H - BOXH) / 2;
+    const     int BOXY = (DESIGN_H - BOXH) / 2;
     constexpr int INNERX = BOXX + 5;
     constexpr int INNERW = BOXW - 10;
 
@@ -219,7 +219,7 @@ void QwertyKeyboardOverlay::draw(Canvas& c, const QwertyKeyboardState& s, const 
     constexpr int TEXTROW_OFF = 30;   // the edited text, below the field label
     constexpr int KEYROWS_OFF = 66;   // the first key row, below the edited text
     const int contentH = KEYROWS_OFF + (s.total_rows() - 1) * (CELLH + ROWGAP) + CELLH;
-    const int contentY = BOXY + (BOXH - contentH) / 2;
+    const int contentY = BOXY + (228 - contentH) / 2;
 
     // ── The header ──────────────────────────────────────────────────────────────────────────────
     const int labelW = static_cast<int>(s.fieldLabel.size()) * CHARW;
@@ -322,6 +322,11 @@ void QwertyKeyboardOverlay::draw(Canvas& c, const QwertyKeyboardState& s, const 
         const int         lw    = static_cast<int>(label.size()) * ACHARW;
         c.draw_text(label, btnX + (ABTNW - lw) / 2, actionRowY + (CELLH - 5 * AFS) / 2,
                     cursor ? cursor_cell_ink(t) : t.textParam, CS, AFS);
+    }
+    if (s.sampleMode >= 0) {
+        const std::string row = s.sampleMode == 0 ? "SAMPLE: INCLUDE" : "SAMPLE: PATH ONLY";
+        const int         rw  = static_cast<int>(row.size()) * ACHARW;
+        c.draw_text(row, BOXX + (BOXW - rw) / 2, actionRowY + CELLH + 12, t.textValue, CS, AFS);
     }
 }
 

@@ -73,14 +73,15 @@ void ProjectModule::draw(Canvas& c, int x, int y, const ProjectState& s) const {
 
     // ── A button row: PROJECT, EXPORT, COMPACT ───────────────────────────────────────────────────
     const auto button_row = [&](ProjectRow row, const char* name,
-                                std::initializer_list<const char*> options, int stride = 0) {
+                                std::initializer_list<const char*> options, int stride = 0, int gap = 0) {
         label(row, name);
         int optionX = valueX;
         int index   = 1;
         for (const char* option : options) {
             draw_cursor_cell(c, option, optionX, rowY(row) + TEXT_PADDING, on_cell(row, index),
                              t.textValue, t);
-            optionX += stride > 0 ? stride
+            optionX += gap > 0 ? Canvas::text_width(option, CHAR_SPACING, FONT_SCALE) + gap
+                     : stride > 0 ? stride
                                   : std::max(OPTION_W, Canvas::text_width(option, CHAR_SPACING, FONT_SCALE) + 16);
             ++index;
         }
@@ -128,7 +129,8 @@ void ProjectModule::draw(Canvas& c, int x, int y, const ProjectState& s) const {
     button_row(ProjectRow::EXPORT, "EXPORT", {"MIX", "STEMS", "MIDI"});
     if (s.isRendering) progress(ProjectRow::EXPORT, s.renderProgress);
 
-    button_row(ProjectRow::COMPACT, "COMPACT", {"SEQ", "INST", "DUPS"});
+    // Four words only fit packed: FILE ends 6 px inside the editor's edge.
+    button_row(ProjectRow::COMPACT, "COMPACT", {"SEQ", "INST", "DUPS", "FILE"}, 0, 12);
 
     button_row(ProjectRow::SYSTEM, "SYSTEM", {"SETTINGS", "STUDIO"});
 

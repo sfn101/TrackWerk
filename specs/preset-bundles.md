@@ -61,3 +61,11 @@ Nothing on the audio thread. Packing and unpacking run where SAVE PRESET and LOA
 ## Out of scope
 
 - Packing whole instrument folders or kits; presets for synths (they have no files).
+
+## As built
+
+- The row is a `SAMPLE:` line under the keyboard's ABORT/APPLY, not a cursor row: A+LEFT/RIGHT works from any key.
+  A types on its release while the line is shown. *(default)*
+- Built-in sounds count as present everywhere: no row, plain `.pti`. *(default)*
+- "Already there" compares the bytes, against files one folder deep in `Samples/Presets/`.
+- `Presets/Inbox/` takes `.ptiz` too. Sample credit sidecars (`.source.json`) are not packed.

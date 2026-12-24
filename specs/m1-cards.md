@@ -43,3 +43,47 @@ Numbers count from 0 within the card's own tables. Splits and samples are the sa
 - A key above a multisound's highest split: silent.
 
 **Not proven without a real card:** what words 3-7 hold, whether owners' dumps are low byte first (both orders are accepted), and whether any real card uses something this OS ignores. Samples are read as signed 16-bit at 31,250 Hz like the internal ones; the OS never looks at them, so that is inferred from the shared sample chip.
+
+## Program card layout
+
+Found by having the M1's OS format an invented blank RAM card and save to it. The dump is the card's 32 KB, one byte after another.
+
+| Bytes | Meaning | Status |
+|---|---|---|
+| 0-3 | "KORG" | Proven |
+| 4 | Format: 10 hex = 100 programs and 100 combis, 11 = 50 and 50 plus a sequence, 12 = sequence only | Proven |
+| 5 | 01 | Proven |
+| 29 on | 4 drum kits of 30 instruments, 10 bytes each: a split record. Bytes 0-1 are the sample's number; bit 15 set = the sound card's; FFFF = No Assign | Proven |
+| 4D9 on | Combis, 124 bytes each | Proven |
+| 3549 on (format 11: 1D11) | Programs, 143 bytes each, as in a dump | Proven |
+
+Bytes 6-28 are not mapped, so a card's bank uses a neutral global setup (master tune, scale). A card kit names a *sample*; ours looks up the drum sound that uses it.
+
+A program played directly from the card (C00) uses the M1's **internal** drum kits (proven). Our bank uses the card's own kits, as after loading the whole card into the M1 *(default)*. That the M1's LOAD brings the kits along is inferred.
+
+## Design
+
+- **Recognised by content**, never by name: the first six bytes, then every table. Either byte order for sound cards. Up to 2 MB is read; only the first 1 MB can be addressed.
+- **Beside the internal sounds.** Each sound card gets its own copy of the multisound, split and drum tables: internal entries first, unchanged, then the card's. Its samples stay in their own memory. The essential ROMs are never replaced or changed.
+- **A card per bank** *(default)*, where the M1 had one slot. A bank takes the card with its file's name, else the card with the same number after MSC, MPC or MCR, else the oldest file. The last is not used when both names have numbers and they differ.
+- **A card that arrives later** is linked on the next load. The bank is published again as a new copy; a held note keeps the old one and nothing is freed.
+- **Card missing:** as the hardware (above). Programs that lack a sound end in "(no card)", and so does the bank's label.
+- **Damaged files:** tables outside the file, or counts over the limits, refuse the card with a reason. A single sound that points outside the file is silent, and the report counts it.
+- **Audio thread:** reading and linking happen in the loader. The voice only follows pointers.
+
+## Limits
+
+16 sound cards *(default)*; 16 banks, as before; per card, the limits in the tables above.
+
+## Help
+
+- `synth_help.cpp`: the Bank row's text.
+- `manual-en.md`: "M1 sound cards", after PICO D5 and PICO M1.
+
+## Tests
+
+`ptm1-cards-check` (host check, Linux and Windows CI) invents a whole ROM set, two sound cards and a program card in which every sound is a sine of its own pitch, so it can tell by frequency what plays. It covers reading, both byte orders, cards cut anywhere, 1,500 damaged cards, linking, late arrival, a held note, missing cards and sounds, kits and the importer.
+
+## Out of scope
+
+Replace or Add, one joined program list, more than 16 banks, cards split over several chip files, a card's combis and sequences, writing cards.

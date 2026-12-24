@@ -437,7 +437,7 @@ void Engine::startVoice(int vi, int t, int osc, uint8_t note, uint8_t vel) {
     while (nE < 0) nE += 12;
 
     uint32_t start, loopA, end;
-    bool loop;
+    bool loop, card = false;
     int rootKey, cents, tune128, level, cutTrim, decay;
     int panCode = (tb.pan & 0x80) ? -1 : (tb.pan & 0x0F);
     if (mode == 2) {
@@ -449,6 +449,8 @@ void Engine::startVoice(int vi, int t, int osc, uint8_t note, uint8_t vel) {
         const uint8_t* ins = rom_.kits + kKitLen * kit + 7 * i;
         if (ins[0] == 0 || ins[0] > rom_.nDrums) return;
         const DrumSound& d = rom_.drums[ins[0]];
+        if (d.flags & kSilent) return;    // TrackWerk: not on the card
+        card = d.flags & kCard;
         start = d.start; loopA = d.loop; end = d.end; loop = d.flags & 1;
         tune128 = d.tune128;
         // Tune in 10-cent steps, split into a root key and a fine part.
@@ -462,13 +464,19 @@ void Engine::startVoice(int vi, int t, int osc, uint8_t note, uint8_t vel) {
         cutTrim = 0;
         panCode = ins[2] & 0x0F;          // drum programs always use the instrument pan
     } else {
-        const Multisound& ms = rom_.ms[clampi(osc ? p[P_MS2] : p[P_MS1], 0, 99)];
+        // TrackWerk: 100 and up is the sound card's; with no card the M1 plays the internal one 100 lower, and
+        // a card without that sound plays nothing (specs/m1-cards.md).
+        int msNo = osc ? p[P_MS2] : p[P_MS1];
+        if (!rom_.cardPcm && msNo >= 100) msNo = clampi(msNo - 100, 0, 99);
+        if (msNo >= rom_.nMs) return;
+        const Multisound& ms = rom_.ms[msNo];
         const Split* sp = nullptr;
         for (int i = 0; i < ms.count; ++i) {
             const Split& s = rom_.splits[ms.first + i];
             if (nE <= s.top) { sp = &s; break; }
         }
-        if (!sp) return;                  // keymap FF: no voice
+        if (!sp || (sp->flags & kSilent)) return;   // keymap FF: no voice
+        card = sp->flags & kCard;
         start = sp->start; loopA = sp->loop; end = sp->end;
         loop = sp->flags & 1;
         rootKey = (sp->flags & 2) ? note : sp->root;   // NT: root := played key
@@ -488,7 +496,8 @@ void Engine::startVoice(int vi, int t, int osc, uint8_t note, uint8_t vel) {
     v.note = note;
     v.vel = vel;
     v.nE = nE;
-    v.base = rom_.pcm + start;
+    v.pcm = card ? rom_.cardPcm : rom_.pcm;
+    v.base = v.pcm + start;
     v.endRel = (int32_t)(end - start);
     v.loopLen = (int32_t)(end - loopA);
     v.loop = loop && v.loopLen > 0;
@@ -757,7 +766,7 @@ void Engine::renderVoice(Voice& v, int frames) {
     const int32_t endRel = (int32_t)v.endRel;
     const int32_t L = (int32_t)v.loopLen;
     const bool loop = v.loop;
-    const int32_t below = -(int32_t)(base - rom_.pcm);   // first readable index
+    const int32_t below = -(int32_t)(base - v.pcm);   // first readable index
     // A loop is [loop, end): its period is end - loop, and the word at `end`
     // is not part of it -- the ROM repeats with exactly that period before the
     // end, and the word after it does not continue the loop. So a tap at the

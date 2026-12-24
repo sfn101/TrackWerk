@@ -59,7 +59,7 @@ def sync_directory(path):
         os.close(fd)
 
 
-def stage_copy(source, directory, expected, mode=0o755):
+def stage_copy(source, directory, expected, mode=0o755, program=True):
     fd, name = tempfile.mkstemp(prefix='.pte-program-', dir=directory)
     temp = Path(name)
     try:
@@ -75,7 +75,8 @@ def stage_copy(source, directory, expected, mode=0o755):
         except OSError as error:
             if error.errno not in (errno.EPERM, errno.ENOTSUP):
                 raise
-        elf_check(temp)
+        if program:
+            elf_check(temp)
         return temp
     except BaseException:
         temp.unlink(missing_ok=True)
@@ -247,6 +248,27 @@ def install_factory(package, target, expected):
             'user_data_modified': False}
 
 
+def install_bank(package, target, expected):
+    """CLAVINET's sound bank, which the program reads beside itself."""
+    if not isinstance(expected, str) or not SHA.fullmatch(expected):
+        raise RuntimeError('Invalid sound bank checksum.')
+    source = checked_path(Path(package) / 'content' / 'clav.bank')
+    if not source.is_file() or digest(source) != expected:
+        raise RuntimeError('Sound bank checksum failed; installed files were not changed.')
+    app, _ = select_install(target)
+    bank = checked_path(app / 'content' / 'clav.bank')
+    with update_lock(app):
+        if bank.is_file() and digest(bank) == expected:
+            return
+        bank.parent.mkdir(exist_ok=True)
+        temp = stage_copy(source, bank.parent, expected, 0o644, program=False)
+        try:
+            os.replace(temp, bank)
+            sync_directory(bank.parent)
+        finally:
+            temp.unlink(missing_ok=True)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--target', required=True, type=Path)
@@ -267,6 +289,8 @@ def main(argv=None):
             if digest(source) != sha:
                 raise RuntimeError('Package checksum failed; installed files were not changed.')
             manifest = json.loads((args.package / 'update-manifest.json').read_text(encoding='utf-8'))
+            if 'clav_bank_sha256' in manifest:
+                install_bank(args.package, args.target, manifest['clav_bank_sha256'])
             if 'factory_pack_id' in manifest:
                 factory = install_factory(args.package, args.target, manifest['factory_pack_id'])
             result = install_program(source, args.target, sha, version)

@@ -209,6 +209,10 @@ else
     echo "demo song          : none ($DEMO_DIR absent) - packaging without one"
 fi
 
+# CLAVINET's sound bank, read beside the program.
+mkdir -p "$GAMEDIR/content"
+cp "$SRC/content/clav.bank" "$GAMEDIR/content/clav.bank"
+
 cp "$BUILD/pockettracker-sdl" "$BIN"
 chmod +x "$BIN"
 "${CROSS}strip" "$BIN"
@@ -608,6 +612,7 @@ G=Roms/PORTS/Games/TrackWerk
 MEMBERS=( Roms/PORTS/Shortcuts/TrackWerk.port
           Roms/PORTS/Imgs/TrackWerk.png
           $G/pockettracker
+          $G/content/clav.bank
           $G/launch.sh
           $G/miyoo-config.json
           $G/README.md

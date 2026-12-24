@@ -31,6 +31,7 @@ add_executable(synthlab
         "${imgui_SOURCE_DIR}/backends/imgui_impl_sdl2.cpp"
         "${imgui_SOURCE_DIR}/backends/imgui_impl_sdlrenderer2.cpp"
         "${PT_SHELL_DIR}/sdl/sdl-audio-engine.cpp"
+        "${PT_SHELL_DIR}/skin/assets.cpp"
         "${PT_SHELL_DIR}/midi/midi-in-base.cpp"
         "${PT_SHELL_DIR}/windows/midi-in-winmm.cpp"
         "${CMAKE_CURRENT_BINARY_DIR}/synthlab.rc"
@@ -54,3 +55,9 @@ else()
     target_compile_options(synthlab PRIVATE -fno-fast-math -ffp-contract=off)
     target_link_options(synthlab PRIVATE -mwindows)
 endif()
+
+# CLAVINET's sound bank, read beside the program as in the app.
+add_custom_command(TARGET synthlab POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:synthlab>/content"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../content/clav.bank"
+                "$<TARGET_FILE_DIR:synthlab>/content/clav.bank")

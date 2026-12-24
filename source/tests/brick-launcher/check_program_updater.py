@@ -90,6 +90,23 @@ class UpdateChecks(unittest.TestCase):
         self.assert_preserved(self.old)
         self.assertEqual((self.app / updater.BACKUPS / (self.sha + '.aarch64')).read_bytes(), self.new)
 
+    def test_sound_bank(self):
+        bank = self.package / 'content/clav.bank'
+        bank.parent.mkdir()
+        bank.write_bytes(b'new bank')
+        (self.package / 'update-manifest.json').write_text(json.dumps(
+            {**self.manifest, 'clav_bank_sha256': hashlib.sha256(b'new bank').hexdigest()}))
+        installed = self.app / 'content/clav.bank'
+        for before in [None, b'old bank', b'new bank']:
+            if before is not None:
+                installed.write_bytes(before)
+            self.assertEqual(updater.main(['--target', str(self.app), '--package', str(self.package)]), 0)
+            self.assertEqual(installed.read_bytes(), b'new bank')
+            self.assertEqual([p.name for p in installed.parent.iterdir()], ['clav.bank'])
+        bank.write_bytes(b'damaged')
+        self.assertNotEqual(updater.main(['--target', str(self.app), '--package', str(self.package)]), 0)
+        self.assertEqual(installed.read_bytes(), b'new bank')
+
     def test_bad_checksum_changes_nothing(self):
         with self.assertRaisesRegex(RuntimeError, 'checksum'):
             updater.install_program(self.source, self.app, '0' * 64, 'test')

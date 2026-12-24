@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <new>
 namespace studio {
 namespace {
@@ -104,6 +105,18 @@ void PunchProcessor::process(float* out,int frames,float sr,int request,int bpm)
   s.active=request;s.age=0;s.anchor=s.write;s.phase=0;s.tape=0;s.speed=1;s.transition=96;
   const int div=request==23?16:request==2||request==11?8:request==25?6:request==1||request==3||request==8||request==9||request==10?4:1;
   s.length=std::max(48,beat/div);s.copied=0;
+ }
+ // Nothing held or fading: the block only goes into the two rings. A block
+ // holding a NaN or an infinity takes the loop below, which silences it sample by sample.
+ if(!request&&!s.active&&s.wet==0&&s.transition==0){
+  bool finite=true;for(int i=0;i<2*frames;++i){uint32_t bits;std::memcpy(&bits,out+i,4);finite&=(bits&0x7f800000u)!=0x7f800000u;}
+  if(finite){
+   const auto keep=[&](float ring[][2],int& at){for(int done=0;done<frames;){const int n=std::min(frames-done,memory-at);
+    std::memcpy(ring[at],out+2*done,sizeof(float)*2*size_t(n));done+=n;at=(at+n)%memory;}};
+   keep(s.history,s.write);keep(s.delay,s.delayWrite);
+   for(int i=0;i<2*frames;++i)out[i]+=0.f;   // -0 leaves as 0, as from the loop
+   s.last[0]=out[2*frames-2];s.last[1]=out[2*frames-1];s.lastRequest=0;return;
+  }
  }
  const int id=s.active;const int quarter=std::max(16,beat/4);
  const float ramp=1-std::exp(-1.f/(sr*.002f));

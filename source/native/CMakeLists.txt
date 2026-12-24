@@ -1113,6 +1113,7 @@ target_compile_definitions(ptchord-editor-check PRIVATE PT_TREE="${CMAKE_CURRENT
  # Every folder synth renders, or says which of the user's files it lacks (specs/synth-lab-to-app.md).
  add_executable(ptfolder-synths-check ../tests/studio/folder_synths.cpp)
  target_link_libraries(ptfolder-synths-check PRIVATE pt-mutable)
+ target_compile_definitions(ptfolder-synths-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
  add_executable(ptshortcut-fixes-check ../tests/studio/shortcut_fixes.cpp)
  target_link_libraries(ptshortcut-fixes-check PRIVATE pt-ui)
  # The bundled demo songs and samples (ui/bundled_content.h), read from the tree's content/.
@@ -1148,6 +1149,10 @@ target_compile_options(ptpreset-bundles-check PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDE
  add_executable(demo-song ../tests/studio/demo_song.cpp)
  target_link_libraries(demo-song PRIVATE pt-ui)
  target_compile_definitions(demo-song PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
+ # Hashes of rendered audio, to compare before and after an engine change (a tool: no golden values).
+ add_executable(ptrender-hash ../tests/studio/render_hash.cpp)
+ target_link_libraries(ptrender-hash PRIVATE pt-ui)
+ target_compile_definitions(ptrender-hash PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
  if(NOT PT_STUDIO_CHECK)   # upstream's file-validation check; the Linux build adds it in its own block
   add_executable(ptfile-validation-check ../tests/studio/file_validation.cpp)
   target_link_libraries(ptfile-validation-check PRIVATE songcore)

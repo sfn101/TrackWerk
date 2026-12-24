@@ -121,6 +121,9 @@ chmod +x "$STAGE/TrackWerk.sh"
 cp "$SRC/docs/images/screenshot.png" "$STAGE/screenshot.png"
 
 cp "$BUILD/pockettracker-sdl" "$BIN"
+# CLAVINET's sound bank, read beside the program.
+mkdir -p "$STAGE/pockettracker/content"
+cp "$SRC/content/clav.bank" "$STAGE/pockettracker/content/clav.bank"
 chmod +x "$BIN"
 aarch64-linux-gnu-strip "$BIN"
 
@@ -291,6 +294,13 @@ fi
 # inspected files that a broken `zip` step could still have failed to include — and the zip is what
 # ships. Same discipline as verifying the launch script's CR bytes out of the archive.
 echo
+BANK_BYTES=$(unzip -p "$OUT/pockettracker.zip" "pockettracker/content/clav.bank" | wc -c) || BANK_BYTES=0
+echo "CLAVINET's sound bank     : $BANK_BYTES bytes in the zip"
+if [ "$BANK_BYTES" -lt 100 ]; then
+    echo "FAIL: pockettracker/content/clav.bank is missing or empty inside the zip."
+    exit 1
+fi
+
 echo "licences, read back out of the zip:"
 for L in LICENSE THIRD-PARTY-NOTICES.md CREDITS.md libogg-COPYING libopus-COPYING \
          libopus-LICENSE_PLEASE_READ.txt OFL-1.1-LiberationSans.txt OFL-1.1-QuinqueFive.txt \

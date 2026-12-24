@@ -7,6 +7,7 @@
 #include "ui/sound_browser.h"
 #include "ui/theme_io.h"
 #include "ui/look_dx.h"
+#include "ui/pattern_dx.h"
 #include "ui/demo_font_style.h"
 #include "studio/synth_groups.h"
 #include "vendor/nlohmann/json.hpp"
@@ -23,7 +24,8 @@ json& loaded_settings() { static json j = json::object(); return j; }
 // ⚠️ Every key serialize_settings writes only sometimes, or turning it off would leave the old value.
 const char* const kOptionalKeys[] = {"fontStyle", "sceneMotion", "motion", "sourceYoutube", "sampleGranularFavorites",
                                      "soundFavorites", "soundRecent", "soundPreviewLevel", "firstBeatDone", "bundledContent",
-                                     "wideScreen", "look", "lookPalette", "lookSide", "lookSize", "lookReverse",
+                                     "wideScreen", "look", "lookPalette", "lookSide", "lookSize", "lookReverse", "lookFont", "lookPattern",
+                                     "lookColors",
                                      "midi_test_channel", "extraSynths"};
 
 // "extraSynths", sorted and without doubles; anything that is not an extra synth's number is ignored.
@@ -119,22 +121,39 @@ bool load_settings(FileSystem& fs, SettingsValues& values, Theme& theme) {
             if(id>=0&&id<kDemoFontStyleCount)values.fontStyle=static_cast<int>(id);
         }
     }
-    // LOOK: unknown or missing values are the defaults (LINE, each theme's own palette and side).
-    values.look = clamp(get_int(j, "look", 0), 0, LOOK_OLD);
-    values.lookSize = clamp(get_int(j, "lookSize", 1), 1, 2);
-    values.lookReverse = clamp(get_int(j, "lookReverse", 0), 0, 1);
-    for (int i = 0; i < THEME_COUNT; ++i) {
-        values.lookPalette[i] = default_palette_index(static_cast<ThemeKind>(i));
-        values.lookSide[i] = 0;
-    }
-    if (const auto it = j.find("lookPalette"); it != j.end() && it->is_array())
-        for (int i = 0; i < THEME_COUNT && i < static_cast<int>(it->size()); ++i)
-            if ((*it)[static_cast<size_t>(i)].is_number_integer())
-                values.lookPalette[i] = clamp(static_cast<int>((*it)[static_cast<size_t>(i)].get<int64_t>()), 0, palette_count() - 1);
-    if (const auto it = j.find("lookSide"); it != j.end() && it->is_array())
-        for (int i = 0; i < THEME_COUNT && i < static_cast<int>(it->size()); ++i)
-            if ((*it)[static_cast<size_t>(i)].is_number_integer())
-                values.lookSide[i] = clamp(static_cast<int>((*it)[static_cast<size_t>(i)].get<int64_t>()), 0, 2);
+    // LOOK: unknown, out of range or missing values are the defaults (LINE, each theme's own palette and side).
+    const auto in_range = [](const json& v, int lo, int hi, int fallback) {
+        if (!v.is_number_integer() || (v.is_number_unsigned() && v.get<uint64_t>() > INT32_MAX)) return fallback;
+        const int64_t n = v.get<int64_t>();
+        return n >= lo && n <= hi ? static_cast<int>(n) : fallback;
+    };
+    const auto look_int = [&](const char* key, int lo, int hi, int fallback) {
+        const auto it = j.find(key);
+        return it == j.end() ? fallback : in_range(*it, lo, hi, fallback);
+    };
+    const auto look_array = [&](const char* key, int (&out)[THEME_COUNT], int lo, int hi, const int (&fallback)[THEME_COUNT]) {
+        std::copy(fallback, fallback + THEME_COUNT, out);
+        const auto it = j.find(key);
+        if (it == j.end() || !it->is_array()) return;
+        for (size_t i = 0; i < THEME_COUNT && i < it->size(); ++i) out[i] = in_range((*it)[i], lo, hi, fallback[i]);
+    };
+    const SettingsValues own;
+    values.look = look_int("look", 0, LOOK_OLD, 0);
+    values.lookSize = look_int("lookSize", 1, 2, 1);
+    values.lookReverse = look_int("lookReverse", 0, 1, 0);
+    look_array("lookPalette", values.lookPalette, 0, palette_count() - 1, own.lookPalette);
+    look_array("lookSide", values.lookSide, 0, 2, own.lookSide);
+    look_array("lookFont", values.lookFont, -1, dx_font_count() - 1, own.lookFont);
+    look_array("lookPattern", values.lookPattern, 0, PATTERN_COUNT - 1, own.lookPattern);
+    // Changed colours: a list of 13 for each theme, or anything else for none. A bad one drops the theme's whole list.
+    for (auto& theme : values.lookColors) std::fill(std::begin(theme), std::end(theme), Argb{0});
+    if (const auto it = j.find("lookColors"); it != j.end() && it->is_array())
+        for (size_t k = 0; k < THEME_COUNT && k < it->size(); ++k) {
+            const json& list = (*it)[k];
+            if (!list.is_array() || list.size() != LOOK_COLORS ||
+                !std::all_of(list.begin(), list.end(), [](const json& v) { return v.is_number_unsigned() && v.get<uint64_t>() <= 0xFFFFFFu; })) continue;
+            for (size_t i = 0; i < LOOK_COLORS; ++i) values.lookColors[k][i] = 0xFF000000u | list[i].get<uint32_t>();
+        }
     // "sceneMotion" is the ON / OFF of 1.3: OFF stays OFF, ON becomes CALM.
     values.motion = clamp(get_int(j, "motion", get_bool(j, "sceneMotion", true) ? MOTION_CALM : MOTION_OFF),
                           int(MOTION_OFF), int(MOTION_SHOW));
@@ -270,6 +289,18 @@ std::string serialize_settings(const SettingsValues& values, const Theme& theme)
     if (values.lookReverse) j["lookReverse"] = values.lookReverse;
     j["lookPalette"] = std::vector<int>(values.lookPalette, values.lookPalette + THEME_COUNT);
     j["lookSide"] = std::vector<int>(values.lookSide, values.lookSide + THEME_COUNT);
+    const auto all = [](const int (&v)[THEME_COUNT], int plain) { return std::all_of(v, v + THEME_COUNT, [=](int n) { return n == plain; }); };
+    if (!all(values.lookFont, -1)) j["lookFont"] = std::vector<int>(values.lookFont, values.lookFont + THEME_COUNT);
+    if (!all(values.lookPattern, 0)) j["lookPattern"] = std::vector<int>(values.lookPattern, values.lookPattern + THEME_COUNT);
+    json colors = json::array();
+    bool changed = false;
+    for (const auto& theme : values.lookColors) {
+        json list = json::array();
+        if (theme[0]) for (const Argb v : theme) list.push_back(v & 0xFFFFFFu);
+        changed |= theme[0] != 0;
+        colors.push_back(list);
+    }
+    if (changed) j["lookColors"] = colors;
     if(values.sourceYoutube)j["sourceYoutube"]=true;
     if (!values.extraSynths.empty()) j["extraSynths"] = values.extraSynths;
     j["insertBefore"]       = values.insertBefore;

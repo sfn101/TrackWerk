@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "ui/helpers.h"
+#include "ui/pattern_dx.h"
 
 namespace pt::ui {
 
@@ -22,7 +23,7 @@ int LineTheme::text(Canvas& c, const DxLook&, const std::string& s, int x, int y
 }
 
 Rect LineTheme::frame_full(Canvas& c, const DxLook& l, const std::string& title, int titleTrack, const SidebarInfo&) const {
-    c.fill_rect(0, 0, DESIGN_W, DESIGN_H, l.pal.ground);
+    draw_ground(c, l);
     const int x = l.px(MARGIN);
     const int w = text(c, l, title, x, l.px(12), ground_ink(l.pal), 26);
     if (titleTrack >= 0) {

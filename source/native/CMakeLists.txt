@@ -519,6 +519,8 @@ add_library(pt-ui STATIC
         ui/key_bar.cpp
         ui/canvas.cpp
         ui/look_dx.cpp
+        ui/pattern_dx.cpp
+        ui/theme_picker_dx.cpp
         ui/screens_dx.cpp
         ui/themes/theme_line.cpp
         ui/themes/theme_tiles.cpp
@@ -544,6 +546,7 @@ add_library(pt-ui STATIC
         ui/dispatch/layers/send_editor.cpp
         ui/dispatch/layers/stretch_editor.cpp
         ui/dispatch/layers/theme.cpp
+        ui/dispatch/layers/theme_picker.cpp
         ui/dispatch/midi.cpp
         ui/dispatch/project.cpp
         ui/dispatch/screens/file_browser.cpp
@@ -1019,7 +1022,10 @@ if(PT_STUDIO_CHECK)
  add_executable(pttheme-grid-check ../tests/studio/theme_grid.cpp)
  target_link_libraries(pttheme-grid-check PRIVATE pt-ui)
  target_compile_options(pttheme-grid-check PRIVATE -UNDEBUG)
- add_executable(ptscene-presets-check ../tests/studio/scene_presets.cpp)
+ add_executable(pttheme-picker-check ../tests/studio/theme_picker.cpp)
+target_link_libraries(pttheme-picker-check PRIVATE pt-ui)
+target_compile_options(pttheme-picker-check PRIVATE -UNDEBUG)
+add_executable(ptscene-presets-check ../tests/studio/scene_presets.cpp)
  target_link_libraries(ptscene-presets-check PRIVATE pt-ui)
  target_compile_options(ptscene-presets-check PRIVATE -UNDEBUG)
  add_executable(ptinstrument-load-check ../tests/studio/instrument_load.cpp)

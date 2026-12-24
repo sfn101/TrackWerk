@@ -97,6 +97,8 @@ public:
 
     // Blends src-over when `color` has alpha < 255.
     void fill_rect(int x, int y, int w, int h, Argb color);
+    // Opaque pixels, w per row.
+    void copy_pixels(const uint32_t* src, int x, int y, int w, int h);
 
     // Quiet, static grain and a shallow light falloff. No animation or random state.
     void set_surface_style(int style);

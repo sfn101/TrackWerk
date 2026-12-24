@@ -6,6 +6,7 @@
 //   * a colour is a plain decimal (0xFF0A0A0A is `4278518794`);
 //   * `visualizerType` is its serial name — not the settings label, which would read back as SCOPE.
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 
@@ -127,6 +128,8 @@ inline std::string serialize_theme(const Theme& t) {
         w.field_int("sceneTypographyVersion", 2);
     }
     if (t.fontOverride != d.fontOverride) w.field_int("fontOverride", t.fontOverride);
+    if (t.dxColors[0])
+        for (int i = 0; i < 13; ++i) w.field_int(("dxColor" + std::to_string(i)).c_str(), static_cast<long long>(t.dxColors[i]));
 
     w.end_object();
     return std::move(w.out);
@@ -205,6 +208,11 @@ inline bool parse_theme(const std::string& text, Theme& out) {
         const auto value = it->get<uint64_t>();
         if (value < kDemoFontStyleCount) t.fontOverride = static_cast<int>(value);
     }
+
+    // All thirteen or none.
+    Argb dx[13] = {};
+    for (int i = 0; i < 13; ++i) color(("dxColor" + std::to_string(i)).c_str(), dx[i]);
+    if (std::all_of(dx, dx + 13, [](Argb v) { return (v >> 24) == 0xFF; })) std::copy(dx, dx + 13, t.dxColors);
 
     if (t.sceneChrome > 0 && !j.contains("sceneTypographyVersion")) {
         const int scene = t.sceneChrome - 1;

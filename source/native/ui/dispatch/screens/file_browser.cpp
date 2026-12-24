@@ -503,9 +503,15 @@ void InputDispatcher::browser_confirm() {
         case AppState::BrowserPurpose::LOAD_THEME:
             // ⚠️ Pixels only, returning early. The extension is re-checked (the D-pad leaves the folder),
             // and a failed parse must not blank the palette.
-            if (ext != "ptt" || !load_theme_file(fs_, path, s_.theme)) {
-                set_status(b, "LOAD FAILED", false);
-                return;
+            {
+                Theme loaded = s_.theme;
+                loaded.dxColors[0] = 0;   // an earlier file has none
+                if (ext != "ptt" || !load_theme_file(fs_, path, loaded)) {
+                    set_status(b, "LOAD FAILED", false);
+                    return;
+                }
+                if (s_.themePicker.isOpen) theme_picker_use_theme(s_, loaded);
+                else s_.theme = loaded;
             }
             // Back to the editor that raised the browser, open under it all along.
             close_file_browser();

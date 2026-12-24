@@ -38,6 +38,7 @@
 #include "ui/modules/strip_views.h"
 #include "ui/first_beat.h"
 #include "ui/platform_caps.h"
+#include "ui/theme_picker_dx.h"
 #include "ui/playhead.h"
 #include "ui/selection.h"
 #include "ui/local_sample_range.h"
@@ -412,6 +413,7 @@ struct AppState {
     // `theme_editor_up`, not `isOpen`.
     ThemeEditorState themeEditor{};
     int scenePicker = -1;
+    ThemePickerState themePicker{};   // SETTINGS > THEME opens this; it leads to the editor above
 
     // ── SETTINGS: what the screen edits, and what settings.json holds ────────────────────────────
     // `insertBefore` is read when the keyboard opens, so flipping it mid-word changes nothing.
@@ -505,7 +507,7 @@ inline bool send_editor_drawn(const AppState& s) { return send_editor_up(s) && !
 
 // Does the theme editor hold the buttons and the screen? Not under the file browser its LOAD raises.
 inline bool theme_editor_up(const AppState& s) {
-    return s.themeEditor.isOpen && s.currentScreen != ScreenType::FILE_BROWSER;
+    return (s.themeEditor.isOpen || s.themePicker.isOpen) && s.currentScreen != ScreenType::FILE_BROWSER;
 }
 
 inline bool stretch_editor_up(const AppState& s) {

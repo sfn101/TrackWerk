@@ -203,6 +203,26 @@ void check_line(const std::vector<Canvas::TextMark>& log, const Canvas& canvas, 
     }
 }
 
+// The new look's screens. Those the earlier themes draw too come from shots().
+std::vector<Shot> dx_shots() {
+    std::vector<Shot> all;
+    for (const Shot& shot : shots())
+        if (shot.name == "song" || shot.name == "song-play" || shot.name == "chain" || shot.name == "phrase") all.push_back(shot);
+    const auto picker = [](AppState& s, int row, bool colors) {
+        s.currentScreen = ScreenType::SETTINGS;
+        const LookValues keep = s.settings;
+        open_theme_picker(s, 1);
+        s.themePicker.row = row;
+        s.themePicker.colors = colors;
+        static_cast<LookValues&>(s.settings) = keep;
+    };
+    all.push_back({"picker", [=](AppState& s) { picker(s, PICK_THEME, false); }});
+    all.push_back({"picker-rows", [=](AppState& s) { picker(s, PICK_FONT, false); s.settings.lookPattern[s.settings.look] = 5; }});
+    all.push_back({"picker-colours", [=](AppState& s) { picker(s, PICK_COLORS, true); }});
+    all.push_back({"picker-buttons", [=](AppState& s) { picker(s, PICK_COLORS, true); s.themePicker.colorRow = LOOK_COLORS; s.themePicker.colorColumn = 1; }});
+    return all;
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) { std::puts("usage: ptui-style-check <demo song> [picture folder]"); return 2; }
     std::ifstream file(argv[1], std::ios::binary);
@@ -290,13 +310,12 @@ int main(int argc, char** argv) {
         }
     }
 
-    // LINE: the new look on SONG, CHAIN and PHRASE (square and wide, sidebar both sides, every palette).
+    // LINE: the new look's screens (square and wide, sidebar both sides, every palette).
     for (bool wide : {false, true}) {
         set_design_width(wide);
         for (int side : {1, 2})
             for (int pal = 0; pal < palette_count(); ++pal)
-                for (const Shot& shot : shots()) {
-                    if (shot.name != "song" && shot.name != "song-play" && shot.name != "chain" && shot.name != "phrase") continue;
+                for (const Shot& shot : dx_shots()) {
                     auto project = song;
                     AppState s;
                     s.project = &project;

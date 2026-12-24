@@ -209,7 +209,7 @@ void InputDispatcher::settings_action() {
             s_.studioAUsed = true;
             break;
         case SettingsRow::THEME:
-            open_theme_editor();
+            open_theme_picker(s_, static_cast<uint32_t>(now_ms_));
             break;
 
         case SettingsRow::EXTRA_SYNTHS:

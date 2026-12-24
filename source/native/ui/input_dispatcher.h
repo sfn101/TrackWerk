@@ -726,14 +726,16 @@ class InputDispatcher {
 
     bool theme_open() const { return theme_editor_up(s_); }
     GestureResult theme_layer(Gesture g);
+    GestureResult theme_picker_layer(Gesture g);   // ui/dispatch/layers/theme_picker.cpp
 
     // The roll's seed starts from the clock, so each opening walks a different sequence.
     void open_theme_editor() {
+        s_.themePicker = ThemePickerState{};
         s_.themeEditor = ThemeEditorState{};
         s_.themeEditor.isOpen = true;
         s_.themeEditor.seed ^= static_cast<uint32_t>(now_ms_);
     }
-    void close_theme_editor() { s_.themeEditor = ThemeEditorState{}; s_.scenePicker = -1; }
+    void close_theme_editor() { s_.themeEditor = ThemeEditorState{}; s_.themePicker = ThemePickerState{}; s_.scenePicker = -1; }
 
     // A backend can exist with no port open; "TEST SENT" into a closed one would lie.
     bool port_open() const { return s_.midiOut != nullptr && s_.midiOut->is_open(); }

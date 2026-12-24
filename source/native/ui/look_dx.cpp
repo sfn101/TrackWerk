@@ -3,7 +3,10 @@
 #include <algorithm>
 #include <cmath>
 
+#include "ui/demo_font_style.h"
+#include "ui/font_dx.h"
 #include "ui/helpers.h"
+#include "ui/pattern_dx.h"
 
 namespace pt::ui {
 
@@ -45,15 +48,65 @@ Argb DxLook::track_text(int t) const {
 
 DxLook make_look(const SettingsValues& v) {
     DxLook l;
-    const int k = std::clamp(v.look, 0, THEME_COUNT - 1);
+    const int k = v.look >= 0 && v.look < THEME_COUNT ? v.look : 0;
     l.kind = static_cast<ThemeKind>(k);
     l.pal = palette_at(std::clamp(v.lookPalette[k], 0, palette_count() - 1));
+    if (v.lookColors[k][0]) l.pal = palette_from_colors(v.lookColors[k], l.pal.font);
+    if (v.lookFont[k] >= 0 && v.lookFont[k] < dx_font_count()) l.pal.font = v.lookFont[k];
+    l.pattern = v.lookPattern[k] > 0 && v.lookPattern[k] < PATTERN_COUNT ? v.lookPattern[k] : 0;
     const int side = std::clamp(v.lookSide[k], 0, 2);
     l.sideLeft = side == 0 ? theme_parts(l.kind).default_side_left() : side == 1;
     l.wide = DESIGN_W > DESIGN_W_4_3;
     l.reverse = v.lookReverse;
     l.size = std::clamp(v.lookSize, 1, 2);
     return l;
+}
+
+int dx_font_count() { return kDemoFontStyleCount + detail::kDxFontCount - 1; }
+const char* dx_font_name(int font) {
+    if (font >= kDemoFontStyleCount && font < dx_font_count()) return detail::kDxFonts[font - kDemoFontStyleCount + 1].name;
+    return font > 0 && font < kDemoFontStyleCount ? demo_font_style_name(font) : detail::kDxFonts[0].name;
+}
+
+void colors_of_palette(const PaletteDx& p, Argb (&out)[LOOK_COLORS]) {
+    const Argb first[5] = {p.ground, p.panel, p.text, p.label, p.empty};
+    std::copy(first, first + 5, out);
+    std::copy(p.track, p.track + 8, out + 5);
+}
+
+PaletteDx palette_from_colors(const Argb (&from)[LOOK_COLORS], int font) {
+    PaletteDx p{"YOUR OWN", from[0], from[1], from[2], from[3], from[4], {}, lum(from[0]) > .18f, font};
+    std::copy(from + 5, from + LOOK_COLORS, p.track);
+    return p;
+}
+
+void colors_of_theme(const Theme& t, const PaletteDx& base, Argb (&out)[LOOK_COLORS]) {
+    if (t.dxColors[0]) { std::copy(t.dxColors, t.dxColors + LOOK_COLORS, out); return; }
+    colors_of_palette(base, out);
+    const Argb first[9] = {t.background, t.rowEvery4th, t.textValue, t.textParam, t.textEmpty, t.rowCursor, t.vizWave, t.textPlayhead, t.textTitle};
+    for (int i = 0; i < 9; ++i) out[i] = first[i] | 0xFF000000u;
+}
+
+PaletteDx roll_palette(uint32_t& seed) {
+    const auto rnd = [&](float lo, float hi) {
+        seed = seed * 1664525u + 1013904223u;
+        return lo + (hi - lo) * float(seed >> 8 & 0xFFFF) / 65535.f;
+    };
+    const auto hsl = [](float h, float s, float v) {
+        const auto ch = [&](float n) {
+            const float k = std::fmod(n + h * 12.f, 12.f);
+            return Argb(std::lround(255.f * (v - s * std::min(v, 1.f - v) * std::max(-1.f, std::min({k - 3.f, 9.f - k, 1.f})))));
+        };
+        return 0xFF000000u | ch(0.f) << 16 | ch(8.f) << 8 | ch(4.f);
+    };
+    const bool light = rnd(0.f, 1.f) < .35f;
+    const float hue = rnd(0.f, 1.f), sat = rnd(.1f, .4f), first = rnd(0.f, 1.f), strong = rnd(.55f, .85f);
+    const float g = light ? rnd(.9f, .95f) : rnd(.07f, .13f);
+    Argb v[LOOK_COLORS] = {hsl(hue, sat, g), hsl(hue, sat, light ? g - .06f : g + .06f), hsl(hue, .3f, light ? .12f : .95f)};
+    v[3] = mixc(v[2], v[0], .25f);
+    v[4] = mixc(v[2], v[0], .6f);
+    for (int i = 0; i < 8; ++i) v[5 + i] = hsl(std::fmod(first + float(i) / 8.f, 1.f), strong, light ? .6f : .75f);
+    return palette_from_colors(v, FONT_DEFAULT);
 }
 
 DxLook default_look() { return make_look(SettingsValues{}); }
@@ -88,6 +141,7 @@ Theme theme_from_look(const DxLook& l, VisualizerType viz) {
     t.meterHigh = l.track(3);
     t.meterBorder = p.empty;
     t.visualizerType = viz;
+    colors_of_palette(p, t.dxColors);
     return t;
 }
 

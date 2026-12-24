@@ -409,6 +409,14 @@ enum class HelpTopic {
     CHORD_KEYS,
     CHORD_SOUND,
     CHORD_BANK,
+    PICK_THEME,
+    PICK_PALETTE,
+    PICK_FONT,
+    PICK_SIDE,
+    PICK_PATTERN,
+    PICK_COLORS,
+    PICK_EARLIER,
+    PICK_COLOR,
 
     COUNT
 };
@@ -2033,12 +2041,15 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "while no song plays."},
      {"A+D-PAD picks the mode"}},
     /* SET_THEME */
-    {"THEME: the colours", "A opens the theme editor,", "where every colour is a row.",
-     {"The theme editor shows every",
-      "colour of the app as a row you",
-      "can change."},
-     {"A opens the theme editor",
-      "B there comes back here"}},
+    {"THEME: how the app looks", "A opens the theme picker: six", "themes, 35 palettes, 22 fonts.",
+     {"Six themes, each with its own",
+      "palette, font, sidebar side and",
+      "background. A theme keeps what",
+      "you chose for it when you try",
+      "another. The earlier themes are",
+      "on the picker's last row."},
+     {"A opens the theme picker",
+      "B there undoes and comes back"}},
     /* SET_TEMPLATE_SAVE */
     {"SAVE: start new songs from this", "Every NEW song begins as a", "copy of this one.",
      {"Every NEW song will begin as a",
@@ -3529,6 +3540,67 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "and 4 empty for your own."},
      {"A+←/→ picks the bank",
       "SLOT keeps its place"}},
+    /* PICK_THEME */
+    {"THEME: six ways to draw", "The same screens, drawn six", "ways. The change shows at once.",
+     {"The small pictures are your own",
+      "song. Each theme remembers its",
+      "palette, font, sidebar side,",
+      "background and colours."},
+     {"←/→ tries the next theme",
+      "↓ goes to the rows, ↑ to the last",
+      "A keeps what you see",
+      "B undoes everything since you",
+      "opened the picker"}},
+    /* PICK_PALETTE */
+    {"PALETTE: the theme's colours", "35 sets of colours, one colour", "for each track.",
+     {"A palette brings its own font.",
+      "Choosing one drops the font and",
+      "the colours you changed in this",
+      "theme."},
+     {"←/→ picks the palette", "A keeps, B undoes"}},
+    /* PICK_FONT */
+    {"FONT: the letters", "Any font with any palette.", "COMES WITH THE PALETTE: its own.",
+     {"Changes the letters only. The",
+      "screens not yet redrawn for the",
+      "new themes keep the font chosen",
+      "in APPEARANCE."},
+     {"←/→ picks the font", "A keeps, B undoes"}},
+    /* PICK_SIDE */
+    {"SIDEBAR: left or right", "Where the tempo, the tracks and", "the screen letters stand.",
+     {"Each theme starts on its own",
+      "side and remembers yours."},
+     {"←/→ switches the side", "A keeps, B undoes"}},
+    /* PICK_PATTERN */
+    {"BACKGROUND: a faint pattern", "NONE, or one of eight patterns", "behind the bare background.",
+     {"It never runs behind a panel or",
+      "a cell, it never moves, and it",
+      "costs nothing while you play."},
+     {"←/→ picks the pattern", "A keeps, B undoes"}},
+    /* PICK_COLORS */
+    {"COLOURS: change them one by one", "The theme's 13 colours, a random", "set, and theme files.",
+     {"Background, panel, text, label,",
+      "empty cells and eight tracks."},
+     {"A opens the colours", "B there comes back here"}},
+    /* PICK_EARLIER */
+    {"EARLIER THEMES: the old looks", "The looks from before these six,", "with their own editor.",
+     {"Opens the earlier theme editor",
+      "and draws the app as it was. To",
+      "come back, open THEME again and",
+      "pick one of the six cards."},
+     {"A switches to the earlier look"}},
+    /* PICK_COLOR */
+    {"COLOURS: red, green and blue", "Two hex digits each, 00 to FF.", "The picture shows the change.",
+     {"RANDOM makes a new set that is",
+      "always readable. SAVE writes the",
+      "colours to a .ptt file and LOAD",
+      "reads one, an earlier theme file",
+      "too. A line under the picture",
+      "warns when text is hard to read."},
+     {"D-PAD moves",
+      "A+←/→ changes by 1",
+      "A+↑/↓ changes by 10 (hex)",
+      "A on RANDOM, SAVE or LOAD",
+      "B goes back to the themes"}},
 };
 
 // ─── Rules 2 and 3, as compile errors — at runtime they fail silently ────────────────────────────
@@ -4080,6 +4152,9 @@ inline HelpTopic help_topic(const AppState& s) {
         const HelpTopic eq = detail::eq_cell_topic(s.eq.cursorRow);
         return (eq == HelpTopic::NONE) ? HelpTopic::SCREEN_EQ : eq;
     }
+    if (s.themePicker.isOpen && theme_editor_up(s))
+        return s.themePicker.colors ? HelpTopic::PICK_COLOR
+                                    : static_cast<HelpTopic>(static_cast<int>(HelpTopic::PICK_THEME) + s.themePicker.row);
     if (theme_editor_up(s)) {
         const HelpTopic th =
             detail::theme_cell_topic(s.themeEditor.cursorRow, s.themeEditor.cursorChannel);

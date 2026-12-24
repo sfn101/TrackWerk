@@ -322,6 +322,12 @@ void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
 
     if (!s.project) return;
 
+    if (s.themePicker.isOpen && theme_editor_up(s)) {
+        draw_theme_picker(c, s);
+        if (s.qwerty.isOpen) qwerty_.draw(c, s.qwerty, s.theme);
+        if (s.confirm.is_open()) draw_confirm_dialog(c, s.confirm, s.theme);
+        return;
+    }
     if (draw_screen_dx(c, s)) return;   // the new look (ui/screens_dx.cpp) draws SONG, CHAIN, PHRASE itself
 
     if (full_screen_module(s)) {

@@ -6,6 +6,7 @@
 #include "ui/helpers.h"
 #include "ui/input_dispatcher.h"
 #include "ui/layout.h"
+#include "ui/look_dx.h"
 #include "ui/settings_store.h"
 #include "ui/std_filesystem.h"
 #include "ui/theme_io.h"
@@ -72,6 +73,10 @@ void check_controls(StdFileSystem& files) {
     state.settingsCursorColumn = 1;
     InputDispatcher input(state, host, files);
 
+    // The earlier themes: the last row of the picker, where it opens under one of them.
+    state.settings.look = LOOK_OLD;
+    input.on_button_a();
+    assert(state.themePicker.isOpen);
     input.on_button_a();
     assert(state.themeEditor.isOpen && state.themeEditor.cursorRow == THEME_ROW_THEME);
     input.on_dpad_down();

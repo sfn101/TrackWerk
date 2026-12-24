@@ -28,6 +28,7 @@ struct DxLook {
     bool       sideLeft = false;
     bool       wide = false;     // the 16:9 canvas
     int        reverse = 0;      // POCKET's REVERSE COLOURS
+    int        pattern = 0;      // the bare ground's faint pattern (ui/pattern_dx.h), 0 = none
     int        size = 1;         // SIZE X1; X1.5/X2 are a later stage: every length goes through px()
     int        px(int n) const { return n * size; }
     // A track's colour (tracks 9-16 repeat the 8) and the same colour readable as text on the ground.

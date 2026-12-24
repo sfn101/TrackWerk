@@ -151,6 +151,15 @@ void draw_phrase(Ctx& x) {
 
 }  // namespace
 
+void draw_song_dx(Canvas& c, const AppState& s, const DxLook& l) {
+    if (!s.project) return;
+    c.set_palette_font(l.pal.font);
+    const ThemeParts& p = theme_parts(l.kind);
+    const int track = pointer_track(s);
+    Ctx x{c, s, l, p, p.frame(c, l, "SONG", track >= 0 ? track : -1, sidebar_info(s, 0)), l.px(23), l.px(66)};
+    draw_song(x);
+}
+
 bool draw_screen_dx(Canvas& c, const AppState& s) {
     if (!s.project || s.settings.look == LOOK_OLD) return false;
     const ScreenType sc = s.currentScreen;

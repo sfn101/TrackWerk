@@ -401,6 +401,16 @@ void Canvas::set_palette_font(int font) {
 }
 void Canvas::set_font_style(int style) { g_dxFont = 0; fontStyle_=valid_demo_font_style(style); }
 
+void Canvas::copy_pixels(const uint32_t* src, int x, int y, int w, int h) {
+    const Absolute at(*this, x);
+    const int x0 = std::max(x, clipX_), x1 = std::min(x + w, clipX_ + clipW_);
+    if (x0 >= x1) return;
+    for (int py = std::max(y, clipY_); py < std::min(y + h, clipY_ + clipH_); ++py) {
+        const uint32_t* row = src + static_cast<size_t>(py - y) * w;
+        std::copy(row + (x0 - x), row + (x1 - x), px_.data() + static_cast<size_t>(py) * DESIGN_W + x0);
+    }
+}
+
 void Canvas::surface_rect(int x, int y, int w, int h, Argb base) {
     if (w <= 0 || h <= 0) return;
     const Absolute at(*this, x);

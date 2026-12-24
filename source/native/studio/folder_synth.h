@@ -101,8 +101,6 @@ struct FolderSynthInfo {
     // Optional: a data file the user makes from their own files is absent (every note is silent): the line
     // the Studio shows, or nullptr. ROM synths use `rom` instead.
     const char* (*missing)() = nullptr;
-    // Optional: the control and part lists of a big synth (big_synth.h), which reach past the 48 slots.
-    const struct BigSynth* big = nullptr;
 };
 
 inline constexpr int kFirstFolderModel = 128;   // built-in models are 0..127

@@ -5,7 +5,7 @@ Progress of the synth build (`specs/synth-candidates-2026-12.md`), one batch per
 into the app until the user has listened to the whole list. Rules: `specs/synth-guidelines.md` and the
 modular rule (sound in the synth, movement from mods, effects from the instrument rack).
 
-2026-12-23: D500, JX10, YM2151 and OPLL go to the Lab's EXTRA SYNTHS; JV, RD and CM are dropped; YM2612 and OPL3
+2026-12-23: YM2151 and OPLL go to the Lab's EXTRA SYNTHS (D500 and JX10 came back 2026-12-24); JV, RD and CM are dropped; YM2612 and OPL3
 stay.
 
 ## Batches
@@ -508,7 +508,7 @@ Batch 5's STK models were removed on 2026-12-08 except SHAKERS: TrackWerk will s
 - **Port:** `OB_Engine.cpp` is compiled inside `pico_ob.cpp` in namespace `tw_obxf` (`HEADER_FILE_ONLY` in `synth.cmake`): OB-Xf's global names (Voice, Filter, LFO, a `juce::` shim) would collide. On MSVC a shim gives `__builtin_ctz` (`_BitScanForward`) for the pink noise, instead of a vendor edit. One engine per voice, one key down: a voice card (two oscillators, the 2 / 4-pole filter, two envelopes) and the global LFO. Pitch bend ±2 semitones; Portamento 0 (TrackWerk's slides). Owns its note-off.
 - **Effects:** none in the engine.
 - **Controls:** macros A Cutoff, B Resonance, C Filter env amount (absolute, as stored). 44 knobs: every panel control but those three, Portamento and Bend range. Shown: Osc 1 level, Osc 2 level, Osc 2 detune, Pulse width, Sync, Noise, 4 pole, Filter decay, Attack, Decay, Sustain, Release.
-- **Presets:** 16 of the 351 patches across their categories.
+- **Presets:** all 351 patches (2026-12-24): 16 favourites across their categories, then the rest in order.
 - **Caveat:** OB-Xf's voice slop is seeded from one global random generator (`juce::Random::getSystemRandom()`, upstream's shim) when a voice is made, so a voice's slop depends on how many were made before it. Run to run the dumps repeat (the same order), but in the app two threads making voices would race on it: a per-voice seed before the move.
 - **CPU:** 0.51 % (still) / 0.49 % (moving) per voice. Miyoo Mini estimate 36 %.
 - **Level:** trim ×1.6: first sound peak 0.49 at 220 Hz, 3 dB under the DX7.
@@ -522,7 +522,7 @@ Batch 5's STK models were removed on 2026-12-08 except SHAKERS: TrackWerk will s
 - **Left out:** Mode (one TrackWerk voice is one key: legato, mono and glide between keys are TrackWerk's slides), VCF Vel (folder voices get no velocity: notes play as with VCF Vel off, the original's fixed velocity 80), Tuning (the instrument's fine tune), the MIDI controllers (mod wheel, pressure, CC cutoff and resonance), the 0.002-semitone voice-number detune (one voice).
 - **Effects:** none in JX10.
 - **Controls:** macros A VCF Freq, B VCF Reso, C VCF Env (absolute, as stored). Knobs: Osc mix, Osc 2 tune, Osc 2 fine, Glide bend, Glide rate, Filter LFO, Filter attack, Filter decay, Attack, Decay, Sustain, Release (shown); Filter sustain, Filter release, LFO rate, PWM < > vibrato, Noise, Octave (hidden). Glide bend and rate stay: every note swoops in from Glide bend.
-- **Presets:** 16 of the 52 programs (values unchanged, author tags dropped): 5th Sweep Pad, Echo Pad, Solid Backing, 808 State Lead, Detuned Techno Lead, Hard Lead, Bubble, 303 Saw Bass, Analog Bass, Wobble Bass, Synth Strings, Hard Organ, Synth Brass, Power PWM, Soft E.Piano, Steel Drums. The mono and legato programs (303 Saw Bass, Analog Bass, Wobble Bass) play poly here; their slides come from the tracker.
+- **Presets:** all 52 programs (2026-12-24; values unchanged, author tags dropped), these first: 5th Sweep Pad, Echo Pad, Solid Backing, 808 State Lead, Detuned Techno Lead, Hard Lead, Bubble, 303 Saw Bass, Analog Bass, Wobble Bass, Synth Strings, Hard Organ, Synth Brass, Power PWM, Soft E.Piano, Steel Drums. The mono and legato programs (303 Saw Bass, Analog Bass, Wobble Bass) play poly here; their slides come from the tracker.
 - **CPU:** 0.15 % (still) / 0.16 % (moving) per voice, as light as the DX7. Miyoo Mini estimate 11 %.
 - **Level:** trim ×1.4: first sound (5th Sweep Pad) peak 0.49 at 220 Hz, 3 dB under the DX7.
 - **Built ahead:** nothing (JX10 is mono).

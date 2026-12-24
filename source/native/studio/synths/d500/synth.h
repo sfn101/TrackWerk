@@ -18,6 +18,7 @@
 #pragma once
 #include <array>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <new>
 #include "big.h"
@@ -162,31 +163,41 @@ inline const studio::FolderSynthInfo& info() {
         {"P2 detune", "Partials", "", 128},
         {"Glide", "Tones", "", 0, 3, kGlides},
     };
-    // Sixteen factory patches that show the LA sound: PCM attacks over synth waves, ring modulation, splits.
-    static const char* const kNamed[16] = {
+    // All 101 patches of the data file: sixteen that show the LA sound first, then the rest in order. The count is
+    // fixed, so a song's sound number stays valid on a machine without the data file.
+    static constexpr int kFirst = 16, kPresets = 101;
+    static const char* const kNamed[kFirst] = {
         "Digital Brass 80s", "Glass EP", "LA Strings", "Crystal Canopy", "Fingered LA Bass", "Ring Bells",
         "Digital Pluck", "Choir Aah", "Synth Brass Stab", "Glass Horizon", "Ring Lead", "Orchestra Hit 80s",
         "Kalimba Drops", "Sweep Pad", "Square Lead", "Bass / Piano Split"};
     struct Tables {
-        int values[16][kCount];
-        studio::FolderPreset presets[16];
+        int values[kPresets][kCount];
+        studio::FolderPreset presets[kPresets];
+        char numbers[kPresets][12];
     };
     // Filled in place: the presets point into the same tables, so a copy would leave them dangling.
     static Tables t{};
     static const bool filled = [&] {
-        for (int p = 0; p < 16; ++p) {
-            int at = p < patches ? p : 0;
-            for (int i = 0; i < d.patchCount; ++i)
-                if (std::strcmp(d.names[i], kNamed[p]) == 0) at = i;
+        int favourites[kFirst], order[kPresets];
+        for (int p = 0; p < kFirst; ++p) {
+            favourites[p] = p;
+            for (int i = 0; i < d.patchCount && i < kPresets; ++i)
+                if (std::strcmp(d.names[i], kNamed[p]) == 0) favourites[p] = i;
+        }
+        studio::favourites_first(favourites, order);
+        for (int p = 0; p < kPresets; ++p) {
+            const int at = order[p] < patches ? order[p] : 0;
+            std::snprintf(t.numbers[p], sizeof(t.numbers[p]), "Patch %d", p + 1);
             for (int i = 0; i < kCount; ++i) t.values[p][i] = kControls[i].def;
             t.values[p][kPatch] = pick(at, patches);
-            t.presets[p] = {kNamed[p], {128, 128, 128}, t.values[p]};
+            t.presets[p] = {p < kFirst ? kNamed[p] : order[p] < d.patchCount ? d.names[order[p]] : t.numbers[p],
+                            {128, 128, 128}, t.values[p]};
         }
         return true;
     }();
     (void)filled;
     static const studio::FolderSynthInfo i = {
-        "D500", {"Cutoff", "Envelope", "Balance"}, 3, kControls, kCount, kShown, t.presets, 16,
+        "D500", {"Cutoff", "Envelope", "Balance"}, 3, kControls, kCount, kShown, t.presets, kPresets,
         false, sizeof(Voice), alignof(Voice),
         [](void* memory) -> studio::FolderVoice* { return new (memory) Voice; },
         {0, 0, 0}, true,   // ownsRelease: the TVA's own release ends the note

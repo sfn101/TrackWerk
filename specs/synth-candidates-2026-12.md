@@ -6,6 +6,7 @@ not in the app. A **shoot-out** builds the contenders in the Lab, compares them 
 
 ## Decisions (user, 2026-12-07)
 
+- **2026-12-24:** D500 and JX10 come back to the main list, and every synth offers its maker's whole bank ([synth-guidelines.md](synth-guidelines.md) §7).
 - **2026-12-23:** JV, RD and CM are dropped; D500, JX10, YM2151 and OPLL go to the Lab's EXTRA SYNTHS; YM2612 and OPL3 stay. Imports from other trackers are dropped (MIDI files stay).
 - **The Pico rule:** where a PicoVintage engine covers a sound and is the lighter option, it is the one taken. Otherwise the picks below stand.
 - **Poly analogue:** PicoVintage OB (OB-Xf's own engine, made light) replaces OB-Xf, tested against mda JX10; one is kept. Mika Micro and amsynth dropped.

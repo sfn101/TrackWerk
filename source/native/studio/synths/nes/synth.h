@@ -72,7 +72,6 @@ inline constexpr Patch kPatches[] = {
     {"PAL Pulse",            {0, 2, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1}},
 };
 inline constexpr int kPresets = static_cast<int>(sizeof(kPatches) / sizeof(kPatches[0]));
-static_assert(kPresets <= 16, "at most 16 presets");
 
 class Voice final : public studio::FolderVoice {
 public:

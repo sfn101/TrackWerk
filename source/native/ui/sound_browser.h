@@ -23,7 +23,7 @@ inline constexpr int kSoundPreviewLevelDefault = 100;   // percent, preview only
 inline constexpr int kSoundPreviewLevelMin = 10;
 inline constexpr int kSoundPreviewLevelMax = 200;
 
-// The picker's tabs, left to right. MODEL is the old picker (the current model's sixteen presets).
+// The picker's tabs, left to right. MODEL is the old picker (the current model's presets).
 enum class SoundTab : int { MODEL, FAV, RECENT, ALL, BASS, LEAD, KEYS, CHORD, PAD, TEXTURE, FX, DRUM, COUNT };
 inline constexpr int kSoundTabCount = static_cast<int>(SoundTab::COUNT);
 const char* sound_tab_name(SoundTab tab);

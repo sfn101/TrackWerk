@@ -8,7 +8,8 @@
 #include "dx7_factory.h"
 namespace studio {
 constexpr int variations = 4; // Legacy URI stride; never change.
-int variation_count();
+int variation_count();            // the older models: 16 each
+int variation_count(int model);   // this model's: a folder synth has as many as its presets
 int preset_code(int model,int variation);
 int preset_model(int code);
 int preset_variation(int code);
@@ -18,14 +19,18 @@ std::array<int,3> preset_macros(int code);
 // Synth codes are persisted in project and preset URIs (/@mutable/N.wav, /@mutable/pM-a-b-c.wav),
 // so their layout never changes; it only grows into bits that were always zero:
 //   factory, legacy    model*4 + variation(0..3)
-//   factory, extended  (1<<29) | model<<4 | variation(4..15)         model: bits 4..11
+//   factory, extended  (1<<29) | model<<4 | variation&15 | (variation>>4)<<12   model: bits 4..11, variation: 12 bit
 //   custom             (1<<30) | model&127 | a<<7 | b<<14 | c<<21 | (model>>7)<<28   (a,b,c: 7 bit)
 // Up to 1.1.0-dev.2 the model fields were 7 bits wide and bit 11 / bit 28 were zero, so every
 // existing code decodes unchanged.
 inline constexpr int kMaxModels = 256;
 inline constexpr int kExtendedFlag = 1 << 29;
 inline constexpr int kCustomFlag = 1 << 30;
-inline constexpr int encode_extended(int model, int variation) { return kExtendedFlag | (model << 4) | variation; }
+inline constexpr int kMaxVariations = 4096;   // a folder synth's sounds; the older models have 16
+inline constexpr int encode_extended(int model, int variation) {
+    return kExtendedFlag | (model << 4) | (variation & 15) | ((variation >> 4) << 12);
+}
+inline constexpr int extended_variation(int code) { return (code & 15) | (((code >> 12) & 255) << 4); }
 inline constexpr int extended_model(int code) { return (code >> 4) & 255; }
 inline constexpr int encode_custom(int model, int a7, int b7, int c7) {
     return kCustomFlag | (model & 127) | (a7 << 7) | (b7 << 14) | (c7 << 21) | (((model >> 7) & 1) << 28);

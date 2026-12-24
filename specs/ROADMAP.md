@@ -64,6 +64,9 @@ Every item here has a spec since 2026-12-20 (linked after its name). New phrase 
 - **Ship sample pack (agreed 2026-12-07, when development is done):** *Spec: [sample-pack.md](sample-pack.md).* one sample pack shipped with the app, chosen for the best size to value: good quality, light enough for handhelds, enough to make any kind of music (keys, orchestra, world, drums, guitars). Candidates found 2026-12-07: VSCO 2 CE and VCSL (CC0), a trimmed Salamander Grand Piano (CC-BY 3.0). Until then people load their own samples.
 - **SoundFont engine: FluidSynth (future upgrade possibility, noted 2026-11-21):** *Spec: [fluidsynth-eval.md](fluidsynth-eval.md).* replace TinySoundFont (`native/vendor/tsf`) with FluidSynth (LGPL-2.1, C library; 2.6 dropped GLib; renders into our buffer with `fluid_synth_write_float`). Tracker gains: the VOL column (sent as velocity) also shapes tone through the SoundFont's modulators (tsf ignores modulators); hi-hat choke (exclusive classes, missing in tsf); smoother interpolation; closer SF2 playback; SF3 and DLS files. Not gained: mod wheel, aftertouch and other MIDI controllers (no tracker command), reverb/chorus (we have our own). Cost: medium: rewire per-track channels, CHD chords and strums, guarded memory, load progress and trimming; vendor its gcem dependency; switch off its locks for the audio thread. Evaluate first: build on Windows, compare a hi-hat drum kit and a velocity-sensitive piano in both engines, measure CPU with 8 tracks and chords, then decide (and whether handhelds keep tsf). Its SoundFont controls would then fit Advanced Synth Studio.
 
+- **Review our own presets (asked 2026-12-24):** the named sounds we wrote ourselves ("Dark", "Warm"...) read like random settings; listen to them and replace the weak ones. The creators' banks stay whole.
+- **PICO D5 and M1: Replace or Add, one list of every program (asked 2026-12-24):** *Spec: [rom-banks.md](rom-banks.md), "Next".* loading a program pack asks ADD or REPLACE; the essential ROM files always stay; no 16-bank limit; songs name a bank by its content. PCM sound cards are a separate, larger job.
+
 ## Optimisation (agreed 2026-11-22)
 
 From the RG505 measurements (2026-11-22): at full CPU speed an 8-voice song uses 17-26% of each audio block, but 85-106% on the lowest power setting, and upstream's official 1.3.0 behaves the same. The XY pad's crackle is not CPU (about 6% load) but values jumping. Our features (wide mode, visualizers, sharp scaling) are not the cause. The synth engines keep their native sample rates; savings come from the items below, in this order. Each gets its own spec when started. Related: "Synth voices on spare cores" in Later.
@@ -166,7 +169,6 @@ They are in the app since 2026-12-24 (item 26), except those marked extra (item 
 ## Dropped
 
 - **Synth: acoustic instruments from STK**: replaced 2026-12-08 by the GM SoundFont sounds; SHAKERS stays ([synth-candidates-2026-12.md](synth-candidates-2026-12.md)).
-- **D500, JX10** (to EXTRA SYNTHS): taken out of the app; importable from the Lab ([synth-candidates-2026-12.md](synth-candidates-2026-12.md)).
 - **YM2151 (OPM), OPLL** (to EXTRA SYNTHS): the DX7 is the app's FM synth; YM2612 and OPL3 stay as the chip sounds ([synth-candidates-2026-12.md](synth-candidates-2026-12.md)).
 - **FM SYSEX and its controls**: retired into the DX7 ([synth-candidates-2026-12.md](synth-candidates-2026-12.md)).
 - **Commands `TBX`, `TXH` (second table) and `TPN` (track pan)** (2026-12-23): [new-phrase-commands.md](new-phrase-commands.md).

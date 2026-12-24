@@ -8,9 +8,9 @@ Synths taken out of the app's list stay built and playable; the user adds the on
 
 ## Members (today, `native/studio/synth_groups.h`, tag `XT`, `synth_is_extra()`)
 
-31 synths:
+29 synths (D500 and JX10 went back to the main list on 2026-12-24, the owner's decision):
 - **Built-in engines (25):** Plaits 2-4 (DX BANK A-C), 6 STRING MACHINE, 10 FM, 12 ADDITIVE, 16 SWARM, 18 PARTICLES; Braids 46 VOWEL, 51 CHAOTIC FB FM, 63 WAVE LINE, 66 TWIN PEAKS; Rings 75 FM, 76 QUANT STRINGS, 77 STRING REVERB; Elements 83, 85, 87, 89, 91, 93; 108 BOWED COMB, 109 FORMANT VOWEL, 122 FM SYSEX, 124 CROAKER.
-- **Folder synths (6):** 133 YM2151, 135 OPLL, 144 PHASE FLOCK, 167 JX10, 170 MME, 172 D500.
+- **Folder synths (4):** 133 YM2151, 135 OPLL, 144 PHASE FLOCK, 170 MME.
 
 More join only after the owner's OK on the proposed list (`drafts/audit/1-obpoly-jx10-and-removals.md`).
 

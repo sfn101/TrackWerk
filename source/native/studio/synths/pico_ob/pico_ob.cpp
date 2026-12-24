@@ -70,10 +70,10 @@ inline constexpr int kShown = 12;
 inline constexpr float kTrim = 1.6f;   // first sound peaks about 0.5 at 220 Hz, 3 dB under the DX7, as its neighbours
 inline constexpr int kMacroParam[3] = {OB_CUTOFF, OB_RESONANCE, OB_FILTER_ENV_AMT};
 static_assert(kCount <= studio::kSynthParams, "a folder synth has at most kSynthParams knobs");
-// 16 of the 351 factory patches (OB-Xf's, converted by upstream), across its categories.
-inline constexpr int kPresetPatch[] = {172, 22, 42, 54, 57, 272, 267, 284, 328, 214, 226, 229, 300, 152, 109, 238};
-inline constexpr int kPresets = static_cast<int>(sizeof(kPresetPatch) / sizeof(kPresetPatch[0]));
-static_assert(kPresetPatch[0] < OB_NPRESETS && kPresetPatch[8] < OB_NPRESETS, "a preset outside the patch table");
+// All 351 factory patches (OB-Xf's, converted by upstream): 16 favourites across its categories, then the rest in order.
+inline constexpr int kFavourites[] = {172, 22, 42, 54, 57, 272, 267, 284, 328, 214, 226, 229, 300, 152, 109, 238};
+inline constexpr int kPresets = OB_NPRESETS;
+static_assert(kFavourites[0] < OB_NPRESETS && kFavourites[8] < OB_NPRESETS, "a preset outside the patch table");
 
 int to_byte(float v) { return static_cast<int>(std::lround((v < 0.f ? 0.f : v > 1.f ? 1.f : v) * 255.f)); }
 int steps_of(int param) { return obParams[param].steps; }
@@ -181,11 +181,13 @@ const studio::FolderSynthInfo& info() {
     static const bool filled = [] {
         for (int i = 0; i < kCount; ++i) {
             const int p = kKnobs[i].param;
-            t.controls[i] = {kKnobs[i].name, kKnobs[i].group, "", value_to_byte(p, obPresets[kPresetPatch[0]].value[p]),
+            t.controls[i] = {kKnobs[i].name, kKnobs[i].group, "", value_to_byte(p, obPresets[kFavourites[0]].value[p]),
                              steps_of(p), names_of(p)};
         }
+        int order[kPresets];
+        studio::favourites_first(kFavourites, order);
         for (int k = 0; k < kPresets; ++k) {
-            const ObPreset& pr = obPresets[kPresetPatch[k]];
+            const ObPreset& pr = obPresets[order[k]];
             for (int i = 0; i < kCount; ++i) t.values[k][i] = value_to_byte(kKnobs[i].param, pr.value[kKnobs[i].param]);
             t.presets[k] = {pr.name, {to_byte(pr.value[kMacroParam[0]]), to_byte(pr.value[kMacroParam[1]]),
                                       to_byte(pr.value[kMacroParam[2]])}, t.values[k]};

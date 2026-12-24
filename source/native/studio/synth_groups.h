@@ -195,12 +195,12 @@ inline const FolderEntry kFolder[] = {
     {164, {LD, "Roland Juno-60: pads, brass, bass"}},        // JUNO-60
     {165, {K, "Drawbar and combo organs (reface YC)"}},      // ORGAN
     {166, {LD, "Oberheim poly: brassy 80s synths"}},         // OB POLY
-    {167, {LD, "Roland JX-10 style analog poly", true}},             // JX10
+    {167, {LD, "mda JX10: two-oscillator poly"}},             // JX10
     {168, {K, "Hohner Clavinet: funky keys"}},               // CLAVINET
     {169, {VO, "Chanting monks: FOF choir"}},                // MONK
     {170, {K, "Warps cross-modulation voice", true}},                // MME
     {171, {K, "Mellotron tapes: strings, flutes, choir"}},   // MELLOTRON
-    {172, {LD, "Roland D-50 copy: 80s pads and bells", true}},       // D500
+    {172, {LD, "Roland D-50 copy: 80s pads and bells"}},       // D500
     {173, {FM, "Korg M1 from your ROMs: 90s house"}},        // PICO M1
     {175, {FM, "Roland D-5 LA synth from your ROMs"}},       // PICO D5
 };

@@ -1,6 +1,7 @@
 // The folder synth registry (folder_synth.h), from the list the build writes. A unit of its own, so the
 // folders' headers never meet the Mutable firmware's macros in synth.cpp.
 #include "folder_synth.h"
+#include "synth.h"
 #include "synth_params.h"
 #include "folder_synths.gen.h"
 
@@ -15,7 +16,7 @@ const folder_gen::Built* find(int model) {
 bool usable(const FolderSynthInfo& i) {
     return i.name && i.macroCount >= 0 && i.macroCount <= 3 && i.controlCount >= 0 && i.controlCount <= kSynthParams &&
            (i.controlCount == 0 || i.controls) && i.shownControls >= 0 && i.shownControls <= i.controlCount &&
-           i.presets && i.presetCount >= 1 && i.presetCount <= 16 && i.voiceBytes <= kFolderVoiceBytes &&
+           i.presets && i.presetCount >= 1 && i.presetCount <= kMaxVariations && i.voiceBytes <= kFolderVoiceBytes &&
            i.voiceAlign <= 16 && i.construct;
 }
 }  // namespace

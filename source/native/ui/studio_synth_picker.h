@@ -28,7 +28,7 @@ struct StudioSynthPickerState {
     bool previewHeld = false;
     bool previewSounding = false;
 
-    // PRESET mode is the sound browser: the MODEL tab (`item`, the model's sixteen presets) and the
+    // PRESET mode is the sound browser: the MODEL tab (`item`, the model's presets) and the
     // factory-sound tabs, each remembering its own row.
     SoundTab tab = SoundTab::MODEL;
     std::array<int, kSoundTabCount> rows{};

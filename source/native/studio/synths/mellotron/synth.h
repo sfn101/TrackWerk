@@ -122,7 +122,7 @@ inline const studio::FolderSynthInfo& info() {
         {"MKII Brass", 8, 0, 3, 0},  {"Gc3 Brass", 0, 8, 3, 0},   {"Flute+Violins", 9, 7, 3, 64}, {"Violins+Cello", 9, 7, 3, 191},
         {"Choir+Strings", 4, 5, 3, 64}, {"Flute+Choir", 9, 4, 3, 64}, {"Brass+Woodwind", 8, 6, 3, 64}, {"Cello+Choir", 9, 3, 4, 191},
     };
-    static_assert(sizeof(kNamed) / sizeof(kNamed[0]) == kPresets, "a folder synth has 1..16 named sounds");
+    static_assert(sizeof(kNamed) / sizeof(kNamed[0]) == kPresets, "a name for each sound");
     struct Tables {
         int values[kPresets][kCount];
         studio::FolderPreset presets[kPresets];

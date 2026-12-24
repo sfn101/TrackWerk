@@ -61,7 +61,6 @@ inline constexpr Patch kPatches[] = {
     {"BBC Chorus",           {0, 13, 0, 0, 6, 2}},
 };
 inline constexpr int kPresets = static_cast<int>(sizeof(kPatches) / sizeof(kPatches[0]));
-static_assert(kPresets <= 16, "at most 16 presets");
 
 class Voice final : public studio::FolderVoice {
 public:

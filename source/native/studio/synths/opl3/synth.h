@@ -79,7 +79,6 @@ inline constexpr Patch kPatches[] = {
                                 {8, 1, 6, 1, 2, 4, 0, 0, 0, 1}, {10, 2, 6, 1, 2, 4, 5, 0, 0, 1}}},
 };
 inline constexpr int kPresets = static_cast<int>(sizeof(kPatches) / sizeof(kPatches[0]));
-static_assert(kPresets <= 16, "at most 16 presets");
 
 inline int field(const Patch& p, const Knob& k) {
     const Op& o = p.op[k.op];

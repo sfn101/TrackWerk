@@ -77,7 +77,7 @@ struct FolderSynthInfo {
     int         controlCount;          // at most kSynthParams
     int         shownControls;         // the first ones TrackWerk's screens show; the rest are hidden knobs
     const FolderPreset* presets;
-    int         presetCount;           // 1..16
+    int         presetCount;           // 1..kMaxVariations: its creators' whole bank, never a pick
     bool        struck;                // decays on its own (synth_needs_strike)
     std::size_t voiceBytes;            // at most kFolderVoiceBytes
     std::size_t voiceAlign;            // at most 16
@@ -102,6 +102,19 @@ struct FolderSynthInfo {
     // the Studio shows, or nullptr. ROM synths use `rom` instead.
     const char* (*missing)() = nullptr;
 };
+
+// A bank of N sounds, the favourites first and the rest in the bank's own order: a synth ships every one.
+template <int M, int N>
+constexpr void favourites_first(const int (&favourites)[M], int (&order)[N]) {
+    static_assert(M <= N, "more favourites than sounds");
+    int n = 0;
+    for (int f : favourites) order[n++] = f;
+    for (int i = 0; i < N && n < N; ++i) {
+        bool have = false;
+        for (int f : favourites) have = have || f == i;
+        if (!have) order[n++] = i;
+    }
+}
 
 inline constexpr int kFirstFolderModel = 128;   // built-in models are 0..127
 inline constexpr std::size_t kFolderVoiceBytes = 256 * 1024;   // room for a synth's own effects (PICO M1: 128 KB of delay RAM)

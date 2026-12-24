@@ -50,29 +50,29 @@ void settings(const std::string& root) {
     SettingsValues v;
     Theme theme;
     std::filesystem::remove(path);
-    v.extraSynths = {167};
+    v.extraSynths = {135};
     load_settings(fs, v, theme);
     assert(v.extraSynths.empty() && !studio::added_extras().any() && read_extra_synths(fs).empty());
 
     write(path, "{ damaged");
     load_settings(fs, v, theme);
-    assert(v.extraSynths.empty() && !write_extra_synth(fs, 167, true));
+    assert(v.extraSynths.empty() && !write_extra_synth(fs, 135, true));
     std::string blob;
     assert(fs.read_file(path, blob) && blob == "{ damaged");
 
-    write(path, "{\"extraSynths\": \"167\"}");
+    write(path, "{\"extraSynths\": \"135\"}");
     load_settings(fs, v, theme);
     assert(v.extraSynths.empty());
 
     // Unknown, not extra (8), out of range, wrong type and doubled entries are left out, and saved without.
-    write(path, "{\"extraSynths\": [167, 8, -1, 250, 99999999999, \"2\", 2.5, null, 2, 167], \"newKey\": 7}");
+    write(path, "{\"extraSynths\": [135, 8, -1, 250, 99999999999, \"2\", 2.5, null, 2, 135], \"newKey\": 7}");
     load_settings(fs, v, theme);
-    assert((v.extraSynths == std::vector<int>{2, 167}) && studio::added_extras().count() == 2);
+    assert((v.extraSynths == std::vector<int>{2, 135}) && studio::added_extras().count() == 2);
     SettingsAutosave().flush(fs, v, theme);
-    assert((read_extra_synths(fs) == std::vector<int>{2, 167}));
+    assert((read_extra_synths(fs) == std::vector<int>{2, 135}));
 
     assert(write_extra_synth(fs, 170, true) && write_extra_synth(fs, 2, false) && write_extra_synth(fs, 8, true));
-    assert((read_extra_synths(fs) == std::vector<int>{167, 170}));
+    assert((read_extra_synths(fs) == std::vector<int>{135, 170}));
     assert(fs.read_file(path, blob) && blob.find("\"newKey\"") != std::string::npos);
 
     // The last one removed: the key goes, although the loaded file had it.
@@ -90,13 +90,13 @@ void lists(const std::string& root) {
         assert(!studio_synth_offered(m));
         assert(listed(m) == 0 && !has_engine(m));
     }
-    assert(extra_synth_models().size() == 31);
+    assert(extra_synth_models().size() == 29);
     assert(!has_engine(2));
-    studio::set_added_extras({2, 167});
-    assert(has_engine(2) && !has_engine(3) && listed(167) == 1 && listed(170) == 0);
-    assert(*studio::extra_mark(167) && !*studio::extra_mark(8));
+    studio::set_added_extras({2, 135});
+    assert(has_engine(2) && !has_engine(3) && listed(135) == 1 && listed(170) == 0);
+    assert(*studio::extra_mark(135) && !*studio::extra_mark(8));
     studio::set_added_extras({});
-    assert(listed(167) == 0 && !has_engine(2));
+    assert(listed(135) == 0 && !has_engine(2));
 
     // A slot that uses one not added: the picker opens on it; on another synth it is gone.
     auto engine = std::make_unique<AudioEngine>();
@@ -107,17 +107,17 @@ void lists(const std::string& root) {
     s.project = &host.edit_project();
     open_studio_synth(s, host.project().instruments[static_cast<size_t>(s.currentInstrument)]);
     s.studioRow = 1;
-    s.studioModel = 167;
+    s.studioModel = 135;
     assert(studio_synth_open_picker_for_row(s, host));
-    assert(listed(167) == 1);
+    assert(listed(135) == 1);
     const auto& group = studio_synth_model_groups()[s.studioSynthPicker.group];
-    assert(studio_synth_group_model(group, s.studioSynthPicker.item) == 167);
+    assert(studio_synth_group_model(group, s.studioSynthPicker.item) == 135);
     studio_synth_close_picker(s);
     s.studioModel = 2;
     assert(studio_synth_engines(2).size() == studio_synth_engines(8).size() + 1);   // the slot's own engine too
     s.studioModel = 120;
     assert(studio_synth_open_picker_for_row(s, host));
-    assert(listed(167) == 0);
+    assert(listed(135) == 0);
     studio_synth_close_picker(s);
 
     // SETTINGS > EXTRA SYNTHS: A adds, A again removes, B closes; the list draws.
@@ -151,7 +151,7 @@ float peak(int model) {
 
 void folder_extras(const std::string& root) {
     studio::set_data_root(root);   // no data files here
-    for (int m : {133, 135, 144, 167, 170}) {
+    for (int m : {133, 135, 144, 170}) {
         assert(studio::folder_synth(m));
         if (!(peak(m) > 0.f)) { std::printf("model %d (%s) is silent\n", m, studio::model_name(m)); assert(false); }
     }

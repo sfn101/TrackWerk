@@ -4,6 +4,7 @@
 #pragma once
 #include "synth.h"
 #include "folder_synth.h"
+#include <string>
 
 namespace studio {
 
@@ -215,11 +216,209 @@ inline int synth_group(int model) { const SynthGroupEntry* e = synth_group_entry
 inline bool synth_is_extra(int model) { return synth_group(model) == kGroupExtra; }
 // One plain line: what the synth is and what it is for. nullptr: none.
 inline const char* synth_label(int model) { const SynthGroupEntry* e = synth_group_entry(model); return e ? e->label : nullptr; }
+
+// ── The multi-engine synths ─────────────────────────────────────────────────────────────────────
+// One synth made of many engines, each with its own model number. The Lab's list and the app's Studio both read this
+// table, so they never disagree. An engine's CPU cost, from the lightest to the heaviest: what one voice asks for.
+enum EngineCpu : unsigned char { kCpuLight, kCpuMid, kCpuHeavy };
+inline const char* engine_cpu_name(int tier) { return tier == kCpuLight ? "LIGHT" : tier == kCpuMid ? "MID" : "HEAVY"; }
+struct MultiEngineItem { short model; unsigned char cpu; };
+
+namespace multi_engine_detail {
+// Display order: by type (synth_group), lightest first in each. Printed by `synthlab --cpu-table`, pasted here: run it
+// again when an engine is added, changes its cost or moves to another type (ptengine-picker-check tells).
+// cpu-table begin
+inline constexpr MultiEngineItem kPlaits[] = {
+    {14, kCpuLight},   // P CHORD, STRINGS & PADS: 1.3
+    {8, kCpuLight},   // P VIRTUAL ANALOG, SYNTHS & LEADS: 1.0
+    {0, kCpuLight},   // P VCF, SYNTHS & LEADS: 1.3
+    {20, kCpuLight},   // P MODAL, PLUCKED & MALLETS: 1.4
+    {19, kCpuLight},   // P STRING, PLUCKED & MALLETS: 1.5
+    {15, kCpuLight},   // P SPEECH, VOICES: 1.1
+    {9, kCpuLight},   // P WAVESHAPER, FM & DIGITAL: 1.1
+    {1, kCpuLight},   // P PHASE DIST, FM & DIGITAL: 1.2
+    {13, kCpuLight},   // P WAVETABLE, FM & DIGITAL: 1.3
+    {5, kCpuLight},   // P WAVE TERRAIN, FM & DIGITAL: 1.5
+    {11, kCpuLight},   // P GRAINS, FM & DIGITAL: 1.6
+    {7, kCpuLight},   // P CHIPTUNE, CHIPS & RETRO: 1.0
+    {22, kCpuLight},   // P SNARE, DRUMS & PERC: 1.4
+    {21, kCpuLight},   // P KICK, DRUMS & PERC: 1.4
+    {23, kCpuLight},   // P HI HAT, DRUMS & PERC: 1.4
+    {17, kCpuLight},   // P NOISE, TEXTURES & GRAINS: 1.1
+    {2, kCpuLight},   // P DX BANK A, EXTRA SYNTHS: 0.8
+    {4, kCpuLight},   // P DX BANK C, EXTRA SYNTHS: 0.8
+    {3, kCpuLight},   // P DX BANK B, EXTRA SYNTHS: 0.8
+    {6, kCpuLight},   // P STRING MACHINE, EXTRA SYNTHS: 1.4
+    {16, kCpuLight},   // P SWARM, EXTRA SYNTHS: 1.5
+    {12, kCpuLight},   // P ADDITIVE, EXTRA SYNTHS: 1.8
+    {18, kCpuLight},   // P PARTICLES, EXTRA SYNTHS: 2.0
+    {10, kCpuLight},   // P FM, EXTRA SYNTHS: 2.0
+};
+inline constexpr MultiEngineItem kBraids[] = {
+    {53, kCpuLight},   // B BOWED, STRINGS & PADS: 0.6
+    {54, kCpuLight},   // B BLOWN, STRINGS & PADS: 0.6
+    {55, kCpuLight},   // B FLUTED, STRINGS & PADS: 0.7
+    {64, kCpuLight},   // B WAVE PARAPHONIC, STRINGS & PADS: 0.9
+    {24, kCpuLight},   // B CSAW, SYNTHS & LEADS: 0.6
+    {28, kCpuLight},   // B BUZZ, SYNTHS & LEADS: 0.7
+    {32, kCpuLight},   // B SAW SYNC, SYNTHS & LEADS: 0.7
+    {26, kCpuLight},   // B SAW SQUARE, SYNTHS & LEADS: 0.7
+    {36, kCpuLight},   // B TRIPLE SINE, SYNTHS & LEADS: 0.7
+    {35, kCpuLight},   // B TRIPLE TRIANGLE, SYNTHS & LEADS: 0.7
+    {31, kCpuLight},   // B SQUARE SYNC, SYNTHS & LEADS: 0.7
+    {25, kCpuLight},   // B MORPH, SYNTHS & LEADS: 0.8
+    {33, kCpuLight},   // B TRIPLE SAW, SYNTHS & LEADS: 0.8
+    {34, kCpuLight},   // B TRIPLE SQUARE, SYNTHS & LEADS: 0.8
+    {27, kCpuLight},   // B SINE TRIANGLE, SYNTHS & LEADS: 1.0
+    {38, kCpuLight},   // B SAW SWARM, SYNTHS & LEADS: 1.0
+    {30, kCpuLight},   // B SAW SUB, BASS: 0.7
+    {29, kCpuLight},   // B SQUARE SUB, BASS: 0.7
+    {52, kCpuLight},   // B PLUCKED, PLUCKED & MALLETS: 0.7
+    {56, kCpuLight},   // B STRUCK BELL, PLUCKED & MALLETS: 0.9
+    {45, kCpuLight},   // B VOSIM, VOICES: 0.6
+    {47, kCpuLight},   // B VOWEL FOF, VOICES: 1.0
+    {49, kCpuLight},   // B FM, FM & DIGITAL: 0.5
+    {61, kCpuLight},   // B WAVETABLES, FM & DIGITAL: 0.6
+    {39, kCpuLight},   // B SAW COMB, FM & DIGITAL: 0.7
+    {43, kCpuLight},   // B DIGITAL FILTER BP, FM & DIGITAL: 0.7
+    {44, kCpuLight},   // B DIGITAL FILTER HP, FM & DIGITAL: 0.7
+    {41, kCpuLight},   // B DIGITAL FILTER LP, FM & DIGITAL: 0.7
+    {42, kCpuLight},   // B DIGITAL FILTER PK, FM & DIGITAL: 0.7
+    {50, kCpuLight},   // B FEEDBACK FM, FM & DIGITAL: 0.7
+    {37, kCpuLight},   // B TRIPLE RING MOD, FM & DIGITAL: 0.8
+    {62, kCpuLight},   // B WAVE MAP, FM & DIGITAL: 0.8
+    {48, kCpuLight},   // B HARMONICS, FM & DIGITAL: 1.1
+    {40, kCpuLight},   // B TOY, CHIPS & RETRO: 0.5
+    {58, kCpuLight},   // B KICK, DRUMS & PERC: 0.7
+    {59, kCpuLight},   // B CYMBAL, DRUMS & PERC: 0.8
+    {60, kCpuLight},   // B SNARE, DRUMS & PERC: 0.8
+    {57, kCpuLight},   // B STRUCK DRUM, DRUMS & PERC: 0.8
+    {67, kCpuLight},   // B CLOCKED NOISE, TEXTURES & GRAINS: 0.5
+    {65, kCpuLight},   // B FILTERED NOISE, TEXTURES & GRAINS: 0.6
+    {69, kCpuLight},   // B PARTICLE NOISE, TEXTURES & GRAINS: 0.7
+    {68, kCpuLight},   // B GRANULAR CLOUD, TEXTURES & GRAINS: 0.8
+    {70, kCpuLight},   // B DIGITAL MODULATION, EXPERIMENTAL: 0.5
+    {71, kCpuLight},   // B QUESTION MARK, EXPERIMENTAL: 0.6
+    {46, kCpuLight},   // B VOWEL, EXTRA SYNTHS: 0.6
+    {66, kCpuLight},   // B TWIN PEAKS NOISE, EXTRA SYNTHS: 0.6
+    {63, kCpuLight},   // B WAVE LINE, EXTRA SYNTHS: 0.8
+    {51, kCpuLight},   // B CHAOTIC FEEDBACK FM, EXTRA SYNTHS: 0.8
+};
+inline constexpr MultiEngineItem kRings[] = {
+    {74, kCpuLight},   // R STRING, PLUCKED & MALLETS: 1.3
+    {73, kCpuMid},   // R SYMPATHETIC, PLUCKED & MALLETS: 3.2
+    {72, kCpuHeavy},   // R MODAL, PLUCKED & MALLETS: 4.4
+    {75, kCpuLight},   // R FM, EXTRA SYNTHS: 0.9
+    {77, kCpuLight},   // R STRING REVERB, EXTRA SYNTHS: 1.8
+    {76, kCpuMid},   // R QUANT STRINGS, EXTRA SYNTHS: 3.2
+};
+inline constexpr MultiEngineItem kElements[] = {
+    {86, kCpuLight},   // E BOWED STRING, STRINGS & PADS: 1.7
+    {90, kCpuMid},   // E BOWED CHORD, STRINGS & PADS: 3.1
+    {80, kCpuMid},   // E CHORD, STRINGS & PADS: 3.1
+    {79, kCpuLight},   // E STRING, PLUCKED & MALLETS: 1.7
+    {88, kCpuLight},   // E PLUCK STRING, PLUCKED & MALLETS: 1.7
+    {92, kCpuMid},   // E STRUCK CHORD, PLUCKED & MALLETS: 3.1
+    {84, kCpuHeavy},   // E MALLET PLATE, PLUCKED & MALLETS: 3.5
+    {78, kCpuHeavy},   // E MODAL, PLUCKED & MALLETS: 3.9
+    {82, kCpuMid},   // E BOWED PLATE, TEXTURES & GRAINS: 3.3
+    {81, kCpuHeavy},   // E OMINOUS, TEXTURES & GRAINS: 6.4
+    {89, kCpuLight},   // E HYBRID STRING, EXTRA SYNTHS: 1.6
+    {87, kCpuLight},   // E AIR STRING, EXTRA SYNTHS: 1.6
+    {91, kCpuMid},   // E AIR CHORD, EXTRA SYNTHS: 3.1
+    {93, kCpuMid},   // E HYBRID CHORD, EXTRA SYNTHS: 3.1
+    {83, kCpuMid},   // E AIR PLATE, EXTRA SYNTHS: 3.3
+    {85, kCpuMid},   // E HYBRID PLATE, EXTRA SYNTHS: 3.3
+};
+inline constexpr MultiEngineItem kGranular[] = {
+    {97, kCpuLight},   // G CHORD SWARM, STRINGS & PADS: 1.5
+    {98, kCpuLight},   // G FORMANT GRAINS, VOICES: 1.0
+    {101, kCpuLight},   // G STUTTER CLOUD, TEXTURES & GRAINS: 0.8
+    {100, kCpuLight},   // G RESONANT GRAINS, TEXTURES & GRAINS: 1.3
+    {96, kCpuLight},   // G REVERSE DUST, TEXTURES & GRAINS: 1.4
+    {99, kCpuLight},   // G SPRAY CLOUD, TEXTURES & GRAINS: 1.4
+    {95, kCpuLight},   // G SHIMMER CLOUD, TEXTURES & GRAINS: 1.4
+    {94, kCpuLight},   // G TAPE CLOUD, TEXTURES & GRAINS: 1.7
+};
+inline constexpr MultiEngineItem kStudio[] = {
+    {110, kCpuLight},   // S HARD SYNC, SYNTHS & LEADS: 0.5
+    {102, kCpuLight},   // S SUPER SAW, SYNTHS & LEADS: 0.9
+    {107, kCpuLight},   // S KARPLUS NYLON, PLUCKED & MALLETS: 0.6
+    {105, kCpuLight},   // S RING BANK, PLUCKED & MALLETS: 0.6
+    {111, kCpuLight},   // S WAVEFOLD, FM & DIGITAL: 0.6
+    {103, kCpuLight},   // S VECTOR, FM & DIGITAL: 0.6
+    {104, kCpuLight},   // S PHASE FM, FM & DIGITAL: 0.6
+    {106, kCpuLight},   // S ADDITIVE TILT, FM & DIGITAL: 1.1
+    {112, kCpuLight},   // S OCTAVE ORBIT, EXPERIMENTAL: 1.0
+    {109, kCpuLight},   // S FORMANT VOWEL, EXTRA SYNTHS: 0.7
+    {108, kCpuLight},   // S BOWED COMB, EXTRA SYNTHS: 1.1
+};
+inline constexpr MultiEngineItem kGravity[] = {
+    {113, kCpuLight},   // S GRAVITY BOUNCE, EXPERIMENTAL: 0.8
+    {114, kCpuLight},   // S ORBIT BELLS, EXPERIMENTAL: 0.9
+    {115, kCpuLight},   // S GRAVITY RAIN, EXPERIMENTAL: 1.2
+};
+inline constexpr MultiEngineItem kSpectral[] = {
+    {116, kCpuLight},   // SP ADDITIVE, FM & DIGITAL: 1.2
+    {117, kCpuMid},   // SP FREEZE, TEXTURES & GRAINS: 2.4
+    {118, kCpuLight},   // SP MORPH, EXPERIMENTAL: 1.0
+};
+// cpu-table end
+}  // namespace multi_engine_detail
+
+struct MultiEngineSynth {
+    const char* name;
+    const char* picker;   // what its engine row is called
+    const char* unit;     // what its engines are called, plural
+    const char* family;   // the Lab's catalog heading
+    short home;           // the engine it opens on, never an extra
+    const MultiEngineItem* engines;
+    int count;
+    const MultiEngineItem* begin() const { return engines; }
+    const MultiEngineItem* end() const { return engines + count; }
+};
+template <int N>
+constexpr MultiEngineSynth multi_engine(const char* name, const char* picker, const char* unit, const char* family, short home,
+                                        const MultiEngineItem (&engines)[N]) {
+    return {name, picker, unit, family, home, engines, N};
+}
+inline constexpr MultiEngineSynth kMultiEngineSynths[] = {
+    multi_engine("PLAITS", "ENGINE", "engines", "Macro oscillators", 8, multi_engine_detail::kPlaits),   // its virtual analog
+    multi_engine("BRAIDS", "SHAPE", "shapes", "Macro oscillators", 24, multi_engine_detail::kBraids),
+    multi_engine("RINGS", "RESONATOR", "resonators", "Physical models", 72, multi_engine_detail::kRings),
+    multi_engine("ELEMENTS", "MODEL", "models", "Physical models", 78, multi_engine_detail::kElements),
+    multi_engine("GRANULAR", "CLOUD", "clouds", "Granular", 94, multi_engine_detail::kGranular),
+    multi_engine("STUDIO", "ENGINE", "engines", "Studio engines", 102, multi_engine_detail::kStudio),
+    multi_engine("GRAVITY", "SCENE", "scenes", "Physics", kGravityFirstModel, multi_engine_detail::kGravity),
+    multi_engine("SPECTRAL", "ENGINE", "engines", "Spectral (FFT)", kSpectralFirstModel, multi_engine_detail::kSpectral),
+};
+// An engine's line in its synth's table, or nullptr: the model is a synth of its own.
+inline const MultiEngineItem* multi_engine_item(int model) {
+    for (const MultiEngineSynth& s : kMultiEngineSynths)
+        for (const MultiEngineItem& e : s)
+            if (e.model == model) return &e;
+    return nullptr;
+}
+// The multi-engine synth a model is an engine of, or nullptr.
+inline const MultiEngineSynth* multi_engine_of(int model) {
+    for (const MultiEngineSynth& s : kMultiEngineSynths)
+        for (const MultiEngineItem& e : s)
+            if (e.model == model) return &s;
+    return nullptr;
+}
+// An engine's own name, without its family's prefix (P, B, R, E, G, S, SP); any other model's name as it is.
+inline std::string engine_name(int model) {
+    std::string n = model_name(model);
+    const size_t space = n.find(' ');
+    if (multi_engine_of(model) && space != std::string::npos && space <= 2) n.erase(0, space + 1);
+    return n;
+}
+
 // The synths made of many engines (PLAITS, BRAIDS, RINGS, ELEMENTS, GRANULAR, STUDIO, GRAVITY, SPECTRAL) list once, under this
 // name, not once per purpose group: their engines are picked inside the synth, by type (the purpose groups above).
 inline const char* kMultiEngineGroupName = "MULTI-ENGINE";
 inline const char* kMultiEngineInfo =
-    "One synth, many engines: pick the engine inside the synth, sorted by type (leads, bass, keys...).";
+    "One synth, many engines: pick one inside it, by type.";
 inline const char* kExtraSynthsInfo =
     "These synths are kept in the Lab, not in the app: they overlap others or are niche. Songs that use one still "
     "play. A step to add one to the app is planned (not built yet).";

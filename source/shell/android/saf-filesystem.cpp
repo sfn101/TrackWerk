@@ -681,7 +681,7 @@ bool SafFileSystem::replace(const std::string& from, const std::string& fromUri,
     const std::string name = leaf_name(to);
     if (name.empty()) return false;
 
-    // ⚠️ SAF has no replace, and a rename onto a taken name de-duplicates (`song (1).ptp`). So the old
+    // ⚠️ SAF has no replace, and a rename onto a taken name de-duplicates (`song (1).twx`). So the old
     // file steps aside, the new one takes the name, and only then is the old one deleted. Every step
     // is checked, and a failure puts the old file back: a save never costs the last good copy.
     const std::string asidePath = to + ".bak";

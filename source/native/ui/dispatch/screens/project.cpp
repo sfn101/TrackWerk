@@ -52,7 +52,6 @@ void InputDispatcher::save_now() {
     const ActionResult r = save_project(host_, fs_, s_);
     if (r.ok) {
         s_.repairedUnsaved = false;   // the damaged file is gone; later saves don't ask
-        host_.edit_project().fromPocketTracker = false;   // …nor does a converted PocketTracker song
     }
     set_status(s_, r.message, r.ok);
 }
@@ -67,7 +66,7 @@ void InputDispatcher::save_to_song_file() {
 
 void InputDispatcher::open_project_loader() {
     open_file_browser(AppState::BrowserPurpose::LOAD_PROJECT, browser_dir(BrowserDir::PROJECTS),
-                      {"ptp", "m8s"});
+                      {"twx", "m8s"});
 }
 
 // ─── What A does ─────────────────────────────────────────────────────────────────────────────────
@@ -80,11 +79,8 @@ void InputDispatcher::project_action() {
 
         case ProjectRow::PROJECT:
             switch (s_.projectCursorColumn) {
-                case 1:     // SAVE — a converted PocketTracker song warns first (pocket_tracker_import.h)
-                    if (host_.project().fromPocketTracker)
-                        s_.confirm.open(ConfirmDialogState::Kind::SAVE_POCKETTRACKER);
-                    else
-                        save_to_song_file();
+                case 1:     // SAVE
+                    save_to_song_file();
                     break;
                 case 2:     // COPY (save as): the keyboard on <NAME>-COPY
                     open_copy_keyboard(QwertyContext::PROJECT_SAVE_AS, "", host_.project().name);

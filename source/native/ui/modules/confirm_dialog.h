@@ -28,7 +28,7 @@ struct ConfirmDialogState {
         RECOVER,
 
         COLLECT_EXISTS,   // PROJECT → COLLECT, when Songs/<name> is already there
-        SAVE_EXISTS,      // PROJECT → SAVE, when Projects/<name>.ptp is another document's file
+        SAVE_EXISTS,      // PROJECT → SAVE, when Projects/<name>.twx is another document's file
         FIRST_BEAT,       // help → START (First beat), when DIRTY: the tutorial starts a new project
         // A typed-name save onto a taken file: <THING> EXISTS - OVERWRITE?. `arg` is the save's
         // QwertyContext; A overwrites, B opens the keyboard on a -COPY name.
@@ -36,9 +36,6 @@ struct ConfirmDialogState {
         // A song refused as damaged but readable: A repairs and loads it. `arg` says where it came
         // from; B differs (LOAD keeps the open song, RESUME starts an empty one).
         REPAIR_SONG,
-        // PROJECT → SAVE on a song converted from PocketTracker, before its first save: A saves it
-        // as a TrackWerk DX song, which PocketTracker can't fully read; B saves nothing.
-        SAVE_POCKETTRACKER,
     };
 
     // REPAIR_SONG's way in.

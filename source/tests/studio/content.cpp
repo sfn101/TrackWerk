@@ -40,13 +40,13 @@ int main(int argc, char** argv) {
         {   // A refused file (no storage granted yet) leaves the version unseen, so the next try fills the gap.
             StdFileSystem late((dir / "content-late").string());
             auto refuse = [&](const std::string& rel, std::string& out) {
-                return rel.find("SUNSET-DRIVE.ptp") == std::string::npos && read(rel, out);
+                return rel.find("SUNSET-DRIVE.twx") == std::string::npos && read(rel, out);
             };
             int lateSeen = 0;
             assert(seed_bundled_content(late, lateSeen, refuse) == files - 1 && lateSeen == 0);
             assert(seed_bundled_content(late, lateSeen, read) == 1 && lateSeen >= 1);
         }
-        const std::string demo = data.projects_directory() + "/Demos/SUNSET-DRIVE.ptp";
+        const std::string demo = data.projects_directory() + "/Demos/SUNSET-DRIVE.twx";
         assert(data.write_file(demo, "mine"));
         seen = 0;
         assert(seed_bundled_content(data, seen, read) == 0);   // all there: nothing written
@@ -56,7 +56,7 @@ int main(int argc, char** argv) {
         // its piano carries the song's chop points: a WAV's cue points replace a song's slice markers on load.
         const std::string demoDir = data.projects_directory() + "/Demos/Gymno Flip";
         std::string song;
-        assert(data.read_file(demoDir + "/GYMNO-FLIP.ptp", song));
+        assert(data.read_file(demoDir + "/GYMNO-FLIP.twx", song));
         const songcore::Project gymno = songcore::parse_project(songcore::json::parse(song));
         int samples = 0, chopped = 0;
         for (const auto& ins : gymno.instruments) {

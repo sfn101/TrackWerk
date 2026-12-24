@@ -2,7 +2,7 @@
 #define POCKETTRACKER_SONGCORE_MIDI_MAP_H
 
 // A controller's knob moves a parameter in the song. A mapping names a PARAMETER, not a cursor row.
-// ⚠️ An entry's id is written into the .ptp: APPEND, never reuse or renumber. Lookup is by id.
+// ⚠️ An entry's id is written into the .twx: APPEND, never reuse or renumber. Lookup is by id.
 // ⚠️ The scope ("instrument 3") is fixed at LEARN, never "the selected instrument".
 // Ranges are in the destination's own units; `scale_cc` converts from 0..127.
 

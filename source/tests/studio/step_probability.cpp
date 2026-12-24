@@ -27,7 +27,7 @@ struct Capture : IMidiConsumer {
 // A song of one track: one chain that enters the same phrase `entries` times (passes 1..entries).
 Project song(int prb, int entries, int nthSlot = 0) {
     Project p = make_default_project();
-    normalize_and_migrate(p);
+    normalize_project(p);
     p.tracks[0].chainRefs = {0};
     for (int i = 0; i < 16; ++i) p.chains[0].phraseRefs[size_t(i)] = i < entries ? 0 : -1;
     for (int i = 0; i < 16; ++i) {

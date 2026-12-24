@@ -113,7 +113,7 @@ Everything lives at the top level of the card, so you can pull it and drag files
 
 ```
 /mnt/SDCARD/TrackWerk/
-├── Projects/      your songs (.ptp)
+├── Projects/      your songs (.twx)
 ├── Samples/       .wav .mp3 .flac .ogg .opus
 ├── Soundfonts/    .sf2 .sf3
 ├── Themes/        colour themes (.ptt)

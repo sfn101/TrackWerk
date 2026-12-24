@@ -117,7 +117,7 @@ void InputDispatcher::run_typed_save(QwertyContext c, const std::string& dir, co
         case QwertyContext::REVERB_SAVE:     save_reverb_preset_as(dir, text); break;
         case QwertyContext::DELAY_SAVE:      save_delay_preset_as(dir, text);  break;
         case QwertyContext::PROJECT_SAVE_AS:
-            // The song takes the name; save_project writes <name>.ptp and makes it the song's file.
+            // The song takes the name; save_project writes <name>.twx and makes it the song's file.
             if (host_.project().name != text) {
                 host_.edit_project().name = text;
                 mark_modified();

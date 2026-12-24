@@ -4,10 +4,10 @@
 // the executable on desktop, `assets/content/` in the APK. content/MANIFEST.txt names them:
 //
 //   version 1
-//   Projects/Demos/SUNSET-DRIVE.ptp
+//   Projects/Demos/SUNSET-DRIVE.twx
 //   Samples/TrackWerk Lessons/snare.wav
 //
-//   Projects/Demos/Gymno Flip/GYMNO-FLIP.ptp      (a song with its samples beside it)
+//   Projects/Demos/Gymno Flip/GYMNO-FLIP.twx      (a song with its samples beside it)
 //
 // Each goes into the data folder of the same name (Projects or Samples), one or two sub-folders deep. A file already
 // there is never overwritten. The copy runs once per manifest version, so a demo the user deleted comes back

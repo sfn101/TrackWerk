@@ -7,7 +7,7 @@ Without --apply this is a read-only plan. A fresh backup directory outside the i
 from pathlib import Path
 import argparse,hashlib,json,os,re,shutil,sqlite3,stat,tempfile
 
-TEXT={'.json','.ptp','.pti','.txt','.md','.html','.sh','.port','.xml','.cfg','.conf','.url'}
+TEXT={'.json','.twx','.pti','.txt','.md','.html','.sh','.port','.xml','.cfg','.conf','.url'}
 
 def sha(p):
  h=hashlib.sha256()

@@ -138,7 +138,7 @@ bool load_settings(FileSystem& fs, SettingsValues& values, Theme& theme) {
     values.interpLimit        = clamp(get_int(j, "interpLimit", values.interpLimit), 0, 4);
     values.keyBar             = get_bool(j, "keyBar", values.keyBar);
 
-    // ── MIDI: the cable's half (the song's half is in the .ptp) ──────────────────────────────────
+    // ── MIDI: the cable's half (the song's half is in the .twx) ──────────────────────────────────
     // Devices by name — port lists reorder on every replug; a missing name resolves to OFF.
     values.midiOutDevice      = get_string(j, "midi_out_device", values.midiOutDevice);
     values.midiInDevice       = get_string(j, "midi_in_device", values.midiInDevice);

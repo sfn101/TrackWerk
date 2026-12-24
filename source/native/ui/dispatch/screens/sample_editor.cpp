@@ -1924,7 +1924,7 @@ void InputDispatcher::save_sample_to(const std::string& path, bool adopt_name) {
     // Published. First what must agree with the file — moves only, nothing to allocate.
     Instrument& ins = host_.edit_project().instruments[static_cast<size_t>(se.instrumentId)];
     ins.sampleFilePath = std::move(projectPath);
-    // The markers go into the PROJECT too — the .ptp is what a reload reads first.
+    // The markers go into the PROJECT too — the .twx is what a reload reads first.
     ins.sliceMarkers = std::move(projectCues);
     se.sampleFilePath = std::move(editorPath);
     if (adopt_name) se.sampleName = std::move(name);

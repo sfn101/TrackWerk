@@ -23,7 +23,7 @@ struct ActionResult {
 // all 9 999 are taken.
 std::string unique_render_path(FileSystem& fs, const std::string& dir, const std::string& safeName);
 
-// Writes `<Projects>/<name>.ptp` and marks the document clean.
+// Writes `<Projects>/<name>.twx` and marks the document clean.
 ActionResult save_project(songcore::SongcoreHost& host, FileSystem& fs, AppState& s);
 
 // Where SAVE writes the song when it is called `name`: the folder it came from, else Projects.
@@ -34,7 +34,7 @@ std::string project_save_path(const songcore::SongcoreHost& host, FileSystem& fs
 // "Song" is "SONG"), or over the damaged file of a song repaired and not saved yet.
 bool save_would_replace_other_song(FileSystem& fs, const AppState& s, const std::string& path);
 
-// SAVE keeps what it replaces: <home>/Backups/<NAME>_bak1.ptp is the previous version, _bak2 the one before,
+// SAVE keeps what it replaces: <home>/Backups/<NAME>_bak1.twx is the previous version, _bak2 the one before,
 // up to this many. (Also kept when SAVE > REPLACE overwrites another project of the same file name.)
 inline constexpr int kProjectBackupsKept = 5;
 std::string project_backup_path(FileSystem& fs, const std::string& stem, int generation);
@@ -66,7 +66,7 @@ bool collect_folder_exists(FileSystem& fs, const std::string& folder);
 // The first free `<folder>_2`, `<folder>_3`… under Songs/.
 std::string collect_free_folder_name(FileSystem& fs, const std::string& folder);
 
-// Songs/<folder>/<folder>.ptp plus a copy of every sample and SoundFont the song plays, the .ptp
+// Songs/<folder>/<folder>.twx plus a copy of every sample and SoundFont the song plays, the .twx
 // naming the copies relative to itself. An existing folder is written into, its files replaced.
 // The open document and its file are untouched.
 ActionResult collect_project(const songcore::SongcoreHost& host, FileSystem& fs,

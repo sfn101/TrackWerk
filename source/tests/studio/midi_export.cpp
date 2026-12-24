@@ -74,7 +74,7 @@ Parsed parse(const std::string& f) {
 
 Project base() {
     Project p = make_default_project();
-    normalize_and_migrate(p);
+    normalize_project(p);
     p.tempo = 120;
     p.swing = 50;
     p.transpose = 0;

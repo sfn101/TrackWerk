@@ -48,12 +48,12 @@ std::string unique_render_path(FileSystem& fs, const std::string& dir, const std
 // ─── SAVE ────────────────────────────────────────────────────────────────────────────────────────
 
 std::string project_backup_path(FileSystem& fs, const std::string& stem, int generation) {
-    return fs.make_app_folder("Backups") + "/" + stem + "_bak" + std::to_string(generation) + ".ptp";
+    return fs.make_app_folder("Backups") + "/" + stem + "_bak" + std::to_string(generation) + ".twx";
 }
 
 namespace {
 
-// The file SAVE is about to replace is kept first: Backups/<NAME>_bak1.ptp is the previous version,
+// The file SAVE is about to replace is kept first: Backups/<NAME>_bak1.twx is the previous version,
 // _bak2 the one before, up to kProjectBackupsKept. Best effort: a failed backup (a full card, a folder
 // that cannot be made) never stops the save. An identical file, or one the newest backup already holds,
 // is not kept twice, so saving over and over without changes does not push the real history out.
@@ -75,15 +75,15 @@ void keep_previous_version(FileSystem& fs, const std::string& path, const std::s
 }  // namespace
 
 static std::string project_file(const songcore::SongcoreHost& host) {
-    return songcore::project_file_name(host.project().name) + ".ptp";
+    return songcore::project_file_name(host.project().name) + ".twx";
 }
 
-// A song opened from a file saves into that file's folder (as <name>.ptp, so a renamed song stays
+// A song opened from a file saves into that file's folder (as <name>.twx, so a renamed song stays
 // beside it); a new, recovered or imported song has no path and goes to Projects.
 std::string project_save_path(const songcore::SongcoreHost&, FileSystem& fs, const AppState& s,
                               const std::string& name) {
     const std::string folder = s.projectPath.empty() ? std::string() : fs.parent_path(s.projectPath);
-    return (folder.empty() ? fs.projects_directory() : folder) + "/" + songcore::project_file_name(name) + ".ptp";
+    return (folder.empty() ? fs.projects_directory() : folder) + "/" + songcore::project_file_name(name) + ".twx";
 }
 
 static std::string project_save_path(const songcore::SongcoreHost& host, FileSystem& fs, const AppState& s) {
@@ -105,9 +105,9 @@ ActionResult save_project(songcore::SongcoreHost& host, FileSystem& fs, AppState
         if (existed) {
             // Numbered, never over an older backup: -backup, -backup-2, -backup-3…
             const std::string stem = songcore::project_file_name(host.project().name) + "-backup";
-            std::string backupName = stem + ".ptp";
+            std::string backupName = stem + ".twx";
             for (int n = 2; n < 10000 && fs.file_exists(fs.parent_path(path) + "/" + backupName); ++n)
-                backupName = stem + "-" + std::to_string(n) + ".ptp";
+                backupName = stem + "-" + std::to_string(n) + ".twx";
             if (!fs.file_exists(fs.parent_path(path) + "/" + backupName) &&
                 write_project(host, fs, fs.parent_path(path) + "/" + backupName)) {
                 s.savedProjectVersion = s.projectVersion;
@@ -225,7 +225,7 @@ std::string free_project_name(FileSystem& fs, const std::string& folder, const s
         const std::string suffix = "_" + std::to_string(n);
         const std::string base   = name.substr(0, NAME_MAX_CHARS - suffix.size());
         const std::string candidate = base + suffix;
-        if (!fs.file_exists(folder + "/" + songcore::project_file_name(candidate) + ".ptp"))
+        if (!fs.file_exists(folder + "/" + songcore::project_file_name(candidate) + ".twx"))
             return candidate;
     }
     return std::string();
@@ -289,8 +289,8 @@ bool save_would_replace_other_song(FileSystem& fs, const AppState& s, const std:
     if (!fs.file_exists(target)) return false;
     // A repaired song not saved yet: its own file is the damaged one, so the first SAVE asks too.
     if (s.repairedUnsaved) return true;
-    // ⚠️ Identity, not folded spelling: on Linux "Projects/Song.ptp" (this document) and a separate
-    // "Projects/SONG.ptp" are two songs, and renaming this one to SONG must ask.
+    // ⚠️ Identity, not folded spelling: on Linux "Projects/Song.twx" (this document) and a separate
+    // "Projects/SONG.twx" are two songs, and renaming this one to SONG must ask.
     return s.projectPath.empty() || !same_file(s.projectPath, target);
 }
 
@@ -420,7 +420,7 @@ ActionResult collect_project(const songcore::SongcoreHost& host, FileSystem& fs,
         for (std::string* stored : c.users) *stored = c.rel;
     }
 
-    if (!fs.write_file(songDir + "/" + folder + ".ptp", songcore::serialize_project(copy)))
+    if (!fs.write_file(songDir + "/" + folder + ".twx", songcore::serialize_project(copy)))
         return ActionResult{false, "COLLECT FAILED"};
     source_credits_write(host.project(), host.media_roots(), fs, songDir + "/CREDITS.txt");
     fs.forget_listing(fs.songs_directory());

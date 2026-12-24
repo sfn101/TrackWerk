@@ -1,6 +1,6 @@
 # The SDL shell — `pockettracker-sdl`
 
-The shell TrackWerk runs on. It opens an audio device, hands songcore a `.ptp`, draws the tracker,
+The shell TrackWerk runs on. It opens an audio device, hands songcore a `.twx`, draws the tracker,
 and plays it — on Windows, Linux, the handhelds and Android alike.
 
 **`app.{h,cpp}` is the shared shell**: the boot sequence, the frame loop, the teardown, identical on
@@ -172,7 +172,7 @@ Three decisions worth knowing:
 ## Run
 
 ```
-pockettracker-sdl [project.ptp] [media-base-dir] [app-root]
+pockettracker-sdl [project.twx] [media-base-dir] [app-root]
 ```
 
 ⚠️ **Every argument is optional, and on the shipping target there are none**: PortMaster launches a

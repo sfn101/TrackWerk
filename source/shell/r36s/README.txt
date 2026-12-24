@@ -53,7 +53,7 @@ YOUR SAMPLES, SONGS AND PRESETS
 The app's writable media folder is trackwerk/data/:
   Samples/       Put your own audio here; keep any useful category subfolders.
   Presets/       Writable instrument and effect presets, prepared on first run.
-  Projects/      Suggested location for your saved .ptp songs.
+  Projects/      Suggested location for your saved .twx songs.
   Samples/Clips  Imported online excerpts (created when needed).
   Samples/Recordings  Input recordings (created when needed).
 Create Samples and Projects if needed. Open INSTRUMENT -> LOAD -> Samples / Audio,

@@ -761,7 +761,7 @@ void InputDispatcher::browser_rename() {
     const std::string ext = to_lower(item->extension);
     const char* label = dir              ? "FOLDER NAME:"
                         : (ext == "wav") ? "SAMPLE NAME:"
-                        : (ext == "ptp") ? "PROJECT NAME:"
+                        : (ext == "twx") ? "PROJECT NAME:"
                                          : "FILE NAME:";
 
     // A FOLDER's displayName is "[name]"; the brackets must not reach the rename box.

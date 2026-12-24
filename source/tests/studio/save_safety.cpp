@@ -1,5 +1,5 @@
 // ptsave-safety-check: AUDIT.md findings 8, 12 and 19 (specs/audit-fixes-batch2.md).
-// 8: a song file that can't be replaced is left alone and the song is saved as <name>-backup.ptp.
+// 8: a song file that can't be replaced is left alone and the song is saved as <name>-backup.twx.
 // 12: COLLECT keeps two different samples that share a name apart (kick.wav, kick_2.wav).
 // 19: no autosave while a load is running.
 // Builds with GCC and MSVC; no assert, so it also checks in a Release build.
@@ -55,19 +55,19 @@ int main(int argc, char** argv) {
 
     // ── 8 · the target can't be replaced: a non-empty folder with the song's name, on every OS ──
     host.edit_project().name = "LOCKED";
-    const fs::path target = fs::path(files.projects_directory()) / "LOCKED.ptp";
+    const fs::path target = fs::path(files.projects_directory()) / "LOCKED.twx";
     put(target / "keep.txt", "untouched");
     state.projectVersion = state.savedProjectVersion + 1;
     const ActionResult r = save_project(host, files, state);
-    check(r.ok && r.message == "FILE LOCKED: SAVED AS LOCKED-backup.ptp", "8: SAVE says it saved the backup");
-    check(fs::is_regular_file(fs::path(files.projects_directory()) / "LOCKED-backup.ptp"), "8: the backup is beside the song");
+    check(r.ok && r.message == "FILE LOCKED: SAVED AS LOCKED-backup.twx", "8: SAVE says it saved the backup");
+    check(fs::is_regular_file(fs::path(files.projects_directory()) / "LOCKED-backup.twx"), "8: the backup is beside the song");
     check(get(target / "keep.txt") == "untouched", "8: the locked target is untouched");
-    check(!fs::exists(fs::path(files.projects_directory()) / "LOCKED.ptp.tmp"), "8: no temp left behind");
+    check(!fs::exists(fs::path(files.projects_directory()) / "LOCKED.twx.tmp"), "8: no temp left behind");
     check(!state.project_dirty(), "8: the song counts as saved");
     state.projectVersion++;
     const ActionResult again = save_project(host, files, state);
-    check(again.ok && again.message == "FILE LOCKED: SAVED AS LOCKED-backup-2.ptp" &&
-              fs::is_regular_file(fs::path(files.projects_directory()) / "LOCKED-backup.ptp"),
+    check(again.ok && again.message == "FILE LOCKED: SAVED AS LOCKED-backup-2.twx" &&
+              fs::is_regular_file(fs::path(files.projects_directory()) / "LOCKED-backup.twx"),
           "8: a second backup is numbered and never replaces the first");
 
     // ── 12 · two different kick.wav files ──

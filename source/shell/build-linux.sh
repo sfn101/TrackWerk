@@ -167,7 +167,7 @@ Requires SDL2 at runtime (most distributions call the package libsdl2-2.0-0 or s
 
 Your files live in \$XDG_DATA_HOME/TrackWerk (usually ~/.local/share/TrackWerk):
 
-    Projects/     songs (.ptp)
+    Projects/     songs (.twx)
     Samples/      WAV, MP3, FLAC, OGG, Opus, M4A
     Soundfonts/   .sf2
 

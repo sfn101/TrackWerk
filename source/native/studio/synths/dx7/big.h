@@ -79,6 +79,10 @@ inline void apply_ext(uint8_t* single, const uint8_t* ext, int* opOn) {
         if (ext[kOpExt + n] != studio::kExtUnset) opOn[n] = ext[kOpExt + n] ? 1 : 0;
 }
 
+// The voice (155 bytes, OP6 first) a sound plays when nothing is set past the slots: the factory voice the Bank and
+// Voice controls name, with the knobs' operator edits. `controls` are the 48 resolved slot values. (dx7.cpp)
+void own_voice(const int* controls, uint8_t single[155]);
+
 // The parts an operator feeds, from the algorithm's bus flags (the core's table): bit n = OP(n+1). outputs: the
 // carriers. Feedback is not a link.
 inline void routing(int algorithm, uint32_t modulates[6], uint32_t* outputs) {

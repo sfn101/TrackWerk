@@ -3,6 +3,7 @@
 // fixed order and the n-th one it meets is extension byte n. The value is (min + byte) * 1 (scale: see fl()).
 // Not listed (the D-50's chorus, EQ, reverb, lever / aftertouch gates, output mode): reported as not done.
 #pragma once
+#include <cmath>
 #include <cstdint>
 #include "d5_engine/d5_patch.h"
 #include "studio/synth_params.h"
@@ -90,7 +91,6 @@ void visit(d5::PatchSpec& s, V& v) {
             v.fl(y.cutoff_keyfollow, Meta{"Cutoff key follow", "Filter", "", -8, 16, 0, part, set++, nullptr, tone}, 0.125f);
             v.fl(y.tvf_velo, Meta{"Filter velocity", "Filter", "", 0, 100, 0, part, set++, nullptr, tone}, 0.01f);
             v.u8(y.tvf_depth_kf, Meta{"Env depth key follow", "Filter", "", 0, 4, 0, part, set++, nullptr, tone});
-            v.fl(vo.velo_sens[p], Meta{"Amp velocity", "Amp", "", -100, 100, 100, part, set++, nullptr, tone}, 0.01f);
             env(y.tvf_bytes, "Filter", part, set, tone, false);
             env(y.tva_bytes, "Amp", part, set, tone, true);
         }
@@ -113,6 +113,22 @@ struct Writer {
     void u8(uint8_t& f, const Meta& m) { const uint8_t b = ext[n++]; if (b != studio::kExtUnset) f = static_cast<uint8_t>(raw(m, b)); }
     void in(int& f, const Meta& m) { const uint8_t b = ext[n++]; if (b != studio::kExtUnset) f = raw(m, b); }
     void fl(float& f, const Meta& m, float scale) { const uint8_t b = ext[n++]; if (b != studio::kExtUnset) f = static_cast<float>(raw(m, b)) * scale; }
+};
+
+// Reads the patch's own values: raw[n] for extension byte n, ok[n] = 0 when the patch holds a value the control cannot
+// show exactly (out of its range, or between its steps).
+struct Reader {
+    int* raw;
+    uint8_t* ok;
+    int n = 0;
+    void put(const Meta& m, double v, double scale) {
+        int r = static_cast<int>(std::lround(v / scale));
+        ok[n] = std::fabs(r * scale - v) < 1e-4 && r >= m.min && r <= m.max;
+        raw[n++] = r < m.min ? m.min : r > m.max ? m.max : r;
+    }
+    void u8(uint8_t& f, const Meta& m) { put(m, f, 1.0); }
+    void in(int& f, const Meta& m) { put(m, f, 1.0); }
+    void fl(float& f, const Meta& m, float scale) { put(m, f, scale); }
 };
 
 inline void apply_ext(d5::PatchSpec& s, const uint8_t* ext) {

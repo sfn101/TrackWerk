@@ -129,6 +129,15 @@ static_assert(kPresets == 16, "a folder synth has 1..16 named sounds");
 
 }  // namespace
 
+void own_voice(const int* controls, uint8_t single[155]) {
+    uint8_t bytes[128];
+    int bank = studio::fm_bank_index(controls[kBankControl]);
+    if (bank >= studio::kDx7FactoryBanks) bank = 0;   // as the voice does: a file bank without its bytes plays ROM1A
+    studio::dx7_factory_voice(bank, studio::fm_voice_index(controls[kVoiceControl]), bytes);
+    dx7_patch::unpack(bytes, single);
+    edit_operators(single, controls);
+}
+
 const studio::FolderSynthInfo& info() {
     static const char* const kBanks[32] = {
         "ROM1A", "ROM1B", "ROM2A", "ROM2B", "ROM3A", "ROM3B", "ROM4A", "ROM4B",

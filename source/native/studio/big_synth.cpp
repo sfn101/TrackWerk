@@ -11,6 +11,10 @@
 #include "synths/d500/big.h"
 #include "synths/dx7/big.h"
 #include "synths/pico_d5/big.h"
+#include "synths/pico_d5/rom.h"
+#include "synths/d500/data.h"
+#include "synths/dx7/synth.h"
+#include "synth.h"
 
 namespace studio {
 namespace {
@@ -287,6 +291,95 @@ const BigSynth* big_synth(int model) {
     }
     cache[name] = b;
     return b ? &b->s : nullptr;
+}
+
+namespace {
+
+// The sound's slot values as the host resolves them: the instrument's, else the named sound's, else the default.
+void resolve_slots(const FolderSynthInfo& f, int code, const SynthParams& p, int* out) {
+    const int var = preset_variation(code);
+    const bool named = var >= 0 && var < f.presetCount;
+    for (int i = 0; i < f.controlCount; ++i)
+        out[i] = p[static_cast<size_t>(i)] >= 0 ? p[static_cast<size_t>(i)] : named && f.presets[var].controls ? f.presets[var].controls[i] : f.controls[i].def;
+}
+
+struct Own {
+    int raw[kSynthExtMax];
+    uint8_t exact[kSynthExtMax];
+    int slots[kSynthParams];
+};
+
+// The patch's own value of every extension byte, by the synth's own tables. Bytes it cannot read keep `def`, inexact.
+void own_values(const BigSynth& s, const FolderSynthInfo& f, const int* slots, Own& o) {
+    for (int i = 0; i < s.controlCount; ++i)
+        if (s.controls[i].ext >= 0) { o.raw[s.controls[i].ext] = s.controls[i].def; o.exact[s.controls[i].ext] = 0; }
+    const std::string name = s.name;
+    if (name == "PICO D5") {
+        const tw_synth_pico_d5::Bank* bk = tw_synth_pico_d5::bank(slots[2] * tw_synth_pico_d5::kMaxBanks / 256);
+        if (!bk) bk = tw_synth_pico_d5::bank(0);
+        if (!bk || bk->patches.empty()) return;
+        d5::PatchSpec spec = bk->patches[static_cast<size_t>(slots[0] * tw_synth_pico_d5::kBankSize / 256) % bk->patches.size()];
+        tw_synth_pico_d5::Reader r{o.raw, o.exact};
+        tw_synth_pico_d5::visit(spec, r);
+    } else if (name == "D500") {
+        namespace d = tw_synth_d500;
+        const d::Data& data = d::data();
+        if (data.patchCount <= 0) return;
+        const d::Patch base = data.patches[slots[0] * data.patchCount / 256];
+        const d::Entry* e = d::entries();
+        for (int i = 0; i < d::kExtCount; ++i) {
+            // The setting's curve is one way (apply); the patch's value is the step that rebuilds it exactly.
+            for (int r = e[i].s->min; r <= e[i].s->max; ++r) {
+                d::Patch t = base;
+                d::apply(t, e[i].id, static_cast<float>(r) * e[i].s->step);
+                if (std::memcmp(&t, &base, sizeof(t)) == 0) { o.raw[i] = r; o.exact[i] = 1; break; }
+            }
+        }
+    } else if (name == "DX7") {
+        namespace x = tw_synth_dx7;
+        uint8_t single[155];
+        x::own_voice(slots, single);
+        for (int i = 0; i < x::kVoiceBytes; ++i) {
+            const x::Setting& st = x::setting_of(i);
+            o.raw[i] = single[i] + (st.min < 0 ? st.min : 0);
+            o.exact[i] = o.raw[i] >= st.min && o.raw[i] <= st.max;
+        }
+        for (int n = 0; n < 6; ++n) {
+            o.raw[x::kOpExt + n] = byte_choice(slots[x::kFirstOpControl + n * x::kOpControls], 2) == 1 ? 0 : 1;
+            o.exact[x::kOpExt + n] = 1;
+        }
+    }
+    (void)f;
+}
+
+}  // namespace
+
+int big_get_own(const BigSynth& s, int code, int controlIndex, const SynthParams& p, const std::vector<uint8_t>& ext, bool* exact) {
+    if (exact) *exact = true;
+    if (controlIndex < 0 || controlIndex >= s.controlCount) return 0;
+    const BigControl& c = s.controls[controlIndex];
+    bool own = false;
+    const int set = big_get(c, p, ext, &own);
+    if (own) return set;
+    const FolderSynthInfo* f = folder_synth(preset_model(code));
+    if (!f) { if (exact) *exact = false; return set; }
+    static Own cache;
+    static std::string cacheName;
+    static int cacheCode = -1 << 30;
+    static SynthParams cacheParams;
+    if (cacheName != s.name || cacheCode != code || cacheParams != p) {
+        cacheName = s.name;
+        cacheCode = code;
+        cacheParams = p;
+        resolve_slots(*f, code, p, cache.slots);
+        own_values(s, *f, cache.slots, cache);
+    }
+    if (c.ext >= 0) {
+        if (exact) *exact = cache.exact[c.ext] != 0;
+        return cache.raw[c.ext];
+    }
+    if (c.slot < 0 || c.slot >= f->controlCount) return set;
+    return byte_choice(cache.slots[c.slot], c.max - c.min + 1) + c.min;
 }
 
 int big_get(const BigControl& c, const SynthParams& p, const std::vector<uint8_t>& ext, bool* own) {

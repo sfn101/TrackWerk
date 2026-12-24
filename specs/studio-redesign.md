@@ -214,6 +214,17 @@ MODS, so a change on one shows on the other.
 - The user wavetable: one path per instrument, like a sample path.
 - No DRAFT state is saved any more (it was never in songs).
 
+### Big synths: settings past the 48 slots *(default)*
+
+D500, PICO D5 and DX7 (about 270, 190 and 145 settings) get a second, optional array; every other synth is untouched.
+- **Slots 0-47 stay as they are** (`kSynthParams = 48`, one `int` each, -1 = the sound's own). Instrument, undo, modulation targets, presets and the audio thread's per-voice copy do not grow.
+- **Extension array:** `kSynthExtMax = 288` bytes per instrument (`Instrument::studioSynthExt`, empty unless a big synth set one). A byte is `value - min` (0..254); 255 = the sound's own. Each setting's `min`, `max`, `step` and default are in its descriptor, so the bytes carry no scale.
+- **File:** `.twx` writes `"studioSynthExt": [[index, byte], ...]` only for set entries (none for other synths). Load drops any entry with `index >= kSynthExtMax` or `byte > 254`, and the Studio drops a byte past its setting's `max`. A song without the field loads exactly as before; no format number changes (format 1, unreleased).
+- **Engine:** the ext array sits in the same `StudioSynthRow` as the params and fm voice, so one publish carries model, slots and ext together (seqlock, no lock, no allocation). `FolderVoice::set_extra(const uint8_t*)` (default: nothing) is called next to `set_patch`; the voice reads it at note start. Cost: 3 copies x 256 rows x 288 bytes = about 216 KB of fixed engine memory; no per-voice copy.
+- **Descriptors** (`studio/big_synth.h`): for each synth a list of controls `{name, tab, unit, slot (below 48 = an existing slot, otherwise 48 + ext index), min, max, step, default, kind, part, setting, isPartOn}` plus parts `{name, on-control, tone}`. `big_same_setting(synth, control, part)` gives the same setting in another part (the cursor stays), `big_feeds(synth, part, controls)` which parts a part feeds (DX7 algorithm; four-op chip algorithm; D500 tones pair partials 1+2, 3+4).
+- **Operator synths** (YM2612, YM2151, OPL3, OPLL) already fit in 48 slots; their part lists are built from their existing `Op n` names and need no new storage. Parts are named `Op 1..`, `Partial 1..`, `Modulator`/`Carrier`.
+- **Modulation** stays on slots 0-47; a setting past 47 is not a modulation target. Synth Lab keeps the 48-slot API. No ROM or manufacturer data is added.
+
 ## Platforms
 
 - Shared UI code. The Studio now sits in the frame (`ui-redesign.md`), so on 4:3 it has 499 px instead of 640: three

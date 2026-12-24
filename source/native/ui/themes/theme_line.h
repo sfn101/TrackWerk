@@ -31,6 +31,13 @@ public:
     void scroll_tab(Canvas& c, const DxLook& l, const std::string& s, char dir, int x, int y) const override;
     void picture_box(Canvas& c, const DxLook& l, int x, int y, int w, int h, const std::string& title) const override;
     void meter(Canvas& c, const DxLook& l, int x, int y, int w, int h, float v, int track) const override;
+    void tabs(Canvas& c, const DxLook& l, const std::vector<std::string>& names, int current, int x, int y, int w, bool cursor, int track) const override;
+    int  next_tab(Canvas& c, const DxLook& l, const std::string& s, int right, int y, int track) const override;
+    void field(Canvas& c, const DxLook& l, const std::string& label, const std::string& value, int x, int y, int w, int h, bool cursor, int track) const override;
+    void macro(Canvas& c, const DxLook& l, const std::string& label, const std::string& value, const Rect& r, float level, bool cursor, int track) const override;
+    void knob(Canvas& c, const DxLook& l, const std::string& label, const std::string& value, const Rect& r, float level, int on, bool cursor, int track) const override;
+    void plot(Canvas& c, const DxLook& l, const DxPlot& p, const Rect& r, int track) const override;
+    void part_row(Canvas& c, const DxLook& l, const std::vector<DxPart>& parts, int current, const Rect& r, bool cursor) const override;
     void dialog(Canvas& c, const DxLook& l, const Rect& r, const std::string& title) const override;
     void key_hints(Canvas& c, const DxLook& l, const std::string& hints, int x, int y) const override;
 

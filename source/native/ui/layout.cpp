@@ -69,6 +69,8 @@ void TrackerLayout::draw(Canvas& c, const AppState& s) {
         // A 640-wide screen, centred like the Studio.
         const Canvas::OriginScope inMiddle(c, wide_dx());
         draw_scene_picker(c, s.scenePicker, s.theme, s.settings.motion == MOTION_SHOW ? s.animationMs : 0);
+    } else if (draw_studio_dx(c, s)) {   // the Studio's SYNTH page in the new look; the other pages follow below
+        if (s.qwerty.isOpen) qwerty_.draw(c, s.qwerty, s.theme);
     } else if (s.studioOpen) {
         // As the sample range: centred, painting the whole background itself.
         const Canvas::OriginScope inMiddle(c, wide_dx());

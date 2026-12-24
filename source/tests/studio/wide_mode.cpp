@@ -8,6 +8,7 @@
 #include "songcore/project_io.h"
 #include "songcore/project_ops.h"
 #include "studio/synth.h"
+#include "ui/theme_dx.h"
 #include "ui/style.h"
 #include "ui/layout.h"
 #include "ui/modules/oscilloscope.h"
@@ -115,7 +116,7 @@ int main(int argc, char** argv) {
     project.chains[1].phraseRefs[0] = 1;
     project.phrases[0].steps[5].note = songcore::Note::C4();
     project.phrases[1].steps[5].note = songcore::Note{2, 4};   // D-4
-    AppState state;
+    AppState state; state.settings.look = LOOK_OLD;
     state.project = &project;
     state.theme = theme_classic();
     state.currentScreen = ScreenType::PHRASE;
@@ -295,7 +296,7 @@ int main(int argc, char** argv) {
         auto engine = std::make_unique<AudioEngine>();
         songcore::SongcoreHost host{engine.get(), 48000};
         check(host.push_project(songcore::serialize_project(songcore::make_default_project())), "a Studio project loads");
-        AppState st;
+        AppState st; st.settings.look = LOOK_OLD;
         st.project = &host.edit_project();
         st.theme = theme_classic();
         st.studioOpen = true;

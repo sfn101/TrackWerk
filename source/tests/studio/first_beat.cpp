@@ -8,6 +8,7 @@
 #include "audio-engine.h"
 #include "songcore/host.h"
 #include "songcore/project_io.h"
+#include "ui/theme_dx.h"
 #include "ui/button_mapper.h"
 #include "ui/first_beat.h"
 #include "ui/input_dispatcher.h"
@@ -47,6 +48,7 @@ struct Rig {
     ButtonMods held;
     explicit Rig(const std::filesystem::path& dir) : fs((dir / "data").string()), dispatch(state, host, fs) {
         host.new_project();
+        state.settings.look = LOOK_OLD;
         state.project = &host.edit_project();
         state.currentScreen = ScreenType::SONG;
     }

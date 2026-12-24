@@ -11,6 +11,7 @@
 #include "songcore/project_io.h"
 #include "studio/synth.h"
 #include "studio/synth_groups.h"
+#include "ui/theme_dx.h"
 #include "ui/layout.h"
 #include "ui/std_filesystem.h"
 #include "ui/studio.h"
@@ -84,6 +85,7 @@ struct Rig {
     ButtonMods held;
     Rig() {
         assert(host.push_project(songcore::serialize_project(songcore::make_default_project())));
+        s.settings.look = LOOK_OLD;
         s.project = &host.edit_project();
         open();
         s.studioModel = 120;   // a synth of its own: picking a multi-engine synth is then a change

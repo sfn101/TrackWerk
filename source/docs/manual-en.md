@@ -247,6 +247,11 @@ LINE draws text on a bare ground, with no boxes. What is where:
   cursor is shown at the right (in 16:9 with its effects).
 - **PHRASE** — an effect is its name, small and in the track's colour, then its value. A volume or instrument that
   repeats the one above is grey. The playing row's number is a light block.
+- **INSTRUMENT** — the settings in columns, with a thin line under a value that shows how far it is turned. Each modulation
+  slot is one row.
+- **TABLE** — like PHRASE; a mark at the left shows which row each playing track is on.
+- **MIXER** — each channel's level is a bar in its track's colour, its number under it.
+- **Studio, Synth page** — see "Synth page in the new look" in the Studio appendix.
 - A panel marked **VIEW** is for reading; the cursor does not go there.
 
 Some screens (SAMPLE EDITOR, EQ EDITOR, THEME EDITOR) open as full-screen overlays that temporarily replace the main layout.
@@ -3938,6 +3943,28 @@ Studio is where sounds are made and shaped: synths, effects, the master stage, P
 - The page header reads **DRAFT** until the sound is in the slot. **A** on APPLY puts it in; if the slot already holds a sample, SoundFont or another sound, it asks first (`A AGAIN: REPLACE`). From then on it reads **LIVE**: edits reach the instrument at once.
 - On the bottom row, RIGHT selects **A/B**. **A** stores the current sound as A; edit freely, then **A** on A/B swaps between your two versions while you listen. **A + UP** stores the current sound as a new A.
 - Pages: the macros, one or more Engine pages, Filter / Drive, Amplifier / Tune, ADSR envelope and XY pad. On the XY pad, hold **L** and use the D-pad to move the dot: X and Y are the first two macros.
+
+**Synth page in the new look.** In every look but the earlier one, the page has two views with the same settings.
+
+- **Simple** (it opens here): the three macros large, and under them FILTER, AMP (with its envelope) and XY PAD. At the
+  foot are the slot, the engine of a multi-engine synth, APPLY / LIVE, A/B and the output level. A small tab at the right
+  names the next page of large settings.
+- **Advanced** (**A** on `ADVANCED >`): one tab for each group of the synth's settings, with their waves and curves above.
+  The other Studio sections are out of reach until you go back.
+- An FM synth's operators are one tab, **OPS**: choose one, and its settings fill the page in its colour.
+
+| Key | Simple | Advanced |
+|---|---|---|
+| D-pad | Move to any setting, name or button | The same |
+| A + LEFT/RIGHT, A + UP/DOWN | Small steps, large steps | The same |
+| A + B | The sound's own value back | The same |
+| R + LEFT/RIGHT | Next page | Next tab |
+| B + LEFT/RIGHT | Next Studio section | Next operator, on the same setting |
+| B | Back to the tracker | Back to Simple, where you were |
+| Hold L | Hear the sound | The same |
+
+Without the shoulder keys: go **UP** from the settings to the operators' names, **UP** again to the tabs, **LEFT/RIGHT** to
+choose, **DOWN** to go back in.
 
 **Sound browser.** In the PRESET picker, LEFT/RIGHT moves along the tabs MODEL, FAV, RECENT, ALL, BASS, LEAD, KEYS, CHORD, PAD, TEXTURE, FX and DRUM. MODEL lists the current model's 16 sounds; the others list the factory instrument presets by type. UP/DOWN chooses a sound, **A + UP/DOWN** moves a page.
 

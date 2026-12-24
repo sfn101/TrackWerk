@@ -21,6 +21,7 @@
 #include "ui/engine_feed.h"
 #include "ui/input_dispatcher.h"
 #include "ui/layout.h"
+#include "ui/look_dx.h"
 #include "ui/studio.h"
 #include "studio/folder_synth.h"
 #include "ui/live_resample.h"
@@ -364,6 +365,9 @@ void load_settings_and_config(ui::FileSystem& filesystem, ui::AppState& state, S
                      "settings, and they will be saved over it at quit\n",
                      filesystem.settings_path().c_str());
     }
+    // A first start has no settings file: the screens not yet redrawn wear the default look's colours too.
+    if (state.settings.look != ui::LOOK_OLD)
+        state.theme = ui::theme_from_look(ui::make_look(state.settings), state.theme.visualizerType);
 
     seed_bundled(filesystem, state);
 

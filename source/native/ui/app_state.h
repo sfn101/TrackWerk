@@ -124,6 +124,10 @@ struct AppState {
     uint16_t studioInputSuppress = 0;  // Held buttons consumed by a Studio modal or screen transition.
     uint16_t studioPunchBankHeld = 0;  // A single shoulder tap changes bank on release.
     int studioSynthPage=0, studioSynthInstrument=-1, studioSynthColumn=0;
+    // The SYNTH page of the new look (ui/studio_sheet.h): simple or advanced, the pages and tabs it shows, where
+    // B returns to, and the column the cursor came along.
+    struct StudioPlace { bool advanced=false; int top=0, low=0, tab=0, part=0, backPage=0, backRow=3, x=0; };
+    StudioPlace studioPlace;
     std::string studioBoundUri;
     songcore::Instrument studioDraft;
     PerformState perform;  // PERFORM's cursor and the engine values it shows

@@ -4,6 +4,7 @@
 #include "audio-engine.h"
 #include "songcore/host.h"
 #include "songcore/project_io.h"
+#include "ui/theme_dx.h"
 #include "ui/studio.h"
 #include "ui/button_mapper.h"
 #include "ui/input_dispatcher.h"
@@ -115,7 +116,7 @@ void ui(const std::filesystem::path& out){
  assert(host.push_project(songcore::serialize_project(project)));assert(host.load_sample(0,*project.instruments[0].sampleFilePath));host.push_params();
  const auto original=songcore::serialize_project(host.project());
  for(bool selectFirst:{false,true})for(bool releaseLFirst:{false,true}){
-  AppState state;state.project=&host.edit_project();state.currentScreen=ScreenType::PHRASE;Input input(state,host,*engine,fs);
+  AppState state; state.settings.look = LOOK_OLD;state.project=&host.edit_project();state.currentScreen=ScreenType::PHRASE;Input input(state,host,*engine,fs);
   ButtonMods l;l.l=true;ButtonMods sel;sel.select=true;auto both=l;both.select=true;
   input.event(selectFirst?Button::SELECT:Button::L_SHIFT,ButtonAction::PRESSED,selectFirst?sel:l);
   input.event(selectFirst?Button::L_SHIFT:Button::SELECT,ButtonAction::PRESSED,both);assert(state.studioOpen&&state.studioTab==3);
@@ -123,7 +124,7 @@ void ui(const std::filesystem::path& out){
   input.event(releaseLFirst?Button::SELECT:Button::L_SHIFT,ButtonAction::RELEASED,{});
   assert(!state.studioHelp&&!state.helpOpen&&!state.helpFull&&!input.mapper.selectPressedAlone);
  }
- AppState state;state.project=&host.edit_project();state.studioOpen=true;state.studioTab=3;state.theme=theme_by_name("PETROL",VisualizerType::OCTA);
+ AppState state; state.settings.look = LOOK_OLD;state.project=&host.edit_project();state.studioOpen=true;state.studioTab=3;state.theme=theme_by_name("PETROL",VisualizerType::OCTA);
  Input input(state,host,*engine,fs);host.play_song(0);assert(host.is_playing());ButtonMods a;a.a=true;
  for(int bank=0;bank<8;++bank){state.studioPunch=studio::punch_id(bank,0);
   input.event(Button::DPAD_RIGHT,ButtonAction::PRESSED);assert(state.studioPunch==studio::punch_id(bank,1));
@@ -193,7 +194,7 @@ void ui(const std::filesystem::path& out){
   if(i>=24){state.theme=theme;snapshot(out/("theme-"+theme.name+".ppm"),state);state.studioTab=3;snapshot(out/("punch-theme-"+theme.name+".ppm"),state);state.studioTab=6;}
  }
  Theme custom=themes[16];custom.name="MY SAVED MATERIAL";custom.textParam=0xFFAABBCC;custom.surfaceStyle=2;custom.visualizerType=VisualizerType::SPECTRUM;
- SettingsValues settings;settings.abxyIndex=2;settings.scaling=SCALING_INT;settings.helpMode=2;settings.buttonSoundEnabled=false;
+ SettingsValues settings;settings.look=LOOK_OLD;settings.abxyIndex=2;settings.scaling=SCALING_INT;settings.helpMode=2;settings.buttonSoundEnabled=false;
  assert(save_settings(fs,settings,custom));SettingsValues loaded;Theme loadedTheme;assert(load_settings(fs,loaded,loadedTheme));
  assert(serialize_theme(custom)==serialize_theme(loadedTheme)&&loaded.abxyIndex==2&&loaded.scaling==SCALING_INT&&loaded.helpMode==2&&!loaded.buttonSoundEnabled);
  assert(save_settings_if_changed(fs,loaded,loadedTheme)==SettingsWrite::UNCHANGED);

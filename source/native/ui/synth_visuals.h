@@ -38,6 +38,7 @@ void draw_filter(Canvas& c, int x, int y, int w, int h, int type, float cutoff, 
 void draw_lfo(Canvas& c, int x, int y, int w, int h, int shape, float phase, const std::string& title, const Theme& t);
 
 enum class Wave { SINE, TRIANGLE, SAW, RAMP, SQUARE, PULSE, NARROW, NOISE, SHARK };
+float wave_point(Wave w, float phase);   // -1..1, phase 0..1
 Wave wave_from_name(const std::string& name);   // "Triangle", "Saw", "Wide pulse"...
 void draw_wave(Canvas& c, int x, int y, int w, int h, Wave wave, const std::string& title, const Theme& t);
 

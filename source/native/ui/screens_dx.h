@@ -12,4 +12,7 @@ namespace pt::ui {
 // Other screens return false: the caller draws them as before (in colours taken from the palette).
 bool draw_screen_dx(Canvas& c, const AppState& s);
 
+// The Studio's SYNTH page (ui/studio_sheet.h); false for its other pages, its help and its pickers.
+bool draw_studio_dx(Canvas& c, const AppState& s);
+
 }  // namespace pt::ui

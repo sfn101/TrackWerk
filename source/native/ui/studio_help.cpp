@@ -1,6 +1,7 @@
 #include "ui/studio_help.h"
 #include "ui/demo_font_style.h"
 #include "ui/studio.h"
+#include "ui/studio_sheet.h"
 #include "ui/studio_synth_picker.h"
 #include "ui/helpers.h"
 #include "studio/punch.h"
@@ -228,6 +229,14 @@ StudioHelpContent studio_help_quick_content(const AppState& s) {
         if (const auto* synth=studio::multi_engine_of(s.studioModel); synth && s.studioRow==kStudioEngineRow)
             return {std::string(synth->name)+" / "+synth->picker, {"A + Left / Right  Step to the next engine",
                 "A  All its engines by type, with their CPU cost", "A new engine loads its first preset: its macros differ"}};
+        if (studio_sheet_active(s) && s.studioPlace.advanced)
+            return {"Synth / Advanced", {"R + Left / Right  Next tab", "B + Left / Right  Next operator, on a page that has them",
+                "A + arrows  Edit    A + B  The sound's own value", "Up  Reach the names: Left / Right chooses",
+                "B  Back to the simple view    Hold L  Audition"}};
+        if (studio_sheet_active(s))
+            return {"Synth / Simple", {"A on Model or Preset  Browse sounds    Hold L  Audition",
+                "A + arrows  Edit    A + B  The sound's own value", "R + Left / Right  Next page    B + Left / Right  Studio section",
+                "A on Advanced  Every setting of the synth", "A on Apply  Link the draft to this instrument"}};
         return {"Synth / "+studio_synth_page_name(s), {"A on Model or Preset  Browse sounds",
             "A + arrows  Edit the focused value", "Hold L  Audition    R + Left / Right  Change page",
             "A on Apply  Link the draft to this instrument"}};

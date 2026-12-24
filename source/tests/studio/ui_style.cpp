@@ -5,6 +5,10 @@
 #include "ui/key_bar.h"
 #include "ui/layout.h"
 #include "ui/look_dx.h"
+#include "studio/folder_synth.h"
+#include "studio/synth.h"
+#include "ui/studio.h"
+#include "ui/studio_sheet.h"
 #include "ui/style.h"
 #include "ui/scene_layout.h"
 #include "ui/modules/instrument_editor.h"
@@ -53,6 +57,8 @@ struct Shot {
     std::string name;
     std::function<void(AppState&)> set;
 };
+
+constexpr int kPlainSynth = 166, kPartSynth = 132;   // synths/registry.txt: pico_ob, ym2612
 
 std::vector<Shot> shots() {
     std::vector<Shot> all;
@@ -126,6 +132,36 @@ std::vector<Shot> shots() {
     over("help-full", [](AppState& s) { s.helpFull = true; });
     over("send-editor", [](AppState& s) { s.sendEditor.isOpen = true; });
     over("eq", [](AppState& s) { s.eq.isOpen = true; });
+    // The Studio's SYNTH page of the new look: name, model, simple or not, the top page and lower tab, or the tab.
+    const auto synth = [&](const char* name, int model, bool advanced, int page, int low) {
+        screen(name, ScreenType::PHRASE, [=](AppState& s) {
+            s.currentInstrument = 3;
+            open_studio_synth(s, s.project->instruments[3]);
+            s.studioModel = model;
+            if (model < 0) {   // the synth with the most settings
+                int most = 0, found = 0;
+                for (int i = 0; i < studio::kMaxModels; ++i) {
+                    if (i >= 128 && !studio::folder_synth(i)) continue;
+                    s.studioModel = i;
+                    if (const int n = int(studio_sheet(s).settings.size()); n > most) most = n, found = i;
+                }
+                s.studioModel = found;
+            }
+            s.studioHarmonics = 70; s.studioTimbre = 160; s.studioMorph = 45;
+            s.studioPlace.low = low;
+            if (advanced) studio_sheet_advanced(s, true);
+            for (int i = 0; i < page; ++i) studio_sheet_page(s, 1);
+        });
+    };
+    synth("studio-simple", kPlainSynth, false, 0, 1);
+    synth("studio-simple-filter", kPlainSynth, false, 1, 0);
+    synth("studio-simple-pad", kPlainSynth, false, 0, 2);
+    synth("studio-simple-frog", studio::kFrogVoiceModel, false, 0, 2);
+    synth("studio-advanced", kPlainSynth, true, 1, 0);
+    synth("studio-advanced-macros", kPlainSynth, true, 0, 0);
+    synth("studio-advanced-long", -1, true, 1, 0);
+    synth("studio-simple-engine", 25, false, 0, 1);
+    synth("studio-advanced-parts", kPartSynth, true, 2, 0);
     return all;
 }
 
@@ -213,7 +249,7 @@ void check_line(const std::vector<Canvas::TextMark>& log, const Canvas& canvas, 
 
 // The screens the new look draws itself.
 bool line_shot(const std::string& name) {
-    for (const char* start : {"song", "chain", "phrase", "instrument", "table", "mixer"})
+    for (const char* start : {"song", "chain", "phrase", "instrument", "table", "mixer", "studio"})
         if (name.rfind(start, 0) == 0) return name != "phrase-step";
     return false;
 }
@@ -258,6 +294,7 @@ int main(int argc, char** argv) {
         set_design_width(wide);
         for (const Theme& theme : themes) {
             for (const Shot& shot : shots()) {
+                if (shot.name.rfind("studio", 0) == 0) continue;   // the new look's page only
                 auto project = song;
                 AppState s;
                 s.project = &project;
@@ -349,6 +386,7 @@ int main(int argc, char** argv) {
                     s.settings.look = 0;
                     s.settings.lookPalette[0] = pal;
                     s.settings.lookSide[0] = side;
+                    s.waveform = wave.data();
                     s.settings.keyBar = true;
                     s.settings.firstBeatDone = true;
                     s.settings.motion = MOTION_OFF;
@@ -401,6 +439,43 @@ int main(int argc, char** argv) {
                         write_bmp(std::filesystem::path(argv[2]) / ("line-" + std::string(palette_at(pal).name) + (side == 1 ? "-left-" : "-right-") + shot.name + (wide ? "-wide" : "-43") + ".bmp"), *canvas);
                 }
     }
+    // Every synth's own names and values: each tab and part, on one dark and one light palette.
+    int sheets = 0;
+    std::map<std::string, int> cut;
+    for (const int pal : {0, 4})
+        for (int model = 0; model < studio::kMaxModels; ++model) {
+            if (model >= 128 && !studio::folder_synth(model)) continue;
+            set_design_width(pal != 0);
+            auto project = song;
+            AppState s;
+            s.project = &project;
+            s.settings.lookPalette[0] = pal;
+            s.settings.motion = MOTION_OFF;
+            s.waveform = wave.data();
+            const auto draw = [&](const std::string& name) {
+                auto canvas = std::make_unique<Canvas>();
+                TrackerLayout layout;
+                std::vector<Canvas::TextMark> log;
+                canvas->log_text(&log);
+                layout.draw(*canvas, s);
+                canvas->log_text(nullptr);
+                check_line(log, *canvas, std::string("studio ") + studio::model_name(model) + name + (pal ? " (wide)" : ""), palette_at(pal).empty);
+                for (const auto& mark : log) if (mark.text.size() > 2 && mark.text.compare(mark.text.size() - 2, 2, "..") == 0) ++cut[mark.text + " y" + std::to_string(mark.at.y) + (pal ? " wide" : "")];
+                ++sheets;
+            };
+            open_studio_synth(s, project.instruments[0]);
+            s.studioModel = model;
+            studio_sheet_open(s);
+            if (!studio_sheet_active(s)) continue;
+            for (int page = 0; page < studio_synth_page_count(s); ++page, studio_sheet_page(s, 1)) draw(" simple " + std::to_string(page));
+            studio_sheet_open(s);
+            studio_sheet_advanced(s, true);
+            const StudioSheet sheet = studio_sheet(s);
+            for (size_t tab = 0; tab < sheet.tabs.size(); ++tab, studio_sheet_page(s, 1))
+                for (size_t part = 0; part < (int(tab) == sheet.partTab ? sheet.parts.size() : 1); ++part, studio_sheet_part(s, 1)) draw(" " + sheet.tabs[tab] + " " + std::to_string(part));
+        }
+    for (const auto& [text, times] : cut) std::printf("cut  %s  x%d\n", text.c_str(), times);
+    check(sheets > 1000, "every synth's Studio pages were drawn");
     set_design_width(false);
     std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures ? 1 : 0;

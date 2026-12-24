@@ -49,7 +49,7 @@ struct SidebarInfo {
     bool        audible[16] = {};
     int         currentTrack = -1;
     int         screen = 0;        // which nav letter is lit: 0 S, 1 C, 2 P, 3 I, 4 M, -1 none
-    int         page = 0;          // pages of the current screen's list (for the page map), 0 = none
+    std::string page;              // "2 / 8", for a screen with several pages
     std::string subtitle;          // small, after the title: SONG's song name, the Studio's synth
 };
 
@@ -64,6 +64,11 @@ struct ChannelStrip {
     bool audible = true, cursor = false;
     int track = -1;                  // -1: the whole mix
 };
+
+// A part of a synth (an operator, a layer) in the row of part names. `ink` is the part's own colour.
+struct DxPart { std::string name; bool on = true; unsigned feeds = 0; Argb ink = 0; };   // feeds: bit n = it modulates part n
+// A curve: points 0..1 from the left foot; `stops` are the settings it is made of.
+struct DxPlot { std::string name; std::vector<std::pair<float, float>> line, stops; bool middle = false; };
 
 class ThemeParts {
 public:
@@ -115,6 +120,22 @@ public:
     virtual void picture_box(Canvas& c, const DxLook& l, int x, int y, int w, int h, const std::string& title) const = 0;
     // A meter 0..1 (vertical when h > w).
     virtual void meter(Canvas& c, const DxLook& l, int x, int y, int w, int h, float v, int track) const = 0;
+    // The names of pages, side by side over a rule; with more than fit, those around the current one.
+    virtual void tabs(Canvas& c, const DxLook& l, const std::vector<std::string>& names, int current, int x, int y, int w,
+                      bool cursor, int track) const = 0;
+    // The page that comes next, at the end of a heading: its right edge is `right`. Returns its left edge.
+    virtual int  next_tab(Canvas& c, const DxLook& l, const std::string& s, int right, int y, int track) const = 0;
+    // A name with its value beside it (MODEL OB POLY).
+    virtual void field(Canvas& c, const DxLook& l, const std::string& label, const std::string& value, int x, int y, int w,
+                       int h, bool cursor, int track) const = 0;
+    // A big knob, and a small one; `on` 0 or 1 makes the small one a switch.
+    virtual void macro(Canvas& c, const DxLook& l, const std::string& label, const std::string& value, const Rect& r,
+                       float level, bool cursor, int track) const = 0;
+    virtual void knob(Canvas& c, const DxLook& l, const std::string& label, const std::string& value, const Rect& r,
+                      float level, int on, bool cursor, int track) const = 0;
+    virtual void plot(Canvas& c, const DxLook& l, const DxPlot& p, const Rect& r, int track) const = 0;
+    // The names of a synth's parts, in their colours, with a line from each to those it modulates.
+    virtual void part_row(Canvas& c, const DxLook& l, const std::vector<DxPart>& parts, int current, const Rect& r, bool cursor) const = 0;
     // A dialog's card and a key-hint line ("R Tab  B Back").
     virtual void dialog(Canvas& c, const DxLook& l, const Rect& r, const std::string& title) const = 0;
     virtual void key_hints(Canvas& c, const DxLook& l, const std::string& hints, int x, int y) const = 0;

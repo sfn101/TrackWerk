@@ -254,11 +254,12 @@ collection's chorus, delay and reverb are left out.
 
 ## vhla-synth, D-550 reverb model — GPL-3.0-or-later
 
-Used for: reading PICO D5's reverb type programs from the user's own D-50 program EPROM (`source/native/studio/synths/pico_d5/rom.cpp`),
-following the record layout in `docs/mb87126.md` and `model/tools/reverbprog.py` of
-[sittner/vhla-synth](https://github.com/sittner/vhla-synth), commit `f0ef817e1094`. Copyright (C) 2026 Sascha Ittner. Same licence as
-TrackWerk (GPL-3.0-or-later). No data is taken. Its reverb and chorus models are no longer used (removed 2026-12-23: PICO D5 plays
-its creator's own effects).
+Used for: PICO D5's reverb for memory cards' own types 17-32 (`source/native/studio/synths/pico_d5/chip_reverb.h`), a port of the
+behavioural model of the D-50's reverb chip in `model/emu/reverb.h` of
+[sittner/vhla-synth](https://github.com/sittner/vhla-synth), commit `f0ef817e1094`, and reading reverb type programs from the
+user's own files (`rom.cpp` beside it), following `docs/mb87126.md` and `model/tools/reverbprog.py`; the memory card's layout
+follows `docs/firmware.md` and `model/tools/mkcard.py`, commit `efdb5515e3f5`. Copyright (C) 2026 Sascha Ittner. Same licence as
+TrackWerk (GPL-3.0-or-later). No data is taken. Everything else in PICO D5 plays its creator's own effects.
 
 ---
 

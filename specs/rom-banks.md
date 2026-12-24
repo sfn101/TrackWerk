@@ -36,7 +36,7 @@ the same loaders.
 
 - Cards: their own specs, [m1-cards.md](m1-cards.md) and [d50-cards.md](d50-cards.md).
 - Replace or Add on load, one joined list, more than 16 banks (dropped by the user, 2026-12-24).
-- M1 Combis; D-50 cards' own reverb ROM types beyond what a dump carries.
+- M1 Combis; playing a SysEx dump's own reverb types 17-32 (a card image's do play: [d50-cards.md](d50-cards.md)).
 - Named presets list (the 16 presets keep "Patch 11" / "Program 00"; the knob shows the names).
 
 ## Help

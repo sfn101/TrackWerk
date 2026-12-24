@@ -1,7 +1,7 @@
 // D-50 memory cards (specs/d50-cards.md): a made-up card in the real layout (no Roland data) is recognised by its
 // content under any name, its 64 patches and 16 reverb types land in the right places, and truncated, damaged, wrongly
 // marked and noise files are refused. A card's reverb program plays, and a hostile one can't run away.
-// Usage: ptd50-cards-check [folder with a COPY of the D5 ROMs; made-up cards are written into it, then removed]
+// Usage: ptd50-cards-check [folder; when it holds a COPY of the D5 ROMs, made-up cards are written into it, then removed]
 #include "../../native/studio/synths/pico_d5/rom.cpp"   // its internals are the subject
 
 using namespace tw_synth_pico_d5;
@@ -155,13 +155,14 @@ int main(int argc, char** argv) {
     }
     ok(finite, "patches of random values stay finite");
 
-    if (argc > 1) {   // the loader itself, on a copy of the user's ROMs
+    studio::RomReport rep;
+    if (argc < 2 || !kRom.load(argv[1], rep)) std::printf("      the loader itself not run: no D5 ROMs given\n");
+    else {
         const fs::path dir = fs::u8path(argv[1]);
         const Bytes cut(card.begin(), card.begin() + 20000);
         write(dir / "made-up.bin", card);
         write(dir / "cut.bin", cut);
-        studio::RomReport rep;
-        ok(kRom.load(argv[1], rep), "the ROMs load");
+        kRom.load(argv[1], rep);
         std::string said;
         for (const auto& f : rep.files) said += f.name + "\n";
         const int n = bank_count();

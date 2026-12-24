@@ -2478,7 +2478,7 @@ void load_roms_ui(Lab& lab, const char* id) {
     if (ImGui::Button("LOAD ROMS...")) ImGui::OpenPopup("pick");
     text_tooltip("Pick where your own ROM dumps are: a folder, a .zip (like one holding M1 and D5 folders) or the files themselves "
                  "(select several at once). Only the files PICO M1 and PICO D5 recognise are copied into their ROMS folders "
-                 "(by name and size for the M1, by content for the D5); everything else is left alone, and your originals are "
+                 "(by name and size for the M1, by content for the D5, D-50 card images included); everything else is left alone, and your originals are "
                  "never changed. The synths then look again. TrackWerk never ships, downloads or looks for a ROM.");
     std::vector<std::string> picked;
     if (ImGui::BeginPopup("pick")) {

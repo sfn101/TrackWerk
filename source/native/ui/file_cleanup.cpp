@@ -31,12 +31,16 @@ void collect_names(const songcore::json& j, std::set<std::string>& names) {
     }
 }
 
-bool read_references(FileSystem& fs, const std::string& path, bool preset, std::set<std::string>& names) {
+enum class Kind { SONG, OLD_SONG, PRESET };
+
+bool read_references(FileSystem& fs, const std::string& path, Kind kind, std::set<std::string>& names) {
     std::string blob;
     if (!fs.read_file(path, blob)) return false;
     const songcore::json j = songcore::json::parse(blob, nullptr, false);
     if (j.is_discarded() || !j.is_object()) return false;
-    if (preset) {
+    if (kind == Kind::OLD_SONG) {
+        // Another TrackWerk's .ptp in the same folder: its version numbers are not ours, its samples are in use.
+    } else if (kind == Kind::PRESET) {
         songcore::InstrumentPreset ip;
         if (!songcore::parse_instrument_preset_checked(blob, ip)) return false;
     } else if (songcore::check_format(j, songcore::SONG_FORMAT) != songcore::FormatCheck::OK) {
@@ -64,22 +68,22 @@ CleanupScan scan_unused_files(FileSystem& fs, const songcore::Project& open, con
     const std::string trash = home + "/.trash";
 
     // Every song and preset anywhere in the home: subfolders, collected songs, the bundle cache.
-    struct Source { std::string path; bool preset; };
+    struct Source { std::string path; Kind kind; };
     std::vector<Source> sources;
     for (const FileInfo& f : walk_files(fs, home)) {
         if (path_inside(trash, f.path)) continue;
         const std::string name = lower(f.name);
-        const bool preset = ends_with(name, ".pti");
-        const bool song = ends_with(name, ".twx") || ends_with(name, ".twx.bak") || ends_with(name, ".ptp");
-        if (preset || song) sources.push_back({f.path, preset});
+        if (ends_with(name, ".pti")) sources.push_back({f.path, Kind::PRESET});
+        else if (ends_with(name, ".ptp")) sources.push_back({f.path, Kind::OLD_SONG});
+        else if (ends_with(name, ".twx") || ends_with(name, ".twx.bak")) sources.push_back({f.path, Kind::SONG});
     }
     // The boot files may sit outside the home, under any name.
     for (const std::string& path : {fs.autosave_file_path(), fs.template_project_path()})
-        if (fs.file_exists(path)) sources.push_back({path, false});
+        if (fs.file_exists(path)) sources.push_back({path, Kind::SONG});
 
     std::set<std::string> used;
     for (size_t i = 0; i < sources.size(); ++i) {
-        if (!read_references(fs, sources[i].path, sources[i].preset, used)) {
+        if (!read_references(fs, sources[i].path, sources[i].kind, used)) {
             out.failed = sources[i].path.substr(sources[i].path.find_last_of("/\\") + 1);
             return out;
         }

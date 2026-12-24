@@ -77,6 +77,12 @@ void cleaning(const fsys::path& dir) {
     for (const char* name : {"unused.wav", "loop.wav", "take.wav", "spare.wav"}) assert(listed(scan, name));
     assert(scan.unused.size() == 4 && scan.bytes == 7);
 
+    // An old .ptp with a higher version number does not block the scan, and what it names is in use.
+    put(home / "Songs" / "old.ptp", "{\"version\":3,\"instruments\":[{\"sampleFilePath\":\"x/unused.wav\"}]}");
+    scan = pt::ui::scan_unused_files(fs, open, songPath, keep);
+    assert(scan.failed.empty() && !listed(scan, "unused.wav") && scan.unused.size() == 3);
+    fsys::remove(home / "Songs" / "old.ptp");
+
     // One song or preset that cannot be read: nothing at all.
     for (const auto& [file, text] : std::vector<std::pair<fsys::path, std::string>>{
              {home / "Songs" / "deep" / "bad.twx", "{ not json"},

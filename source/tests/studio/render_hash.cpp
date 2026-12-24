@@ -119,7 +119,10 @@ void punch_alone() {
 }  // namespace
 
 int main(int argc, char** argv) {
-    std::vector<fsys::path> songs(argv + 1, argv + argc);
+    std::vector<fsys::path> songs;
+    for (int i = 1; i < argc; ++i)   // the host-check runner passes a scratch path: not a song
+        if (fsys::path(argv[i]).extension() == ".twx") songs.push_back(argv[i]);
+    const bool given = !songs.empty();
     if (songs.empty())
         for (const auto& e : fsys::recursive_directory_iterator(fsys::path(PT_TREE) / "content/Projects/Demos"))
             if (e.path().extension() == ".twx") songs.push_back(e.path());
@@ -127,7 +130,7 @@ int main(int argc, char** argv) {
     bool ok = true;
     for (const auto& s : songs)
         ok &= play(s.stem().string().c_str(), 40, [&](Rig& r) { return r.host.load_project_file(s.string(), s.parent_path().string()); });
-    if (argc > 1) return ok ? 0 : 1;
+    if (given) return ok ? 0 : 1;
 
     const fsys::path demo = songs.empty() ? fsys::path() : songs.front();
     const auto load = [&](Rig& r) { return r.host.load_project_file(demo.string(), demo.parent_path().string()); };

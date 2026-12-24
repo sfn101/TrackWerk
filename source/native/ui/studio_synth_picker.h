@@ -17,7 +17,7 @@ namespace pt::ui {
 
 struct AppState;
 
-enum class StudioSynthPickerMode { Closed, Model, Preset };
+enum class StudioSynthPickerMode { Closed, Model, Engine, Preset };
 
 struct StudioSynthPickerState {
     StudioSynthPickerMode mode = StudioSynthPickerMode::Closed;
@@ -67,11 +67,22 @@ inline int studio_synth_group_index(const StudioSynthModelGroup& g, int model) {
 
 // Sample Granular is a UI choice outside the stable oscillator ID range.
 inline constexpr int kSampleGranularModel = -1;
-// Sample Granular, then one tab per purpose group that has a synth (studio/synth_groups.h); unused entries have no name.
-inline constexpr int kStudioSynthTabs = 12;
+// Sample Granular, MULTI-ENGINE, then one tab per purpose group that has a synth (studio/synth_groups.h); unused entries
+// have no name.
+inline constexpr int kStudioSynthTabs = 13;
+// The Synth page's engine row (ENGINE, SHAPE, RESONATOR…), between SYNTH MODEL (row 1) and PRESET (row 2) on a
+// multi-engine synth only. Its number is out of the way so every other row keeps its own.
+inline constexpr int kStudioEngineRow = 100;
 const std::array<StudioSynthModelGroup, kStudioSynthTabs>& studio_synth_model_groups();
 int studio_synth_model_group_count();
 int studio_synth_model_group(int model);
+// Is this synth or engine offered in the Studio's lists? The one filter behind the model picker, the engine list and
+// A + Left / Right on both rows.
+bool studio_synth_offered(int model);
+// The model picker's entry for a model: a multi-engine synth's home engine for any of its engines, else the model.
+int studio_synth_entry(int model);
+// The engines the engine list offers for this multi-engine synth, in its display order; empty for any other model.
+std::vector<int> studio_synth_engines(int model);
 std::string studio_synth_preset_label(int model, int variation);
 
 bool studio_synth_picker_open(const AppState&);

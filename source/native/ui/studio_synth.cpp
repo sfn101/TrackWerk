@@ -206,10 +206,29 @@ void select_preset(AppState& s,songcore::SongcoreHost& host,AudioEngine& engine,
  publish(s,host,engine,false);
 }
 
+// Another engine of the same synth, on its first preset: the macros mean something else on each engine.
+void select_engine(AppState& s,songcore::SongcoreHost& host,AudioEngine& engine,int model){
+ if(model==s.studioModel)return;
+ s.studioVariation=0;
+ select_model(s,host,engine,model);
+}
+
+// The model the picker's marked row stands for. The multi-engine synth already in use keeps its engine.
+int picked_model(const AppState& s){
+ const auto& picker=s.studioSynthPicker;
+ if(picker.mode==StudioSynthPickerMode::Engine){
+  const auto engines=studio_synth_engines(s.studioModel);
+  return picker.item>=0&&picker.item<static_cast<int>(engines.size())?engines[static_cast<size_t>(picker.item)]:s.studioModel;
+ }
+ if(picker.mode!=StudioSynthPickerMode::Model)return s.studioModel;
+ const int entry=studio_synth_group_model(studio_synth_model_groups()[picker.group],picker.item);
+ return !sample_granular_studio(s)&&entry==studio_synth_entry(s.studioModel)?s.studioModel:entry;
+}
+
 void preview_picker_choice(AppState& s,songcore::SongcoreHost& host){
  auto& picker=s.studioSynthPicker;
- const bool modelPicker=picker.mode==StudioSynthPickerMode::Model;
- const int model=modelPicker?studio_synth_group_model(studio_synth_model_groups()[picker.group],picker.item):s.studioModel;
+ const bool presets=picker.mode==StudioSynthPickerMode::Preset;
+ const int model=picked_model(s);
  if(model==kSampleGranularModel){
   if(picker.previewSounding)host.stop_preview(true);
   picker.previewSounding=false;
@@ -218,10 +237,10 @@ void preview_picker_choice(AppState& s,songcore::SongcoreHost& host){
  const bool fromGranular=sample_granular_studio(s);
  auto draft=fromGranular?new_synth_draft(s.currentInstrument):s.studioDraft;
  const bool current=!fromGranular&&model==s.studioModel&&
-  (modelPicker||(!s.studioSynthCustom&&picker.item==s.studioVariation));
+  (!presets||(!s.studioSynthCustom&&picker.item==s.studioVariation));
  if(!current)draft.studioSynthParams.fill(-1);
  draft.volume=std::clamp(static_cast<int>(std::lround(draft.volume*s.settings.soundPreviewLevel/100.0)),0,255);   // preview only
- const int variation=modelPicker?s.studioVariation:picker.item;
+ const int variation=presets?picker.item:picker.mode==StudioSynthPickerMode::Engine?0:s.studioVariation;
  const auto uri=current?patch_uri(s):studio::uri(studio::preset_code(model,variation));
  const bool wasSounding=picker.previewSounding;
  picker.previewSounding=host.preview_studio_synth(draft,uri,true);
@@ -303,21 +322,36 @@ int listed_index(int model){
  return 0;
 }
 }
-// The tabs are for finding a sound: the purpose groups of studio/synth_groups.h, after Sample Granular. EXTRA SYNTHS
-// are not offered (songs that use one still play), and a group with no synth in this build has no tab.
+// EXTRA SYNTHS are not offered; songs that use one still play.
+bool studio_synth_offered(int model){return !studio::synth_is_extra(model);}
+int studio_synth_entry(int model){const auto* synth=studio::multi_engine_of(model);return synth?synth->home:model;}
+std::vector<int> studio_synth_engines(int model){
+ std::vector<int> out;
+ if(const auto* synth=studio::multi_engine_of(model))
+  for(const auto& e:*synth)if(studio_synth_offered(e.model))out.push_back(e.model);
+ return out;
+}
+
+// The tabs are for finding a sound: Sample Granular, the multi-engine synths (one entry each, the home engine), then
+// the purpose groups of studio/synth_groups.h. A group with no synth in this build has no tab.
 const std::array<StudioSynthModelGroup,kStudioSynthTabs>& studio_synth_model_groups(){
  static int models[studio::kGroupExtra][256]{};
+ static int multi[std::size(studio::kMultiEngineSynths)]{};
  static const std::array<StudioSynthModelGroup,kStudioSynthTabs> groups=[]{
   std::array<StudioSynthModelGroup,kStudioSynthTabs> g{};
   int counts[studio::kGroupExtra]{};
   for(int i=0;i<listed_count();++i){
    const int m=listed_model(i);
+   if(!studio_synth_offered(m)||studio::multi_engine_of(m))continue;
    const int group=studio::synth_group(m);
    if(group<0||group>=studio::kGroupExtra||counts[group]>=256)continue;
    models[group][counts[group]++]=m;
   }
   g[0]={"Sample Granular",kSampleGranularModel,1};
-  int tabs=1;
+  int synths=0;
+  for(const auto& synth:studio::kMultiEngineSynths)multi[synths++]=synth.home;
+  g[1]={studio::kMultiEngineGroupName,multi[0],synths,multi};
+  int tabs=2;
   for(int k=0;k<studio::kGroupExtra;++k)
    if(counts[k])g[static_cast<size_t>(tabs++)]={studio::synth_group_name(k),models[k][0],counts[k],models[k]};
   return g;
@@ -333,6 +367,7 @@ int studio_synth_model_group_count(){
 }
 
 int studio_synth_model_group(int model){
+ model=studio_synth_entry(model);
  const auto& groups=studio_synth_model_groups();
  for(std::size_t i=0;i<groups.size();++i){
   const auto& g=groups[i];
@@ -357,7 +392,8 @@ void studio_synth_close_picker(AppState& s){s.studioSynthPicker={};}
 bool studio_synth_open_picker_for_row(AppState& s,songcore::SongcoreHost& host){
  if(!s.studioOpen||s.studioTab!=0||!s.project)return false;
  const bool granular=sample_granular_studio(s);
- if(s.studioRow!=1&&(s.studioRow!=2||granular))return false;
+ const bool engineRow=s.studioRow==kStudioEngineRow&&!granular&&studio::multi_engine_of(s.studioModel);
+ if(s.studioRow!=1&&!engineRow&&(s.studioRow!=2||granular))return false;
  studio_synth_stop_audition(s,host);
  s.studioConfirm=false;
  s.studioMessage.clear();
@@ -369,7 +405,12 @@ bool studio_synth_open_picker_for_row(AppState& s,songcore::SongcoreHost& host){
   const int current=granular?kSampleGranularModel:s.studioModel;
   picker.group=studio_synth_model_group(current);
   const auto& group=studio_synth_model_groups()[picker.group];
-  picker.item=std::clamp(studio_synth_group_index(group,current),0,group.count-1);
+  picker.item=std::clamp(studio_synth_group_index(group,studio_synth_entry(current)),0,group.count-1);
+ }else if(engineRow){
+  picker.mode=StudioSynthPickerMode::Engine;
+  const auto engines=studio_synth_engines(s.studioModel);
+  const auto at=std::find(engines.begin(),engines.end(),s.studioModel);
+  picker.item=at==engines.end()?0:static_cast<int>(at-engines.begin());
  }else{
   picker.mode=StudioSynthPickerMode::Preset;
   picker.item=std::clamp(s.studioVariation,0,studio::variation_count()-1);
@@ -502,8 +543,7 @@ bool studio_synth_picker_button(const ButtonEvent& e,AppState& s,songcore::Songc
    picker.chooseArmed=false;
    if(factory){use_sound(s,host,fs);return true;}
    const auto mode=picker.mode;
-   const int chosen=mode==StudioSynthPickerMode::Model?
-    studio_synth_group_model(studio_synth_model_groups()[picker.group],picker.item):picker.item;
+   const int chosen=browser?picker.item:picked_model(s);
    studio_synth_stop_audition(s,host);
    if(browser)close_browser(s);else studio_synth_close_picker(s);
    if(mode==StudioSynthPickerMode::Model){
@@ -512,7 +552,8 @@ bool studio_synth_picker_button(const ButtonEvent& e,AppState& s,songcore::Songc
      s.studioRow=2;
      studio_synth_open_picker_for_row(s,host);
     }
-   }else select_preset(s,host,engine,chosen);
+   }else if(mode==StudioSynthPickerMode::Engine)select_engine(s,host,engine,chosen);
+   else select_preset(s,host,engine,chosen);
   }
   return true;
  }
@@ -530,6 +571,11 @@ bool studio_synth_picker_button(const ButtonEvent& e,AppState& s,songcore::Songc
   }
   if(e.button==Button::DPAD_UP||e.button==Button::DPAD_DOWN)
    picker.item=std::clamp(picker.item+(e.button==Button::DPAD_DOWN?1:-1),0,groups[picker.group].count-1);
+ }else if(picker.mode==StudioSynthPickerMode::Engine){
+  if(e.button==Button::DPAD_UP||e.button==Button::DPAD_DOWN){   // with A held: a page
+   const int step=(e.button==Button::DPAD_DOWN?1:-1)*(e.mods.a?8:1);
+   picker.item=std::clamp(picker.item+step,0,std::max(0,static_cast<int>(studio_synth_engines(s.studioModel).size())-1));
+  }
  }else{
   if(e.button==Button::R_SHIFT){if(!e.mods.a&&!e.mods.l)star_sound(s,fs);return true;}
   if(!is_dpad(e.button))return true;
@@ -647,6 +693,7 @@ void studio_synth_sync_target(AppState& s){
  if(s.studioSynthInstrument!=s.currentInstrument){
   const int row=s.studioRow;const bool a=s.studioAUsed,b=s.studioBUsed,shortcut=s.studioShortcutRelease,help=s.studioHelp;
   open_studio_synth(s,s.project->instruments[s.currentInstrument]);s.studioRow=std::clamp(row,0,studio_synth_apply_row(s));
+  if(row==kStudioEngineRow)s.studioRow=!sample_granular_studio(s)&&studio::multi_engine_of(s.studioModel)?row:1;
   s.studioAUsed=a;s.studioBUsed=b;s.studioShortcutRelease=shortcut;s.studioHelp=help;
  }
 }
@@ -699,16 +746,20 @@ void studio_synth_navigate(AppState& s,Button button){
  const int count=studio_synth_control_count(s),apply=studio_synth_apply_row(s);
  s.studioSynthColumn=std::clamp(s.studioSynthColumn,0,std::max(0,count-1));
  const bool left=button==Button::DPAD_LEFT,right=button==Button::DPAD_RIGHT;
+ const bool hasEngines=studio::multi_engine_of(s.studioModel)!=nullptr,engineRow=s.studioRow==kStudioEngineRow;
  if(left||right){
   if(s.studioRow<=1)s.studioRow=right?1:0;
+  else if(engineRow){if(left)s.studioRow=0;}
   else if(s.studioRow==apply)s.studioSynthCompare.focused=right;
   else if(s.studioRow>=3&&s.studioRow<3+count){s.studioSynthColumn=std::clamp(s.studioRow-3+(right?1:-1),0,count-1);s.studioRow=3+s.studioSynthColumn;}
  }else if(button==Button::DPAD_UP){
-  if(s.studioRow==2)s.studioRow=1;
+  if(s.studioRow==2)s.studioRow=hasEngines?kStudioEngineRow:1;
+  else if(engineRow)s.studioRow=1;
   else if(s.studioRow>=3&&s.studioRow<3+count){s.studioSynthColumn=s.studioRow-3;s.studioRow=2;}
   else if(s.studioRow==apply)s.studioRow=3+s.studioSynthColumn;
  }else if(button==Button::DPAD_DOWN){
-  if(s.studioRow<=1)s.studioRow=2;
+  if(s.studioRow==1&&hasEngines)s.studioRow=kStudioEngineRow;
+  else if(s.studioRow<=1||engineRow)s.studioRow=2;
   else if(s.studioRow==2)s.studioRow=3+s.studioSynthColumn;
   else if(s.studioRow>=3&&s.studioRow<3+count){s.studioSynthColumn=s.studioRow-3;s.studioRow=apply;}
  }
@@ -736,17 +787,29 @@ void studio_synth_edit(AppState& s,songcore::SongcoreHost& host,AudioEngine& eng
  if(row==0){const bool held=s.studioAuditionHeld;studio_synth_stop_audition(s,host);s.currentInstrument=std::clamp(s.currentInstrument+direction*(coarse?16:1),0,127);studio_synth_sync_target(s);if(held)studio_synth_audition(s,host,true);return;}
  if(row==1){
   // UI-only selector entry0 is Sample Granular. Old oscillator IDs and URIs never move.
-  const bool wasGranular=sample_granular_studio(s);const int old=wasGranular?0:listed_index(s.studioModel)+1;
+  const bool wasGranular=sample_granular_studio(s);const int old=wasGranular?0:listed_index(studio_synth_entry(s.studioModel))+1;
   int selected=coarse&&direction<0?0:std::clamp(old+direction,0,listed_count());
-  // EXTRA SYNTHS (studio/synth_groups.h) are stepped over; the slot's own model stays where it is if all ahead are.
-  while(selected>0&&selected<=listed_count()&&studio::synth_is_extra(listed_model(selected-1))){
+  // Synths that are not offered are stepped over, and a multi-engine synth is one step (its home engine). The slot's
+  // own model stays where it is if nothing is ahead.
+  const auto skipped=[](int m){return !studio_synth_offered(m)||studio_synth_entry(m)!=m;};
+  while(selected>0&&selected<=listed_count()&&skipped(listed_model(selected-1))){
    const int next=selected+(direction<0?-1:1);
    if(next<0||next>listed_count()){selected=old;break;}
    selected=next;
   }
+  if(selected==old)return;
   select_model(s,host,engine,selected==0?kSampleGranularModel:listed_model(selected-1));return;
  }
  if(sample_granular_studio(s)){sample_granular_edit(s,host,row,direction,coarse);return;}
+ if(row==kStudioEngineRow){
+  const auto* synth=studio::multi_engine_of(s.studioModel);
+  if(!synth)return;
+  int at=0;
+  while(synth->engines[at].model!=s.studioModel)++at;
+  for(at+=direction;at>=0&&at<synth->count;at+=direction)
+   if(studio_synth_offered(synth->engines[at].model)){select_engine(s,host,engine,synth->engines[at].model);return;}
+  return;
+ }
  if(row==studio_synth_apply_row(s)&&s.studioSynthCompare.focused){
   if(coarse&&direction>0)store_synth_reference(s);
   return;

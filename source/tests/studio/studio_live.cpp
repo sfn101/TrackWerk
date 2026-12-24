@@ -2,7 +2,9 @@
 #include "songcore/host.h"
 #include "songcore/project_io.h"
 #include "ui/studio.h"
+#include "ui/studio_synth_picker.h"
 #include "ui/std_filesystem.h"
+#include "studio/synth_groups.h"
 #include "studio/synth_params.h"
 #include <cassert>
 #include <cmath>
@@ -53,7 +55,7 @@ int main(int argc,char**argv){
  assert(s.projectVersion>version&&host.is_playing()&&studio_synth_live(s));assert(host.project().instruments[7].name=="Named lead");assert(render(*engine,host,8)>1e-7);
  assert(engine->getCurrentFrame()>frameBefore&&engine->getActiveVoiceCount()>0);
  edit(s,host,*engine,fs,2);assert(!s.studioSynthCustom&&*host.project().instruments[7].sampleFilePath==studio::uri(studio::preset_code(0,1)));
- edit(s,host,*engine,fs,1);assert(s.studioModel==1&&host.is_playing());assert(render(*engine,host,8)>1e-7);
+ edit(s,host,*engine,fs,kStudioEngineRow);assert(s.studioModel!=0&&studio::multi_engine_of(s.studioModel)==studio::multi_engine_of(0)&&host.is_playing());assert(render(*engine,host,8)>1e-7);
  // Model-specific parameters are editable and saved in both songs and instrument presets.
  assert(studio::synth_param_count(s.studioModel)>0);s.studioSynthPage=1;
  edit(s,host,*engine,fs,3);assert(s.studioDraft.studioSynthParams[0]>=0);
@@ -81,6 +83,7 @@ int main(int argc,char**argv){
  studio_synth_navigate(s,Button::DPAD_UP);assert(s.studioRow==2);
  studio_synth_navigate(s,Button::DPAD_DOWN);assert(s.studioRow==5);
  s.studioRow=0;studio_synth_navigate(s,Button::DPAD_RIGHT);assert(s.studioRow==1);
+ studio_synth_navigate(s,Button::DPAD_DOWN);assert(s.studioRow==kStudioEngineRow);
  studio_synth_navigate(s,Button::DPAD_DOWN);assert(s.studioRow==2);
  studio_synth_navigate(s,Button::DPAD_LEFT);assert(s.studioRow==2);
  s.studioModel=24;s.studioRow=3;s.studioSynthColumn=0;assert(studio_synth_control_count(s)==2);

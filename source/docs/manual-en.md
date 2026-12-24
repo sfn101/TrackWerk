@@ -3738,7 +3738,7 @@ Studio is where sounds are made and shaped: synths, effects, the master stage, P
 
 **Help in Studio.** **SELECT** opens a short QUICK HELP for the page you are on. **A** switches to the detailed help, which has three pages (Workflow, Controls, Current context; LEFT/RIGHT) for each of nine topics (UP/DOWN). **B** or **SELECT** closes it. Opening help stops a held Punch or a preview.
 
-**Synth page.** The rows are TARGET SLOT, SYNTH MODEL, PRESET, three macros (HARMONICS, TIMBRE, MORPH on most models; each model names its own), and APPLY. There are 128 models with 16 sounds each.
+**Synth page.** The rows are TARGET SLOT, SYNTH MODEL, PRESET, three macros (HARMONICS, TIMBRE, MORPH on most models; each model names its own), and APPLY. A multi-engine synth has one more row under SYNTH MODEL, its engine (see "Multi-engine synths" below). There are 128 models with 16 sounds each.
 
 - **A** on SYNTH MODEL or PRESET opens the picker. **Hold L** to audition while you browse.
 - **A + arrows** edits a value (UP/DOWN in larger steps). **R + LEFT/RIGHT** changes page. **Hold L** auditions the sound.
@@ -3814,7 +3814,22 @@ Punch changes only what you hear; it never rewrites notes. Help, STOP, a bank ch
 A bar length is counted at the song's tempo, and every take stops at 60 seconds. On the Synth page with the song stopped, L + R + START records the synth sound on its own. The take is saved in the background; the status line says when it is ready. B + UP needs a stopped song and an empty target slot, and refuses while the sample editor holds unsaved edits; the take is kept either way. The last take is still offered after a restart.
 
 
-**Studio > Synth, model picker.** Synths are grouped by what they are for, the same groups as in the Synth Lab: **KEYS** (pianos, electric pianos, organs, clavinet, accordion), **STRINGS & PADS**, **SYNTHS & LEADS** (analog polys, supersaws, sync leads), **BASS**, **PLUCKED & MALLETS** (guitars, harps, bells, mallets), **VOICES**, **FM & DIGITAL**, **CHIPS & RETRO** (game consoles and home computers), **DRUMS & PERC**, **TEXTURES & GRAINS** and **EXPERIMENTAL**. The first tab is Sample Granular; a group with no synth in this build has no tab. Engines of PLAITS, BRAIDS, RINGS and ELEMENTS sit in the group of what each one does (P KICK under DRUMS & PERC, P STRING under PLUCKED & MALLETS). LEFT/RIGHT changes the group, UP/DOWN the synth, A chooses. Under each synth a line says what it is and what it is for. The preset row shows the position (for example `4 / 16`).
+**Studio > Synth, model picker.** Synths are grouped by what they are for, the same groups as in the Synth Lab: **KEYS** (pianos, electric pianos, organs, clavinet, accordion), **STRINGS & PADS**, **SYNTHS & LEADS** (analog polys, supersaws, sync leads), **BASS**, **PLUCKED & MALLETS** (guitars, harps, bells, mallets), **VOICES**, **FM & DIGITAL**, **CHIPS & RETRO** (game consoles and home computers), **DRUMS & PERC**, **TEXTURES & GRAINS** and **EXPERIMENTAL**. The first tab is Sample Granular and the second **MULTI-ENGINE**, the synths made of many engines (next paragraph); a group with no synth in this build has no tab. LEFT/RIGHT changes the group, UP/DOWN the synth, A chooses. Under each synth a line says what it is and what it is for. The preset row shows the position (for example `4 / 16`).
+
+**Multi-engine synths.** Eight synths are one synth with many engines inside. Each is one entry in the MULTI-ENGINE group, and its engine is picked on a row of its own, right under SYNTH MODEL:
+
+| Synth | Its engine row | What is inside |
+|---|---|---|
+| PLAITS | ENGINE | Virtual analog, FM, wavetable, speech, strings, drums and more |
+| BRAIDS | SHAPE | Raw digital shapes: saws, sync, vowels, noise, plucked and struck models |
+| RINGS | RESONATOR | Resonators: struck and plucked bodies |
+| ELEMENTS | MODEL | Bowed, blown and struck physical models |
+| GRANULAR | CLOUD | Grain clouds |
+| STUDIO | ENGINE | TrackWerk's own digital engines |
+| GRAVITY | SCENE | Sounds driven by simulated physics |
+| SPECTRAL | ENGINE | Engines that build the sound from its spectrum |
+
+Choosing one of them in the model picker loads its home engine and opens its presets, as for any synth. Choosing the synth the slot already uses keeps its engine. On the engine row, **A + LEFT/RIGHT** steps one engine and **A** opens the full list: a header for each type of sound, the lightest engine first under each, UP/DOWN to move, **A + UP/DOWN** for a page, **hold L** to listen, **A** to use it, **B** to go back. **A new engine loads its first preset**, because the three macros mean something else on each engine. The word on the right is what one voice asks of the processor, compared with PLAITS' virtual analog: **LIGHT** (up to about twice as much), **MID** (up to three and a half times) or **HEAVY** (more). On a small handheld, prefer LIGHT engines for chords. The song stores the engine itself, so songs made before this list sound the same and open on their engine.
 
 **Extra synths.** 31 synths that overlap others or are niche (the DX banks inside Plaits, FM SYSEX, YM2151, OPLL, D500, JX10, CROAKER and others) are kept in the Synth Lab under **EXTRA SYNTHS** and are not offered in the app's picker. A song that uses one still opens and plays. A step to add an extra synth to the app is planned, not built yet.
 

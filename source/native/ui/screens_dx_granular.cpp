@@ -51,7 +51,7 @@ void wave(const StudioPage& v, int y) {
     v.right_text(count, v.x + v.w, y + l.px(5), sounding ? v.ink() : l.label_ink());
     v.row(g.sourcePath.empty() ? "SAMPLE" : path_name(g.sourcePath), cursor ? mode : "", v.x, y, v.w - v.p.text_width(l, count, 12) - l.px(16), cursor);
 
-    const int top = y + l.px(26), h = l.px(100);
+    const int top = y + l.px(26), h = l.px(78);
     if (!ready) {
         const char* hint = g.waitingForSource || source ? "PREPARING THE SAMPLE" : g.sourcePath.empty() ? "NO SAMPLE: CHOOSE LOAD SAMPLE" : "THIS SAMPLE IS NOT AVAILABLE";
         v.p.text(v.c, l, hint, v.x + (v.w - v.p.text_width(l, hint, 12)) / 2, top + h / 2, l.label_ink(), 12);
@@ -118,10 +118,10 @@ void editor(const StudioPage& v) {
 
     const int count = sample_granular_control_count(s), pages = sample_granular_page_count(), page = std::clamp(s.studioSynthPage, 0, pages - 1);
     const std::string at = std::to_string(page + 1) + " / " + std::to_string(pages) + "  R+</>";
-    v.p.section(v.c, l, sample_granular_page_name(s), v.x, l.px(284), v.w - v.p.text_width(l, at, 12) - l.px(12), v.tint);
-    v.right_text(at, v.x + v.w, l.px(284), l.label_ink());
+    v.p.section(v.c, l, sample_granular_page_name(s), v.x, l.px(262), v.w - v.p.text_width(l, at, 12) - l.px(12), v.tint);
+    v.right_text(at, v.x + v.w, l.px(262), l.label_ink());
     for (int i = 0; i < count; ++i)
-        v.p.control(v.c, l, sample_granular_control_label(s, i), sample_granular_control_value(s, i), v.x, l.px(302 + i * 26), v.w,
+        v.p.control(v.c, l, sample_granular_control_label(s, i), sample_granular_control_value(s, i), v.x, l.px(280 + i * 26), v.w,
                     float(std::clamp(sample_granular_control_level(s, i), 0, 255)) / 255.f, s.studioRow == i + 3, v.tint);
 
     using Take = studio::GranularDiskTake::State;
@@ -145,14 +145,15 @@ void editor(const StudioPage& v) {
         }
     };
     actions(0, 5, v.x, l.px(390), v.w);
-    actions(5, 3, v.x, l.px(418), half);
+    const int left = l.px(290);
+    actions(5, 3, v.x, l.px(418), left);
     const auto& snap = g.snapshot;
     std::string status = granular_recording_status(take);
     if (take.state == Take::Idle && take.message.empty() && !granular_recording_has_take(take)) {
         if (snap.active && snap.rateClamped) status = "RATE LIMITED";
         else if (snap.active && snap.activeGrains >= kMax && snap.skippedSpawns) status = "ALL GRAINS IN USE";
     }
-    v.p.text(v.c, l, v.cut(status, v.w - half - l.px(16)), v.x + half + l.px(16), l.px(424), l.label_ink(), 12);
+    v.p.text(v.c, l, v.cut(status, v.w - left - l.px(12)), v.x + left + l.px(12), l.px(424), l.label_ink(), 12);
     v.foot(s.studioMessage, "HOLD L LISTEN  A+ARROWS EDIT  A USE  B+</> TAB");
 }
 

@@ -40,7 +40,7 @@ void results(const Page& p, int x, int y, int w) {
     const auto& items = p.view.items;
     const int count = int(items.size()), first = first_of(std::max(0, p.view.item), SHOWN, count);
     p.v.p.text(p.v.c, l, p.view.tracks ? "TITLES" : "RESULTS", x + l.px(10), y, p.v.ink(), 12);
-    const std::string total = count == p.view.total ? std::to_string(count) : std::to_string(count) + " / " + std::to_string(p.view.total);
+    const std::string total = (count ? std::to_string(std::max(0, p.view.item) + 1) + " / " : "") + std::to_string(count) + (count == p.view.total ? "" : " OF " + std::to_string(p.view.total));
     p.v.right_text(total + (p.s.sortTitle ? "  A-Z" : ""), x + w - l.px(10), y, l.label_ink());
     if (!count) {
         const std::string text = p.s.busy ? "SEARCHING" : p.view.total ? "NOTHING PASSES THE LICENSE FILTER. CHANGE THE FILTER OR SEARCH AGAIN."
@@ -52,7 +52,6 @@ void results(const Page& p, int x, int y, int w) {
         const auto& at = items[size_t(i)];
         pair_row(p, at.title, at.detail, at.note, x, y + l.px(16 + (i - first) * 32), w, i == p.view.item && p.s.listFocused, at.current || i == p.view.item, true);
     }
-    if (count > SHOWN) p.v.p.text(p.v.c, l, std::to_string(std::max(0, p.view.item) + 1), x + w / 2, y, l.label_ink(), 12);
 }
 
 // One line of time: the part that is marked filled, the playhead a post.

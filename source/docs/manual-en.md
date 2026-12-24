@@ -4051,9 +4051,9 @@ Every model also has Output tone and Drive. CROAKER's pages are named Stage, Fro
 - REC records the root or the playing mix; STOP saves the WAV; USE TAKE opens it in a free instrument slot.
 - A preset saved with settings only keeps your current source; a full patch names its source file, which must travel with the project (use COLLECT).
 
-**FX page.** A mix effect after the tracks. Rows: FACTORY PRESET (**A** applies it), MODULE, MIX, COLOR, TEXTURE, FEEDBACK, ACTIVE (on/off), USER SLOT (1–16), SAVE CUSTOM, LOAD CUSTOM and FX LIBRARY (browse the preset files by category). The module decides what COLOR and TEXTURE do.
+**FX page.** A mix effect after the tracks. Rows: PRESET (**A** uses it), MODULE, MIX, COLOR, TEXTURE, FEEDBACK, ACTIVE (on/off), then YOUR PRESETS: SLOT (1–16), SAVE, LOAD and LIBRARY (browse the preset files by category). The module decides what COLOR and TEXTURE do.
 
-**Master page.** The last stage before the output. Rows: FACTORY PRESET, ACTIVE, SATURATION, COMP THRESHOLD (−48 to 0 dB), COMP RATIO (1:1 to 20:1), ATTACK (1–100 ms), RELEASE (20–1000 ms), STEREO WIDTH, OUTPUT GAIN (±20 dB), PEAK CEILING (−12 to 0 dBFS), HIGH PASS (off, 10–200 Hz), USER SLOT, SAVE CUSTOM, LOAD CUSTOM and MASTER LIBRARY. FX and Master keep separate custom slots; loading one never changes the other. On both pages, **A + UP/DOWN** changes a value in steps of 16.
+**Master page.** Works on the whole mix, before the MIXER's EQ, OTT and LIMIT; the line under the preset shows that order, with this page's part in colour. Rows: PRESET, ACTIVE, SATURATION, COMP THRESHOLD (−48 to 0 dB), COMP RATIO (1:1 to 20:1), ATTACK (1–100 ms), RELEASE (20–1000 ms), STEREO WIDTH, OUTPUT GAIN (±20 dB), PEAK CEILING (−12 to 0 dBFS), HIGH PASS (off, 10–200 Hz), then YOUR PRESETS: SLOT, SAVE, LOAD and LIBRARY. FX and Master keep separate custom slots; loading one never changes the other. On both pages, **A + UP/DOWN** changes a value in steps of 16.
 
 **Punch.** 64 momentary effects in eight banks of eight: RHYTHM, TAPE, FILTER, DUB / SPACE, CUT / GLITCH, GRANULAR, MODULATION, DAMAGE. The screen shows the bank as 4 × 2 pads.
 

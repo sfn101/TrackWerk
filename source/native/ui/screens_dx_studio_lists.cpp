@@ -48,7 +48,7 @@ void models(const StudioPage& v) {
     const DxLook& l = v.l;
     const auto& pick = v.s.studioSynthPicker;
     const auto& groups = studio_synth_model_groups();
-    const int shown = studio_synth_model_group_count(), left = l.px(176), top = l.px(66);
+    const int shown = studio_synth_model_group_count(), left = l.px(204), top = l.px(66);
     for (int i = 0; i < shown; ++i) {
         const bool on = i == pick.group;
         const std::string name = v.cut(groups[size_t(i)].name, left - l.px(16));
@@ -125,7 +125,7 @@ void draw_studio_help_dx(Canvas& c, const AppState& s) {
     const auto content = quick ? studio_help_quick_content(s) : studio_help_content(s, topic, page);
     if (!quick) v.p.tabs(c, l, {"WORKFLOW", "CONTROLS", "NOW"}, page, v.x, l.px(62), v.w, true, v.tint);
     int y = l.px(quick ? 70 : 102);
-    v.p.text(c, l, v.cut(content.title, v.w, 18), v.x, y, v.ink(), 18);
+    v.p.text(c, l, v.cut(caps(content.title), v.w, 18), v.x, y, v.ink(), 18);
     y += l.px(32);
     // The paragraphs stand apart when they fit that way, close together when they do not.
     size_t rows = 0;

@@ -183,7 +183,7 @@ void LineTheme::control(Canvas& c, const DxLook& l, const std::string& label, co
     if (bar >= 0.f) value_bar(c, l, x, y + h - 1, w - l.px(46), bar, track);
     if (value.empty()) return;
     const int room = w - (lw ? lw + l.px(14) : 0);
-    const int size = value.size() <= 4 && text_width(l, value, 18) <= room ? 18 : 12;
+    const int size = !l.small && value.size() <= 4 && text_width(l, value, 18) <= room ? 18 : 12;
     const std::string v = fit(*this, l, upper(value), room, size);
     const int vw = text_width(l, v, size), vx = x + w - vw;
     if (cursor) c.fill_rect(vx - pad, y + l.px(1), vw + 2 * pad, h - l.px(3), l.track(tr));

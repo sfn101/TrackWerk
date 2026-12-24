@@ -667,8 +667,8 @@ int main(int argc, char** argv) {
                     canvas->log_text(&log);
                     layout.draw(*canvas, s);
                     canvas->log_text(nullptr);
-                    if (shot.name.rfind("dialog", 0) == 0) {   // the card covers the screen under it: only its own texts count
-                        s.confirm = {}; s.qwerty = {}; s.renderDialog = {}; s.audioDrivers = {}; s.extraSynths = {};
+                    if (shot.name.rfind("dialog", 0) == 0 || shot.name.rfind("send-", 0) == 0 || shot.name == "studio-keyboard") {   // the card covers the screen under it: only its own texts count
+                        s.confirm = {}; s.qwerty = {}; s.sendEditor = {}; s.renderDialog = {}; s.audioDrivers = {}; s.extraSynths = {};
                         s.sampleEditor.levelEdit = {}; s.sampleEditor.stretchOpen = s.sampleEditor.showConfirmClose = false;
                         std::vector<Canvas::TextMark> under;
                         auto behind = std::make_unique<Canvas>();

@@ -357,7 +357,7 @@ void frog_stage(Canvas& c,const AppState& s,int x,int y,int w,int h){
  for(int bar=0;bar<3;++bar){const int bh=1+int((moving?level:.4f)*6.f*(1.f-.2f*bar)*(.8f+.2f*std::sin(T*6.f+bar*2.f)));c.fill_rect(x+8+bar*60,y+21-bh,40,bh,with_alpha(orange,.35f));}
  std::snprintf(text,sizeof(text),"JAW %.1f cm",.2f+open*.12f);label(c,text,x+w-84,y+22,orange,80,11);
  std::snprintf(text,sizeof(text),"LIPS %.1f cm",.3f+mouth*1.1f);label(c,text,x+w-84,y+36,pink,80,11);
- if(!sing){std::snprintf(text,sizeof(text),"TONGUE %.1f",std::clamp(flick>0.f?flick:open/(14.f*S),0.f,1.f));label(c,text,x+w-84,y+50,green,80,11);}   // FROGGY shows the karaoke here
+ if(!sing){std::snprintf(text,sizeof(text),"TONGUE %.1f",std::clamp(flick>0.f?flick:open/(14.f*S),0.f,1.f));label(c,text,x+w-84,y+50,t.textParam,80,11);}   // FROGGY shows the karaoke here
  if(sing){
   // Karaoke: the word being sung in gold with one dot per syllable (the sung one filled), the next word beneath it.
   const std::string defaultText="ribbit ribbit quack la la";

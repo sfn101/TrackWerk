@@ -33,11 +33,11 @@ const char* const kEditKeys = "A+ARROWS EDIT  A USE  B+</> TAB  SELECT HELP";
 // The preset at the top of FX and MASTER: its name over the full width, what it does under it.
 int preset_head(const StudioPage& v, const std::string& name, const char* category, const char* about) {
     const DxLook& l = v.l;
-    v.p.field(v.c, l, "PRESET", name, v.x, l.px(96), v.w - l.px(150), l.px(40), v.s.studioRow == 0, v.tint);
-    v.right_text(v.cut(category, l.px(140)), v.x + v.w, l.px(102), l.label_ink());
-    v.right_text("A: USE", v.x + v.w, l.px(120), l.empty_ink());
-    v.lines(about, v.x, l.px(144), v.w, 1, l.label_ink());
-    return l.px(170);
+    v.p.field(v.c, l, "PRESET", name.substr(name.find(" / ") == std::string::npos ? 0 : name.find(" / ") + 3), v.x, l.px(96), v.w - l.px(214), l.px(40), v.s.studioRow == 0, v.tint);
+    v.right_text(v.cut(caps(category), l.px(204)), v.x + v.w, l.px(102), l.label_ink());
+    v.right_text("A: USE", v.x + v.w, l.px(120), v.s.studioRow == 0 ? v.ink() : l.empty_ink());
+    v.lines(about, v.x, l.px(144), v.w, 3, l.label_ink());
+    return l.px(196);
 }
 
 // USER SLOT, SAVE, LOAD and the library: four rows of the same two pages.
@@ -47,10 +47,10 @@ void preset_files(const StudioPage& v, int x, int y, int w, int first) {
     y += l.px(24);
     v.p.control(v.c, l, "SLOT", studio_value(v.s, first), x, y, w, -1, v.s.studioRow == first, v.tint);
     y += l.px(30);
-    const int half = (w - l.px(12)) / 2;
+    const int gap = l.px(8), half = (w - l.px(108) - 3 * gap) / 2;
     v.p.button(v.c, l, "SAVE", x, y, half, l.px(24), v.s.studioRow == first + 1, v.tint);
-    v.p.button(v.c, l, "LOAD", x + half + l.px(12), y, half, l.px(24), v.s.studioRow == first + 2, v.tint);
-    v.p.button(v.c, l, "LIBRARY >", x, y + l.px(32), w, l.px(24), v.s.studioRow == first + 3, v.tint);
+    v.p.button(v.c, l, "LOAD", x + half + gap, y, half, l.px(24), v.s.studioRow == first + 2, v.tint);
+    v.p.button(v.c, l, "LIBRARY >", x + 2 * (half + gap), y, w - 2 * (half + gap), l.px(24), v.s.studioRow == first + 3, v.tint);
 }
 
 void fx_page(const StudioPage& v) {
@@ -69,7 +69,7 @@ void fx_page(const StudioPage& v) {
                     bar ? m[size_t(kKeys[i])] / 255.f : -1.f, s.studioRow == i + 1, v.tint);
     }
     preset_files(v, right, top, w, 7);
-    v.p.plot(v.c, l, v.output("OUTPUT"), {right, top + l.px(150), w, l.px(118)}, v.tint);
+    v.p.plot(v.c, l, v.output("OUTPUT"), {right, top + l.px(112), w, l.px(132)}, v.tint);
     v.foot(s.studioMessage, kEditKeys);
 }
 
@@ -121,9 +121,9 @@ void master_page(const StudioPage& v) {
     static constexpr int kKeys[] = {studio::ENABLE, studio::DRIVE, studio::THRESHOLD, studio::RATIO, studio::ATTACK,
                                     studio::RELEASE, studio::WIDTH, studio::OUTPUT, studio::CEILING, studio::HIGH_PASS};
     for (int i = 0; i < 10; ++i)
-        v.p.control(v.c, l, caps(studio_label(s, i + 1)), caps(studio_value(s, i + 1)), v.x, y + i * l.px(25), w,
+        v.p.control(v.c, l, caps(studio_label(s, i + 1)), caps(studio_value(s, i + 1)), i < 5 ? v.x : right, y + i % 5 * l.px(25), w,
                     i ? m[size_t(kKeys[i])] / 255.f : -1.f, s.studioRow == i + 1, v.tint);
-    v.p.plot(v.c, l, dynamics_plot(m), {right, y, w, l.px(130)}, v.tint);
+    v.p.plot(v.c, l, dynamics_plot(m), {v.x, y + l.px(137), w, l.px(446) - y - l.px(137)}, v.tint);
     preset_files(v, right, y + l.px(140), w, 11);
     v.foot(s.studioMessage, kEditKeys);
 }
@@ -238,7 +238,7 @@ void look_page(const StudioPage& v) {
         const int y = i < 3 ? 126 + i * 32 : 290;
         v.p.control(v.c, l, rows[i][0], v.cut(rows[i][1], v.w - l.px(140)), v.x, l.px(y), v.w, -1, s.studioRow == i, v.tint);
     }
-    v.lines("Colors, surface and typeface are for the CLASSIC look only. The theme on screen is chosen in SETTINGS.",
+    v.lines("These three are for the CLASSIC look only. SETTINGS chooses the theme.",
             v.x, l.px(224), v.w, 2, l.label_ink());
     v.p.section(v.c, l, "MOVEMENT", v.x, l.px(264), v.w, v.tint);
     v.lines(motion[1], v.x, l.px(322), v.w, 1, l.label_ink());

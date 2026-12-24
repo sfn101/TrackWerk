@@ -3,6 +3,8 @@
 #include "ui/studio_pages_dx.h"
 
 #include <algorithm>
+#include <cstring>
+#include <utility>
 
 #include "songcore/chords.h"
 #include "ui/harmony.h"
@@ -25,14 +27,17 @@ void slots(const StudioPage& v) {
         v.c.fill_rect(x, y, cw, ch, fill);
         if (here && !bar) v.c.stroke_rect(x, y, cw, ch, l.track(v.tint), l.px(2));
         if (bar) v.c.mark_focus(x, y, cw, ch);
-        const int room = cw - l.px(20), top = count > 4 ? y + l.px(8) : y + l.px(14);
-        const std::string degree = harmony_degree(v.s, i), side = sounds ? "SOUNDS" : h.slots[size_t(i)].locked ? "LOCK" : "";
+        const int room = cw - l.px(20), top = count > 4 ? y + l.px(7) : y + l.px(14);
+        const std::string degree = caps(harmony_degree(v.s, i)), side = sounds ? "SOUNDS" : h.slots[size_t(i)].locked ? "LOCK" : "";
         v.p.text(v.c, l, degree, x + l.px(10), top, ink, count > 4 ? 12 : 18);
         if (!side.empty()) v.right_text(side, x + cw - l.px(10), top, ink);
-        const auto name = v.wrap(harmony_chord(v.s, i), room);
-        if (count > 4) v.p.text(v.c, l, v.cut(harmony_chord(v.s, i), room), x + l.px(10), y + l.px(25), ink, 12);
-        else for (size_t n = 0; n < std::min<size_t>(2, name.size()); ++n)
-            v.p.text(v.c, l, name[n], x + l.px(10), y + l.px(46 + int(n) * 16), ink, 12);
+        std::string chord = harmony_chord(v.s, i);
+        if (count > 4 && v.wrap(chord, room).size() > 1)   // one line only here: the long words go short
+            for (const auto& [word, brief] : {std::pair{"DOMINANT", "DOM"}, {"DIMINISHED", "DIM"}, {"AUGMENTED", "AUG"}, {"SUSPENDED", "SUS"}, {"MINOR", "MIN"}, {"MAJOR", "MAJ"}})
+                if (const size_t at = caps(chord).find(word); at != std::string::npos) chord.replace(at, std::strlen(word), brief);
+        const auto name = v.wrap(chord, room);
+        for (size_t n = 0; n < std::min<size_t>(count > 4 ? 1 : 2, name.size()); ++n)
+            v.p.text(v.c, l, name[n], x + l.px(10), y + l.px(count > 4 ? 25 : 46 + int(n) * 16), ink, 12);
     }
 }
 

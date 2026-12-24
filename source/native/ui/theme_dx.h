@@ -30,6 +30,7 @@ struct DxLook {
     int        reverse = 0;      // POCKET's REVERSE COLOURS
     int        pattern = 0;      // the bare ground's faint pattern (ui/pattern_dx.h), 0 = none
     int        size = 1;         // SIZE X1; X1.5/X2 are a later stage: every length goes through px()
+    bool       small = false;    // a page of many settings: every value the size of its label
     int        px(int n) const { return n * size; }
     // A track's colour (tracks 9-16 repeat the 8) and the same colour readable as text on the ground.
     Argb       track(int t) const { return pal.track[((t % 8) + 8) % 8]; }

@@ -61,6 +61,8 @@ bool draw_send_editor_dx(Canvas& c, const AppState& s) {
     c.reset_clip();
     const Dx d = dx_begin(c, s);
     const Rect r = dx_card(d, d.l.px(540), 58 + d.l.px(10 + lines * 30), NAMES[int(section)]);
+    DxLook l = d.l;
+    l.pal.ground = l.pal.panel;   // the controls sit on the card: LAGOON's card is light on a dark ground
     const int gap = d.l.px(16), half = (r.w - gap) / 2;
     int y = r.y + d.l.px(6);
     for (const auto& line : EFFECTS_DISPLAY_LINES) {
@@ -70,8 +72,8 @@ bool draw_send_editor_dx(Canvas& c, const AppState& s) {
             const bool here = int(line.cell[i]) == at;
             if (line.count == 3 && i > 0) {   // SAVE and LOAD
                 const int w = d.l.px(88);
-                d.p.button(c, d.l, cell.label, r.x + r.w - (3 - i) * w - (2 - i) * d.l.px(8), y, w, d.l.px(24), here, 0);
-            } else d.p.control(c, d.l, cell.label, cell.value, r.x + i * (half + gap), y, line.count == 3 ? r.w - d.l.px(200) : half, cell.bar, here, 0);
+                d.p.button(c, l, cell.label, r.x + r.w - (3 - i) * w - (2 - i) * d.l.px(8), y, w, d.l.px(24), here, 0);
+            } else d.p.control(c, l, cell.label, cell.value, r.x + i * (half + gap), y, line.count == 3 ? r.w - d.l.px(200) : half, cell.bar, here, 0);
         }
         y += d.l.px(30);
     }

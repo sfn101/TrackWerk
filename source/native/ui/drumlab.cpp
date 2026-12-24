@@ -464,7 +464,7 @@ bool drumlab_generate(DrumLabState& s) {
     s.stepHistoryCursor = s.stepHistorySize = 0;
     s.gridPage = std::clamp(s.gridPage, 0, s.steps / 16 - 1);
     s.unapplied = drumlab_hit_count(s) > 0;
-    s.status = std::to_string(drumlab_hit_count(s)) + " hits generated. Preview, then append safely with Apply.";
+    s.status = std::to_string(drumlab_hit_count(s)) + " hits generated. Preview, then Apply.";
     return true;
 }
 

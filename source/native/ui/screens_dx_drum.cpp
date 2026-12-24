@@ -108,7 +108,7 @@ void lanes(const Drum& d, int x, int y, int w) {
         const Argb ink = cell(nx, room, slot);
         const std::string role = drumlab_lane_short(lane);
         v.p.text(v.c, l, role, nx + l.px(4), ly + l.px(6), slot ? ink : l.label_ink(), 12);
-        const int sx = nx + l.px(4) + v.p.text_width(l, "WWW", 12) + l.px(12);
+        const int sx = nx + l.px(4) + v.p.text_width(l, "KICK", 12) + l.px(8);
         v.p.text(v.c, l, v.cut(caps(d.sound(lane)), nx + room - sx - l.px(4)), sx, ly + l.px(6), ink, 12);
         const Argb li = cell(x + w - lw, lw, lock);
         const bool locked = d.d.lanes[size_t(lane)].locked;
@@ -159,18 +159,21 @@ void draw_drumlab_dx(Canvas& c, const AppState& s) {
         return;
     }
     const Drum d{v, state, l};
-    const int top = l.px(100), left = v.w * 2 / 5, gx = v.x + left + l.px(14), gw = v.w - left - l.px(14);
+    const int top = l.px(100), left = sources && !detail ? v.w / 2 : v.w * 2 / 5, gx = v.x + left + l.px(14), gw = v.w - left - l.px(14);
     if (detail) step_detail(d, v.x, top, left);
     else if (sources) { lanes(d, v.x, top, left); rhythm(d, v.x, top + l.px(212), left); }
     else settings(d, v.x, top, left);
     grid(d, gx, top, gw, l.px(286));
 
-    const char* names[] = {"GENERATE", state.confirmClear ? "PRESS A AGAIN" : "CLEAR", state.previewRunning ? "STOP" : "PREVIEW",
-                           state.confirmApply ? "PRESS A AGAIN" : "APPLY"};
+    const char* names[] = {"GENERATE", state.confirmClear ? "A AGAIN" : "CLEAR", state.previewRunning ? "STOP" : "PREVIEW",
+                           state.confirmApply ? "A AGAIN" : "APPLY"};
     const int gap = l.px(8), bw = (v.w - 3 * gap) / 4;
     for (int i = 0; i < 4; ++i)
         v.p.button(c, l, names[i], v.x + i * (bw + gap), l.px(398), bw, l.px(28), state.row == kActionRow + i, v.tint);
-    v.p.text(c, l, v.cut(caps(state.status), v.w), v.x, l.px(438), v.ink(), 12);
+    // The list has no room for a long name: the lane under the cursor says it in full.
+    const int at = state.row - kLaneRow;
+    const std::string say = lane && !detail && state.col == SLOT ? caps(drumlab_lane_name(at)) + ": " + caps(d.sound(at)) : caps(state.status);
+    v.p.text(c, l, v.cut(say, v.w), v.x, l.px(438), v.ink(), 12);
     const char* keys = detail ? "A: ON/OFF  A+UP/DOWN: VEL.  A+LEFT/RIGHT: DELAY"
                      : lane && state.col == SLOT ? "A: STEPS  A+ARROWS: SLOT  L+A: OPEN ITS SOUND"
                      : lane && state.col >= PERIOD ? "LEFT/RIGHT: FIELD  A+ARROWS: EDIT"

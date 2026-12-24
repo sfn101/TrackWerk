@@ -195,6 +195,7 @@ const std::map<std::string, std::vector<int>> tableColumns = {
     {"mixer", {4, 5, 57, 58, 111, 164, 217, 270, 376}},
     {"phrase", {40, 105, 150, 180, 195, 250, 295, 350, 395, 450}},
     {"pool", {4, 46, 287, 337, 387, 437, 471}},
+    {"project", {233, 301, 313, 381, 393, 461}},   // COMPACT: four words only fit packed closer than the grid
     {"scale", {40, 100, 325, 370}},
     {"settings", {379}},          // the version, against the right edge
     {"song", {56, 112, 168, 224, 280, 336, 392, 448}},

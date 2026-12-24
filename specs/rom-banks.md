@@ -27,27 +27,6 @@ loaded at once, added beside what is there, never replacing it.
   bank A. Every byte read from a `.syx` is range-checked; an M1 dump must have plain-ASCII program names.
 - **Preview:** auditioning a Studio synth plays at full velocity with VOL as plain volume.
 
-## Next: Replace or Add, and one list (asked by the user 2026-12-24, not built)
-
-- **The question:** when LOAD ROMS finds new program dumps and the synth already has banks, it asks **ADD** or
-  **REPLACE** (ADD is highlighted *(default)*). A first load doesn't ask.
-  - ADD: as today, the new dumps join the ones there.
-  - REPLACE: the new dumps take the place of the old ones. The old dump files move to `ROMS/<synth>/Old/`
-    *(default)*; they are not deleted.
-- **Essential files** (sound chips, OS, coefficient or program EPROM) are kept in both cases. A pack that doesn't
-  hold them changes nothing about them. A pack that holds a valid other version of one uses the new one, and the
-  old one moves to `Old/`. A file that fails its check never replaces a working one. In practice only the D-50's
-  program EPROM has several accepted versions today; the M1 needs OS Rev 19 and the sound chips have one version.
-- **One list:** the sound picker shows every program of every loaded bank in one list, with the bank's name as a
-  heading. The Bank and Program knobs stay.
-- **No 16-bank limit:** the limit is ours, from storing the bank in one knob byte. Store the sound as a number of
-  its own instead.
-- **Songs name the bank by its content** (the dump's checksum) and not by its letter, so adding, replacing or
-  copying files in another order never changes a song. If that bank isn't loaded, the synth plays bank A, as now,
-  and the song says which bank is missing.
-- **More dump types:** M1 "all programs" and single-program dumps, besides ALL DATA. Needs real files to check
-  against.
-
 ## Platforms
 
 The same code for the Lab on every platform. The main app does not load ROM synths yet; when it does, it uses
@@ -55,8 +34,8 @@ the same loaders.
 
 ## Out of scope
 
-- Sound cards with their own samples (M1 PCM cards, D-50 PCM cards): a larger, separate job. A program made for such
-  a card can load, but its card samples are missing.
+- Cards: their own specs, [m1-cards.md](m1-cards.md) and [d50-cards.md](d50-cards.md).
+- Replace or Add on load, one joined list, more than 16 banks (dropped by the user, 2026-12-24).
 - M1 Combis; D-50 cards' own reverb ROM types beyond what a dump carries.
 - Named presets list (the 16 presets keep "Patch 11" / "Program 00"; the knob shows the names).
 

@@ -23,14 +23,15 @@ static_assert(BOX_W + 2 * (MODAL_BORDER - 1) <= DESIGN_W_4_3, "the instrument li
 constexpr int BOX_H = 2 * BAR_INSET + ROW_HEIGHT + GAP + INSTRUMENT_PICKER_ROWS * ROW_HEIGHT + GAP + ROW_HEIGHT;
 static_assert(BOX_H + 2 * (MODAL_BORDER - 1) <= DESIGN_H, "the instrument list is taller than the screen");
 
+
+}  // namespace
+
 // An empty slot says so; an unnamed one shows its type, as INSTxx tells nothing.
 std::string instrument_label(const songcore::Instrument& ins) {
     if (songcore::instrument_is_free(ins)) return "EMPTY";
     if (songcore::instrument_has_default_name(ins)) return songcore::instrument_type_name(ins.instrumentType);
     return ins.name;
 }
-
-}  // namespace
 
 void draw_instrument_picker(Canvas& c, const InstrumentPickerState& s,
                             const std::vector<songcore::Instrument>& instruments, const Theme& t) {

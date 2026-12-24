@@ -90,8 +90,10 @@ void TrackerLayout::draw(Canvas& c, const AppState& s) {
             const HelpEntry* more = help_more_entry(s, moreTitle);
             helpOverlay_.draw(c, help_topic(s), s.theme, s.helpScroll, more, moreTitle.c_str());
         }
+        else if (s.helpOpen && s.settings.look != LOOK_OLD) draw_help_panel_dx(c, s, help_topic(s));
         else if (s.helpOpen) helpPanel_.draw(c, help_topic(s), s.theme);
-        if (s.helpFull || s.helpOpen) draw_first_beat_help_strip(c, s);   // START: First beat
+        if ((s.helpFull || s.helpOpen) && s.settings.look != LOOK_OLD) draw_help_strip_dx(c, s);
+        else if (s.helpFull || s.helpOpen) draw_first_beat_help_strip(c, s);   // START: First beat
     }
     if (s.settings.look != LOOK_OLD) draw_loading_dx(c, s);
     else draw_loading_strip(c, s.loading, s.theme);
@@ -806,9 +808,12 @@ void TrackerLayout::draw_editor(Canvas& c, const AppState& s, int x, int y, int 
 // Last, over everything — a modal's backdrop dims the whole frame.
 void TrackerLayout::draw_overlays(Canvas& c, const AppState& s) {
     const Theme& t = s.theme;
-    draw_fx_helper(c, s.fxHelper, t);
-    draw_map_picker(c, s.mapPicker, t);
-    if (s.project) draw_instrument_picker(c, s.instrumentPicker, s.project->instruments, t);
+    if (s.settings.look != LOOK_OLD) draw_pickers_dx(c, s);
+    else {
+        draw_fx_helper(c, s.fxHelper, t);
+        draw_map_picker(c, s.mapPicker, t);
+        if (s.project) draw_instrument_picker(c, s.instrumentPicker, s.project->instruments, t);
+    }
     if (send_editor_drawn(s)) draw_send_editor(c, s.sendEditor, *s.project, t);
     if (draw_dialogs_dx(c, s)) return;
     draw_render_dialog(c, s.renderDialog, *s.project, s.isRendering, s.renderProgress, t);

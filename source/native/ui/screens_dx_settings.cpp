@@ -537,11 +537,7 @@ void draw_status_dx(Canvas& c, const AppState& s, const std::string& chord) {
     int count = 0;
     const KeyBarItem* items = bar && !s.eq.isOpen ? key_bar_items(s.currentScreen, count) : nullptr;
     for (int i = 0; i < count; ++i) {
-        std::string keys = items[i].keys;   // words: an arrow would look like a play mark
-        for (const auto& [arrow, word] : {std::pair<const char*, const char*>{"\xE2\x86\x90", "LEFT"}, {"\xE2\x86\x92", "RIGHT"},
-                                          {"\xE2\x86\x91", "UP"}, {"\xE2\x86\x93", "DOWN"}})
-            for (size_t at; (at = keys.find(arrow)) != std::string::npos;) keys.replace(at, 3, word);
-        const std::string more = line + keys + " " + items[i].does + "   ";
+        const std::string more = line + dx_keys(items[i].keys) + " " + items[i].does + "   ";
         if (d.width(more + help) <= room) line = more;
     }
     say(line + help, d.l.label_ink());
@@ -553,7 +549,7 @@ void draw_loading_dx(Canvas& c, const AppState& s) {
     if (!load.shown) return;
     const Dx d = dx_begin(c, s);
     const int x = 24, w = DESIGN_W - 48;
-    c.fill_rect(0, 0, DESIGN_W, 50, d.l.pal.ground);
+    c.fill_rect(0, 0, DESIGN_W, 54, d.l.pal.ground);
     const std::string stop = "B STOP", name = "LOADING " + load.detail;
     const int stopX = x + w - d.width(stop);
     d.text(stop, stopX, 10, d.ink());

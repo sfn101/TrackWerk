@@ -183,16 +183,18 @@ drawing in LINE on a branch; **old** = still to do. A new screen or pop-up is ad
 
 | Group | New in LINE | Still old |
 |---|---|---|
-| Tracker screens | SONG, CHAIN, PHRASE, INSTRUMENT (every type), TABLE, MIXER | GROOVE, SCALE, MODS, INST POOL, EFFECTS (master, reverb, delay), EQ editor |
-| Strip and frame | sidebar, page map | the top strip's views, status messages, key bar, selection and clipboard marks |
-| Settings and files | THEME, COLOURS, SETTINGS, PROJECT, file lists | MIDI, MIDI MAP, audio drivers, EXTRA SYNTHS |
+| Tracker screens | SONG, CHAIN, PHRASE, INSTRUMENT (every type), TABLE, MIXER, GROOVE, SCALE, CHORD, MODS, INST POOL, EFFECTS (master, reverb, delay), EQ editor | - |
+| Strip and frame | sidebar, page map, status messages, key bar, selection and clipboard marks | the top strip's views (not drawn at all in the new look yet) |
+| Settings and files | THEME, COLOURS, SETTINGS, PROJECT, file lists, MIDI, MIDI MAP, audio drivers, EXTRA SYNTHS | - |
 | Studio | synth page simple and advanced, sound browser | FX, MASTER, PUNCH, RECORD, DRUMLAB (and its step detail), SOURCE (files, timeline, history, collections), granular, SHOW, Studio settings, FM library, send editor, preset lists, model and engine lists, Studio help |
-| Sampler | slice, edit, fx, file | stretch editor, sample range strip, live resample strip and mark |
-| Dialogs | confirm, keyboard, render | loading strip, help overlay, help panel, effect helper, instrument picker, map picker, chord editor |
+| Sampler | slice, edit, fx, file, stretch editor | sample range strip, live resample strip and mark |
+| Dialogs | confirm, keyboard, render, loading strip, help panel, effect helper, instrument picker, map picker | help overlay (the full help) |
 | Playing and watching | - | PERFORM, VISUALIZER, SHOW, the idle demo, first-beat guide, start-up picture |
 | Pictures | filter, envelope and wave on the synth page | each synth's own animated picture, XY pad, algorithm, LFO and mod shapes, granular grains, meters |
 | Around the screen | - | the on-screen buttons and frame on phones |
 
+- **The bottom line** of a tracker screen holds the message of the moment, else a held chord's notes, else the screen's keys
+  as words (`R+RIGHT CHAIN`), as many as fit; the marks and the clipboard stand at its right end *(default)*.
 - **Synth pictures keep their subject** (the frog stays a frog) and take the theme's line, font and palette *(default)*.
 - **On-screen phone buttons** take the theme's colours; their shapes and places stay *(default)*.
 - **The Synth Lab** is a separate program for making synths and is not covered *(default)*.

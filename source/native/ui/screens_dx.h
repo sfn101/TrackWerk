@@ -5,6 +5,7 @@
 
 #include "ui/app_state.h"
 #include "ui/canvas.h"
+#include "ui/help_text.h"
 #include "ui/modules/midi_map_editor.h"
 #include "ui/modules/midi_settings.h"
 #include "ui/modules/project_editor.h"
@@ -45,5 +46,10 @@ bool draw_studio_dx(Canvas& c, const AppState& s);
 // The bottom line of a tracker screen (`chord`: a held CHD's notes, or ""), and a slow load's strip.
 void draw_status_dx(Canvas& c, const AppState& s, const std::string& chord);
 void draw_loading_dx(Canvas& c, const AppState& s);
+
+// Pickers held open, the quick help and the line under a help view (ui/screens_dx_overlays.cpp).
+void draw_pickers_dx(Canvas& c, const AppState& s);
+void draw_help_panel_dx(Canvas& c, const AppState& s, HelpTopic topic);
+void draw_help_strip_dx(Canvas& c, const AppState& s);
 
 }  // namespace pt::ui

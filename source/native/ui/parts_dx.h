@@ -48,5 +48,7 @@ std::string dx_subtitle(const Dx& d, const AppState& s, const std::string& title
 void dx_key(const Dx& d, const std::string& s, int x, int y, int w, int h, bool cursor, int size = 12, int track = 0);
 // A card that asks: the answers in a row, `on` the one under the cursor (-1: each names its button).
 void dx_question(const Dx& d, const std::string& question, const std::vector<std::string>& answers, int on);
+// Key names in words ("R+RIGHT"): an arrow would look like a play mark.
+std::string dx_keys(std::string s);
 
 }  // namespace pt::ui

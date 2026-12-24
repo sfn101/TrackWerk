@@ -1,6 +1,7 @@
 #include "ui/parts_dx.h"
 
 #include <algorithm>
+#include <utility>
 
 #include "ui/helpers.h"
 #include "ui/look_dx.h"
@@ -116,6 +117,13 @@ void dx_question(const Dx& d, const std::string& question, const std::vector<std
         dx_key(d, answers[i], x, r.y + 44, w, 28, static_cast<int>(i) == on);
         x += w + 10;
     }
+}
+
+std::string dx_keys(std::string s) {
+    for (const auto& [arrow, word] : {std::pair<const char*, const char*>{"\xE2\x86\x90", "LEFT"}, {"\xE2\x86\x92", "RIGHT"},
+                                      {"\xE2\x86\x91", "UP"}, {"\xE2\x86\x93", "DOWN"}})
+        for (size_t at; (at = s.find(arrow)) != std::string::npos;) s.replace(at, 3, word);
+    return s;
 }
 
 }  // namespace pt::ui

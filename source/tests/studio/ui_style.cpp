@@ -333,6 +333,15 @@ std::vector<Shot> dx_shots() {
     add("dialog-loading-any", ScreenType::SONG, [](AppState& s) {
         s.loading.shown = true; s.loading.detail = "BREAK.MP3"; s.loading.progress = -1.f; s.loading.elapsedMs = 900;
     });
+    add("dialog-fx", ScreenType::PHRASE, [](AppState& s) { s.fxHelper.isOpen = true; s.fxHelper.cursorCol = 2; });
+    for (int g = 1; g < fx_layout_full().count(); ++g)
+        add(("dialog-fx-" + std::to_string(g)).c_str(), ScreenType::TABLE, [g](AppState& s) { s.fxHelper.isOpen = true; s.fxHelper.group = g; });
+    for (int g = 0; g < MAP_SECTION_COUNT; ++g)
+        add(("dialog-map-" + std::to_string(g)).c_str(), ScreenType::MIDI_MAP, [g](AppState& s) { s.mapPicker.isOpen = true; s.mapPicker.section = g; });
+    add("dialog-instruments", ScreenType::PHRASE, [](AppState& s) { s.instrumentPicker = {true, int(s.project->instruments.size()), 3, 0}; });
+    for (const auto& [name, at] : {std::pair<const char*, ScreenType>{"dialog-help-song", ScreenType::SONG}, {"dialog-help-phrase", ScreenType::PHRASE},
+                                   {"dialog-help-mixer", ScreenType::MIXER}, {"dialog-help-midi", ScreenType::MIDI}, {"dialog-help-table", ScreenType::TABLE}})
+        add(name, at, [](AppState& s) { s.helpOpen = true; });
     add("midi", ScreenType::MIDI, [](AppState& s) {
         s.midiDeviceNames = {"OFF", "AUTO", "MIDIIN2 (LAUNCHKEY MK3 25 KEYBOARD WITH A LONG PORT NAME, PORT 2)"}; s.midiDeviceIndex = 2;
     });
@@ -602,6 +611,7 @@ int main(int argc, char** argv) {
                     canvas->log_text(nullptr);
                     if (shot.name.rfind("dialog", 0) == 0) {   // the card covers the screen under it: only its own texts count
                         s.confirm = {}; s.qwerty = {}; s.renderDialog = {}; s.audioDrivers = {}; s.extraSynths = {}; s.loading = {};
+                        s.fxHelper = {}; s.mapPicker = {}; s.instrumentPicker = {}; s.helpOpen = false;
                         s.sampleEditor.levelEdit = {}; s.sampleEditor.stretchOpen = s.sampleEditor.showConfirmClose = false;
                         std::vector<Canvas::TextMark> under;
                         auto behind = std::make_unique<Canvas>();

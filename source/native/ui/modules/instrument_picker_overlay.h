@@ -15,4 +15,7 @@ namespace pt::ui {
 void draw_instrument_picker(Canvas& c, const InstrumentPickerState& s,
                             const std::vector<songcore::Instrument>& instruments, const Theme& t);
 
+// A slot's name in the list.
+std::string instrument_label(const songcore::Instrument& ins);
+
 }  // namespace pt::ui

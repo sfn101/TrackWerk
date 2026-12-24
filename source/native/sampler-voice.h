@@ -185,6 +185,12 @@ struct Voice : public IAudioVoice {
     // The sum goes into the chain at 1/n, so drive and filter are hit no harder than by one note,
     // and comes out at √n: a chord is as loud as one note in power, not n times.
     float  chordIn = 1.0f, chordOut = 1.0f;
+    // A chord command on a synth (specs/chords-on-synths.md, startChord): None: no synth or no chord. Engine: its
+    // one engine plays the notes. Voices: chord note k is a synth of its own (AudioEngine::chordSynth). Root: this
+    // note alone.
+    enum class SynthChord : uint8_t { None, Engine, Voices, Root };
+    SynthChord synthChord = SynthChord::None;
+    bool       chordCut   = false;            // VOICE MODE: MONO left a synth's chord its root (PERFORM says so)
 
     InstrumentChain chain;
 
@@ -314,6 +320,8 @@ struct Voice : public IAudioVoice {
         loopReleasing   = false;
         chordExtra      = 0;
         chordLow        = 0;
+        synthChord      = SynthChord::None;
+        chordCut        = false;
         chordIn         = 1.0f;
         chordOut        = 1.0f;
         // The loop slide resets on every note: one LPO cell colours that note only.

@@ -1237,7 +1237,8 @@ struct Synth::State {
 Synth::Synth():s_(new State){}
 Synth::~Synth()=default;
 void Synth::reset(){s_->~State();new(s_.get()) State;code_=-1;}
-void Synth::start(int code){code_=valid_code(code)?code:-1;s_->clock.restart(s_->size);std::fill(std::begin(s_->out),std::end(s_->out),0.f);std::fill(std::begin(s_->outR),std::end(s_->outR),0.f);s_->lastRight=0;s_->strike=true;s_->triggerBlocks=7;s_->transitionRemaining=0;s_->lastOutput=0;s_->silentSamples=0;s_->heard=false;s_->limEnv=0;s_->limHold=0;s_->released=s_->releaseEdge=false;s_->plaitsDcX=s_->plaitsDcY=s_->braidsDcX=s_->braidsDcY=0.f;s_->dcAge=0;s_->params=default_synth_params();s_->velocity=1.f;}
+void Synth::start(int code){code_=valid_code(code)?code:-1;s_->clock.restart(s_->size);std::fill(std::begin(s_->out),std::end(s_->out),0.f);std::fill(std::begin(s_->outR),std::end(s_->outR),0.f);s_->lastRight=0;s_->strike=true;s_->triggerBlocks=7;s_->transitionRemaining=0;s_->lastOutput=0;s_->silentSamples=0;s_->heard=false;s_->limEnv=0;s_->limHold=0;s_->released=s_->releaseEdge=false;s_->plaitsDcX=s_->plaitsDcY=s_->braidsDcX=s_->braidsDcY=0.f;s_->dcAge=0;s_->params=default_synth_params();s_->velocity=1.f;s_->chordCount=0;}
+void Synth::start_like(const Synth& root){start(root.code_);s_->velocity=root.s_->velocity;s_->noteIndex=root.s_->noteIndex;}
 void Synth::set_chord(const float* ratios,int count){
  count=std::clamp(count,0,4);
  bool same=count==s_->chordCount;

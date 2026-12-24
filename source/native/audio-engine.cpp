@@ -803,6 +803,18 @@ void AudioEngine::setInterpMode(int mode) {
     interpMode.store(std::clamp(mode, 0, INTERP_MODE_COUNT - 1), std::memory_order_relaxed);
 }
 
+void AudioEngine::setVoiceMode(int mode) {
+    if (mode == 1) makeChordSynths();
+    voiceMode.store(mode == 1 ? 1 : 0, std::memory_order_relaxed);
+}
+
+void AudioEngine::makeChordSynths() {
+    std::call_once(chordSynthsMade, [this] {
+        chordSynthPool = std::make_unique<studio::Synth[]>(MAX_VOICES * Voice::CHORD_EXTRA);
+        chordSynths.store(chordSynthPool.get(), std::memory_order_release);
+    });
+}
+
 void AudioEngine::setInterpLimit(int mode) {
     interpLimit.store(std::clamp(mode, 0, INTERP_MODE_COUNT - 1), std::memory_order_relaxed);
 }
@@ -1030,6 +1042,7 @@ void AudioEngine::setOfflineRendering(bool offline) {
     if (offline) {
         liveResampler.stop();
         localWavSource_.pause();
+        makeChordSynths();
     }
     isOfflineRendering.store(offline);
     LOGD("🎬 Offline rendering: %s", offline ? "ON" : "OFF");

@@ -199,6 +199,8 @@ public:
  // plays exactly these in place of its own chord, a B TRIPLE drops its intervals, the rest ignore them. 0: a plain
  // note. After start() (which clears it) and update(). Audio thread; copies.
  void set_chord(const float* ratios,int count);
+ // Starts another note of `root`'s chord: the same code, velocity and note index, a voice of its own.
+ void start_like(const Synth& root);
  int code() const { return code_; }
  float next(float hz, float sampleRate);
  // The right channel of the sample next() just returned: a stereo folder synth's own, otherwise the same as next().

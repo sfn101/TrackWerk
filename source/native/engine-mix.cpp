@@ -7,6 +7,7 @@
 #include "vendor/tsf/tsf.h"    // TSF API declarations only — TSF_IMPLEMENTATION lives in soundfont-voice.cpp
 #include <cstdint>
 #include <cstring>
+#include <optional>
 
 namespace {
 // A meter's running peak. Not fmaxf, which without -ffast-math is a libm call, per sample here;
@@ -334,8 +335,8 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
             if(studioVoices[v].owns_velocity()){voices[v].params.setBase(PARAM_VOL,1.f);voices[v].modDestValues[PARAM_VOL]=voices[v].prevModDestValues[PARAM_VOL]=note.phraseVolume;}
             lyricNotesShown[note.sampleId&255].store(lyricNotes[note.sampleId&255],std::memory_order_relaxed);
             if(studioVoices[v].active())voices[v].studioTuneRatio=songcore::detune_multiplier(instrumentParams[note.sampleId].studioDetune);
-            voices[v].setChord(chordSemis, studioVoices[v].active() ? 0 : chordCount, strumWait);
             voices[v].instrId = note.sampleId;
+            startChord(voices[v], chordSemis, chordCount, strumWait);
             voices[v].sampleGen = gen;
             bindGranularNote(note, v, gen);
             voices[v].granularMode=false;voices[v].granularReleaseAt=-1;
@@ -905,6 +906,12 @@ void AudioEngine::applyParamUpdate(const ScheduledParamUpdate& upd, BlockMix& b)
     }
 }
 
+void AudioEngine::releaseSynth(int v) {
+    studioVoices[v].release();
+    if (voices[v].synthChord == Voice::SynthChord::Voices)
+        for (int k = 0; k < voices[v].chordExtra; ++k) chordSynth(voices[v], k).release();
+}
+
 // One scheduled kill, on every voice of its track, at `frame` inside the block.
 void AudioEngine::applyKill(const ScheduledKill& kill, int frame) {
     switch (kill.mode) {
@@ -917,7 +924,7 @@ void AudioEngine::applyKill(const ScheduledKill& kill, int frame) {
                 // A synth that ends its own notes (the SID's ADSR, a held DX gate) gets the note-off and rings
                 // out as a struck one does.
                 const bool own = studioVoices[v].active() && studioVoices[v].owns_release();
-                if (own) { studioVoices[v].release(); voices[v].releaseVolMods(); continue; }   // no fade: it rings out
+                if (own) { releaseSynth(v); voices[v].releaseVolMods(); continue; }   // no fade: it rings out
                 const bool holds = studioVoices[v].active() && !own &&
                                    !studio::synth_needs_strike(studio::preset_model(studioVoices[v].code()));
                 voices[v].keyRelease(frame, holds);
@@ -930,7 +937,7 @@ void AudioEngine::applyKill(const ScheduledKill& kill, int frame) {
             for (int v = 0; v < MAX_VOICES; v++) {
                 if (!voices[v].isActive || voices[v].trackId != kill.trackId) continue;
                 if (studioVoices[v].active() && studioVoices[v].owns_release()) {
-                    studioVoices[v].release();
+                    releaseSynth(v);
                     voices[v].releaseVolMods();   // no fade: it rings out, then decayed() frees it
                 } else {
                     voices[v].noteOffAt(frame);
@@ -1201,7 +1208,8 @@ void AudioEngine::prepareSamplerPiece(Voice& voice, int frames, float sampleRate
 
 // One piece of one sampler voice — frames [from, to) of the block — into the output and sends.
 void AudioEngine::mixSamplerPiece(Voice& voice, const BlockMix& b, int from, int to, VoiceTarget& tgt) {
-    if (voice.chordExtra > 0) mixSamplerPieceAs<true>(voice, b, from, to, tgt);
+    if (voice.chordExtra > 0 && voice.synthChord != Voice::SynthChord::Engine)
+                              mixSamplerPieceAs<true>(voice, b, from, to, tgt);
     else                      mixSamplerPieceAs<false>(voice, b, from, to, tgt);
 }
 
@@ -1241,6 +1249,26 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
     const studio::Synth::SourceLoan sourceLoan(synth,loanData,loanLength,loanGeneration,loanRate);
     if(synth.active()){synth.set_fm_voice(liveStudioFmVoice(voice.instrId));synth.set_extra(liveStudioExt(voice.instrId));synth.set_lyric(liveStudioLyric(voice.instrId));synth.update(liveStudioCode(voice.instrId),liveStudioParams(voice.instrId));}
     const bool generated = synth.active();
+    // A chord command on a synth: the engine's notes, or this voice one of them with its own chord off.
+    float chordRatios[1 + Voice::CHORD_EXTRA] = {1.0f};
+    const int chordNotes = voice.synthChord == Voice::SynthChord::Engine ? 1 + voice.chordExtra : 1;
+    if (generated && voice.synthChord != Voice::SynthChord::None) {
+        for (int k = 1; k < chordNotes; ++k) chordRatios[k] = voice.chordRatioNow(k - 1);
+        synth.set_chord(chordRatios, chordNotes);
+    }
+    studio::Synth* noteSynths[Voice::CHORD_EXTRA] = {};
+    std::optional<studio::Synth::SourceLoan> noteLoans[Voice::CHORD_EXTRA];
+    if (Chord && generated && voice.synthChord == Voice::SynthChord::Voices) {
+        for (int k = 0; k < voice.chordExtra; ++k) {
+            studio::Synth& s = *(noteSynths[k] = &chordSynth(voice, k));
+            noteLoans[k].emplace(s, loanData, loanLength, loanGeneration, loanRate);
+            s.set_fm_voice(liveStudioFmVoice(voice.instrId));
+            s.set_extra(liveStudioExt(voice.instrId));
+            s.set_lyric(liveStudioLyric(voice.instrId));
+            s.update(liveStudioCode(voice.instrId), liveStudioParams(voice.instrId));
+            s.set_chord(chordRatios, 1);
+        }
+    }
     const int granularIndex=int(&voice-voices);
     const bool granular=configureGranularVoice(granularIndex,b.sampleRate);
     auto& grain=granularVoices[granularIndex];
@@ -1332,6 +1360,7 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
     const int chordExtra = Chord ? voice.chordExtra : 0;
     Playhead  chord[Voice::CHORD_EXTRA];
     bool      chordDone[Voice::CHORD_EXTRA];
+    float     chordRatio[Voice::CHORD_EXTRA];
     int       chordWait[1 + Voice::CHORD_EXTRA];
     if constexpr (Chord) chordWait[0] = voice.chordWait[0];
     for (int k = 0; k < chordExtra; ++k) {
@@ -1341,6 +1370,7 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
         chord[k].loopingBack = voice.chordBack[k];
         chord[k].rate        = modulatedRate * voice.chordRatioNow(k);
         chordDone[k]         = voice.chordDone[k];
+        chordRatio[k]        = voice.chordRatioNow(k);
     }
     const float chordIn = voice.chordIn, chordOut = voice.chordOut;
 
@@ -1414,6 +1444,7 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
     const bool   monitored = b.monitoredInstrId >= 0 && voice.instrId == b.monitoredInstrId;
     float* const spectrum  = tgt.spectrum;
 
+    const float synthHz = voice.baseFrequency * modulatedRate*voice.studioTuneRatio;
     for (int i = startFrame; i < to; i++) {
         const int idx = (int)ph.position;
         // In double, then narrowed: (float)idx is inexact past 2^24 frames.
@@ -1460,9 +1491,10 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
             grainFrame=grain.nextStereo();
             if(!grain.active())isActive=false;
         }
-        float procL = granular ? grainFrame.left : generated ? synth.next(voice.baseFrequency * modulatedRate*voice.studioTuneRatio, b.sampleRate)
+        const bool ownSilent = Chord && generated && chordWait[0] > 0;   // a strum: this synth starts at its turn
+        float procL = granular ? grainFrame.left : generated ? (ownSilent ? 0.0f : synth.next(synthHz, b.sampleRate))
                                 : rd(ph.left, idx, frac, effDownsample, ph.rate);
-        float procR = granular ? grainFrame.right : generated ? (synthStereo ? synth.right() : procL)
+        float procR = granular ? grainFrame.right : generated ? (synthStereo ? (ownSilent ? 0.0f : synth.right()) : procL)
                     : stereo ? rd(ph.right, idx, frac, effDownsample, ph.rate) : procL;
         const bool dsBlend = dsFade.moving();
         float      dsOld   = 0.0f;
@@ -1483,6 +1515,12 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
                 const bool waits  = chordWait[k + 1] > 0;
                 const float strum = strumGain(chordWait[k + 1]);
                 if (waits) continue;
+                if (generated) {
+                    if (!noteSynths[k]) continue;
+                    procL += noteSynths[k]->next(synthHz * chordRatio[k], b.sampleRate) * strum;
+                    if (stereo) procR += noteSynths[k]->right() * strum;
+                    continue;
+                }
                 Playhead& c = chord[k];
                 const int cIdx = (int)c.position;
                 if (cIdx < 0 || cIdx >= lastReadable) {
@@ -1612,7 +1650,10 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
     voice.isActive         = isActive;
     // A struck synth model that has rung out keeps no sound for this note: release the voice
     // instead of rendering silence until the next note (the CPU of the Brick's A53 is shared).
-    if (generated && isActive && synth.decayed()) ranOut = true;
+    if (generated && isActive && synth.decayed()) {
+        ranOut = true;
+        for (const studio::Synth* s : noteSynths) if (s && !s->decayed()) ranOut = false;
+    }
     // Nor does one nobody can hear again (ROADMAP Optimisation 15): a VOL envelope at full AMT has ended, with no LFO
     // before it in slot order, so the level is 0 for good; or its track is muted through the whole block (a muted
     // track's next note brings it back, as on a hardware tracker; its sends are fed after the mute, so nothing else

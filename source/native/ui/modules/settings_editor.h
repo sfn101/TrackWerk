@@ -107,6 +107,14 @@ struct SettingsValues {
     // MOTION (specs/ui-redesign.md). OFF: nothing moves but data. CALM: the four timings of ui/style.h.
     // SHOW: also the scene animations, the splash and the idle demo. Saved only when not CALM.
     int motion              = MOTION_CALM;
+    // LOOK (specs/themes.md): 0..5 = LINE, TILES, FIELD, POCKET, DESKTOP, TRANSIT; 6 = the earlier themes.
+    // Each theme remembers its own palette (index into palette_at), side (0 theme's own, 1 left, 2 right),
+    // size (1 = X1) and REVERSE COLOURS. A missing or unknown value in settings.json is the default.
+    int look                = 0;
+    int lookPalette[6]      = {0, 1, 2, 3, 4, 5};
+    int lookSide[6]         = {0, 0, 0, 0, 0, 0};
+    int lookSize            = 1;
+    int lookReverse         = 0;
     // Sources > Provider: YouTube search through yt-dlp. Off until the player opts in (it runs a
     // third-party helper and conflicts with YouTube's terms). Saved only when ON, like motion.
     bool sourceYoutube      = false;

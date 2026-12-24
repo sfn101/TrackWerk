@@ -518,6 +518,14 @@ add_library(pt-ui STATIC
         ui/bundled_content.cpp
         ui/key_bar.cpp
         ui/canvas.cpp
+        ui/look_dx.cpp
+        ui/themes/theme_line.cpp
+        ui/themes/theme_tiles.cpp
+        ui/themes/theme_field.cpp
+        ui/themes/theme_pocket.cpp
+        ui/themes/theme_desktop.cpp
+        ui/themes/theme_transit.cpp
+        ui/themes/theme_registry.cpp
         ui/clipboard.cpp
         ui/input_dispatcher.cpp
         ui/dispatch/buttons.cpp

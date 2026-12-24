@@ -50,7 +50,7 @@ void old_voicing(int value, int out[4]) {
 
 songcore::Project loaded(const std::string& text) {
     songcore::Project p = songcore::parse_project(songcore::json::parse(text));
-    songcore::normalize_and_migrate(p);
+    songcore::normalize_project(p);
     return p;
 }
 

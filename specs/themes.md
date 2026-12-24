@@ -38,7 +38,7 @@ Choices marked *(default)* are Claude's, open to the user's review.
 | 2 | **DESKTOP** | Small windows on a desk, the sidebar is the taskbar | left | LAGOON |
 | 2 | **HORIZON** | Dithered evening sky, shaded raster bars, tubes with a reflection | right | DUSK |
 
-The names are *(default)*.
+The names are *(default)*. Pictures: [themes/](themes/); the code that drew them, with the app's own canvas, is in `themes/sketch/` (never shipped).
 
 ## Palettes
 

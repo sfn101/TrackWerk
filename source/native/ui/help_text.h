@@ -483,8 +483,8 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "bottom. TSP plays a phrase",
       "higher or lower, without a copy.",
       "Same colour: the same phrase.",
-      "The bar under VOL is its level.",
-      "16:9: the phrase shown beside"},
+      "LINE: the bar shows the TSP.",
+      "LINE, 16:9: the phrase beside"},
      {"MOVE:",
       "B+←/→ track beside (NAV SONG)",
       "B+↑/↓ song row (NAV SONG)",
@@ -2047,7 +2047,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "background. A theme keeps what",
       "you chose for it when you try",
       "another. The earlier themes are",
-      "on the picker's last row."},
+      "on the last row of the picker."},
      {"A opens the theme picker",
       "B there undoes and comes back"}},
     /* SET_TEMPLATE_SAVE */
@@ -3547,12 +3547,12 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "palette, font, sidebar side,",
       "background and colours."},
      {"←/→ tries the next theme",
-      "↓ goes to the rows, ↑ to the last",
+      "↓ the rows, ↑ the last row",
       "A keeps what you see",
       "B undoes everything since you",
       "opened the picker"}},
     /* PICK_PALETTE */
-    {"PALETTE: the theme's colours", "35 sets of colours, one colour", "for each track.",
+    {"PALETTE: all the colours", "35 sets of colours, one colour", "for each track.",
      {"A palette brings its own font.",
       "Choosing one drops the font and",
       "the colours you changed in this",
@@ -3577,7 +3577,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "costs nothing while you play."},
      {"←/→ picks the pattern", "A keeps, B undoes"}},
     /* PICK_COLORS */
-    {"COLOURS: change them one by one", "The theme's 13 colours, a random", "set, and theme files.",
+    {"COLOURS: change them one by one", "The 13 theme colours, a random", "set, and theme files.",
      {"Background, panel, text, label,",
       "empty cells and eight tracks."},
      {"A opens the colours", "B there comes back here"}},
@@ -3628,6 +3628,8 @@ constexpr bool help_line_ok(const char* s) {
     if (s == nullptr) return true;   // an unwritten body line
     int n = 0;
     for (int i = 0; s[i] != '\0'; ++n) {
+        // Most characters: settled without a call, or the table passes the compilers' constexpr step limit.
+        if ((s[i] >= 'a' && s[i] <= 'z') || s[i] == ' ') { ++i; continue; }
         if (help_arrow_at(s + i)) { i += 3; continue; }
         if (!help_char_ok(s[i])) return false;
         ++i;

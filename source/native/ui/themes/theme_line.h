@@ -13,9 +13,15 @@ public:
     Rect frame(Canvas& c, const DxLook& l, const std::string& title, int titleTrack, const SidebarInfo& side) const override;
     Rect frame_full(Canvas& c, const DxLook& l, const std::string& title, int titleTrack, const SidebarInfo& side) const override;
     int  text(Canvas& c, const DxLook& l, const std::string& s, int x, int y, Argb ink, int size) const override;
-    void column_head(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int track, bool current) const override;
+    int  text_width(const DxLook& l, const std::string& s, int size) const override;
+    void column_head(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int track, bool current) const override;
+    void effect(Canvas& c, const DxLook& l, const std::string& name, const std::string& value, int x, int y, int w, int h,
+                CellState nameState, CellState valueState, int track) const override;
+    void signed_bar(Canvas& c, const DxLook& l, int value, int x, int y, int h, int left, int right, int track) const override;
+    void side_view(Canvas& c, const DxLook& l, const std::string& title, int x, int y, int w, int h) const override;
     void cell(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int h, CellState st, int track) const override;
-    void row_label(Canvas& c, const DxLook& l, const std::string& s, int x, int y, bool beat, bool cursorRow) const override;
+    void row_label(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, bool beat, bool cursorRow,
+                   bool playing, bool quiet) const override;
     void value_bar(Canvas& c, const DxLook& l, int x, int y, int w, float fraction, int track) const override;
     void control(Canvas& c, const DxLook& l, const std::string& label, const std::string& value, int x, int y, int w,
                  float bar, bool cursor, int track) const override;
@@ -25,6 +31,10 @@ public:
     void meter(Canvas& c, const DxLook& l, int x, int y, int w, int h, float v, int track) const override;
     void dialog(Canvas& c, const DxLook& l, const Rect& r, const std::string& title) const override;
     void key_hints(Canvas& c, const DxLook& l, const std::string& hints, int x, int y) const override;
+
+protected:
+    // The ground and the title line from `x` on, up to `right`.
+    void title_line(Canvas& c, const DxLook& l, const std::string& title, int titleTrack, const std::string& subtitle, int x, int right) const;
 };
 
 }  // namespace pt::ui

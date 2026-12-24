@@ -188,7 +188,7 @@ void check_line(const std::vector<Canvas::TextMark>& log, const Canvas& canvas, 
         if (a.at.x < 0 || a.at.y < 0 || a.at.x + a.at.w > DESIGN_W || a.at.y + a.at.h > DESIGN_H) fault(where + ": '" + a.text + "' off the screen");
         if (a.at.x < a.clip.x || a.at.x + a.at.w > a.clip.x + a.clip.w) fault(where + ": '" + a.text + "' cut at its box");
         if (a.ink != emptyInk && a.at.x >= 0 && a.at.y >= 0 && a.at.x < DESIGN_W && a.at.y < DESIGN_H) {
-            const Argb under = canvas.pixels()[size_t(a.at.y) * DESIGN_W + a.at.x];
+            const Argb under = canvas.pixels()[size_t(std::min(DESIGN_H - 1, a.at.y + a.at.h / 2)) * DESIGN_W + std::max(0, a.at.x - 1)];   // beside the first letter
             if (contrast(a.ink, under) < 3.f) fault(where + ": '" + a.text + "' hard to read");
         }
         for (size_t j = i + 1; j < log.size(); ++j) {
@@ -326,6 +326,24 @@ int main(int argc, char** argv) {
                     s.settings.firstBeatDone = true;
                     s.settings.motion = MOTION_OFF;
                     shot.set(s);
+                    if (shot.name != "song") {   // playing, with transposes and effects: the marks an idle demo does not show
+                        s.isPlaying = true;
+                        for (int t = 0; t < 8; ++t) {
+                            s.playheads[t].songRow = 1 + t % 2;
+                            if (t % 3 != 2) s.trackNotes[t].pitch = t, s.trackNotes[t].octave = 3;
+                        }
+                        s.playheads[1].chainId = s.currentChain; s.playheads[1].chainRow = 2;
+                        s.playheads[1].phraseId = s.currentPhrase; s.playheads[1].step = 6;
+                        const int tsp[8] = {0, 5, -5, 12, -12, 3, 48, -48};
+                        for (int i = 0; i < 8; ++i) project.chains[size_t(s.currentChain)].transposeValues[size_t(i)] = tsp[i];
+                        auto& steps = project.phrases[size_t(s.currentPhrase)].steps;
+                        for (int i = 0; i < 16; i += 3) {
+                            steps[size_t(i)].fx1Type = songcore::FX_LAT; steps[size_t(i)].fx1Value = 0x40 + i;
+                            steps[size_t(i + 1) % 16].fx3Type = songcore::FX_LAT; steps[size_t(i + 1) % 16].fx3Value = 0xA0 + i;
+                        }
+                        if (shot.name == "phrase" && side == 2) { s.cursorRow = 3; s.cursorColumn = 5; }
+                        if (shot.name == "chain" && side == 2) { s.cursorRow = 2; s.cursorColumn = 2; }
+                    }
                     auto canvas = std::make_unique<Canvas>();
                     TrackerLayout layout;
                     std::vector<Canvas::TextMark> log;

@@ -233,6 +233,22 @@ Every screen is built from the same few parts:
 The colours mean the same everywhere: the accent is the cursor, white is a value you can change, grey is a
 name or an empty cell, and red is clipping or something that destroys work.
 
+#### The LINE theme
+
+LINE draws text on a bare ground, with no boxes. What is where:
+
+- **Title** — the screen, then the track you came from (`T3`) in its colour. On SONG the song's name stands there.
+- **Sidebar** — the tempo, then the tracks: each number in its track's colour, with the note it is playing
+  (`---` is silent, a dim number is muted). Under them **S C P I M** for SONG, CHAIN, PHRASE, INSTRUMENT and MIXER; the
+  one you are on is underlined.
+- **SONG** — every playing cell has a bar under it. The small tab (`10` with an arrow) says which row comes next when you
+  move on. In 16:9 the chain under the cursor is shown beside the grid.
+- **CHAIN** — a bar beside each row shows its transpose: to the right is up, to the left is down. The phrase under the
+  cursor is shown at the right (in 16:9 with its effects).
+- **PHRASE** — an effect is its name, small and in the track's colour, then its value. A volume or instrument that
+  repeats the one above is grey. The playing row's number is a light block.
+- A panel marked **VIEW** is for reading; the cursor does not go there.
+
 Some screens (SAMPLE EDITOR, EQ EDITOR, THEME EDITOR) open as full-screen overlays that temporarily replace the main layout.
 
 > [!TIP]

@@ -520,6 +520,7 @@ add_library(pt-ui STATIC
         ui/canvas.cpp
         ui/look_dx.cpp
         ui/pattern_dx.cpp
+        ui/parts_dx.cpp
         ui/theme_picker_dx.cpp
         ui/screens_dx.cpp
         ui/themes/theme_line.cpp

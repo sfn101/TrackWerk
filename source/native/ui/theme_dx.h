@@ -51,10 +51,12 @@ struct SidebarInfo {
     int         currentTrack = -1;
     int         screen = 0;        // which nav letter is lit: 0 S, 1 C, 2 P, 3 I, 4 M, -1 none
     int         page = 0;          // pages of the current screen's list (for the page map), 0 = none
+    std::string subtitle;          // small, after the title: SONG's song name, the Studio's synth
 };
 
 // How a cell is drawn.
-enum class CellState { NORMAL, EMPTY, CURSOR, SELECTED, PLAYING, DIM };
+// SOFT: a value that repeats the row above, or one shown for reading only.
+enum class CellState { NORMAL, EMPTY, CURSOR, SELECTED, PLAYING, DIM, SOFT };
 
 class ThemeParts {
 public:
@@ -70,16 +72,25 @@ public:
     virtual Rect frame_full(Canvas& c, const DxLook& l, const std::string& title, int titleTrack,
                             const SidebarInfo& side) const = 0;
 
-    // Text. `size` is 12, 18 or 26 (draw_label sizes); the returned width is the text's.
+    // Text. `size` is 12 (small), 18 (values), 26 (titles) or 48 (a big macro); the returned width is the text's.
     virtual int  text(Canvas& c, const DxLook& l, const std::string& s, int x, int y, Argb ink, int size = 18) const = 0;
-    // A header over a column; `track` >= 0 draws a track number in its colour with the underline.
-    virtual void column_head(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int track,
+    virtual int  text_width(const DxLook& l, const std::string& s, int size = 18) const = 0;
+    // A header over a column `w` wide; `track` >= 0 draws a track number in its colour with the underline.
+    virtual void column_head(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int track,
                              bool current) const = 0;
     // One value of a grid: the cursor is a filled block in the track's colour (`track` < 0: label colour).
     virtual void cell(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int h, CellState st,
                       int track) const = 0;
-    // The row's own number at the left (every 4th is lit).
-    virtual void row_label(Canvas& c, const DxLook& l, const std::string& s, int x, int y, bool beat, bool cursorRow) const = 0;
+    // An effect of a phrase or table step: its name and its value, each with its own state (the cursor is on one of them).
+    virtual void effect(Canvas& c, const DxLook& l, const std::string& name, const std::string& value, int x, int y, int w,
+                        int h, CellState nameState, CellState valueState, int track) const = 0;
+    // A signed amount (semitones) as a bar from the axis `x`, between `x - left` and `x + right`, with its number.
+    virtual void signed_bar(Canvas& c, const DxLook& l, int value, int x, int y, int h, int left, int right, int track) const = 0;
+    // The row's own number in a column `w` wide (every 4th is lit). `quiet`: beside notes, one step dimmer.
+    virtual void row_label(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, bool beat, bool cursorRow,
+                           bool playing = false, bool quiet = false) const = 0;
+    // The panel that shows, for reading only, what the cursor points at; `x` is its first column.
+    virtual void side_view(Canvas& c, const DxLook& l, const std::string& title, int x, int y, int w, int h) const = 0;
     // The thin value line under a number (volume, transpose, an amount); fraction 0..1.
     virtual void value_bar(Canvas& c, const DxLook& l, int x, int y, int w, float fraction, int track) const = 0;
     // A named setting: label left, value right, an optional bar under it.
@@ -96,8 +107,8 @@ public:
     // A dialog's card and a key-hint line ("R Tab  B Back").
     virtual void dialog(Canvas& c, const DxLook& l, const Rect& r, const std::string& title) const = 0;
     virtual void key_hints(Canvas& c, const DxLook& l, const std::string& hints, int x, int y) const = 0;
-    // The sidebar: sizes it asks for and the drawing, used by `frame`.
-    virtual int  sidebar_width(const DxLook& l) const { return l.px(84); }
+    // The width `frame` keeps for the sidebar.
+    virtual int  sidebar_width(const DxLook& l) const { return l.px(95); }
 };
 
 // The registry (ui/themes/theme_registry.cpp).

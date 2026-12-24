@@ -33,7 +33,7 @@ GestureResult InputDispatcher::theme_picker_layer(Gesture g) {
     else if (g == Gesture::A) {
         if (e.row == PICK_COLORS) {
             // A colour changes the theme on screen: from the earlier themes that is the picker's own.
-            apply_look(s_, make_look(s_.settings).kind);
+            apply_look(s_, static_cast<int>(make_look(s_.settings).kind));
             e.colors = true;
         } else if (e.row == PICK_EARLIER) {
             apply_look(s_, LOOK_OLD);

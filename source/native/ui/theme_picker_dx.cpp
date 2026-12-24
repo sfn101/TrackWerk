@@ -8,6 +8,7 @@
 #include "ui/app_state.h"
 #include "ui/helpers.h"
 #include "ui/look_dx.h"
+#include "ui/parts_dx.h"
 #include "ui/pattern_dx.h"
 #include "ui/screens_dx.h"
 #include "ui/settings_store.h"
@@ -15,6 +16,12 @@
 namespace pt::ui {
 
 namespace {
+
+// LINE writes the default font in its own wide pixel letters (themes/theme_line.cpp).
+constexpr int LINE_OWN_FONT = 7;
+const char* picker_font_name(const DxLook& l) {
+    return dx_font_name(l.kind == ThemeKind::LINE && l.pal.font == FONT_DEFAULT ? LINE_OWN_FONT : l.pal.font);
+}
 
 int wrap(int v, int n) { return ((v % n) + n) % n; }
 
@@ -31,7 +38,8 @@ bool same_look(const LookValues& a, const LookValues& b, int k) {
            a.lookPattern[k] == b.lookPattern[k] && std::equal(a.lookColors[k], a.lookColors[k] + LOOK_COLORS, b.lookColors[k]);
 }
 
-void draw_thumb(Canvas& c, const AppState& s, int k, int x, int y, int w, int h) {
+void draw_thumb(Canvas& c, const AppState& s, ThemeKind kind, int x, int y, int w, int h) {
+    const int k = static_cast<int>(kind);
     static Thumb kept[THEME_COUNT];
     Thumb& t = kept[k];
     if (t.seed != s.themePicker.seed || t.canvasW != DESIGN_W || t.w != w || t.h != h || !same_look(t.look, s.settings, k)) {
@@ -60,7 +68,9 @@ void draw_thumb(Canvas& c, const AppState& s, int k, int x, int y, int w, int h)
     c.copy_pixels(t.px.data(), x, y, w, h);
 }
 
-void draw_cards(Canvas& c, const AppState& s, const DxLook& l, const ThemeParts& p, const Rect& r) {
+void draw_cards(const Dx& d, const AppState& s, const Rect& r) {
+    Canvas& c = d.c;
+    const DxLook& l = d.l;
     constexpr int GAP = 8, H = 129, NAME = 24;
     const int w = (r.w - 2 * GAP) / 3;
     for (int k = 0; k < THEME_COUNT; ++k) {
@@ -68,44 +78,50 @@ void draw_cards(Canvas& c, const AppState& s, const DxLook& l, const ThemeParts&
         const bool on = s.settings.look == k;
         const Argb fill = on ? ground_ink(l.pal) : l.pal.panel, ink = on ? l.pal.ground : l.pal.text;
         c.fill_rect(x, y, w, H, fill);
-        draw_thumb(c, s, k, x + 4, y + 4, w - 8, H - 4 - NAME);
-        c.set_palette_font(l.pal.font);
-        p.text(c, l, theme_name(static_cast<ThemeKind>(k)), x + 8, y + H - NAME + 2, ink, 18);
-        if (on) p.text(c, l, "IN USE", x + w - 8 - Canvas::label_width("IN USE", 12), y + H - NAME + 6, ink, 12);
+        draw_thumb(c, s, static_cast<ThemeKind>(k), x + 4, y + 4, w - 8, H - 4 - NAME);
+        const int nw = d.text(theme_name(static_cast<ThemeKind>(k)), x + 8, y + H - NAME + 5, ink, 18);
+        const std::string mark = nw + d.width("IN USE") + 24 <= w ? "IN USE" : "ON";   // wide letters: the short word
+        if (on) d.text(mark, x + w - 8 - d.width(mark), y + H - NAME + 8, ink);
         if (s.themePicker.row == PICK_THEME && (on || (s.settings.look == LOOK_OLD && k == 0))) c.stroke_rect(x - 3, y - 3, w + 6, H + 6, ground_ink(l.pal));
     }
 }
 
-void draw_rows(Canvas& c, const AppState& s, const DxLook& l, const ThemeParts& p, const Rect& r) {
-    const int k = l.kind;
+void draw_rows(const Dx& d, const AppState& s, const Rect& r) {
+    const DxLook& l = d.l;
+    const int k = static_cast<int>(l.kind);
     const bool own = s.settings.lookColors[k][0] != 0, ownFont = s.settings.lookFont[k] >= 0;
     const struct { const char* label; std::string value, note; } rows[PICK_ROWS - 1] = {
         {"PALETTE", l.pal.name, own ? "" : std::to_string(s.settings.lookPalette[k] + 1) + " OF " + std::to_string(palette_count())},
-        {"FONT", dx_font_name(l.pal.font), ownFont ? "" : "COMES WITH THE PALETTE"},
+        {"FONT", picker_font_name(l), ownFont ? "" : "FROM THE PALETTE"},
         {"SIDEBAR", l.sideLeft ? "LEFT" : "RIGHT", ""},
         {"BACKGROUND", pattern_name(l.pattern), l.pattern ? "" : "OR 8 FAINT PATTERNS"},
         {"COLOURS", "EDIT ONE BY ONE", "RANDOM, SAVE, LOAD"},
-        {"EARLIER THEMES", s.settings.look == LOOK_OLD ? "IN USE" : "OPEN", ""},
+        {"EARLIER", s.settings.look == LOOK_OLD ? "IN USE" : "OPEN", "THE LOOKS BEFORE"},
     };
     const int valueX = r.x + 8 + r.w * 22 / 100, noteX = r.x + 8 + r.w * 58 / 100;
     for (int i = 0; i < PICK_ROWS - 1; ++i) {
         const int y = r.y + 270 + i * 21;
         const bool cur = s.themePicker.row == i + 1;
         const Argb fill = cur ? ground_ink(l.pal) : l.pal.panel, ink = cur ? l.pal.ground : l.pal.text;
-        c.fill_rect(r.x, y, r.w, 19, fill);
-        p.text(c, l, rows[i].label, r.x + 8, y + 3, cur ? ink : l.pal.label, 12);
-        p.text(c, l, rows[i].value, valueX, y + 3, ink, 12);
+        d.c.fill_rect(r.x, y, r.w, 19, fill);
+        const int right = i == 0 ? r.x + r.w - 142 : r.x + r.w - 8;   // the swatches
+        dx_label(d, rows[i].label, r.x + 8, y, valueX - r.x - 12, 19, cur ? ink : l.pal.label);
+        const std::string value = dx_fit(d, rows[i].value, right - valueX);
+        d.text(value, valueX, y + 5, ink);
         if (i == 0) {   // the eight track colours, right-aligned
-            for (int t = 0; t < 8; ++t) c.fill_rect(r.x + r.w - 6 - (8 - t) * 16, y + 3, 14, 13, l.track(t));
+            for (int t = 0; t < 8; ++t) d.c.fill_rect(r.x + r.w - 6 - (8 - t) * 16, y + 3, 14, 13, l.track(t));
         }
-        if (noteX > valueX + Canvas::label_width(rows[i].value, 12) + 8) p.text(c, l, rows[i].note, noteX, y + 3, cur ? ink : l.pal.label, 12);
+        const int x = std::max(noteX, valueX + d.width(value) + 12);
+        if (x + d.width(rows[i].note) <= right) d.text(rows[i].note, x, y + 5, cur ? ink : l.pal.label);
     }
 }
 
 const char* kColorNames[LOOK_COLORS] = {"GROUND", "PANEL", "TEXT", "LABEL", "EMPTY", "TRACK 1", "TRACK 2",
                                         "TRACK 3", "TRACK 4", "TRACK 5", "TRACK 6", "TRACK 7", "TRACK 8"};
 
-void draw_colors(Canvas& c, const AppState& s, const DxLook& l, const ThemeParts& p, const Rect& r) {
+void draw_colors(const Dx& d, const AppState& s, const Rect& r) {
+    Canvas& c = d.c;
+    const DxLook& l = d.l;
     const ThemePickerState& e = s.themePicker;
     Argb v[LOOK_COLORS];
     colors_of_palette(l.pal, v);
@@ -113,32 +129,30 @@ void draw_colors(Canvas& c, const AppState& s, const DxLook& l, const ThemeParts
     for (int i = 0; i < LOOK_COLORS; ++i) {
         const int y = r.y + i * 25;
         const bool cur = e.colorRow == i;
-        p.text(c, l, kColorNames[i], r.x, y, cur ? mark : l.label_ink(), 18);
+        d.text(kColorNames[i], r.x, y + 5, cur ? mark : l.label_ink());
         c.fill_rect(r.x + 112, y + 1, 32, 19, v[i]);
         c.stroke_rect(r.x + 112, y + 1, 32, 19, l.label_ink());
         for (int ch = 0; ch < 3; ++ch) {
             const bool on = cur && e.colorColumn == ch;
             const std::string hex = hex2(static_cast<int>(v[i] >> (16 - 8 * ch) & 0xFF));
             const int x = r.x + 164 + ch * 44;
-            if (on) c.fill_rect(x - 4, y - 1, Canvas::label_width(hex, 18) + 8, 23, mark);
-            p.text(c, l, hex, x, y, on ? l.pal.ground : mark, 18);
+            if (on) c.fill_rect(x - 4, y, d.width(hex, 18) + 8, 21, mark);
+            d.text(hex, x, y + 3, on ? l.pal.ground : mark, 18);
         }
     }
     const int px = r.x + 312, pw = r.x + r.w - px;
     draw_thumb(c, s, l.kind, px, r.y, pw, std::min(pw * DESIGN_H / DESIGN_W, 260));
-    c.set_palette_font(l.pal.font);
     const int below = r.y + std::min(pw * DESIGN_H / DESIGN_W, 260) + 10;
     if (contrast_ratio(l.pal.text, l.pal.ground) < 4.5f || contrast_ratio(l.pal.text, l.pal.panel) < 4.5f)
-        p.text(c, l, "TEXT IS HARD TO READ", px, below, mark, 12);
+        d.text("TEXT IS HARD TO READ", px, below, mark);
     else if (contrast_ratio(l.pal.label, l.pal.panel) < 3.f)
-        p.text(c, l, "LABELS ARE HARD TO READ", px, below, mark, 12);
+        d.text("LABELS: HARD TO READ", px, below, mark);
     int x = r.x;
     const char* names[3] = {"RANDOM", "SAVE", "LOAD"};
     for (int i = 0; i < 3; ++i) {
         const bool on = e.colorRow == LOOK_COLORS && e.colorColumn == i;
-        const int w = Canvas::label_width(names[i], 18) + 20;
-        c.fill_rect(x, r.y + 344, w, 27, on ? mark : l.pal.panel);
-        p.text(c, l, names[i], x + 10, r.y + 347, on ? l.pal.ground : l.pal.text, 18);
+        const int w = d.width(names[i]) + 24;
+        dx_button(d, names[i], x, r.y + 346, w, 24, on, mark);
         x += w + 8;
     }
 }
@@ -146,7 +160,7 @@ void draw_colors(Canvas& c, const AppState& s, const DxLook& l, const ThemeParts
 }  // namespace
 
 void apply_look(AppState& s, int look) {
-    const int viz = s.theme.visualizerType;
+    const auto viz = s.theme.visualizerType;
     if (s.settings.look == LOOK_OLD && look != LOOK_OLD) earlier_theme() = s.theme;
     if (look != LOOK_OLD) {
         s.settings.look = look;
@@ -176,7 +190,7 @@ void theme_picker_undo(AppState& s) {
 
 void theme_picker_step(AppState& s, int by) {
     LookValues& v = s.settings;
-    const int row = s.themePicker.row, k = make_look(s.settings).kind;
+    const int row = s.themePicker.row, k = static_cast<int>(make_look(s.settings).kind);
     if (row == PICK_THEME) {
         apply_look(s, v.look == LOOK_OLD ? 0 : wrap(k + by, THEME_COUNT));
         return;
@@ -186,7 +200,9 @@ void theme_picker_step(AppState& s, int by) {
         v.lookFont[k] = -1;   // a palette brings its own font and colours
         std::fill(std::begin(v.lookColors[k]), std::end(v.lookColors[k]), Argb{0});
     } else if (row == PICK_FONT) {
-        const int font = wrap(make_look(s.settings).pal.font + by, dx_font_count());
+        const DxLook l = make_look(s.settings);
+        int font = wrap(l.pal.font + by, dx_font_count());
+        if (l.kind == ThemeKind::LINE && font == LINE_OWN_FONT) font = wrap(font + by, dx_font_count());   // the same letters as 0
         v.lookFont[k] = font == palette_at(v.lookPalette[k]).font ? -1 : font;
     } else if (row == PICK_SIDE) {
         v.lookSide[k] = make_look(s.settings).sideLeft ? 2 : 1;
@@ -202,16 +218,16 @@ void theme_picker_color(AppState& s, int by) {
     const ThemePickerState& e = s.themePicker;
     if (e.colorRow >= LOOK_COLORS) return;
     const DxLook l = make_look(s.settings);
-    Argb(&v)[LOOK_COLORS] = s.settings.lookColors[l.kind];
+    Argb(&v)[LOOK_COLORS] = s.settings.lookColors[static_cast<int>(l.kind)];
     colors_of_palette(l.pal, v);
     const int sh = 16 - 8 * e.colorColumn;
     const int ch = std::clamp(static_cast<int>(v[e.colorRow] >> sh & 0xFF) + by, 0, 255);
     v[e.colorRow] = (v[e.colorRow] & ~(Argb{0xFF} << sh)) | static_cast<Argb>(ch) << sh;
-    apply_look(s, l.kind);
+    apply_look(s, static_cast<int>(l.kind));
 }
 
 void theme_picker_random(AppState& s) {
-    const int k = make_look(s.settings).kind;
+    const int k = static_cast<int>(make_look(s.settings).kind);
     uint32_t seed = s.themePicker.seed;
     colors_of_palette(roll_palette(seed), s.settings.lookColors[k]);
     s.themePicker.seed = seed;
@@ -220,25 +236,23 @@ void theme_picker_random(AppState& s) {
 
 void theme_picker_use_theme(AppState& s, const Theme& loaded) {
     const DxLook l = make_look(s.settings);
-    colors_of_theme(loaded, l.pal, s.settings.lookColors[l.kind]);
-    apply_look(s, l.kind);
+    colors_of_theme(loaded, l.pal, s.settings.lookColors[static_cast<int>(l.kind)]);
+    apply_look(s, static_cast<int>(l.kind));
 }
 
 void draw_theme_picker(Canvas& c, const AppState& s) {
-    const DxLook l = make_look(s.settings);
-    c.set_palette_font(l.pal.font);
-    const ThemeParts& p = theme_parts(l.kind);
+    const Dx d = dx_begin(c, s);
     const bool colors = s.themePicker.colors;
-    const Rect r = p.frame_full(c, l, std::string(colors ? "COLOURS  " : "THEME  ") + theme_name(l.kind), -1, SidebarInfo{});
+    const Rect r = d.p.frame_full(c, d.l, colors ? "COLOURS" : "THEME", -1, top_line(s, theme_name(d.l.kind)));
     if (colors) {
-        draw_colors(c, s, l, p, r);
+        draw_colors(d, s, r);
     } else {
-        draw_cards(c, s, l, p, r);
-        draw_rows(c, s, l, p, r);
+        draw_cards(d, s, r);
+        draw_rows(d, s, r);
     }
-    p.key_hints(c, l, !s.statusMessage.empty() ? s.statusMessage
-                      : colors ? "A+D-PAD CHANGE   B BACK   SELECT HELP"
-                               : "D-PAD CHOOSE   A KEEP   B UNDO   SELECT HELP", r.x, 456);
+    d.p.key_hints(c, d.l, dx_fit(d, !s.statusMessage.empty() ? s.statusMessage
+                                    : colors ? "A+D-PAD CHANGE   B BACK   SELECT HELP"
+                                             : "D-PAD CHOOSE   A KEEP   B UNDO   SELECT HELP", r.w), r.x, 456);
 }
 
 }  // namespace pt::ui

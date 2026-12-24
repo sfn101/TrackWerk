@@ -47,7 +47,7 @@ approved by the user after the picture comparison (`drafts/studio-*.png`).
   own value (as every value in the app).
 - **R + LEFT/RIGHT:** next / previous synth page (as today). On the section rule row, plain LEFT/RIGHT picks the
   shared section; no new combo.
-- **Hold L:** audition the instrument (as today). **B + LEFT/RIGHT:** Studio tabs (as today). **B:** back to the tracker.
+- **Hold L:** audition the instrument (as today). **B + LEFT/RIGHT:** Studio tabs (as today; in ADVANCED, the next part). **B:** back to the tracker.
 - A on `MODEL` / `PRESET` opens the sound browser (as today). A on `ADVANCED` opens ADVANCED.
 - **No DRAFT / APPLY any more:** the Studio edits the instrument directly, as INSTRUMENT does, so what you hear is
   what the song plays. SELECT + UP/DOWN undo and redo the Studio's edits (`undo-everywhere.md`). `A/B` stays: A
@@ -144,12 +144,13 @@ MODS, so a change on one shows on the other.
 - A on `ADVANCED >` replaces rows 3-16 with **every control of the loaded synth**: macros, shown and hidden knobs,
   the synth's own envelopes, and the shared values (the same values, so no switching back), grouped by the
   control list's `group` (`synth_controls.h`), one group per page, a group longer than a page continuing on the
-  next. **R + LEFT/RIGHT** pages; the page list is the section rule's place (`OSC  FILTER  ENV  OPERATORS…`). B
+  next. **R + LEFT/RIGHT** pages, **B + LEFT/RIGHT** goes to the next part (operator, partial, oscillator, filter; decided
+  2026-12-24, see [themes.md](themes.md), "Moving around the Studio"); the page list is the section rule's place (`OSC  FILTER  ENV  OPERATORS…`). B
   closes it, back where you were.
 - **Pages, never scrolling** (decided with the user 2026-12-21): at most 12 knobs a page (4 rows of 3), so every
   control sits in the same place each time. The page bar names every page and shows `3 / 6`.
   - A group with more than 12 different controls splits into numbered pages: `OSC 1`, `OSC 2`.
-  - Repeated parts (operators, voices, layers, partials) are a **table** only when splitting them into pages would
+  - (Replaced for the DX7 and D500, see "Changed by the user" below.) Repeated parts (operators, voices, layers, partials) are a **table** only when splitting them into pages would
     make too many pages (the DX7's 6 operators x ~21 settings); a synth with few repeated parts keeps plain pages.
     In a table each part has its own colour from the theme (header chip, column tint, value bars, its box in the
     algorithm diagram). Six pastel part colours, derived from existing theme
@@ -169,6 +170,9 @@ MODS, so a change on one shows on the other.
     shown to the user as a picture first.
   - Pictures: `drafts/studio-advanced-in-frame.png` (OB POLY, knob pages), `drafts/studio-advanced-dx7-table.png`
     (DX7 OSC table), `drafts/studio-advanced-dx7-colour.png` (DX7 with operator colours).
+  - **Changed by the user, 2026-12-24:** the synths with many-setting parts (DX7, D500) show one part at a time, not
+    a table. The DX7's pages are `VOICE`, `OPS`, `LFO`, `COST`; FM synths say operators, never `OSC`. This replaces the
+    table example and the ENV and SCALE pages above: `themes.md`, "Big synths in ADVANCED".
 - **Every control kind** of `synth_controls.h`: knobs (CONTINUOUS, NOTCHED), lists (A + LEFT/RIGHT steps, A opens the
   list), switches (A toggles), text (FROGGY's words, the QWERTY keyboard). An inactive control is drawn DIM with its
   reason in the status line (`synth_control_inactive_reason`).

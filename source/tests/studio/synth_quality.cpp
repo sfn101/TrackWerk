@@ -5,13 +5,16 @@
 #include "rack.h"
 #include "synth.h"
 #include "synth_params.h"
+#include "fm_sysex.h"
 #include "kiss_fft.h"
 #include "kiss_fftr.h"
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <initializer_list>
 #include <vector>
 
 using namespace studio;
@@ -76,6 +79,51 @@ void decay_checks() {
     for (int code : {preset_code(8, 0), preset_code(78, 3)}) {
         Synth s; s.start(code); s.update(code, default_synth_params());
         for (int n = 0; n < 48000 * 4; ++n) { s.next(220.f, 48000); assert(!s.decayed()); }
+    }
+
+    // A held DX voice (specs/free-savings.md item 5) whose operators run the envelope `rates`, `levels`.
+    const auto dx = [](Synth& s, std::initializer_list<int> rates, std::initializer_list<int> levels, int output = 90) {
+        uint8_t voice[155]{};
+        for (int op = 0; op < 6; ++op) {
+            std::copy(rates.begin(), rates.end(), voice + op * 21);
+            std::copy(levels.begin(), levels.end(), voice + op * 21 + 4);
+            voice[op * 21 + 16] = uint8_t(output); voice[op * 21 + 18] = 1; voice[op * 21 + 20] = 7;
+        }
+        for (int i = 0; i < 8; ++i) voice[126 + i] = i < 4 ? 99 : 50;   // pitch envelope at rest
+        voice[134] = 31; voice[144] = 24;                             // six carriers, no transpose
+        const auto packed = fm_sysex::pack_voice(voice);
+        s.start(preset_code(kDx7Model, 0));
+        s.set_fm_voice(packed.data());
+        s.update(preset_code(kDx7Model, 0), default_synth_params());
+    };
+    // A slow swell (its attack takes seconds) is never reported, nor a note not heard yet: it may still rise.
+    for (int output : {90, 0}) {
+        Synth s; dx(s, {5, 99, 99, 99}, {99, 99, 99, 0}, output);
+        float early = 0, late = 0;
+        for (int n = 0; n < 48000 * 12; ++n) {
+            const float v = std::fabs(s.next(220.f, 48000));
+            assert(!s.decayed());
+            if (n < 48000) early = std::max(early, v); else if (n > 48000 * 3) late = std::max(late, v);
+        }
+        assert(output ? late > 2 * early && early > 0 : late < 1e-4f);
+    }
+    // One that died away under the held key is reported; a new pitch or control on it takes that back.
+    for (int change : {0, 1, 2}) {
+        Synth s; dx(s, {99, 60, 60, 99}, {99, 0, 0, 0});
+        const int code = preset_code(kDx7Model, 0);
+        SynthParams params = default_synth_params();
+        for (int n = 0; n < 48000 * 6; ++n) { s.update(code, params); s.next(220.f, 48000); }
+        assert(s.decayed());
+        if (change == 1) params[kSynthParams - 1] = 100;
+        if (change == 2) params[kSynthParams - 1] = -1;   // the value it has: no change
+        s.update(code, params);
+        for (int n = 0; n < 480; ++n) s.next(change == 0 ? 330.f : 220.f, 48000);
+        assert(s.decayed() == (change == 2));
+    }
+    // P SPEECH pauses and talks again: never reported while held.
+    for (int v = 0; v < 16; ++v) {
+        Synth s; s.start(preset_code(15, v)); s.update(preset_code(15, v), default_synth_params());
+        for (int n = 0; n < 48000 * 6; ++n) { s.next(220.f, 48000); assert(!s.decayed()); }
     }
 }
 

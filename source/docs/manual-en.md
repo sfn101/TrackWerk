@@ -460,6 +460,8 @@ sending notes to MIDI OUT, and the keys it holds on your external gear are let g
 A synth note on a muted track stops for good, to save CPU: unmute, and that track sounds again from its
 next note. Samples carry on silently and come back where they are.
 
+A held synth that has gone silent for 1.5 s stops using CPU. Its next note sounds as always.
+
 **Hold or latch.** Which button you let go of first decides what happens:
 
 - release **R** first — the change stays;

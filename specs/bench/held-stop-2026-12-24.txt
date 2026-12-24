@@ -1,0 +1,262 @@
+Held synth sounds that fall silent for good (free-savings.md item 5): synthlab --dump-held, 220 Hz held 10 s,
+then 30 s more after the stop. None came back. Every preset, then preset 0 with each macro and control at 0 and 255.
+ 82 E BOWED PLATE      Bow level=0            stops  2.98 s
+ 82 E BOWED PLATE      Exciter envelo=0       stops  2.59 s
+ 83 E AIR PLATE        Blow level=0           stops  2.69 s
+ 83 E AIR PLATE        Exciter envelo=0       stops  2.85 s
+ 85 E HYBRID PLATE     Exciter envelo=0       stops  2.64 s
+ 86 E BOWED STRING     Bow level=0            stops  4.09 s
+ 86 E BOWED STRING     Exciter envelo=0       stops  4.06 s
+ 87 E AIR STRING       Blow level=0           stops  3.74 s
+ 87 E AIR STRING       Exciter envelo=0       stops  3.88 s
+ 89 E HYBRID STRING    Exciter envelo=0       stops  3.78 s
+ 90 E BOWED CHORD      Bow level=0            stops  4.29 s
+ 90 E BOWED CHORD      Exciter envelo=0       stops  3.67 s
+ 91 E AIR CHORD        Blow level=0           stops  3.71 s
+ 91 E AIR CHORD        Exciter envelo=0       stops  3.98 s
+ 93 E HYBRID CHORD     Exciter envelo=0       stops  4.00 s
+120 SID CHIP           Sustain=0              stops  1.60 s
+122 FM SYSEX           preset 0               stops  4.62 s
+122 FM SYSEX           preset 3               stops  7.96 s
+122 FM SYSEX           preset 4               stops  7.87 s
+122 FM SYSEX           preset 5               stops  4.12 s
+122 FM SYSEX           preset 6               stops  2.75 s
+122 FM SYSEX           preset 8               stops  5.92 s
+122 FM SYSEX           Brightness=0           stops  4.62 s
+122 FM SYSEX           Envelope=0             stops  1.69 s
+122 FM SYSEX           Velocity=0             stops  4.65 s
+122 FM SYSEX           Output tone=0          stops  4.45 s
+122 FM SYSEX           Drive=0                stops  4.62 s
+122 FM SYSEX           Bank=0                 stops  4.62 s
+122 FM SYSEX           Voice=0                stops  4.62 s
+122 FM SYSEX           Algorithm=0            stops  4.62 s
+122 FM SYSEX           Feedback=0             stops  4.62 s
+122 FM SYSEX           Op 1 level=0           stops  4.62 s
+122 FM SYSEX           Op 2 level=0           stops  4.62 s
+122 FM SYSEX           Op 3 level=0           stops  4.62 s
+122 FM SYSEX           Op 4 level=0           stops  4.62 s
+122 FM SYSEX           Op 5 level=0           stops  4.62 s
+122 FM SYSEX           Op 6 level=0           stops  4.62 s
+122 FM SYSEX           Op 1=0                 stops  4.62 s
+122 FM SYSEX           Op 2=0                 stops  4.62 s
+122 FM SYSEX           Op 3=0                 stops  4.62 s
+122 FM SYSEX           Op 4=0                 stops  4.62 s
+122 FM SYSEX           Op 5=0                 stops  4.62 s
+122 FM SYSEX           Op 6=0                 stops  4.62 s
+122 FM SYSEX           Brightness=255         stops  4.61 s
+122 FM SYSEX           Velocity=255           stops  4.65 s
+122 FM SYSEX           Output tone=255        stops  4.62 s
+122 FM SYSEX           Bank=255               stops  4.62 s
+122 FM SYSEX           Feedback=255           stops  4.62 s
+122 FM SYSEX           Op 2 level=255         stops  4.57 s
+122 FM SYSEX           Op 3 level=255         stops  4.62 s
+122 FM SYSEX           Op 4 level=255         stops  4.62 s
+122 FM SYSEX           Op 5 level=255         stops  4.60 s
+122 FM SYSEX           Op 6 level=255         stops  4.62 s
+122 FM SYSEX           Op 1=255               stops  4.62 s
+122 FM SYSEX           Op 2=255               stops  4.62 s
+122 FM SYSEX           Op 4=255               stops  4.58 s
+122 FM SYSEX           Op 5=255               stops  4.62 s
+122 FM SYSEX           Op 6=255               stops  4.62 s
+125 FROGGY             preset 0               stops  2.14 s
+125 FROGGY             preset 1               stops  2.03 s
+125 FROGGY             preset 2               stops  2.27 s
+125 FROGGY             preset 3               stops  1.98 s
+125 FROGGY             preset 4               stops  2.35 s
+125 FROGGY             preset 5               stops  2.21 s
+125 FROGGY             preset 6               stops  2.08 s
+125 FROGGY             preset 7               stops  2.44 s
+125 FROGGY             preset 8               stops  2.03 s
+125 FROGGY             preset 9               stops  1.87 s
+125 FROGGY             preset 10              stops  2.21 s
+125 FROGGY             preset 11              stops  1.98 s
+125 FROGGY             preset 12              stops  1.94 s
+125 FROGGY             preset 13              stops  2.35 s
+125 FROGGY             preset 14              stops  2.54 s
+125 FROGGY             preset 15              stops  2.14 s
+125 FROGGY             Mouth=0                stops  2.14 s
+125 FROGGY             Breath=0               stops  2.14 s
+125 FROGGY             Throat=0               stops  2.14 s
+125 FROGGY             Output tone=0          stops  2.13 s
+125 FROGGY             Drive=0                stops  2.14 s
+125 FROGGY             Lyrics=0               stops  2.14 s
+125 FROGGY             Voice=0                stops  2.14 s
+125 FROGGY             Croak=0                stops  2.14 s
+125 FROGGY             Vibrato=0              stops  2.14 s
+125 FROGGY             Glide=0                stops  2.14 s
+125 FROGGY             Syllable=0             stops  2.14 s
+125 FROGGY             Pitch source=0         stops  2.14 s
+125 FROGGY             Mouth=255              stops  2.14 s
+125 FROGGY             Breath=255             stops  2.14 s
+125 FROGGY             Throat=255             stops  2.14 s
+125 FROGGY             Output tone=255        stops  2.14 s
+125 FROGGY             Drive=255              stops  2.15 s
+125 FROGGY             Lyrics=255             stops  2.14 s
+125 FROGGY             Voice=255              stops  2.14 s
+125 FROGGY             Croak=255              stops  2.14 s
+125 FROGGY             Vibrato=255            stops  2.14 s
+125 FROGGY             Glide=255              stops  2.14 s
+125 FROGGY             Coda=255               stops  3.99 s
+125 FROGGY             Syllable=255           stops  2.15 s
+125 FROGGY             Pitch source=255       stops  2.14 s
+models 0-127 done, 0 lost
+128 MD MINI            preset 11              stops  1.62 s
+128 MD MINI            preset 12              stops  1.62 s
+128 MD MINI            Loud sustain=0         stops  1.88 s
+129 DX7                preset 6               stops  8.40 s
+129 DX7                preset 7               stops  8.48 s
+129 DX7                preset 9               stops  2.32 s
+129 DX7                preset 10              stops  4.23 s
+132 YM2612             preset 8               stops  8.11 s
+132 YM2612             preset 9               stops  2.48 s
+132 YM2612             Envelope=0             stops  4.51 s
+133 YM2151             preset 6               stops  7.27 s
+133 YM2151             preset 8               stops  4.43 s
+133 YM2151             preset 11              stops  6.77 s
+133 YM2151             preset 15              stops  2.20 s
+133 YM2151             Envelope=0             stops  3.37 s
+133 YM2151             Voice=255              stops  5.73 s
+134 OPL3               preset 0               stops  9.66 s
+134 OPL3               preset 4               stops  2.59 s
+134 OPL3               preset 5               stops  2.10 s
+134 OPL3               preset 7               stops  2.35 s
+134 OPL3               preset 10              stops  4.32 s
+134 OPL3               preset 12              stops  3.24 s
+134 OPL3               Brightness=0           stops  9.66 s
+134 OPL3               Envelope=0             stops  2.01 s
+134 OPL3               Velocity=0             stops  8.60 s
+134 OPL3               Chip=0                 stops  9.66 s
+134 OPL3               Algorithm=0            stops  9.66 s
+134 OPL3               Feedback=0             stops  9.66 s
+134 OPL3               Op 1 level=0           stops  9.66 s
+134 OPL3               Op 2 level=0           stops  9.66 s
+134 OPL3               Op 3 level=0           stops  9.66 s
+134 OPL3               Op 4 level=0           stops  9.66 s
+134 OPL3               Op 1 multiple=0        stops  9.66 s
+134 OPL3               Op 2 multiple=0        stops  9.66 s
+134 OPL3               Op 3 multiple=0        stops  9.66 s
+134 OPL3               Op 4 multiple=0        stops  9.66 s
+134 OPL3               Op 1 wave=0            stops  9.66 s
+134 OPL3               Op 2 wave=0            stops  9.66 s
+134 OPL3               Op 3 wave=0            stops  9.66 s
+134 OPL3               Op 4 wave=0            stops  9.66 s
+134 OPL3               Op 1 attack=0          stops  9.66 s
+134 OPL3               Op 1 decay=0           stops  9.66 s
+134 OPL3               Op 1 sustain l=0       stops  9.66 s
+134 OPL3               Op 1 release=0         stops  9.66 s
+134 OPL3               Op 1 key scale=0       stops  9.66 s
+134 OPL3               Op 1 key scale=0       stops  9.66 s
+134 OPL3               Op 1 envelope=0        stops  9.66 s
+134 OPL3               Op 2 sustain l=0       stops  8.35 s
+134 OPL3               Op 2 key scale=0       stops  9.66 s
+134 OPL3               Op 2 key scale=0       stops  9.66 s
+134 OPL3               Op 2 envelope=0        stops  9.66 s
+134 OPL3               Op 3 attack=0          stops  9.66 s
+134 OPL3               Op 3 decay=0           stops  9.66 s
+134 OPL3               Op 3 sustain l=0       stops  9.66 s
+134 OPL3               Op 3 release=0         stops  9.66 s
+134 OPL3               Op 3 key scale=0       stops  9.66 s
+134 OPL3               Op 3 key scale=0       stops  9.66 s
+134 OPL3               Op 3 envelope=0        stops  9.66 s
+134 OPL3               Op 4 attack=0          stops  9.66 s
+134 OPL3               Op 4 decay=0           stops  9.66 s
+134 OPL3               Op 4 sustain l=0       stops  9.66 s
+134 OPL3               Op 4 release=0         stops  9.66 s
+134 OPL3               Op 4 key scale=0       stops  9.66 s
+134 OPL3               Op 4 key scale=0       stops  9.66 s
+134 OPL3               Op 4 envelope=0        stops  9.66 s
+134 OPL3               Brightness=255         stops  9.66 s
+134 OPL3               Velocity=255           stops  9.66 s
+134 OPL3               Chip=255               stops  9.14 s
+134 OPL3               Algorithm=255          stops  9.66 s
+134 OPL3               Feedback=255           stops  9.66 s
+134 OPL3               Op 1 level=255         stops  9.66 s
+134 OPL3               Op 2 level=255         stops  5.51 s
+134 OPL3               Op 3 level=255         stops  9.66 s
+134 OPL3               Op 4 level=255         stops  9.66 s
+134 OPL3               Op 1 multiple=255      stops  9.66 s
+134 OPL3               Op 2 multiple=255      stops  9.66 s
+134 OPL3               Op 3 multiple=255      stops  9.66 s
+134 OPL3               Op 4 multiple=255      stops  9.66 s
+134 OPL3               Op 1 wave=255          stops  9.66 s
+134 OPL3               Op 2 wave=255          stops  9.14 s
+134 OPL3               Op 3 wave=255          stops  9.66 s
+134 OPL3               Op 4 wave=255          stops  9.66 s
+134 OPL3               Op 1 attack=255        stops  9.66 s
+134 OPL3               Op 1 decay=255         stops  9.66 s
+134 OPL3               Op 1 sustain l=255     stops  9.66 s
+134 OPL3               Op 1 release=255       stops  9.66 s
+134 OPL3               Op 1 key scale=255     stops  9.66 s
+134 OPL3               Op 1 key scale=255     stops  9.66 s
+134 OPL3               Op 1 envelope=255      stops  9.66 s
+134 OPL3               Op 2 attack=255        stops  9.66 s
+134 OPL3               Op 2 decay=255         stops  7.04 s
+134 OPL3               Op 2 release=255       stops  4.19 s
+134 OPL3               Op 2 key scale=255     stops  8.48 s
+134 OPL3               Op 2 key scale=255     stops  4.41 s
+134 OPL3               Op 3 attack=255        stops  9.66 s
+134 OPL3               Op 3 decay=255         stops  9.66 s
+134 OPL3               Op 3 sustain l=255     stops  9.66 s
+134 OPL3               Op 3 release=255       stops  9.66 s
+134 OPL3               Op 3 key scale=255     stops  9.66 s
+134 OPL3               Op 3 key scale=255     stops  9.66 s
+134 OPL3               Op 3 envelope=255      stops  9.66 s
+134 OPL3               Op 4 attack=255        stops  9.66 s
+134 OPL3               Op 4 decay=255         stops  9.66 s
+134 OPL3               Op 4 sustain l=255     stops  9.66 s
+134 OPL3               Op 4 release=255       stops  9.66 s
+134 OPL3               Op 4 key scale=255     stops  9.66 s
+134 OPL3               Op 4 key scale=255     stops  9.66 s
+134 OPL3               Op 4 envelope=255      stops  9.66 s
+135 OPLL               preset 1               stops  8.16 s
+135 OPLL               preset 2               stops  8.13 s
+135 OPLL               preset 7               stops  5.82 s
+135 OPLL               preset 9               stops  6.46 s
+135 OPLL               preset 15              stops  3.62 s
+135 OPLL               Instrument=255         stops  8.19 s
+136 GAME BOY           preset 2               stops  2.21 s
+136 GAME BOY           preset 3               stops  2.91 s
+136 GAME BOY           preset 5               stops  2.34 s
+136 GAME BOY           preset 6               stops  1.91 s
+136 GAME BOY           preset 7               stops  1.93 s
+136 GAME BOY           preset 12              stops  1.68 s
+136 GAME BOY           preset 13              stops  2.08 s
+136 GAME BOY           preset 14              stops  2.17 s
+136 GAME BOY           preset 15              stops  2.03 s
+136 GAME BOY           Env speed=255          stops  3.02 s
+136 GAME BOY           Length=255             stops  1.75 s
+137 NES                preset 3               stops  2.02 s
+137 NES                preset 4               stops  2.28 s
+137 NES                preset 6               stops  1.91 s
+137 NES                preset 7               stops  3.21 s
+137 NES                preset 10              stops  1.93 s
+137 NES                preset 11              stops  2.03 s
+137 NES                preset 12              stops  2.44 s
+137 NES                preset 13              stops  2.10 s
+137 NES                Length=255             stops  3.97 s
+138 AY-3-8910          preset 4               stops  1.90 s
+138 AY-3-8910          preset 7               stops  1.86 s
+138 AY-3-8910          preset 8               stops  1.84 s
+138 AY-3-8910          preset 9               stops  1.80 s
+138 AY-3-8910          preset 15              stops  2.01 s
+138 AY-3-8910          Mixer=255              stops  1.66 s
+142 UNDERTOW           preset 9               stops  3.46 s
+142 UNDERTOW           preset 10              stops  2.52 s
+142 UNDERTOW           Trigger=0              stops  3.96 s
+143 SCANNED            preset 1               stops  3.83 s
+143 SCANNED            preset 7               stops  5.93 s
+143 SCANNED            preset 8               stops  2.26 s
+143 SCANNED            preset 11              stops  8.20 s
+143 SCANNED            Trigger=0              stops  3.63 s
+144 PHASE FLOCK        preset 9               stops  2.64 s
+144 PHASE FLOCK        Trigger=0              stops  3.76 s
+163 VECTOR             preset 4               stops  4.53 s
+163 VECTOR             preset 7               stops  2.30 s
+163 VECTOR             Sustain=0              stops  3.09 s
+166 OB POLY            preset 1               stops  2.38 s
+166 OB POLY            preset 12              stops  2.83 s
+166 OB POLY            preset 15              stops  4.02 s
+166 OB POLY            Sustain=0              stops  1.74 s
+167 JX10               preset 15              stops  2.73 s
+167 JX10               Sustain=0              stops  3.13 s
+models 128-255 done, 0 lost

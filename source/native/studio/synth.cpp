@@ -914,6 +914,7 @@ struct Synth::State {
  // A new voice has no settled coupling cap: the corner starts near 30 Hz and slides to its few Hz over 50 ms, so short notes carry no offset either.
  static float dc_pole(int age,int warm,float from,float to){return age>=warm?to:from+(to-from)*float(age)/float(warm);}
  int silentSamples=0;float lastRate=48000;
+ bool heard=false;   // sounded since the start or the last change of pitch or control: a held model may then be reported as decayed
  // Synth::next's per-sample constants, worked out again only when the code or the output rate changes.
  int clockCode=-1;float clockRate=0;double advance=1;float trim=1,limEnv=0,limRelease=0;int limHold=0,limHoldFrames=0;bool limit=false;
  float noteHz=-1,noteValue=0;   // fill's note, worked out again only when the pitch changes
@@ -943,7 +944,7 @@ struct Synth::State {
   float a=macroA[var],b=macroB[var],c=macroC[var];
   if(code&kCustomFlag){a=custom_macro(code,0)/127.f;b=custom_macro(code,1)/127.f;c=custom_macro(code,2)/127.f;}
   else if(const auto* preset=named_preset(model,var)){const auto& m=preset->macros;a=m[0]/255.f;b=m[1]/255.f;c=m[2]/255.f;}
-  if(hz!=noteHz){noteHz=hz;noteValue=69.f+12.f*std::log2(std::max(8.f,hz)/440.f);}
+  if(hz!=noteHz){noteHz=hz;heard=false;noteValue=69.f+12.f*std::log2(std::max(8.f,hz)/440.f);}
   const float note=noteValue;
   if(model>=kFirstFolderModel){
    size=24;
@@ -1219,14 +1220,14 @@ struct Synth::State {
 Synth::Synth():s_(new State){}
 Synth::~Synth()=default;
 void Synth::reset(){s_->~State();new(s_.get()) State;code_=-1;}
-void Synth::start(int code){code_=valid_code(code)?code:-1;s_->clock.restart(s_->size);std::fill(std::begin(s_->out),std::end(s_->out),0.f);std::fill(std::begin(s_->outR),std::end(s_->outR),0.f);s_->lastRight=0;s_->strike=true;s_->triggerBlocks=7;s_->transitionRemaining=0;s_->lastOutput=0;s_->silentSamples=0;s_->limEnv=0;s_->limHold=0;s_->released=s_->releaseEdge=false;s_->plaitsDcX=s_->plaitsDcY=s_->braidsDcX=s_->braidsDcY=0.f;s_->dcAge=0;s_->params=default_synth_params();s_->velocity=1.f;}
+void Synth::start(int code){code_=valid_code(code)?code:-1;s_->clock.restart(s_->size);std::fill(std::begin(s_->out),std::end(s_->out),0.f);std::fill(std::begin(s_->outR),std::end(s_->outR),0.f);s_->lastRight=0;s_->strike=true;s_->triggerBlocks=7;s_->transitionRemaining=0;s_->lastOutput=0;s_->silentSamples=0;s_->heard=false;s_->limEnv=0;s_->limHold=0;s_->released=s_->releaseEdge=false;s_->plaitsDcX=s_->plaitsDcY=s_->braidsDcX=s_->braidsDcY=0.f;s_->dcAge=0;s_->params=default_synth_params();s_->velocity=1.f;}
 void Synth::update(int code,const SynthParams& params){
  if(!valid_code(code))return;
  if(code!=code_){
   if(code_<0||model_id(code)!=model_id(code_)){const float previous=s_->lastOutput,previousR=s_->lastRight;start(code);s_->transitionFrom=previous;s_->transitionFromR=previousR;s_->transitionRemaining=96;}
-  else code_=code;
+  else{code_=code;s_->heard=false;}
  }
- for(int i=0;i<kSynthParams;++i)s_->params[i]=std::clamp(params[i],-1,255);
+ for(int i=0;i<kSynthParams;++i){const int v=std::clamp(params[i],-1,255);if(v!=s_->params[i]){s_->params[i]=v;s_->heard=false;}}
 }
 std::array<int,2> fm_preset_voice(int variation){
  return variation>=0&&variation<16?kFmSysexVoices[variation]:std::array<int,2>{{0,0}};
@@ -1439,7 +1440,7 @@ float Synth::next(float hz,float sampleRate){
  }
  output=std::clamp(output,-2.f,2.f);
  if(s_->transitionRemaining>0){const float mix=(97-s_->transitionRemaining)/96.f;output=s_->transitionFrom*(1-mix)+output*mix;--s_->transitionRemaining;}
- s_->silentSamples=std::fabs(output)<1e-4f?std::min(s_->silentSamples+1,1<<24):0;s_->lastRate=sampleRate;
+ s_->silentSamples=std::fabs(output)<1e-4f?std::min(s_->silentSamples+1,1<<24):0;s_->heard|=s_->silentSamples==0&&s_->transitionRemaining==0;s_->lastRate=sampleRate;
  s_->lastOutput=output;s_->lastRight=output;return output;
 }
 // next() for a stereo folder synth: the same trim, limiter (one gain on both sides, from the louder), clamp and
@@ -1455,7 +1456,7 @@ float Synth::next_stereo(float hz){
  }
  output=std::clamp(output,-2.f,2.f);right=std::clamp(right,-2.f,2.f);
  if(s_->transitionRemaining>0){const float mix=(97-s_->transitionRemaining)/96.f;output=s_->transitionFrom*(1-mix)+output*mix;right=s_->transitionFromR*(1-mix)+right*mix;--s_->transitionRemaining;}
- s_->silentSamples=std::max(std::fabs(output),std::fabs(right))<1e-4f?std::min(s_->silentSamples+1,1<<24):0;
+ s_->silentSamples=std::max(std::fabs(output),std::fabs(right))<1e-4f?std::min(s_->silentSamples+1,1<<24):0;s_->heard|=s_->silentSamples==0&&s_->transitionRemaining==0;
  s_->lastOutput=output;s_->lastRight=right;return output;
 }
 float Synth::right() const{return s_->lastRight;}
@@ -1465,8 +1466,10 @@ bool Synth::stereo() const{
  const FolderSynthInfo* f=model>=kFirstFolderModel?folder_synth(model):nullptr;
  return f&&f->stereo;
 }
+// A held model that can sound again on its own after a silence: P SPEECH speaks its word again.
+static bool held_may_return(int model){return model==15;}
 bool Synth::decayed() const{
- return code_>=0&&(synth_needs_strike(model_id(code_))||s_->released)&&s_->transitionRemaining==0&&
+ return code_>=0&&(synth_needs_strike(model_id(code_))||s_->released||(s_->heard&&!held_may_return(model_id(code_))))&&s_->transitionRemaining==0&&
         s_->silentSamples>=static_cast<int>(kDecayedSeconds*s_->lastRate);
 }
 bool Synth::owns_release() const{

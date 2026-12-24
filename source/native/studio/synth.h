@@ -188,7 +188,8 @@ public:
  bool stereo() const;
  bool active() const { return code_>=0; }
  // A struck model (synth_needs_strike) that has been below -80 dBFS for kDecayedSeconds: it cannot
- // sound again without a new note, so the host may fade the voice out and stop rendering it.
+ // sound again without a new note, so the host may fade the voice out and stop rendering it. A held model
+ // too, once it has been heard (a slow swell is waited for) and its pitch and controls have stood still since.
  static constexpr float kDecayedSeconds = 1.5f;
  bool decayed() const;
  // The note-off. A synth that ends its own notes (owns_release: the SID with its ADSR on, a DX patch with

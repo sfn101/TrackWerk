@@ -163,6 +163,25 @@ Pictures: `themes/wide-1.png` to `wide-3.png` (PHRASE, each theme's default pale
 - PHRASE uses the extra 214 pixels for the other tracks' notes on the same rows, view only, in each theme's own style (`wide-mode.md`).
 - LINE, TILES, FIELD and DESKTOP were sketched with one or two effect columns. The built screens show all three; their wide layout with three is still to be drawn.
 
+## 16 tracks and five effects, square and wide (drawn 2026-12-24)
+
+Pictures: `themes/final16-1-line.png` to `final16-6-transit.png` (sketch `fourteenth.cpp`). This section wins where an
+earlier one differs.
+
+- **No two texts touch** (the user's rule): at least 4 pixels between texts side by side, and nothing outside the screen.
+  The sketch measures every text. The app's `ptui-style-check` gets the same check, on every screen, theme and width.
+- **Pages:** when a screen needs a second page, only what did not fit flips. On PHRASE the note, volume and instrument
+  always stay; only the effects change, with the arrow and 1/2.
+- **Square PHRASE:** TILES, FIELD, POCKET, DESKTOP and TRANSIT fit all five effects on one page. LINE has two pages
+  (FX1-3, FX4-5), because its letters are wider.
+- **Wide PHRASE:** all five effects in every theme. Five themes also show seven other tracks' notes, view only.
+  LINE does not *(default)*: they would only fit cramped, so it gives the room to the effects. This is an exception to
+  `wide-mode.md`.
+- **Sidebar:** all 16 tracks in every theme, with number and playing note; LINE has no names.
+- **DESKTOP:** the Step and Scope windows are not on PHRASE in 16-track songs. In wide, an "Other tracks" window sits beside
+  the phrase.
+- **TRANSIT wide:** the melody line stretches over the effects and the other tracks *(default)*.
+
 ## Screen size: X1, X1.5, X2 (proposal 2026-12-24, waiting for the user)
 
 Pictures: `themes/size-text-only.png`, `size-scaled.png`, `size-page2.png`.

@@ -15,8 +15,8 @@ Studio synth only the root sounds. Make every chord command play its chord on sy
 
 - **Two ways, by synth kind:**
   1. **Chord engines** (P CHORD, P STRING MACHINE, G CHORD SWARM): one engine plays the chord. Their built-in chord
-     tables are replaced by the chord's notes (up to 4, from the song's chord list, snapped to the scale with the
-     voicing). Same CPU as today.
+     tables are replaced by the chord's notes (up to 4, from the song's chord list, as designed, with the
+     voicing, each note tuned by the scale: `maqam-microtones.md`). Same CPU as today.
   2. **Every other synth:** the chord's extra notes play in extra synth voices from the tail pool
      (`new-note-action.md`), one per extra note, each a copy of the instrument's synth with the same settings,
      started in the same block. Strum (`ARC`) delays apply as for samples.
@@ -60,7 +60,7 @@ No format change: `CHD`/`CH2`-`CH4` and the chord list already save.
 
 - Extra notes take voices from the pre-made pool; no allocation. A synth copy is the voice's synth set to the
   instrument's values when the voice starts (a value copy, the way a voice already starts a synth).
-- The chord engines get the chord's notes through the voice's note start data (a small fixed array of 4 ratios),
+- The chord engines get the chord's notes through the voice's note start data (a small fixed array of 4 exact ratios, cents included),
   read once per note.
 
 ## Owns / doesn't own

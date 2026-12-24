@@ -495,6 +495,11 @@ add_library(pt-ui STATIC
         common/zip_file.cpp
         ui/bundle.cpp
         ui/preset_bundle.cpp
+        ui/trash.cpp
+        ui/file_cleanup.cpp
+        ui/loop_render.cpp
+        ui/modules/trash_box.cpp
+        ui/dispatch/layers/trash.cpp
         ui/local_sample_range.cpp
         ui/dispatch/layers/local_sample_range.cpp
         ui/studio.cpp
@@ -1125,6 +1130,11 @@ target_compile_definitions(ptchord-editor-check PRIVATE PT_TREE="${CMAKE_CURRENT
  target_compile_definitions(ptclean-dups-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
  target_compile_options(ptclean-dups-check PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
  # Presets that carry their sample, hostile ones included (specs/preset-bundles.md).
+# COMPACT > FILES, the trash and LOOP RENDER (specs/render-and-files.md).
+add_executable(ptrender-and-files-check ../tests/studio/render_and_files.cpp)
+target_link_libraries(ptrender-and-files-check PRIVATE pt-ui)
+target_compile_definitions(ptrender-and-files-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
+target_compile_options(ptrender-and-files-check PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
 add_executable(ptpreset-bundles-check ../tests/studio/preset_bundles.cpp)
 target_link_libraries(ptpreset-bundles-check PRIVATE pt-ui)
 target_compile_definitions(ptpreset-bundles-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")

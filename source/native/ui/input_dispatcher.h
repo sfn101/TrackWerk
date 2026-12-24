@@ -77,6 +77,10 @@ class InputDispatcher {
     void arm_studio_autosave();
     void apply_harmony_phrase();
     void open_imported_sample_editor() {open_sample_editor();}
+    // Studio > RECORD > LOOP RENDER, once AppState asks for it.
+    void render_studio_loop();
+    // At start: empty what has been in the trash for 30 days, and say so.
+    void purge_old_trash();
     // Long WAV browser entry. Public for native workflow checks and alternative frontends.
     bool open_large_sample(const std::string& path,const std::string& title,bool autoPlay=false,bool onlyIfNeeded=false);
     void open_source_search() {
@@ -720,6 +724,12 @@ class InputDispatcher {
     void close_audio_drivers() { s_.audioDrivers.isOpen = false; }
     bool extra_synths_open() const { return s_.extraSynths.isOpen; }
     GestureResult extra_synths_layer(Gesture g);
+    bool trash_open() const { return s_.trashBox.isOpen; }
+    GestureResult trash_layer(Gesture g);
+    void open_trash(bool empty);
+    void close_trash();
+    void clean_files();
+    void trash_unused_files();
 
     // ── The theme editor (ui/dispatch/layers/theme.cpp), over SETTINGS ──
     // ⚠️ SAVE raises the keyboard on top of it, so QWERTY sits above THEME in the layer stack.

@@ -169,6 +169,8 @@ void InputDispatcher::project_action() {
                 s_.confirm.open(ConfirmDialogState::Kind::CLEAN_SEQ);
             else if (s_.projectCursorColumn == 2)
                 s_.confirm.open(ConfirmDialogState::Kind::CLEAN_INST);
+            else if (s_.projectCursorColumn == 4)
+                clean_files();
             else if (s_.projectCursorColumn == 3) {   // DUPS: count on a copy first
                 songcore::Project copy = host_.project();
                 const songcore::DupCounts n =

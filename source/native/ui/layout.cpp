@@ -94,6 +94,7 @@ void TrackerLayout::draw(Canvas& c, const AppState& s) {
     // Last: it is reachable from Studio too, which does not draw the editor's overlays.
     draw_extra_synths(c, s.extraSynths, s.settings.extraSynths, s.theme);
     draw_audio_drivers(c, s.audioDrivers, s.theme);
+    draw_trash_box(c, s.trashBox, s.theme);
 }
 
 // The cursor's highlight glides from its last cell to the new one: 110 ms, ease-out, a translucent bar

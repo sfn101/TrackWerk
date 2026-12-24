@@ -24,6 +24,7 @@
 #include "ui/map_picker.h"
 #include "ui/modules/audio_drivers.h"
 #include "ui/modules/extra_synths.h"
+#include "ui/modules/trash_box.h"
 #include "ui/modules/confirm_dialog.h"
 #include "ui/modules/effects_editor.h"
 #include "ui/modules/eq_editor.h"
@@ -101,6 +102,10 @@ struct AppState {
     // -COPY name (specs/save-under-new-name.md). Kept here because the keyboard is gone by then.
     struct PendingSave { QwertyContext context = QwertyContext::PROJECT_SAVE_AS; std::string dir, text; };
     PendingSave pendingSave;
+    TrashBoxState trashBox;
+    std::vector<std::string> unusedFiles;   // what COMPACT > FILES asked about
+    int  loopBars = 4;                      // Studio > RECORD > LOOP RENDER
+    bool pendingLoopRender = false;         // the dispatcher runs it (it can paint progress)
     bool presetInclude = false;   // the last SAVE PRESET chose a .ptiz (preset-bundles.md)
     // A repaired song from LOAD that has not been saved yet: its file on disk is still the damaged
     // one, so the first SAVE asks before writing over it.
@@ -520,7 +525,7 @@ inline bool modal_backdrop_active(const AppState& s) {
     // A load is not here: its strip dims nothing.
     return s.qwerty.isOpen || s.confirm.is_open() || s.fxHelper.isOpen || s.mapPicker.isOpen || s.instrumentPicker.isOpen ||
            s.helpOpen || s.helpFull || s.renderDialog.isOpen || send_editor_drawn(s) ||
-           stretch_editor_up(s) || s.audioDrivers.isOpen || s.extraSynths.isOpen;
+           stretch_editor_up(s) || s.audioDrivers.isOpen || s.extraSynths.isOpen || s.trashBox.isOpen;
 }
 
 // Does a full-screen module own the frame (no furniture)? ⚠️ `draw` and `has_falling_meters` both ask

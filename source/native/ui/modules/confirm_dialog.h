@@ -41,6 +41,7 @@ struct ConfirmDialogState {
         COLLECT_AS,          // PROJECT → COLLECT: FOLDER / ZIP / CANCEL
         ZIP_EXISTS,          // COLLECT as ZIP, when Songs/<name>.zip is already there
         BUNDLE_SAVE_EXISTS,  // a zipped song's first SAVE, when Songs/<name> is already there
+        CLEAN_FILES,         // PROJECT → COMPACT → FILES; `details[0]` is the question
     };
 
     // REPAIR_SONG's way in.

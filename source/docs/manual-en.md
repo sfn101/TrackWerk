@@ -898,6 +898,15 @@ own.
 
 The browser can also manage files — see [section 25](#25-file-management).
 
+### The trash
+
+Deleting with **SELECT+B** moves the file or folder into `.trash` in the TrackWerk folder. While it
+holds something, a **TRASH (count, size)** row sits at the top of the browser. **A** on it lists what
+was deleted; **A** on a line offers **RESTORE**, **DELETE FOREVER** or **CANCEL**. A file whose old
+place is taken comes back as `name_2`. **SELECT+B** on the TRASH row (or in the list) asks
+**EMPTY TRASH?**, which cannot be undone. Items older than 30 days are removed when the app starts.
+Files outside the TrackWerk folder are deleted at once, as before.
+
 A load that takes more than a moment puts a **LOADING** line across the top of the screen with the
 file's name and how far along it is. **B** stops it: nothing is loaded, and the slot keeps what it
 had. Cancelling a *project* load leaves you on an empty project. Quick loads show nothing at all.
@@ -1862,6 +1871,7 @@ Navigate here: **R+UP** from SONG or CHAIN.
 | CLEAN SEQ | Remove unused chains and phrases (with confirmation dialog). |
 | CLEAN INST | Remove unused instruments (with confirmation dialog). |
 | COMPACT — DUPS | Merge identical phrases, then identical chains, into the lowest-numbered copy, so the pools have room again and the song sounds the same. A box shows the count first, for example `MERGE: 12 PHRASES, 3 CHAINS` (A merges, B cancels); with nothing to merge it says `NO DUPLICATES`. Phrases must match in every step: note, volume, instrument and all commands (on or off); chains must name the same phrases with the same transposes. A phrase holding `PRB` or `NTH` is never merged (their results depend on the phrase number), and the phrase and chain you last had open keep their numbers. SELECT+UP on SONG, CHAIN or TABLE undoes the whole merge. |
+| COMPACT — FILE | Cleaning files: moves audio that no song or preset uses to the trash. It looks in `Samples/Recordings`, `Recordings`, `Samples/Resampled`, `Samples/Loops` and the open song's own folder. The box shows the count and size first, for example `UNUSED: 23 FILES, 412 MB` (A moves them, B cancels). A file named by any song or preset, the autosave or the open song counts as used; if one song or preset cannot be read, nothing is moved and its name is shown. |
 | SETTINGS | Open the SETTINGS screen (press A). |
 | MIDI | Open the MIDI screen (press A) — see [section 22](#22-midi-screen). |
 
@@ -3185,6 +3195,15 @@ sample — handy for grabbing a sound straight from a clip without a separate co
 - `SysEx/`: DX7 voice banks (`.syx`) for the FM SYSEX and DX7 synths. Files are read in name order; up to 29 files are used (DX7 lists the first 24, after its 8 factory banks), unreadable or oversized ones are skipped.
 - `Presets/Lyrics/`: Froggy's lyric templates (`.txt`). The first look at an empty folder writes a few starter lines.
 - `Samples/Resampled/`: live resample takes, named `LiveTake_<time>_<n>.wav`.
+
+### Loop render
+
+In **Studio > RECORD** with the internal master as source, **LOOP RENDER** writes the song as a
+seamless loop. **Left/Right** picks 1, 2, 4, 8, 16 or 32 bars, **A** renders. It starts at the SONG
+cursor row (or the rows marked on SONG) and repeats them until the bars are full. What still rings at
+the end is added onto the start. A bar is four beats of the song's TEMPO. The WAV goes to
+`<home>/Samples/Loops/` with the tempo in its name and loop points, and loads into the first free
+instrument with LOOP on.
 
 ### Resampled instruments
 

@@ -2,6 +2,8 @@
 
 #include "ui/preset_bundle.h"
 #include "ui/dispatch/dispatch_common.h"
+#include "ui/trash.h"
+#include <ctime>
 #include "ui/studio.h"
 #include "ui/bundle.h"
 #include "studio/m8_import.h"
@@ -319,7 +321,7 @@ void InputDispatcher::browser_confirm() {
 
         int done = 0, failed = 0;
         for (const std::string& path : request.paths) {
-            if (fs_.delete_path(path)) ++done; else ++failed;
+            if (trash_or_delete(fs_, path, static_cast<int64_t>(std::time(nullptr)))) ++done; else ++failed;
         }
         end_selection(b);
         if (done > 0) refresh_browser();
@@ -385,6 +387,7 @@ void InputDispatcher::browser_confirm() {
             else if(action=="midi"){close_file_browser();s_.currentScreen=ScreenType::INSTRUMENT;s_.instrumentCursorRow=2;s_.instrumentCursorColumn=1;}
             return;
         }
+        if (item->path == kTrashEntry) { open_trash(/*empty=*/false); return; }
         const std::string label = item->displayName;
         if (!fs_.activate(item->path)) {
             set_status(b, label + " FAILED", false);
@@ -838,6 +841,10 @@ void InputDispatcher::browser_arm_delete() {
         return;
     }
 
+    if (const BrowserItem* at = browser.current(); at && at->path == kTrashEntry) {
+        open_trash(/*empty=*/true);
+        return;
+    }
     const auto targets = browser.delete_targets();
     if (targets.empty()) return;
 

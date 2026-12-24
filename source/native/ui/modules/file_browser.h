@@ -16,6 +16,7 @@
 
 namespace pt::ui {
 
+inline constexpr const char* kTrashEntry = "/@trash";   // the TRASH row under ".."
 inline constexpr int BROWSER_VISIBLE_ROWS = 19;   // per column
 
 // Two columns on a wide canvas (38 entries on screen), one in 4:3.

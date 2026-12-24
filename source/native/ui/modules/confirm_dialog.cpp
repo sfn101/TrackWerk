@@ -33,6 +33,7 @@ std::string confirm_dialog_title(ConfirmDialogState::Kind kind, int arg) {
         case ConfirmDialogState::Kind::M8_IMPORT: return "M8 IMPORT";
         case ConfirmDialogState::Kind::CLEAN_SEQ:   return "CLEAN SEQ?";
         case ConfirmDialogState::Kind::CLEAN_INST:  return "CLEAN INST?";
+        case ConfirmDialogState::Kind::CLEAN_FILES: return "TRASH UNUSED FILES?";
         case ConfirmDialogState::Kind::MERGE_DUPS:
             return "MERGE: " + std::to_string(arg >> 16) + " PHRASES, " + std::to_string(arg & 0xFFFF) + " CHAINS";
         case ConfirmDialogState::Kind::NEW_PROJECT: return "NEW PROJECT?";
@@ -131,7 +132,8 @@ void draw_confirm_dialog(Canvas& c, const ConfirmDialogState& s, const Theme& t)
         else
             draw_choice_box(c, confirm_dialog_title(s.kind), {"REPLACE", "NEW COPY", "CANCEL"}, s.arg, t);
     } else {
-        draw_confirm_box(c, confirm_dialog_title(s.kind, s.arg), t);
+        draw_confirm_box(c, s.kind == ConfirmDialogState::Kind::CLEAN_FILES && !s.details.empty()
+                                ? s.details[0] : confirm_dialog_title(s.kind, s.arg), t);
     }
 }
 

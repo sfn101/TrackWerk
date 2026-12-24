@@ -1219,6 +1219,10 @@ void FrameLoop::handle_input(Uint64 now) {
         else if(state.projectVersion!=oldProjectVersion)
             dispatch.arm_studio_autosave();
         if(state.harmony.write)dispatch.apply_harmony_phrase();
+        if(state.pendingLoopRender){
+            state.pendingLoopRender=false;
+            dispatch.render_studio_loop();
+        }
         if(state.pendingSampleEditor){
             state.pendingSampleEditor=false;
             dispatch.open_imported_sample_editor();
@@ -1995,6 +1999,8 @@ int run(const AppConfig& cfg) {
         case BR::DROPPED:  std::printf("autosave: FOUND but UNREADABLE - dropped\n"); break;
         case BR::KEPT:     std::printf("autosave: FOUND - from a newer TrackWerk, kept\n"); break;
     }
+
+    dispatch.purge_old_trash();
 
     // After boot_recovery, so a backgrounding during start-up cannot save over the autosave in question.
     SDL_AddEventWatch(on_app_event, &bg);

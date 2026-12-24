@@ -23,8 +23,10 @@ gets views of its own there, so what a screen edits can also be seen: one item, 
 1. **PHRASE: FX and chords.** Which steps carry commands (a mark per FX slot), and `CHD` chords drawn as their stacked
    notes in the NOTES view.
 2. **PHRASE: note lengths.** Each note drawn as a bar that runs until it stops: the next note, `OFF`, `KIL`, or the end.
-3. **CHAIN: the chain's melody.** The notes of every phrase in the chain side by side, each shifted by its row's
-   transpose, the cursor's row marked.
+3. **CHAIN: the highlighted phrase's melody** (the user, 2026-12-24; replaces the built view that puts every phrase side
+   by side, "too much"). Only the phrase under the cursor, shifted by its row's transpose, drawn as PHRASE draws it.
+   An empty row shows an empty strip. In the new themes it is CHAIN's first view; SELECT + LEFT/RIGHT changes to the
+   oscilloscope *(default)*. Its SELECT help and the manual's CHAIN keys change with it.
 4. **SONG: the song map.** Where each track (8 or 16) plays down the whole song (filled cells as bars), the parts split
    by empty rows, and the playheads.
 5. **INSTRUMENT: the sample.** The waveform with start, end and loop markers (and slices), which move as their rows are

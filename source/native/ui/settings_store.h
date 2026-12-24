@@ -17,6 +17,9 @@ namespace pt::ui {
 // ⚠️ False both with no file and with one that will not parse — the next save then discards it. A
 // caller that cares asks the filesystem itself (`app.cpp` does).
 bool load_settings(FileSystem& fs, SettingsValues& values, Theme& theme);
+// The theme of the earlier look (settings.look == LOOK_OLD), as the file holds it; under a new look
+// `theme` is derived from the palette and this is what the picker's EARLIER THEMES brings back.
+Theme& earlier_theme();
 
 bool save_settings(FileSystem& fs, const SettingsValues& values, const Theme& theme);
 

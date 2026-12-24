@@ -5,7 +5,7 @@
 // with no `default`, so a new cell warns at every switch.
 //   NAME   — columns 1 / 2 / 3: TYPE, then the source LOAD and EDIT where the type has them.
 //   TRIPLE — columns 1 / 3 / 5.   DUAL — columns 1 / 3.   SINGLE — column 1.
-//   SOURCE — the .pti preset's SAVE + LOAD, columns 2 / 3.   SPACER — skipped.
+//   SOURCE — the .pti preset's SAVE + LOAD, columns 2 / 3.   SPACER — a section's name, skipped.
 // ⚠️ The cursor stores a row's number: a row inserted mid-table moves every cursor below it.
 
 #include <cstddef>
@@ -36,11 +36,14 @@ struct InstrumentRow {
     InstrumentRowKind kind;
     InstrumentCell    cells[3];   // in the order of the kind's columns (`instrument_row_columns`)
     int               ccSlot;     // CC rows: which of the instrument's CC slots; −1 elsewhere
+    const char*       section = "";   // SPACER rows: the rule's name
 
     constexpr InstrumentRow(InstrumentRowKind k, InstrumentCell a = InstrumentCell::NONE,
                             InstrumentCell b = InstrumentCell::NONE,
                             InstrumentCell c = InstrumentCell::NONE, int slot = -1)
         : kind(k), cells{a, b, c}, ccSlot(slot) {}
+    constexpr InstrumentRow(const char* name)
+        : kind(InstrumentRowKind::SPACER), cells{}, ccSlot(-1), section(name) {}
 };
 
 namespace instrument_rows {
@@ -52,18 +55,19 @@ inline constexpr InstrumentRow SAMPLER[] = {
     {K::SINGLE, C::NAME},                                //  1
     {K::TRIPLE, C::ROOT, C::DETUNE, C::TIC},             //  2
     {K::TRIPLE, C::VOL, C::TSP, C::PAN},                 //  3
-    {K::SINGLE, C::STUDIO},                              //  4
+    {K::DUAL, C::STUDIO, C::RECORD},                     //  4
     {K::SOURCE, C::PRESET_SAVE, C::PRESET_LOAD},         //  5
-    {K::SINGLE, C::RECORD},                              //  6
+    {"SHAPE"},                                           //  6
     {K::DUAL, C::DRIVE, C::FILTER},                      //  7
     {K::DUAL, C::CRUSH, C::FREQ},                        //  8
     {K::DUAL, C::DOWNSAMPLE, C::RES},                    //  9
-    {K::SPACER},                                         // 10
-    {K::DUAL, C::REV, C::DEL},                           // 11
-    {K::DUAL, C::EQ, C::SLICE},                          // 12
-    {K::DUAL, C::LOOP, C::START},                        // 13
-    {K::DUAL, C::LOOP_START, C::END},                    // 14
-    {K::DUAL, C::LOOP_END, C::REVERSE},                  // 15
+    {"SEND"},                                            // 10
+    {K::TRIPLE, C::REV, C::DEL, C::EQ},                  // 11
+    {"SAMPLE"},                                          // 12
+    {K::SINGLE, C::SLICE},                               // 13
+    {K::DUAL, C::LOOP, C::START},                        // 14
+    {K::DUAL, C::LOOP_START, C::END},                    // 15
+    {K::DUAL, C::LOOP_END, C::REVERSE},                  // 16
 };
 
 // No EDIT and no sample window; PATCH picks a patch inside the SF2.
@@ -72,36 +76,33 @@ inline constexpr InstrumentRow SOUNDFONT[] = {
     {K::SINGLE, C::NAME},                                //  1
     {K::TRIPLE, C::ROOT, C::DETUNE, C::TIC},             //  2
     {K::TRIPLE, C::VOL, C::TSP, C::PAN},                 //  3
-    {K::SINGLE, C::STUDIO},                              //  4
+    {K::DUAL, C::STUDIO, C::RECORD},                     //  4
     {K::SOURCE, C::PRESET_SAVE, C::PRESET_LOAD},         //  5
     {K::SINGLE, C::PATCH},                               //  6
-    {K::SINGLE, C::RECORD},                              //  7
+    {"SHAPE"},                                           //  7
     {K::DUAL, C::DRIVE, C::FILTER},                      //  8
     {K::DUAL, C::CRUSH, C::FREQ},                        //  9
     {K::DUAL, C::DOWNSAMPLE, C::RES},                    // 10
-    {K::SPACER},                                         // 11
-    {K::SINGLE, C::REV},                                 // 12
-    {K::SINGLE, C::DEL},                                 // 13
-    {K::SINGLE, C::EQ},                                  // 14
+    {"SEND"},                                            // 11
+    {K::TRIPLE, C::REV, C::DEL, C::EQ},                  // 12
 };
 
 // Every cell is a byte the device is sent. DUALs, because BANK prints four hex digits.
 inline constexpr InstrumentRow EXTERNAL[] = {
-    {K::NAME, C::TYPE, C::SOURCE_LOAD},                    //  0
+    {K::NAME, C::TYPE, C::SOURCE_LOAD},                  //  0
     {K::SINGLE, C::NAME},                                //  1
     {K::DUAL, C::MIDI_CHANNEL, C::MIDI_BANK},            //  2
     {K::DUAL, C::MIDI_PROGRAM, C::MIDI_LENGTH},          //  3
-    {K::SINGLE, C::STUDIO},                              //  4
+    {K::DUAL, C::STUDIO, C::RECORD},                     //  4
     {K::SOURCE, C::PRESET_SAVE, C::PRESET_LOAD},         //  5
-    {K::SINGLE, C::RECORD},                              //  6
-    {K::DUAL, C::VOL, C::PAN},                           //  7
-    {K::DUAL, C::TSP, C::TIC},                           //  8
+    {K::DUAL, C::VOL, C::PAN},                           //  6
+    {K::DUAL, C::TSP, C::TIC},                           //  7
+    {"CONTROL"},                                         //  8
     {K::DUAL, C::CC_NUMBER, C::CC_VALUE, C::NONE, 0},    //  9
     {K::DUAL, C::CC_NUMBER, C::CC_VALUE, C::NONE, 1},    // 10
     {K::DUAL, C::CC_NUMBER, C::CC_VALUE, C::NONE, 2},    // 11
     {K::DUAL, C::CC_NUMBER, C::CC_VALUE, C::NONE, 3},    // 12
-    {K::SPACER},                                         // 13
-    {K::SINGLE, C::MIDI_BEND},                           // 14
+    {K::SINGLE, C::MIDI_BEND},                           // 13
 };
 }  // namespace instrument_rows
 
@@ -190,6 +191,115 @@ inline InstrumentCursor instrument_nearest_cell(songcore::InstrumentType type, i
 // Every type can choose a new source through the unified LOAD browser.
 inline bool instrument_has_source_row(songcore::InstrumentType type) {
     return instrument_cell_at(type, 0, 2) == InstrumentCell::SOURCE_LOAD;
+}
+
+// ─── The new look's page ──────────────────────────────────────────────────────────────────────────
+// The same cells in three columns (specs/themes.md). The cursor is still stored as the row and column
+// above; the D-pad walks this grid and `instrument_grid_cursor` translates.
+
+struct InstrumentGridRow {
+    const char*    section;    // a heading instead of cells; null on a row of cells
+    InstrumentCell cells[3];
+    int            ccSlot;
+};
+
+namespace instrument_grids {
+using C = InstrumentCell;
+inline constexpr InstrumentGridRow SAMPLER[] = {
+    {nullptr, {C::TYPE, C::SOURCE_LOAD, C::SOURCE_EDIT}, -1},
+    {nullptr, {C::NAME, C::NONE, C::NONE}, -1},
+    {nullptr, {C::ROOT, C::DETUNE, C::TIC}, -1},
+    {nullptr, {C::VOL, C::TSP, C::PAN}, -1},
+    {nullptr, {C::NONE, C::PRESET_SAVE, C::PRESET_LOAD}, -1},
+    {"SHAPE", {C::NONE, C::NONE, C::NONE}, -1},
+    {nullptr, {C::DRIVE, C::CRUSH, C::DOWNSAMPLE}, -1},
+    {nullptr, {C::FILTER, C::FREQ, C::RES}, -1},
+    {"SEND", {C::NONE, C::NONE, C::NONE}, -1},
+    {nullptr, {C::REV, C::DEL, C::EQ}, -1},
+    {"SAMPLE", {C::NONE, C::NONE, C::NONE}, -1},
+    {nullptr, {C::SLICE, C::START, C::END}, -1},
+    {nullptr, {C::LOOP, C::LOOP_START, C::LOOP_END}, -1},
+    {nullptr, {C::REVERSE, C::STUDIO, C::RECORD}, -1},
+};
+inline constexpr InstrumentGridRow SOUNDFONT[] = {
+    {nullptr, {C::TYPE, C::SOURCE_LOAD, C::NONE}, -1},
+    {nullptr, {C::NAME, C::NONE, C::NONE}, -1},
+    {nullptr, {C::PATCH, C::NONE, C::NONE}, -1},
+    {nullptr, {C::ROOT, C::DETUNE, C::TIC}, -1},
+    {nullptr, {C::VOL, C::TSP, C::PAN}, -1},
+    {nullptr, {C::NONE, C::PRESET_SAVE, C::PRESET_LOAD}, -1},
+    {"SHAPE", {C::NONE, C::NONE, C::NONE}, -1},
+    {nullptr, {C::DRIVE, C::CRUSH, C::DOWNSAMPLE}, -1},
+    {nullptr, {C::FILTER, C::FREQ, C::RES}, -1},
+    {"SEND", {C::NONE, C::NONE, C::NONE}, -1},
+    {nullptr, {C::REV, C::DEL, C::EQ}, -1},
+    {nullptr, {C::NONE, C::STUDIO, C::RECORD}, -1},
+};
+inline constexpr InstrumentGridRow EXTERNAL[] = {
+    {nullptr, {C::TYPE, C::SOURCE_LOAD, C::NONE}, -1},
+    {nullptr, {C::NAME, C::NONE, C::NONE}, -1},
+    {nullptr, {C::MIDI_CHANNEL, C::MIDI_BANK, C::MIDI_PROGRAM}, -1},
+    {nullptr, {C::VOL, C::MIDI_LENGTH, C::PAN}, -1},
+    {nullptr, {C::TSP, C::TIC, C::MIDI_BEND}, -1},
+    {nullptr, {C::NONE, C::PRESET_SAVE, C::PRESET_LOAD}, -1},
+    {"CONTROL", {C::NONE, C::NONE, C::NONE}, -1},
+    {nullptr, {C::CC_NUMBER, C::CC_VALUE, C::NONE}, 0},
+    {nullptr, {C::CC_NUMBER, C::CC_VALUE, C::NONE}, 1},
+    {nullptr, {C::CC_NUMBER, C::CC_VALUE, C::NONE}, 2},
+    {nullptr, {C::CC_NUMBER, C::CC_VALUE, C::NONE}, 3},
+    {nullptr, {C::NONE, C::STUDIO, C::RECORD}, -1},
+};
+}  // namespace instrument_grids
+
+inline int instrument_grid_rows(songcore::InstrumentType type) {
+    switch (type) {
+        case songcore::InstrumentType::SOUNDFONT: return static_cast<int>(std::size(instrument_grids::SOUNDFONT));
+        case songcore::InstrumentType::EXTERNAL:  return static_cast<int>(std::size(instrument_grids::EXTERNAL));
+        case songcore::InstrumentType::SAMPLER:   break;
+    }
+    return static_cast<int>(std::size(instrument_grids::SAMPLER));
+}
+
+inline const InstrumentGridRow& instrument_grid_row(songcore::InstrumentType type, int row) {
+    switch (type) {
+        case songcore::InstrumentType::SOUNDFONT: return instrument_grids::SOUNDFONT[row];
+        case songcore::InstrumentType::EXTERNAL:  return instrument_grids::EXTERNAL[row];
+        case songcore::InstrumentType::SAMPLER:   break;
+    }
+    return instrument_grids::SAMPLER[row];
+}
+
+// Where a cell of the grid is in the cursor's own rows and columns.
+inline InstrumentCursor instrument_grid_cursor(songcore::InstrumentType type, InstrumentCell cell, int ccSlot) {
+    for (int r = 0; r < instrument_row_count(type); ++r) {
+        const InstrumentRow ir = instrument_row(type, r);
+        for (int i = 0; i < 3; ++i)
+            if (cell != InstrumentCell::NONE && ir.cells[i] == cell && ir.ccSlot == ccSlot) return {r, instrument_row_column(ir.kind, i)};
+    }
+    return {0, 1};
+}
+
+// The cursor after a D-pad step on the grid: up and down wrap and take the nearest column with a cell.
+inline InstrumentCursor instrument_grid_step(songcore::InstrumentType type, InstrumentCursor at, int dRow, int dCol) {
+    const InstrumentCell cell = instrument_cell_at(type, at.row, at.column);
+    const int slot = instrument_row(type, at.row).ccSlot, count = instrument_grid_rows(type);
+    int row = 0, col = 0;
+    for (int r = 0; r < count; ++r)
+        for (int i = 0; i < 3; ++i) {
+            const InstrumentGridRow& g = instrument_grid_row(type, r);
+            if (cell != InstrumentCell::NONE && g.cells[i] == cell && g.ccSlot == slot) { row = r; col = i; }
+        }
+    if (dRow) {
+        do row = (row + dRow + count) % count; while (instrument_grid_row(type, row).section);
+    } else {
+        const int to = col + dCol;
+        if (to >= 0 && to <= 2 && instrument_grid_row(type, row).cells[to] != InstrumentCell::NONE) col = to;
+    }
+    const InstrumentGridRow& g = instrument_grid_row(type, row);
+    int best = -1;
+    for (int i = 0; i < 3; ++i)
+        if (g.cells[i] != InstrumentCell::NONE && (best < 0 || (i > col ? i - col : col - i) < (best > col ? best - col : col - best))) best = i;
+    return instrument_grid_cursor(type, g.cells[best], g.ccSlot);
 }
 
 }  // namespace pt::ui

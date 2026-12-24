@@ -7,7 +7,7 @@ Work top to bottom. Each item has its own spec; finish (build, test on Windows, 
 
 | # | Item | Spec | Status |
 |---|---|---|---|
-| 24 | **One look: the interface redesign** (asked 2026-12-20): one grid, three type sizes, colour roles on the theme fields, one set of boxes, one motion language, the Studio inside the frame | [ui-redesign.md](ui-redesign.md) | Spec ready |
+| 24 | **One look: the interface redesign** (asked 2026-12-20): one grid, three type sizes, colour roles on the theme fields, one set of boxes, one motion language, the Studio inside the frame | [themes.md](themes.md) (first), [ui-redesign.md](ui-redesign.md) | Building: six themes, approved 2026-12-24 |
 | 25 | **Synth Studio redesign:** SIMPLE (3 pages of 3 knobs per synth), the shared sections FILTER / AMP / MODS / RACK, ADVANCED (absorbs the Advanced Synth Studio), SYNTH VISUALS setting | [studio-redesign.md](studio-redesign.md) | Spec ready |
 | 25a | Studio's other tabs: what to change and the new words | [studio-tabs-audit.md](studio-tabs-audit.md) | Spec ready |
 | Z | **Our own website and illustrated guide: the LAST item** (decided 2026-12-21: after the software is finished; `docs/site/` stays until then) | [website-and-guide.md](website-and-guide.md) | Spec ready, last |

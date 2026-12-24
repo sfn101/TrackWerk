@@ -39,6 +39,7 @@
 #include "ui/modules/strip_views.h"
 #include "ui/first_beat.h"
 #include "ui/platform_caps.h"
+#include "ui/theme_picker_dx.h"
 #include "ui/playhead.h"
 #include "ui/selection.h"
 #include "ui/local_sample_range.h"
@@ -130,6 +131,10 @@ struct AppState {
     uint16_t studioInputSuppress = 0;  // Held buttons consumed by a Studio modal or screen transition.
     uint16_t studioPunchBankHeld = 0;  // A single shoulder tap changes bank on release.
     int studioSynthPage=0, studioSynthInstrument=-1, studioSynthColumn=0;
+    // The SYNTH page of the new look (ui/studio_sheet.h): simple or advanced, the pages and tabs it shows, where
+    // B returns to, and the column the cursor came along.
+    struct StudioPlace { bool advanced=false; int top=0, low=0, tab=0, part=0, backPage=0, backRow=3, x=0; };
+    StudioPlace studioPlace;
     std::string studioBoundUri;
     songcore::Instrument studioDraft;
     PerformState perform;  // PERFORM's cursor and the engine values it shows
@@ -418,6 +423,7 @@ struct AppState {
     // `theme_editor_up`, not `isOpen`.
     ThemeEditorState themeEditor{};
     int scenePicker = -1;
+    ThemePickerState themePicker{};   // SETTINGS > THEME opens this; it leads to the editor above
 
     // ── SETTINGS: what the screen edits, and what settings.json holds ────────────────────────────
     // `insertBefore` is read when the keyboard opens, so flipping it mid-word changes nothing.
@@ -512,7 +518,7 @@ inline bool send_editor_drawn(const AppState& s) { return send_editor_up(s) && !
 
 // Does the theme editor hold the buttons and the screen? Not under the file browser its LOAD raises.
 inline bool theme_editor_up(const AppState& s) {
-    return s.themeEditor.isOpen && s.currentScreen != ScreenType::FILE_BROWSER;
+    return (s.themeEditor.isOpen || s.themePicker.isOpen) && s.currentScreen != ScreenType::FILE_BROWSER;
 }
 
 inline bool stretch_editor_up(const AppState& s) {

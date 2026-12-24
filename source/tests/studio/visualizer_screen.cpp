@@ -133,7 +133,7 @@ int main(int argc, char** argv) {
     r.state.spectrum = spectrum.data();
     r.state.trackMask = 0xFF;
     r.state.isPlaying = true;
-    r.state.settings.sceneMotion = true;
+    r.state.settings.motion = MOTION_SHOW;
     r.state.vizNameUntilMs = 0;
 
     TrackerLayout layout;

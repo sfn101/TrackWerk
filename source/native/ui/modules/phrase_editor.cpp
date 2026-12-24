@@ -9,6 +9,7 @@
 #include "ui/modules/oscilloscope.h"
 #include "ui/modules/strip_views.h"
 #include "ui/step_grid.h"
+#include "ui/style.h"
 
 #include <algorithm>
 #include <iterator>
@@ -94,7 +95,7 @@ void PhraseEditorModule::draw_overview(Canvas& c, int x, int y, const PhraseOver
     const int left = frame.left(), top = frame.top(), baseline = frame.baseline();
     const int plot = baseline - top;   // 33 at 70 px
     const bool velocity = s.view == PhraseOverview::VELOCITY;
-    c.panel_rect(x, y, width, height, t.vizBackground, with_alpha(t.textParam,.18f), 4);
+    style::picture_box(c, x, y, width, height, t);
 
     std::array<int, slots> notes;
     notes.fill(-1);
@@ -207,16 +208,14 @@ void PhraseEditorModule::draw_overview(Canvas& c, int x, int y, const PhraseOver
         readout += velocity ? hex2(std::clamp(s.phrase.steps[cursor].volume,0,127))
                             : songcore::note_name(s.phrase.steps[cursor].note);
     else readout += "---";
-    // Status and the two clipboard/selection lines retain the upper portion of the strip.
-    shaded_label(c, Canvas::clip_label(readout,140,12), x + width - 150, y + height - 17, t.textValue, t.background, 12);
+    shaded_label(c, Canvas::clip_label(readout,140,style::SMALL), x + width - 150, y + height - 15, t.textValue, t.background, style::SMALL);
 }
 
 void PhraseEditorModule::draw(Canvas& c, int x, int y, const PhraseEditorState& s) const {
     const Theme& t = s.theme;
 
     c.surface_rect(x, y, WIDTH, HEIGHT, t.background);
-    c.panel_rect(x, y, WIDTH, ROW_HEIGHT + 3, t.rowEvery4th,
-                 with_alpha(t.textParam, .18f), 4);
+    style::title_ground(c, x, y, WIDTH, t);
 
     // Column x: a 2-char cell, then a 10px gutter.
     int       colX      = x + 10;
@@ -247,25 +246,15 @@ void PhraseEditorModule::draw(Canvas& c, int x, int y, const PhraseEditorState& 
         c.draw_text(via, x + 190, rowY, t.textParam, CHAR_SPACING, FONT_SCALE);
     }
 
-    // Keep the fixed grid for cells. The proportional labels fit full field names in the same columns.
-    rowY = y + ROW_HEIGHT + 14 + TEXT_PADDING + 1;
+    rowY = y + style::BODY_TOP;
     const int cc = s.cursorColumn;
-    if (scene_layout(t).railLeft) {
-        const int groupX[] = {stepX - 4, noteX - 4, volX - 4, instX - 4,
-                              fx1NameX - 4, fx2NameX - 4, fx3NameX - 4, x + WIDTH - 12};
-        const int activeGroup = cc <= 3 ? cc : 4 + (cc - 4) / 2;
-        for (int i = 0; i < 7; ++i) {
-            const Argb base = i == activeGroup ? mix_rgb(t.rowEvery4th, t.rowCursor, 16) : t.rowEvery4th;
-            c.fill_rect(groupX[i], rowY - 3, groupX[i+1] - groupX[i] - 3, 18, base);
-        }
-    }
-    c.draw_label("STEP", stepX, rowY, header_color(cc, 0, 0, t));
-    c.draw_label("NOTE", noteX, rowY, header_color(cc, 1, 1, t));
-    c.draw_label("VOL", volX, rowY, header_color(cc, 2, 2, t));
-    c.draw_label("INST", instX, rowY, header_color(cc, 3, 3, t));
-    c.draw_label("FX 1", fx1NameX, rowY, header_color(cc, 4, 5, t));
-    c.draw_label("FX 2", fx2NameX, rowY, header_color(cc, 6, 7, t));
-    c.draw_label("FX 3", fx3NameX, rowY, header_color(cc, 8, 9, t));
+    style::label(c, "ST", stepX, rowY, header_color(cc, 0, 0, t));
+    style::label(c, "NOTE", noteX, rowY, header_color(cc, 1, 1, t));
+    style::label(c, "VOL", volX, rowY, header_color(cc, 2, 2, t));
+    style::label(c, "INS", instX, rowY, header_color(cc, 3, 3, t));
+    style::label(c, "FX1", fx1NameX, rowY, header_color(cc, 4, 5, t));
+    style::label(c, "FX2", fx2NameX, rowY, header_color(cc, 6, 7, t));
+    style::label(c, "FX3", fx3NameX, rowY, header_color(cc, 8, 9, t));
 
     // An AUS/AUF cell no ramp uses draws dimmed — the emitter's own pairing over every chain row that
     // plays this phrase, asked once per draw.
@@ -283,7 +272,7 @@ void PhraseEditorModule::draw(Canvas& c, int x, int y, const PhraseEditorState& 
     // The playhead glides from step to step (draw_playhead_glide), the first one in this phrase.
     for (const TrackPlayhead& ph : s.playheads) {
         if (ph.phraseId != s.phrase.id || ph.step < 0) continue;
-        draw_playhead_glide(c, 0x7000000u, x, y + ROW_HEIGHT + 14 + ROW_HEIGHT, WIDTH, ROW_HEIGHT, ph.step, s.theme);
+        draw_playhead_glide(c, 0x7000000u, x, y + style::BODY_TOP + ROW_HEIGHT, WIDTH, ROW_HEIGHT, ph.step, s.theme);
         break;
     }
 }
@@ -298,7 +287,7 @@ void PhraseEditorModule::draw_row(Canvas& c, int x, int y, int index, const Phra
     // The HOP's own row plays nothing, but its HOP cell acts, so it stays lit.
     const bool cutOff = hopRow >= 0 && index >= hopRow;
 
-    const int dataRowY = y + ROW_HEIGHT + 14 + ROW_HEIGHT + (index * ROW_HEIGHT);
+    const int dataRowY = y + style::BODY_TOP + ROW_HEIGHT + (index * ROW_HEIGHT);
 
     c.fill_rect(x, dataRowY, WIDTH, ROW_HEIGHT, row_bg_color(index, t));
     const bool rowPlaying = std::any_of(std::begin(s.playheads), std::end(s.playheads), [&](const TrackPlayhead& ph) {

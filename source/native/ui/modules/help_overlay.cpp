@@ -1,4 +1,5 @@
 #include "ui/modules/help_overlay.h"
+#include "ui/style.h"
 
 #include <string>
 #include <vector>
@@ -97,14 +98,12 @@ void HelpOverlayModule::draw(Canvas& c, HelpTopic topic, const Theme& t, int scr
 
     c.reset_clip();
     draw_modal_backdrop(c);
-    draw_modal_box(c, BOX_X, boxY, BOX_W, boxH, t);
+    static_assert(MASCOT_DY >= style::TITLE_H, "the help mascot stands in the title bar");
+    style::dialog(c, BOX_X, boxY, BOX_W, boxH,
+                  std::string(e.line1, static_cast<size_t>(help_title_length(e.line1))), t);
 
     // ⚠️ Invert against `meterBackground`, the ground this modal stands on.
     draw_large_mascot(c, MASCOT_X, boxY + MASCOT_DY, mascot_ink(t, t.meterBackground));
-
-    const std::string title(e.line1, static_cast<size_t>(help_title_length(e.line1)));
-    c.draw_text(title, row_x(0), boxY + row_dy(0) + TEXT_PADDING, t.textTitle, CHAR_SPACING,
-                FONT_SCALE);
 
     // Rows under the mascot scroll inside their own window; the rows beside it stay.
     const int windowTop = boxY + row_dy(BESIDE_ROWS);
@@ -120,14 +119,14 @@ void HelpOverlayModule::draw(Canvas& c, HelpTopic topic, const Theme& t, int scr
         const int x = row_x(drawRow) + col * CHAR_W, y = boxY + row_dy(drawRow);
         // A group heading in the key list ("MOVE:"): one capitalised word with a colon, in the title colour.
         if (isKey && col == 0 && help_key_is_heading(text.c_str())) {
-            c.draw_text(text, x, y + TEXT_PADDING, t.textTitle, CHAR_SPACING, FONT_SCALE);
+            c.draw_text(style::caps(text), x, y + TEXT_PADDING, t.textTitle, CHAR_SPACING, FONT_SCALE);
             return;
         }
         if (isKey && col == 0 && button_combo(text, caps)) {
             draw_key_caps(c, caps, x, y, t);
             return;
         }
-        c.draw_text(text, x, y + TEXT_PADDING, isKey ? t.textEmpty : t.textValue, CHAR_SPACING, FONT_SCALE);
+        c.draw_text(style::caps(text), x, y + TEXT_PADDING, isKey ? t.textEmpty : t.textValue, CHAR_SPACING, FONT_SCALE);
     }, true, help_overlay_scrolls(e, more, moreTitle), more, moreTitle);
 
     // More text above or below: a thin bar on the right edge, and an arrow at the end that hides text.
@@ -143,10 +142,11 @@ void HelpOverlayModule::draw(Canvas& c, HelpTopic topic, const Theme& t, int scr
             c.draw_text("↓", arrowX, windowBottom - ROW_HEIGHT + TEXT_PADDING, t.textTitle, CHAR_SPACING, FONT_SCALE);
     }
 
-    const char* HINT = maxScroll > 0 ? "↑/↓ SCROLL   A QUICK   B BACK" : "A QUICK   B / SELECT BACK";
-    const int hintW = cells(HINT) * CHAR_W - CHAR_SPACING;
-    c.draw_text(HINT, BOX_X + (BOX_W - hintW) / 2, boxY + hint_dy(boxH) + TEXT_PADDING, t.textEmpty,
-                CHAR_SPACING, FONT_SCALE);
+    int x = style::dialog_x(BOX_X);
+    const int y = boxY + hint_dy(boxH) + 4;
+    if (maxScroll > 0) x = style::key_hint(c, x, y, "UP/DOWN", "SCROLL", t);
+    x = style::key_hint(c, x, y, "A", "QUICK", t);
+    style::key_hint(c, x, y, "B/SELECT", "BACK", t);
 }
 
 }  // namespace pt::ui

@@ -2831,7 +2831,7 @@ void synth_page(Lab& lab) {
             p.app->studioTimbre = s.macro[1];
             p.app->studioMorph = s.macro[2];
             p.app->animationMs = p.now;
-            p.app->settings.sceneMotion = true;
+            p.app->settings.motion = pt::ui::MOTION_SHOW;
             p.app->studioDraft = lab.ins();
         }
         vis::SceneInput in;

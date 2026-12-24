@@ -115,4 +115,11 @@ void drumlab_stop(DrumLabState&, songcore::SongcoreHost&, AudioEngine&);
 void drumlab_before_transport(DrumLabState&, AudioEngine&);
 bool drumlab_button(const ButtonEvent&, DrumLabState&, songcore::SongcoreHost&, AudioEngine&);
 void drumlab_draw(Canvas&, const DrumLabState&, const Theme&, const songcore::Project&);
+// What the new look draws the page from (screens_dx_drum.cpp).
+const char* drumlab_setting_label(const DrumLabState&, int row);   // row 0..8
+std::string drumlab_setting_value(const DrumLabState&, int row);
+bool drumlab_setting_hidden(const DrumLabState&, int row);
+const char* drumlab_lane_short(int lane);
+bool drumlab_source_assigned(const songcore::Project&, int instrument);
+std::array<const char*, 9> drumlab_help_lines(const DrumLabState&);
 } // namespace pt::ui

@@ -399,6 +399,7 @@ enum class HelpTopic {
     SET_INTERP_LIMIT,
     SET_LATENCY,
     SET_KEY_BAR,
+    SET_MOTION,
     SET_EXTRA_SYNTHS,
     SCREEN_CHORD,
     CHORD_SLOT,
@@ -410,6 +411,14 @@ enum class HelpTopic {
     CHORD_KEYS,
     CHORD_SOUND,
     CHORD_BANK,
+    PICK_THEME,
+    PICK_PALETTE,
+    PICK_FONT,
+    PICK_SIDE,
+    PICK_PATTERN,
+    PICK_COLORS,
+    PICK_EARLIER,
+    PICK_COLOR,
 
     COUNT
 };
@@ -476,8 +485,8 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "bottom. TSP plays a phrase",
       "higher or lower, without a copy.",
       "Same colour: the same phrase.",
-      "The bar under VOL is its level.",
-      "16:9: the phrase shown beside"},
+      "LINE: the bar shows the TSP.",
+      "LINE, 16:9: the phrase beside"},
      {"MOVE:",
       "B+←/→ track beside (NAV SONG)",
       "B+↑/↓ song row (NAV SONG)",
@@ -1827,7 +1836,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"Master gain before effects.",
       "New songs start at -3 dB.",
       "OUTPUT MAX is the output peak.",
-      "LIMITER IN MAX is its input.",
+      "LIMITER: what goes into it.",
       "L+A lowers tracks together.",
       "The loudest moves to -6 dB.",
       "A VMV command can move MIX.",
@@ -2053,12 +2062,15 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "while no song plays."},
      {"A+D-PAD picks the mode"}},
     /* SET_THEME */
-    {"THEME: the colours", "A opens the theme editor,", "where every colour is a row.",
-     {"The theme editor shows every",
-      "colour of the app as a row you",
-      "can change."},
-     {"A opens the theme editor",
-      "B there comes back here"}},
+    {"THEME: how the app looks", "A opens the theme picker: six", "themes, 35 palettes, 22 fonts.",
+     {"Six themes, each with its own",
+      "palette, font, sidebar side and",
+      "background. A theme keeps what",
+      "you chose for it when you try",
+      "another. The earlier themes are",
+      "on the last row of the picker."},
+     {"A opens the theme picker",
+      "B there undoes and comes back"}},
     /* SET_TEMPLATE_SAVE */
     {"SAVE: start new songs from this", "Every NEW song begins as a", "copy of this one.",
      {"Every NEW song will begin as a",
@@ -3171,7 +3183,9 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"Opens the Studio directly for",
       "the instrument on this screen.",
       "Synths, effects, mastering and",
-      "recording are Studio pages."},
+      "recording are Studio pages.",
+      "ADVANCED there shows every",
+      "setting of the synth."},
      {"A opens Studio",
       "R+SELECT opens it from a tracker",
       "screen without leaving the song"}},
@@ -3391,6 +3405,17 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "START) are left out. OFF gives",
       "the space back to the screen."},
      {"A+←/→ turns it ON or OFF"}},
+    /* SET_MOTION */
+    {"MOTION: what moves", "OFF, CALM or SHOW.", "Never changes the sound.",
+     {"OFF: only data moves: meters,",
+      "scope and the playing row.",
+      "CALM: short moves that show",
+      "what changed: the cursor, a",
+      "scrolled list, a new page.",
+      "SHOW: also the scene pictures,",
+      "the intro at start and the",
+      "demo when left alone."},
+     {"A+←/→ picks one"}},
     /* SET_EXTRA_SYNTHS */
     {"EXTRA SYNTHS: more sounds", "Synths kept out of the list.", "A opens them.",
      {"A adds or removes one, and",
@@ -3538,6 +3563,67 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "and 4 empty for your own."},
      {"A+←/→ picks the bank",
       "SLOT keeps its place"}},
+    /* PICK_THEME */
+    {"THEME: six ways to draw", "The same screens, drawn six", "ways. The change shows at once.",
+     {"The small pictures are your own",
+      "song. Each theme remembers its",
+      "palette, font, sidebar side,",
+      "background and colours."},
+     {"←/→ tries the next theme",
+      "↓ the rows, ↑ the last row",
+      "A keeps what you see",
+      "B undoes everything since you",
+      "opened the picker"}},
+    /* PICK_PALETTE */
+    {"PALETTE: all the colours", "35 sets of colours, one colour", "for each track.",
+     {"A palette brings its own font.",
+      "Choosing one drops the font and",
+      "the colours you changed in this",
+      "theme."},
+     {"←/→ picks the palette", "A keeps, B undoes"}},
+    /* PICK_FONT */
+    {"FONT: the letters", "Any font with any palette.", "COMES WITH THE PALETTE: its own.",
+     {"Changes the letters only. The",
+      "screens not yet redrawn for the",
+      "new themes keep the font chosen",
+      "in APPEARANCE."},
+     {"←/→ picks the font", "A keeps, B undoes"}},
+    /* PICK_SIDE */
+    {"SIDEBAR: left or right", "Where the tempo, the tracks and", "the screen letters stand.",
+     {"Each theme starts on its own",
+      "side and remembers yours."},
+     {"←/→ switches the side", "A keeps, B undoes"}},
+    /* PICK_PATTERN */
+    {"BACKGROUND: a faint pattern", "NONE, or one of eight patterns", "behind the bare background.",
+     {"It never runs behind a panel or",
+      "a cell, it never moves, and it",
+      "costs nothing while you play."},
+     {"←/→ picks the pattern", "A keeps, B undoes"}},
+    /* PICK_COLORS */
+    {"COLOURS: change them one by one", "The 13 theme colours, a random", "set, and theme files.",
+     {"Background, panel, text, label,",
+      "empty cells and eight tracks."},
+     {"A opens the colours", "B there comes back here"}},
+    /* PICK_EARLIER */
+    {"EARLIER THEMES: the old looks", "The looks from before these six,", "with their own editor.",
+     {"Opens the earlier theme editor",
+      "and draws the app as it was. To",
+      "come back, open THEME again and",
+      "pick one of the six cards."},
+     {"A switches to the earlier look"}},
+    /* PICK_COLOR */
+    {"COLOURS: red, green and blue", "Two hex digits each, 00 to FF.", "The picture shows the change.",
+     {"RANDOM makes a new set that is",
+      "always readable. SAVE writes the",
+      "colours to a .ptt file and LOAD",
+      "reads one, an earlier theme file",
+      "too. A line under the picture",
+      "warns when text is hard to read."},
+     {"D-PAD moves",
+      "A+←/→ changes by 1",
+      "A+↑/↓ changes by 10 (hex)",
+      "A on RANDOM, SAVE or LOAD",
+      "B goes back to the themes"}},
 };
 
 // ─── Rules 2 and 3, as compile errors — at runtime they fail silently ────────────────────────────
@@ -3565,6 +3651,8 @@ constexpr bool help_line_ok(const char* s) {
     if (s == nullptr) return true;   // an unwritten body line
     int n = 0;
     for (int i = 0; s[i] != '\0'; ++n) {
+        // Most characters: settled without a call, or the table passes the compilers' constexpr step limit.
+        if ((s[i] >= 'a' && s[i] <= 'z') || s[i] == ' ') { ++i; continue; }
         if (help_arrow_at(s + i)) { i += 3; continue; }
         if (!help_char_ok(s[i])) return false;
         ++i;
@@ -3884,6 +3972,7 @@ inline HelpTopic settings_cell_topic(int row, int column) {
         case SettingsRow::INTERP_DEF: return HelpTopic::SET_INTERP_DEFAULT;
         case SettingsRow::INTERP_LIM: return HelpTopic::SET_INTERP_LIMIT;
         case SettingsRow::KEY_BAR:    return HelpTopic::SET_KEY_BAR;
+        case SettingsRow::MOTION:     return HelpTopic::SET_MOTION;
         case SettingsRow::EXTRA_SYNTHS: return HelpTopic::SET_EXTRA_SYNTHS;
         case SettingsRow::OVERLAY:
             return second ? HelpTopic::SET_OVERLAY_STRENGTH : HelpTopic::SET_OVERLAY;
@@ -4090,6 +4179,9 @@ inline HelpTopic help_topic(const AppState& s) {
         const HelpTopic eq = detail::eq_cell_topic(s.eq.cursorRow);
         return (eq == HelpTopic::NONE) ? HelpTopic::SCREEN_EQ : eq;
     }
+    if (s.themePicker.isOpen && theme_editor_up(s))
+        return s.themePicker.colors ? HelpTopic::PICK_COLOR
+                                    : static_cast<HelpTopic>(static_cast<int>(HelpTopic::PICK_THEME) + s.themePicker.row);
     if (theme_editor_up(s)) {
         const HelpTopic th =
             detail::theme_cell_topic(s.themeEditor.cursorRow, s.themeEditor.cursorChannel);

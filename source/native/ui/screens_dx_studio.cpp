@@ -1,0 +1,290 @@
+#include "ui/screens_dx_parts.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "studio/folder_synth.h"
+#include "studio/synth.h"
+#include "studio/synth_controls.h"
+#include "studio/synth_groups.h"
+#include "ui/helpers.h"
+#include "ui/look_dx.h"
+#include "ui/modules/oscilloscope.h"
+#include "ui/screens_dx.h"
+#include "ui/song_pointer.h"
+#include "ui/studio.h"
+#include "ui/studio_navigation.h"
+#include "ui/studio_pages_dx.h"
+#include "ui/studio_sheet.h"
+#include "ui/studio_synth_picker.h"
+#include "ui/synth_visuals.h"
+
+namespace pt::ui {
+
+namespace visuals {
+void frog(Canvas& c, const AppState& s, int x, int y, int w, int h);   // studio_view.cpp
+}
+
+namespace {
+
+float level_of(const AppState& s, const StudioSheet::Setting& it) {
+    return float(std::clamp(studio_synth_control_level(s, it.row - 3, it.page), 0, 255)) / 255.f;
+}
+
+DxPlot envelope_plot(const std::string& name, float a, float h, float d, float sus, float r) {
+    const float xa = .02f + a * .26f, xh = xa + h * .12f, xd = xh + .02f + d * .24f, xs = xd + .16f, xr = std::min(1.f, xs + .02f + r * .22f);
+    DxPlot p;
+    p.name = name;
+    p.stops = {{0.f, 0.f}, {xa, 1.f}, {xh, 1.f}, {xd, sus}, {xs, sus}, {xr, 0.f}};
+    p.line = p.stops;
+    return p;
+}
+
+// 0 low pass, 1 high pass, 2 band pass, 3 notch, -1 off.
+int filter_kind(std::string name) {
+    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char ch) { return char(std::tolower(ch)); });
+    const auto has = [&](const char* part) { return name.find(part) != std::string::npos; };
+    return has("off") ? -1 : has("hi") || has("hp") ? 1 : has("band") || has("bp") ? 2 : has("notch") ? 3 : 0;
+}
+
+DxPlot filter_plot(const std::string& name, int kind, float cutoff, float res) {
+    DxPlot p;
+    p.name = name;
+    const auto gain = [&](float x) {
+        const float oct = (x - cutoff) * 10.f, low = 1.f / (1.f + std::exp2(oct * 1.6f)), bump = res * std::exp(-oct * oct * 1.5f) * .4f;
+        switch (kind) {
+            case -1: return .6f;
+            case 1:  return (1.f - low) * .6f + bump;
+            case 2:  return low * (1.f - low) * 2.4f + bump;
+            case 3:  return .6f * (1.f - std::exp(-oct * oct * (2.5f - 2.f * res)));
+            default: return low * .6f + bump;
+        }
+    };
+    for (int i = 0; i <= 64; ++i) p.line.push_back({float(i) / 64.f, gain(float(i) / 64.f)});
+    if (kind >= 0) p.stops = {{cutoff, gain(cutoff)}};
+    return p;
+}
+
+DxPlot wave_plot(const std::string& name, visuals::Wave wave, int cycles) {
+    DxPlot p;
+    p.name = name;
+    p.middle = true;
+    for (int i = 0; i <= 128; ++i) p.line.push_back({float(i) / 128.f, .5f + .46f * visuals::wave_point(wave, std::fmod(float(i * cycles) / 128.f, 1.f))});
+    return p;
+}
+
+// What a drive or fold control does to a ramp.
+DxPlot shaper_plot(const std::string& name, float drive, bool fold) {
+    DxPlot p;
+    p.name = name;
+    p.middle = true;
+    const float gain = 1.f + drive * (fold ? 4.f : 7.f);
+    for (int i = 0; i <= 64; ++i) {
+        const float x = (float(i) / 32.f - 1.f) * gain, y = fold ? std::sin(x * 1.5707963f) : std::tanh(x) / std::tanh(gain);
+        p.line.push_back({float(i) / 64.f, .5f + .46f * y});
+    }
+    return p;
+}
+
+// What the instrument plays right now.
+DxPlot output_plot(const AppState& s) {
+    DxPlot p;
+    p.name = "Output";
+    p.middle = true;
+    constexpr int STEPS = 155;
+    for (int i = 0; i <= STEPS; ++i) {
+        const float v = s.waveform ? s.waveform[std::min(i * WAVEFORM_SIZE / STEPS, WAVEFORM_SIZE - 1)] : 0.f;
+        p.line.push_back({float(i) / STEPS, .5f + .5f * (std::isfinite(v) ? std::clamp(v, -1.f, 1.f) : 0.f)});
+    }
+    return p;
+}
+
+DxPlot instrument_filter(const AppState& s) {
+    const int page = studio_synth_page_count(s) - 4;
+    return filter_plot("Filter", filter_kind(studio_synth_control_value(s, 0, page)),
+                       studio_synth_control_level(s, 1, page) / 255.f, studio_synth_control_level(s, 2, page) / 255.f);
+}
+DxPlot instrument_envelope(const AppState& s) {
+    const int page = studio_synth_page_count(s) - 2;
+    const auto at = [&](int i) { return studio_synth_control_level(s, i, page) / 255.f; };
+    return envelope_plot("Envelope", at(0), 0.f, at(1), at(2), at(3));
+}
+
+// The curves of the settings on show: at most two, the output filling up.
+std::vector<DxPlot> plots_of(const AppState& s, const StudioLayout& at) {
+    using studio::ControlRole;
+    std::vector<DxPlot> out;
+    const int first = studio_synth_page_count(s) - 4;   // FILTER, AMP, ENV, XY PAD
+    const StudioSheet::Setting* env[5] = {};
+    const StudioSheet::Setting *cut = nullptr, *res = nullptr, *type = nullptr;
+    std::vector<DxPlot> waves;
+    for (const StudioSpot& spot : at.spots) {
+        if (spot.setting < 0) continue;
+        const StudioSheet::Setting& it = at.sheet.settings[size_t(spot.setting)];
+        if (it.page == first) { out.push_back(instrument_filter(s)); break; }
+        if (it.page == first + 1 || it.page == first + 2) { out.push_back(instrument_envelope(s)); break; }
+        if (it.page < 1 || it.page > first) continue;
+        const auto role = studio::synth_control(s.studioModel, (it.page - 1) * 3 + it.row - 3).role;
+        if (role >= ControlRole::ENV_ATTACK && role <= ControlRole::ENV_RELEASE) {
+            auto& slot = env[int(role) - int(ControlRole::ENV_ATTACK)];
+            if (!slot) slot = &it;
+        } else if (role == ControlRole::FILTER_CUTOFF) { if (!cut) cut = &it; }
+        else if (role == ControlRole::FILTER_RES) { if (!res) res = &it; }
+        else if (role == ControlRole::FILTER_TYPE) { if (!type) type = &it; }
+        else if (role == ControlRole::WAVE_SHAPE || role == ControlRole::LFO_SHAPE)
+            waves.push_back(wave_plot(it.label, visuals::wave_from_name(studio_synth_control_value(s, it.row - 3, it.page)), role == ControlRole::LFO_SHAPE ? 3 : 2));
+        else if (role == ControlRole::DRIVE || role == ControlRole::FOLD)
+            waves.push_back(shaper_plot(it.label, level_of(s, it), role == ControlRole::FOLD));
+    }
+    if (cut) out.push_back(filter_plot("Filter", type ? filter_kind(studio_synth_control_value(s, type->row - 3, type->page)) : 0, level_of(s, *cut), res ? level_of(s, *res) : 0.f));
+    if (env[0] || env[2]) {
+        const auto lv = [&](int i, float none) { return env[i] ? level_of(s, *env[i]) : none; };
+        out.push_back(envelope_plot("Envelope", lv(0, 0.f), lv(1, 0.f), lv(2, .5f), lv(3, env[4] ? 1.f : 0.f), lv(4, 0.f)));
+    }
+    out.insert(out.end(), waves.begin(), waves.end());
+    if (out.size() < 2) out.push_back(output_plot(s));
+    if (out.size() > 2) out.resize(2);
+    return out;
+}
+
+void draw_pad(Canvas& c, const AppState& s, const DxLook& l, const Rect& r, int track) {
+    if (studio_synth_frog_model(s)) return visuals::frog(c, s, r.x, r.y, r.w, r.h);
+    // The 8 px margin is the touch pad's (studio_touch_canvas).
+    const int x = r.x + 8 + std::clamp(s.studioHarmonics, 0, 255) * (r.w - 17) / 255, y = r.y + r.h - 9 - std::clamp(s.studioTimbre, 0, 255) * (r.h - 17) / 255;
+    for (int i = 1; i < 4; ++i) {
+        c.fill_rect(r.x + 8 + i * (r.w - 16) / 4, r.y + 8, 1, r.h - 16, l.pal.panel);
+        c.fill_rect(r.x + 8, r.y + 8 + i * (r.h - 16) / 4, r.w - 16, 1, l.pal.panel);
+    }
+    c.stroke_rect(r.x, r.y, r.w, r.h, l.empty_ink());
+    c.fill_rect(r.x + 8, y, r.w - 16, 1, l.track(track));
+    c.fill_rect(x, r.y + 8, 1, r.h - 16, l.track(track));
+    c.fill_rect(x - 3, y - 3, 7, 7, ground_ink(l.pal));
+}
+
+}  // namespace
+
+// A value without what its slider already says: "27%", and "9" for "9 ticks".
+static std::string brief(std::string v) {
+    if (const size_t at = v.find(" tick"); at != std::string::npos) v.erase(at);
+    if (v.size() > 2 && v.compare(v.size() - 2, 2, " %") == 0) v.erase(v.size() - 2, 1);
+    return v;
+}
+
+bool draw_studio_dx(Canvas& c, const AppState& s) {
+    if (draw_studio_page_dx(c, s)) return true;
+    if (!studio_sheet_active(s)) return false;
+    const DxLook l = make_look(s.settings);
+    c.set_palette_font(l.pal.font);
+    const ThemeParts& p = theme_parts(l.kind);
+    const StudioLayout at = studio_layout(s);
+    const StudioSheet& sheet = at.sheet;
+    const bool advanced = s.studioPlace.advanced;
+    const int track = pointer_track(s), tint = std::max(0, track), cursor = studio_spot_at(s, at);
+
+    const auto* multi = studio::multi_engine_of(s.studioModel);
+    const std::string model = studio_model_text(s), preset = studio_preset_text(s);
+    SidebarInfo info = sidebar_info(s, -1);
+    info.subtitle = model;
+    if (advanced && at.tab == sheet.partTab && at.part < int(sheet.parts.size())) info.subtitle += "  " + sheet.parts[size_t(at.part)].name;
+    if (advanced) info.page = std::to_string(at.tab + 1) + " / " + std::to_string(sheet.tabs.size());
+    p.frame_full(c, l, "STUDIO " + hex2(s.currentInstrument), s.settings.navSongRelative ? track : -1, info);
+
+    // Settings of a part are in the part's colour.
+    const bool ofPart = advanced && at.tab == sheet.partTab && at.part < int(sheet.parts.size());
+    DxLook inPart = l;
+    if (ofPart) inPart.pal.track[0] = part_ink(at.part, int(sheet.parts.size()));
+
+    const int extra = studio_synth_page_count(s) - 5;
+    for (size_t i = 0; i < at.spots.size(); ++i) {
+        const StudioSpot& spot = at.spots[i];
+        const Rect& r = spot.r;
+        const bool here = int(i) == cursor;
+        if (spot.page >= 0) {
+            const int k = spot.row - 3, page = spot.page;
+            const StudioSheet::Setting* it = spot.setting >= 0 ? &sheet.settings[size_t(spot.setting)] : nullptr;
+            const std::string label = it ? it->label : studio_synth_control_label(s, k, page), value = brief(studio_synth_control_value(s, k, page));
+            const float level = float(std::clamp(studio_synth_control_level(s, k, page), 0, 255)) / 255.f;
+            const bool colour = it && it->part >= 0;
+            const DxLook& look = colour ? inPart : l;
+            const int ink = colour ? 0 : tint;
+            if (spot.kind == StudioSpotKind::MACRO) p.macro(c, look, label, value, r, level, here, ink);
+            else if (spot.kind == StudioSpotKind::CONTROL) p.control(c, look, label, value, r.x, r.y, r.w, level, here, ink);
+            else {
+                const bool toggle = page >= 1 && page <= extra && studio::synth_control_kind(s.studioModel, (page - 1) * 3 + k) == studio::ControlKind::SWITCH;
+                p.knob(c, look, label, value, r, level, toggle ? level >= .5f : -1, here, ink);
+            }
+        } else if (spot.kind == StudioSpotKind::TABS) {
+            if (spot.row == kStudioPartsRow && advanced) {
+                std::vector<DxPart> parts;
+                for (size_t n = 0; n < sheet.parts.size(); ++n)
+                    parts.push_back({sheet.parts[n].name, sheet.parts[n].on, sheet.parts[n].feeds, part_ink(int(n), int(sheet.parts.size()))});
+                p.part_row(c, l, parts, at.part, at.parts, here);
+            } else if (spot.row == kStudioPartsRow) p.tabs(c, l, {"Filter", "Amp", "XY pad"}, at.low, r.x, r.y, r.w, here, tint);
+            else if (advanced) p.tabs(c, l, sheet.tabs, at.tab, r.x, r.y, r.w, here, tint);
+            else {
+                std::vector<std::string> names;
+                int current = 0;
+                for (const auto& tab : kStudioMusicTabs) {
+                    if (tab.id == s.studioTab) current = int(names.size());
+                    names.push_back(tab.label);
+                }
+                p.tabs(c, l, names, current, r.x, r.y, r.w, here, tint);
+            }
+        } else if (spot.row == 0) p.field(c, l, "Slot", hex2(s.currentInstrument), r.x, r.y, r.w, r.h, here, tint);
+        else if (spot.row == 1) p.field(c, l, "Model", model, r.x, r.y, r.w, r.h, here, tint);
+        else if (spot.row == 2) p.field(c, l, "Preset", preset, r.x, r.y, r.w, r.h, here, tint);
+        else if (spot.row == kStudioEngineRow) p.field(c, l, multi ? multi->picker : "Engine", std::string(studio::engine_name(s.studioModel)) + studio::extra_mark(s.studioModel), r.x, r.y, r.w, r.h, here, tint);
+        else if (spot.row == kStudioAdvancedRow) p.button(c, l, advanced ? "Simple >" : "Advanced >", r.x, r.y, r.w, r.h, here, tint);
+        else if (spot.compare) p.button(c, l, s.studioSynthCompare.alternate ? "A / B" : "Set A", r.x, r.y, r.w, r.h, here, tint);
+        else p.button(c, l, s.studioConfirm ? "Replace?" : studio_synth_live(s) ? "Live" : "Apply", r.x, r.y, r.w, r.h, here, tint);
+    }
+
+    Rect pad;
+    if (studio_pad_rect(s, pad)) draw_pad(c, s, l, pad, tint);
+    else if (!advanced) p.plot(c, l, at.low == 0 ? instrument_filter(s) : instrument_envelope(s), at.plot, tint);
+    else if (at.plot.h > 0) {
+        const auto plots = plots_of(s, at);
+        const int gap = l.px(20), n = int(plots.size()), w = (at.plot.w + gap) / n - gap;
+        for (int i = 0; i < n; ++i) p.plot(c, ofPart ? inPart : l, plots[size_t(i)], {at.plot.x + i * (w + gap), at.plot.y, w, at.plot.h}, ofPart ? 0 : tint);
+    }
+
+    if (!advanced) {
+        const StudioSheet names = studio_sheet(s);
+        const auto group = [&](int page) {   // of its first setting
+            for (const auto& it : names.settings)
+                if (it.page == page) return it.part >= 0 ? names.parts[size_t(it.part)].name : names.tabs[size_t(it.tab)];
+            return std::string("Macros");
+        };
+        const auto name = [&](int page) {   // "Oscillators", then "Oscillators 2"
+            const std::string own = group(page);
+            int nth = 1;
+            for (int before = 0; before < page; ++before) nth += group(before) == own;
+            return nth > 1 ? own + " " + std::to_string(nth) : own;
+        };
+        const Rect& h = at.head;
+        const int right = extra > 0 ? p.next_tab(c, l, name((at.top + 1) % (extra + 1)), h.x + h.w, h.y, tint) - l.px(12) : h.x + h.w;
+        p.section(c, l, name(at.top), h.x, h.y + l.px(5), right - h.x, tint);
+        const Rect& last = at.spots.back().r;
+        const int x = last.x + last.w + l.px(16), end = DESIGN_W - l.px(24), y = last.y + l.px(6);
+        if (end - x > l.px(70)) {
+            const int bar = x + p.text(c, l, "Out", x, y, l.label_ink(), 12) + l.px(10);
+            p.value_bar(c, l, bar, y + l.px(4), end - bar, std::clamp(std::max(s.masterPeaks[0], s.masterPeaks[1]), 0.f, 1.f), tint);
+        }
+    }
+
+    // One line at the foot: what the Studio has to say, or the keys.
+    const char* missing = studio::folder_missing(s.studioModel);   // a data or ROM synth without its file
+    std::string line = !s.studioMessage.empty() ? s.studioMessage : missing ? missing : "";
+    const int y = l.px(460), room = DESIGN_W - l.px(48);
+    if (line.empty()) p.key_hints(c, l, !advanced ? "R PAGE  B STUDIO TAB  L HEAR" : ofPart ? "R TAB  B PART  L HEAR  B BACK" : "R TAB  L HEAR  B BACK", l.px(24), y);
+    else {
+        if (p.text_width(l, line, 12) > room) {
+            while (!line.empty() && p.text_width(l, line + "...", 12) > room) line.pop_back();
+            line += "...";
+        }
+        p.text(c, l, line, l.px(24), y, ground_ink(l.pal), 12);
+    }
+    return true;
+}
+
+}  // namespace pt::ui

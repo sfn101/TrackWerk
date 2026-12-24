@@ -5,6 +5,7 @@
 #include "songcore/groove_bank.h"
 #include "songcore/timing.h"
 #include "ui/helpers.h"
+#include "ui/style.h"
 
 namespace pt::ui {
 
@@ -29,8 +30,7 @@ void GrooveModule::draw(Canvas& c, int x, int y, const GrooveState& s) const {
     const songcore::Groove& groove = s.groove;
 
     c.surface_rect(x, y, WIDTH, HEIGHT, t.background);
-    c.panel_rect(x, y, WIDTH, ROW_HEIGHT + 3, t.rowEvery4th,
-                 with_alpha(t.textParam, .18f), 4);
+    style::title_ground(c, x, y, WIDTH, t);
 
     const int stepX = x + 10;
     const int tickX = x + 10 + 40;
@@ -48,12 +48,11 @@ void GrooveModule::draw(Canvas& c, int x, int y, const GrooveState& s) const {
 
     // ── Column header ────────────────────────────────────────────────────────────────────────────
     // Lit for the cursor's column.
-    c.draw_text("TIC", tickX, y + ROW_HEIGHT + 14 + TEXT_PADDING,
-                header_color(s.cursorColumn, GROOVE_COL_TICK, GROOVE_COL_TICK, t), CHAR_SPACING,
-                FONT_SCALE);
+    style::label(c, "TIC", tickX, y + style::BODY_TOP,
+                 header_color(s.cursorColumn, GROOVE_COL_TICK, GROOVE_COL_TICK, t));
 
     // ── 16 data rows ─────────────────────────────────────────────────────────────────────────────
-    const int dataStartY = y + ROW_HEIGHT + 14 + ROW_HEIGHT + TEXT_PADDING;
+    const int dataStartY = y + style::BODY_TOP + ROW_HEIGHT + TEXT_PADDING;
     const bool onGrid    = (s.cursorColumn == GROOVE_COL_TICK);
 
     for (int index = 0; index < 16; ++index) {
@@ -130,7 +129,7 @@ void GrooveModule::draw(Canvas& c, int x, int y, const GrooveState& s) const {
         int total = 0;
         for (int i = 0; i < 16; ++i) total += std::max(groove.steps[static_cast<size_t>(i % activeLen)], 0);
         if (total > 0) {
-            c.draw_label("1 BAR  /  16 STEPS", barX, barY - 18, t.textParam, 11);
+            style::small(c, "1 BAR  /  16 STEPS", barX, barY - 18, t.textParam);
             int acc = 0;
             for (int i = 0; i < 16; ++i) {
                 const int step = i % activeLen;

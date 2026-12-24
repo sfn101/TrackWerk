@@ -630,12 +630,10 @@ void SampleEditorModule::draw(Canvas& c, int x, int y, const SampleEditorState& 
     if (s.showConfirmClose) draw_confirm_dialog(c, x, y, t);
 }
 
-void SampleEditorModule::draw_cell(Canvas& c, int x, int y, int w, const Cell& cell, const SampleEditorState& s,
-                                   const Theme& t, bool active) {
-    const auto field = [&](const std::string& label, const std::string& value) {
-        sample_field(c, x, y, w, label, value, active, t, 2);
-    };
-    const auto button = [&](const std::string& label) { sample_button(c, x, y, w, label, active, t, 2); };
+SampleEditorModule::CellText SampleEditorModule::cell_text(const Cell& cell, const SampleEditorState& s) {
+    CellText out;
+    const auto field = [&](const std::string& label, const std::string& value) { out = {label, value, false}; };
+    const auto button = [&](const std::string& label) { out = {label, "", true}; };
     const auto secs = [&](int64_t frames) { return time_text(frames, s.sampleRate); };
     switch (cell.row) {
         case -1: {
@@ -645,33 +643,33 @@ void SampleEditorModule::draw_cell(Canvas& c, int x, int y, int w, const Cell& c
                 std::string list = hex2(static_cast<int>(sorted.size())) + " OF " + hex2(s.slice_index_ceiling() + 1) + ":";
                 for (const int k : sorted) list += " " + hex2(k);
                 field("PICKED", list);
-                return;
+                return out;
             }
             int64_t a = s.selectionStart, b = s.selectionEnd;
             if (cell.col == SHOW_SLICE_LENGTH) s.slice_bounds(s.sliceIndex, a, b);
             field("LENGTH", secs(std::max<int64_t>(b - a, 0)));
-            return;
+            return out;
         }
         case 1:
             if (cell.col == 0) field("ZOOM", s.zoom_display());
             else if (cell.col == 1) field("SOURCE", s.hasStereoData ? at(source_values(), s.sourceMode)
                                                     : s.foldedStereo ? "MONO (L=R)" : "MONO");
             else field("RATE", at(rate_values(), s.rateMode));
-            return;
+            return out;
         case 2:
             if (cell.col == 0) field("PITCH", (s.pitchSemitones >= 0 ? "+" : "") + std::to_string(s.pitchSemitones));
             else if (cell.col == 1) field("FIT TO", at(duration_values(), s.durationIndex));
             else field("BIT", std::to_string(s.bitDepth));
-            return;
+            return out;
         case 8:
             field(cell.col == 0 ? "START" : "END", secs(cell.col == 0 ? s.selectionStart : s.selectionEnd));
-            return;
+            return out;
         case 9:
             if (cell.col == 0) button("FIT");
             else if (cell.col == 2) button("ALL");
             else if (cell.col == 3) field("SNAP", s.snapEnabled ? "ON" : "OFF");
             else field("WAVE", std::to_string(1 << std::clamp(s.waveformGain, 0, 3)) + "X");
-            return;
+            return out;
         case 10:
             if (cell.col == 0) field("MODE", at(slice_methods(), s.sliceMethod));
             else if (s.sliceMethod == SLICE_DIVIDE) field("PARTS", hex2(s.sliceDivisions));
@@ -681,7 +679,7 @@ void SampleEditorModule::draw_cell(Canvas& c, int x, int y, int w, const Cell& c
             else if (cell.col == 1) field("SENS", hex2(s.sliceSensitivity));
             else if (cell.col == 2) field("TYPE", at(slice_types(), s.sliceType));
             else field("HITS", s.sliceCount > 0 ? hex2(s.sliceCount) : "--");
-            return;
+            return out;
         case 11:
             if (cell.col == 0) {
                 std::string index = hex2(s.sliceIndex);
@@ -699,41 +697,56 @@ void SampleEditorModule::draw_cell(Canvas& c, int x, int y, int w, const Cell& c
                 const int pan = s.slice_setting(s.sliceIndex).pan;
                 field("SLICE PAN", pan < 0 ? "--" : hex2(pan));
             } else button(cell.col == 2 ? "CLEAR MARKS" : "TO PHRASE");
-            return;
+            return out;
         case 12: {
             static const char* const tools[] = {"ADD MARK", "REMOVE MARK", "SEL SLICE", "SEL ALL", "TO INST", "FIND HITS"};
             button(cell.col == FIND_HITS_COL && s.hitReview.open ? "APPLY HITS" : tools[std::clamp(cell.col, 0, 5)]);
-            return;
+            return out;
         }
-        case 13: button(at(ops_row1(), cell.col)); return;
-        case 14: button(cell.col == REDO_COL ? "REDO" : at(ops_row2(), cell.col)); return;
+        case 13: button(at(ops_row1(), cell.col)); return out;
+        case 14: button(cell.col == REDO_COL ? "REDO" : at(ops_row2(), cell.col)); return out;
         case 15:
             if (cell.col == XFADE_COL) field("XFADE", std::to_string(at_int(xfade_ms(), s.xfadeIndex)) + " ms");
             else button(at(ops_row3(), cell.col));
-            return;
+            return out;
         case 16:
             if (cell.col == 0) field("EFFECT", at(fx_types(), s.fxType));
             else if (cell.col == 2) button("APPLY");
             else if (s.fxType == FX_EQ) field("EQ SLOT", s.fxEqSlot >= 0 ? hex2(s.fxEqSlot) + " >" : "-- >");
             else if (s.fxType == FX_SYNC) field("SYNC", at(sync_types(), s.syncType));
             else field("AMOUNT", hex2(s.fxValue));
-            return;
+            return out;
         case 18:
             field("NAME", s.sampleName.empty() ? "UNTITLED" : s.sampleName);
-            return;
+            return out;
         case PICK_ROW:
             button(cell.col == 0 ? "PICK SLICES" : "CLEAR PICKS");
-            return;
+            return out;
         case 19:
             if (cell.col == 3 && s.sliceMethod != SLICE_OFF)
                 button(s.chopReview.open() ? (s.chopReview.single ? "EXPORT ONE" : "EXPORT ALL") : "CHOP TO FILES");
             else if (cell.col >= 3) button("RECORD");
             else if (cell.col == 2 && s.overwriteArmed) button("A: OVERWRITE");
             else button(cell.col == 0 ? "LOAD" : cell.col == 1 ? "SAVE" : "OVERWRITE");
-            return;
+            return out;
         default:
-            return;
+            break;
     }
+    return out;
+}
+
+void SampleEditorModule::draw_cell(Canvas& c, int x, int y, int w, const Cell& cell, const SampleEditorState& s,
+                                   const Theme& t, bool active) {
+    const CellText text = cell_text(cell, s);
+    if (text.button) sample_button(c, x, y, w, text.label, active, t, 2);
+    else if (!text.label.empty()) sample_field(c, x, y, w, text.label, text.value, active, t, 2);
+}
+
+std::string SampleEditorModule::wave_message(const SampleEditorState& s) {
+    if (!s.toolMessage.empty()) return s.toolMessage;
+    if (s.chopReview.open()) return "UP: ALL  DOWN: ONE  A: EXPORT  B: BACK";
+    if (s.hitReview.open) return std::to_string(s.hitReview.hits.size()) + " SUGGESTED CUTS / A APPLY / B CANCEL";
+    return "";
 }
 
 void SampleEditorModule::draw_waveform(Canvas& c, int x, int y, int width, int height,
@@ -831,11 +844,8 @@ void SampleEditorModule::draw_waveform(Canvas& c, int x, int y, int width, int h
     else
         std::snprintf(detail, sizeof(detail), "LEN %s   STEP %.1f ms", time_text(selected, s.sampleRate).c_str(), stepMs);
     c.fill_rect(wfLeft + 1, y + height - 18, width - 2, 1, with_alpha(t.textParam, .13f));
-    std::string message = s.toolMessage.empty() ? detail : s.toolMessage;
-    if (s.toolMessage.empty() && s.hitReview.open)
-        message = std::to_string(s.hitReview.hits.size()) + " SUGGESTED CUTS / A APPLY / B CANCEL";
-    if (s.toolMessage.empty() && s.chopReview.open())
-        message = "UP: ALL  DOWN: ONE  A: EXPORT  B: BACK";
+    std::string message = wave_message(s);
+    if (message.empty()) message = detail;
     const Argb messageInk = (s.hitReview.open || s.chopReview.open()) ? 0xffffc166 :
                             s.toolMessage.empty() ? t.textParam : t.textTitle;
     if (width < waveform_w())
@@ -1323,12 +1333,6 @@ constexpr int STRETCH_BOX_H =
 static_assert(STRETCH_BOX_Y + STRETCH_BOX_H + MODAL_BORDER - 1 <= DESIGN_H,
               "the TSTRETCH box runs off the bottom of the screen");
 
-std::string pad3(int v) {
-    char buf[8];
-    std::snprintf(buf, sizeof(buf), "%03d", std::clamp(v, 0, 999));
-    return std::string(buf);
-}
-
 /** PITCH as row 2 shows it: "+0", "+7", "-12". */
 std::string signed_semitones(int v) { return (v >= 0 ? "+" : "") + std::to_string(v); }
 
@@ -1343,6 +1347,16 @@ std::string stretch_value(const SampleEditorState& s, StretchCell cell, int song
 }
 
 }  // namespace
+
+std::vector<StretchRow> stretch_rows(const SampleEditorState& s, int song_tempo) {
+    std::vector<StretchRow> rows;
+    for (const StretchLine& line : STRETCH_LINES) {
+        if (line.label == nullptr) continue;
+        const int bpm = s.source_bpm();
+        rows.push_back({line.label, line.cell >= 0 ? stretch_value(s, static_cast<StretchCell>(line.cell), song_tempo) : bpm > 0 ? pad3(bpm) : "---", line.cell});
+    }
+    return rows;
+}
 
 StretchCell stretch_step(StretchCell from, int d_row, int d_col) {
     const bool onButtons = (from == StretchCell::PREVIEW || from == StretchCell::APPLY);

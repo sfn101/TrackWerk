@@ -497,4 +497,34 @@ void harmony_draw(Canvas& c, const AppState& s) {
                  18, 443, muted, 12);
     c.draw_label("D-pad: Edit   Slot: hold A to hear, L to lock   Select: Help", 18, 461, t.textTitle, 12);
 }
+
+std::string harmony_degree(const AppState& s, int slot) { return degree(s.project, s.harmony.key, s.harmony.slots[size_t(slot)]); }
+std::string harmony_root(int note) { return kNotes[wrap(note, 12)]; }
+std::string harmony_chord(const AppState& s, int slot) {
+    const auto& at = s.harmony.slots[size_t(slot)];
+    return harmony_root(at.note) + " " + chord_name(s.project, at.chord);
+}
+void harmony_notes(const AppState& s, int slot, int out[4]) {
+    voicing(s.project, s.harmony.slots[size_t(slot)].chord, out);
+    for (int i = 0; i < 4; ++i) out[i] += s.harmony.slots[size_t(slot)].note;
+}
+const char* harmony_row_label(int row) { return kRows[row]; }
+std::string harmony_row_value(const AppState& s, int row) {
+    const auto& h = s.harmony;
+    const auto& slot = h.slots[size_t(h.slot)];
+    switch (row) {
+        case 0: return kNotes[h.key];
+        case 1: return kStyles[h.style];
+        case 2: return kRecipes[h.style][h.preset].name;
+        case 3: return s.project && h.instrument >= 0 && h.instrument < int(s.project->instruments.size())
+                           ? hex2(h.instrument) + " " + s.project->instruments[size_t(h.instrument)].name : "NONE LOADED";
+        case 4: return std::to_string(h.count) + " chords";
+        case 5: return std::to_string(h.slot + 1);
+        case 6: return root_name(slot.note);
+        case 7: return chord_name(s.project, slot.chord);
+        case 8: return songcore::chord_layout_name(slot.chord);
+        case 9: return h.strum ? std::to_string(h.strum) + " ticks" : "Off";
+        default: return "";
+    }
+}
 }

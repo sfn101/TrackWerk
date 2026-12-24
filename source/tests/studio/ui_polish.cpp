@@ -5,6 +5,7 @@
 #include "audio-engine.h"
 #include "songcore/host.h"
 #include "songcore/project_io.h"
+#include "ui/style.h"
 #include "ui/color_space.h"
 #include "ui/helpers.h"
 #include "ui/layout.h"
@@ -49,6 +50,8 @@ int main() {
     assert(host.push_project(songcore::serialize_project(p)));
 
     AppState s;
+
+    s.settings.look = LOOK_OLD;
     s.project = &host.edit_project();
     s.currentScreen = ScreenType::PHRASE;
     s.currentPhrase = 0;
@@ -66,7 +69,7 @@ int main() {
         // rows just played, rows 0..3 and 7..F do not change.
         const auto scene_layout_of = scene_layout(s.theme);
         const int editorX = scene_layout_of.railLeft ? 131 : 10, editorY = scene_layout_of.scopeBottom ? 6 : 82;
-        const int rowY = editorY + ROW_HEIGHT + 14 + ROW_HEIGHT + 6 * ROW_HEIGHT;
+        const int rowY = editorY + style::BODY_TOP + ROW_HEIGHT + 6 * ROW_HEIGHT;
         assert(differing(idle, playing, editorX, rowY, 499, ROW_HEIGHT) > 499 * ROW_HEIGHT / 3);
         assert(differing(idle, playing, editorX, rowY - 6 * ROW_HEIGHT, 499, 4 * ROW_HEIGHT) == 0);
         assert(differing(idle, playing, editorX, rowY - 2 * ROW_HEIGHT, 499, 2 * ROW_HEIGHT) > 0);
@@ -112,7 +115,8 @@ int main() {
 
     // ── Scene animations ────────────────────────────────────────────────────────────────────────
     // RASTER bars and the CRACK INTRO scroller move in the scope strip, the VECTOR cube in the rail —
-    // only while playing. Stopped, the clock changes nothing on screen.
+    // only while playing, and only with MOTION on SHOW. Stopped, the clock changes nothing on screen.
+    s.settings.motion = MOTION_SHOW;
     for (int scene : {0, 4, 8, 12, 16, 20, 24, 28}) {
         s.theme = scene_preset(scene, VisualizerType::SCOPE);
         const auto sl = scene_layout(s.theme);
@@ -178,42 +182,46 @@ int main() {
 
     // ── Appearance > Motion ─────────────────────────────────────────────────────────────────────
     {
-        // Saved only when OFF: a default settings.json stays byte-identical; OFF survives a reload.
+        // Saved only when not CALM; OFF survives a reload; the old ON / OFF becomes CALM / OFF.
         const auto dir = std::filesystem::temp_directory_path() / "trackwerk-ui-polish-motion";
         std::filesystem::remove_all(dir);
         std::filesystem::create_directories(dir);
         StdFileSystem fs((dir / "data").string());
         SettingsValues v; const Theme th = scene_preset(12, VisualizerType::SCOPE);
         assert(save_settings(fs, v, th));
-        std::string blob; assert(fs.read_file(fs.settings_path(), blob) && blob.find("sceneMotion") == std::string::npos);
-        v.sceneMotion = false; assert(save_settings(fs, v, th));
-        SettingsValues back; Theme tb; assert(load_settings(fs, back, tb) && !back.sceneMotion);
-        back.sceneMotion = true; assert(save_settings(fs, back, tb));
-        SettingsValues again; assert(load_settings(fs, again, tb) && again.sceneMotion);
+        std::string blob; assert(fs.read_file(fs.settings_path(), blob) && blob.find("otion\"") == std::string::npos);
+        v.motion = MOTION_OFF; assert(save_settings(fs, v, th));
+        SettingsValues back; Theme tb; assert(load_settings(fs, back, tb) && back.motion == MOTION_OFF);
+        back.motion = MOTION_CALM; assert(save_settings(fs, back, tb));
+        SettingsValues again; assert(load_settings(fs, again, tb) && again.motion == MOTION_CALM);
+        for (const auto& [old, want] : {std::pair{"{\"sceneMotion\":false}", int(MOTION_OFF)}, std::pair{"{\"sceneMotion\":true}", int(MOTION_CALM)},
+                                        std::pair{"{\"motion\":9}", int(MOTION_SHOW)}}) {
+            assert(fs.write_file(fs.settings_path(), old));
+            SettingsValues from; assert(load_settings(fs, from, tb) && from.motion == want);
+        }
         std::filesystem::remove_all(dir);
 
         // The Appearance row toggles it through the real Studio input (A + Right on row 3).
-        AppState a; a.project = &host.edit_project(); a.theme = th;
+        AppState a; a.project = &host.edit_project(); a.theme = th; a.settings.look = LOOK_OLD;
         open_studio_appearance(a); a.studioRow = 3;
         StdFileSystem nofs((std::filesystem::temp_directory_path() / "trackwerk-ui-polish-none").string());
         auto press = [&](Button b, ButtonAction act, ButtonMods m = {}) { studio_button({b, act, m}, a, host, *engine, nofs); };
         ButtonMods held; held.a = true;
-        assert(a.settings.sceneMotion);
-        // Codex round 2: a held D-pad auto-repeats PRESSED. Right means OFF and stays OFF through any
-        // number of repeats; Left means ON likewise.
-        for (const auto& [button, expected] : {std::pair{Button::DPAD_RIGHT, false}, std::pair{Button::DPAD_LEFT, true},
-                                               std::pair{Button::DPAD_LEFT, true}, std::pair{Button::DPAD_RIGHT, false}}) {
+        assert(a.settings.motion == MOTION_CALM);
+        // Codex round 2: a held D-pad auto-repeats PRESSED. Right ends on SHOW and stays there
+        // through any number of repeats; Left ends on OFF likewise.
+        for (const auto& [button, expected] : {std::pair{Button::DPAD_RIGHT, int(MOTION_SHOW)}, std::pair{Button::DPAD_LEFT, int(MOTION_OFF)},
+                                               std::pair{Button::DPAD_LEFT, int(MOTION_OFF)}, std::pair{Button::DPAD_RIGHT, int(MOTION_SHOW)}}) {
             press(Button::A, ButtonAction::PRESSED);
             for (int repeat = 0; repeat < 4; ++repeat) {
                 press(button, ButtonAction::PRESSED, held);
-                assert(a.settings.sceneMotion == expected);
             }
             press(button, ButtonAction::RELEASED, held); press(Button::A, ButtonAction::RELEASED);
-            assert(a.settings.sceneMotion == expected);
+            assert(a.settings.motion == expected);
         }
 
         // OFF: a playing tracker on every Scene is still over time (the playing row stays marked).
-        s.settings.sceneMotion = false;
+        s.settings.motion = MOTION_OFF;
         for (int scene = 0; scene < kSceneCount; scene += 4) {
             s.theme = scene_preset(scene, VisualizerType::SCOPE);
             auto frame = [&](uint64_t ms) {
@@ -225,7 +233,7 @@ int main() {
             Canvas p1, p2; draw_scene_picker(p1, scene, theme_default(), 0); draw_scene_picker(p2, scene, theme_default(), 0);
             assert(differing(p1, p2, 0, 0, DESIGN_W, DESIGN_H) == 0);
         }
-        s.settings.sceneMotion = true; s.isPlaying = false; for (auto& h : s.playheads) h = {};
+        s.settings.motion = MOTION_SHOW; s.isPlaying = false; for (auto& h : s.playheads) h = {};
     }
 
     // ── Navigation map ──────────────────────────────────────────────────────────────────────────
@@ -324,6 +332,7 @@ int main() {
     // the picture, and a classic theme keeps its REV/DEL and MOD label face.
     {
         AppState d;
+        d.settings.look = LOOK_OLD;
         d.project = &host.edit_project();
         auto& proj = host.edit_project();
         auto& mods = proj.instruments[0].modSlots;

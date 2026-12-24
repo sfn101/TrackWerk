@@ -6,6 +6,7 @@
 #include <cstdlib>
 
 #include "ui/helpers.h"
+#include "ui/style.h"
 
 namespace pt::ui {
 
@@ -259,9 +260,6 @@ void EqModule::draw(Canvas& c, int x, int y, const EqState& s) {
 
 void EqModule::draw_header(Canvas& c, int x, int y, const EqState& s) const {
     const Theme& t  = s.theme;
-    const int    hY = y + 3;
-
-    c.draw_text("EQ " + songcore::hex2(s.slotIndex), x + 10, hY, t.textTitle, CHAR_SPACING, FONT_SCALE);
 
     std::string caller;
     switch (s.caller.kind) {
@@ -271,7 +269,7 @@ void EqModule::draw_header(Canvas& c, int x, int y, const EqState& s) const {
         case EqCallerContext::Kind::INSTRUMENT:       caller = "INST " + songcore::hex2(s.caller.instrId); break;
         case EqCallerContext::Kind::SAMPLE_EDITOR_FX: caller = "SAMPLE"; break;
     }
-    c.draw_text(caller, x + 10 + 8 * CHAR_W, hY, t.textParam, CHAR_SPACING, FONT_SCALE);
+    style::title_bar(c, x, y, WIDTH, "EQ " + songcore::hex2(s.slotIndex), t, caller);
 }
 
 void EqModule::draw_visualization(Canvas& c, int x, int y, const EqState& s) {
@@ -326,9 +324,9 @@ void EqModule::draw_visualization(Canvas& c, int x, int y, const EqState& s) {
         const int fx = freq_to_pixel(m.hz);
         // A guide, not ink: not held to a contrast floor.
         c.fill_rect(x + fx, vy, 1, VIS_H, t.rowEvery4th);
-        const int w  = Canvas::text_width(m.label, CHAR_SPACING, 2);
+        const int w  = style::small_w(m.label);
         const int tx = (fx <= 0) ? x + fx + LABEL_GAP : x + fx - LABEL_GAP - w;
-        c.draw_text(m.label, tx, vy + 3, t.eqTxt, CHAR_SPACING, 2);
+        style::small(c, m.label, tx, vy + 3, t.eqTxt);
     }
 
     // ── The response curve ───────────────────────────────────────────────────────────────────────
@@ -349,12 +347,11 @@ void EqModule::draw_visualization(Canvas& c, int x, int y, const EqState& s) {
 
         int curveY[WIDTH];
         for (int xi = 0; xi < WIDTH; ++xi) curveY[xi] = db_to_pixel(curveCacheDb_[xi]);
-        // ⚠️ The accent, thicker than every reference mark: the one thing being edited, legible on
-        // top of the 0 dB line and the spectrum outline.
-        stroke_column_curve(c, x, vy, curveY, WIDTH, t.rowCursor, 3, VIS_H);
+        // ⚠️ Thicker than every reference mark: legible on top of the 0 dB line and the spectrum outline.
+        stroke_column_curve(c, x, vy, curveY, WIDTH, t.vizWave, 3, VIS_H);
     }
 
-    c.fill_rect(x, vy + VIS_H, WIDTH, 1, t.vizCenterLine);  // separator
+    c.stroke_rect(x, vy, WIDTH, VIS_H + 1, t.textEmpty);
 }
 
 void EqModule::draw_editor(Canvas& c, int x, int y, const EqState& s) const {

@@ -80,6 +80,14 @@ inline int midi_offset_in_force(const SettingsValues& s, int autoOffsetMs) {
     return autoOffsetMs < -99 ? -99 : (autoOffsetMs > 99 ? 99 : autoOffsetMs);
 }
 
+// What a row says, in every look; and the line about the cursor's row ("" = nothing to say).
+struct MidiRowText {
+    const char* label;
+    std::string value;
+};
+MidiRowText midi_row_text(MidiRow row, const MidiState& s);
+std::string midi_row_hint(const MidiState& s);
+
 struct MidiInputResult {
     bool projectModified = false;   // PROG CHG — dirties the song
     bool deviceChanged   = false;   // OUTPUT — the dispatcher (re)opens a port

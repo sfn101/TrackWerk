@@ -1,0 +1,129 @@
+#include "ui/parts_dx.h"
+
+#include <algorithm>
+#include <utility>
+
+#include "ui/helpers.h"
+#include "ui/look_dx.h"
+#include "ui/song_pointer.h"
+
+namespace pt::ui {
+
+Dx dx_begin(Canvas& c, const AppState& s) {
+    const DxLook l = make_look(s.settings);
+    c.set_palette_font(l.pal.font);
+    if (l.pal.font == FONT_DEFAULT) c.set_font_style(7);   // the themes' own letters, as their title line sets them
+    return {c, l, theme_parts(l.kind)};
+}
+
+SidebarInfo top_line(const AppState& s, const std::string& subtitle) {
+    SidebarInfo si;
+    si.subtitle = subtitle;
+    si.playing = s.isPlaying;
+    si.screen = -1;
+    if (!s.project) return si;
+    si.tempo = s.project->tempo;
+    si.currentTrack = std::clamp(pointer_track(s), -1, 7);
+    return si;
+}
+
+std::string dx_subtitle(const Dx& d, const AppState& s, const std::string& title, int track, const std::string& text) {
+    const int left = d.width(title, 26) + 18 + (track >= 0 ? d.width("T" + std::to_string(track + 1), 26) + 18 : 0);
+    const int right = 110 + 8 + d.width("BPM") + d.width(std::to_string(s.project ? s.project->tempo : 120), 18);
+    return dx_fit(d, text, DESIGN_W - 2 * 24 - left - right, 12);
+}
+
+std::string dx_fit(const Dx& d, const std::string& s, int w, int size, bool head) {
+    if (d.width(s, size) <= w) return s;
+    // Whole UTF-8 characters only: a continuation byte goes with the one before it.
+    std::string t = s;
+    const auto tail = [](char ch) { return (static_cast<unsigned char>(ch) & 0xC0) == 0x80; };
+    while (!t.empty() && d.width(head ? ".." + t : t + "..", size) > w) {
+        if (head) {
+            t.erase(0, 1);
+            while (!t.empty() && tail(t[0])) t.erase(0, 1);
+        } else {
+            while (!t.empty() && tail(t.back())) t.pop_back();
+            if (!t.empty()) t.pop_back();
+        }
+    }
+    return t.empty() ? t : head ? ".." + t : t + "..";
+}
+
+void dx_label(const Dx& d, const std::string& s, int x, int y, int w, int h, Argb ink, int align, int size) {
+    const std::string t = dx_fit(d, s, w, size);
+    if (t.empty()) return;
+    const int tw = d.width(t, size);
+    d.text(t, x + (align == 0 ? 0 : align == 1 ? (w - tw) / 2 : w - tw), y + (h - (size < 15 ? 10 : 15) * d.l.size) / 2, ink, size);
+}
+
+void dx_button(const Dx& d, const std::string& s, int x, int y, int w, int h, bool cursor, Argb fill) {
+    if (cursor) d.c.fill_rect(x, y, w, h, fill), d.c.mark_focus(x, y, w, h);
+    else d.c.stroke_rect(x, y, w, h, d.l.label_ink());
+    dx_label(d, s, x + 4, y, w - 8, h, cursor ? d.l.ink_on(fill) : d.ink(), 1);
+}
+
+int dx_tabs(const Dx& d, const std::vector<std::string>& names, int open, int x, int y, int w, Argb mark) {
+    int tx = x + 12;
+    for (size_t i = 0; i < names.size(); ++i) {
+        const bool on = static_cast<int>(i) == open;
+        const int tw = d.text(names[i], tx, y, on ? d.ink() : d.l.label_ink());
+        if (on) d.c.fill_rect(tx, y + 14, tw, 3, mark);
+        tx += tw + 26;
+    }
+    d.c.fill_rect(x, y + 17, w, 1, d.l.empty_ink());
+    return 18;
+}
+
+void dx_more(const Dx& d, int first, int shown, int total, int right, int topY, int bottomY) {
+    const auto tab = [&](int n, char dir, int y) {
+        const std::string t = std::to_string(n);
+        d.p.scroll_tab(d.c, d.l, t, dir, right - d.width(t) - 28, y);   // 28: the arrow and the tab's margins
+    };
+    if (first > 0) tab(first, '^', topY);
+    if (first + shown < total) tab(first + shown + 1, 'v', bottomY);
+}
+
+void dx_value(const Dx& d, const std::string& s, int x, int y, int w, bool cursor, Argb ink, int track) {
+    const std::string t = dx_fit(d, s, w - 6);
+    if (cursor) {
+        d.c.fill_rect(x - 6, y + 1, d.width(t) + 12, 20, d.l.track(track));
+        d.c.mark_focus(x - 6, y + 1, d.width(t) + 12, 20);   // the First Beat card keeps clear of it
+    }
+    d.text(t, x, y + 6, cursor ? d.l.ink_on(d.l.track(track)) : ink);
+}
+
+Rect dx_card(const Dx& d, int w, int h, const std::string& title) {
+    draw_modal_backdrop(d.c);
+    const Rect r{(DESIGN_W - w) / 2, (DESIGN_H - h) / 2, w, h};
+    d.p.dialog(d.c, d.l, r, dx_fit(d, title, w - 32, 18));
+    return {r.x + 16, r.y + 42, w - 32, h - 58};
+}
+
+void dx_key(const Dx& d, const std::string& s, int x, int y, int w, int h, bool cursor, int size, int track) {
+    const Argb fill = cursor ? d.l.track(track) : d.l.pal.ground;
+    d.c.fill_rect(x, y, w, h, fill);
+    dx_label(d, s, x + 4, y, w - 8, h, cursor ? d.l.ink_on(fill) : d.ink(), 1, size);
+}
+
+void dx_question(const Dx& d, const std::string& question, const std::vector<std::string>& answers, int on) {
+    int answersW = -10;
+    for (const std::string& a : answers) answersW += d.width(a) + 34;
+    const Rect r = dx_card(d, std::clamp(std::max(d.width(question), answersW) + 32, 300, DESIGN_W - 20), 132, "CONFIRM");
+    dx_label(d, question, r.x, r.y, r.w, 24, d.l.pal.text);
+    int x = r.x;
+    for (size_t i = 0; i < answers.size(); ++i) {
+        const int w = d.width(answers[i]) + 24;
+        dx_key(d, answers[i], x, r.y + 44, w, 28, static_cast<int>(i) == on);
+        x += w + 10;
+    }
+}
+
+std::string dx_keys(std::string s) {
+    for (const auto& [arrow, word] : {std::pair<const char*, const char*>{"\xE2\x86\x90", "LEFT"}, {"\xE2\x86\x92", "RIGHT"},
+                                      {"\xE2\x86\x91", "UP"}, {"\xE2\x86\x93", "DOWN"}})
+        for (size_t at; (at = s.find(arrow)) != std::string::npos;) s.replace(at, 3, word);
+    return s;
+}
+
+}  // namespace pt::ui

@@ -5,6 +5,7 @@
 
 #include "ui/fx_preset_bank.h"
 #include "ui/helpers.h"
+#include "ui/style.h"
 #include <cstdint>
 #include <cmath>
 
@@ -242,8 +243,7 @@ void EffectModule::draw(Canvas& c, int x, int y, const EffectState& s) const {
     const Theme& t = s.theme;
 
     c.surface_rect(x, y, WIDTH, HEIGHT, t.background);
-    c.panel_rect(x, y, WIDTH, ROW_HEIGHT + 3, t.rowEvery4th,
-                 with_alpha(t.textParam, .18f), 4);
+    style::title_ground(c, x, y, WIDTH, t);
 
     // Where every row and header lands, in one walk.
     const EffectsLayout lay = effects_layout();
@@ -251,7 +251,7 @@ void EffectModule::draw(Canvas& c, int x, int y, const EffectState& s) const {
     // The lines scroll under the title, following the cursor row.
     c.draw_text("EFFECTS", x + LABEL_X[0], y + TEXT_PADDING, t.textTitle, CHAR_SPACING, FONT_SCALE);
 
-    const int firstLineY = y + TEXT_PADDING + ROW_HEIGHT + 14;   // the gap SETTINGS leaves too
+    const int firstLineY = y + TEXT_PADDING + style::BODY_TOP;   // the gap SETTINGS leaves too
     const int viewportH  = HEIGHT - (firstLineY - y);
     // A line's cursor cell starts TEXT_PADDING above its text, so the last one ends that much short
     // of a whole row.
@@ -287,14 +287,9 @@ void draw_send_editor(Canvas& c, const SendEditorState& s, const songcore::Proje
     const int           BOX_Y = (DESIGN_H - BOX_H) / 2;
 
     draw_modal_backdrop(c);
-    draw_modal_box(c, BOX_X, BOX_Y, BOX_W, BOX_H, t);
+    style::dialog(c, BOX_X, BOX_Y, BOX_W, BOX_H, SECTION_NAMES[section], t);
 
-    // `text_width` drops the trailing gap; the run's advance centres it.
-    const std::string title = SECTION_NAMES[section];
-    const int         textY = BOX_Y + CONTENT_PAD + TEXT_PADDING;
-    c.draw_text(title, BOX_X + (BOX_W - static_cast<int>(title.size()) * CHAR_W) / 2, textY,
-                t.textTitle, CHAR_SPACING, FONT_SCALE);
-
+    const int textY = BOX_Y + CONTENT_PAD + TEXT_PADDING;
     EffectState es{project};
     es.cursorRow = s.cursorRow;
     es.theme     = t;

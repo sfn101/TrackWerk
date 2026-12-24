@@ -38,6 +38,7 @@ void draw_filter(Canvas& c, int x, int y, int w, int h, int type, float cutoff, 
 void draw_lfo(Canvas& c, int x, int y, int w, int h, int shape, float phase, const std::string& title, const Theme& t);
 
 enum class Wave { SINE, TRIANGLE, SAW, RAMP, SQUARE, PULSE, NARROW, NOISE, SHARK };
+float wave_point(Wave w, float phase);   // -1..1, phase 0..1
 Wave wave_from_name(const std::string& name);   // "Triangle", "Saw", "Wide pulse"...
 void draw_wave(Canvas& c, int x, int y, int w, int h, Wave wave, const std::string& title, const Theme& t);
 
@@ -57,7 +58,7 @@ void draw_dx7_scaling(Canvas& c, int x, int y, int w, int h, int breakPoint, int
 
 // ── the XY pad ──────────────────────────────────────────────────────────────────────────────────
 // X is macro A, Y macro B (0..255, up is more). The dot glides (Canvas::tween); with motion a ring breathes.
-void draw_xy_pad(Canvas& c, int x, int y, int w, int h, int a, int b, uint64_t ms, bool motion, const std::string& hint, const Theme& t);
+void draw_xy_pad(Canvas& c, int x, int y, int w, int h, int a, int b, const std::string& hint, const Theme& t);
 
 // ── the big animation ───────────────────────────────────────────────────────────────────────────
 struct SceneInput {

@@ -1,6 +1,7 @@
 #include "ui/modules/qwerty_keyboard.h"
 
 #include "ui/helpers.h"
+#include "ui/style.h"
 
 #include <algorithm>
 
@@ -196,34 +197,31 @@ std::string trimmed_text(const QwertyKeyboardState& s) {
 
 void QwertyKeyboardOverlay::draw(Canvas& c, const QwertyKeyboardState& s, const Theme& t) const {
     const Canvas::OriginScope inMiddle(c, wide_dx());   // a 640-wide dialog, in the middle
-    constexpr int FS    = 4;                  // 20×20px keys, the one place the font goes big
-    constexpr int CS    = 3;
-    constexpr int CHARW = 5 * FS + CS;        // 23px per char slot
+    constexpr int FS    = FONT_SCALE;
+    constexpr int CS    = CHAR_SPACING;
+    constexpr int CHARW = CHAR_W;
+    constexpr int INK   = (26 - 5 * FS) / 2;  // a glyph, centred in its cell
     constexpr int CELLH = 26;
     constexpr int CELLW = 46;                 // innerW 460 / 10 keys
     constexpr int ROWGAP = 4;
 
     // The fill: the border grows outward from it (helpers.h).
     constexpr int BOXW = 470;
-    const     int BOXH = s.sampleMode < 0 ? 228 : 258;
     constexpr int BOXX = (DESIGN_W_4_3 - BOXW) / 2;
-    const     int BOXY = (DESIGN_H - BOXH) / 2;
     constexpr int INNERX = BOXX + 5;
     constexpr int INNERW = BOXW - 10;
 
     // The backdrop dims everything behind; the shell dims the letterbox alike.
     draw_modal_backdrop(c);
-    draw_modal_box(c, BOXX, BOXY, BOXW, BOXH, t);
 
     // The stack's rows sit at fixed offsets; only its start is derived, by centring.
-    constexpr int TEXTROW_OFF = 30;   // the edited text, below the field label
-    constexpr int KEYROWS_OFF = 66;   // the first key row, below the edited text
+    constexpr int TEXTROW_OFF = 0;    // the edited text, under the title bar
+    constexpr int KEYROWS_OFF = 36;   // the first key row, below the edited text
     const int contentH = KEYROWS_OFF + (s.total_rows() - 1) * (CELLH + ROWGAP) + CELLH;
-    const int contentY = BOXY + (228 - contentH) / 2;
-
-    // ── The header ──────────────────────────────────────────────────────────────────────────────
-    const int labelW = static_cast<int>(s.fieldLabel.size()) * CHARW;
-    c.draw_text(s.fieldLabel, BOXX + (BOXW - labelW) / 2, contentY + 3, t.textParam, CS, FS);
+    const int BOXH = style::TITLE_H + contentH + 2 * style::DIALOG_PAD + (s.sampleMode < 0 ? 0 : 30);
+    const int BOXY = (DESIGN_H - BOXH) / 2;
+    const int contentY = style::dialog_row(BOXY, 0);
+    style::dialog(c, BOXX, BOXY, BOXW, BOXH, s.fieldLabel, t);
 
     // ── The text row: a scroll window that keeps the cursor visible ─────────────────────────────
     // Short text is centred; overflowing, it left-aligns and scrolls with a "…" on the hidden side.
@@ -243,7 +241,7 @@ void QwertyKeyboardOverlay::draw(Canvas& c, const QwertyKeyboardState& s, const 
     const int  textX   = startX + leftPad * CHARW;
 
     const Argb markerColor = recess(t.background,t.textValue, 0.5f);
-    if (win.clipLeft) c.draw_text(ELLIPSIS, startX, textRowY + 3, markerColor, CS, FS);
+    if (win.clipLeft) c.draw_text(ELLIPSIS, startX, textRowY + INK, markerColor, CS, FS);
 
     size_t at = Canvas::glyph_offset(s.text, win.first);
     for (int k = 0; k < win.cols; ++k) {
@@ -253,13 +251,13 @@ void QwertyKeyboardOverlay::draw(Canvas& c, const QwertyKeyboardState& s, const 
         if (isCursor) c.fill_rect(px, textRowY, 5 * FS, CELLH, t.rowCursor);
         if (idx < textLen) {
             const size_t next = Canvas::glyph_offset(s.text, idx + 1);
-            c.draw_text(s.text.substr(at, next - at), px, textRowY + 3,
+            c.draw_text(s.text.substr(at, next - at), px, textRowY + INK,
                         isCursor ? cursor_cell_ink(t) : t.textValue, CS, FS);
             at = next;
         }
     }
 
-    if (win.clipRight) c.draw_text(ELLIPSIS, textX + win.cols * CHARW, textRowY + 3, markerColor, CS, FS);
+    if (win.clipRight) c.draw_text(ELLIPSIS, textX + win.cols * CHARW, textRowY + INK, markerColor, CS, FS);
 
     // ── The key rows ────────────────────────────────────────────────────────────────────────────
     const auto& rows     = qwerty_rows(s.layout);
@@ -280,7 +278,7 @@ void QwertyKeyboardOverlay::draw(Canvas& c, const QwertyKeyboardState& s, const 
                 const bool cursor = (s.keyCursorRow == r && s.keyCursorCol == col);
                 const int  textW  = static_cast<int>(labels[col].size()) * CHARW - CS;
                 c.fill_rect(keyX, rowY, keyW, CELLH, cursor ? t.rowCursor : t.background);
-                c.draw_text(labels[col], keyX + (keyW - textW) / 2, rowY + 3,
+                c.draw_text(labels[col], keyX + (keyW - textW) / 2, rowY + INK,
                             cursor ? cursor_cell_ink(t) : t.textParam, CS, FS);
                 keyX += spans[col] * CELLW;
             }
@@ -296,7 +294,7 @@ void QwertyKeyboardOverlay::draw(Canvas& c, const QwertyKeyboardState& s, const 
                         cursor ? t.rowCursor : t.background);
 
             c.draw_text(std::string(1, row[static_cast<size_t>(col)]),
-                        cellX + (CELLW - 1 - 5 * FS) / 2, rowY + 3,
+                        cellX + (CELLW - 1 - 5 * FS) / 2, rowY + INK,
                         cursor ? cursor_cell_ink(t) : t.textValue, CS, FS);
         }
     }

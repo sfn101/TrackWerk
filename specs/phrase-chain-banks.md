@@ -20,7 +20,7 @@ three hex digits, `000`-`7FF`, the first digit being the bank. Counting runs on 
   (the label font), in a quiet tint of the title colour. Bank 0 shows its `0`.
 - Every filled cell's chip covers slot and number. CHAIN's PH column moves one character right for the slot. CHAIN,
   PHRASE titles and the wide preview write three-digit ids.
-- **Playhead on SONG:** the `>` is replaced by a bar under the playing cell and a 6 × 11 px triangle at its left,
+- **Playhead on SONG** (the new themes drop the triangle while playing, themes.md "Scrolling")**:** the `>` is replaced by a bar under the playing cell and a 6 × 11 px triangle at its left,
   pulsing together once every 1.2 s, **fixed, not following the tempo** (decided here: a tempo pulse is restless at
   180 BPM and nearly still at 60). LIVE's queued launch blinks the same marker; a queued stop shows the triangle
   hollow.

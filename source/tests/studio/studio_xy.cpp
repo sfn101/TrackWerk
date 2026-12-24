@@ -6,6 +6,7 @@
 #include "songcore/host.h"
 #include "songcore/project_io.h"
 #include "studio/synth.h"
+#include "ui/theme_dx.h"
 #include "ui/layout.h"
 #include "ui/std_filesystem.h"
 #include "ui/studio.h"
@@ -30,6 +31,7 @@ struct Rig {
     explicit Rig(const fs::path& dir) : sfs((dir / "data").string()) {
         assert(host.push_project(songcore::serialize_project(songcore::make_default_project())));
         s.project = &host.edit_project();
+        s.settings.look = LOOK_OLD;   // the earlier SYNTH page; the new one is in studio_sheet.cpp
         s.studioOpen = true;
         s.studioTab = 0;
         s.currentInstrument = 2;

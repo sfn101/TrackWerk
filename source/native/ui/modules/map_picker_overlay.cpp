@@ -3,6 +3,7 @@
 #include <string>
 
 #include "ui/helpers.h"
+#include "ui/style.h"
 
 namespace pt::ui {
 
@@ -11,7 +12,7 @@ namespace {
 // The widest name (`TRACK VOL`) is nine glyphs.
 constexpr int CELL_W = 180;
 constexpr int GRID_W = MAP_PICKER_COLS * CELL_W;
-constexpr int BOX_W  = GRID_W + 40;
+constexpr int BOX_W  = GRID_W + 2 * (1 + SIDE_SPACER);
 constexpr int BOX_X  = (DESIGN_W_4_3 - BOX_W) / 2;
 
 constexpr int CONTENT_PAD = 8;
@@ -24,14 +25,6 @@ constexpr int box_h(int stackRows) { return content_h(stackRows) + 2 * CONTENT_P
 constexpr int MAX_STACK_ROWS = MAP_SECTION_COUNT + 16;
 static_assert(box_h(MAX_STACK_ROWS) + 2 * (MODAL_BORDER - 1) <= DESIGN_H,
               "the destination picker is taller than the screen");
-
-/** The run advance: `length * CHAR_W`, trailing gap included. */
-constexpr int run_advance(int chars) { return chars * CHAR_W; }
-
-void centred(Canvas& c, const std::string& text, int x, int width, int y, Argb color) {
-    c.draw_text(text, x + (width - run_advance(static_cast<int>(text.size()))) / 2, y + TEXT_PADDING,
-                color, CHAR_SPACING, FONT_SCALE);
-}
 
 // Left-aligned: names of three to nine glyphs centred read as a ragged cloud.
 constexpr int CELL_PAD = 6;
@@ -51,10 +44,9 @@ void draw_map_picker(Canvas& c, const MapPickerState& s, const Theme& t) {
     const int BOX_Y     = (DESIGN_H - box_h(MAP_SECTION_COUNT + map_picker_max_rows())) / 2;
 
     draw_modal_backdrop(c);
-    draw_modal_box(c, BOX_X, BOX_Y, BOX_W, BOX_H, t);
+    style::dialog(c, BOX_X, BOX_Y, BOX_W, BOX_H, "DESTINATION", t);
 
     const int contentY = BOX_Y + CONTENT_PAD;
-    centred(c, "DESTINATION", BOX_X, BOX_W, contentY, t.textTitle);
 
     const int gridY = contentY + ROW_HEIGHT + 8;
     const int gridX = BOX_X + (BOX_W - GRID_W) / 2;

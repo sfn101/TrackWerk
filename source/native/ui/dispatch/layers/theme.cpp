@@ -12,6 +12,7 @@ namespace pt::ui {
 
 GestureResult InputDispatcher::theme_layer(Gesture g) {
     ThemeEditorState& es = s_.themeEditor;
+    if (s_.themePicker.isOpen) return theme_picker_layer(g);
     if (s_.scenePicker >= 0) {
         Button button;
         switch (g) {

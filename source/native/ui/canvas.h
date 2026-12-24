@@ -64,6 +64,9 @@ public:
     // `forwardOnly`: a step back (a playhead wrapping to the top) jumps instead of sweeping back.
     int tween(uint32_t key, int target, bool forwardOnly = false);
     bool tweening(uint64_t nowMs) const { return tweenUntil_ > nowMs; }
+    // The `cells` letters of a long text that show now: it walks to its end and starts again. Without
+    // motion it is cut like any other (clip_text).
+    std::string marquee(const std::string& text, int cells);
     Rect cursor_mark() const { return cursorMark_; }
     // A list that scrolls marks its viewport and how far its content is scrolled, in pixels; `id`
     // tells lists apart. The shell slides the content from the last offset to this one (slide).
@@ -73,18 +76,9 @@ public:
 
     // ── Motion over whole frames (shell/app.cpp, after an input or a page change) ────────────────
     // `previous` is DESIGN_W × DESIGN_H pixels of the last frame shown.
-    // Phosphor afterglow: each pixel keeps `keep`/256 of the previous frame (0 = none). A cursor jump
-    // or a scroll step leaves a short fading trail, which reads as more frames than were drawn.
-    void afterglow(const uint32_t* previous, int keep);
-    // Venetian-blind wipe for a page change: of every four lines, the first `shown` (1…3) are the new
-    // frame and the rest still the old one.
-    void blinds(const uint32_t* previous, int shown);
-    // A page change in the style of the design family: where the new frame is not yet revealed at
-    // `progress` (0…1), the previous frame stays. `edge` (alpha 0 = none) marks a moving boundary.
-    // The WIPE_UP / WIPE_LEFT and PUSH_* kinds follow the direction of a move on the screen map:
-    // PUSH_RIGHT slides the old page out to the left while the new one comes in from the right.
-    enum class Transition { BLINDS, DISSOLVE, WIPE_DOWN, WIPE_RIGHT, IRIS, WIPE_UP, WIPE_LEFT,
-                            PUSH_RIGHT, PUSH_LEFT, PUSH_DOWN, PUSH_UP };
+    // A page change: PUSH_RIGHT slides the old page out to the left while the new one comes in from the
+    // right, ease-out over `progress` 0…1. `edge` (alpha 0 = none) marks the moving seam.
+    enum class Transition { PUSH_RIGHT, PUSH_LEFT, PUSH_DOWN, PUSH_UP };
     // `area` limits the change to the page's own part (TrackerLayout and Studio mark it, mark_stage);
     // the default is the whole screen.
     void transition(const uint32_t* previous, Transition kind, float progress, Argb edge = 0,
@@ -103,12 +97,16 @@ public:
 
     // Blends src-over when `color` has alpha < 255.
     void fill_rect(int x, int y, int w, int h, Argb color);
+    // Opaque pixels, w per row.
+    void copy_pixels(const uint32_t* src, int x, int y, int w, int h);
 
     // Quiet, static grain and a shallow light falloff. No animation or random state.
     void set_surface_style(int style);
     void set_appearance(const Theme& theme, int userFont);
     void scene_edge(int x, int y, int w, int h, Argb color);
     void set_font_style(int style);
+    // A palette's font id (palettes_dx.h): 0..16 a demo font style, 17..21 a smooth theme font (font_dx.h).
+    void set_palette_font(int font);
     int font_style() const { return fontStyle_; }
     void surface_rect(int x, int y, int w, int h, Argb base);
 
@@ -125,6 +123,11 @@ public:
     void draw_glyph(const Glyph& g, int x, int y, Argb color, int font_scale);
 
     // UTF-8; each code point advances `5 * font_scale + spacing`.
+    // Checks only: every text drawn from here on, with the clip it was drawn under (canvas pixels).
+    // `size` is draw_text's font_scale, or draw_label's size.
+    struct TextMark { std::string text; Rect at, clip; int size = 0; Argb ink = 0; bool label = false; };
+    void log_text(std::vector<TextMark>* log) { textLog_ = log; }
+
     void draw_text(const std::string& text, int x, int y, Argb color, int spacing, int font_scale);
 
     // Proportional interface text. Sizes 12/18 use 14/21-pixel ink atlases;
@@ -203,6 +206,7 @@ private:
     };
 
     int ox_ = 0;
+    std::vector<TextMark>* textLog_ = nullptr;
     std::vector<uint32_t> px_;
     Rect cursorMark_;
     Rect focusMark_;

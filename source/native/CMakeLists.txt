@@ -526,6 +526,36 @@ add_library(pt-ui STATIC
         ui/bundled_content.cpp
         ui/key_bar.cpp
         ui/canvas.cpp
+        ui/look_dx.cpp
+        ui/pattern_dx.cpp
+        ui/parts_dx.cpp
+        ui/theme_picker_dx.cpp
+        ui/screens_dx.cpp
+        ui/screens_dx_sampler.cpp
+        ui/screens_dx_settings.cpp
+        ui/screens_dx_sounds.cpp
+        ui/screens_dx_instrument.cpp
+        ui/screens_dx_mixer.cpp
+        ui/screens_dx_table.cpp
+        ui/screens_dx_editors.cpp
+        ui/screens_dx_overlays.cpp
+        ui/screens_dx_studio.cpp
+        ui/studio_pages_dx.cpp
+        ui/screens_dx_studio_tabs.cpp
+        ui/screens_dx_studio_lists.cpp
+        ui/screens_dx_drum.cpp
+        ui/screens_dx_sources.cpp
+        ui/screens_dx_sends.cpp
+        ui/screens_dx_harmony.cpp
+        ui/screens_dx_granular.cpp
+        ui/studio_sheet.cpp
+        ui/themes/theme_line.cpp
+        ui/themes/theme_tiles.cpp
+        ui/themes/theme_field.cpp
+        ui/themes/theme_pocket.cpp
+        ui/themes/theme_desktop.cpp
+        ui/themes/theme_transit.cpp
+        ui/themes/theme_registry.cpp
         ui/clipboard.cpp
         ui/input_dispatcher.cpp
         ui/dispatch/buttons.cpp
@@ -543,6 +573,7 @@ add_library(pt-ui STATIC
         ui/dispatch/layers/send_editor.cpp
         ui/dispatch/layers/stretch_editor.cpp
         ui/dispatch/layers/theme.cpp
+        ui/dispatch/layers/theme_picker.cpp
         ui/dispatch/midi.cpp
         ui/dispatch/project.cpp
         ui/dispatch/screens/file_browser.cpp
@@ -862,6 +893,10 @@ if(PT_STUDIO_CHECK)
  add_executable(ptstudio-navigation-check ../tests/studio/navigation.cpp)
  target_link_libraries(ptstudio-navigation-check PRIVATE pt-ui)
  target_compile_options(ptstudio-navigation-check PRIVATE -UNDEBUG)
+ # The new look's SYNTH page: every tab, part and setting by the shoulder keys and by the D-pad alone.
+ add_executable(ptstudio-sheet-check ../tests/studio/studio_sheet.cpp)
+ target_link_libraries(ptstudio-sheet-check PRIVATE pt-ui)
+ target_compile_options(ptstudio-sheet-check PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
  add_executable(ptfm-sysex-song-check ../tests/studio/fm_sysex_song.cpp)
  target_link_libraries(ptfm-sysex-song-check PRIVATE pt-ui)
  target_compile_options(ptfm-sysex-song-check PRIVATE -UNDEBUG)
@@ -984,6 +1019,9 @@ if(PT_STUDIO_CHECK)
  add_executable(ptfont-atlas-check ../tests/studio/font_atlas.cpp)
  target_link_libraries(ptfont-atlas-check PRIVATE pt-ui)
  target_compile_options(ptfont-atlas-check PRIVATE -UNDEBUG)
+ add_executable(ptthemedata-check ../tests/studio/theme_data.cpp)
+ target_link_libraries(ptthemedata-check PRIVATE pt-ui)
+ target_compile_options(ptthemedata-check PRIVATE -UNDEBUG)
  add_executable(ptsample-editor-preview-check ../tests/studio/sample_editor_preview.cpp)
  target_link_libraries(ptsample-editor-preview-check PRIVATE pt-ui)
  target_compile_options(ptsample-editor-preview-check PRIVATE -UNDEBUG)
@@ -1015,7 +1053,10 @@ if(PT_STUDIO_CHECK)
  add_executable(pttheme-grid-check ../tests/studio/theme_grid.cpp)
  target_link_libraries(pttheme-grid-check PRIVATE pt-ui)
  target_compile_options(pttheme-grid-check PRIVATE -UNDEBUG)
- add_executable(ptscene-presets-check ../tests/studio/scene_presets.cpp)
+ add_executable(pttheme-picker-check ../tests/studio/theme_picker.cpp)
+target_link_libraries(pttheme-picker-check PRIVATE pt-ui)
+target_compile_options(pttheme-picker-check PRIVATE -UNDEBUG)
+add_executable(ptscene-presets-check ../tests/studio/scene_presets.cpp)
  target_link_libraries(ptscene-presets-check PRIVATE pt-ui)
  target_compile_options(ptscene-presets-check PRIVATE -UNDEBUG)
  add_executable(ptinstrument-load-check ../tests/studio/instrument_load.cpp)
@@ -1103,6 +1144,8 @@ if(PT_STUDIO_CHECK OR PT_SAFETY_CHECK)
  target_link_libraries(ptstrip-views-check PRIVATE pt-ui)
  add_executable(ptkey-bar-check ../tests/studio/key_bar.cpp)
  target_link_libraries(ptkey-bar-check PRIVATE pt-ui)
+ add_executable(ptui-style-check ../tests/studio/ui_style.cpp)
+ target_link_libraries(ptui-style-check PRIVATE pt-ui)
  add_executable(ptchord-editor-check ../tests/studio/chord_editor.cpp)
  target_link_libraries(ptchord-editor-check PRIVATE pt-ui)
 # It reads the preview notes from the tree's content/Preview/Chords.

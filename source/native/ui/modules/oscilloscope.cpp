@@ -30,7 +30,7 @@ void OscilloscopeModule::draw_sized(Canvas& c, int x, int y, int w, int h, const
     phosphorX_ = x;
     phosphorY_ = y;
     const int family = scene_animation::family_of(t);
-    if (s.playing && family == scene_animation::RASTER)
+    if (s.playing && s.scenes && family == scene_animation::RASTER)
         scene_animation::raster_bars(c, x, y, w_, h_, t, s.animationMs, s.bpm);
 
     switch (t.visualizerType) {
@@ -59,8 +59,8 @@ void OscilloscopeModule::draw_sized(Canvas& c, int x, int y, int w, int h, const
             if (demo_fx::is_style(t.visualizerType)) draw_demo(c, x, y, s);
             break;
     }
-    // On the one of every bar a bright scanline sweeps once down the strip (Motion on, playing).
-    if (s.playing && s.bpm > 0) {
+    // On the one of every bar a bright scanline sweeps once down the strip (MOTION SHOW, playing).
+    if (s.playing && s.scenes && s.bpm > 0) {
         const uint64_t barMs = 240000ull / static_cast<uint64_t>(s.bpm);
         const uint64_t into = s.animationMs % barMs, sweep = std::min<uint64_t>(barMs / 4, 220);
         if (into < sweep) {
@@ -71,7 +71,7 @@ void OscilloscopeModule::draw_sized(Canvas& c, int x, int y, int w, int h, const
         }
     }
     // Along the foot of the strip, clear of the status line at its top.
-    if (s.playing && family == scene_animation::CRACKTRO)
+    if (s.playing && s.scenes && family == scene_animation::CRACKTRO)
         scene_animation::sine_scroller(c, x + 2, y + h_ - 30, w_ - 4, 28, t, s.animationMs);
 }
 
@@ -237,9 +237,10 @@ void OscilloscopeModule::draw_octa(Canvas& c, int x, int y, const float* tracks,
             lane_rect(lane, 8, lx, ly, lw, lh);
             c.fill_rect(lx, ly, lw, lh, t.vizBackground);
             c.fill_rect(lx + 4, ly + lh / 2, lw - 8, 1, with_alpha(t.vizCenterLine, .6f));
+            if (lh < 16) continue;   // the strip's stacked lanes are lower than a number
             const std::string number = std::to_string(lane + 1);
-            c.draw_label(number, lx + lw - 6 - Canvas::label_width(number, 11), ly + lh - 15,
-                         with_alpha(t.textEmpty, .8f), 11);
+            c.draw_label(number, lx + lw - 6 - Canvas::label_width(number, 10), ly + lh - 15,
+                         with_alpha(t.textEmpty, .8f), 10);
         }
         return;
     }

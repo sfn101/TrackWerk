@@ -57,9 +57,9 @@ int main(int argc,char** argv){
  Input in(s,host,*engine,fs);
  // An empty sampler can record without first finding/loading a sample.
  for(auto type:{songcore::InstrumentType::SAMPLER,songcore::InstrumentType::SOUNDFONT,songcore::InstrumentType::EXTERNAL}){
-  host.edit_project().instruments[20].instrumentType=type;s.studioOpen=false;s.instrumentCursorRow=type==songcore::InstrumentType::SOUNDFONT?7:6;s.instrumentCursorColumn=1;
-  assert(instrument_cell_at(type,s.instrumentCursorRow,1)==InstrumentCell::RECORD);
-  assert(detail::instrument_topic(type,s.instrumentCursorRow,1)==HelpTopic::RECORD_INPUT);
+  host.edit_project().instruments[20].instrumentType=type;s.studioOpen=false;s.instrumentCursorRow=4;s.instrumentCursorColumn=3;
+  assert(instrument_cell_at(type,s.instrumentCursorRow,3)==InstrumentCell::RECORD);
+  assert(detail::instrument_topic(type,s.instrumentCursorRow,3)==HelpTopic::RECORD_INPUT);
   const auto before=songcore::serialize_project(host.project());in.tap(Button::A);
   assert(s.studioOpen&&s.studioTab==4&&s.studioRow==4&&!s.studioHelp);
   assert(s.capture.internal_source()&&backend.inputPolls==0&&backend.statePolls==0);
@@ -67,7 +67,7 @@ int main(int argc,char** argv){
  }
  host.edit_project().instruments[20].instrumentType=songcore::InstrumentType::SAMPLER;
  s.capture.targetInstrument=20;
- s.instrumentCursorRow=6;shot(out/"instrument-record.ppm",s);in.tap(Button::A);shot(out/"recorder-internal-ready.ppm",s);in.choose(4);s.studioRow=4;shot(out/"recorder-ready.ppm",s);
+ s.instrumentCursorRow=4;s.instrumentCursorColumn=3;shot(out/"instrument-record.ppm",s);in.tap(Button::A);shot(out/"recorder-internal-ready.ppm",s);in.choose(4);s.studioRow=4;shot(out/"recorder-ready.ppm",s);
  // Simple spatial navigation; source changes never change the current instrument.
  in.tap(Button::DPAD_UP);assert(s.studioRow==3);const int beforeSlot=s.currentInstrument;
  in.tap(Button::DPAD_RIGHT);assert(s.currentInstrument==beforeSlot&&s.capture.targetInstrument==21);

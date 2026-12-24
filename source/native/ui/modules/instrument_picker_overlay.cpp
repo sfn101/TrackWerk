@@ -3,6 +3,7 @@
 #include <string>
 
 #include "ui/helpers.h"
+#include "ui/style.h"
 
 namespace pt::ui {
 
@@ -10,7 +11,7 @@ namespace {
 
 // A longer name is cut.
 constexpr int TEXT_COLS  = 18;
-constexpr int TEXT_INSET = 14;
+constexpr int TEXT_INSET = 1 + SIDE_SPACER;
 constexpr int BAR_INSET  = 8;   // the cursor bar
 constexpr int BOX_W      = 2 * TEXT_INSET + TEXT_COLS * CHAR_W - CHAR_SPACING;
 constexpr int BOX_X      = (DESIGN_W_4_3 - BOX_W) / 2;
@@ -22,14 +23,15 @@ static_assert(BOX_W + 2 * (MODAL_BORDER - 1) <= DESIGN_W_4_3, "the instrument li
 constexpr int BOX_H = 2 * BAR_INSET + ROW_HEIGHT + GAP + INSTRUMENT_PICKER_ROWS * ROW_HEIGHT + GAP + ROW_HEIGHT;
 static_assert(BOX_H + 2 * (MODAL_BORDER - 1) <= DESIGN_H, "the instrument list is taller than the screen");
 
+
+}  // namespace
+
 // An empty slot says so; an unnamed one shows its type, as INSTxx tells nothing.
 std::string instrument_label(const songcore::Instrument& ins) {
     if (songcore::instrument_is_free(ins)) return "EMPTY";
     if (songcore::instrument_has_default_name(ins)) return songcore::instrument_type_name(ins.instrumentType);
     return ins.name;
 }
-
-}  // namespace
 
 void draw_instrument_picker(Canvas& c, const InstrumentPickerState& s,
                             const std::vector<songcore::Instrument>& instruments, const Theme& t) {
@@ -39,12 +41,10 @@ void draw_instrument_picker(Canvas& c, const InstrumentPickerState& s,
 
     const int BOX_Y = (DESIGN_H - BOX_H) / 2;
     draw_modal_backdrop(c);
-    draw_modal_box(c, BOX_X, BOX_Y, BOX_W, BOX_H, t);
+    style::dialog(c, BOX_X, BOX_Y, BOX_W, BOX_H, "INSTRUMENT", t);
 
     const int x = BOX_X + TEXT_INSET;
-    int       y = BOX_Y + BAR_INSET;
-    c.draw_text("INSTRUMENT", x, y + TEXT_PADDING, t.textTitle, CHAR_SPACING, FONT_SCALE);
-    y += ROW_HEIGHT + GAP;
+    int       y = BOX_Y + BAR_INSET + ROW_HEIGHT + GAP;
 
     const int n = static_cast<int>(instruments.size());
     for (int i = s.top; i < n && i < s.count && i < s.top + INSTRUMENT_PICKER_ROWS; ++i) {
@@ -61,7 +61,7 @@ void draw_instrument_picker(Canvas& c, const InstrumentPickerState& s,
     }
     y += INSTRUMENT_PICKER_ROWS * ROW_HEIGHT + GAP;
 
-    c.draw_text("A=CHOOSE  B=CANCEL", x, y + TEXT_PADDING, t.textParam, CHAR_SPACING, FONT_SCALE);
+    style::key_hint(c, style::key_hint(c, x, y + 4, "A", "CHOOSE", t), y + 4, "B", "BACK", t);
 }
 
 }  // namespace pt::ui

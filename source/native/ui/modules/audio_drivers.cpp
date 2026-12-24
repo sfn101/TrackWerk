@@ -4,6 +4,7 @@
 #include <string>
 
 #include "ui/helpers.h"
+#include "ui/style.h"
 
 namespace pt::ui {
 
@@ -45,18 +46,12 @@ void draw_audio_drivers(Canvas& c, const AudioDriversState& s, const Theme& t) {
     // Modal: not clipped by the screen beneath.
     c.reset_clip();
     draw_modal_backdrop(c);
-    draw_modal_box(c, box_x(), box_y(s), BOX_W, box_height(s), t);
+    style::dialog(c, box_x(), box_y(s), BOX_W, box_height(s), "AUDIO DRIVERS", t);
 
     const int title_y = box_y(s) + CONTENT_PAD + TEXT_PADDING;
-    const char* title = "AUDIO DRIVERS";
-    const int title_w = Canvas::text_width(title, CHAR_SPACING, FONT_SCALE);
-    c.draw_text(title, box_x() + (BOX_W - title_w) / 2, title_y, t.textTitle, CHAR_SPACING,
-                FONT_SCALE);
-
     // "NOW: <name>" under the title, clipped to the panel.
     const std::string playing = "NOW: " + Canvas::clip_text(active_name(s), 28);
-    const int playing_w = Canvas::text_width(playing, CHAR_SPACING, FONT_SCALE);
-    c.draw_text(playing, box_x() + (BOX_W - playing_w) / 2, title_y + ROW_HEIGHT, t.textParam,
+    c.draw_text(playing, style::dialog_x(box_x()), title_y + ROW_HEIGHT, t.textParam,
                 CHAR_SPACING, FONT_SCALE);
 
     const int rows = visible_rows(s);
@@ -84,7 +79,7 @@ void draw_audio_drivers(Canvas& c, const AudioDriversState& s, const Theme& t) {
         }
     }
     if (s.names.empty()) {
-        c.draw_text("No selectable audio outputs", name_x, list_y(s) + TEXT_PADDING, t.textEmpty,
+        c.draw_text("NO SELECTABLE AUDIO OUTPUTS", name_x, list_y(s) + TEXT_PADDING, t.textEmpty,
                     CHAR_SPACING, FONT_SCALE);
     }
 
@@ -96,10 +91,10 @@ void draw_audio_drivers(Canvas& c, const AudioDriversState& s, const Theme& t) {
         c.draw_text(Canvas::clip_text(s.message, 34), box_x() + CONTENT_PAD, footer_y,
                     s.messageOk ? t.textValue : t.rowCursor, CHAR_SPACING, FONT_SCALE);
     } else {
-        const char* keys = "UP/DOWN CHOOSE   A SELECT   B CLOSE";
-        const int w = Canvas::text_width(keys, CHAR_SPACING, FONT_SCALE);
-        c.draw_text(keys, box_x() + (BOX_W - w) / 2, footer_y, t.textParam, CHAR_SPACING,
-                    FONT_SCALE);
+        const int y = footer_y + 1;
+        int x = style::key_hint(c, style::dialog_x(box_x()), y, "UP/DOWN", "CHOOSE", t);
+        x = style::key_hint(c, x, y, "A", "SELECT", t);
+        style::key_hint(c, x, y, "B", "BACK", t);
     }
 }
 

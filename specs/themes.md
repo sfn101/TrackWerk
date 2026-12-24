@@ -170,10 +170,10 @@ earlier one differs.
 
 - **No two texts touch** (the user's rule): at least 4 pixels between texts side by side, and nothing outside the screen.
   The sketch measures every text. The app's `ptui-style-check` gets the same check, on every screen, theme and width.
-- **Pages:** when a screen needs a second page, only what did not fit flips. On PHRASE the note, volume and instrument
-  always stay; only the effects change, with the arrow and 1/2.
-- **Square PHRASE:** TILES, FIELD, POCKET, DESKTOP and TRANSIT fit all five effects on one page. LINE has two pages
-  (FX1-3, FX4-5), because its letters are wider.
+- **What does not fit** scrolls ("Scrolling"). On PHRASE the note, volume and instrument
+  always stay; only the effects move, one at a time.
+- **Square PHRASE:** TILES, FIELD, POCKET, DESKTOP and TRANSIT fit all five effects on one page. LINE shows three
+  and scrolls to FX4-5, because its letters are wider.
 - **Wide PHRASE:** all five effects in every theme. Five themes also show seven other tracks' notes, view only.
   LINE does not *(default)*: they would only fit cramped, so it gives the room to the effects. This is an exception to
   `wide-mode.md`.
@@ -186,8 +186,8 @@ earlier one differs.
 
 Pictures: `themes/pages16-1-line.png` to `pages16-6-transit.png`, and `pages16-7-song-9-16.png` for SONG's second page. Drawn with a made-up song. Every choice below is *(default)* until the user says otherwise.
 
-- **SONG, square (all themes):** eight tracks a page. The arrow at the edge flips 1-8 / 9-16; only the tracks change, the row numbers, sidebar and title stay. `1-8` or `9-16` stands under the S of the page map.
-- **SONG, wide:** all 16 tracks at once, with a wider gap between 8 and 9. LINE's bigger letters don't fit 16, so LINE keeps the two pages and shows the chain under the cursor (Phr, Tsp) at the right, view only.
+- **SONG, square (all themes):** eight tracks in view, scrolling one at a time ("Scrolling"); the row numbers, sidebar and title stay. The tracks in view (`1-8`, `2-9`) stand under the S of the page map.
+- **SONG, wide:** all 16 tracks at once, with a wider gap between 8 and 9. LINE's bigger letters don't fit 16, so LINE shows eight and scrolls and shows the chain under the cursor (Phr, Tsp) at the right, view only.
 - **SONG, playing row:** a bar under each playing cell. The small triangle is drawn only where there is room: not in wide, LINE or TRANSIT.
 - **SONG, TRANSIT:** a track is a line; a stop is where a new chain starts. Square: plain numbers beside the line. The cursor is the only dark pill, with its stop filled.
 - **CHAIN:** phrases and transpose at the left, with a small bar per row for the transpose amount; the phrase under the cursor at the right, view only. Square shows Note, Vol and Inst; wide adds FX1 to FX3.
@@ -195,15 +195,35 @@ Pictures: `themes/pages16-1-line.png` to `pages16-6-transit.png`, and `pages16-7
 
 To rebuild the sketch: `fourteen_lib.cpp` is `fourteenth.cpp` with `int main(` renamed to `int main14(`.
 
+## Scrolling: showing that there is more
+
+*(default)*, waiting for the user. It replaces the small triangle, and it replaces turning whole pages wherever this
+spec or another one says so. Pictures: `themes/scroll18-1-themes.png`, `scroll18-2-moving.png`, `scroll18-3-sizes.png`.
+
+- **The tab names what comes next:** the next track's number, effect, row or section, with an open chevron: `9 >`,
+  `FX3 >`, `0A v`, `EQ v`. Never a bare or filled triangle, which reads as play. A track's tab has that track's colour.
+- **The edge of what comes next shows,** faded, on the rows where it holds something. Only on the right and below;
+  on the left the tab stands above the row numbers.
+- **No tab means nothing more that way.** A tab never covers a value or a heading.
+- **Where you are:** a bar beside the track list marks the tracks in view, at X1. The page map shows `2-9`.
+- **Movement:** one whole track or one whole effect at a time, following the cursor, never half a column. Row numbers,
+  note, volume and instrument stay in place. Playing never scrolls the view. Holding the D-pad repeats as it does now.
+- A short slide shows the direction; MOTION off removes it.
+- Rows scroll one row at a time by the same rule.
+- X2 tabs carry only the number (`3 >`) where the name does not fit, and SONG and PHRASE show 7 rows so the tab has room.
+- **The playing cell on SONG** keeps its bar and loses the triangle beside it, so no small triangle is left that could
+  mean "scroll". LIVE's queued stop keeps its own.
+- The style check covers the tabs, their chevrons and the faded edges at every size.
+
 ## Screen size: X1, X1.5, X2 (proposal 2026-12-24, waiting for the user)
 
 Pictures: `themes/size17-1-song.png`, `size17-2-phrase.png`, `size17-3-instrument.png`, `size17-4-song-wide.png` (`sketch/seventeenth.cpp`, `lab17.py`).
 
 - One SIZE row in the theme picker, for every theme: X1 (default), X1.5, X2 *(default)*.
 - **One factor for everything** (the user, 2026-12-24): letters, boxes, circles, gaps, lines, arrows, sidebar, map and tempo all grow by the same 1.5 or 2. Never the text alone, never a box left behind. A screen is laid out as at X1 on a smaller page (427x320 or 320x240; wide 569x320 or 427x240) and drawn bigger.
-- What no longer fits goes to the next page or scrolls; nothing is squeezed. A small arrow to the right means more columns, a small arrow down means more rows.
-- SONG square: X1.5 10 rows, 6 tracks; X2 8 rows, 4 tracks. Wide: X1.5 10 rows, 8 tracks; X2 8 rows, 6 tracks *(default)*.
-- PHRASE square: X1 16 steps, 5 effects; X1.5 9 steps, 2 effects; X2 8 steps, 1 effect. The note, volume and instrument stay; only the effects change page *(default)*.
+- What no longer fits scrolls; nothing is squeezed. The tabs in "Scrolling" show what is there.
+- SONG square: X1.5 10 rows, 6 tracks; X2 7 rows, 4 tracks. Wide: X1.5 10 rows, 8 tracks; X2 7 rows, 6 tracks *(default)*.
+- PHRASE square: X1 16 steps, 5 effects; X1.5 9 steps, 2 effects; X2 7 steps, 1 effect. The note, volume and instrument stay; only the effects scroll *(default)*.
 - INSTRUMENT square: two values a line, scrolls *(default)*.
 - Sidebar: 8 tracks a page (the page with the cursor's track), number and playing note, no names *(default)*. X2 drops the key hints; POCKET drops its step lamps at X1.5 and X2.
 - X2 is the limit.

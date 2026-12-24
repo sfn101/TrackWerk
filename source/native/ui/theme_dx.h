@@ -33,6 +33,9 @@ struct DxLook {
     // A track's colour (tracks 9-16 repeat the 8) and the same colour readable as text on the ground.
     Argb       track(int t) const { return pal.track[((t % 8) + 8) % 8]; }
     Argb       track_text(int t) const;
+    // Names and empty marks on the bare ground (a panel palette like LAGOON has a ground its panel inks do not read on).
+    Argb       label_ink() const;
+    Argb       empty_ink() const;
     // Text on a filled colour (a cursor block, a tile): dark or light ink, whichever reads better (one place for all themes).
     Argb       ink_on(Argb fill) const;
 };

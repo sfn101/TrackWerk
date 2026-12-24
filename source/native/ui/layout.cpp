@@ -1,6 +1,7 @@
 #include "ui/demo_fx.h"
 #include "ui/perform.h"
 #include "ui/layout.h"
+#include "ui/screens_dx.h"
 #include "ui/key_bar.h"
 #include "ui/studio.h"
 #include "ui/scene_picker.h"
@@ -320,6 +321,8 @@ void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
     c.surface_rect(0, 0, DESIGN_W, DESIGN_H, s.theme.background);
 
     if (!s.project) return;
+
+    if (draw_screen_dx(c, s)) return;   // the new look (ui/screens_dx.cpp) draws SONG, CHAIN, PHRASE itself
 
     if (full_screen_module(s)) {
         draw_full_screen(c, s);

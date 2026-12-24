@@ -519,6 +519,7 @@ add_library(pt-ui STATIC
         ui/key_bar.cpp
         ui/canvas.cpp
         ui/look_dx.cpp
+        ui/screens_dx.cpp
         ui/themes/theme_line.cpp
         ui/themes/theme_tiles.cpp
         ui/themes/theme_field.cpp

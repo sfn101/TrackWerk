@@ -4,6 +4,7 @@
 #include "songcore/project_io.h"
 #include "ui/key_bar.h"
 #include "ui/layout.h"
+#include "ui/look_dx.h"
 #include "ui/style.h"
 #include "ui/scene_layout.h"
 #include "ui/modules/instrument_editor.h"
@@ -176,6 +177,32 @@ void check_text(const std::vector<Canvas::TextMark>& log, const std::string& sho
 }
 }  // namespace
 
+
+// The new look (LINE): every screen it draws x every palette x both sides x both widths. Text sits inside
+// its clip and the canvas, no two texts touch (4 px beside each other; boxes never overlap above each
+// other: a line box is 2 px taller than the row's ink gap *(default)*), and ink reads on what is under it.
+void check_line(const std::vector<Canvas::TextMark>& log, const Canvas& canvas, const std::string& where, uint32_t emptyInk) {
+    for (size_t i = 0; i < log.size(); ++i) {
+        const auto& a = log[i];
+        if (a.text.empty()) continue;
+        if (a.at.x < 0 || a.at.y < 0 || a.at.x + a.at.w > DESIGN_W || a.at.y + a.at.h > DESIGN_H) fault(where + ": '" + a.text + "' off the screen");
+        if (a.at.x < a.clip.x || a.at.x + a.at.w > a.clip.x + a.clip.w) fault(where + ": '" + a.text + "' cut at its box");
+        if (a.ink != emptyInk && a.at.x >= 0 && a.at.y >= 0 && a.at.x < DESIGN_W && a.at.y < DESIGN_H) {
+            const Argb under = canvas.pixels()[size_t(a.at.y) * DESIGN_W + a.at.x];
+            if (contrast(a.ink, under) < 3.f) fault(where + ": '" + a.text + "' hard to read");
+        }
+        for (size_t j = i + 1; j < log.size(); ++j) {
+            const auto& b = log[j];
+            if (b.text.empty()) continue;
+            const bool rows = a.at.y < b.at.y + b.at.h && b.at.y < a.at.y + a.at.h;
+            const bool cols = a.at.x < b.at.x + b.at.w && b.at.x < a.at.x + a.at.w;
+            if (rows && cols) fault(where + ": '" + a.text + "' overlaps '" + b.text + "'");
+            else if (rows && std::max(a.at.x, b.at.x) - std::min(a.at.x + a.at.w, b.at.x + b.at.w) < 4)
+                fault(where + ": '" + a.text + "' touches '" + b.text + "'");
+        }
+    }
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) { std::puts("usage: ptui-style-check <demo song> [picture folder]"); return 2; }
     std::ifstream file(argv[1], std::ios::binary);
@@ -220,6 +247,7 @@ int main(int argc, char** argv) {
                 AppState s;
                 s.project = &project;
                 s.theme = theme;
+                s.settings.look = LOOK_OLD;   // the earlier themes, as they were
                 s.settings.keyBar = true;
                 s.settings.firstBeatDone = true;
                 s.caps.midi = s.caps.autosave = s.caps.appExit = true;
@@ -261,6 +289,37 @@ int main(int argc, char** argv) {
             }
         }
     }
+
+    // LINE: the new look on SONG, CHAIN and PHRASE (square and wide, sidebar both sides, every palette).
+    for (bool wide : {false, true}) {
+        set_design_width(wide);
+        for (int side : {1, 2})
+            for (int pal = 0; pal < palette_count(); ++pal)
+                for (const Shot& shot : shots()) {
+                    if (shot.name != "song" && shot.name != "song-play" && shot.name != "chain" && shot.name != "phrase") continue;
+                    auto project = song;
+                    AppState s;
+                    s.project = &project;
+                    s.settings.look = 0;
+                    s.settings.lookPalette[0] = pal;
+                    s.settings.lookSide[0] = side;
+                    s.settings.keyBar = true;
+                    s.settings.firstBeatDone = true;
+                    s.settings.motion = MOTION_OFF;
+                    shot.set(s);
+                    auto canvas = std::make_unique<Canvas>();
+                    TrackerLayout layout;
+                    std::vector<Canvas::TextMark> log;
+                    canvas->log_text(&log);
+                    layout.draw(*canvas, s);
+                    canvas->log_text(nullptr);
+                    const std::string where = std::string("LINE ") + palette_at(pal).name + (side == 1 ? " left " : " right ") + shot.name + (wide ? " (wide)" : "");
+                    check_line(log, *canvas, where, palette_at(pal).empty);
+                    if (argc > 2 && (pal == 0 || pal == 4))
+                        write_bmp(std::filesystem::path(argv[2]) / ("line-" + std::string(palette_at(pal).name) + (side == 1 ? "-left-" : "-right-") + shot.name + (wide ? "-wide" : "-43") + ".bmp"), *canvas);
+                }
+    }
+    set_design_width(false);
     std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures ? 1 : 0;
 }

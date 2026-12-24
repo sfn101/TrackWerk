@@ -29,9 +29,18 @@ Argb DxLook::ink_on(Argb fill) const {
     return contrast_ratio(kDark, fill) >= contrast_ratio(kLight, fill) ? kDark : kLight;
 }
 
+Argb DxLook::label_ink() const {
+    return ground_ink(pal) == pal.text ? pal.label : mixc(ground_ink(pal), pal.ground, .12f);
+}
+Argb DxLook::empty_ink() const {
+    return pal.empty;
+}
+
 Argb DxLook::track_text(int t) const {
     // A track colour as text: as it is on a dark ground, mixed towards the ink on a light one.
-    return lum(pal.ground) > .4f ? mixc(track(t), ground_ink(pal), .5f) : track(t);
+    Argb c = track(t);
+    for (int i = 0; i < 8 && contrast_ratio(c, pal.ground) < 3.2f; ++i) c = mixc(c, ground_ink(pal), .25f);   // pale colours on LAGOON, dark ones on light grounds
+    return c;
 }
 
 DxLook make_look(const SettingsValues& v) {

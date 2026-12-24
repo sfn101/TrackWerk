@@ -216,6 +216,10 @@ void InputDispatcher::settings_action() {
             open_theme_editor();
             break;
 
+        case SettingsRow::EXTRA_SYNTHS:
+            s_.extraSynths = ExtraSynthsState{true, 0};
+            break;
+
         case SettingsRow::TEMPLATE: {
             if (s_.settingsCursorColumn != 1 && s_.settingsCursorColumn != 2) break;
             const ActionResult r = (s_.settingsCursorColumn == 1) ? save_template(host_, fs_)

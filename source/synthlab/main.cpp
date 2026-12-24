@@ -63,6 +63,7 @@
 #include "songcore/effects.h"
 #include "ui/synth_visuals.h"
 #include "ui/project_actions.h"
+#include "ui/settings_store.h"
 #include "ui/std_filesystem.h"
 
 // Last: <windows.h> macros (DELETE and friends) break the UI headers above.
@@ -2295,7 +2296,7 @@ void synth_list(Lab& lab) {
     std::vector<Entry> entries;
     for (const Merged& g : studio::kMultiEngineSynths) entries.push_back({kMulti, g.home});
     for (int m : models)
-        if (!merged_of(m) || studio::synth_is_extra(m)) entries.push_back({studio::synth_group(m), m});
+        if (!merged_of(m) || studio::synth_is_extra(m)) entries.push_back({studio::synth_is_extra(m) ? studio::kGroupExtra : studio::synth_group(m), m});
     auto range = [&](const Entry& en, float* lo, float* hi) {   // a merged entry's cheapest and dearest engine
         *lo = 1e9f; *hi = -1.f;
         for (int e : en.group == kMulti ? engines_of(en.model) : std::vector<int>{en.model}) {
@@ -2555,6 +2556,7 @@ void synth_folders_window(Lab& lab) {
             else ImGui::TextColored(ImVec4(1.f, .75f, .3f, 1), "LAB ONLY");
             ImGui::TableNextColumn();
             if (moved.count(f.name)) ImGui::TextDisabled("rebuild to use");
+            else if (studio::synth_is_extra(f.number)) ImGui::TextDisabled("EXTRA: add on its page");
             else {
                 ImGui::PushStyleColor(ImGuiCol_Button, f.inApp ? ImVec4(.6f, .38f, .1f, 1) : ImVec4(.1f, .55f, .28f, 1));
                 if (ImGui::SmallButton(f.inApp ? "Move out of app" : "Move into app")) {
@@ -2727,6 +2729,27 @@ void dx7_voice_editor(Lab& lab, const Slot& s) {
     }
 }
 
+// An extra synth's page: put it in TrackWerk's lists or take it out (the app's settings.json, "extraSynths").
+void extra_synth_button(Lab& lab, int model) {
+    static int shown = -1;
+    static bool added = false;
+    pt::ui::StdFileSystem files(pt::ui::default_app_root());
+    if (shown != model) {
+        shown = model;
+        const std::vector<int> list = pt::ui::read_extra_synths(files);
+        added = std::find(list.begin(), list.end(), model) != list.end();
+    }
+    if (ImGui::Button(added ? "REMOVE FROM APP" : "ADD TO APP")) {
+        if (pt::ui::write_extra_synth(files, model, !added)) {
+            added = !added;
+            lab.status = std::string(studio::model_name(model)) + (added ? " added to TrackWerk" : " removed from TrackWerk");
+        } else
+            lab.status = "Not saved: TrackWerk's settings.json could not be read or written";
+    }
+    text_tooltip("Whether TrackWerk's model picker lists this extra synth; songs that use it play either way. "
+                 "Close TrackWerk first: a running app writes its own list over this.");
+}
+
 void synth_page(Lab& lab) {
     Slot& s = lab.slot[lab.active];
     if (!s.isSynth) {
@@ -2739,6 +2762,7 @@ void synth_page(Lab& lab) {
     ImGui::SameLine();
     ImGui::TextDisabled("(model %d, %s, %s)", model, studio::synth_group_name(studio::synth_group(model)), family_of(model));
     if (const char* about = studio::synth_label(model)) ImGui::TextDisabled("%s", about);
+    if (studio::synth_is_extra(model)) extra_synth_button(lab, model);
     if (const std::string romMsg = lab.roms.message(model); !romMsg.empty()) {   // silent until its ROM set loads
         ImGui::TextColored(ImVec4(1.f, .45f, .35f, 1.f), "%s", romMsg.c_str());
         text_tooltip("This synth plays only from your own ROM files. Settings > ROMs shows its folder and each file found or missing.");

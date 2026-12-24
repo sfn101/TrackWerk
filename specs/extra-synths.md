@@ -32,6 +32,12 @@ More join only after the owner's OK on the proposed list (`drafts/audit/1-obpoly
 - **App, an instrument that uses an extra that isn't added:** the Studio shows its name with the `+` and plays it; the picker still opens on it. Leaving it for another synth makes it disappear from the list, as expected.
 - **Synth Lab (Windows), the EXTRA SYNTHS group:** each extra's page gets **ADD TO APP / REMOVE FROM APP**, writing the same `extraSynths` list in the app's `settings.json` in the user's TrackWerk folder. No rebuild. The old "Move into app / Move out of app" folder move (`synthlab/main.cpp` ~2565) is removed for extras, because they are compiled in everywhere now.
 
+**Built choices** *(default)*:
+- The app's list shows 12 rows: name, group and ADDED, with the selected row's description, state and CPU tier below. D-pad left/right jumps a page, B closes. The row on SETTINGS reads `n ADDED >`.
+- The CPU tier is shown for extra engines only, as in the picker; extras that are synths of their own have no tier there.
+- An extra that isn't added but is in the slot is listed while the picker is opened on that slot, and gone at the next opening on another synth.
+- The Lab's button reads and writes the list at once; TrackWerk should be closed, or it writes its own list back.
+
 ## File format and platforms
 
 - No song-format change: an instrument saves the synth's model number as today.

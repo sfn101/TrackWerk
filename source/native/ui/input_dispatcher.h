@@ -718,6 +718,8 @@ class InputDispatcher {
     bool audio_drivers_open() const { return s_.audioDrivers.isOpen; }
     GestureResult audio_drivers_layer(Gesture g);
     void close_audio_drivers() { s_.audioDrivers.isOpen = false; }
+    bool extra_synths_open() const { return s_.extraSynths.isOpen; }
+    GestureResult extra_synths_layer(Gesture g);
 
     // ── The theme editor (ui/dispatch/layers/theme.cpp), over SETTINGS ──
     // ⚠️ SAVE raises the keyboard on top of it, so QWERTY sits above THEME in the layer stack.

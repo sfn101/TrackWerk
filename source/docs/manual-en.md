@@ -1930,7 +1930,7 @@ this panel is how you export one of them without the others.
 
 The SETTINGS screen is opened from the PROJECT screen (cursor on SETTINGS row, press A). Press **B** to return to PROJECT.
 
-All value rows are edited with **A + D-pad**. A single **A** press is reserved for the three action rows: APPEARANCE (opens the Appearance page), THEME (opens the editor) and TEMPLATE (SAVE / CLEAR).
+All value rows are edited with **A + D-pad**. A single **A** press is reserved for the four action rows: APPEARANCE (opens the Appearance page), THEME (opens the editor), EXTRA SYNTHS (opens the list) and TEMPLATE (SAVE / CLEAR).
 
 | Setting | Options | Description |
 |---|---|---|
@@ -1954,6 +1954,7 @@ All value rows are edited with **A + D-pad**. A single **A** press is reserved f
 | HELP | NO HINT / QUICK / DETAIL | What a tap of **SELECT** shows: three lines in the visualizer strip (QUICK, and NO HINT, which also hides the SELECT HELP cue), or a full help screen (DETAIL) (see §5.2, *Help on SELECT*). |
 | APPEARANCE | PALETTE / FONT > | Press **A** to open the Appearance page. **B** returns to SETTINGS. |
 | THEME | theme name > | Shows the current theme name. Press A to open the THEME EDITOR. |
+| EXTRA SYNTHS | n ADDED > | Press **A** for the synths kept out of the Studio's picker, to add or remove them (see *Extra synths* in the Studio appendix). |
 | TEMPLATE | SAVE / CLEAR | SAVE stores the current project as a template for new projects. CLEAR removes the saved template. |
 | ABXY | AUTO / XBOX / NINTENDO | Which face button your controller has **printed** A. Appears only while a controller is attached. **AUTO** trusts the controller and is right for a handheld's built-in pad and for a real Switch pad. Use **NINTENDO** if A is the right-hand button but the app reads it as B - common with 8BitDo pads in XInput mode, which report themselves as Xbox controllers. **XBOX** = A is the bottom button. Keyboard keys are never affected. |
 | RESUME | ASK / AUTO | What happens to unsaved work after the app is killed in the background. **ASK** shows a "RECOVER WORK?" prompt on the next launch; **AUTO** silently restores the autosave (a damaged recovery file asks `FILE DAMAGED - REPAIR?` in both cases) (use on ROMs that kill the app when backgrounded, e.g. Miyoo Flip / Ayaneo). |
@@ -3998,7 +3999,15 @@ A bar length is counted at the song's tempo, and every take stops at 60 seconds.
 
 Choosing one of them in the model picker loads its home engine and opens its presets, as for any synth. Choosing the synth the slot already uses keeps its engine. On the engine row, **A + LEFT/RIGHT** steps one engine and **A** opens the full list: a header for each type of sound, the lightest engine first under each, UP/DOWN to move, **A + UP/DOWN** for a page, **hold L** to listen, **A** to use it, **B** to go back. **A new engine loads its first preset**, because the three macros mean something else on each engine. The word on the right is what one voice asks of the processor, compared with PLAITS' virtual analog: **LIGHT** (up to about twice as much), **MID** (up to three and a half times) or **HEAVY** (more). On a small handheld, prefer LIGHT engines for chords. The song stores the engine itself, so songs made before this list sound the same and open on their engine.
 
-**Extra synths.** 31 synths that overlap others or are niche (the DX banks inside Plaits, FM SYSEX, YM2151, OPLL, D500, JX10, CROAKER and others) are not offered in the app's picker; the Synth Lab lists them under **EXTRA SYNTHS**. A song that uses one still opens and plays. A step to add an extra synth to the app is planned, not built yet.
+### Extra synths
+
+31 synths that overlap others or are niche (the DX banks inside Plaits, FM SYSEX, YM2151, OPLL, D500, JX10, CROAKER and others) are kept out of the picker until you add them. A song that uses one always opens and plays it.
+
+- **Add or remove one in the app:** SETTINGS → EXTRA SYNTHS → **A** lists every extra with its group. UP/DOWN chooses, LEFT/RIGHT jumps a page, **A** adds or removes, **B** closes.
+- **Add or remove one in the Synth Lab (computer builds):** open the synth under **EXTRA SYNTHS** and press **ADD TO APP** or **REMOVE FROM APP**. Close TrackWerk first: a running app writes its own list over the change.
+- An added extra shows in its own purpose group (an engine in its synth's engine list), with a small **+** after its name. A slot that already uses an extra you haven't added shows it with the **+** too, and it leaves the list when you choose another synth.
+- The list is saved in `settings.json` in TrackWerk's data folder, so on Android it is changed on the SETTINGS screen.
+- Extras that need a data or ROM file are silent without it, and the Studio says which file is missing.
 
 **MELLOTRON and D500 (your own data files).** Neither ships any recording. MELLOTRON plays `Sounds/Built-in/mellotron-tapes.bin` and D500 plays `Sounds/Built-in/d500-data.bin` in TrackWerk's data folder; `make-tapes.py` and `make-data.py`, in the source tree's `native/studio/synths/mellotron/` and `d500/`, make them on a PC. TrackWerk reads them when it starts. Without its file the synth is silent and SELECT's help says which file is needed.
 

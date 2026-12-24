@@ -397,6 +397,7 @@ enum class HelpTopic {
     SET_INTERP_LIMIT,
     SET_LATENCY,
     SET_KEY_BAR,
+    SET_EXTRA_SYNTHS,
     SCREEN_CHORD,
     CHORD_SLOT,
     CHORD_NAME,
@@ -3372,6 +3373,16 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "START) are left out. OFF gives",
       "the space back to the screen."},
      {"A+←/→ turns it ON or OFF"}},
+    /* SET_EXTRA_SYNTHS */
+    {"EXTRA SYNTHS: more sounds", "Synths kept out of the list.", "A opens them.",
+     {"A adds or removes one, and",
+      "songs using one still play it.",
+      "An added synth shows in the",
+      "Studio picker in its group,",
+      "marked with a + after its",
+      "name. Some need a data or ROM",
+      "file and are silent without."},
+     {"A opens, B closes the list"}},
     /* SCREEN_CHORD */
     {"CHORD: the chords CHD plays", "64 chords in four banks: CHD,", "CH2, CH3, CH4 xy play them.",
      {"Each chord is up to four notes",
@@ -3853,6 +3864,7 @@ inline HelpTopic settings_cell_topic(int row, int column) {
         case SettingsRow::INTERP_DEF: return HelpTopic::SET_INTERP_DEFAULT;
         case SettingsRow::INTERP_LIM: return HelpTopic::SET_INTERP_LIMIT;
         case SettingsRow::KEY_BAR:    return HelpTopic::SET_KEY_BAR;
+        case SettingsRow::EXTRA_SYNTHS: return HelpTopic::SET_EXTRA_SYNTHS;
         case SettingsRow::OVERLAY:
             return second ? HelpTopic::SET_OVERLAY_STRENGTH : HelpTopic::SET_OVERLAY;
         case SettingsRow::BTN_SOUND:

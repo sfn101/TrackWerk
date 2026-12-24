@@ -29,6 +29,11 @@ SettingsWrite save_settings_if_changed(FileSystem& fs, const SettingsValues& val
 // Saves settings once they have stopped changing for a moment, so a handheld switched off without
 // quitting keeps its Scene, Typeface and other choices. The exit and background saves stay; this
 // only closes the gap before them. Throttled: one serialisation per second, one write per change.
+// The EXTRA SYNTHS list alone, for the Synth Lab: read it, or add / remove one model in the app's settings.json
+// and leave every other key as it is. false: not written (a damaged or unreadable file is never overwritten).
+std::vector<int> read_extra_synths(FileSystem& fs);
+bool write_extra_synth(FileSystem& fs, int model, bool add);
+
 class SettingsAutosave {
 public:
     static constexpr uint64_t kCheckEveryMs = 1000;   // how often the settings are serialised

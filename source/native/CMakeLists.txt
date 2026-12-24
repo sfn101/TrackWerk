@@ -524,6 +524,7 @@ add_library(pt-ui STATIC
         ui/dispatch/chords.cpp
         ui/dispatch/route.cpp
         ui/dispatch/layers/audio_drivers.cpp
+        ui/dispatch/layers/extra_synths.cpp
         ui/dispatch/layers/confirm.cpp
         ui/dispatch/layers/eq.cpp
         ui/dispatch/layers/fx_helper.cpp
@@ -559,6 +560,7 @@ add_library(pt-ui STATIC
         ui/modules/chain_editor.cpp
         ui/modules/confirm_dialog.cpp
         ui/modules/audio_drivers.cpp
+        ui/modules/extra_synths.cpp
         ui/modules/effects_editor.cpp
         ui/modules/eq_editor.cpp
         ui/modules/file_browser.cpp
@@ -846,6 +848,9 @@ if(PT_STUDIO_CHECK)
  add_executable(ptengine-picker-check ../tests/studio/engine_picker.cpp)
  target_link_libraries(ptengine-picker-check PRIVATE pt-ui)
  target_compile_options(ptengine-picker-check PRIVATE -UNDEBUG)
+ add_executable(ptextra-synths-check ../tests/studio/extra_synths.cpp)
+ target_link_libraries(ptextra-synths-check PRIVATE pt-ui)
+ target_compile_options(ptextra-synths-check PRIVATE -UNDEBUG)
  add_executable(ptstudio-navigation-check ../tests/studio/navigation.cpp)
  target_link_libraries(ptstudio-navigation-check PRIVATE pt-ui)
  target_compile_options(ptstudio-navigation-check PRIVATE -UNDEBUG)

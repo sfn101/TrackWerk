@@ -7,6 +7,7 @@
 #include "ui/sound_browser.h"
 #include "ui/theme_io.h"
 #include "ui/demo_font_style.h"
+#include "studio/synth_groups.h"
 #include "vendor/nlohmann/json.hpp"
 
 namespace pt::ui {
@@ -22,7 +23,22 @@ json& loaded_settings() { static json j = json::object(); return j; }
 const char* const kOptionalKeys[] = {"fontStyle", "sceneMotion", "sourceYoutube", "sampleGranularFavorites",
                                      "soundFavorites", "soundRecent", "soundPreviewLevel", "firstBeatDone", "bundledContent",
                                      "wideScreen",
-                                     "midi_test_channel"};
+                                     "midi_test_channel", "extraSynths"};
+
+// "extraSynths", sorted and without doubles; anything that is not an extra synth's number is ignored.
+std::vector<int> parse_extras(const json& j) {
+    std::vector<int> out;
+    if (const auto it = j.find("extraSynths"); it != j.end() && it->is_array()) {
+        for (const auto& v : *it) {
+            if (!v.is_number_integer()) continue;
+            const auto m = v.get<int64_t>();
+            if (m >= 0 && m < 256 && studio::synth_is_extra(static_cast<int>(m))) out.push_back(static_cast<int>(m));
+        }
+    }
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
+}
 
 // An absent or wrong-typed key leaves the default alone.
 bool get_bool(const json& j, const char* key, bool fallback) {
@@ -49,14 +65,41 @@ constexpr int VISUALIZER_COUNT = 23;   // VisualizerType — SCOPE … RIDGES
 
 }  // namespace
 
+std::vector<int> read_extra_synths(FileSystem& fs) {
+    std::string blob;
+    if (!fs.read_file(fs.settings_path(), blob)) return {};
+    const json j = json::parse(blob, nullptr, /*allow_exceptions=*/false);
+    return j.is_object() ? parse_extras(j) : std::vector<int>{};
+}
+
+bool write_extra_synth(FileSystem& fs, int model, bool add) {
+    json j = json::object();
+    std::string blob;
+    if (fs.read_file(fs.settings_path(), blob)) {
+        j = json::parse(blob, nullptr, /*allow_exceptions=*/false);
+        if (!j.is_object()) return false;   // a damaged file is left as it is
+    } else if (fs.file_exists(fs.settings_path())) {
+        return false;
+    }
+    std::vector<int> list = parse_extras(j);
+    list.erase(std::remove(list.begin(), list.end(), model), list.end());
+    if (add && studio::synth_is_extra(model)) list.insert(std::lower_bound(list.begin(), list.end(), model), model);
+    j["extraSynths"] = list;
+    return fs.write_file(fs.settings_path(), j.dump(2, ' ', false, json::error_handler_t::replace) + "\n");
+}
+
 bool load_settings(FileSystem& fs, SettingsValues& values, Theme& theme) {
     loaded_settings() = json::object();
+    values.extraSynths.clear();
+    studio::set_added_extras({});
     std::string blob;
     if (!fs.read_file(fs.settings_path(), blob)) return false;   // first launch
 
     const json j = json::parse(blob, nullptr, /*allow_exceptions=*/false);
     if (!j.is_object()) return false;
     loaded_settings() = j;
+    values.extraSynths = parse_extras(j);
+    studio::set_added_extras(values.extraSynths);
 
     // SCALING: the three-way "scaling"; an older file's "scalingBilinear" carries over as BILINEAR/INT.
     if (const auto it = j.find("scaling"); it != j.end() && it->is_number_integer() &&
@@ -201,6 +244,7 @@ std::string serialize_settings(const SettingsValues& values, const Theme& theme)
     if(valid_demo_font_style(values.fontStyle))j["fontStyle"]=valid_demo_font_style(values.fontStyle);
     if(!values.sceneMotion)j["sceneMotion"]=false;
     if(values.sourceYoutube)j["sourceYoutube"]=true;
+    if (!values.extraSynths.empty()) j["extraSynths"] = values.extraSynths;
     j["insertBefore"]       = values.insertBefore;
     j["cursorRemember"]     = values.cursorRemember;
     j["notePreview"]        = values.notePreviewEnabled;

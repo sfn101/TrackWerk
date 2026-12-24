@@ -38,9 +38,10 @@ enum class SettingsRow {
     INTERP_DEF = 23,   // NONE … SINC 8 LP — the INTERP a new song starts on
     INTERP_LIM = 24,   // NONE … SINC 8 LP — the highest INTERP live playback uses
     KEY_BAR    = 25,   // ON / OFF — the shortcuts bar at the foot of every screen
+    EXTRA_SYNTHS = 26,   // A opens the list of synths kept out of the Studio's lists
 };
 
-inline constexpr int SETTINGS_ROW_COUNT = 26;
+inline constexpr int SETTINGS_ROW_COUNT = 27;
 
 // The order rows are drawn and walked; every SettingsRow exactly once.
 inline constexpr SettingsRow SETTINGS_DISPLAY_ORDER[SETTINGS_ROW_COUNT] = {
@@ -54,7 +55,7 @@ inline constexpr SettingsRow SETTINGS_DISPLAY_ORDER[SETTINGS_ROW_COUNT] = {
     SettingsRow::KB_INSERT, SettingsRow::CURSOR,    SettingsRow::NAV,
     SettingsRow::FOLDER,    SettingsRow::NOTE_PREV,
     SettingsRow::VISUALIZER, SettingsRow::HELP, SettingsRow::KEY_BAR, SettingsRow::APPEARANCE, SettingsRow::THEME,
-    SettingsRow::TEMPLATE,
+    SettingsRow::EXTRA_SYNTHS, SettingsRow::TEMPLATE,
     SettingsRow::RESUME,    SettingsRow::TRACE,
 };
 
@@ -71,7 +72,7 @@ inline bool settings_row_gap_after(SettingsRow row) {
         case SettingsRow::OVERLAY:    // …before BTN SOUND
         case SettingsRow::METRONOME:  // …before KB INSERT
         case SettingsRow::NOTE_PREV:  // …before VISUALIZER
-        case SettingsRow::THEME:      // …before TEMPLATE
+        case SettingsRow::EXTRA_SYNTHS:   // …before TEMPLATE
             return true;
         default:
             return false;

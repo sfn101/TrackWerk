@@ -175,6 +175,16 @@ void SettingsModule::draw(Canvas& c, int x, int y, const SettingsState& s) const
                   Canvas::clip_text(s.themeName, VALUE_COLS - 2) + " >");
     }
 
+    // EXTRA SYNTHS: how many are added. The value sits one glyph right, clear of the 12-letter name.
+    if (settings_row_visible(SettingsRow::EXTRA_SYNTHS, s.caps)) {
+        const SettingsRow row = SettingsRow::EXTRA_SYNTHS;
+        const int ry = rowY(row) + TEXT_PADDING;
+        c.draw_text("EXTRA SYNTHS", labelX, ry, on_row(row) ? cursor_mark_ink(t) : t.textParam, CHAR_SPACING,
+                    FONT_SCALE);
+        draw_cursor_cell(c, std::to_string(v.extraSynths.size()) + " ADDED >", val1X + 2 * CHAR_W, ry, on_row(row),
+                         t.textValue, t);
+    }
+
     // TEMPLATE: a button row, two options, no value.
     if (settings_row_visible(SettingsRow::TEMPLATE, s.caps)) {
         const SettingsRow row = SettingsRow::TEMPLATE;
@@ -260,6 +270,7 @@ CursorContext SettingsModule::cursor_context(const SettingsState& s) const {
         // A opens the theme editor.
         case SettingsRow::APPEARANCE: return cc::read_only();
         case SettingsRow::THEME:      return cc::read_only();
+        case SettingsRow::EXTRA_SYNTHS: return cc::read_only();
         // A triggers SAVE or CLEAR.
         case SettingsRow::TEMPLATE:   return cc::read_only();
         case SettingsRow::LATENCY:    return cc::read_only();   // shown, never edited
@@ -342,6 +353,7 @@ SettingsInputResult SettingsModule::handle_input(SettingsValues& v, Theme& theme
         // A-only rows: the dispatcher's.
         case SettingsRow::APPEARANCE:
         case SettingsRow::THEME:
+        case SettingsRow::EXTRA_SYNTHS:
         case SettingsRow::TEMPLATE:
         case SettingsRow::LATENCY:   // read-only
             break;

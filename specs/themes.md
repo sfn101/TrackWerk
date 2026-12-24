@@ -201,12 +201,27 @@ Pictures: `themes/screens19-1-studio-simple.png`, `screens19-2-studio-advanced.p
 
 - **How each theme draws a control:** LINE a big number over a thin line; TILES a tile that fills up; FIELD a colour block with a bar on its top edge; POCKET a ring of segments; DESKTOP a real knob or fader; TRANSIT an arc with a stop on it. Waves and envelopes follow the same rule (line, bars, filled area, dots, scope, route line).
 - **Studio, simple:** Studio tabs, model, preset, the Advanced button, three macros, then Filter / Amp / Mods / Rack, which every instrument shares.
-- **Studio, advanced:** page tabs, the two oscillator waves, twelve controls to a page. On/off controls are switches, never knobs. The page count (`2 / 8`) stands in the side panel.
+- **Studio, advanced:** page tabs, the two oscillator waves, twelve controls to a page. On/off controls are switches, never knobs. The page count (`2 / 8`) stands in the top line.
 - **Mixer:** eight tracks, the `9 >` scroll tab, and the master strip, which never scrolls. Effects and master values are below. In LINE only the cursor's track shows its name and dB, because its letters are wide; the track number is always shown.
 - **Sampler:** the wave with numbered slices, the chosen one lit, nine values, six buttons.
 - **Sound browser:** tabs All / Factory / Yours / Stars, kinds on the left, sounds on the right, the `12 v` scroll tab, and a listen panel. Keys as today: hold L listens, A loads, R stars.
 - When LINE's Studio tabs don't fit, the row ends in a scroll tab (`DRUMLAB >`).
 - Not drawn: the wide versions, X1.5 and X2, the other Studio tabs.
+
+## Screens without the sidebar *(default)*
+
+Asked for by the user on 2026-12-24. Pictures: `themes/screens20-1-studio-simple.png`, `screens20-2-studio-advanced.png`,
+`screens20-3-sampler.png`, `screens20-4-sounds.png`. For these screens they replace the `screens19` pictures, which stay for the mixer.
+
+- **Main screens keep the sidebar:** SONG, CHAIN, PHRASE, INSTRUMENT, MIXER. **Screens opened to work on one sound use the
+  full width:** Studio (simple and advanced), sampler, sound browser. The same in all six themes, square and wide.
+- **The top line keeps what is still needed:** the track's number and colour, a play mark while the song plays, the tempo,
+  and the page count when there is one. FIELD's colour block becomes a strip across the top; DESKTOP's taskbar moves to the top.
+- **Studio, advanced:** four controls across and three rows, still twelve to a page, so the waves are taller.
+- **Sampler:** four values or buttons across, so the wave is longer and taller.
+- **Sound browser:** a column with the kind of each sound.
+- LINE still ends its Studio tabs in a scroll tab (`SOURCES >`): all eight fit, but too close together.
+- The sidebar's left or right setting has no effect on these screens.
 
 ## Scrolling: showing that there is more
 

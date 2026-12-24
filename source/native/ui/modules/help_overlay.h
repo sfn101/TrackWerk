@@ -32,11 +32,11 @@ inline constexpr int BOX_X = (DESIGN_W_4_3 - BOX_W) / 2;
 inline constexpr int PAD = 12;
 
 inline constexpr int MASCOT_X  = BOX_X + PAD;
-inline constexpr int MASCOT_DY = PAD;
+inline constexpr int MASCOT_DY = 24 + PAD / 2;   // under the title bar (style::TITLE_H)
 
-// Beside the mascot, past it by the same PAD.
+// Beside the mascot, past it by the same PAD. Row 0 is the title, in its bar.
 inline constexpr int BESIDE_X    = MASCOT_X + MASCOT_LARGE_W + PAD;
-inline constexpr int BESIDE_ROWS = MASCOT_LARGE_H / ROW_HEIGHT;
+inline constexpr int BESIDE_ROWS = 1 + MASCOT_LARGE_H / ROW_HEIGHT;
 inline constexpr int BESIDE_COLS = (BOX_X + BOX_W - PAD - BESIDE_X + CHAR_SPACING) / CHAR_W;
 
 // Under the mascot, half a PAD below its feet.
@@ -44,15 +44,15 @@ inline constexpr int BELOW_X    = BOX_X + PAD;
 inline constexpr int BELOW_DY   = MASCOT_DY + MASCOT_LARGE_H + PAD / 2;
 inline constexpr int BELOW_COLS = (BOX_W - 2 * PAD + CHAR_SPACING) / CHAR_W;
 
-// The leftover air between the rows beside the mascot and the first under it goes under the title,
+// The leftover air between the rows beside the mascot and the first under it goes above them,
 // so the text runs on at one row pitch.
-inline constexpr int TITLE_GAP = BELOW_DY - (MASCOT_DY + BESIDE_ROWS * ROW_HEIGHT);
+inline constexpr int TITLE_GAP = BELOW_DY - (MASCOT_DY + (BESIDE_ROWS - 1) * ROW_HEIGHT);
 
 constexpr int row_cols(int row) { return row < BESIDE_ROWS ? BESIDE_COLS : BELOW_COLS; }
-constexpr int row_x(int row)    { return row < BESIDE_ROWS ? BESIDE_X : BELOW_X; }
+constexpr int row_x(int row)    { return row == 0 ? BOX_X + 1 + SIDE_SPACER : row < BESIDE_ROWS ? BESIDE_X : BELOW_X; }
 constexpr int row_dy(int row) {
-    if (row == 0) return MASCOT_DY;
-    return row < BESIDE_ROWS ? MASCOT_DY + TITLE_GAP + row * ROW_HEIGHT
+    if (row == 0) return 1;
+    return row < BESIDE_ROWS ? MASCOT_DY + TITLE_GAP + (row - 1) * ROW_HEIGHT
                              : BELOW_DY + (row - BESIDE_ROWS) * ROW_HEIGHT;
 }
 

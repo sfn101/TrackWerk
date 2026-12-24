@@ -6,6 +6,7 @@
 
 #include "ui/helpers.h"
 #include "ui/mixer_cell_layout.h"
+#include "ui/style.h"
 
 namespace pt::ui {
 
@@ -143,8 +144,7 @@ void MixerModule::draw(Canvas& c, int x, int y, const MixerState& s) {
     const MixerCell cur = mixer_cell_at(s.mixerMasterRow, s.cursorColumn);
 
     c.surface_rect(x, y, WIDTH, HEIGHT, t.background);
-    c.panel_rect(x, y, WIDTH, ROW_HEIGHT + 3, t.rowEvery4th,
-                 with_alpha(t.textParam, .18f), 4);
+    style::title_ground(c, x, y, WIDTH, t);
     c.draw_text("MIXER", x + 10, y + TEXT_PADDING, t.textTitle, CHAR_SPACING, FONT_SCALE);
 
     // ── The eight track meters, with their volumes underneath ────────────────────────────────────

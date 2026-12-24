@@ -5,6 +5,7 @@
 #include "audio-engine.h"
 #include "songcore/host.h"
 #include "songcore/project_io.h"
+#include "ui/style.h"
 #include "ui/color_space.h"
 #include "ui/helpers.h"
 #include "ui/layout.h"
@@ -66,7 +67,7 @@ int main() {
         // rows just played, rows 0..3 and 7..F do not change.
         const auto scene_layout_of = scene_layout(s.theme);
         const int editorX = scene_layout_of.railLeft ? 131 : 10, editorY = scene_layout_of.scopeBottom ? 6 : 82;
-        const int rowY = editorY + ROW_HEIGHT + 14 + ROW_HEIGHT + 6 * ROW_HEIGHT;
+        const int rowY = editorY + style::BODY_TOP + ROW_HEIGHT + 6 * ROW_HEIGHT;
         assert(differing(idle, playing, editorX, rowY, 499, ROW_HEIGHT) > 499 * ROW_HEIGHT / 3);
         assert(differing(idle, playing, editorX, rowY - 6 * ROW_HEIGHT, 499, 4 * ROW_HEIGHT) == 0);
         assert(differing(idle, playing, editorX, rowY - 2 * ROW_HEIGHT, 499, 2 * ROW_HEIGHT) > 0);

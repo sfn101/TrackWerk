@@ -4,6 +4,7 @@
 #include <cstdio>
 
 #include "ui/helpers.h"
+#include "ui/style.h"
 
 namespace pt::ui {
 
@@ -90,15 +91,14 @@ void MidiModule::draw(Canvas& c, int x, int y, const MidiState& s) const {
     const Theme& t = s.theme;
 
     c.surface_rect(x, y, WIDTH, HEIGHT, t.background);
-    c.panel_rect(x, y, WIDTH, ROW_HEIGHT + 3, t.rowEvery4th,
-                 with_alpha(t.textParam, .18f), 4);
+    style::title_ground(c, x, y, WIDTH, t);
 
     const int labelX = x + NAME_X;
     const int valueX = x + VALUE_X;
 
     c.draw_text("MIDI", labelX, y + TEXT_PADDING, t.textTitle, CHAR_SPACING, FONT_SCALE);
 
-    const int firstRowY = y + TEXT_PADDING + ROW_HEIGHT + 14;
+    const int firstRowY = y + TEXT_PADDING + style::BODY_TOP;
     const auto rowY = [&](MidiRow row) { return firstRowY + midi_row_offset_y(row, ROW_HEIGHT); };
 
     const auto on_row = [&](MidiRow row) { return s.cursorRow == static_cast<int>(row); };
@@ -160,7 +160,7 @@ void MidiModule::draw(Canvas& c, int x, int y, const MidiState& s) const {
         }
         if (!hint.empty()) {
             const int hintY = firstRowY + midi_row_offset_y(MidiRow::TEST, ROW_HEIGHT) + ROW_HEIGHT * 3;
-            c.draw_label(Canvas::clip_label(hint, WIDTH - 2 * NAME_X, 12), labelX, hintY + 2, t.textParam, 12);
+            style::small(c, Canvas::clip_label(style::caps(hint), WIDTH - 2 * NAME_X, style::SMALL), labelX, hintY + 2, t.textParam);
         }
     }
     if (s.caps.debug) {

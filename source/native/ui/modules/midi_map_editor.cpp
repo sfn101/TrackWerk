@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "ui/helpers.h"
+#include "ui/style.h"
 
 namespace pt::ui {
 
@@ -56,8 +57,7 @@ void MidiMapModule::draw(Canvas& c, int x, int y, const MidiMapState& s) const {
     const songcore::Project& p = s.project;
 
     c.surface_rect(x, y, WIDTH, HEIGHT, t.background);
-    c.panel_rect(x, y, WIDTH, ROW_HEIGHT + 3, t.rowEvery4th,
-                 with_alpha(t.textParam, .18f), 4);
+    style::title_ground(c, x, y, WIDTH, t);
 
     const auto colX = [&](int column) { return x + NAME_X + column * CHAR_W; };
 
@@ -65,23 +65,22 @@ void MidiMapModule::draw(Canvas& c, int x, int y, const MidiMapState& s) const {
                 FONT_SCALE);
 
     // The column headers carry the cursor mark for its column.
-    const int headerY = y + TEXT_PADDING + ROW_HEIGHT + 14;
+    const int headerY = y + style::BODY_TOP;
     const int cursorCol = s.cursorColumn;
     const auto header = [&](const char* text, int column, MapCol lo, MapCol hi) {
-        c.draw_text(text, colX(column), headerY + TEXT_PADDING,
-                    header_color(cursorCol, static_cast<int>(lo), static_cast<int>(hi), t),
-                    CHAR_SPACING, FONT_SCALE);
+        style::label(c, text, colX(column), headerY,
+                     header_color(cursorCol, static_cast<int>(lo), static_cast<int>(hi), t));
     };
     header("CC",   COL_CC,    MapCol::CC,    MapCol::CC);
     // VAL is never marked: it is read from the song.
-    c.draw_text("VAL", colX(COL_VAL), headerY + TEXT_PADDING, t.textParam, CHAR_SPACING, FONT_SCALE);
+    style::label(c, "VAL", colX(COL_VAL), headerY, t.textParam);
     header("MIN",  COL_MIN,   MapCol::MIN,   MapCol::MIN);
     header("MAX",  COL_MAX,   MapCol::MAX,   MapCol::MAX);
     header("DEST", COL_GROUP, MapCol::GROUP, MapCol::PARAM);
 
     // ── Scroll, derived from the cursor row every frame ──────────────────────────────────────────
     const int firstRowY = headerY + ROW_HEIGHT;
-    const int footerY   = y + HEIGHT - ROW_HEIGHT;
+    const int footerY   = style::row_y(y, style::ROWS);
     const int viewportH = footerY - firstRowY;
     const int rows      = midi_map_row_count(p);
     const int maxScroll = std::max(0, rows * ROW_HEIGHT - viewportH);

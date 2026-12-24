@@ -4,6 +4,7 @@
 
 #include "ui/helpers.h"
 #include "ui/instrument_row_layout.h"
+#include "ui/style.h"
 #include "studio/synth.h"
 
 namespace pt::ui {
@@ -175,8 +176,7 @@ void InstrumentEditorModule::draw(Canvas& c, int x, int y, const InstrumentEdito
     const InstrumentType type = ins.instrumentType;
 
     c.surface_rect(x, y, WIDTH, HEIGHT, t.background);
-    c.panel_rect(x, y, WIDTH, ROW_HEIGHT + 3, t.rowEvery4th,
-                 with_alpha(t.textParam, .18f), 4);
+    style::title_ground(c, x, y, WIDTH, t);
 
     const int nameX  = x + 10;
     // 160, not 150: the 8-letter LOOP END (136 px from x+10) touched its value ("LOOP ENDFF").
@@ -193,7 +193,7 @@ void InstrumentEditorModule::draw(Canvas& c, int x, int y, const InstrumentEdito
         if (songcore::instrument_is_free(ins)) c.stroke_rect(chipX, rowY, 12, 12, with_alpha(ink, .7f));
         else c.fill_rect(chipX, rowY, 12, 12, ink);
     }
-    rowY += ROW_HEIGHT + 14;
+    rowY += style::BODY_TOP;
 
     const int rows = instrument_row_count(type);
     for (int row = 0; row < rows; ++row, rowY += ROW_HEIGHT) {

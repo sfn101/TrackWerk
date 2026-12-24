@@ -4,6 +4,7 @@
 
 #include "songcore/table_automation.h"
 #include "ui/helpers.h"
+#include "ui/style.h"
 
 namespace pt::ui {
 
@@ -25,8 +26,7 @@ void TableModule::draw(Canvas& c, int x, int y, const TableState& s) const {
     const Theme& t = s.theme;
 
     c.surface_rect(x, y, WIDTH, HEIGHT, t.background);
-    c.panel_rect(x, y, WIDTH, ROW_HEIGHT + 3, t.rowEvery4th,
-                 with_alpha(t.textParam, .18f), 4);
+    style::title_ground(c, x, y, WIDTH, t);
 
     // The gap before each FX column is wider, for the markers; it comes out of the right-edge slack.
     int       colX       = x + 10;
@@ -46,13 +46,13 @@ void TableModule::draw(Canvas& c, int x, int y, const TableState& s) const {
     c.draw_text(hex2(s.ticRate) + " TIC", x + WIDTH - 120, rowY, t.textParam, CHAR_SPACING, FONT_SCALE);
 
     // The header lights for the cursor's column, the row number for its row.
-    rowY = y + ROW_HEIGHT + 14 + TEXT_PADDING;
+    rowY = y + style::BODY_TOP;
     const int cc = s.cursorColumn;
-    c.draw_text("N",   transposeX, rowY, header_color(cc, 1, 1, t), CHAR_SPACING, FONT_SCALE);
-    c.draw_text("V",   volX,       rowY, header_color(cc, 2, 2, t), CHAR_SPACING, FONT_SCALE);
-    c.draw_text("FX1", fx1NameX,   rowY, header_color(cc, 3, 4, t), CHAR_SPACING, FONT_SCALE);
-    c.draw_text("FX2", fx2NameX,   rowY, header_color(cc, 5, 6, t), CHAR_SPACING, FONT_SCALE);
-    c.draw_text("FX3", fx3NameX,   rowY, header_color(cc, 7, 8, t), CHAR_SPACING, FONT_SCALE);
+    style::label(c, "N",   transposeX, rowY, header_color(cc, 1, 1, t));
+    style::label(c, "V",   volX,       rowY, header_color(cc, 2, 2, t));
+    style::label(c, "FX1", fx1NameX,   rowY, header_color(cc, 3, 4, t));
+    style::label(c, "FX2", fx2NameX,   rowY, header_color(cc, 5, 6, t));
+    style::label(c, "FX3", fx3NameX,   rowY, header_color(cc, 7, 8, t));
 
     // An AUS/AUF cell no ramp uses draws dimmed — the engine's own pairing walk over the rows as
     // played, asked once per draw.
@@ -67,7 +67,7 @@ void TableModule::draw(Canvas& c, int x, int y, const TableState& s) const {
                  volX, fx1NameX, fx1ValueX, fx2NameX, fx2ValueX, fx3NameX, fx3ValueX);
     }
     // The table's playback row glides like PHRASE's (draw_playhead_glide).
-    draw_playhead_glide(c, 0x7000002u, x, y + ROW_HEIGHT + 14 + ROW_HEIGHT, WIDTH, ROW_HEIGHT, s.playbackRows[0], s.theme);
+    draw_playhead_glide(c, 0x7000002u, x, y + style::BODY_TOP + ROW_HEIGHT, WIDTH, ROW_HEIGHT, s.playbackRows[0], s.theme);
 }
 
 void TableModule::draw_row(Canvas& c, int x, int y, int index, const TableRow& row,
@@ -77,7 +77,7 @@ void TableModule::draw_row(Canvas& c, int x, int y, int index, const TableRow& r
                            int fx2ValueX, int fx3NameX, int fx3ValueX) const {
     const Theme& t = s.theme;
 
-    const int dataRowY = y + ROW_HEIGHT + 14 + ROW_HEIGHT + (index * ROW_HEIGHT);
+    const int dataRowY = y + style::BODY_TOP + ROW_HEIGHT + (index * ROW_HEIGHT);
 
     c.fill_rect(x, dataRowY, WIDTH, ROW_HEIGHT, row_bg_color(index, t));
     if (s.playbackRows[0] == index) draw_playback_row(c, x, dataRowY, WIDTH, ROW_HEIGHT, t);

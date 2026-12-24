@@ -1,6 +1,7 @@
 #include "ui/modules/modulation.h"
 
 #include "ui/helpers.h"
+#include "ui/style.h"
 #include <cstdint>
 #include <cmath>
 #include <algorithm>
@@ -153,8 +154,7 @@ void ModulationModule::draw(Canvas& c, int x, int y, const ModulationState& s) c
     const Instrument& ins = s.instrument;
 
     c.surface_rect(x, y, WIDTH, HEIGHT, t.background);
-    c.panel_rect(x, y, WIDTH, ROW_HEIGHT + 3, t.rowEvery4th,
-                 with_alpha(t.textParam, .18f), 4);
+    style::title_ground(c, x, y, WIDTH, t);
 
     c.draw_text("MOD " + hex2(ins.id), x + NAME_X1, y + TEXT_PADDING, t.textTitle, CHAR_SPACING,
                 FONT_SCALE);

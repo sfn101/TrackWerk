@@ -5,6 +5,7 @@
 #include <initializer_list>
 
 #include "ui/helpers.h"
+#include "ui/style.h"
 #include "ui/layout.h"   // SIDE_SPACER / EDITOR_CLIP_RIGHT: the editor's visible edge
 
 namespace pt::ui {
@@ -30,8 +31,7 @@ void ProjectModule::draw(Canvas& c, int x, int y, const ProjectState& s) const {
     const songcore::Project& p = s.project;
 
     c.surface_rect(x, y, WIDTH, HEIGHT, t.background);
-    c.panel_rect(x, y, WIDTH, ROW_HEIGHT + 3, t.rowEvery4th,
-                 with_alpha(t.textParam, .18f), 4);
+    style::title_ground(c, x, y, WIDTH, t);
 
     const int labelX = x + NAME_X;
     const int valueX = x + VALUE_X;
@@ -39,7 +39,7 @@ void ProjectModule::draw(Canvas& c, int x, int y, const ProjectState& s) const {
     c.draw_text("PROJECT", labelX, y + TEXT_PADDING, t.textTitle, CHAR_SPACING, FONT_SCALE);
 
     // The first row's background sits below the title and its 14px of air.
-    const int firstRowY = y + TEXT_PADDING + ROW_HEIGHT + 14;
+    const int firstRowY = y + TEXT_PADDING + style::BODY_TOP;
     const auto rowY = [&](ProjectRow row) {
         return firstRowY + project_row_offset_y(row, s.caps, ROW_HEIGHT);
     };

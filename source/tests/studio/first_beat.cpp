@@ -103,13 +103,13 @@ int main(int argc, char** argv) {
         assert(!first_beat_invite(r.state));
         const Canvas done = draw(r.state);
         int differ = 0;
-        for (int i = 0; i < DESIGN_W * 80; ++i) differ += shown.pixels()[i] != done.pixels()[i];
-        assert(differ > 200);   // the line in the scope strip
+        for (int i = 0; i < DESIGN_W * DESIGN_H; ++i) differ += shown.pixels()[i] != done.pixels()[i];
+        assert(differ > 200);   // the status line
         r.state.settings.firstBeatDone = false;
         r.state.settings.helpMode = static_cast<int>(HelpMode::OFF);
         const Canvas off = draw(r.state);
         int offDiff = 0;
-        for (int i = 0; i < DESIGN_W * 80; ++i) offDiff += off.pixels()[i] != shown.pixels()[i];
+        for (int i = 0; i < DESIGN_W * DESIGN_H; ++i) offDiff += off.pixels()[i] != shown.pixels()[i];
         assert(offDiff > 200);   // no SELECT HELP, no invitation
         r.state.settings.helpMode = static_cast<int>(HelpMode::SHORT);
     }

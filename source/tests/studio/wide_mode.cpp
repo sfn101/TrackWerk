@@ -8,6 +8,7 @@
 #include "songcore/project_io.h"
 #include "songcore/project_ops.h"
 #include "studio/synth.h"
+#include "ui/style.h"
 #include "ui/layout.h"
 #include "ui/modules/oscilloscope.h"
 #include "ui/modules/settings_editor.h"
@@ -132,7 +133,7 @@ int main(int argc, char** argv) {
 
     // The side view's first column is track 2: D-4 on step 5, `---` on step 6.
     const int side = SIDE_SPACER + (EDITOR_CLIP_RIGHT - SIDE_SPACER) + 6;
-    const int row5 = 82 + ROW_HEIGHT + 14 + ROW_HEIGHT + 5 * ROW_HEIGHT;   // EDITOR_Y-based, as the editor
+    const int row5 = 82 + style::BODY_TOP + ROW_HEIGHT + 5 * ROW_HEIGHT;   // EDITOR_Y-based, as the editor
     check(differing(*canvas, side, row5, row5 + ROW_HEIGHT, 28, ROW_HEIGHT) > 0,
           "PHRASE side view: track 2's D-4 on step 5 differs from the --- under it");
     check(differing(*canvas, side, row5 + ROW_HEIGHT, row5 + 2 * ROW_HEIGHT, 28, ROW_HEIGHT) == 0,
@@ -160,7 +161,7 @@ int main(int argc, char** argv) {
     state.theme = theme_classic();
 
     // SONG's peek: the chain under the cursor (track 1, row 0 = chain 00: phrase 00, then --).
-    const int peekPh = side + 34, peekRow0 = 82 + ROW_HEIGHT + 14 + ROW_HEIGHT;
+    const int peekPh = side + 34, peekRow0 = 82 + style::BODY_TOP + ROW_HEIGHT;
     state.currentScreen = ScreenType::SONG;
     state.cursorRow = 0;
     state.cursorColumn = 1;
@@ -254,9 +255,9 @@ int main(int argc, char** argv) {
         };
         struct Ref { ScreenType screen; uint64_t hash; };
         const Ref refs[] = {
-            {ScreenType::SONG, 0xa6f2014e3c0e4bfcull}, {ScreenType::PHRASE, 0x002a18fe93e76d97ull},
-            {ScreenType::INSTRUMENT, 0xc8cd9eccdc3f09d1ull}, {ScreenType::MIXER, 0xb1480c67873c3d11ull},
-            {ScreenType::SETTINGS, 0x7035264bba6665ddull},
+            {ScreenType::SONG, 0xb7518d7b94c33abbull}, {ScreenType::PHRASE, 0x2e8bbb40d10c153aull},
+            {ScreenType::INSTRUMENT, 0x1dddeaaf8e904b82ull}, {ScreenType::MIXER, 0xfd51f55bd2016516ull},
+            {ScreenType::SETTINGS, 0x57064cbe5a814d37ull},
         };
         for (const Ref& r : refs) {
             state.currentScreen = r.screen;

@@ -2,6 +2,7 @@
 #include "ui/modules/qwerty_keyboard.h"   // SAVE_OVERWRITE names the save by its QwertyContext
 
 #include "ui/helpers.h"
+#include "ui/style.h"
 
 #include <algorithm>
 
@@ -11,20 +12,18 @@ namespace {
 
 // The fill; the border grows outward from it (helpers.h).
 constexpr int BOX_W = 260;
-constexpr int BOX_H = 55;
-constexpr int BOX_X = (DESIGN_W_4_3 - BOX_W) / 2;
+constexpr int BOX_H = style::dialog_h(2);
 constexpr int BOX_Y = (DESIGN_H - BOX_H) / 2;
 
-// A bigger font than the editors.
-constexpr int DLG_FONT_SCALE   = 3;
-constexpr int DLG_CHAR_SPACING = 2;
-
-// Two lines a fixed distance apart, the pair centred.
-constexpr int DLG_LINE_PITCH = 22;
-constexpr int DLG_GLYPH_H    = 5 * DLG_FONT_SCALE;
-constexpr int DLG_CONTENT_H  = DLG_LINE_PITCH + DLG_GLYPH_H;
-constexpr int DLG_TITLE_Y    = (BOX_H - DLG_CONTENT_H) / 2;
-constexpr int DLG_INSTR_Y    = DLG_TITLE_Y + DLG_LINE_PITCH;
+// The box of every question: the question on the first row, the answers on the second. Returns the text's x.
+int question_box(Canvas& c, const std::string& question, int answersW, const Theme& t) {
+    const int w = std::max({BOX_W, Canvas::text_width(question, CHAR_SPACING, FONT_SCALE) + 2 * SIDE_SPACER + 2,
+                            answersW + 2 * SIDE_SPACER + 2});
+    const int x = (DESIGN_W_4_3 - w) / 2;
+    style::dialog(c, x, BOX_Y, w, BOX_H, "CONFIRM", t);
+    style::value(c, question, style::dialog_x(x), style::dialog_row(BOX_Y, 0), t.textValue);
+    return style::dialog_x(x);
+}
 
 }  // namespace
 
@@ -61,21 +60,8 @@ std::string confirm_dialog_title(ConfirmDialogState::Kind kind, int arg) {
 
 void draw_confirm_box(Canvas& c, const std::string& title, const Theme& t) {
     const Canvas::OriginScope inMiddle(c, wide_dx());   // a 640-wide dialog, in the middle
-    const std::string instruction = "A=YES  B=NO";
-
-    const int titleW = Canvas::text_width(title, DLG_CHAR_SPACING, DLG_FONT_SCALE);
-    const int instrW = Canvas::text_width(instruction, DLG_CHAR_SPACING, DLG_FONT_SCALE);
-    // Widened for a long question, as draw_choice_box does; the short ones keep the old box.
-    const int boxW = std::max(BOX_W, titleW + 48);
-    const int boxX = (DESIGN_W_4_3 - boxW) / 2;
-
-    draw_modal_box(c, boxX, BOX_Y, boxW, BOX_H, t);
-
-    c.draw_text(title, boxX + (boxW - titleW) / 2, BOX_Y + DLG_TITLE_Y, t.textTitle,
-                DLG_CHAR_SPACING, DLG_FONT_SCALE);
-    // ⚠️ The YES line takes TXT VALUE, the one ink role bright in every palette.
-    c.draw_text(instruction, boxX + (boxW - instrW) / 2, BOX_Y + DLG_INSTR_Y, t.textValue,
-                DLG_CHAR_SPACING, DLG_FONT_SCALE);
+    const int x = question_box(c, title, 0, t), y = style::dialog_row(BOX_Y, 1) + 5;
+    style::key_hint(c, style::key_hint(c, x, y, "A", "YES", t), y, "B", "NO", t);
 }
 
 namespace {
@@ -84,27 +70,14 @@ namespace {
 void draw_choice_box(Canvas& c, const std::string& question,
                      std::initializer_list<const char*> answers, int chosen, const Theme& t) {
     const Canvas::OriginScope inMiddle(c, wide_dx());   // a 640-wide dialog, in the middle
-    constexpr int GAP = 24;   // between answers
-    constexpr int PAD = 24;   // either side of the widest line
-
-    const auto width_of = [](const std::string& s) {
-        return Canvas::text_width(s, DLG_CHAR_SPACING, DLG_FONT_SCALE);
-    };
-
+    constexpr int GAP = 2 * CHAR_W;   // between answers
+    const auto width_of = [](const std::string& s) { return Canvas::text_width(s, CHAR_SPACING, FONT_SCALE); };
     int width = -GAP;
     for (const char* a : answers) width += width_of(a) + GAP;
-
-    const int boxW = std::max(BOX_W, std::max(width_of(question), width) + 2 * PAD);
-    const int boxX = (DESIGN_W_4_3 - boxW) / 2;
-    draw_modal_box(c, boxX, BOX_Y, boxW, BOX_H, t);
-
-    c.draw_text(question, boxX + (boxW - width_of(question)) / 2, BOX_Y + DLG_TITLE_Y, t.textTitle,
-                DLG_CHAR_SPACING, DLG_FONT_SCALE);
-
-    int x = boxX + (boxW - width) / 2;
+    int x = question_box(c, question, width, t);
     int i = 0;
     for (const char* a : answers) {
-        draw_cursor_cell(c, a, x, BOX_Y + DLG_INSTR_Y, i == chosen, t.textValue, t);
+        draw_cursor_cell(c, a, x, style::dialog_row(BOX_Y, 1) + TEXT_PADDING, i == chosen, t.textValue, t);
         x += width_of(a) + GAP;
         ++i;
     }
@@ -117,8 +90,10 @@ void draw_confirm_dialog(Canvas& c, const ConfirmDialogState& s, const Theme& t)
     if (!s.is_open()) return;
     draw_modal_backdrop(c);
     if(s.kind==ConfirmDialogState::Kind::M8_IMPORT){
-        c.fill_rect(18,70,604,340,t.background);c.stroke_rect(18,70,604,340,t.textTitle);
-        for(size_t i=0;i<s.details.size()&&i<10;++i)c.draw_text(Canvas::clip_text(s.details[i],52),30,90+static_cast<int>(i)*31,i==0?t.textTitle:t.textValue,1,2);
+        style::dialog(c, 18, 70, 604, 340, "M8 IMPORT", t);
+        for (size_t i = 0; i < s.details.size() && i < 10; ++i)
+            style::label(c, Canvas::clip_text(s.details[i], 52), style::dialog_x(18), 70 + style::TITLE_H + 12 + static_cast<int>(i) * 29,
+                         i == 0 ? t.textTitle : t.textValue);
         return;
     }
     if (s.is_choice())

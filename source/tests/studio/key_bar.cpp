@@ -40,6 +40,7 @@ int main() {
         auto off = std::make_unique<Canvas>();
         for (ScreenType screen : screens) {
             s.currentScreen = screen;
+            s.statusMessage = "SAVED";   // else SELECT HELP shows only without the bar
             s.settings.keyBar = false;
             layout.draw(*off, s);
             s.settings.keyBar = true;

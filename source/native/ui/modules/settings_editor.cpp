@@ -4,6 +4,7 @@
 #include <algorithm>
 
 #include "ui/helpers.h"
+#include "ui/style.h"
 #include "ui/input_config.h"   // abxy_name
 
 namespace pt::ui {
@@ -33,8 +34,7 @@ void SettingsModule::draw(Canvas& c, int x, int y, const SettingsState& s) const
     const SettingsValues& v = s.values;
 
     c.surface_rect(x, y, WIDTH, HEIGHT, t.background);
-    c.panel_rect(x, y, WIDTH, ROW_HEIGHT + 3, t.rowEvery4th,
-                 with_alpha(t.textParam, .18f), 4);
+    style::title_ground(c, x, y, WIDTH, t);
 
     const int labelX = x + NAME_X;
     const int val1X  = x + VAL1_X;
@@ -49,7 +49,7 @@ void SettingsModule::draw(Canvas& c, int x, int y, const SettingsState& s) const
                     y + TEXT_PADDING, t.textEmpty, CHAR_SPACING, FONT_SCALE);
     }
 
-    const int firstRowY = y + TEXT_PADDING + ROW_HEIGHT + 14;
+    const int firstRowY = y + TEXT_PADDING + style::BODY_TOP;
 
     // ── Scroll ───────────────────────────────────────────────────────────────────────────────────
     // ── Scroll: only debug builds overflow; derived from the cursor row each frame ───────────────

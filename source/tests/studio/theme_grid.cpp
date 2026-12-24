@@ -1,6 +1,7 @@
 #include "audio-engine.h"
 #include "songcore/host.h"
 #include "songcore/project_io.h"
+#include "ui/style.h"
 #include "ui/help_text.h"
 #include "ui/helpers.h"
 #include "ui/input_dispatcher.h"
@@ -130,7 +131,7 @@ void check_controls(StdFileSystem& files) {
     }
 }
 
-constexpr int row_top(int row) { return EDITOR_Y + 2 * ROW_HEIGHT + 14 + row * ROW_HEIGHT; }
+constexpr int row_top(int row) { return EDITOR_Y + ROW_HEIGHT + style::BODY_TOP + row * ROW_HEIGHT; }
 
 Argb pixel(const Canvas& canvas, int x, int y) { return canvas.pixels()[y * DESIGN_W + x]; }
 

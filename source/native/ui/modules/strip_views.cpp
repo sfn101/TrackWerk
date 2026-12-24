@@ -5,6 +5,7 @@
 #include "songcore/scales.h"
 #include "songcore/timing.h"
 #include "ui/helpers.h"
+#include "ui/style.h"
 
 #include <algorithm>
 #include <cmath>
@@ -51,7 +52,7 @@ int phrase_note_bars(const songcore::Phrase& phrase, NoteBar out[PHRASE_ROWS]) {
 namespace {
 
 void ground(Canvas& c, const StripFrame& f, const Theme& t) {
-    c.panel_rect(f.x, f.y, f.width, f.height, t.vizBackground, with_alpha(t.textParam, .18f), 4);
+    style::picture_box(c, f.x, f.y, f.width, f.height, t);
 }
 
 void rule(Canvas& c, const StripFrame& f, const Theme& t) {
@@ -60,8 +61,8 @@ void rule(Canvas& c, const StripFrame& f, const Theme& t) {
 
 // Where PHRASE's overview has it: the right end of the strip's last line.
 void readout(Canvas& c, const StripFrame& f, const Theme& t, const std::string& text) {
-    shaded_label(c, Canvas::clip_label(text, 140, 12), f.x + f.width - 150, f.y + f.height - 17, t.textValue,
-                 t.background, 12);
+    shaded_label(c, Canvas::clip_label(text, 140, style::SMALL), f.x + f.width - 150, f.y + f.height - 15, t.textValue,
+                 t.background, style::SMALL);
 }
 
 // `count` equal columns with every other group of four shaded, as on PHRASE.
@@ -368,7 +369,7 @@ void draw_scale_strip(Canvas& c, const StripFrame& f, const ScaleState& s) {
     const int picked = degree < 0 ? -1 : songcore::scale_mod12(s.key + degree);
     const auto key = [&](int note, int x, int w, int height, bool black) {
         const bool in = songcore::scale_contains(s.scale, s.key, note);
-        if (black) c.fill_rect(x - 1, top, w + 2, height + 1, t.vizBackground);
+        if (black) c.fill_rect(x - 1, top, w + 2, height + 1, t.background);
         c.fill_rect(x, top, w, height, in ? with_alpha(t.vizWave, black ? 1.f : .72f)
                                           : with_alpha(t.textParam, black ? .4f : .16f));
         if (note == songcore::scale_mod12(s.key))   // the root

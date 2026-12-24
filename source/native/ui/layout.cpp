@@ -28,7 +28,6 @@ namespace pt::ui {
 
 namespace {
 
-constexpr int STATUS_MAX_CHARS = 34;   // one line
 
 // Is an overlay drawn in the editor's place? ⚠️ Mirrors `draw_editor`'s ifs: a new overlay there goes
 // here too, or `has_falling_meters` holds the redraw open for ever.
@@ -230,14 +229,15 @@ void draw_phrase_side_view(Canvas& c, const AppState& s, int x, int w, int y) {
     for (int track = 0; track < 8 && count < 7; ++track)
         if (track != mine) tracks[count++] = track;
     const int stride = w / 7;
-    const int headerY = y + ROW_HEIGHT + 14 + TEXT_PADDING + 1;   // the phrase's own header row
-    const int firstRowY = y + ROW_HEIGHT + 14 + ROW_HEIGHT;
+    const int headerY = style::row_y(y, 1) + 6;   // the phrase's own header row
+    const int firstRowY = y + style::BODY_TOP + ROW_HEIGHT;
     const Argb ink = with_alpha(t.textValue, .55f);
-    c.draw_label("OTHER TRACKS PREVIEW", x + 4, y + TEXT_PADDING + 1, t.textParam, 12);
+    style::title_ground(c, x, y, w, t);
+    style::label(c, "OTHER TRACKS", x + 4, y, t.textParam);
 
     for (int k = 0; k < count; ++k) {
         const int colX = x + k * stride;
-        c.draw_label(std::to_string(tracks[k] + 1), colX + 4, headerY, t.textParam, 12);
+        style::small(c, std::to_string(tracks[k] + 1), colX + 4, headerY, t.textParam);
         const int other = phrase_at(p, tracks[k], songRow, chainRow);
         for (int i = 0; i < static_cast<int>(phrase.steps.size()); ++i) {
             const int rowY = firstRowY + i * ROW_HEIGHT;
@@ -246,7 +246,7 @@ void draw_phrase_side_view(Canvas& c, const AppState& s, int x, int w, int y) {
             const bool plays = op && i < static_cast<int>(op->steps.size()) &&
                                op->steps[static_cast<size_t>(i)].note.pitch != -1;
             c.draw_label(plays ? note_name(op->steps[static_cast<size_t>(i)].note) : std::string("---"),
-                         colX + 4, rowY + TEXT_PADDING + 2, plays ? ink : t.textEmpty, 12);
+                         colX + 4, rowY + 6, plays ? ink : t.textEmpty, style::SMALL);
         }
     }
 }
@@ -271,43 +271,43 @@ void draw_peek(Canvas& c, const AppState& s, int x, int w, int y) {
         if (id >= static_cast<int>(p.phrases.size())) id = -1;
     }
 
-    const int titleY = y + TEXT_PADDING + 1;
-    const int headerY = y + ROW_HEIGHT + 14 + TEXT_PADDING + 1;
-    const int firstRowY = y + ROW_HEIGHT + 14 + ROW_HEIGHT;
-    c.draw_label(std::string(song ? "CHAIN " : "PHRASE ") + (id >= 0 ? hex2(id) : "--") + " PREVIEW", x + 4, titleY,
-                 id >= 0 ? ref_color(t, id) : t.textEmpty, 12);
+    const int headerY = style::row_y(y, 1);
+    style::title_ground(c, x, y, w, t);
+    const int firstRowY = y + style::BODY_TOP + ROW_HEIGHT;
+    style::label(c, std::string(song ? "CHAIN " : "PHRASE ") + (id >= 0 ? hex2(id) : "--"), x + 4, y,
+                 id >= 0 ? ref_color(t, id) : t.textEmpty);
     if (song) {
-        c.draw_label("PH", x + 34, headerY, t.textParam, 12);
-        c.draw_label("TSP", x + 70, headerY, t.textParam, 12);
+        style::label(c, "PH", x + 34, headerY, t.textParam);
+        style::label(c, "TSP", x + 70, headerY, t.textParam);
     } else {
-        c.draw_label("NOTE", x + 34, headerY, t.textParam, 12);
-        c.draw_label("VOL", x + 80, headerY, t.textParam, 12);
-        c.draw_label("INST", x + 116, headerY, t.textParam, 12);
+        style::label(c, "NOTE", x + 34, headerY, t.textParam);
+        style::label(c, "VOL", x + 82, headerY, t.textParam);
+        style::label(c, "INST", x + 118, headerY, t.textParam);
     }
 
     const Argb ink = with_alpha(t.textValue, .7f);
     for (int i = 0; i < 16; ++i) {
-        const int rowY = firstRowY + i * ROW_HEIGHT, textY = rowY + TEXT_PADDING + 2;
+        const int rowY = firstRowY + i * ROW_HEIGHT;
         c.fill_rect(x, rowY, w, ROW_HEIGHT, row_bg_color(i, t));
-        c.draw_label(hex2(i), x + 4, textY, i % 4 == 0 ? t.textParam : t.textEmpty, 12);
+        style::label(c, hex2(i), x + 4, rowY, i % 4 == 0 ? t.textParam : t.textEmpty);
         if (id < 0) continue;
         if (song) {
             const auto& chain = p.chains[static_cast<size_t>(id)];
             const int phrase = songcore::chain_phrase_ref(chain, i);
-            c.draw_label(phrase >= 0 ? hex2(phrase) : std::string("--"), x + 34, textY,
-                         phrase >= 0 ? ref_color(t, phrase) : t.textEmpty, 12);
+            style::label(c, phrase >= 0 ? hex2(phrase) : std::string("--"), x + 34, rowY,
+                         phrase >= 0 ? ref_color(t, phrase) : t.textEmpty);
             if (phrase >= 0 && i < static_cast<int>(chain.transposeValues.size()))
-                c.draw_label(hex2(chain.transposeValues[static_cast<size_t>(i)] & 0xFF), x + 70, textY, ink, 12);
+                style::label(c, hex2(chain.transposeValues[static_cast<size_t>(i)] & 0xFF), x + 70, rowY, ink);
         } else {
             const auto& steps = p.phrases[static_cast<size_t>(id)].steps;
             if (i >= static_cast<int>(steps.size())) continue;
             const auto& st = steps[static_cast<size_t>(i)];
             const bool plays = songcore::step_has_note(st);
-            c.draw_label(st.note.pitch != -1 ? note_name(st.note) : std::string("---"), x + 34, textY,
-                         st.note.pitch != -1 ? ink : t.textEmpty, 12);
+            style::label(c, st.note.pitch != -1 ? note_name(st.note) : std::string("---"), x + 34, rowY,
+                         st.note.pitch != -1 ? ink : t.textEmpty);
             if (plays) {
-                c.draw_label(hex2(st.volume & 0xFF), x + 80, textY, ink, 12);
-                c.draw_label(hex2(st.instrument & 0xFF), x + 116, textY, inst_color(t, st.instrument), 12);
+                style::label(c, hex2(st.volume & 0xFF), x + 82, rowY, ink);
+                style::label(c, hex2(st.instrument & 0xFF), x + 118, rowY, inst_color(t, st.instrument));
             }
         }
     }
@@ -325,8 +325,7 @@ void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
         return;
     }
 
-    const bool settings = s.currentScreen == ScreenType::SETTINGS;
-    const auto scene = settings ? SceneLayout{} : scene_layout(s.theme);
+    const auto scene = scene_layout(s.theme);
     // VI fills the whole main area beside the rail (in 4:3 that is the editors' own width). Wide mode's only
     // link to the VI screen (roadmap 3): without VI, `vi` is false and the rest stands as it is.
     const bool vi = s.currentScreen == ScreenType::VISUALIZER && !s.eq.isOpen && !theme_editor_up(s);
@@ -352,24 +351,18 @@ void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
             draw_peek(c, s, sideX, sideW, editorY);
     }
 
-    if (s.currentScreen != ScreenType::VISUALIZER) {   // VI has no title row to underline
-        c.fill_rect(editorX, editorY + ROW_HEIGHT + 4, editorWidth, 1,
-                    with_alpha(s.theme.textParam, .22f));
-        c.fill_rect(editorX, editorY + ROW_HEIGHT + 4, 36, 1, s.theme.rowCursor);
-    }
-    c.stroke_rect(SIDE_SPACER, scopeY, scope_width(), scopeH,
-                  with_alpha(s.theme.textParam, .18f));
+    c.stroke_rect(SIDE_SPACER, scopeY, scope_width(), scopeH, s.theme.textEmpty);
 
     if (s.theme.sceneChrome) {
         const Argb frame = with_alpha(s.theme.textTitle, .44f);
         c.scene_edge(SIDE_SPACER, scopeY, scope_width(), scopeH, frame);
         c.scene_edge(editorX - 3, editorY - 2, editorWidth + 6, DESIGN_H - EDITOR_Y - 4, frame);
     }
-    if (!settings) draw_track_rail(c, s, scene.railLeft ? SIDE_SPACER : right_bar_x(),
-                                  editorY, scene.railLeft);
+    draw_track_rail(c, s, scene.railLeft ? SIDE_SPACER : right_bar_x(), editorY, scene.railLeft);
 
-    draw_status_line(c, s, scopeY);
-    draw_selection_clipboard(c, s, scopeY);
+    const int statusY = editorY + style::STATUS_TOP;
+    const int infoW = draw_selection_clipboard(c, s, editorX + editorWidth - 4, statusY);
+    draw_status_line(c, s, editorX + SIDE_SPACER, statusY, editorWidth - SIDE_SPACER - 4 - infoW);
     // The editor is the page; title, scope and track rail stay while it changes (shell/app.cpp).
     c.mark_stage(editorX - 3, editorY - 2, editorWidth + 6, DESIGN_H - EDITOR_Y - 4);
 
@@ -807,26 +800,28 @@ bool TrackerLayout::has_falling_meters(const AppState& s) const {
     return !own_strip_view(s) && !oscilloscope_.bars_at_rest();
 }
 
-// ─── The status line, top-left of the scope strip ────────────────────────────────────────────────
-void TrackerLayout::draw_status_line(Canvas& c, const AppState& s, int scopeY) const {
-    if (draw_chord_hint(c, s, scopeY)) return;
+// ─── The status line, under the editor's last row ────────────────────────────────────────────────
+void TrackerLayout::draw_status_line(Canvas& c, const AppState& s, int x, int y, int w) const {
+    const int textY = y + 3;
+    const auto say = [&](const std::string& text, int atX, Argb ink) {
+        shaded_label(c, Canvas::clip_label(text, w - (atX - x), style::SMALL), atX, textY, ink, s.theme.background, style::SMALL);
+    };
+    if (draw_chord_hint(c, s, x, textY, w)) return;
     if (s.statusMessage.empty()) {
         statusShown_.clear();   // the same message later enters again
-        // The key bar says it too, and the strip it shortens leaves no room above a view.
-        const bool said = key_bar_shown(s) && own_strip_view(s);
-        if (s.settings.helpMode != static_cast<int>(HelpMode::OFF) && !said) {
-            shaded_label(c, "SELECT HELP", SIDE_SPACER + 10, scopeY + 10, s.theme.textParam, s.theme.background, 12);
-            // A newcomer on an empty song learns that a guided start exists, until it was finished
-            // once (firstBeatDone). Never while it runs, never with help switched OFF.
-            if (first_beat_invite(s))
-                shaded_label(c, "NEW HERE?  SELECT, THEN START: FIRST BEAT",
-                             SIDE_SPACER + 10 + Canvas::label_width("SELECT HELP", 12) + 18, scopeY + 10,
-                             s.theme.rowCursor, s.theme.background, 12);
+        if (s.settings.helpMode == static_cast<int>(HelpMode::OFF)) return;
+        int at = x;
+        if (!key_bar_shown(s)) {   // the key bar says it too
+            say("SELECT HELP", at, s.theme.textParam);
+            at += style::small_w("SELECT HELP") + 18;
         }
+        // A newcomer on an empty song learns that a guided start exists, until it was finished
+        // once (firstBeatDone). Never while it runs, never with help switched OFF.
+        if (first_beat_invite(s)) say("NEW HERE?  SELECT, THEN START: FIRST BEAT", at, s.theme.rowCursor);
         return;
     }
 
-    const std::string text = Canvas::clip_text(s.statusMessage, STATUS_MAX_CHARS);
+    const std::string text = Canvas::clip_label(style::caps(s.statusMessage), w, style::SMALL);
     const Argb        color = s.statusSuccess ? s.theme.vizWave : error_ink(s.theme);
     // A new message slides in from the left and fades up over 120 ms, a fine line running out under
     // it; an error shakes instead. Only with a running clock and Motion on; a still draws it in place.
@@ -841,22 +836,22 @@ void TrackerLayout::draw_status_line(Canvas& c, const AppState& s, int scopeY) c
     if (statusUntil_ > now && now >= statusStart_) {
         const float p = float(now - statusStart_) / float(kEnterMs);
         const float e = 1.f - (1.f - p) * (1.f - p) * (1.f - p);
-        const int width = Canvas::text_width(text, CHAR_SPACING, FONT_SCALE);
+        const int width = style::small_w(text);
         int dx = s.statusSuccess ? static_cast<int>((1.f - e) * -26.f)
                                  : static_cast<int>(std::sin(p * 18.f) * 5.f * (1.f - p));
-        shaded_text(c, text, SIDE_SPACER + 10 + dx, scopeY + 10, with_alpha(color, .25f + .75f * e), s.theme.background, CHAR_SPACING, FONT_SCALE);
-        c.fill_rect(SIDE_SPACER + 10, scopeY + 10 + ROW_HEIGHT - 6, static_cast<int>(width * e), 1,
+        shaded_label(c, text, x + dx, textY, with_alpha(color, .25f + .75f * e), s.theme.background, style::SMALL);
+        c.fill_rect(x, y + style::STATUS_H - 2, static_cast<int>(width * e), 1,
                     with_alpha(color, .7f * (1.f - p)));
         return;
     }
-    shaded_text(c, text, SIDE_SPACER + 10, scopeY + 10, color, s.theme.background, CHAR_SPACING, FONT_SCALE);
+    say(text, x, color);
 }
 
 // A held on a CHD value: the chord's name and its notes. In a PHRASE, made of this row's note in the
 // track's scale as far as this phrase shows it; in a TABLE, on C-4 moved by the row's transpose, as the
 // table plays it — unsnapped, and named as the note it lands on.
 // False when the cursor is elsewhere.
-bool TrackerLayout::draw_chord_hint(Canvas& c, const AppState& s, int scopeY) const {
+bool TrackerLayout::draw_chord_hint(Canvas& c, const AppState& s, int x, int y, int w) const {
     if (!s.aHeld || s.selection.active) return false;
     const songcore::Project& p = *s.project;
     int value = -1, root = 60;
@@ -912,26 +907,27 @@ bool TrackerLayout::draw_chord_hint(Canvas& c, const AppState& s, int scopeY) co
             notes += songcore::note_name(songcore::note_from_midi(root + semis[i]));
         }
     }
-    const int x = SIDE_SPACER + 10, y = scopeY + 10;
-    shaded_text(c, Canvas::clip_text(head, STATUS_MAX_CHARS), x, y, s.theme.vizWave, s.theme.background, CHAR_SPACING, FONT_SCALE);
-    shaded_text(c, Canvas::clip_text(notes, STATUS_MAX_CHARS), x, y + 21, s.theme.textTitle, s.theme.background, CHAR_SPACING,
-                  FONT_SCALE);
+    shaded_label(c, Canvas::clip_label(head, w, style::SMALL), x, y, s.theme.vizWave, s.theme.background, style::SMALL);
+    const int used = style::small_w(head) + 18;
+    if (used < w)
+        shaded_label(c, Canvas::clip_label(notes, w - used, style::SMALL), x + used, y, s.theme.textTitle,
+                     s.theme.background, style::SMALL);
     return true;
 }
 
-// ─── The selection scope ("SEL:ROW") over the clipboard ("PHR:2x3"), top-right of the strip ──────
-void TrackerLayout::draw_selection_clipboard(Canvas& c, const AppState& s, int scopeY) const {
-    const std::string sel  = s.selection.info();
-    const std::string clip = s.clipboard ? s.clipboard->info() : std::string();
-    if (sel.empty() && clip.empty()) return;
-
-    const int x = SIDE_SPACER + scope_width() - 150;   // the strip's right end, in both modes
-    const int y = scopeY + 10;
-
-    if (!sel.empty())
-        shaded_text(c, sel, x, y, s.theme.vizWave, s.theme.background, CHAR_SPACING, FONT_SCALE);
-    if (!clip.empty())
-        shaded_text(c, clip, x, sel.empty() ? y : y + 21, s.theme.textTitle, s.theme.background, CHAR_SPACING, FONT_SCALE);
+// ─── The selection scope ("SEL:ROW") and the clipboard ("PHR:2x3"), at the status line's right end.
+//     Returns the width they take. ─────────────────────────────────────────────────────────────────
+int TrackerLayout::draw_selection_clipboard(Canvas& c, const AppState& s, int right, int y) const {
+    int at = right;
+    const auto say = [&](const std::string& text, Argb ink) {
+        if (text.empty()) return;
+        at -= style::small_w(text);
+        shaded_label(c, text, at, y + 3, ink, s.theme.background, style::SMALL);
+        at -= 14;
+    };
+    say(s.clipboard ? s.clipboard->info() : std::string(), s.theme.textTitle);
+    say(s.selection.info(), s.theme.vizWave);
+    return right - at;
 }
 
 void TrackerLayout::draw_track_rail(Canvas& c, const AppState& s, int x, int y, bool left) const {
@@ -949,7 +945,7 @@ void TrackerLayout::draw_track_rail(Canvas& c, const AppState& s, int x, int y, 
     c.fill_rect(x + 8, statusY + 3, 5, 5, s.isPlaying ? t.vizWave : t.textEmpty);
     c.draw_text(s.isPlaying ? "PLAYING" : "READY", x + 22, statusY, t.textParam, 1, 2);
 
-    const int bpmRowY = y + (left ? 149 : ROW_HEIGHT + 14);
+    const int bpmRowY = y + (left ? 149 : style::BODY_TOP);
     const int bpmTextY = bpmRowY + TEXT_PADDING;
     c.draw_text("T>", x + 2, bpmTextY, t.textEmpty, CHAR_SPACING, FONT_SCALE);
     c.draw_text(std::to_string(songcore::tempo_in_force(p)), x + 36, bpmTextY, t.textValue,

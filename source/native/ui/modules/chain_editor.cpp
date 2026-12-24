@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include "ui/step_grid.h"
+#include "ui/style.h"
 
 namespace pt::ui {
 
@@ -12,8 +13,7 @@ void ChainEditorModule::draw(Canvas& c, int x, int y, const ChainEditorState& s)
     const Theme& t = s.theme;
 
     c.surface_rect(x, y, WIDTH, HEIGHT, t.background);
-    c.panel_rect(x, y, WIDTH, ROW_HEIGHT + 3, t.rowEvery4th,
-                 with_alpha(t.textParam, .18f), 4);
+    style::title_ground(c, x, y, WIDTH, t);
 
     int       colX  = x + 10;
     const int stepX = colX; colX += 30 + 10;
@@ -32,17 +32,17 @@ void ChainEditorModule::draw(Canvas& c, int x, int y, const ChainEditorState& s)
     }
 
     // The header lights for the cursor's column; the row number lights for its row.
-    rowY = y + ROW_HEIGHT + 14 + TEXT_PADDING;
-    c.draw_text("PH",  phX,  rowY, header_color(s.cursorColumn, 1, 1, t), CHAR_SPACING, FONT_SCALE);
-    c.draw_text("TSP", tspX, rowY, header_color(s.cursorColumn, 2, 2, t), CHAR_SPACING, FONT_SCALE);
+    rowY = y + style::BODY_TOP;
+    style::label(c, "PH",  phX,  rowY, header_color(s.cursorColumn, 1, 1, t));
+    style::label(c, "TSP", tspX, rowY, header_color(s.cursorColumn, 2, 2, t));
 
     const bool transposePlot = scene_layout(t).scopeBottom;
-    if (transposePlot) c.draw_label("TRANSPOSE / SEMITONES", x + 210, rowY, t.textParam, 12);
+    if (transposePlot) style::small(c, "TRANSPOSE / SEMITONES", x + 210, rowY + 5, t.textParam);
     for (int index = 0; index < 16; ++index) {
         draw_row(c, x, y, index, s, stepX, phX, tspX);
         if (!transposePlot) continue;
         constexpr int plotWidth = 269, plotCenter = 134;
-        const int left = x + 210, top = y + ROW_HEIGHT * (2 + index) + 14;
+        const int left = x + 210, top = style::row_y(y, 2 + index);
         const int zero = left + plotCenter;
         const bool current = index == s.cursorRow;
         const Argb panel = mix_rgb(t.background, t.rowEvery4th, current ? 82 : 47);
@@ -60,7 +60,7 @@ void ChainEditorModule::draw(Canvas& c, int x, int y, const ChainEditorState& s)
     // The playhead glides from chain row to chain row (draw_playhead_glide).
     for (const TrackPlayhead& ph : s.playheads) {
         if (ph.chainId != s.chain.id || ph.chainRow < 0) continue;
-        draw_playhead_glide(c, 0x7000001u, x, y + ROW_HEIGHT + 14 + ROW_HEIGHT, WIDTH, ROW_HEIGHT, ph.chainRow, t);
+        draw_playhead_glide(c, 0x7000001u, x, y + style::BODY_TOP + ROW_HEIGHT, WIDTH, ROW_HEIGHT, ph.chainRow, t);
         break;
     }
 }
@@ -69,7 +69,7 @@ void ChainEditorModule::draw_row(Canvas& c, int x, int y, int index, const Chain
                                  int stepX, int phX, int tspX) const {
     const Theme& t = s.theme;
 
-    const int  dataRowY  = y + ROW_HEIGHT + 14 + ROW_HEIGHT + (index * ROW_HEIGHT);
+    const int  dataRowY  = y + style::BODY_TOP + ROW_HEIGHT + (index * ROW_HEIGHT);
     const int  phraseRef = s.chain.phraseRefs[static_cast<size_t>(index)];
     const bool isEmpty   = (phraseRef == -1);
 

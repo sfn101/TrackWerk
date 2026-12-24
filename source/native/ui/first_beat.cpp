@@ -9,6 +9,7 @@
 #include "ui/modules/oscilloscope.h"
 #include "ui/sample_granular_recording.h"
 #include "ui/scene_layout.h"
+#include "ui/style.h"
 
 #include <algorithm>
 #include <string>
@@ -202,8 +203,7 @@ void draw_first_beat(Canvas& c, const AppState& s) {
     const Theme& t = s.theme;
     // Over the scope strip on the tracker screens, which keeps the editor in view; on the Studio over
     // its footer hints.
-    const bool settings = s.currentScreen == ScreenType::SETTINGS;
-    const auto scene = settings ? SceneLayout{} : scene_layout(t);
+    const auto scene = scene_layout(t);
     const int barH = key_bar_shown(s) ? KEY_BAR_H : 0;   // the strip is shorter above the key bar
     const auto& fb = s.firstBeat;
     const FirstBeatText text = first_beat_text(fb.step);
@@ -228,47 +228,36 @@ void draw_first_beat(Canvas& c, const AppState& s) {
     const int steps = FIRST_BEAT_STEPS;
     const int done = static_cast<int>(fb.step);
     c.reset_clip();
-    c.panel_rect(x, y, w, h, t.background, t.rowCursor, 5);
-    c.fill_rect(x + 1, y + 1, 4, h - 2, t.rowCursor);
-    // Progress: one pip per step, the done ones lit.
-    for (int i = 0; i < steps; ++i)
-        c.fill_rect(x + w - 14 - (steps - i) * 12, y + 10, 9, 5,
-                    i < done ? t.rowCursor : with_alpha(t.textParam, .25f));
-    // The lines close up by the key bar's height: 6 / 24 / 48 at 70 px, 4 / 19 / 36 at 54; the why line
-    // sits under the title and pushes the other two down by its height.
-    const int squeeze = barH;   // the key bar takes this much off the card
-    const int down = why ? WHY_H : 0;
-    const std::string head = "FIRST BEAT";
-    const std::string title = text.title;
-    c.draw_label(head, x + 14, y + 6 - squeeze / 8, t.rowCursor, 12);
-    c.draw_label(Canvas::clip_label(title, w - 104 - 28 - steps * 12, 12), x + 104, y + 6 - squeeze / 8, t.textTitle, 12);
-    if (why) c.draw_label(Canvas::clip_label(text.why, w - 28, 12), x + 14, y + 22 - squeeze / 4, t.textParam, 12);
-    c.draw_label(Canvas::clip_label(text.todo, w - 28, 15), x + 14, y + 24 + down - squeeze * 5 / 16, t.textValue, 15);
+    style::dialog(c, x, y, w, h, "FIRST BEAT", t);
+    const auto line = [&](const std::string& text, int atX, int atY, Argb ink) {
+        c.draw_text(Canvas::clip_text(text, (x + w - 8 - atX) / style::LABEL_CHAR_W), atX, atY, ink, style::LABEL_SPACING, style::LABEL_SCALE);
+    };
+    line(text.title, x + 200, y + 7, t.textParam);
+    // Progress: the title's rule, one piece per step, the done ones lit.
+    for (int i = 0; i < done; ++i)
+        c.fill_rect(x + 1 + i * (w - 2) / steps, y + style::TITLE_H - 1, (w - 2) / steps - 2, 2, t.rowCursor);
+    const int left = style::dialog_x(x), pitch = (h - style::TITLE_H - 3) / (why ? 3 : 2);
+    int at = y + style::TITLE_H + (pitch - 10) / 2 + 2;
+    if (why) { style::small(c, Canvas::clip_label(style::caps(text.why), w - 28, style::SMALL), left, at, t.textParam); at += pitch; }
+    line(text.todo, left, at, t.textValue);
+    at += pitch;
     std::string keys = text.keys;
     if (s.caps.touchLayouts) keys += "   (on-screen buttons)";
-    c.draw_label(Canvas::clip_label(keys, w - 28, 12), x + 14, y + 48 + down - squeeze * 3 / 4, t.rowCursor, 12);
+    style::small(c, Canvas::clip_label(style::caps(keys), w - 28, style::SMALL), left, at, cursor_mark_ink(t));
 }
 
 void draw_first_beat_help_strip(Canvas& c, const AppState& s) {
     const Theme& t = s.theme;
     const int h = help_overlay_geometry::FOOT_H, y = DESIGN_H - h;   // the full help stays above it
     c.reset_clip();
-    c.fill_rect(0, y, DESIGN_W, h, with_alpha(t.background, .94f));
+    c.fill_rect(0, y, DESIGN_W, h, t.rowEvery4th);
     c.fill_rect(0, y, DESIGN_W, 1, t.rowCursor);
     const auto& fb = s.firstBeat;
-    const bool atEnd = fb.step == FirstBeatStep::DONE;
-    if (!fb.active) {
-        // The way into First Beat, made to be seen on a first visit: a lit START key and a large title.
-        const int x = SIDE_SPACER + 4, capW = Canvas::label_width("START", 12) + 14;
-        c.fill_rect(x, y + 5, capW, 18, t.rowCursor);
-        c.draw_label("START", x + 7, y + 8, t.background, 12);
-        c.draw_label("FIRST BEAT", x + capW + 10, y + 5, t.textTitle, 15);
-        c.draw_label("learn the basics step by step", x + capW + 20 + Canvas::label_width("FIRST BEAT", 15), y + 8,
-                     t.textValue, 12);
-        return;
-    }
-    const char* text = atEnd ? "FIRST BEAT   START: close the card" : "FIRST BEAT   START: end    L: step back";
-    c.draw_label(text, SIDE_SPACER + 4, y + 6, t.rowCursor, 12);
+    style::value(c, "FIRST BEAT", SIDE_SPACER + 4, y + 3, t.textTitle);
+    int x = SIDE_SPACER + 4 + 11 * CHAR_W;
+    x = style::key_hint(c, x, y + 7, "START", !fb.active ? "LEARN THE BASICS STEP BY STEP"
+                                    : fb.step == FirstBeatStep::DONE ? "CLOSE THE CARD" : "END", t);
+    if (fb.active && fb.step != FirstBeatStep::DONE) style::key_hint(c, x, y + 7, "L", "STEP BACK", t);
 }
 
 }  // namespace pt::ui

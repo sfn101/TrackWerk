@@ -147,16 +147,13 @@ inline void draw_ref_chip(Canvas& c, int x, int y, int w, int h, Argb ink) {
 
 // ─── Modal chrome ────────────────────────────────────────────────────────────────────────────────
 
-// A modal box's border, in the title colour. It grows outward, so a box needs `MODAL_BORDER - 1` px of
-// screen beyond its rect.
-inline constexpr int MODAL_BORDER = 3;
+// A modal box's border grows outward, so a box needs `MODAL_BORDER - 1` px of screen beyond its rect.
+inline constexpr int MODAL_BORDER = 1;
 
-// A modal box: fill and border. The dim behind it is per modal (`modal_backdrop_active`).
+// A modal box: the band's ground in an accent frame. The dim behind it is per modal (`modal_backdrop_active`).
 inline void draw_modal_box(Canvas& c, int x, int y, int boxW, int boxH, const Theme& t) {
-    c.fill_rect(x, y, boxW, boxH, t.background);
-    // Ring 0 is on the box's own rect; the rest step outward.
-    for (int r = 0; r < MODAL_BORDER; ++r)
-        c.stroke_rect(x - r, y - r, boxW + 2 * r, boxH + 2 * r, t.textTitle);
+    c.fill_rect(x, y, boxW, boxH, t.rowEvery4th);
+    c.stroke_rect(x, y, boxW, boxH, t.rowCursor);
 }
 
 // The full-canvas dim. ⚠️ A modal using it belongs in `modal_backdrop_active` too, or the letterbox

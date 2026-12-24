@@ -22,34 +22,47 @@ constexpr int PULSE_MS = 1200;   // the playhead marker, the one thing that is a
 // ─── The grid: 21 px rows, 17 px columns ─────────────────────────────────────────────────────────
 
 constexpr int TITLE_H  = ROW_HEIGHT + 3;    // row 0, its rule included
-constexpr int BODY_TOP = ROW_HEIGHT + 14;   // row 1: 392 px is 18 rows and 14 px, which sit under the title
+constexpr int BODY_TOP = TITLE_H;           // row 1
+constexpr int ROWS     = 17;                // the rows under the title
+constexpr int STATUS_H = 17;                // the status line, under the last row
 
 constexpr int col_x(int x, int col) { return x + SIDE_SPACER + col * CHAR_W; }
 constexpr int row_y(int y, int row) { return row <= 0 ? y : y + BODY_TOP + (row - 1) * ROW_HEIGHT; }
+constexpr int STATUS_TOP = row_y(0, ROWS + 1);
 
 // ─── The three sizes. VALUE is draw_text at FONT_SCALE ───────────────────────────────────────────
 
 constexpr int LABEL_SCALE = 2, LABEL_SPACING = 1, LABEL_CHAR_W = 5 * LABEL_SCALE + LABEL_SPACING;
 constexpr int SMALL = 10;
 
+// UI words are capitals; a name the user gave keeps its case.
+inline std::string caps(std::string s) {
+    for (char& ch : s) if (ch >= 'a' && ch <= 'z') ch = static_cast<char>(ch - 'a' + 'A');
+    return s;
+}
 inline int label_w(const std::string& s) { return Canvas::text_width(s, LABEL_SPACING, LABEL_SCALE); }
 // Both take the row's top and centre the text in the row.
 inline void label(Canvas& c, const std::string& s, int x, int rowY, Argb ink) {
-    c.draw_text(s, x, rowY + (ROW_HEIGHT - 5 * LABEL_SCALE) / 2, ink, LABEL_SPACING, LABEL_SCALE);
+    c.draw_text(caps(s), x, rowY + (ROW_HEIGHT - 5 * LABEL_SCALE) / 2, ink, LABEL_SPACING, LABEL_SCALE);
 }
 inline void value(Canvas& c, const std::string& s, int x, int rowY, Argb ink) {
     c.draw_text(s, x, rowY + TEXT_PADDING, ink, CHAR_SPACING, FONT_SCALE);
 }
-inline int small_w(const std::string& s) { return Canvas::label_width(s, SMALL); }
-inline void small(Canvas& c, const std::string& s, int x, int y, Argb ink) { c.draw_label(s, x, y, ink, SMALL); }
+inline int small_w(const std::string& s) { return Canvas::label_width(caps(s), SMALL); }
+inline void small(Canvas& c, const std::string& s, int x, int y, Argb ink) { c.draw_label(caps(s), x, y, ink, SMALL); }
 
 // ─── Components ──────────────────────────────────────────────────────────────────────────────────
+
+// Row 0's ground: BAND, and a DIM rule under it.
+inline void title_ground(Canvas& c, int x, int y, int w, const Theme& t) {
+    c.fill_rect(x, y, w, TITLE_H - 1, t.rowEvery4th);
+    c.fill_rect(x, y + TITLE_H - 1, w, 1, t.textEmpty);
+}
 
 // Row 0: the name, what it is about after it, a rule under both. `contextX` 0: two columns after the name.
 inline void title_bar(Canvas& c, int x, int y, int w, const std::string& name, const Theme& t,
                       const std::string& context = "", int contextX = 0) {
-    c.fill_rect(x, y, w, TITLE_H - 1, t.rowEvery4th);
-    c.fill_rect(x, y + TITLE_H - 1, w, 1, t.textEmpty);
+    title_ground(c, x, y, w, t);
     value(c, name, x + SIDE_SPACER, y, t.textTitle);
     if (!context.empty())
         value(c, context, contextX ? contextX : x + SIDE_SPACER + (Canvas::glyph_count(name) + 2) * CHAR_W, y, t.textParam);
@@ -93,6 +106,7 @@ inline void picture_box(Canvas& c, int x, int y, int w, int h, const Theme& t) {
 
 // The box and title bar of every dialog. Rows inside start at `dialog_row(y, 0)`.
 constexpr int DIALOG_PAD = 8;
+constexpr int dialog_x(int x) { return x + 1 + SIDE_SPACER; }   // under the title's first letter
 constexpr int dialog_h(int rows) { return TITLE_H + 2 * DIALOG_PAD + rows * ROW_HEIGHT; }
 constexpr int dialog_row(int y, int row) { return y + TITLE_H + DIALOG_PAD + row * ROW_HEIGHT; }
 inline void dialog(Canvas& c, int x, int y, int w, int h, const std::string& name, const Theme& t,

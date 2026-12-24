@@ -116,9 +116,9 @@ private:
     void draw_overlays(Canvas& c, const AppState& s);
     void draw_placeholder(Canvas& c, int x, int y, ScreenType screen, const Theme& t) const;
     void draw_track_rail(Canvas& c, const AppState& s, int x, int y, bool left) const;
-    void draw_status_line(Canvas& c, const AppState& s, int scopeY) const;
-    bool draw_chord_hint(Canvas& c, const AppState& s, int scopeY) const;
-    void draw_selection_clipboard(Canvas& c, const AppState& s, int scopeY) const;
+    void draw_status_line(Canvas& c, const AppState& s, int x, int y, int w) const;
+    bool draw_chord_hint(Canvas& c, const AppState& s, int x, int y, int w) const;
+    int draw_selection_clipboard(Canvas& c, const AppState& s, int right, int y) const;
 
     OscilloscopeModule    oscilloscope_;
     OscilloscopeModule    visualizer_;   // VI's own: the bars and peak dots keep per-place state

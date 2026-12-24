@@ -166,7 +166,7 @@ int main(int argc, char** argv) {
         fresh.draw(still, st);
         st.animationMs = 1400;
         assert(differing(c, still, 0, 0, DESIGN_W, DESIGN_H) == 0);
-        assert(differing(entering, still, 0, 0, DESIGN_W, 80) > 30);
+        assert(differing(entering, still, 0, 0, DESIGN_W, DESIGN_H) > 30);
         // The cursor glides: a moved cursor keeps the layout in motion for 110 ms, then settles to
         // exactly what a fresh layout draws.
         st.statusMessage.clear();

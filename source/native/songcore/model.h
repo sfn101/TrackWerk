@@ -595,6 +595,9 @@ struct Project {
     // ⚠️ RUNTIME ONLY, never saved: an incoming MIDI clock's tempo while it leads (SYNC IN); 0 = none.
     // A playback path reads `tempo_in_force()`, not `tempo`; an export plays `tempo`.
     int clockTempo = 0;
+    // ⚠️ RUNTIME ONLY, never saved: the tempo a TPO command has set, as heard now; 0 = none. The host
+    // keeps it; the walk, which runs ahead, has its own (`Sequencer::walk_tempo`).
+    int commandTempo = 0;
     int transpose = 0;
     int masterVolume = 0xFF;
     std::string m8SourceHex, m8ImportReport;
@@ -654,10 +657,10 @@ struct Project {
     std::vector<MidiMapping> midiMappings;
 };
 
-// The tempo the app plays at: a leading clock's, else the song's TEMPO.
+// The tempo the app plays at: a leading clock's, else a TPO's, else the song's TEMPO.
 inline int bounded_tempo(int tempo) { return tempo < 20 ? 20 : tempo > 999 ? 999 : tempo; }
 inline int tempo_in_force(const Project& p) {
-    return bounded_tempo(p.clockTempo > 0 ? p.clockTempo : p.tempo);
+    return bounded_tempo(p.clockTempo > 0 ? p.clockTempo : p.commandTempo > 0 ? p.commandTempo : p.tempo);
 }
 
 // Which tracks sound. ⚠️ DERIVED, never stored: solo is a property of the set. Mute wins over solo.

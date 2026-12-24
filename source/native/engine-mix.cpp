@@ -837,8 +837,18 @@ void AudioEngine::applyParamUpdate(const ScheduledParamUpdate& upd, BlockMix& b)
             masterVolSongMove = true;
             break;
         }
+        case PARAM_UPDATE_TEMPO: {                // TPO (global)
+            // One taken back is still queued behind the one that replaced it: only a newer one counts.
+            if (upd.sourceId <= tempoApplied) break;
+            tempoApplied = upd.sourceId;
+            setTempo(static_cast<int>(upd.value));
+            if (busLive.delaySync && !delayHeldByCommand)
+                delaySend.setTimeSync(busLive.delayTime, upd.value);
+            break;
+        }
         case PARAM_UPDATE_DELAY_TIME: {           // TIM — the delay's echo time (global)
             delaySend.setTimeFree(filterByteOf(upd.value));
+            delayHeldByCommand = true;
             break;
         }
         // An instrument was edited: every voice sounding on it re-reads what a trigger copied.

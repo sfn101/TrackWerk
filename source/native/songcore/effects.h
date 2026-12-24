@@ -171,6 +171,10 @@ constexpr int FX_PRB      = 0x40;
 // ⚠️ 0x41 and 0x42 are kept free for PocketTracker's TMB and CLR.
 constexpr int FX_LEG      = 0x43;
 
+// TPO xx: the tempo of every track from this row on, in BPM (values under 20 play as 20); 00 goes back
+// to the song's TEMPO. Read with GRV, before the row is timed, so CHA and RND do not act on it.
+constexpr int FX_TPO      = 0x83;
+
 inline constexpr bool prb_always(int value) { return (value & 0xFF) == 0x00 || (value & 0xFF) == 0xFF; }
 inline constexpr uint32_t prb_hash(uint32_t salt, int pass) {
     uint32_t x = salt * 0x9E3779B1u + static_cast<uint32_t>(pass) * 0x85EBCA6Bu + 0x27D4EB2Fu;
@@ -227,7 +231,7 @@ inline std::string effect_name(int code) {
         case FX_FIN: return "FIN"; case FX_TSX: return "TSX"; case FX_LPO: return "LPO";
         case FX_INS: return "INS"; case FX_TIM: return "TIM"; case FX_NTH: return "NTH"; case FX_PRB: return "PRB";
         case FX_CHD: return "CHD"; case FX_CH2: return "CH2"; case FX_CH3: return "CH3"; case FX_CH4: return "CH4";
-        case FX_LEG: return "LEG";
+        case FX_LEG: return "LEG"; case FX_TPO: return "TPO";
         case FX_VTR: return "VTR"; case FX_VMV: return "VMV";
         case FX_SCA: return "SCA"; case FX_SCG: return "SCG";
         case FX_AUS: return "AUS"; case FX_AUF: return "AUF";
@@ -280,6 +284,7 @@ inline constexpr int EFFECT_TYPES[] = {
     FX_PRB,
     FX_CH2, FX_CH3, FX_CH4,
     FX_LEG,
+    FX_TPO,
     FX_LPO,
     // The MIDI commands — must stay the LAST six (asserted below)
     FX_MPG, FX_MPB, FX_CCA, FX_CCB, FX_CCC, FX_CCD,

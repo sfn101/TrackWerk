@@ -51,6 +51,7 @@ inline constexpr int FX_INSTRUMENT_CODES[] = {
 
 inline constexpr int FX_GLOBAL_CODES[] = {
     songcore::FX_VTR, songcore::FX_VMV, songcore::FX_EQM,
+    songcore::FX_TPO,
     songcore::FX_TIM,   // the shared delay's echo time
     songcore::FX_SCG,   // all eight tracks' scale — SCA, per track, is in SEQUENCE
     songcore::FX_AUS, songcore::FX_AUF,
@@ -358,13 +359,15 @@ inline const std::vector<std::vector<std::string>>& effect_descriptions() {
         /* 50 CH4 */ {"CH4: Chord from bank 4", "x=chord of bank 4, see CHORD", "y=voicing, as CHD"},
         /* 51 LEG */ {"LEG: Legato, no restart", "the playing note moves here", "xx=slide ticks 00=at once",
                       "nothing playing: a plain note"},
-        /* 52 LPO */ {"LPO: Loop window slide", "moves the whole loop, both ends", "10=one loop 01=a 16th", "F0=back a loop  adds up"},
-        /* 53 MPG */ {"MPG: MIDI program change", "xx=program (00-7F)", "external instruments only"},
-        /* 54 MPB */ {"MPB: MIDI pitch bend", "00=down 80=centre FF=up", "how far: the instrument BEND", "external only, holds till stop"},
-        /* 55 CCA */ {"CCA: MIDI CC slot A", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC A row"},
-        /* 56 CCB */ {"CCB: MIDI CC slot B", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC B row"},
-        /* 57 CCC */ {"CCC: MIDI CC slot C", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC C row"},
-        /* 58 CCD */ {"CCD: MIDI CC slot D", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC D row"},
+        /* 52 TPO */ {"TPO: Song tempo", "xx=BPM in hex 5A: 90 BPM", "00: SONG TEMPO",
+                      "every track, till next TPO"},
+        /* 53 LPO */ {"LPO: Loop window slide", "moves the whole loop, both ends", "10=one loop 01=a 16th", "F0=back a loop  adds up"},
+        /* 54 MPG */ {"MPG: MIDI program change", "xx=program (00-7F)", "external instruments only"},
+        /* 55 MPB */ {"MPB: MIDI pitch bend", "00=down 80=centre FF=up", "how far: the instrument BEND", "external only, holds till stop"},
+        /* 56 CCA */ {"CCA: MIDI CC slot A", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC A row"},
+        /* 57 CCB */ {"CCB: MIDI CC slot B", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC B row"},
+        /* 58 CCC */ {"CCC: MIDI CC slot C", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC C row"},
+        /* 59 CCD */ {"CCD: MIDI CC slot D", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC D row"},
     };
     return d;
 }

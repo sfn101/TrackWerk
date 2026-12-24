@@ -888,6 +888,10 @@ if(PT_STUDIO_CHECK)
  add_executable(ptmidi-export-check ../tests/studio/midi_export.cpp)
  target_link_libraries(ptmidi-export-check PRIVATE songcore)
  target_compile_options(ptmidi-export-check PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+ # TPO: tempo from a phrase cell, in playback, stems, MIDI export and saved songs.
+ add_executable(pttempo-command-check ../tests/studio/tempo_command.cpp)
+ target_link_libraries(pttempo-command-check PRIVATE songcore)
+ target_compile_options(pttempo-command-check PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
  # PRB: a phrase row that plays with a chance (songcore/effects.h), the same draw on every play-through.
  add_executable(ptstep-probability-check ../tests/studio/step_probability.cpp)
  target_link_libraries(ptstep-probability-check PRIVATE songcore)

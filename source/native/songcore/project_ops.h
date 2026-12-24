@@ -58,6 +58,24 @@ inline UsedRefs collect_used_refs(const Project& project) {
 }
 
 /** COMPACT → SEQ. Every chain and phrase the song does not reach goes back to factory. */
+// A TPO sits in a song row before `row`: playing from there starts at the song's TEMPO, not at its.
+inline bool tempo_command_before(const Project& project, int row) {
+    for (const Track& track : project.tracks)
+        for (int r = 0; r < row && r < static_cast<int>(track.chainRefs.size()); ++r) {
+            const int id = track.chainRefs[static_cast<size_t>(r)];
+            if (id < 0 || id >= static_cast<int>(project.chains.size())) continue;
+            for (int cr = 0; cr < CHAIN_ROWS; ++cr) {
+                const int ref = chain_phrase_ref(project.chains[static_cast<size_t>(id)], cr);
+                if (ref < 0 || ref >= static_cast<int>(project.phrases.size())) continue;
+                for (const PhraseStep& authored : project.phrases[static_cast<size_t>(ref)].steps) {
+                    const PhraseStep step = as_played(authored);
+                    if (step.fx1Type == FX_TPO || step.fx2Type == FX_TPO || step.fx3Type == FX_TPO) return true;
+                }
+            }
+        }
+    return false;
+}
+
 inline void clean_unused_seq(Project& project) {
     const UsedRefs used = collect_used_refs(project);
 

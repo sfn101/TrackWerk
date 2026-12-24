@@ -273,6 +273,16 @@ class Sequencer {
 
     // Plain step `grid_step()` of the take begins on `grid_frame()`, the next not yet walked. Every
     // plain track's rows begin on it: the rows one fill walks share one step length.
+    // The tempo a TPO holds at `frame`; 0 = none, the song's TEMPO.
+    int command_tempo_at(int64_t frame) const {
+        int bpm = tempoPoints_.empty() ? 0 : tempoPoints_.front().before;
+        for (const TempoPoint& p : tempoPoints_) {
+            if (p.frame > frame) break;
+            bpm = p.bpm;
+        }
+        return bpm;
+    }
+
     int64_t grid_step() const { return gridStep_; }
     int64_t grid_frame() const { return gridFrame_; }
 
@@ -389,8 +399,24 @@ class Sequencer {
   private:
     // One play-through of `startRow..endRow` from `passStart`; returns the frame it ends on.
     int64_t schedule_range_pass(const Project& project, int startRow, int endRow,
-                                const std::set<int>* trackFilter, int64_t passStart,
-                                int64_t framesPerStep, int64_t framesPerPhrase);
+                                const std::set<int>* trackFilter, int64_t passStart, bool walkSilent);
+
+    // ── TPO ──
+    // One TPO (or one step of a TPO ramp) the walk has passed. `before` is what held until then.
+    struct TempoPoint { int64_t frame; int track; int bpm; int before; };
+    // The tempo and the step length where the walk stands. A leading clock beats TPO, TPO the song.
+    int     walk_tempo() const;
+    int64_t walk_step_frames() const;
+    // The row's TPO, or the value a TPO ramp holds on it; −1 = the row leaves the tempo alone.
+    int  row_tempo(const PhraseStep& step, const PhraseWalk& w, const TrackState& ts, int stepIndex) const;
+    void set_command_tempo(int trackId, int64_t frame, int value);
+    void restore_tempo(int trackId, int64_t fromFrame);
+    // Everything past `frame` moves to where it falls when a step lasts `newStep` instead of `oldStep`.
+    void rescale_after(int64_t frame, int64_t oldStep, int64_t newStep);
+    // The track to walk next: the furthest behind, and of several there the highest whose row sets the
+    // tempo, else the lowest. −1 = all done.
+    int  next_track_to_walk(const Project& project, int lastSongRow) const;
+    bool next_row_sets_tempo(const Project& project, int trackId, int lastSongRow) const;
 
     static int clamp_track(int trackId) { return (trackId >= 0 && trackId < 8) ? trackId : 0; }
 
@@ -513,16 +539,14 @@ class Sequencer {
 
     // Advance ONE track by one unit: a phrase row, a bar sat out, or its block's end.
     // `lastSongRow` bounds the render path's walk (−1 = the column's end); a render takes no checkpoints.
-    void schedule_track_unit(const Project& project, int trackId, int64_t framesPerStep,
-                             int64_t framesPerPhrase, int lastSongRow = -1,
+    void schedule_track_unit(const Project& project, int trackId, int lastSongRow = -1,
                              bool takeCheckpoint = true);
 
     // LIVE's unit: a spent chain re-enters the SAME row. Separate so SONG's path gains no branch.
-    void schedule_live_unit(const Project& project, int trackId, int64_t framesPerStep,
-                            int64_t framesPerPhrase, bool takeCheckpoint);
+    void schedule_live_unit(const Project& project, int trackId, bool takeCheckpoint);
 
     // The rest of the phrase in progress, in one call. Returns the frames it took.
-    int64_t finish_walk(int trackId, int64_t framesPerStep);
+    int64_t finish_walk(int trackId);
 
     // Start walking a phrase; `walk_phrase_row` schedules it. `chain`/`chainRow` let an AUS/AUF span
     // into later phrases (PHRASE mode passes nullptr). False on a track HOP FF stopped.
@@ -531,7 +555,7 @@ class Sequencer {
 
     // Schedule the next row that takes time, passing rows a groove gives no length. Returns the
     // frames it took — 0 for a HOP. The walk goes inactive when the phrase ends or HOPs.
-    int64_t walk_phrase_row(int trackId, int64_t framesPerStep);
+    int64_t walk_phrase_row(int trackId);
 
     static void finish_phrase(TrackState& trackState);
 
@@ -756,6 +780,8 @@ class Sequencer {
     int64_t followLimit_ = -1;
     int64_t gridStep_    = 0;
     int64_t gridFrame_   = 0;
+    std::deque<TempoPoint> tempoPoints_;   // in frame order; the last is the tempo the walk plays at
+    bool rendering_ = false;
     PlaybackMode playbackMode_ = PlaybackMode::STOPPED;
     bool isPlaying_ = false;
 

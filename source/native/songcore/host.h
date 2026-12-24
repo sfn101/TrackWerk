@@ -242,6 +242,8 @@ class SongcoreHost {
     // What the running take owns, so `push_globals()` does not wipe it.
     // ⚠️ PEEK, never take, the table latches: they arm the restore in `stop()`.
     MixerHeld held_by_song() const;
+    // Puts the TPO now heard where every reader of the tempo finds it (`Project::commandTempo`).
+    void sync_command_tempo();
 
     // ── the EQ editor ──
     // ⚠️ A band edit needs BOTH calls: `set_eq_band` writes only the bank, and each consumer compiles

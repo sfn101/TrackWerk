@@ -27,7 +27,7 @@ The chord editor first gave `CH2`, `CH3`, `CH4` the codes `0x41`-`0x43`, and `0x
 | `0x60`-`0x6E` | GPO … GCL | The granular commands | `native/studio/granular_step.h` | Used |
 | `0x6F`-`0x7F` | | Free | | |
 | `0x80`-`0x82` | CH2, CH3, CH4 | Chord banks 2-4 | `chord-editor.md` | Used |
-| `0x83` | TPO | Song tempo from this step | `tempo-command.md` | Reserved |
+| `0x83` | TPO | Song tempo from this step | `tempo-command.md` | Used |
 | `0x84` | NNA | New Note Action for this note and the tails | `new-note-action.md` | Reserved |
 | `0x85`-`0x88` | RK1-RK4 | Instrument rack slot 1-4, its chosen knob | `instrument-effects.md` "Movement" | Reserved |
 | `0x89`-`0x8B` | MCA, MCB, MCC | A synth's macro A, B, C, absolute | `synth-control-commands.md` | Reserved |

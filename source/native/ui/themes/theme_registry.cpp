@@ -25,8 +25,8 @@ const ThemeParts& theme_parts(ThemeKind kind) {
 
 const char* theme_name(ThemeKind kind) { return theme_parts(kind).name(); }
 
-// The palettes: the six defaults for now; dx/theme-fonts adds its list (ui/palettes_dx.h) here.
-int              palette_count() { return 6; }
-const PaletteDx& palette_at(int index) { return kDefaultPalettes[index < 0 ? 0 : index > 5 ? 5 : index]; }
+// The palettes a picker offers: ui/palettes_dx.h (the first six are the theme defaults).
+int              palette_count() { return kPaletteDxCount; }
+const PaletteDx& palette_at(int index) { return kPalettesDx[index < 0 ? 0 : index >= kPaletteDxCount ? kPaletteDxCount - 1 : index]; }
 
 }  // namespace pt::ui

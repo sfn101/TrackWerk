@@ -11,7 +11,7 @@
 #include <string>
 
 #include "ui/canvas.h"
-#include "ui/palette_dx.h"
+#include "ui/palettes_dx.h"
 
 namespace pt::ui {
 
@@ -24,7 +24,7 @@ using Rect = Canvas::Rect;
 // Everything a part needs to know about how the screen looks right now.
 struct DxLook {
     ThemeKind  kind = ThemeKind::LINE;
-    PaletteDx  pal = kDefaultPalettes[0];
+    PaletteDx  pal = kPalettesDx[0];
     bool       sideLeft = false;
     bool       wide = false;     // the 16:9 canvas
     int        reverse = 0;      // POCKET's REVERSE COLOURS
@@ -33,7 +33,8 @@ struct DxLook {
     // A track's colour (tracks 9-16 repeat the 8) and the same colour readable as text on the ground.
     Argb       track(int t) const { return pal.track[((t % 8) + 8) % 8]; }
     Argb       track_text(int t) const;
-    Argb       ink_on_track() const { return 0xFF1B1A1C; }   // text on a filled track colour
+    // Text on a filled colour (a cursor block, a tile): dark or light ink, whichever reads better (one place for all themes).
+    Argb       ink_on(Argb fill) const;
 };
 
 // What the sidebar lists.

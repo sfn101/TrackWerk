@@ -4,6 +4,7 @@
 #endif
 #include "font_hd.h"
 #include "font_ui.h"
+#include "font_dx.h"
 #include "demo_font_style.h"
 #include "demo_fonts.h"
 #include "scene_presets.h"
@@ -185,7 +186,29 @@ struct LabelFont {
 // Three sizes: 14 px (up to 14), 21 px (15–25) and the title size, 28 px (26 and up) — the 14-px
 // atlas drawn at twice the size, pixel for pixel, so the pixel typefaces stay crisp.
 inline constexpr int kTitleLabelSize = 26;
+// A theme font of font_dx.h (1..5; 0 = the usual labels). Its 4-bit atlases are unpacked to bytes once, on
+// first use (UI thread only), so draw_label's loops read them like the font_ui.h ones.
+int g_dxFont = 0;
+
+LabelFont dx_label_font(int size) {
+    static std::vector<uint8_t> cache[detail::kDxFontCount][4];
+    const int slot = size >= kTitleLabelSize ? 3 : size >= 15 ? 1 : 0;   // the 27, 18 and 12 sizes
+    const detail::DxFontSize& f = detail::kDxFonts[g_dxFont].sizes[slot];
+    const int fallback = slot == 3 ? 4 : slot ? 3 : 2;
+    auto& bytes = cache[g_dxFont][slot];
+    if (f.bits == 8) return LabelFont{f.glyphs, f.pixels, f.height, fallback};
+    if (bytes.empty()) {
+        uint32_t end = 0;   // the atlas ends after the last glyph's last pixel
+        for (int i = 0; i < 192; ++i)
+            end = std::max<uint32_t>(end, f.glyphs[i].offset + static_cast<uint32_t>(f.glyphs[i].width) * static_cast<uint32_t>(f.height));
+        bytes.resize(end + 1);
+        for (uint32_t i = 0; i < end; ++i) bytes[i] = f.alpha(i);
+    }
+    return LabelFont{f.glyphs, bytes.data(), f.height, fallback};
+}
+
 LabelFont label_font(int size) {
+    if (g_dxFont > 0) return dx_label_font(size);
     if (size >= kTitleLabelSize)
         return LabelFont{detail::uiFont12Glyphs, detail::uiFont12Pixels, detail::uiFont12Height * 2, 4, 2};
     return size >= 15 ? LabelFont{detail::uiFont18Glyphs, detail::uiFont18Pixels, detail::uiFont18Height, 3}
@@ -372,7 +395,11 @@ void Canvas::set_appearance(const Theme& theme, int userFont) {
     sceneInk_ = theme.textTitle;
 }
 
-void Canvas::set_font_style(int style) { fontStyle_=valid_demo_font_style(style); }
+void Canvas::set_palette_font(int font) {
+    g_dxFont = font > 16 && font - 16 < detail::kDxFontCount ? font - 16 : 0;
+    fontStyle_ = g_dxFont ? 0 : valid_demo_font_style(font);
+}
+void Canvas::set_font_style(int style) { g_dxFont = 0; fontStyle_=valid_demo_font_style(style); }
 
 void Canvas::surface_rect(int x, int y, int w, int h, Argb base) {
     if (w <= 0 || h <= 0) return;

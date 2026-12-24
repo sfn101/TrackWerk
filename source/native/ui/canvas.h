@@ -103,6 +103,8 @@ public:
     void set_appearance(const Theme& theme, int userFont);
     void scene_edge(int x, int y, int w, int h, Argb color);
     void set_font_style(int style);
+    // A palette's font id (palettes_dx.h): 0..16 a demo font style, 17..21 a smooth theme font (font_dx.h).
+    void set_palette_font(int font);
     int font_style() const { return fontStyle_; }
     void surface_rect(int x, int y, int w, int h, Argb base);
 

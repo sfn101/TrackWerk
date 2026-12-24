@@ -24,9 +24,14 @@ float contrast_ratio(Argb a, Argb b) {
     return x > y ? x / y : y / x;
 }
 
+Argb DxLook::ink_on(Argb fill) const {
+    constexpr Argb kDark = 0xFF1B1A1C, kLight = 0xFFF6F3EC;
+    return contrast_ratio(kDark, fill) >= contrast_ratio(kLight, fill) ? kDark : kLight;
+}
+
 Argb DxLook::track_text(int t) const {
     // A track colour as text: as it is on a dark ground, mixed towards the ink on a light one.
-    return lum(pal.ground) > .4f ? mixc(track(t), pal.text, .5f) : track(t);
+    return lum(pal.ground) > .4f ? mixc(track(t), ground_ink(pal), .5f) : track(t);
 }
 
 DxLook make_look(const SettingsValues& v) {

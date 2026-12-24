@@ -2497,4 +2497,8 @@ void ymf276::generate(output_data *output, uint32_t numsamples)
 	}
 }
 
+// TrackWerk: instantiated here because the synth headers call the engines directly and GCC emits no copies otherwise
+template class opn_registers_base<true>;
+template class fm_engine_base<opn_registers_base<true>>;
+
 }

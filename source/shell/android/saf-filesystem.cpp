@@ -269,7 +269,10 @@ std::string SafFileSystem::resolve(const std::string& path) {
     if (siblings && !siblings->empty()) return std::string();
     const std::string parentUri = resolve(parent);
     if (parentUri.empty()) return std::string();
-    const std::string uri = saf<std::string>("safLookupChild", kStrStr, parentUri, leaf_name(path));
+    const std::string name = leaf_name(path);
+    const std::string uri = call_string("safLookupChild",
+                                        "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                                        parentUri, &name);
     if (!uri.empty()) uriCache_[path] = uri;
     return uri;
 }

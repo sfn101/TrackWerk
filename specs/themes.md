@@ -178,7 +178,17 @@ One sentence: **the D-pad moves, A changes, B switches the thing you are in, R t
 - The D-pad moves over them and the app takes the look at once, so the screen is the preview.
 - Rows below, LEFT/RIGHT: PALETTE, FONT, SIZE, SIDEBAR (LEFT / RIGHT), BACKGROUND, REVERSE COLOURS (POCKET only), COLOURS (the
   one-by-one list with RANDOM, SAVE and LOAD).
-- A keeps it, B goes back to what it was *(default)*.
+- A keeps it, B goes back to everything as it was when the picker opened *(default)*.
+- UP from the pictures goes to the last row, DOWN to the first *(default)*.
+- A last row, EARLIER THEMES, opens the look and the editor from before, until step 4 *(default)*. The picker opens on it
+  when an earlier look is in use.
+- Choosing a palette drops the font and the colours changed in this theme *(default)*. There are 35 palettes, not the
+  picture's 58.
+- `.ptt` files keep the 13 colours beside the earlier ones; an earlier file's colours go to the nearest of the 13 *(default)*.
+- SIZE comes with step 3. REVERSE COLOURS comes with POCKET's own drawing: a row that changes nothing is not shown *(default)*.
+- The sampler keeps its rows of up to six cells, where the picture has four across, so no function moves *(default)*.
+- The sound browser keeps its one row of kinds (MODEL, FAV, RECENT, ALL, then the types), drawn as the picture's left column;
+  the picture's second row (Factory, Yours, Stars) is not there: only factory sounds are listed *(default)*.
 
 ## How it is built *(default)*
 

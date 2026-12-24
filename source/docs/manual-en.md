@@ -294,7 +294,8 @@ The navigation map always shows where you are.
 | REVERB / DELAY | INSTRUMENT / INST.POOL / MIXER → cursor on a REV or DEL cell → **A**. The same cells as that section of EFFECTS. Close with **B**. |
 | TIMESTRETCH | SAMPLE EDITOR → FX page → EFFECT set to SYNC → cursor on **TSTRETCH** → **A**. Close with **B**. |
 | SETTINGS | PROJECT screen → cursor on SETTINGS row → A |
-| THEME EDITOR | SETTINGS screen → cursor on THEME row → A |
+| Theme picker | SETTINGS screen → cursor on THEME row → A |
+| THEME EDITOR | Theme picker → EARLIER THEMES → A |
 
 > [!NOTE]
 > **A opens, B goes back.** On cells that lead to another screen, a quick **tap of A** opens it (the
@@ -1980,7 +1981,7 @@ All value rows are edited with **A + D-pad**. A single **A** press is reserved f
 | HELP | NO HINT / QUICK / DETAIL | What a tap of **SELECT** shows: three lines in the visualizer strip (QUICK, and NO HINT, which also hides the SELECT HELP cue), or a full help screen (DETAIL) (see §5.2, *Help on SELECT*). |
 | APPEARANCE | PALETTE / FONT > | Press **A** to open the Appearance page. **B** returns to SETTINGS. |
 | MOTION | OFF / CALM / SHOW | **OFF**: nothing moves but data (meters, scope, the playing row). **CALM** (default): short moves that show what changed: the cursor glides, a list slides, a new page is pushed in from the side you moved to. **SHOW**: also the Scene animations, the intro at start and the demo when the app is left alone. |
-| THEME | theme name > | Shows the current theme name. Press A to open the THEME EDITOR. |
+| THEME | theme name > | Shows the theme and palette in use. Press A to open the theme picker (see [The theme picker](#the-theme-picker)). |
 | EXTRA SYNTHS | n ADDED > | Press **A** for the synths kept out of the Studio's picker, to add or remove them (see *Extra synths* in the Studio appendix). |
 | TEMPLATE | SAVE / CLEAR | SAVE stores the current project as a template for new projects. CLEAR removes the saved template. |
 | ABXY | AUTO / XBOX / NINTENDO | Which face button your controller has **printed** A. Appears only while a controller is attached. **AUTO** trusts the controller and is right for a handheld's built-in pad and for a real Switch pad. Use **NINTENDO** if A is the right-hand button but the app reads it as B - common with 8BitDo pads in XInput mode, which report themselves as Xbox controllers. **XBOX** = A is the bottom button. Keyboard keys are never affected. |
@@ -1998,7 +1999,48 @@ the on-screen buttons off. On a device that has both, the LAYOUT row offers **FU
 buttons) and **PORTRAIT** (keep them), so you can use the touchscreen and the controller together.
 BTN SOUND and BTN VIBRO appear only while the on-screen buttons are actually shown.
 
+### The theme picker
+
+**SETTINGS → THEME → A.** Six themes, each drawing every screen its own way: LINE, TILES, FIELD, POCKET, DESKTOP and
+TRANSIT. The six small pictures are your own song. The change shows at once: the screen is the preview.
+
+| Input | Action |
+|---|---|
+| D-pad on the pictures | Try a theme. DOWN goes on to the rows, UP goes to the last row |
+| UP/DOWN on the rows | Move between the rows |
+| LEFT/RIGHT on a row | Change its value |
+| A | Keep what you see. On COLOURS and EARLIER THEMES: open them |
+| B | Undo everything since you opened the picker |
+
+| Row | What it does |
+|---|---|
+| PALETTE | 35 sets of colours, one colour for each track. A palette brings its own font, and choosing one drops the font and colours you changed in this theme. |
+| FONT | The letters, with any palette. COMES WITH THE PALETTE uses the palette's own. |
+| SIDEBAR | The tempo and the tracks at the LEFT or the RIGHT. |
+| BACKGROUND | NONE or one of eight faint patterns on the bare background. It never runs behind a panel or a cell. |
+| COLOURS | The 13 colours one by one, as red, green and blue (00 to FF): **A + LEFT/RIGHT** by 1, **A + UP/DOWN** by 10 hex. RANDOM makes a new set that is always readable; SAVE and LOAD use `.ptt` files, those of earlier versions too. |
+| EARLIER THEMES | The looks from before these six, with their own THEME EDITOR (chapter 21). To come back, open THEME again and pick a picture. |
+
+Each theme remembers its own palette, font, side, background and colours. The song never changes with the look.
+
+#### What moves with the new themes
+
+- **Scroll tabs** - a small filled tab with a number and an arrow says that a list goes on that way, and which row comes
+  next. No tab, nothing more.
+- **SETTINGS, PROJECT and the file browser** keep the sidebar. The row under the cursor has a filled value; a message
+  stands on the bottom line.
+- **SAMPLE EDITOR** uses the full width. The slices' numbers stand over the wave, the one in hand filled. A bar under a
+  value shows where it is in its range. Zoomed in, the thin bar under the wave shows which part of the sample you see.
+- **The sound browser** (Studio, PRESET) uses the full width: the kinds at the left (LEFT/RIGHT), then each sound with its
+  star, its family and its type. Hold **L** to hear the sound under the cursor; its wave is drawn at the bottom.
+
+The help, the Studio's own pages and a few boxes (EQ, effect list, pool lists) keep the earlier look for now.
+
 ### Appearance and Scenes
+
+This page is for the earlier themes (SETTINGS → THEME → EARLIER THEMES). Of its choices only the typeface and Motion still
+show with one of the six new themes, and the typeface only on the screens that keep the earlier look.
+
 
 The Appearance page has four rows:
 
@@ -2053,7 +2095,7 @@ that would configure nothing is not shown rather than shown and inert.
 
 ## 21. THEME EDITOR
 
-The THEME EDITOR lets you customize the entire color scheme of the app, or switch between built-in themes. Open it from SETTINGS → THEME row → press A.
+The THEME EDITOR lets you customize the entire color scheme of the app, or switch between built-in themes. It belongs to the earlier themes: open it from SETTINGS → THEME → EARLIER THEMES → A.
 
 Press **B** to close and return to SETTINGS. All color changes apply immediately so you can see them live.
 
@@ -3197,7 +3239,7 @@ sample — handy for grabbing a sound straight from a clip without a separate co
 ### Theme files
 
 - Format: `.ptt` (JSON color theme)
-- Saved/loaded from: SETTINGS → THEME → open THEME EDITOR → SAVE / LOAD
+- Saved/loaded from: SETTINGS → THEME → COLOURS → SAVE / LOAD, or the THEME EDITOR
 
 ### Studio folders
 
@@ -3336,7 +3378,7 @@ Swap `VTR` for `VMV` to fade the whole mix instead, or for `REV` to open a rever
 ### Customizing your theme
 
 1. Navigate to SETTINGS (PROJECT → SETTINGS row → A).
-2. Move to the THEME row and press **A** to open the THEME EDITOR.
+2. Move to the THEME row, press **A**, then **A** on EARLIER THEMES to open the THEME EDITOR.
 3. On row 0, use A+LEFT/RIGHT on the theme name to cycle through built-in themes (CLASSIC, AMBER, BLUE, MONO, BUBBLEGUM, BLUE OLED, AMBER OLED, CORAL CONSOLE, CREAM KEYS, CORAL OLED, CORAL DAY and the rest).
 4. Move down to any color row, then LEFT/RIGHT to select R/G/B, and A+LEFT/RIGHT to adjust.
 5. When you are happy with the look, move back to row 0, move RIGHT to SAVE, and press A.
@@ -3594,7 +3636,7 @@ exports and sample-editor saves keep their own folders.
 | SAMPLE EDITOR | INSTRUMENT → TYPE row → cursor on **EDIT >** → **A** |
 | EQ EDITOR | INSTRUMENT / INST.POOL / MIXER / EFFECTS → cursor on EQ → A; close with B |
 | SETTINGS | PROJECT → cursor on SETTINGS → A |
-| THEME EDITOR | SETTINGS → cursor on THEME → A |
+| THEME EDITOR | SETTINGS → THEME → EARLIER THEMES → A |
 
 ---
 

@@ -76,9 +76,9 @@ Rect LineTheme::frame_full(Canvas& c, const DxLook& l, const std::string& title,
 
 Rect LineTheme::frame(Canvas& c, const DxLook& l, const std::string& title, int titleTrack, const SidebarInfo& side) const {
     const int sw = sidebar_width(l);
-    const int nx = l.sideLeft ? l.px(12) : DESIGN_W - l.px(11) - sw;     // the page letters
+    const int nx = l.sideLeft ? l.px(6) : DESIGN_W - l.px(11) - sw;     // the page letters
     const int tx = l.sideLeft ? nx : nx + l.px(28);                      // tempo and tracks
-    Rect r{l.sideLeft ? nx + sw + l.px(7) : l.px(MARGIN), l.px(54), DESIGN_W - sw - l.px(43), l.px(462 - 54)};
+    Rect r{l.sideLeft ? nx + sw + l.px(13) : l.px(MARGIN), l.px(54), DESIGN_W - sw - l.px(43), l.px(462 - 54)};
     title_line(c, l, title, titleTrack, side.subtitle, r.x, r.x + r.w);
 
     text(c, l, std::to_string(side.tempo), tx, l.px(20), ground_ink(l.pal), 18);
@@ -170,22 +170,49 @@ void LineTheme::value_bar(Canvas& c, const DxLook& l, int x, int y, int w, float
 
 void LineTheme::control(Canvas& c, const DxLook& l, const std::string& label, const std::string& value, int x, int y, int w,
                         float bar, bool cursor, int track) const {
-    // Numbers are large, words small: a word at the large size would run into its label.
+    // Numbers and short words are large, long words small: they would run into the label.
     const int h = l.px(25), tr = std::max(0, track), pad = l.px(4);
     const int lw = text(c, l, label, x, y + (h - text_h(l, 12)) / 2, cursor ? ground_ink(l.pal) : l.label_ink(), 12);
     if (bar >= 0.f) value_bar(c, l, x, y + h - 1, w - l.px(46), bar, track);
     if (value.empty()) return;
     const int room = w - (lw ? lw + l.px(8) : 0);
-    const bool number = value.size() <= 4 && value.find_first_of("0123456789-") != std::string::npos && text_width(l, value, 18) <= room;
-    const int size = number ? 18 : 12;
+    const int size = value.size() <= 4 && text_width(l, value, 18) <= room ? 18 : 12;
     const std::string v = fit(*this, l, value, room, size);
     const int vw = text_width(l, v, size), vx = x + w - vw;
     if (cursor) c.fill_rect(vx - pad, y + l.px(1), vw + 2 * pad, h - l.px(3), l.track(tr));
     text(c, l, v, vx, y + (h - text_h(l, size)) / 2, cursor ? l.ink_on(l.track(tr)) : ground_ink(l.pal), size);
 }
 
-void LineTheme::section(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w) const {
-    const int tw = text(c, l, s, x, y, l.track_text(0), 12) + l.px(10);
+void LineTheme::channel_strip(Canvas& c, const DxLook& l, const ChannelStrip& s, int x, int y, int w, int h) const {
+    const bool mix_strip = s.track < 0;
+    const Argb tr = mix_strip ? l.label_ink() : l.track(s.track), ink = ground_ink(l.pal), quiet = l.empty_ink();
+    const int size = mix_strip ? 12 : 18, vh = l.px(19);
+    text(c, l, s.name, x + (w - text_width(l, s.name, size)) / 2, y + (mix_strip ? l.px(3) : 0), mix_strip ? ink : l.track_text(s.track), size);
+    c.fill_rect(x, y + l.px(18), w, mix_strip ? 1 : l.px(3), tr);
+    const int top = y + l.px(26), bottom = y + h - l.px(40), run = bottom - top, cx = x + w / 2 - l.px(9);
+    const int at = top + run - int(float(run) * s.fader);
+    c.fill_rect(cx, top, 1, run, quiet);
+    c.fill_rect(cx - l.px(1), at, l.px(3), bottom - at, s.audible ? tr : quiet);
+    c.fill_rect(cx - l.px(8), at - l.px(1), l.px(17), l.px(3), s.audible ? ink : l.label_ink());
+    for (int k = 0; k < 2; ++k) {
+        const int n = int(float(run) * std::clamp(s.level[k], 0.f, 1.f));
+        c.fill_rect(cx + l.px(13 + 6 * k), bottom - n, l.px(4), n, mix(tr, l.pal.ground, .25f));
+    }
+    const int vw = text_width(l, s.value, 18), vx = x + (w - vw) / 2, vy = bottom + l.px(6);
+    if (s.cursor) c.fill_rect(vx - l.px(4), vy, vw + l.px(8), vh, tr);
+    text(c, l, s.value, vx, vy + (vh - text_h(l, 18)) / 2, s.cursor ? l.ink_on(tr) : s.audible ? ink : l.label_ink(), 18);
+    if (!s.note.empty()) text(c, l, s.note, x + (w - text_width(l, s.note, 12)) / 2, vy + l.px(23), l.label_ink(), 12);
+}
+
+void LineTheme::button(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int h, bool cursor, int track) const {
+    const Argb tr = l.track(std::max(0, track));
+    if (cursor) c.fill_rect(x, y, w, h, tr);
+    else c.stroke_rect(x, y, w, h, l.label_ink());
+    text(c, l, s, x + (w - text_width(l, s, 12)) / 2, y + (h - text_h(l, 12)) / 2, cursor ? l.ink_on(tr) : ground_ink(l.pal), 12);
+}
+
+void LineTheme::section(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int track) const {
+    const int tw = text(c, l, s, x, y, l.track_text(std::max(0, track)), 12) + l.px(10);
     c.fill_rect(x + tw, y + l.px(5), std::max(0, w - tw), 1, l.empty_ink());
 }
 

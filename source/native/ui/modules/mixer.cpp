@@ -127,6 +127,13 @@ std::string limiter_headroom(float peak) {
 
 }  // namespace
 
+std::string mixer_peak_db(float level) { return peak_db(level); }
+std::string mixer_headroom(float peak) { return limiter_headroom(peak); }
+std::string mixer_fader_db(int value) {
+    const float gain = songcore::hex_to_float(value);
+    return gain > 0.0f ? peak_db(gain) : "OFF";
+}
+
 // ─── Draw ────────────────────────────────────────────────────────────────────────────────────────
 
 void MixerModule::draw(Canvas& c, int x, int y, const MixerState& s) {

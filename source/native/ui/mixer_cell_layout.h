@@ -38,4 +38,24 @@ inline bool mixer_cell_exists(int row, int column) {
     return mixer_cell_at(row, column) != MixerCell::NONE;
 }
 
+struct MixerCursor { int row = 0, column = 0; };
+
+// The new look's MIXER: the strips with the whole mix last, over REVERB DELAY EQ / OTT LIMITER MIX. MIX is
+// the mix strip's own setting shown again, so the cursor on it is on both.
+inline MixerCursor mixer_grid_step(MixerCursor at, int dRow, int dCol) {
+    constexpr MixerCursor GRID[2][3] = {{{1, 0}, {1, 1}, {1, 8}}, {{2, 8}, {3, 8}, {0, 8}}};
+    if (at.row == 0) {
+        if (dCol) return {0, (at.column + dCol + 9) % 9};
+        return dRow > 0 ? GRID[0][at.column / 4] : at.column < 4 ? GRID[1][0] : GRID[1][1];
+    }
+    for (int r = 0; r < 2; ++r)
+        for (int i = 0; i < 3; ++i) {
+            if (GRID[r][i].row != at.row || GRID[r][i].column != at.column) continue;
+            if (dCol) return GRID[r][i + dCol < 0 ? 0 : i + dCol > 2 ? 2 : i + dCol];
+            const int to = r + dRow;
+            return to < 0 || to > 1 ? MixerCursor{0, i * 4} : GRID[to][i];
+        }
+    return {0, 0};
+}
+
 }  // namespace pt::ui

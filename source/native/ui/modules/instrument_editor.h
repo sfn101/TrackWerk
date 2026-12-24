@@ -63,6 +63,10 @@ struct InstrumentEditorState {
     }
 };
 
+// A cell's name and its value as text (EQ and the buttons have none), for the new look (screens_dx_instrument.cpp).
+std::string instrument_cell_label(InstrumentCell cell, int cc_slot_index);
+std::string instrument_cell_text(InstrumentCell cell, int cc_slot_index, const InstrumentEditorState& s);
+
 struct InstrumentInputResult {
     bool modified = false;
 

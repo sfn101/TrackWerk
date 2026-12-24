@@ -520,6 +520,9 @@ add_library(pt-ui STATIC
         ui/canvas.cpp
         ui/look_dx.cpp
         ui/screens_dx.cpp
+        ui/screens_dx_instrument.cpp
+        ui/screens_dx_mixer.cpp
+        ui/screens_dx_table.cpp
         ui/themes/theme_line.cpp
         ui/themes/theme_tiles.cpp
         ui/themes/theme_field.cpp

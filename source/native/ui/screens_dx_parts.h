@@ -1,0 +1,29 @@
+#pragma once
+
+// What the new look's screen files share (screens_dx*.cpp). Not for other code: the entry is screens_dx.h.
+
+#include "ui/look_dx.h"
+#include "ui/screens_dx.h"
+
+namespace pt::ui {
+
+// One frame of a screen of the new look: the canvas, the state, the theme and the space it may use.
+struct DxScreen {
+    Canvas& c;
+    const AppState& s;
+    DxLook l;
+    const ThemeParts& p;
+    Rect r;
+    int rowH, cellH, y0;
+};
+
+SidebarInfo sidebar_info(const AppState& s, int screen);
+
+// How a grid cell is drawn: under the cursor, selected, playing, empty or plain.
+CellState dx_cell_state(const AppState& s, int row, int col, bool cursor, bool empty, bool playing);
+
+void draw_table_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeParts& p);
+void draw_mixer_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeParts& p);
+void draw_instrument_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeParts& p);
+
+}  // namespace pt::ui

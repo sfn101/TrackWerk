@@ -154,3 +154,21 @@ SELECT help for the picker's rows; the manual's Appearance chapter rewritten.
 ## Out of scope
 
 User-made themes (palettes can be user-made); touch-only layouts; more than six themes.
+
+## Wide screens (854x480), drawn 2026-12-24
+
+Pictures: `themes/wide-1.png` to `wide-3.png` (PHRASE, each theme's default palette). The earlier pictures are all the square 640x480 version.
+
+- The square layout stays where it is. A right sidebar moves to the far edge; a left one stays.
+- PHRASE uses the extra 214 pixels for the other tracks' notes on the same rows, view only, in each theme's own style (`wide-mode.md`).
+- LINE, TILES, FIELD and DESKTOP were sketched with one or two effect columns. The built screens show all three; their wide layout with three is still to be drawn.
+
+## Screen size: X1, X1.5, X2 (proposal 2026-12-24, waiting for the user)
+
+Pictures: `themes/size-text-only.png`, `size-scaled.png`, `size-page2.png`.
+
+- One SIZE row in the theme picker, for every theme: X1 (default), X1.5, X2 *(default)*.
+- It scales the text and the grid together. Text alone, a third bigger, already makes the columns touch.
+- PHRASE on a square screen: X1 16 steps and 5 effects; X1.5 12 steps and 3 effects; X2 8 steps and 2 effects.
+- Rows scroll with the cursor. The note column stays while the effects change page (arrow and 1/2). The sidebar shows track numbers only.
+- X2 is the limit: it leaves the room of a 320x240 screen.

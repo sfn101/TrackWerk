@@ -321,6 +321,15 @@ std::vector<Shot> dx_shots() {
         s.extraSynths.isOpen = true; s.extraSynths.cursor = 9;
         s.settings.extraSynths = {extra_synth_models()[8], extra_synth_models()[9]};
     });
+    add("midi", ScreenType::MIDI, [](AppState& s) {
+        s.midiDeviceNames = {"OFF", "AUTO", "MIDIIN2 (LAUNCHKEY MK3 25 KEYBOARD WITH A LONG PORT NAME, PORT 2)"}; s.midiDeviceIndex = 2;
+    });
+    add("midi-test", ScreenType::MIDI, [](AppState& s) { s.midiCursorRow = int(MidiRow::TEST); });
+    add("midi-map", ScreenType::MIDI_MAP, [](AppState& s) {
+        for (int i = 0; i < 40; ++i) s.project->midiMappings.push_back({uint8_t(i), uint8_t(i == 21 ? 250 : 1 + i), 1, 0, 255});
+        s.midiMapCursorRow = 20; s.midiMapCursorColumn = int(MapCol::GROUP);
+    });
+    add("midi-map-none", ScreenType::MIDI_MAP, [](AppState& s) { s.project->midiMappings.clear(); });
     const auto sampler = [&](const char* name, std::function<void(SampleEditorState&)> more) {
         add(name, ScreenType::SAMPLE_EDITOR, [=](AppState& s) {
             SampleEditorState& e = s.sampleEditor;

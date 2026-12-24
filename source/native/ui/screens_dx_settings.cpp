@@ -199,6 +199,72 @@ void draw_project_dx(Canvas& c, const AppState& s, const ProjectState& state) {
     bottom_line(d, s, r, change ? "A+D-PAD CHANGE   SELECT HELP" : "A PRESS   SELECT HELP", w);
 }
 
+// ─── MIDI ────────────────────────────────────────────────────────────────────────────────────────
+
+void draw_midi_dx(Canvas& c, const AppState& s, const MidiState& state) {
+    const Dx d = dx_begin(c, s);
+    const DxLook& l = d.l;
+    const Rect r = d.p.frame_full(c, l, "MIDI", -1, top_line(s, ""));
+    std::vector<ListLine> lines{{-1, "CABLE"}};
+    for (int i = 0; i < MIDI_ROW_COUNT; ++i) {
+        lines.push_back({i, nullptr});
+        if (midi_row_gap_after(static_cast<MidiRow>(i))) lines.push_back({-1, static_cast<MidiRow>(i) == MidiRow::PROG_CHG ? "PLAYING IN" : "TOOLS"});
+    }
+    const int valueX = r.x + 150, endX = r.x + r.w - 80;
+    list(d, lines, state.cursorRow, r, [&](int id, int y) {
+        const MidiRowText t = midi_row_text(static_cast<MidiRow>(id), state);
+        const bool on = state.cursorRow == id;
+        dx_label(d, t.label, r.x + 8, y, valueX - r.x - 20, ROW_H - 2, on ? d.ink() : l.label_ink());
+        if (id < static_cast<int>(MidiRow::MAPPING)) dx_value(d, t.value, valueX, y, endX - valueX, on, d.ink());
+        else button(d, t.value.rfind("A: ", 0) == 0 ? t.value.substr(3) : t.value, valueX, y, on);
+    });
+    std::string hint = midi_row_hint(state);
+    for (char& ch : hint) ch = static_cast<char>(ch >= 'a' && ch <= 'z' ? ch - 32 : ch);
+    // PANIC and TEST succeed silently, so the press says it happened (or NO PORT).
+    if (!state.statusText.empty()) hint = state.statusText;
+    d.text(dx_fit(d, hint, r.w), r.x, 426, state.statusText.empty() ? l.label_ink() : d.ink());
+    const MidiRow at = static_cast<MidiRow>(state.cursorRow);
+    bottom_line(d, s, r, at < MidiRow::MAPPING ? "A+D-PAD CHANGE   SELECT HELP" : at == MidiRow::TEST ? "A PRESS   A+D-PAD CHANNEL   SELECT HELP" : "A PRESS   SELECT HELP", r.w);
+}
+
+void draw_midi_map_dx(Canvas& c, const AppState& s, const MidiMapState& state) {
+    const Dx d = dx_begin(c, s);
+    const DxLook& l = d.l;
+    const songcore::Project& p = state.project;
+    const Rect r = d.p.frame_full(c, l, "MIDI MAPPING", -1, top_line(s, ""));
+    const int rows = midi_map_row_count(p), shown = LIST_ROWS - 1, first = std::clamp(state.cursorRow - shown / 2, 0, std::max(0, rows - shown));
+    const int step = l.wide ? 84 : 62, y0 = r.y + ROW_H;
+    // CC, what it reads now, the range, then what it moves.
+    const int x[7] = {r.x + 8, r.x + 8 + step, r.x + 8 + 2 * step, r.x + 8 + 3 * step, r.x + 8 + 4 * step + 20, r.x + 8 + 5 * step + 40, r.x + 8 + 6 * step + 30};
+    const auto head = [&](const char* name, int k, bool on) { d.text(name, x[k], r.y + 6, on ? d.ink() : l.label_ink()); };
+    const auto at = [&](MapCol col) { return state.cursorColumn == static_cast<int>(col); };
+    head("CC", 0, at(MapCol::CC)), head("NOW", 1, false), head("MIN", 2, at(MapCol::MIN)), head("MAX", 3, at(MapCol::MAX));
+    head("MOVES", 4, at(MapCol::GROUP) || at(MapCol::SCOPE) || at(MapCol::PARAM));
+    for (int i = first; i < std::min(rows, first + shown); ++i) {
+        const int y = y0 + (i - first) * ROW_H;
+        const bool here = state.cursorRow == i;
+        if (i == rows - 1) {
+            if (rows > songcore::MIDI_MAP_MAX) dx_value(d, "FULL: 128 MAPPINGS", x[0], y, r.w - 90, here, l.empty_ink());
+            else button(d, "ADD MAPPING", x[0], y, here);
+            break;
+        }
+        const songcore::MidiMapping& m = p.midiMappings[static_cast<size_t>(i)];
+        const songcore::MapDest* dest = songcore::map_dest(m.dest);
+        const Argb ink = songcore::map_dest_present(p, m) ? d.ink() : l.empty_ink();
+        const int live = songcore::read_mapped(p, m);
+        const auto cell = [&](const std::string& v, int k, int w, MapCol col) { dx_value(d, v, x[k], y, w, here && at(col), ink); };
+        cell(hex2(m.controller), 0, step, MapCol::CC);
+        d.text(live < 0 ? "--" : hex2(live), x[1], y + 6, live < 0 ? l.empty_ink() : l.label_ink());
+        cell(hex2(m.rangeMin), 2, step, MapCol::MIN), cell(hex2(m.rangeMax), 3, step, MapCol::MAX);
+        cell(dest ? songcore::map_group_name(dest->group) : "???", 4, step + 8, MapCol::GROUP);
+        if (dest && map_scope_editable(dest->scope)) cell(midi_map_scope_text(dest->scope, m.scopeIndex), 5, step - 16, MapCol::SCOPE);
+        cell(dest ? dest->cell : "---", 6, r.x + r.w - 70 - x[6], MapCol::PARAM);
+    }
+    dx_more(d, first, std::min(shown, rows - first), rows, r.x + r.w, y0 + 2, 418);
+    d.text(dx_fit(d, midi_map_note(state), r.w), r.x, 426, d.ink());
+    bottom_line(d, s, r, state.cursorRow == rows - 1 ? "A ADD   B BACK   SELECT HELP" : "A+D-PAD CHANGE   A+B DELETE   SELECT HELP", r.w);
+}
+
 // ─── The file lists ──────────────────────────────────────────────────────────────────────────────
 
 void draw_files_dx(Canvas& c, const AppState& s) {

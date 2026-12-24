@@ -322,6 +322,9 @@ void draw_peek(Canvas& c, const AppState& s, int x, int w, int y) {
 ProjectState project_state(const AppState& s);
 SettingsState settings_state(const AppState& s);
 
+MidiState    midi_state(const AppState& s);
+MidiMapState midi_map_state(const AppState& s);
+
 }  // namespace
 
 void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
@@ -341,6 +344,8 @@ void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
         if (s.currentScreen == ScreenType::SETTINGS) draw_settings_dx(c, s, settings_state(s));
         else if (s.currentScreen == ScreenType::PROJECT) draw_project_dx(c, s, project_state(s));
         else if (s.currentScreen == ScreenType::FILE_BROWSER) draw_files_dx(c, s);
+        else if (s.currentScreen == ScreenType::MIDI) draw_midi_dx(c, s, midi_state(s));
+        else if (s.currentScreen == ScreenType::MIDI_MAP) draw_midi_map_dx(c, s, midi_map_state(s));
         else if (s.currentScreen == ScreenType::SAMPLE_EDITOR) draw_sampler_dx(c, s);
         else drawn = false;
     }

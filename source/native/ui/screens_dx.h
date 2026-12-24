@@ -5,6 +5,8 @@
 
 #include "ui/app_state.h"
 #include "ui/canvas.h"
+#include "ui/modules/midi_map_editor.h"
+#include "ui/modules/midi_settings.h"
 #include "ui/modules/project_editor.h"
 #include "ui/modules/settings_editor.h"
 #include "ui/theme_dx.h"
@@ -18,9 +20,11 @@ bool draw_screen_dx(Canvas& c, const AppState& s);
 // The SONG screen in a given look, whatever screen is open: the theme picker's small pictures.
 void draw_song_dx(Canvas& c, const AppState& s, const DxLook& l);
 
-// SETTINGS, PROJECT, the file lists and the dialogs (ui/screens_dx_settings.cpp).
+// SETTINGS, PROJECT, MIDI, the file lists and the dialogs (ui/screens_dx_settings.cpp).
 void draw_settings_dx(Canvas& c, const AppState& s, const SettingsState& state);
 void draw_project_dx(Canvas& c, const AppState& s, const ProjectState& state);
+void draw_midi_dx(Canvas& c, const AppState& s, const MidiState& state);
+void draw_midi_map_dx(Canvas& c, const AppState& s, const MidiMapState& state);
 void draw_files_dx(Canvas& c, const AppState& s);
 // The render dialog, the keyboard and the questions, over any screen. False in the earlier look: not drawn.
 bool draw_dialogs_dx(Canvas& c, const AppState& s);

@@ -60,6 +60,11 @@ the right of the title shows the oscilloscope, and SELECT + LEFT/RIGHT changes i
 On CHAIN the strip shows only the melody of the phrase under the cursor, never all phrases side by side:
 `transit-chain-melody.png`.
 
+**TRANSIT's line, neat (the user, 2026-12-24: the first one looked crowded and sloppy):** 3 px wide, smooth edges, 45-degree
+bends halfway between notes so every stop sits on a flat piece, and no grid lines or cursor block behind the strip.
+Stops: solid dots 7 px across (A) or open circles 8 px across (B), the cursor's stop bigger and dark; the user picks.
+Round shapes and pills get the same smooth edges, which the app's canvas must learn. `neat-phrase.png`, `neat-chain.png`.
+
 **CHAIN, everything planned (`transit-chain-final.png`):** bank digit, phrase, transpose with its bar, hollow empty
 phrases, playing row, song row, strip, key bar, 16 tracks, the two maps. New there: wide mode's view of the
 phrase under the cursor also on 4:3, and all 16 tracks in the sidebar.

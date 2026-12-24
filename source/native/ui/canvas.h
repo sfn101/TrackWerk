@@ -128,8 +128,12 @@ public:
     // UTF-8; each code point advances `5 * font_scale + spacing`.
     // Checks only: every text drawn from here on, with the clip it was drawn under (canvas pixels).
     // `size` is draw_text's font_scale, or draw_label's size.
-    struct TextMark { std::string text; Rect at, clip; int size = 0; Argb ink = 0; bool label = false; };
+    struct TextMark { std::string text; Rect at, clip; int size = 0; Argb ink = 0; bool label = false; bool themed = false; };
     void log_text(std::vector<TextMark>* log) { textLog_ = log; }
+    // What the "nothing old left" check reads: a theme says when it is the one writing, and the old
+    // boxes, surfaces and scene edges count themselves.
+    void set_themed(bool on) { themed_ = on; }
+    int old_boxes() const { return oldBoxes_; }
 
     void draw_text(const std::string& text, int x, int y, Argb color, int spacing, int font_scale);
 
@@ -210,6 +214,8 @@ private:
 
     int ox_ = 0;
     std::vector<TextMark>* textLog_ = nullptr;
+    bool themed_ = false;
+    int oldBoxes_ = 0;
     std::vector<uint32_t> px_;
     Rect cursorMark_, stripMark_;
     Rect focusMark_;

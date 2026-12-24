@@ -653,6 +653,9 @@ When played, the chain loops from slot 00 after the last filled slot.
 all its phrases side by side, each shifted by its row's **TSP**. The cursor's row is marked, and the playhead
 moves over it.
 
+In the LINE theme the melody comes first, and only that of the phrase under the cursor, shifted by its row's
+**TSP**; an empty row leaves the strip empty. **SELECT + LEFT/RIGHT** changes it to the oscilloscope.
+
 ### Controls
 
 | Input | Action |
@@ -1983,7 +1986,7 @@ All value rows are edited with **A + D-pad**. A single **A** press is reserved f
 
 | Setting | Options | Description |
 |---|---|---|
-| LAYOUT | PORTRAIT (+ SKIN) | On a touchscreen device the app lays itself out as the portrait device skin, and the row's real control is the **SKIN** column beside it: **NORM** (beige casing, dark labels), **DARK** (slate casing, white labels) or **TRNS** (no casing at all — see-through keys and labels drawn in your theme's colours, with the tracker across the full width of the screen). PocketTracker picks portrait, landscape or fullscreen for you from the screen shape and from whether it finds physical buttons; a mode column appears only on a device that has both a touchscreen and a controller (see below). |
+| LAYOUT | PORTRAIT (+ SKIN) | On a touchscreen device the app lays itself out as the portrait device skin, and the row's real control is the **SKIN** column beside it: **NORM** (beige casing, dark labels), **DARK** (slate casing, white labels) or **TRNS** (no casing at all — see-through keys and labels drawn in your theme's colours, with the tracker across the full width of the screen). SKIN works in the CLASSIC look; a theme such as LINE colours the buttons itself. PocketTracker picks portrait, landscape or fullscreen for you from the screen shape and from whether it finds physical buttons; a mode column appears only on a device that has both a touchscreen and a controller (see below). |
 | TOUCH BTNS | AUTO / ALWAYS / OFF | The on-screen buttons, on a touchscreen. **AUTO** shows them when no controller is connected (the default). **ALWAYS** shows them even with a controller, so you can use both together. **OFF** never shows them; a **two-finger tap** anywhere then shows them, and another hides them again. On a device with a controller, the LAYOUT row's PORTRAIT is the same as ALWAYS and FULL the same as AUTO. Touchscreens only. |
 | SCREEN | 4:3 / 16:9 | The picture's shape. **4:3** (the default) is the classic 640×480 picture. **16:9** fills a wide screen; see *Wide mode* below. The change applies the next time the app starts: until then the row shows `RESTART TO APPLY`. |
 | SCALING | INT / SHARP / BILINEAR | How the picture is enlarged to your screen, crispest to softest. **INT** enlarges by whole steps only: perfectly crisp, but on a screen that isn't a whole multiple of 640×480 (a 960×544 RG505, a 1280×720 handheld) it stays small with wide borders. **SHARP** (the default for new installs) fills the screen like BILINEAR and stays nearly as crisp as INT: it enlarges by a whole step first, then shrinks smoothly to fit. **BILINEAR** fills the screen but looks soft. If a device's graphics can't do SHARP, the row shows `SHARP (BILINEAR)` and the app uses BILINEAR. An older install keeps its choice: INT stays INT, BILINEAR stays BILINEAR. |
@@ -4169,7 +4172,7 @@ Rows: Lyrics, Voice (frog, man, woman, child), Croak, Vibrato, Glide, Coda (0 = 
 
 **Studio > Drumlab.** A drum sequencer for up to 8 lanes (Kick, Snare, Closed Hat, Open Hat, Perc 1, Perc 2, Tom, FX). Generate a pattern from a style, or CLEAR the grid and add every hit by hand. Nothing reaches the song until APPLY.
 
-- **Two pages:** GROOVE (Style, Sources, Length, Density, Variation, Swing, Humanize, Fill, Seed; Map X / Y and Chaos in the Map style) and SOURCES (each lane's SLOT and LOCK). GENERATE, CLEAR, PREVIEW and APPLY TO SONG sit under both.
+- **Two pages:** GROOVE (Style, Sources, Length, Density, Variation, Swing, Humanize, Fill, Seed; Map X / Y and Chaos in the Map style) and SOURCES (each lane's SLOT and LOCK; in LINE an **L** marks a locked lane). GENERATE, CLEAR, PREVIEW and APPLY TO SONG sit under both.
 - **Empty lanes:** a SLOT left of `00` reads `--`, an empty lane. A lane with no loaded sound is silent: Generate, Preview and Apply skip it. One active lane is enough.
 - **CLEAR** empties every unlocked lane, so Step Edit can start from nothing. If the grid holds hits that were never applied, it first asks `CLEAR PATTERN?`: A clears, B keeps them.
 - **APPLY TO SONG** (A twice) appends the pattern after the last used SONG row, in empty, unused chains and phrases. Only lanes with a sound and at least one hit are written; the others stay empty at the new row.

@@ -413,6 +413,7 @@ void Canvas::copy_pixels(const uint32_t* src, int x, int y, int w, int h) {
 
 void Canvas::surface_rect(int x, int y, int w, int h, Argb base) {
     if (w <= 0 || h <= 0) return;
+    oldBoxes_++;
     const Absolute at(*this, x);
     const int x0 = std::max(x, clipX_), y0 = std::max(y, clipY_);
     const int x1 = std::min(x + w, clipX_ + clipW_), y1 = std::min(y + h, clipY_ + clipH_);
@@ -463,6 +464,7 @@ void Canvas::surface_rect(int x, int y, int w, int h, Argb base) {
 
 void Canvas::scene_edge(int x, int y, int w, int h, Argb color) {
     if (!sceneChrome_ || w < 12 || h < 8) return;
+    oldBoxes_++;
     const Absolute at(*this, x);
     const int index = sceneChrome_ - 1;
     const int variant = scene_look(index).variant;
@@ -527,6 +529,7 @@ void Canvas::scene_edge(int x, int y, int w, int h, Argb color) {
 
 void Canvas::panel_rect(int x, int y, int w, int h, Argb base, Argb border, int radius) {
     if (w <= 0 || h <= 0) return;
+    oldBoxes_++;
     const Absolute at(*this, x);
     if (sceneChrome_ && w >= 24 && h >= 14) {
         fill_rect(x, y, w, h, base);
@@ -672,7 +675,7 @@ void Canvas::draw_text(const std::string& text, int x, int y, Argb color, int sp
                        int font_scale) {
     const Absolute at(*this, x);
     if (textLog_) textLog_->push_back({text, {x, y, text_width(text, spacing, font_scale), 5 * font_scale},
-                                       {clipX_, clipY_, clipW_, clipH_}, font_scale, color, false});
+                                       {clipX_, clipY_, clipW_, clipH_}, font_scale, color, false, themed_});
     int cx = x;
     for (size_t i = 0; i < text.size();) {
         const auto cp=next_codepoint(text,i);
@@ -711,7 +714,7 @@ void Canvas::draw_label(const std::string& text, int x, int y, Argb color, int s
     const Absolute at(*this, x);
     auto font = label_font(size);
     if (textLog_) textLog_->push_back({text, {x, y, label_width(text, size), font.height},
-                                       {clipX_, clipY_, clipW_, clipH_}, size, color, true});
+                                       {clipX_, clipY_, clipW_, clipH_}, size, color, true, themed_});
     const detail::DemoAlpha custom=fontStyle_?detail::demo_label_pixels(fontStyle_,size):detail::DemoAlpha{};
     if (static_cast<int64_t>(y) + font.height <= clipY_ || y >= clipY_ + clipH_) return;
     const int top = static_cast<int>(std::max<int64_t>(0, static_cast<int64_t>(clipY_) - y));

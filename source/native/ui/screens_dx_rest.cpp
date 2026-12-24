@@ -5,7 +5,7 @@
 #include <cmath>
 #include <cstdio>
 
-#include "songcore/tempo.h"
+#include "songcore/model.h"
 #include "ui/brand_graphics.h"
 #include "ui/first_beat.h"
 #include "ui/helpers.h"

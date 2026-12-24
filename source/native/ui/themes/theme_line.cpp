@@ -52,8 +52,10 @@ int LineTheme::text_width(const DxLook& l, const std::string& s, int size) const
 
 int LineTheme::text(Canvas& c, const DxLook& l, const std::string& s, int x, int y, Argb ink, int size) const {
     const std::string t = size < 15 ? upper(s) : s;
+    c.set_themed(true);
     if (smooth(l)) c.draw_label(t, x, y - (size < 15 ? 2 : 3), ink, size >= 40 ? 26 : size >= 15 ? 18 : 12);
     else c.draw_text(t, x, y, ink, 2 * l.size, scale_of(l, size));
+    c.set_themed(false);
     return text_width(l, s, size);
 }
 

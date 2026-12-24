@@ -8,6 +8,7 @@
 #include "table-lanes.h"
 #include "songcore/model.h"
 #include "theme.h"
+#include "ui/theme_dx.h"
 #include "audio_capture.h"
 #include "live_resample_state.h"
 #include "drumlab.h"

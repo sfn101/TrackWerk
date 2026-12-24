@@ -183,20 +183,25 @@ drawing in LINE on a branch; **old** = still to do. A new screen or pop-up is ad
 
 | Group | New in LINE | Still old |
 |---|---|---|
-| Tracker screens | SONG, CHAIN, PHRASE, INSTRUMENT (every type), TABLE, MIXER, GROOVE, SCALE, CHORD, MODS, INST POOL, EFFECTS (master, reverb, delay), EQ editor | - |
-| Strip and frame | sidebar, page map, status messages, key bar, selection and clipboard marks | the top strip's views (not drawn at all in the new look yet) |
+| Tracker screens | SONG, CHAIN, PHRASE, INSTRUMENT (every type), TABLE, MIXER, GROOVE, SCALE, CHORD, MODS, INST POOL, EFFECTS (master, reverb, delay), EQ editor, PERFORM, VISUALIZER | - |
+| Strip and frame | sidebar, page map, status messages, key bar, selection and clipboard marks, the top strip's views | - |
 | Settings and files | THEME, COLOURS, SETTINGS, PROJECT, file lists, MIDI, MIDI MAP, audio drivers, EXTRA SYNTHS, TRASH | - |
 | Studio | synth page simple and advanced, sound browser (with the FM library), FX, MASTER, PUNCH, RECORD, DRUMLAB (and its step detail), SOURCES (files, timeline, history, collections), HARMONY, granular, SHOW, Studio settings, send editor, preset lists, sections, model and engine lists, Studio help | - |
-| Sampler | slice, edit, fx, file, stretch editor | sample range strip, live resample strip and mark |
-| Dialogs | confirm, keyboard, render, loading strip, help panel, effect helper, instrument picker, map picker | help overlay (the full help) |
-| Playing and watching | - | PERFORM, VISUALIZER, the idle demo, first-beat guide, start-up picture |
+| Sampler | slice, edit, fx, file, stretch editor, long sample (range), live resample mark | - |
+| Dialogs | confirm, keyboard, render, loading strip, help panel, effect helper, instrument picker, map picker, the full help | - |
+| Playing and watching | the idle demo, first-beat guide, start-up picture | - |
 | Pictures | filter, envelope, wave, drive and LFO shapes on the synth page, XY pad, FM routing, the frog, granular grains, the Studio's meters | - |
-| Around the screen | - | the on-screen buttons and frame on phones |
+| Around the screen | the on-screen buttons and frame on phones | - |
 
 - **The bottom line** of a tracker screen holds the message of the moment, else a held chord's notes, else the screen's keys
   as words (`R+RIGHT CHAIN`), as many as fit; the marks and the clipboard stand at its right end *(default)*.
 - **Synth pictures keep their subject** (the frog stays a frog) and take the theme's line, font and palette *(default)*.
 - **On-screen phone buttons** take the theme's colours; their shapes and places stay *(default)*.
+  They are flat, on the theme's ground; SKIN (NORM, DARK, TRNS) works only in the CLASSIC look *(default)*.
+- **Start-up and idle** share one picture: eight lanes of blocks in the track colours. The idle words move to
+  another place every 12 seconds *(default)*.
+- **Not the theme's own:** the CLASSIC look keeps its scene picker and its Studio colour settings; they are not
+  reachable in a new theme.
 - **The Synth Lab** is a separate program for making synths and is not covered *(default)*.
 
 ## The theme picker

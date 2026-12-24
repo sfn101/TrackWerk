@@ -2,6 +2,7 @@
 #include "ui/perform.h"
 #include "ui/layout.h"
 #include "ui/screens_dx.h"
+#include "ui/look_dx.h"
 #include "ui/key_bar.h"
 #include "ui/studio.h"
 #include "ui/studio_pages_dx.h"
@@ -339,7 +340,8 @@ MidiMapState midi_map_state(const AppState& s);
 static bool chord_hint(const AppState& s, std::string& head, std::string& notes);
 
 void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
-    c.surface_rect(0, 0, DESIGN_W, DESIGN_H, s.theme.background);
+    if (s.settings.look == LOOK_OLD) c.surface_rect(0, 0, DESIGN_W, DESIGN_H, s.theme.background);
+    else c.fill_rect(0, 0, DESIGN_W, DESIGN_H, make_look(s.settings).pal.ground);
 
     if (!s.project) return;
 

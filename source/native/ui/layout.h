@@ -114,7 +114,7 @@ private:
     void draw_full_screen(Canvas& c, const AppState& s);   // the browser or the sample editor
     void draw_scope_strip(Canvas& c, const AppState& s, const StripFrame& f, const Theme& t);
     StatusMotion status_motion(const AppState& s) const;
-    void draw_visualizer_screen(Canvas& c, const AppState& s, int x, int y, int width);
+    void draw_visualizer_screen(Canvas& c, const AppState& s, const Canvas::Rect& r, const Theme& t);
     static OscilloscopeState scope_state(const AppState& s);
     void draw_editor(Canvas& c, const AppState& s, int x, int y, int width);        // or the EQ / theme editor in its place
     void draw_overlays(Canvas& c, const AppState& s);

@@ -2,6 +2,7 @@
 
 #include "ui/dispatch/dispatch_common.h"
 #include "ui/modules/help_overlay.h"
+#include "ui/screens_dx.h"
 
 #include <algorithm>
 

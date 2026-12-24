@@ -179,10 +179,10 @@ void LineTheme::control(Canvas& c, const DxLook& l, const std::string& label, co
                         float bar, bool cursor, int track) const {
     // Numbers and short words are large, long words small: they would run into the label.
     const int h = l.px(25), tr = std::max(0, track), pad = l.px(4);
-    const int lw = text(c, l, fit(*this, l, label, w - std::min(l.px(46), text_width(l, value, 12) + l.px(8)), 12), x, y + (h - text_h(l, 12)) / 2, cursor ? ground_ink(l.pal) : l.label_ink(), 12);
+    const int lw = text(c, l, fit(*this, l, label, w - std::min(l.px(46), text_width(l, value, 12) + l.px(14)), 12), x, y + (h - text_h(l, 12)) / 2, cursor ? ground_ink(l.pal) : l.label_ink(), 12);
     if (bar >= 0.f) value_bar(c, l, x, y + h - 1, w - l.px(46), bar, track);
     if (value.empty()) return;
-    const int room = w - (lw ? lw + l.px(8) : 0);
+    const int room = w - (lw ? lw + l.px(14) : 0);
     const int size = value.size() <= 4 && text_width(l, value, 18) <= room ? 18 : 12;
     const std::string v = fit(*this, l, upper(value), room, size);
     const int vw = text_width(l, v, size), vx = x + w - vw;
@@ -291,7 +291,7 @@ void LineTheme::field(Canvas& c, const DxLook& l, const std::string& label, cons
 void LineTheme::macro(Canvas& c, const DxLook& l, const std::string& label, const std::string& value, const Rect& r, float level, bool cursor, int track) const {
     const Argb tr = l.track(std::max(0, track));
     const int pad = l.px(6), vy = r.y + l.px(22);
-    text(c, l, fit(*this, l, label, r.w + l.px(12), 12), r.x, r.y, l.label_ink(), 12);
+    text(c, l, fit(*this, l, label, r.w + l.px(8), 12), r.x, r.y, l.label_ink(), 12);
     int size = 48;
     if (text_width(l, value, size) > r.w - 2 * pad) size = 18;
     if (text_width(l, value, size) > r.w - 2 * pad) size = 12;
@@ -307,8 +307,8 @@ void LineTheme::macro(Canvas& c, const DxLook& l, const std::string& label, cons
 
 void LineTheme::knob(Canvas& c, const DxLook& l, const std::string& label, const std::string& value, const Rect& r, float level, int on, bool cursor, int track) const {
     const Argb tr = l.track(std::max(0, track)), ink = ground_ink(l.pal);
-    if (cursor) c.fill_rect(r.x - l.px(6), r.y - l.px(4), r.w + l.px(12), r.h, mix(tr, l.pal.ground, .78f));
-    text(c, l, fit(*this, l, label, r.w + l.px(14), 12), r.x, r.y, cursor ? ink : l.label_ink(), 12);
+    if (cursor) c.fill_rect(r.x - l.px(6), r.y - l.px(4), r.w + l.px(8), r.h, mix(tr, l.pal.ground, .78f));
+    text(c, l, fit(*this, l, label, r.w + l.px(8), 12), r.x, r.y, cursor ? ink : l.label_ink(), 12);
     // A short value is large with its line beside it; a long one has the line under it.
     const int vy = r.y + l.px(17), pad = l.px(3), side = l.px(72);
     const bool brief = (on >= 0 && text_width(l, value, 12) <= side - l.px(6)) || (value.size() <= 4 && text_width(l, value, 18) <= side - l.px(6));

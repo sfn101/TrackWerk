@@ -83,6 +83,7 @@ void draw_attract(Canvas&, const AppState&, uint64_t msSinceStart);
 // back slowly; without it, or without a clock, only the level line.
 struct ShowPeaks { float peak[8] = {}; uint64_t held[8] = {}; uint64_t last = 0; };
 void draw_show(Canvas&, const AppState&, ShowPeaks* peaks = nullptr);
+void draw_show_dx(Canvas&, const AppState&, ShowPeaks* peaks = nullptr);   // the new look (screens_dx_sends.cpp)
 
 }  // namespace demo_fx
 }  // namespace pt::ui

@@ -37,6 +37,13 @@ void harmony_stop(HarmonyState&, songcore::SongcoreHost&);
 bool harmony_button(const ButtonEvent&, AppState&, songcore::SongcoreHost&, AudioEngine&);
 bool harmony_tick(AppState&, songcore::SongcoreHost&, AudioEngine&, uint64_t now);
 void harmony_draw(Canvas&, const AppState&);
+// What the new look draws the page from (screens_dx_harmony.cpp).
+std::string harmony_degree(const AppState&, int slot);      // "ii", "bVII"
+std::string harmony_chord(const AppState&, int slot);       // "D MINOR 7"
+std::string harmony_root(int note);
+void harmony_notes(const AppState&, int slot, int out[4]);
+const char* harmony_row_label(int row);                     // rows 0..12
+std::string harmony_row_value(const AppState&, int row);    // rows 0..9
 bool harmony_supported(const songcore::Instrument&);
 bool harmony_fill_phrase(const HarmonyState&, songcore::Phrase&);
 // A loaded .ptc goes into the song's first empty slot of bank 3, else bank 4 (the same chord already

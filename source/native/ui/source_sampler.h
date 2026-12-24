@@ -143,6 +143,27 @@ bool source_sampler_item_shown(const SourceSamplerState&, const SourceSamplerIte
 void source_sampler_draw(Canvas&, const SourceSamplerState&, const Theme&, const songcore::Project&);
 // The same, with the current instrument (Target slot shows where a take lands and if it is in use).
 void source_sampler_draw(Canvas&, const SourceSamplerState&, const Theme&, const songcore::Project&, int currentSlot);
+// What the new look draws the page from (screens_dx_sources.cpp).
+struct SourceSamplerView {
+    struct Row { int id; std::string name, value; };
+    struct Item { std::string title, detail, note; bool current, usable; };   // current: open, playing or in use
+    std::vector<Row> rows;             // the controls
+    int row = 0;
+    std::string phase, keys;
+    bool collection = false, stations = false;
+    std::vector<Item> groups;          // of the collection picker, with `group` chosen
+    int group = 0;
+    std::vector<Item> items;           // results, titles, a choice list, shelves or stations
+    int item = -1, total = 0;
+    bool tracks = false;
+    std::string provider, about, loaded;
+    bool history = false, marked = false;
+    int64_t first = 0, last = 0, nearFirst = 0, nearLast = 0, position = 0;   // ms; last == first: nothing to show
+    std::string at, in, out, length;
+};
+SourceSamplerView source_sampler_view(const SourceSamplerState&, const songcore::Project&);
+std::array<const char*, 11> source_sampler_help_lines(const SourceSamplerState&);
+bool source_sampler_youtube_link(const std::string& link);
 // The four orientation phases (FIND, LISTEN, MARK, USE) of a control row; not a wizard.
 int source_sampler_row_phase(int row);
 // The slot a take lands in: the Target slot, or the current instrument.

@@ -749,7 +749,13 @@ bool drumlab_button(const ButtonEvent& e, DrumLabState& s, songcore::SongcoreHos
             const bool confirmed = s.confirmApply;
             drumlab_stop(s, host, engine);
             if (!confirmed) {
-                if (ready(s, host.project())) { s.confirmApply = true; s.status = "A again: append to a new SONG row using only empty resources."; }
+                if (ready(s, host.project())) { 
+                    int row = 0;
+                    for (const auto& track : host.project().tracks)
+                        for (size_t at = 0; at < track.chainRefs.size(); ++at) if (track.chainRefs[at] != -1) row = std::max(row, int(at) + 1);
+                    s.confirmApply = true;
+                    s.status = "PRESS A AGAIN TO ADD " + std::to_string(s.steps / 16) + (s.steps > 16 ? " BARS" : " BAR") + " AT SONG ROW " + hex(row);
+                }
             } else drumlab_apply(s, host);
         } else if (s.row >= 9 && s.col == LOCK) { s.lanes[s.row - 9].locked = !s.lanes[s.row - 9].locked; s.confirmApply = false; }
         else if (s.row >= 9 && s.col == SLOT) {
@@ -843,6 +849,20 @@ bool drumlab_button(const ButtonEvent& e, DrumLabState& s, songcore::SongcoreHos
     s.dirty = true; s.status = "Settings changed. Generate updates unlocked lanes."; return true;
 }
 
+std::array<const char*, 9> drumlab_help_lines(const DrumLabState& s) {
+    return {"L+Left/Right: GROOVE or SOURCES page. SLOT -- leaves a lane empty.",
+            "A + arrows edits a setting. Up / Down chooses the next field.",
+            euclidean(s)?"Left / Right: Slot, Lock, Period, Hits or Rotate on the selected lane.":
+            map_style(s)?"Map X / Y moves through the rhythm map. Left / Right: Slot, Lock, Density.":
+                         "Left / Right selects SLOT / LOCK or the bottom action buttons.",
+            "Generate, or Clear to start empty. Locked lanes keep their hits.",
+            "A on SLOT opens Step Edit. L+A on a lane loads or opens its sound.",
+            "Step Edit: A+Up/Down velocity, A+Left/Right delay, L+Down loops.",
+            "Apply needs A twice; only lanes with a sound and hits are written.",
+            "B+Up undoes and B+Down redoes the last step edit.",
+            "L / R changes the visible bar. Select or B closes this help."};
+}
+
 void drumlab_draw(Canvas& c, const DrumLabState& s, const Theme& t, const songcore::Project& project) {
     const Argb panel = t.rowEvery4th, accent = t.rowCursor, muted = t.textParam, ink = t.textValue;
     const bool onLane = s.row >= 9 && s.row <= 16;
@@ -892,17 +912,7 @@ void drumlab_draw(Canvas& c, const DrumLabState& s, const Theme& t, const songco
     }
     if (s.showHelp) {
         c.panel_rect(18,158,604,282,panel,with_alpha(muted,.2f),7);
-        const char* lines[] = {"L+Left/Right: GROOVE or SOURCES page. SLOT -- leaves a lane empty.",
-            "A + arrows edits a setting. Up / Down chooses the next field.",
-            euclidean(s)?"Left / Right: Slot, Lock, Period, Hits or Rotate on the selected lane.":
-            map_style(s)?"Map X / Y moves through the rhythm map. Left / Right: Slot, Lock, Density.":
-                         "Left / Right selects SLOT / LOCK or the bottom action buttons.",
-            "Generate, or Clear to start empty. Locked lanes keep their hits.",
-            "A on SLOT opens Step Edit. L+A on a lane loads or opens its sound.",
-            "Step Edit: A+Up/Down velocity, A+Left/Right delay, L+Down loops.",
-            "Apply needs A twice; only lanes with a sound and hits are written.",
-            "B+Up undoes and B+Down redoes the last step edit.",
-            "L / R changes the visible bar. Select or B closes this help."};
+        const auto lines = drumlab_help_lines(s);
         for (int i=0;i<9;++i) c.draw_label(lines[i],30,173+i*27,i==6?accent:ink,12);
         return;
     }
@@ -979,4 +989,9 @@ void drumlab_draw(Canvas& c, const DrumLabState& s, const Theme& t, const songco
                                     "A + arrows: Edit   L / R: Bar   L+Left/Right: Page   Select: Help";
     c.draw_label(footer,18,464,muted,12);
 }
+const char* drumlab_setting_label(const DrumLabState& s, int row) { return setting_label(s, row); }
+std::string drumlab_setting_value(const DrumLabState& s, int row) { return setting_value(s, row); }
+bool drumlab_setting_hidden(const DrumLabState& s, int row) { return hidden_setting(s, row); }
+const char* drumlab_lane_short(int lane) { return shortRoles[std::clamp(lane, 0, 7)]; }
+bool drumlab_source_assigned(const songcore::Project& p, int id) { return source_assigned(p, id); }
 } // namespace pt::ui

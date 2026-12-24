@@ -14,6 +14,7 @@
 #include "ui/song_pointer.h"
 #include "ui/studio.h"
 #include "ui/studio_navigation.h"
+#include "ui/studio_pages_dx.h"
 #include "ui/studio_sheet.h"
 #include "ui/studio_synth_picker.h"
 #include "ui/synth_visuals.h"
@@ -25,13 +26,6 @@ void frog(Canvas& c, const AppState& s, int x, int y, int w, int h);   // studio
 }
 
 namespace {
-
-// A part keeps its colour in every theme and palette; with few parts they stand far apart.
-Argb part_ink(int part, int count) {
-    static const Argb kInk[] = {0xFF8FD3B6, 0xFF8DB7E8, 0xFFF0D27A, 0xFFEFA0B4, 0xFFB9A2E6, 0xFFF2B183};
-    static const int  kFew[] = {0, 1, 3, 5};
-    return kInk[count <= 4 ? kFew[part & 3] : part % 6];
-}
 
 float level_of(const AppState& s, const StudioSheet::Setting& it) {
     return float(std::clamp(studio_synth_control_level(s, it.row - 3, it.page), 0, 255)) / 255.f;
@@ -76,6 +70,19 @@ DxPlot wave_plot(const std::string& name, visuals::Wave wave, int cycles) {
     p.name = name;
     p.middle = true;
     for (int i = 0; i <= 128; ++i) p.line.push_back({float(i) / 128.f, .5f + .46f * visuals::wave_point(wave, std::fmod(float(i * cycles) / 128.f, 1.f))});
+    return p;
+}
+
+// What a drive or fold control does to a ramp.
+DxPlot shaper_plot(const std::string& name, float drive, bool fold) {
+    DxPlot p;
+    p.name = name;
+    p.middle = true;
+    const float gain = 1.f + drive * (fold ? 4.f : 7.f);
+    for (int i = 0; i <= 64; ++i) {
+        const float x = (float(i) / 32.f - 1.f) * gain, y = fold ? std::sin(x * 1.5707963f) : std::tanh(x) / std::tanh(gain);
+        p.line.push_back({float(i) / 64.f, .5f + .46f * y});
+    }
     return p;
 }
 
@@ -126,6 +133,8 @@ std::vector<DxPlot> plots_of(const AppState& s, const StudioLayout& at) {
         else if (role == ControlRole::FILTER_TYPE) { if (!type) type = &it; }
         else if (role == ControlRole::WAVE_SHAPE || role == ControlRole::LFO_SHAPE)
             waves.push_back(wave_plot(it.label, visuals::wave_from_name(studio_synth_control_value(s, it.row - 3, it.page)), role == ControlRole::LFO_SHAPE ? 3 : 2));
+        else if (role == ControlRole::DRIVE || role == ControlRole::FOLD)
+            waves.push_back(shaper_plot(it.label, level_of(s, it), role == ControlRole::FOLD));
     }
     if (cut) out.push_back(filter_plot("Filter", type ? filter_kind(studio_synth_control_value(s, type->row - 3, type->page)) : 0, level_of(s, *cut), res ? level_of(s, *res) : 0.f));
     if (env[0] || env[2]) {
@@ -162,7 +171,8 @@ static std::string brief(std::string v) {
 }
 
 bool draw_studio_dx(Canvas& c, const AppState& s) {
-    if (!studio_sheet_active(s) || s.studioHelp || s.studioWorkspace.open || studio_synth_picker_open(s)) return false;
+    if (draw_studio_page_dx(c, s)) return true;
+    if (!studio_sheet_active(s)) return false;
     const DxLook l = make_look(s.settings);
     c.set_palette_font(l.pal.font);
     const ThemeParts& p = theme_parts(l.kind);

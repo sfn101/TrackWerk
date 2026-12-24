@@ -396,7 +396,7 @@ bool studio_button(const ButtonEvent& e,AppState& s,songcore::SongcoreHost& host
  }
  if(e.action==ButtonAction::RELEASED){
   if(e.button==Button::A){engine.studioRack.punch.store(0);if(s.studioAUsed){s.studioAUsed=false;return true;}
-   if(s.studioTab==6&&s.studioRow==0){s.scenePicker=scene_picker_start(s.theme);return true;}
+   if(s.studioTab==6&&s.studioRow==0){if(s.settings.look==LOOK_OLD)s.scenePicker=scene_picker_start(s.theme);else s.studioMessage="SETTINGS > THEME CHOOSES THE LOOK";return true;}
    if(studio_sheet_active(s)&&s.studioRow>kStudioEngineRow){if(s.studioRow==kStudioAdvancedRow)studio_sheet_advanced(s,!s.studioPlace.advanced);return true;}
    if(sample_granular_open_preset_picker(s)){studio_synth_stop_audition(s,host);return true;}
    if(sample_granular_studio(s)&&s.studioRow==kGranularWaveRow)return sample_granular_wave_action(s);

@@ -1175,6 +1175,20 @@ bool source_sampler_button(const ButtonEvent& e, SourceSamplerState& s, songcore
     return true;
 }
 
+std::array<const char*,11> source_sampler_help_lines(const SourceSamplerState& s) {
+    return {"PROVIDER and GENRE: A opens a list.",
+            "Results / Tracks: Right enters the list; Up / Down browses vertically.",
+            "A opens an album or previews the selected title or live station.",
+            "Left or B returns to controls. L switches source order / title A-Z.",
+            "Preview: Play / Stop. LOADED shows what a downloading MP3 has so far.",
+            "Quick clip: Left / Right sets length. A marks from the playhead.",
+            "Files: R + Left / Right seeks 5 s. A marks IN / OUT. A + arrows trims.",
+            "Render + Edit: IN/OUT to a WAV; an occupied slot asks first (A again).",
+            live_history(s) ? "Rewind: Left / Right jumps 5s. A returns LIVE. Save last makes a WAV."
+                            : "Record live: Left / Right picks 10 to 60 seconds. A starts / finishes.",
+            "Discover: Search / Random / Favorites. Radio rights remain unchanged.",
+            "License filter: Release-safe hides NC / ND / unknown. EXPORT writes credits."};
+}
 void source_sampler_draw(Canvas& c,const SourceSamplerState& s,const Theme& t,const songcore::Project& project) {
     source_sampler_draw(c,s,t,project,s.currentSlot);
 }
@@ -1221,18 +1235,7 @@ void source_sampler_draw(Canvas& c,const SourceSamplerState& s,const Theme& t,co
     c.draw_label(Canvas::clip_label(s.title.empty()?source_sampler_provider_name(s.provider):s.title,570,18),30,129,ink,18);
     if(s.showHelp){
         source_panel(c,18,162,604,278,t,panel,with_alpha(muted,.2f),7);
-        const char* help[]={"FIND > LISTEN > MARK > USE guide you. Provider / Genre: A opens a list.",
-            "Results / Tracks: Right enters the list; Up / Down browses vertically.",
-            "A opens an album or previews the selected title or live station.",
-            "Left or B returns to controls. L switches source order / title A-Z.",
-            "Preview: Play / Stop. LOADED shows what a downloading MP3 has so far.",
-            "Quick clip: Left / Right sets length. A marks from the playhead.",
-            "Files: R + Left / Right seeks 5 s. A marks IN / OUT. A + arrows trims.",
-            "Render + Edit: IN/OUT to a WAV; an occupied slot asks first (A again).",
-            live_history(s) ? "Rewind: Left / Right jumps 5s. A returns LIVE. Save last makes a WAV."
-                            : "Record live: Left / Right picks 10 to 60 seconds. A starts / finishes.",
-            "Discover: Search / Random / Favorites. Radio rights remain unchanged.",
-            "License filter: Release-safe hides NC / ND / unknown. EXPORT writes credits."};
+        const auto help=source_sampler_help_lines(s);
         for(int i=0;i<11;++i)c.draw_label(help[i],30,174+i*24,i==8?accent:ink,12);
         return;
     }
@@ -1373,4 +1376,136 @@ void source_sampler_draw(Canvas& c,const SourceSamplerState& s,const Theme& t,co
         (s.row==3||s.row==4)?"Right: enter list    Up / Down: controls    L: source order / A-Z":s.status;
     c.draw_label(Canvas::clip_label(s.error.empty()&&!s.busy?browseHint:s.status,604,12),18,461,s.error.empty()?t.textTitle:t.meterHigh,12);
 }
+
+namespace {
+std::string short_value(const SourceSamplerState& s, int row, const songcore::Project& project) {
+    const auto of = [](int at, size_t n) { return std::to_string(at + 1) + " / " + std::to_string(n); };
+    switch (row) {
+        case 0: return s.provider != SOURCE_YOUTUBE_PROVIDER ? providers[s.provider] : s.youtubeEnabled ? "YouTube" : s.youtubeConfirm ? "A again: on" : "YouTube: off";
+        case 2: return s.col == 2 ? (s.provider == SOURCE_YOUTUBE_PROVIDER ? "Paste a link" : "Favorites") : s.col == 1 ? "Random" : s.query.empty() ? "Type words" : s.query;
+        case 3: return of(std::max(-1, s.selectedResult), s.results.size());
+        case 4: return of(std::max(-1, s.selectedTrack), s.tracks.size());
+        case 5: return s.col == 1 ? "Stop" : s.playing ? "Pause" : "Listen";
+        case 6: return s.live ? (live_history(s) && s.liveRewound ? history_offset(s, s.livePlayheadMs) : "Live") : time(s.positionMs);
+        case 7: case 8: {
+            const bool in = row == 7;
+            if (s.live) return !live_history(s) ? "Files only" : (in ? s.liveInSet : s.liveOutSet) ? history_offset(s, in ? s.inMs : s.outMs) : "At playhead";
+            return time(in ? s.inMs : s.outMs);
+        }
+        case 9: return s.recording ? "Finish + edit" : s.live ? std::to_string(s.liveCaptureSeconds) + " s" : "In to out";
+        case 10: return s.rendering ? "Rendering" : s.live && !live_history(s) ? "Files only" : "In to out";
+        case 11: {
+            const int at = source_sampler_take_slot(s);
+            char hex[4]; std::snprintf(hex, sizeof hex, "%02X", std::clamp(at, 0, 255));
+            return std::string(hex) + " " + (slot_free(project, at) ? "Empty" : project.instruments[size_t(at)].name);
+        }
+        case 12: return s.clipReady ? "Take is ready" : "No take yet";
+        case 14: return std::to_string(s.previewGainPercent) + "%";
+        case 15: return std::to_string(s.liveCaptureSeconds) + " s";
+        case 16: return "Save / remove";
+        case SOURCE_QUICK_CLIP_ROW: return std::to_string(s.live ? history_take_length(s) : clipLengths[size_t(quick_clip_index(s))]) + " s";
+        case SOURCE_COLLECTION_ROW: return station_collection(s) ? "Stations" : "Shelves";
+        case SOURCE_BARS_ROW: return std::to_string(bar_length(s)) + (bar_length(s) == 1 ? " bar" : " bars");
+        case SOURCE_LICENSE_ROW: return source_license_filter_name(license_filter(s));
+        case 13: return s.col == 1 ? source_license_badge(source_license_kind(s.licenseUrl, s.live)) : "Open its page";
+        default: return control_value(s, row);
+    }
+}
+std::string minutes(int64_t ms) { const auto text = time(ms); return text.substr(0, text.find('.')); }
+}
+
+SourceSamplerView source_sampler_view(const SourceSamplerState& s, const songcore::Project& project) {
+    SourceSamplerView v;
+    v.collection = s.collectionOpen && has_collection(s, s.collectionProvider);
+    if (v.collection) {
+        v.provider = providers[s.collectionProvider];
+        if (station_collection(s)) {
+            v.stations = true;
+            for (int i = 0; i < genreCount; ++i) if (const int n = station_count(s, i)) {
+                if (i == s.stationGenre) v.group = int(v.groups.size());
+                v.groups.push_back({genres[i], std::to_string(n), {}, false, true});
+            }
+            for (const auto& station : sources::radio_presets)
+                if (visible_station(s, station, s.stationGenre)) v.items.push_back({station.title, station.creator, {}, false, true});
+        } else {
+            for (int i = 0; i < shelfGroupCount; ++i) if (shelves_for(s, i).count) {
+                if (i == s.shelfGroup) v.group = int(v.groups.size());
+                v.groups.push_back({sources::shelf_groups[i], {}, {}, false, true});
+            }
+            const auto list = shelves_for(s, s.shelfGroup);
+            for (int i = 0; i < list.count; ++i) v.items.push_back({list.entries[size_t(i)]->title, {}, {}, false, true});
+            v.item = s.shelfCursor;
+            if (s.shelfCursor >= 0 && s.shelfCursor < list.count) v.about = list.entries[size_t(s.shelfCursor)]->description;
+        }
+        return v;
+    }
+    const auto rows = visibleRows(s);
+    const int cursor = s.row == SOURCE_COLLECTION_ROW && !has_collection(s, s.provider) ? 2 : s.row;
+    v.row = displayIndex(rows, cursor);
+    v.phase = phaseNames[row_section(cursor)];
+    for (const int row : rows) {
+        const char* name = row == 9 && s.live ? "Record live" : row == 6 && live_history(s) ? "Rewind" : row == 10 ? "Render + edit" : row == 13 ? "Source / licence"
+                         : row == SOURCE_QUICK_CLIP_ROW && live_history(s) ? "Save last" : rowNames[row];
+        v.rows.push_back({row, name, short_value(s, row, project)});
+    }
+    const bool history = live_history(s);
+    switch (cursor) {
+        case 0: v.keys = s.provider == SOURCE_YOUTUBE_PROVIDER ? "A: ON / OFF  LEFT/RIGHT: CHANGE" : "A: LIST  LEFT/RIGHT: CHANGE"; break;
+        case 1: v.keys = "A: LIST  LEFT/RIGHT: CHANGE"; break;
+        case 2: v.keys = "LEFT/RIGHT: WAY TO SEARCH  A: USE  L: ORDER"; break;
+        case 3: case 4: v.keys = "RIGHT: ENTER THE LIST  L: ORDER"; break;
+        case 5: v.keys = "LEFT/RIGHT: LISTEN OR STOP  A: USE"; break;
+        case 6: v.keys = history ? "LEFT/RIGHT: JUMP 5 S  A: BACK TO LIVE" : "LEFT/RIGHT: SEEK"; break;
+        case 7: case 8: v.keys = "A: AT THE PLAYHEAD  A+ARROWS: TRIM"; break;
+        case 9: v.keys = s.recording ? "A: FINISH" : s.live ? "A: RECORD  LEFT/RIGHT: LENGTH" : "A: RECORD"; break;
+        case 11: v.keys = "A+LEFT/RIGHT: SLOT"; break;
+        case 12: v.keys = s.replaceArmed ? "A AGAIN: REPLACE THE SLOT" : "A: USE"; break;
+        case 15: v.keys = "LEFT/RIGHT: LENGTH"; break;
+        case SOURCE_QUICK_CLIP_ROW: v.keys = history ? "A: SAVE WHAT PLAYED  LEFT/RIGHT: LENGTH" : "A: FROM THE PLAYHEAD  LEFT/RIGHT: LENGTH"; break;
+        case SOURCE_BARS_ROW: v.keys = "A: OUT AFTER IN  LEFT/RIGHT: BARS"; break;
+        case SOURCE_LICENSE_ROW: v.keys = "LEFT/RIGHT: CHANGE"; break;
+        default: v.keys = "A: USE  UP/DOWN: MOVE"; break;
+    }
+
+    if (s.choiceList) {
+        const bool provider = s.choiceList == 1;
+        for (int i = 0; i < (provider ? SOURCE_SAMPLER_PROVIDERS : genreCount); ++i)
+            v.items.push_back({provider ? providers[i] : genres[i], {}, {}, i == (provider ? s.provider : s.genre), !provider || s.providerAvailable[size_t(i)]});
+        v.item = s.choiceCursor;
+        return v;
+    }
+    v.tracks = s.showingTracks && !s.tracks.empty();
+    const auto& list = v.tracks ? s.tracks : s.results;
+    const int chosen = v.tracks ? s.selectedTrack : s.selectedResult;
+    for (int i = 0; i < int(list.size()); ++i) {
+        const auto& at = list[size_t(i)];
+        if (!source_sampler_item_shown(s, at)) continue;
+        if (i == chosen) v.item = int(v.items.size());
+        const std::string length = at.durationMs > 0 && !at.live ? minutes(at.durationMs) + "  " : "";
+        v.items.push_back({at.title.empty() ? at.id : at.title, at.creator.empty() ? at.kind : at.creator, length + source_license_badge(item_license(at)),
+                           i == (v.tracks ? s.playingTrack : s.openedResult), true});
+    }
+    v.total = int(list.size());
+    if (v.item >= 0 && (s.listFocused || cursor == 3 || cursor == 4)) v.about = list[size_t(chosen)].description;
+
+    v.history = history;
+    v.marked = region_valid(s);
+    if (history_ready(s)) { v.first = s.liveWindowStartMs; v.last = s.liveWindowEndMs; }
+    else if (!s.live && s.durationMs > 0) {
+        v.last = s.durationMs;
+        const auto near = detail_span(s);
+        v.nearFirst = near.first; v.nearLast = near.last;
+    }
+    v.position = history ? s.livePlayheadMs : s.positionMs;
+    const auto stamp = [&](int64_t at) { return history ? history_offset(s, at) : time(at); };
+    if (v.last > v.first) {
+        v.at = history && !s.liveRewound ? "LIVE" : stamp(v.position);
+        if (!s.live || s.liveInSet) v.in = stamp(s.inMs);
+        if (!s.live || s.liveOutSet) v.out = stamp(s.outMs);
+        if (s.outMs > s.inMs) v.length = time(s.outMs - s.inMs);
+    }
+    if (s.downloading && s.durationMs > 0) v.loaded = "LOADED " + minutes(s.durationMs) + (s.totalMs > s.durationMs ? " OF " + minutes(s.totalMs) : "");
+    return v;
+}
+bool source_sampler_youtube_link(const std::string& link) { return youtube_link(link); }
 } // namespace pt::ui

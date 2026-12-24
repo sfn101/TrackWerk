@@ -77,6 +77,9 @@ public:
     // play the built-in banks. Published with the slot's row, so a voice of the callback never pairs
     // it with another model's parameters.
     void setStudioFmVoice(int sampleId,const uint8_t* packed);
+    // A big synth's settings past the 48 slots (studio/synth_params.h kSynthExtMax bytes, 255 = unset), or nullptr
+    // to clear them. Published with the slot's row, like the FM voice.
+    void setStudioSynthExt(int sampleId,const uint8_t* ext);
     // FROGGY's words for this slot: packed into syllables here (an empty text clears them and the built-in
     // line sings). Published with the slot's row, like the FM voice.
     void setStudioLyricText(int sampleId,const std::string& text);
@@ -89,6 +92,8 @@ public:
     const studio::SynthParams& liveStudioParams(int sampleId) const;
     // Audio thread: the slot's FM SYSEX voice from the same synced row, or nullptr (none, or an earlier source's).
     const uint8_t* liveStudioFmVoice(int sampleId) const;
+    // Audio thread: the slot's extension bytes from the same synced row, or nullptr (none, or an earlier source's).
+    const uint8_t* liveStudioExt(int sampleId) const;
     void setStudioVoiceDefaults(int sampleId,int volume,int pan,int detune);
     enum StudioVoiceEdit { STUDIO_GAIN=1,STUDIO_PAN=2,STUDIO_TUNE=4,STUDIO_ENVELOPE=8 };
     void updateStudioVoices(int sampleId,float oldGain,float newGain,float pan,float tuneFactor,int changes);
@@ -1101,6 +1106,7 @@ private:
     struct StudioSynthRow {
         studio::SynthParams params; int code; uint32_t gen;
         studio::fm_sysex::PackedVoice fmVoice{}; bool fmVoiceSet = false;
+        uint8_t ext[studio::kSynthExtMax]{}; bool extSet = false;   // big synths (big_synth.h)
         uint8_t lyric[studio::sing::kPackedSize]{}; bool lyricSet = false;
     };
     // Audio thread only: how many notes each instrument has started (FROGGY sings syllable n for note n).

@@ -12,6 +12,7 @@
 #include "fm.h"
 #include "studio/dx7_factory.h"
 #include "studio/synth.h"
+#include "big.h"
 
 namespace tw_synth_dx7 {
 namespace {
@@ -40,6 +41,7 @@ void edit_operators(uint8_t* single, const int* controls) {
 class Voice final : public studio::FolderVoice {
 public:
     void set_patch(const uint8_t* packed) override { own_ = packed; }
+    void set_extra(const uint8_t* ext) override { ext_ = ext; }
     void start(float hz) override {
         // Legato (the DX7's mono, single trigger): a note while the last still sounds keeps its envelopes.
         legatoNext_ = sounding_ && !note_.finished();
@@ -62,6 +64,8 @@ public:
             uint8_t single[155];
             dx7_patch::unpack(bytes, single);
             edit_operators(single, controls);
+            int opOn[6];
+            apply_ext(single, ext_, opOn);   // the settings past the 48 slots (big.h) win over the knobs
             if (!loaded_ || std::memcmp(single, loaded_single_, sizeof(single)) != 0) {
                 std::memcpy(loaded_single_, single, sizeof(single));
                 dx7_patch::to_patch(single, patch_);
@@ -74,7 +78,8 @@ public:
             // Velocity 1..127; 100 (C at about 200) is the DX7's neutral.
             note_.start(patch_, hz, 1 + knob(c) * 126 / 255, kRate, knob(a), knob(b));
             for (int n = 0; n < 6; ++n)   // an operator switched off: silent, and no modulation from it
-                if (pick(controls[kFirstOpControl + n * kOpControls], 2) == 1) note_.live[5 - n] = false;
+                if (opOn[n] >= 0 ? opOn[n] == 0 : pick(controls[kFirstOpControl + n * kOpControls], 2) == 1)
+                    note_.live[5 - n] = false;
             sounding_ = true;
         }
         if (pick(controls[kGlideControl], 256) == 0) glideOct_ = 0.f;
@@ -103,6 +108,7 @@ private:
     synth::FmNote note_;
     songcore::FmPatch patch_;
     const uint8_t* own_ = nullptr;
+    const uint8_t* ext_ = nullptr;
     uint8_t loaded_single_[155] = {};
     float lastHz_ = 0.f, glideOct_ = 0.f;
     bool loaded_ = false, pending_ = false, sounding_ = false, legatoNext_ = false;
@@ -122,6 +128,15 @@ constexpr int kPresets = static_cast<int>(sizeof(kNamed) / sizeof(kNamed[0]));
 static_assert(kPresets == 16, "a folder synth has 1..16 named sounds");
 
 }  // namespace
+
+void own_voice(const int* controls, uint8_t single[155]) {
+    uint8_t bytes[128];
+    int bank = studio::fm_bank_index(controls[kBankControl]);
+    if (bank >= studio::kDx7FactoryBanks) bank = 0;   // as the voice does: a file bank without its bytes plays ROM1A
+    studio::dx7_factory_voice(bank, studio::fm_voice_index(controls[kVoiceControl]), bytes);
+    dx7_patch::unpack(bytes, single);
+    edit_operators(single, controls);
+}
 
 const studio::FolderSynthInfo& info() {
     static const char* const kBanks[32] = {

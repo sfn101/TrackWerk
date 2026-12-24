@@ -891,6 +891,7 @@ struct Synth::State {
  rings::Part rings{}; elements::Part elements{}; extra::Voice additional{}; SpectralAdditive spectral{}; SpectralFreeze freeze; SpectralMorph morph; FormantChoir choir; SidChip sid; DcoPoly dco; DubSiren dub; FrogVoice frog; SingFrog singer; AcidBox acid; ReeseBass reese; FmSysexVoice fm;
  uint8_t lyric[sing::kPackedSize]{},defaultLyric[sing::kPackedSize]{}; bool lyricSet=false; uint32_t noteIndex=0; float micSmooth=0.f; float velocity=1.f;
  fm_sysex::PackedVoice fmVoice{}; bool fmVoiceSet=false;
+ const uint8_t* ext=nullptr;   // big synths: the engine row's extension bytes, valid for the block
  alignas(8) char memory[65536]{};
  // The folder synth's voice, made here (placement new) when one of its notes starts; folderModel -1 = none.
  // Allocated only in builds that carry a folder synth, so TrackWerk without one pays nothing.
@@ -956,6 +957,7 @@ struct Synth::State {
    if(f->velocityMacro==0)a*=velocity;else if(f->velocityMacro==1)b*=velocity;else if(f->velocityMacro==2)c*=velocity;
    for(int i=0;i<f->controlCount;++i)
     folderControls[i]=params[i]>=0?params[i]:named&&f->presets[var].controls?f->presets[var].controls[i]:f->controls[i].def;
+   folderVoice->set_extra(ext);
    folderVoice->set_patch(fmVoiceSet?fmVoice.data():nullptr);   // DX7: the voice the instrument keeps
    if(strike){folderVoice->set_velocity(velocity);folderVoice->start(hz);}
    if(releaseEdge&&f->ownsRelease)folderVoice->release();
@@ -1294,6 +1296,7 @@ std::array<int,2> fm_preset_voice(int model,int variation){
  const int* c=f->presets[variation].controls;
  return {{fm_bank_index(c[0]),fm_voice_index(c[1])}};
 }
+void Synth::set_extra(const uint8_t* ext){s_->ext=ext;}
 void Synth::set_fm_voice(const uint8_t* packed){
  if(!packed){s_->fmVoiceSet=false;return;}
  std::memcpy(s_->fmVoice.data(),packed,s_->fmVoice.size());

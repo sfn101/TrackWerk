@@ -47,7 +47,7 @@ approved by the user after the picture comparison (`drafts/studio-*.png`).
   own value (as every value in the app).
 - **R + LEFT/RIGHT:** next / previous synth page (as today). On the section rule row, plain LEFT/RIGHT picks the
   shared section; no new combo.
-- **Hold L:** audition the instrument (as today). **B + LEFT/RIGHT:** Studio tabs (as today). **B:** back to the tracker.
+- **Hold L:** audition the instrument (as today). **B + LEFT/RIGHT:** Studio tabs (as today; in ADVANCED, the next part). **B:** back to the tracker.
 - A on `MODEL` / `PRESET` opens the sound browser (as today). A on `ADVANCED` opens ADVANCED.
 - **No DRAFT / APPLY any more:** the Studio edits the instrument directly, as INSTRUMENT does, so what you hear is
   what the song plays. SELECT + UP/DOWN undo and redo the Studio's edits (`undo-everywhere.md`). `A/B` stays: A
@@ -144,12 +144,13 @@ MODS, so a change on one shows on the other.
 - A on `ADVANCED >` replaces rows 3-16 with **every control of the loaded synth**: macros, shown and hidden knobs,
   the synth's own envelopes, and the shared values (the same values, so no switching back), grouped by the
   control list's `group` (`synth_controls.h`), one group per page, a group longer than a page continuing on the
-  next. **R + LEFT/RIGHT** pages; the page list is the section rule's place (`OSC  FILTER  ENV  OPERATORS…`). B
+  next. **R + LEFT/RIGHT** pages, **B + LEFT/RIGHT** goes to the next part (operator, partial, oscillator, filter; decided
+  2026-12-24, see [themes.md](themes.md), "Moving around the Studio"); the page list is the section rule's place (`OSC  FILTER  ENV  OPERATORS…`). B
   closes it, back where you were.
 - **Pages, never scrolling** (decided with the user 2026-12-21): at most 12 knobs a page (4 rows of 3), so every
   control sits in the same place each time. The page bar names every page and shows `3 / 6`.
   - A group with more than 12 different controls splits into numbered pages: `OSC 1`, `OSC 2`.
-  - Repeated parts (operators, voices, layers, partials) are a **table** only when splitting them into pages would
+  - (Replaced for the DX7 and D500, see "Changed by the user" below.) Repeated parts (operators, voices, layers, partials) are a **table** only when splitting them into pages would
     make too many pages (the DX7's 6 operators x ~21 settings); a synth with few repeated parts keeps plain pages.
     In a table each part has its own colour from the theme (header chip, column tint, value bars, its box in the
     algorithm diagram). Six pastel part colours, derived from existing theme
@@ -169,6 +170,9 @@ MODS, so a change on one shows on the other.
     shown to the user as a picture first.
   - Pictures: `drafts/studio-advanced-in-frame.png` (OB POLY, knob pages), `drafts/studio-advanced-dx7-table.png`
     (DX7 OSC table), `drafts/studio-advanced-dx7-colour.png` (DX7 with operator colours).
+  - **Changed by the user, 2026-12-24:** the synths with many-setting parts (DX7, D500) show one part at a time, not
+    a table. The DX7's pages are `VOICE`, `OPS`, `LFO`, `COST`; FM synths say operators, never `OSC`. This replaces the
+    table example and the ENV and SCALE pages above: `themes.md`, "Big synths in ADVANCED".
 - **Every control kind** of `synth_controls.h`: knobs (CONTINUOUS, NOTCHED), lists (A + LEFT/RIGHT steps, A opens the
   list), switches (A toggles), text (FROGGY's words, the QWERTY keyboard). An inactive control is drawn DIM with its
   reason in the status line (`synth_control_inactive_reason`).
@@ -209,6 +213,18 @@ MODS, so a change on one shows on the other.
   range-checked on load.
 - The user wavetable: one path per instrument, like a sample path.
 - No DRAFT state is saved any more (it was never in songs).
+
+### Big synths: settings past the 48 slots *(default)*
+
+D500, PICO D5 and DX7 (269, 212 and 151 extension settings) get a second, optional array; every other synth is untouched.
+- **Slots 0-47 stay as they are** (`kSynthParams = 48`, one `int` each, -1 = the sound's own). Instrument, undo, modulation targets, presets and the audio thread's per-voice copy do not grow.
+- **Extension array:** `kSynthExtMax = 288` bytes per instrument (`Instrument::studioSynthExt`, empty unless a big synth set one). A byte is `value - min` (0..254); 255 = the sound's own. Each setting's `min`, `max`, `step` and default are in its descriptor, so the bytes carry no scale.
+- **File:** `.twx` writes `"studioSynthExt": [[index, byte], ...]` only for set entries (none for other synths). Load drops any entry with `index >= kSynthExtMax` or `byte > 254`, and the Studio drops a byte past its setting's `max`. A song without the field loads exactly as before; no format number changes (format 1, unreleased).
+- **Engine:** the ext array sits in the same `StudioSynthRow` as the params and fm voice, so one publish carries model, slots and ext together (seqlock, no lock, no allocation). `FolderVoice::set_extra(const uint8_t*)` (default: nothing) is called next to `set_patch`; the voice reads it at note start. Cost: 3 copies x 256 rows x 288 bytes = about 216 KB of fixed engine memory; no per-voice copy.
+- **Descriptors** (`studio/big_synth.h`, UI thread only): `big_synth(model)` returns the control list `{name, group (tab), unit, slot or ext index, min, max, step, def, part, setting, partOn, names}`, the parts `{name, onControl, tone}` and the routing `{modulates[], outputs, paired[]}` (which part feeds which, from the algorithm or structure). `big_get/big_set/big_clear` read, write and unset one control; `big_same_setting(synth, control, part)` returns the same setting in another part. Lookup is by synth name (no field in `FolderSynthInfo`).
+- **Operator synths** (YM2612, YM2151, OPL3, OPLL) already fit in 48 slots; their part lists are built from their existing `Op n` names and need no new storage. Parts are named `Op 1..`, `Partial 1..`, `Modulator`/`Carrier`.
+- **The patch's own value** *(default)*: `big_get_own` gives the number an unset control shows, and the page writes with `big_put`, which leaves the control unset when that number is put back. So the sound's data never changes by showing or re-entering a value. Some D500 presets hold fractions finer than the control's step (times such as 56.1, patch level -0.9): the nearest step is shown and `exact` is false.
+- **Modulation** stays on slots 0-47; a setting past 47 is not a modulation target. Synth Lab keeps the 48-slot API. No ROM or manufacturer data is added.
 
 ## Platforms
 

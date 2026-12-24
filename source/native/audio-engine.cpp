@@ -362,6 +362,18 @@ const uint8_t* AudioEngine::liveStudioFmVoice(int id) const {
     if(!row.fmVoiceSet)return nullptr;
     return row.code!=kStudioParamsAnyCode&&row.gen!=sampleGen[id].load(std::memory_order_acquire)?nullptr:row.fmVoice.data();
 }
+void AudioEngine::setStudioSynthExt(int id,const uint8_t* ext) {
+    if(id<0||id>=256)return;
+    auto& staged=studioSynthParams.edit(id);   // keeps code and parameters
+    if(ext)std::memcpy(staged.ext,ext,sizeof(staged.ext));
+    staged.extSet=ext!=nullptr;
+    studioSynthParams.publish(id);
+}
+const uint8_t* AudioEngine::liveStudioExt(int id) const {
+    const auto& row=studioSynthParams[id];
+    if(!row.extSet)return nullptr;
+    return row.code!=kStudioParamsAnyCode&&row.gen!=sampleGen[id].load(std::memory_order_acquire)?nullptr:row.ext;
+}
 void AudioEngine::setStudioLyricText(int id,const std::string& text) {
     if(id<0||id>=256)return;
     auto& staged=studioSynthParams.edit(id);   // keeps code and parameters

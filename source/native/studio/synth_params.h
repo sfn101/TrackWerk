@@ -8,6 +8,10 @@ namespace studio {
 inline constexpr int kSynthParams = 48;
 inline constexpr int kSynthParamsWrittenAlways = 16;   // the array's length in every file written before 48
 using SynthParams = std::array<int, kSynthParams>;
+// Big synths (D500, PICO D5, DX7; big_synth.h) keep the settings past the 48 slots in a byte array: each byte is
+// value - min of its setting (0..254), kExtUnset = the sound's own. Other synths never have one.
+inline constexpr int kSynthExtMax = 288;
+inline constexpr unsigned char kExtUnset = 255;
 inline SynthParams default_synth_params() { SynthParams p{};p.fill(-1);return p; }
 
 // Signed octaves per second. Keep a small neutral band around the centre.

@@ -159,6 +159,9 @@ public:
  // FM SYSEX's voice (128 packed bytes, fm_sysex.h) or nullptr for the built-in banks. Audio thread;
  // copies the bytes, so the caller's buffer may change afterwards.
  void set_fm_voice(const uint8_t* packed);
+ // Big synths: the instrument's extension bytes (kSynthExtMax, synth_params.h) or nullptr. Audio thread; keeps the
+ // pointer (no copy), so it must stay valid through the update/next calls of this block.
+ void set_extra(const uint8_t* ext);
  // FROGGY: the instrument's packed lyric (sing_text.h, 385 bytes, copied) or nullptr for the built-in one,
  // and the number of the note being started (the engine counts notes per instrument).
  void set_lyric(const uint8_t* packed);

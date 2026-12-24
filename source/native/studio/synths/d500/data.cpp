@@ -2,8 +2,10 @@
 // index is checked, and a fault drops the whole file (no patches, silent notes). Adapter: GPL-3.0-or-later.
 #include "data.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -69,10 +71,15 @@ bool read_data(const std::string& path, Data& d) {
         at += 36;
         if (values > 1000 || !need(size_t(values) * 28)) return false;
         Patch& patch = d.patches[p] = init_patch(p1, p2);
+        for (float& x : d.panel[p]) x = std::numeric_limits<float>::quiet_NaN();
         for (uint32_t v = 0; v < values; ++v, at += 28) {
             char id[25] = {};
             std::memcpy(id, &b[at], 24);
-            apply(patch, id, f32(&b[at + 24]));
+            const float x = f32(&b[at + 24]);
+            if (!std::isfinite(x)) continue;
+            apply(patch, id, x);
+            for (int i = 0; i < kExtCount; ++i)
+                if (std::strcmp(entries()[i].id, id) == 0) { d.panel[p][i] = x; break; }
         }
         // What the engine indexes with: a sample in the bank (or none), a structure 1..7, a key in range.
         for (la::ToneSpec& t : patch.spec.tone) {

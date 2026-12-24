@@ -79,7 +79,8 @@ void ChiptuneEngine::Render(
 
       int pattern = arpeggiator_pattern_selector_.Process(parameters.timbre);
       arpeggiator_.set_mode(ArpeggiatorMode(pattern / 3));
-      arpeggiator_.set_range(1 << (pattern % 3));
+      // TrackWerk: a chord command's notes are stepped as written, no octaves added
+      arpeggiator_.set_range(chords_.own_notes() ? 1 : 1 << (pattern % 3));
       arpeggiator_.Clock(chords_.num_notes());
       envelope_state_ = 1.0f;
     }

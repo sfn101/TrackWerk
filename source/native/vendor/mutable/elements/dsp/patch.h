@@ -53,6 +53,10 @@ struct Patch {
   float space;
   
   float modulation_frequency;
+
+  // TrackWerk: a chord command's notes for the STRINGS model, semitones from the played note; 0 notes: its own chords
+  int num_notes = 0;
+  float notes[4] = {};
 };
 
 }  // namespace elements

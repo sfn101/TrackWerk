@@ -357,10 +357,12 @@ void Part::RenderStringVoice(
   // Compute number of strings and frequency.
   int32_t num_strings = 1;
   float frequencies[kNumStrings];
+  int32_t own = 0;  // TrackWerk: a chord command's notes, each one's first string plucked, not only the first
 
   if (model_ == RESONATOR_MODEL_SYMPATHETIC_STRING ||
       model_ == RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED) {
     num_strings = 2 * kMaxPolyphony / polyphony_;
+    own = min(max(performance_state.num_notes, int32_t(0)), min(num_strings, int32_t(4)));
     float parameter = model_ == RESONATOR_MODEL_SYMPATHETIC_STRING
         ? patch.structure
         : 2.0f + performance_state.chord;
@@ -370,6 +372,13 @@ void Part::RenderStringVoice(
         parameter,
         frequencies,
         num_strings);
+    if (own) {  // TrackWerk: the written notes; the spare strings double them, lowest first
+      static const float kDoubles[4] = { 0.013f, 0.011f, 0.007f, 0.017f };
+      for (int32_t i = 0; i < num_strings; ++i) {
+        frequencies[i] = performance_state.tonic + note_[voice] + performance_state.fm +
+            performance_state.notes[i % own] + (i >= own ? kDoubles[i & 3] : 0.0f);
+      }
+    }
     for (int32_t i = 0; i < num_strings; ++i) {
       frequencies[i] = SemitonesToRatio(frequencies[i] - 69.0f) * a3;
     }
@@ -389,13 +398,14 @@ void Part::RenderStringVoice(
       resonator_input_, resonator_input_, size);
 
   // Add noise burst.
+  static const float kOwnGain[4] = { 1.0f, 0.707107f, 0.577350f, 0.5f };  // the pluck's power shared out
   if (performance_state.internal_exciter) {
     if (voice == active_voice_ && performance_state.strum) {
       plucker_[voice].Trigger(frequency, filter_cutoff * 8.0f, patch.position);
     }
     plucker_[voice].Process(noise_burst_buffer_, size);
     for (size_t i = 0; i < size; ++i) {
-      resonator_input_[i] += noise_burst_buffer_[i];
+      resonator_input_[i] += own ? noise_burst_buffer_[i] * kOwnGain[own - 1] : noise_burst_buffer_[i];
     }
   }
   dc_blocker_[voice].Process(resonator_input_, size);
@@ -428,7 +438,7 @@ void Part::RenderStringVoice(
     // source, the other strings are vibrating by sympathetic resonance.
     // When the internal exciter is not used, all strings are vibrating
     // by sympathetic resonance.
-    if (string > 0 && performance_state.internal_exciter) {
+    if (string >= max(own, int32_t(1)) && performance_state.internal_exciter) {
       brightness *= (2.0f - brightness);
       brightness *= (2.0f - brightness);
       damping = 0.7f + patch.damping * 0.27f;

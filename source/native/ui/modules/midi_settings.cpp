@@ -115,7 +115,7 @@ std::string midi_row_hint(const MidiState& s) {
     if (s.caps.debug) return audio_load_text(s.audioLoad);
     const std::string ch = dec2(clamp(s.settings.midiTestChannel, 0, 15) + 1);
     switch (static_cast<MidiRow>(s.cursorRow)) {
-        case MidiRow::OUTPUT: return "Pick the device. A handheld needs USB host mode (an OTG adapter).";
+        case MidiRow::OUTPUT: return "Pick the device. Handhelds need USB host mode.";
         case MidiRow::TEST:   return "Receiver must listen on CH " + ch + ". In a song: TYPE EXTERNAL, CHAN " + ch + ".";
         case MidiRow::PANIC:  return "Sends all notes off on every channel, for a note that sticks.";
         default:              return "";

@@ -6,7 +6,10 @@
 #include "sample-interp.h"
 #include "studio/synth.h"
 #include "studio/synth_groups.h"
+#include "ui/clipboard.h"
+#include "ui/first_beat.h"
 #include "ui/helpers.h"
+#include "ui/key_bar.h"
 #include "ui/look_dx.h"
 #include "ui/modules/qwerty_keyboard.h"
 #include "ui/parts_dx.h"
@@ -507,6 +510,65 @@ bool draw_lists_dx(Canvas& c, const AppState& s) {
     if (s.extraSynths.isOpen) draw_extras(d, s.extraSynths, s.settings.extraSynths);
     if (s.audioDrivers.isOpen) draw_outputs(d, s.audioDrivers);
     return true;
+}
+
+// The line under a tracker screen: the message of the moment, a held chord's notes, else the screen's keys;
+// the marks and the clipboard at its right end.
+void draw_status_dx(Canvas& c, const AppState& s, const std::string& chord) {
+    const Dx d = dx_begin(c, s);
+    const int y = 466, w = DESIGN_W - 48 - d.p.sidebar_width(d.l) + 5;
+    const int x = d.l.sideLeft ? DESIGN_W - 24 - w : 24;
+    int right = x + w;
+    for (const std::string& info : {s.clipboard ? s.clipboard->info() : std::string(), s.selection.info()}) {
+        if (info.empty()) continue;
+        right -= d.width(info);
+        d.text(info, right, y, d.ink());
+        right -= 16;
+    }
+    const int room = right - x;
+    const auto say = [&](const std::string& t, Argb ink) { d.text(dx_fit(d, t, room), x, y, ink); };
+    if (!chord.empty()) return say(chord, d.ink());
+    if (!s.statusMessage.empty()) return say(s.statusMessage, s.statusSuccess ? d.ink() : red_on(d.l.pal.ground));
+    if (s.settings.helpMode != static_cast<int>(HelpMode::OFF) && first_beat_invite(s))
+        return say("NEW HERE?  SELECT, THEN START: FIRST BEAT", d.ink());
+    const bool bar = key_bar_shown(s);
+    if (!bar && s.settings.helpMode == static_cast<int>(HelpMode::OFF)) return;
+    std::string line, help = "SELECT HELP";
+    int count = 0;
+    const KeyBarItem* items = bar && !s.eq.isOpen ? key_bar_items(s.currentScreen, count) : nullptr;
+    for (int i = 0; i < count; ++i) {
+        std::string keys = items[i].keys;   // words: an arrow would look like a play mark
+        for (const auto& [arrow, word] : {std::pair<const char*, const char*>{"\xE2\x86\x90", "LEFT"}, {"\xE2\x86\x92", "RIGHT"},
+                                          {"\xE2\x86\x91", "UP"}, {"\xE2\x86\x93", "DOWN"}})
+            for (size_t at; (at = keys.find(arrow)) != std::string::npos;) keys.replace(at, 3, word);
+        const std::string more = line + keys + " " + items[i].does + "   ";
+        if (d.width(more + help) <= room) line = more;
+    }
+    say(line + help, d.l.label_ink());
+}
+
+// A slow load, across the top of any screen: what is opened, how far, and the way out (never cut).
+void draw_loading_dx(Canvas& c, const AppState& s) {
+    const AppState::LoadingState& load = s.loading;
+    if (!load.shown) return;
+    const Dx d = dx_begin(c, s);
+    const int x = 24, w = DESIGN_W - 48;
+    c.fill_rect(0, 0, DESIGN_W, 50, d.l.pal.ground);
+    const std::string stop = "B STOP", name = "LOADING " + load.detail;
+    const int stopX = x + w - d.width(stop);
+    d.text(stop, stopX, 10, d.ink());
+    d.text(dx_fit(d, name, stopX - 16 - x), x, 10, d.ink());
+    if (load.progress >= 0.f) {
+        const float at = std::min(load.progress, 1.f);
+        const std::string pct = std::to_string(static_cast<int>(at * 100.f + .5f)) + "%";
+        d.text(pct, x + w - d.width(pct), 30, d.ink());
+        d.p.meter(c, d.l, x, 31, w - d.width("100%") - 16, 8, at, 0);
+        return;
+    }
+    // No total is known: a block sweeps to and fro.
+    const int turn = load.elapsedMs % 2800;
+    const float f = float(turn < 1400 ? turn : 2800 - turn) / 1400.f;
+    d.p.blocks(c, d.l, {{f * .8f, 0.f, .2f, 1.f, BlockTone::LIT}}, {x, 31, w, 8}, 0);
 }
 
 }  // namespace pt::ui

@@ -64,7 +64,7 @@ void TrackerLayout::draw(Canvas& c, const AppState& s) {
     if(s.localSampleRange.isOpen){
         // A 640-wide screen, centred on a wide canvas; it paints the whole background itself.
         {const Canvas::OriginScope inMiddle(c, wide_dx());draw_local_sample_range(c,s.localSampleRange,s.theme);}
-        draw_loading_strip(c,s.loading,s.theme);return;}
+        if(s.settings.look!=LOOK_OLD)draw_loading_dx(c,s);else draw_loading_strip(c,s.loading,s.theme);return;}
     if (s.scenePicker >= 0) {
         // A 640-wide screen, centred like the Studio.
         const Canvas::OriginScope inMiddle(c, wide_dx());
@@ -93,7 +93,8 @@ void TrackerLayout::draw(Canvas& c, const AppState& s) {
         else if (s.helpOpen) helpPanel_.draw(c, help_topic(s), s.theme);
         if (s.helpFull || s.helpOpen) draw_first_beat_help_strip(c, s);   // START: First beat
     }
-    draw_loading_strip(c, s.loading, s.theme);
+    if (s.settings.look != LOOK_OLD) draw_loading_dx(c, s);
+    else draw_loading_strip(c, s.loading, s.theme);
     draw_live_resample_indicator(c,s);
     // Last: it is reachable from Studio too, which does not draw the editor's overlays.
     if (draw_lists_dx(c, s)) return;
@@ -327,6 +328,8 @@ MidiMapState midi_map_state(const AppState& s);
 
 }  // namespace
 
+static bool chord_hint(const AppState& s, std::string& head, std::string& notes);
+
 void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
     c.surface_rect(0, 0, DESIGN_W, DESIGN_H, s.theme.background);
 
@@ -339,6 +342,10 @@ void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
     }
     // The new look draws its screens itself (ui/screens_dx.cpp, ui/screens_dx_settings.cpp).
     bool drawn = draw_screen_dx(c, s);
+    if (drawn) {
+        std::string head, notes;
+        draw_status_dx(c, s, chord_hint(s, head, notes) ? head + "  " + notes : "");
+    }
     if (!drawn && s.settings.look != LOOK_OLD && !s.eq.isOpen && !theme_editor_up(s)) {
         drawn = true;
         if (s.currentScreen == ScreenType::SETTINGS) draw_settings_dx(c, s, settings_state(s));
@@ -892,7 +899,7 @@ void TrackerLayout::draw_status_line(Canvas& c, const AppState& s, int x, int y,
 // track's scale as far as this phrase shows it; in a TABLE, on C-4 moved by the row's transpose, as the
 // table plays it — unsnapped, and named as the note it lands on.
 // False when the cursor is elsewhere.
-bool TrackerLayout::draw_chord_hint(Canvas& c, const AppState& s, int x, int y, int w) const {
+static bool chord_hint(const AppState& s, std::string& head, std::string& notes) {
     if (!s.aHeld || s.selection.active) return false;
     const songcore::Project& p = *s.project;
     int value = -1, root = 60;
@@ -932,8 +939,8 @@ bool TrackerLayout::draw_chord_hint(Canvas& c, const AppState& s, int x, int y, 
         return false;
     }
 
-    std::string head  = songcore::chord_name(p, value) + "  " + songcore::chord_layout_name(value);
-    std::string notes = where;
+    head = songcore::chord_name(p, value) + "  " + songcore::chord_layout_name(value);
+    notes = where;
     if (where.empty()) {
         if (s.currentScreen == ScreenType::PHRASE) {
             const char* name = songcore::NOTE_NAMES[songcore::scale_mod12(root)];
@@ -948,6 +955,12 @@ bool TrackerLayout::draw_chord_hint(Canvas& c, const AppState& s, int x, int y, 
             notes += songcore::note_name(songcore::note_from_midi(root + semis[i]));
         }
     }
+    return true;
+}
+
+bool TrackerLayout::draw_chord_hint(Canvas& c, const AppState& s, int x, int y, int w) const {
+    std::string head, notes;
+    if (!chord_hint(s, head, notes)) return false;
     shaded_label(c, Canvas::clip_label(head, w, style::SMALL), x, y, s.theme.vizWave, s.theme.background, style::SMALL);
     const int used = style::small_w(head) + 18;
     if (used < w)

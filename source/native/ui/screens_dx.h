@@ -42,4 +42,8 @@ const std::vector<SoundEntry>& browser_rows(const AppState& s, SoundTab tab);
 // The Studio's SYNTH page (ui/studio_sheet.h); false for its other pages, its help and its pickers.
 bool draw_studio_dx(Canvas& c, const AppState& s);
 
+// The bottom line of a tracker screen (`chord`: a held CHD's notes, or ""), and a slow load's strip.
+void draw_status_dx(Canvas& c, const AppState& s, const std::string& chord);
+void draw_loading_dx(Canvas& c, const AppState& s);
+
 }  // namespace pt::ui

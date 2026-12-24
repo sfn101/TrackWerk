@@ -321,6 +321,18 @@ std::vector<Shot> dx_shots() {
         s.extraSynths.isOpen = true; s.extraSynths.cursor = 9;
         s.settings.extraSynths = {extra_synth_models()[8], extra_synth_models()[9]};
     });
+    add("song-status", ScreenType::SONG, [](AppState& s) {
+        s.statusMessage = "NOT SAVED: THE DISK IS FULL, FREE SOME SPACE AND SAVE AGAIN"; s.statusSuccess = false;
+    });
+    add("phrase-marks", ScreenType::PHRASE, [](AppState& s) { s.selection.handle_select_b(0, 2, 1, 9); });
+    add("table-help", ScreenType::TABLE, [](AppState& s) { s.settings.keyBar = false; });
+    add("chain-invite", ScreenType::CHAIN, [](AppState& s) { s.settings.firstBeatDone = false; });
+    add("dialog-loading", ScreenType::PHRASE, [](AppState& s) {
+        s.loading.shown = true; s.loading.detail = "A SONG WITH A VERY LONG NAME THAT GOES ON AND ON AND ON.TWX"; s.loading.progress = .62f;
+    });
+    add("dialog-loading-any", ScreenType::SONG, [](AppState& s) {
+        s.loading.shown = true; s.loading.detail = "BREAK.MP3"; s.loading.progress = -1.f; s.loading.elapsedMs = 900;
+    });
     add("midi", ScreenType::MIDI, [](AppState& s) {
         s.midiDeviceNames = {"OFF", "AUTO", "MIDIIN2 (LAUNCHKEY MK3 25 KEYBOARD WITH A LONG PORT NAME, PORT 2)"}; s.midiDeviceIndex = 2;
     });
@@ -589,7 +601,7 @@ int main(int argc, char** argv) {
                     layout.draw(*canvas, s);
                     canvas->log_text(nullptr);
                     if (shot.name.rfind("dialog", 0) == 0) {   // the card covers the screen under it: only its own texts count
-                        s.confirm = {}; s.qwerty = {}; s.renderDialog = {}; s.audioDrivers = {}; s.extraSynths = {};
+                        s.confirm = {}; s.qwerty = {}; s.renderDialog = {}; s.audioDrivers = {}; s.extraSynths = {}; s.loading = {};
                         s.sampleEditor.levelEdit = {}; s.sampleEditor.stretchOpen = s.sampleEditor.showConfirmClose = false;
                         std::vector<Canvas::TextMark> under;
                         auto behind = std::make_unique<Canvas>();

@@ -18,6 +18,7 @@ struct ConfirmDialogState {
         M8_IMPORT,
         CLEAN_SEQ,     // PROJECT → COMPACT → SEQ
         CLEAN_INST,    // PROJECT → COMPACT → INST
+        MERGE_DUPS,    // PROJECT → COMPACT → DUPS; `arg` is phrases << 16 | chains
         NEW_PROJECT,   // PROJECT → NEW, when DIRTY
         LOAD_PROJECT,  // PROJECT → LOAD, when DIRTY: a load replaces the work and deletes its autosave
         CHANGE_TYPE,   // INSTRUMENT → TYPE, when the slot already has a source loaded
@@ -36,6 +37,10 @@ struct ConfirmDialogState {
         // A song refused as damaged but readable: A repairs and loads it. `arg` says where it came
         // from; B differs (LOAD keeps the open song, RESUME starts an empty one).
         REPAIR_SONG,
+        // Song bundles (specs/song-bundles.md), all three answered like COLLECT_EXISTS.
+        COLLECT_AS,          // PROJECT → COLLECT: FOLDER / ZIP / CANCEL
+        ZIP_EXISTS,          // COLLECT as ZIP, when Songs/<name>.zip is already there
+        BUNDLE_SAVE_EXISTS,  // a zipped song's first SAVE, when Songs/<name> is already there
     };
 
     // REPAIR_SONG's way in.
@@ -46,6 +51,8 @@ struct ConfirmDialogState {
     static constexpr int COLLECT_REPLACE  = 0;
     static constexpr int COLLECT_NEW_COPY = 1;
     static constexpr int COLLECT_CANCEL   = 2;
+    static constexpr int COLLECT_FOLDER   = 0;   // COLLECT_AS
+    static constexpr int COLLECT_ZIP      = 1;
 
     std::vector<std::string> details;
     Kind kind = Kind::NONE;
@@ -56,7 +63,10 @@ struct ConfirmDialogState {
 
     bool is_open() const     { return kind != Kind::NONE; }
     // REPLACE / NEW COPY / CANCEL, picked with LEFT/RIGHT, instead of A=YES B=NO.
-    bool is_choice() const   { return kind == Kind::COLLECT_EXISTS || kind == Kind::SAVE_EXISTS; }
+    bool is_choice() const {
+        return kind == Kind::COLLECT_EXISTS || kind == Kind::SAVE_EXISTS || kind == Kind::COLLECT_AS ||
+               kind == Kind::ZIP_EXISTS || kind == Kind::BUNDLE_SAVE_EXISTS;
+    }
     void open(Kind k, int a = 0) { kind = k; arg = a; details.clear(); }
     void close()             { kind = Kind::NONE; arg = 0; }
 };

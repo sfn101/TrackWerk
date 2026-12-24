@@ -128,7 +128,7 @@ void ProjectModule::draw(Canvas& c, int x, int y, const ProjectState& s) const {
     button_row(ProjectRow::EXPORT, "EXPORT", {"MIX", "STEMS", "MIDI"});
     if (s.isRendering) progress(ProjectRow::EXPORT, s.renderProgress);
 
-    button_row(ProjectRow::COMPACT, "COMPACT", {"SEQ", "INST"});
+    button_row(ProjectRow::COMPACT, "COMPACT", {"SEQ", "INST", "DUPS"});
 
     button_row(ProjectRow::SYSTEM, "SYSTEM", {"SETTINGS", "STUDIO"});
 

@@ -805,6 +805,8 @@ class InputDispatcher {
     // SAVE itself, once any question is answered.
     void save_now();
     void save_to_song_file();
+    // A zipped song's first SAVE: Songs/<folder>/ with its samples (specs/song-bundles.md).
+    void save_bundle(const std::string& folder);
     // First beat's own new project under a free name (FIRSTBEAT, FIRSTBEAT2 …), so SAVE never overwrites.
     void begin_first_beat();
 
@@ -822,7 +824,8 @@ class InputDispatcher {
     void paint_progress();
 
     // COLLECT into Songs/<folder>, its percentage on the PROJECT screen while it copies.
-    void collect_song(const std::string& folder);
+    // With `zipPath`, one zip instead (specs/song-bundles.md).
+    void collect_song(const std::string& folder, const std::string& zipPath = {});
 
     // ── The RENDER dialog (ui/modules/render_dialog.h) ──────────────────────────────────────────
 

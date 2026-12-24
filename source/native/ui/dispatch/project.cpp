@@ -248,7 +248,7 @@ void InputDispatcher::export_song(bool stems) {
 
 // ─── COLLECT ─────────────────────────────────────────────────────────────────────────────────────
 
-void InputDispatcher::collect_song(const std::string& folder) {
+void InputDispatcher::collect_song(const std::string& folder, const std::string& zipPath) {
     if (s_.isCollecting) return;
 
     s_.isCollecting    = true;
@@ -260,7 +260,8 @@ void InputDispatcher::collect_song(const std::string& folder) {
         s_.collectProgress = p;
         paint_progress();
     };
-    const ActionResult r = collect_project(host_, fs_, folder, progress);
+    const ActionResult r = zipPath.empty() ? collect_project(host_, fs_, folder, progress)
+                                           : zip_project(host_, fs_, zipPath, progress);
 
     s_.isCollecting    = false;
     s_.collectProgress = 0.0f;

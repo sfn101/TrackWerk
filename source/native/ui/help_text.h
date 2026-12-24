@@ -162,6 +162,7 @@ enum class HelpTopic {
     PROJECT_EXPORT_MIDI,
     PROJECT_COMPACT_SEQ,
     PROJECT_COMPACT_INST,
+    PROJECT_COMPACT_DUPS,
     PROJECT_SYSTEM,
     PROJECT_MIDI,
     PROJECT_EXIT,
@@ -1560,11 +1561,11 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
     /* PROJECT_LOAD */
     {"LOAD: open another song", "Opens the file browser to", "pick one.",
      {"Opens the file browser on your",
-      ".twx songs. With changes, asks",
-      "first: B keeps your work. A",
-      "damaged song offers a repair.",
-      "A song from a newer TrackWerk",
-      "is refused: update to open it."},
+      "songs and .zip bundles. A zip",
+      "saves as a folder on first SAVE.",
+      "With changes, asks first: B",
+      "keeps your work. A damaged song",
+      "offers a repair."},
      {"A opens the file browser",
       "A there loads it, B goes back",
       "REPAIR: A fixes, loads unsaved",
@@ -1617,6 +1618,14 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "memory they took. It cannot be",
       "undone, so save first."},
      {"A asks, then cleans"}},
+    /* PROJECT_COMPACT_DUPS */
+    {"DUPS: merge identical patterns", "Identical phrases and then", "chains become one each.",
+     {"The song sounds the same and",
+      "the copies are freed. A phrase",
+      "with PRB or NTH, and the phrase",
+      "and chain last opened, stay.",
+      "SELECT+UP on SONG undoes it."},
+     {"A counts, then asks"}},
     /* PROJECT_SYSTEM */
     {"SETTINGS: how the app works", "A opens the settings screen,", "B comes back here.",
      {"Display, buttons, help, theme",
@@ -3136,14 +3145,14 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "changed."},
      {"A+D-PAD picks OFF, TEMPO or FULL"}},
     /* PROJECT_COLLECT */
-    {"COLLECT: Gather the song", "Copies the song and its sounds", "into one folder in Songs.",
+    {"COLLECT: Gather the song", "Copies the song and its sounds", "into a folder or zip in Songs.",
      {"Copies the song and every sample",
-      "and SoundFont it plays into a",
-      "folder named after it, in Songs.",
-      "Move that folder to share the",
+      "and SoundFont it plays, into a",
+      "folder or one .zip in Songs, to",
+      "share. LOAD opens the zip as a",
       "song. Your own files stay put."},
-     {"A collects. If the folder is",
-      "there, it asks what to do:",
+     {"A asks FOLDER or ZIP",
+      "If it exists, it asks again:",
       "REPLACE, NEW COPY or CANCEL"}},
     /* INST_STUDIO */
     {"STUDIO: shape this sound", "Opens synths, effects and", "mastering for this instrument.",
@@ -3723,7 +3732,8 @@ inline HelpTopic project_cell_topic(int row, int column) {
         case ProjectRow::EXPORT:
             return column == 1 ? HelpTopic::PROJECT_EXPORT_MIX : column == 2 ? HelpTopic::PROJECT_EXPORT_STEMS : HelpTopic::PROJECT_EXPORT_MIDI;
         case ProjectRow::COMPACT:
-            return column == 1 ? HelpTopic::PROJECT_COMPACT_SEQ : HelpTopic::PROJECT_COMPACT_INST;
+            return column == 1 ? HelpTopic::PROJECT_COMPACT_SEQ
+                 : column == 2 ? HelpTopic::PROJECT_COMPACT_INST : HelpTopic::PROJECT_COMPACT_DUPS;
         case ProjectRow::SYSTEM:    return HelpTopic::PROJECT_SYSTEM;
         case ProjectRow::MIDI:      return HelpTopic::PROJECT_MIDI;
         case ProjectRow::EXIT:      return HelpTopic::PROJECT_EXIT;

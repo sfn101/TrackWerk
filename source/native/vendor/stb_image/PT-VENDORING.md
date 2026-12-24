@@ -23,6 +23,9 @@ invisible to it. Physical location is not permission to include: **this header i
   `ptshot`/`ptinput`/`ptmapper`/`ptdispatch` link `pt-ui` *without* `shell/skin/image.cpp`, so any
   stb_image reference leaking into a screen module breaks *those* tools' link.
 
+`native/common/zip_file.cpp` also compiles it (`STB_IMAGE_STATIC`, so no symbol clashes) for its zlib
+decoder only, to unpack song zips.
+
 ## Verbatim — do not edit
 
 The header is committed byte-for-byte as fetched. To update: re-fetch `stb_image.h` at a newer

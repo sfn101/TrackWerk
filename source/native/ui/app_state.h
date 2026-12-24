@@ -468,6 +468,7 @@ struct AppState {
 
     // COLLECT copies synchronously too; its percentage is repainted the same way.
     bool  isCollecting    = false;
+    int   collectChoice   = 0;       // COLLECT's last answer, FOLDER or ZIP, while the app runs
     float collectProgress = 0.0f;
 
     // Which rows go into the file (ui/modules/render_dialog.h).

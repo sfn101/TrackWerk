@@ -69,6 +69,7 @@ void TrackerLayout::draw(Canvas& c, const AppState& s) {
         // A 640-wide screen, centred like the Studio.
         const Canvas::OriginScope inMiddle(c, wide_dx());
         draw_scene_picker(c, s.scenePicker, s.theme, s.settings.motion == MOTION_SHOW ? s.animationMs : 0);
+    } else if (draw_sounds_dx(c, s)) {
     } else if (s.studioOpen) {
         // As the sample range: centred, painting the whole background itself.
         const Canvas::OriginScope inMiddle(c, wide_dx());
@@ -93,6 +94,7 @@ void TrackerLayout::draw(Canvas& c, const AppState& s) {
     draw_loading_strip(c, s.loading, s.theme);
     draw_live_resample_indicator(c,s);
     // Last: it is reachable from Studio too, which does not draw the editor's overlays.
+    if (draw_lists_dx(c, s)) return;
     draw_extra_synths(c, s.extraSynths, s.settings.extraSynths, s.theme);
     draw_audio_drivers(c, s.audioDrivers, s.theme);
 }
@@ -315,6 +317,9 @@ void draw_peek(Canvas& c, const AppState& s, int x, int w, int y) {
     }
 }
 
+ProjectState project_state(const AppState& s);
+SettingsState settings_state(const AppState& s);
+
 }  // namespace
 
 void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
@@ -324,11 +329,23 @@ void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
 
     if (s.themePicker.isOpen && theme_editor_up(s)) {
         draw_theme_picker(c, s);
-        if (s.qwerty.isOpen) qwerty_.draw(c, s.qwerty, s.theme);
-        if (s.confirm.is_open()) draw_confirm_dialog(c, s.confirm, s.theme);
+        draw_overlays(c, s);
         return;
     }
-    if (draw_screen_dx(c, s)) return;   // the new look (ui/screens_dx.cpp) draws SONG, CHAIN, PHRASE itself
+    // The new look draws its screens itself (ui/screens_dx.cpp, ui/screens_dx_settings.cpp).
+    bool drawn = draw_screen_dx(c, s);
+    if (!drawn && s.settings.look != LOOK_OLD && !s.eq.isOpen && !theme_editor_up(s)) {
+        drawn = true;
+        if (s.currentScreen == ScreenType::SETTINGS) draw_settings_dx(c, s, settings_state(s));
+        else if (s.currentScreen == ScreenType::PROJECT) draw_project_dx(c, s, project_state(s));
+        else if (s.currentScreen == ScreenType::FILE_BROWSER) draw_files_dx(c, s);
+        else if (s.currentScreen == ScreenType::SAMPLE_EDITOR) draw_sampler_dx(c, s);
+        else drawn = false;
+    }
+    if (drawn) {
+        draw_overlays(c, s);
+        return;
+    }
 
     if (full_screen_module(s)) {
         draw_full_screen(c, s);
@@ -389,6 +406,7 @@ void TrackerLayout::draw_full_screen(Canvas& c, const AppState& s) {
         sampleEditor_.draw(c, 0, 0, s.sampleEditor, t);
         if (s.project) draw_stretch_editor(c, s.sampleEditor, s.project->tempo, t);
     }
+    if (draw_dialogs_dx(c, s)) return;
     if (s.qwerty.isOpen) qwerty_.draw(c, s.qwerty, t);
     // A question asked from the browser (REPAIR_SONG, M8_IMPORT) is drawn over it, or it would be
     // answered blind.
@@ -778,6 +796,7 @@ void TrackerLayout::draw_overlays(Canvas& c, const AppState& s) {
     draw_map_picker(c, s.mapPicker, t);
     if (s.project) draw_instrument_picker(c, s.instrumentPicker, s.project->instruments, t);
     if (send_editor_drawn(s)) draw_send_editor(c, s.sendEditor, *s.project, t);
+    if (draw_dialogs_dx(c, s)) return;
     draw_render_dialog(c, s.renderDialog, *s.project, s.isRendering, s.renderProgress, t);
     if (s.qwerty.isOpen) qwerty_.draw(c, s.qwerty, t);
     draw_confirm_dialog(c, s.confirm, t);

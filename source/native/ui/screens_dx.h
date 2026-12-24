@@ -5,6 +5,8 @@
 
 #include "ui/app_state.h"
 #include "ui/canvas.h"
+#include "ui/modules/project_editor.h"
+#include "ui/modules/settings_editor.h"
 #include "ui/theme_dx.h"
 
 namespace pt::ui {
@@ -15,5 +17,22 @@ bool draw_screen_dx(Canvas& c, const AppState& s);
 
 // The SONG screen in a given look, whatever screen is open: the theme picker's small pictures.
 void draw_song_dx(Canvas& c, const AppState& s, const DxLook& l);
+
+// SETTINGS, PROJECT, the file lists and the dialogs (ui/screens_dx_settings.cpp).
+void draw_settings_dx(Canvas& c, const AppState& s, const SettingsState& state);
+void draw_project_dx(Canvas& c, const AppState& s, const ProjectState& state);
+void draw_files_dx(Canvas& c, const AppState& s);
+// The render dialog, the keyboard and the questions, over any screen. False in the earlier look: not drawn.
+bool draw_dialogs_dx(Canvas& c, const AppState& s);
+// EXTRA SYNTHS and AUDIO DRIVERS, over anything, the Studio too. False in the earlier look: not drawn.
+bool draw_lists_dx(Canvas& c, const AppState& s);
+
+// The sampler with its boxes (ui/screens_dx_sampler.cpp).
+void draw_sampler_dx(Canvas& c, const AppState& s);
+
+// The sound browser (ui/screens_dx_sounds.cpp). False when it is not open or the look is the earlier one.
+bool draw_sounds_dx(Canvas& c, const AppState& s);
+// Its rows in `tab`, valid until the next call (ui/studio_view.cpp).
+const std::vector<SoundEntry>& browser_rows(const AppState& s, SoundTab tab);
 
 }  // namespace pt::ui

@@ -93,7 +93,7 @@ void browser_icon(Canvas& c, int x, int y, const BrowserItem& item, Argb ink) {
     }
 }
 
-std::string browser_title(const std::vector<std::string>& extensions) {
+std::string title_of(const std::vector<std::string>& extensions) {
     if (!extensions.empty() && std::all_of(extensions.begin(), extensions.end(),
         [](const std::string& ext) { return ext_matches(ext, sample_extensions()); })) return "Samples";
     if (std::find(extensions.begin(), extensions.end(), "pti") != extensions.end()) return "Instruments";
@@ -104,6 +104,10 @@ std::string browser_title(const std::vector<std::string>& extensions) {
 }
 
 }  // namespace
+
+std::string browser_title(const FileBrowserState& s) {
+    return s.sourceBookmarks.empty() ? title_of(s.fileExtensions) : "Instrument Sources";
+}
 
 // ─── The name order ──────────────────────────────────────────────────────────────────────────────
 
@@ -384,7 +388,7 @@ void FileBrowserModule::draw(Canvas& c, int x, int y, const FileBrowserState& s,
     c.panel_rect(x + 6, y + 5, W - 12, 51, t.rowEvery4th,
                  with_alpha(t.textParam, .22f), 6);
     c.fill_rect(x + 10, y + 15, 3, 29, accent);
-    const std::string title = s.sourceBookmarks.empty()?browser_title(s.fileExtensions):"Instrument Sources";
+    const std::string title = browser_title(s);
     c.draw_label(title, x + 20, y + 10, t.textValue, 18);
     const std::string count = total > 0 ? std::to_string(s.cursor + 1) + "/" + std::to_string(total) : "0 files";
     const int countW = Canvas::text_width(count, 1, 2);

@@ -33,9 +33,20 @@ std::string dx_fit(const Dx& d, const std::string& s, int w, int size = 12, bool
 void dx_label(const Dx& d, const std::string& s, int x, int y, int w, int h, Argb ink, int align = 0, int size = 12);
 // Something A does: an outlined box, filled in the colour `fill` under the cursor.
 void dx_button(const Dx& d, const std::string& s, int x, int y, int w, int h, bool cursor, Argb fill);
+// A value the cursor can stand on: a block in the colour of `track` round it.
+void dx_value(const Dx& d, const std::string& s, int x, int y, int w, bool cursor, Argb ink, int track = 0);
 // A row of tabs on a line, the open one underlined. Returns the height used.
 int  dx_tabs(const Dx& d, const std::vector<std::string>& names, int open, int x, int y, int w, Argb mark);
 // The scroll tabs of a list (`shown` of `total` from `first`): the numbers just above and below it.
 void dx_more(const Dx& d, int first, int shown, int total, int right, int topY, int bottomY);
+
+// A card in the middle of a dimmed screen; the returned rectangle is what its title leaves.
+Rect dx_card(const Dx& d, int w, int h, const std::string& title);
+// The small text beside a full-width title: ".." where it would run into the tempo.
+std::string dx_subtitle(const Dx& d, const AppState& s, const std::string& title, int track, const std::string& text);
+// A key of a card: on the ground's colour, filled under the cursor.
+void dx_key(const Dx& d, const std::string& s, int x, int y, int w, int h, bool cursor, int size = 12, int track = 0);
+// A card that asks: the answers in a row, `on` the one under the cursor (-1: each names its button).
+void dx_question(const Dx& d, const std::string& question, const std::vector<std::string>& answers, int on);
 
 }  // namespace pt::ui

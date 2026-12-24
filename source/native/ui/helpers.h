@@ -34,6 +34,12 @@ using songcore::effect_name;
 using songcore::effect_value_max;
 using songcore::hex2;
 
+// A tempo as three digits, zero-padded.
+inline std::string pad3(int v) {
+    std::string s = std::to_string(v);
+    return s.size() < 3 ? std::string(3 - s.size(), '0') + s : s;
+}
+
 // `v` into lo..hi. Unlike std::clamp, defined when hi < lo (an empty list's `count - 1`).
 inline int clamp(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 

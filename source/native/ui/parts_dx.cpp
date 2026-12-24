@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "ui/helpers.h"
 #include "ui/look_dx.h"
 #include "ui/song_pointer.h"
 
@@ -23,6 +24,12 @@ SidebarInfo top_line(const AppState& s, const std::string& subtitle) {
     si.tempo = s.project->tempo;
     si.currentTrack = std::clamp(pointer_track(s), -1, 7);
     return si;
+}
+
+std::string dx_subtitle(const Dx& d, const AppState& s, const std::string& title, int track, const std::string& text) {
+    const int left = d.width(title, 26) + 18 + (track >= 0 ? d.width("T" + std::to_string(track + 1), 26) + 18 : 0);
+    const int right = 110 + 8 + d.width("BPM") + d.width(std::to_string(s.project ? s.project->tempo : 120), 18);
+    return dx_fit(d, text, DESIGN_W - 2 * 24 - left - right, 12);
 }
 
 std::string dx_fit(const Dx& d, const std::string& s, int w, int size, bool head) {
@@ -50,7 +57,7 @@ void dx_label(const Dx& d, const std::string& s, int x, int y, int w, int h, Arg
 }
 
 void dx_button(const Dx& d, const std::string& s, int x, int y, int w, int h, bool cursor, Argb fill) {
-    if (cursor) d.c.fill_rect(x, y, w, h, fill);
+    if (cursor) d.c.fill_rect(x, y, w, h, fill), d.c.mark_focus(x, y, w, h);
     else d.c.stroke_rect(x, y, w, h, d.l.label_ink());
     dx_label(d, s, x + 4, y, w - 8, h, cursor ? d.l.ink_on(fill) : d.ink(), 1);
 }
@@ -74,6 +81,41 @@ void dx_more(const Dx& d, int first, int shown, int total, int right, int topY, 
     };
     if (first > 0) tab(first, '^', topY);
     if (first + shown < total) tab(first + shown + 1, 'v', bottomY);
+}
+
+void dx_value(const Dx& d, const std::string& s, int x, int y, int w, bool cursor, Argb ink, int track) {
+    const std::string t = dx_fit(d, s, w - 6);
+    if (cursor) {
+        d.c.fill_rect(x - 6, y + 1, d.width(t) + 12, 20, d.l.track(track));
+        d.c.mark_focus(x - 6, y + 1, d.width(t) + 12, 20);   // the First Beat card keeps clear of it
+    }
+    d.text(t, x, y + 6, cursor ? d.l.ink_on(d.l.track(track)) : ink);
+}
+
+Rect dx_card(const Dx& d, int w, int h, const std::string& title) {
+    draw_modal_backdrop(d.c);
+    const Rect r{(DESIGN_W - w) / 2, (DESIGN_H - h) / 2, w, h};
+    d.p.dialog(d.c, d.l, r, dx_fit(d, title, w - 32, 18));
+    return {r.x + 16, r.y + 42, w - 32, h - 58};
+}
+
+void dx_key(const Dx& d, const std::string& s, int x, int y, int w, int h, bool cursor, int size, int track) {
+    const Argb fill = cursor ? d.l.track(track) : d.l.pal.ground;
+    d.c.fill_rect(x, y, w, h, fill);
+    dx_label(d, s, x + 4, y, w - 8, h, cursor ? d.l.ink_on(fill) : d.ink(), 1, size);
+}
+
+void dx_question(const Dx& d, const std::string& question, const std::vector<std::string>& answers, int on) {
+    int answersW = -10;
+    for (const std::string& a : answers) answersW += d.width(a) + 34;
+    const Rect r = dx_card(d, std::clamp(std::max(d.width(question), answersW) + 32, 300, DESIGN_W - 20), 132, "CONFIRM");
+    dx_label(d, question, r.x, r.y, r.w, 24, d.l.pal.text);
+    int x = r.x;
+    for (size_t i = 0; i < answers.size(); ++i) {
+        const int w = d.width(answers[i]) + 24;
+        dx_key(d, answers[i], x, r.y + 44, w, 28, static_cast<int>(i) == on);
+        x += w + 10;
+    }
 }
 
 }  // namespace pt::ui

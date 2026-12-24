@@ -15,12 +15,6 @@ namespace {
 constexpr int NAME_X   = 10;                       // the label column
 
 
-/** `tempo` as three digits, zero-padded. */
-std::string pad3(int v) {
-    std::string s = std::to_string(v);
-    while (s.size() < 3) s.insert(s.begin(), '0');
-    return s;
-}
 }  // namespace
 
 // ─── Draw ────────────────────────────────────────────────────────────────────────────────────────

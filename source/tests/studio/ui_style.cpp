@@ -207,7 +207,123 @@ void check_line(const std::vector<Canvas::TextMark>& log, const Canvas& canvas, 
 std::vector<Shot> dx_shots() {
     std::vector<Shot> all;
     for (const Shot& shot : shots())
-        if (shot.name == "song" || shot.name == "song-play" || shot.name == "chain" || shot.name == "phrase") all.push_back(shot);
+        for (const char* name : {"song", "song-play", "chain", "phrase", "project", "project-low", "settings", "settings-low", "dialog-confirm", "dialog-choice",
+                                 "dialog-long", "dialog-m8", "dialog-render", "dialog-rendering", "dialog-qwerty"})
+            if (shot.name == name) all.push_back(shot);
+    const auto add = [&](const char* name, ScreenType screen, std::function<void(AppState&)> more) {
+        all.push_back({name, [=](AppState& s) { s.currentScreen = screen; more(s); }});
+    };
+    add("settings-door", ScreenType::SETTINGS, [](AppState& s) { s.settingsCursorRow = int(SettingsRow::THEME); });
+    add("settings-message", ScreenType::SETTINGS, [](AppState& s) {
+        s.settingsCursorRow = int(SettingsRow::TEMPLATE); s.settingsCursorColumn = 2;
+        s.audioOutText = "SPEAKERS (REALTEK HIGH DEFINITION AUDIO)"; s.latencyText = "10 MS";
+        s.statusMessage = "COULD NOT SAVE THE TEMPLATE: DISK FULL"; s.statusSuccess = false;
+    });
+    add("project-render", ScreenType::PROJECT, [](AppState& s) {
+        s.projectCursorRow = int(ProjectRow::PROJECT); s.projectCursorColumn = 4;
+        s.isRendering = s.isCollecting = true; s.renderProgress = .42f; s.collectProgress = 1.f;
+        s.caps.debug = true; s.sampleRamBytes = 512 * 1048576LL; s.freeRamBytes = 2048 * 1048576LL;
+        s.project->name = "A SONG WITH A LONG NAME";
+    });
+    const auto files = [](AppState& s, int cursor) {
+        FileBrowserState& f = s.fileBrowser;
+        f.currentDirectory = "C:/MUSIC/SAMPLES/DRUM MACHINES AND LOOPS OF THE NINETIES";
+        f.fileExtensions = {"wav"};
+        BrowserItem up;
+        up.kind = BrowserItem::Kind::PARENT; up.displayName = "..";
+        f.items.push_back(up);
+        for (int i = 1; i < 60; ++i) {
+            BrowserItem item;
+            item.kind = i < 5 ? BrowserItem::Kind::FOLDER : BrowserItem::Kind::FILE;
+            item.displayName = i < 5 ? "[KITS " + std::to_string(i) + "]" : i % 7 == 0 ? "AMEN BREAK FROM THE OLD TAPE, SECOND TAKE, 170 BPM" : "Kick " + std::to_string(i);
+            item.path = item.displayName;
+            if (i >= 5) item.extension = i == 9 ? "webm" : "wav", item.sizeText = i % 7 ? "128KB" : "1234MB", item.dateText = "2026-12-24";
+            f.items.push_back(item);
+        }
+        f.cursor = cursor;
+        browser_keep_in_view(f);
+    };
+    add("files", ScreenType::FILE_BROWSER, [=](AppState& s) { files(s, 7); });
+    add("files-low", ScreenType::FILE_BROWSER, [=](AppState& s) { files(s, 45); });
+    add("files-select", ScreenType::FILE_BROWSER, [=](AppState& s) { files(s, 9); s.fileBrowser.selectionMode = true; s.fileBrowser.selectionAnchor = 6; });
+    add("files-delete", ScreenType::FILE_BROWSER, [=](AppState& s) {
+        files(s, 14);
+        s.fileBrowser.mode = BrowserMode::DELETE;
+        s.fileBrowser.pendingDelete = {{"a"}, "", s.fileBrowser.items[14].displayName, true};
+    });
+    add("files-empty", ScreenType::FILE_BROWSER, [](AppState& s) { s.fileBrowser.currentDirectory = "C:/EMPTY"; });
+    add("dialog-qwerty-long", ScreenType::PROJECT, [](AppState& s) {
+        s.qwerty.isOpen = true; s.qwerty.fieldLabel = "SAVE PROJECT AS";
+        s.qwerty.text = "A VERY LONG NAME THAT DOES NOT FIT ON THE LINE AT ALL"; s.qwerty.textCursor = 26; s.qwerty.layout = 1;
+        s.qwerty.keyCursorRow = s.qwerty.action_row_index(); s.qwerty.keyCursorCol = 1;
+    });
+    add("dialog-outputs", ScreenType::SETTINGS, [](AppState& s) {
+        s.audioDrivers.isOpen = true;
+        s.audioDrivers.sync_outputs({"SPEAKERS (REALTEK HIGH DEFINITION AUDIO)", "ASIO: FOCUSRITE USB ASIO", "HEADPHONES (USB AUDIO DEVICE WITH A VERY LONG NAME INDEED, PORT 2)", "HDMI"}, 0);
+        s.audioDrivers.cursor = 2;
+        s.audioDrivers.message = "COULD NOT OPEN HEADPHONES (USB AUDIO DEVICE): BUSY"; s.audioDrivers.messageOk = false;
+    });
+    add("dialog-extras", ScreenType::SETTINGS, [](AppState& s) {
+        s.extraSynths.isOpen = true; s.extraSynths.cursor = 9;
+        s.settings.extraSynths = {extra_synth_models()[8], extra_synth_models()[9]};
+    });
+    const auto sampler = [&](const char* name, std::function<void(SampleEditorState&)> more) {
+        add(name, ScreenType::SAMPLE_EDITOR, [=](AppState& s) {
+            SampleEditorState& e = s.sampleEditor;
+            e.sampleName = "AMEN BREAK"; e.sampleFilePath = "C:/A/AMEN BREAK.WAV"; e.totalFrames = 288000; e.sampleRate = 48000;
+            e.hasStereoData = true; e.selectionEnd = e.totalFrames;
+            for (int i = 0; i < 620; ++i) {
+                const float v = std::exp(-float(i % 78) * .05f) * (.5f + .5f * std::fabs(std::sin(float(i) * 1.7f)));
+                e.waveformData.push_back(-v); e.waveformData.push_back(v * .9f);
+            }
+            e.sliceMethod = 1; e.sliceDivisions = 8; e.sliceIndex = 3; e.cursorRow = 11; e.cursorCol = SampleEditorModule::SLICE_PITCH_COL;
+            more(e);
+            // A cursor on a cell of the page, wherever the shot did not name one.
+            const auto rows = SampleEditorModule::page_rows(e, e.page);
+            bool there = false;
+            for (const auto& row : rows) for (const auto& cell : row) there |= cell.row == e.cursorRow && cell.col == e.cursorCol;
+            if (!there && rows.size() > 1) e.cursorRow = rows[1][0].row, e.cursorCol = rows[1][0].col;
+        });
+    };
+    sampler("sampler", [](SampleEditorState&) {});
+    sampler("sampler-many", [](SampleEditorState& e) { e.sliceDivisions = 32; e.sliceIndex = 31; });
+    sampler("sampler-off", [](SampleEditorState& e) { e.sliceMethod = 2; e.selectionStart = 100000; e.selectionEnd = 101000; });
+    sampler("sampler-hits", [](SampleEditorState& e) { e.sliceMethod = 0; e.hitReview.open = true; e.hitReview.end = e.totalFrames; e.hitReview.hits = {40000, 90000, 170000}; });
+    sampler("sampler-chop", [](SampleEditorState& e) { e.chopReview.slices = {{0, 36000}, {36000, 72000}, {72000, 108000}}; e.chopReview.selected = 1; });
+    sampler("sampler-pick", [](SampleEditorState& e) { e.picking = true; e.pickCursor = 4; e.picks = {1, 2}; });
+    sampler("sampler-edit", [](SampleEditorState& e) { e.page = 1; e.selectionStart = 60000; e.selectionEnd = 180000; e.pitchSemitones = -12; });
+    sampler("sampler-edit-picks", [](SampleEditorState& e) { e.page = 1; e.picks = {1, 2, 5, 6}; });
+    sampler("sampler-zoom", [](SampleEditorState& e) { e.page = 1; e.zoomLevel = 3; e.viewCenter = 150000; e.selectionStart = 140000; e.selectionEnd = 156000; });
+    sampler("sampler-fx", [](SampleEditorState& e) { e.page = 2; e.fxValue = 128; });
+    sampler("sampler-file", [](SampleEditorState& e) { e.page = 3; e.isModified = true; e.sampleName = "AMEN BREAK FROM THE OLD TAPE, SECOND TAKE, 170 BPM, LONG"; });
+    sampler("sampler-empty", [](SampleEditorState& e) { e = {}; });
+    sampler("dialog-level", [](SampleEditorState& e) { e.page = 1; e.levelEdit.instrument = 0; e.levelEdit.peak = .4f; e.levelEdit.end = e.totalFrames; });
+    sampler("dialog-stretch", [](SampleEditorState& e) { e.page = 1; e.stretchOpen = true; });
+    sampler("dialog-close", [](SampleEditorState& e) { e.page = 3; e.showConfirmClose = true; });
+    const auto sounds = [&](const char* name, SoundTab tab, std::function<void(AppState&)> more) {
+        add(name, ScreenType::INSTRUMENT, [=](AppState& s) {
+            s.studioOpen = true; s.currentInstrument = 3;
+            s.studioSynthPicker.mode = StudioSynthPickerMode::Preset;
+            s.studioSynthPicker.tab = tab;
+            s.soundLibrary.found = true;
+            static const char* const of[][3] = {{"Acid Motion", "Bite Open", "BASS"}, {"Glass Keys", "Soft Tine", "KEYS"}, {"Formant Choir Ensemble", "Slow and Very Wide Evening", "PLUCKS"}, {"Warm Brass", "Bright Stab", "BRASS"}};
+            for (int i = 0; i < 248; ++i) {
+                const auto& o = of[i % 4];
+                s.soundLibrary.entries[size_t(SoundTab::ALL)].push_back({"Synths/" + std::to_string(i) + ".pti", o[0], o[1], o[2]});
+            }
+            s.soundLibrary.scanned.fill(true);
+            s.settings.soundFavorites = {"Synths/1.pti", "Synths/3.pti", "Synths/9.pti"};
+            more(s);
+        });
+    };
+    sounds("sounds", SoundTab::ALL, [](AppState& s) { s.studioSynthPicker.rows[size_t(SoundTab::ALL)] = 3; s.studioSynthPicker.previewSounding = true; });
+    sounds("sounds-used", SoundTab::ALL, [](AppState& s) {
+        auto& p = s.studioSynthPicker;
+        p.rows[size_t(SoundTab::ALL)] = 122; p.usedKey = "Synths/120.pti"; p.previewCeiling = 60; s.settings.soundPreviewLevel = 100; p.confirmReplace = true;
+        s.studioMessage = "THIS SLOT HOLDS A SAMPLE: A AGAIN REPLACES IT";
+    });
+    sounds("sounds-model", SoundTab::MODEL, [](AppState&) {});
+    sounds("sounds-empty", SoundTab::FAV, [](AppState& s) { s.settings.soundFavorites.clear(); });
     const auto picker = [](AppState& s, int row, bool colors) {
         s.currentScreen = ScreenType::SETTINGS;
         const LookValues keep = s.settings;
@@ -350,6 +466,16 @@ int main(int argc, char** argv) {
                     canvas->log_text(&log);
                     layout.draw(*canvas, s);
                     canvas->log_text(nullptr);
+                    if (shot.name.rfind("dialog", 0) == 0) {   // the card covers the screen under it: only its own texts count
+                        s.confirm = {}; s.qwerty = {}; s.renderDialog = {}; s.audioDrivers = {}; s.extraSynths = {};
+                        s.sampleEditor.levelEdit = {}; s.sampleEditor.stretchOpen = s.sampleEditor.showConfirmClose = false;
+                        std::vector<Canvas::TextMark> under;
+                        auto behind = std::make_unique<Canvas>();
+                        behind->log_text(&under);
+                        TrackerLayout().draw(*behind, s);
+                        if (log.size() <= under.size()) fault(shot.name + ": no dialog drawn");
+                        log.erase(log.begin(), log.begin() + std::ptrdiff_t(std::min(log.size(), under.size())));
+                    }
                     const std::string where = std::string("LINE ") + palette_at(pal).name + (side == 1 ? " left " : " right ") + shot.name + (wide ? " (wide)" : "");
                     check_line(log, *canvas, where, palette_at(pal).empty);
                     if (argc > 2 && (pal == 0 || pal == 4))

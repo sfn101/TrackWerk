@@ -13,6 +13,10 @@ and materials go. Six new themes replace them, each a complete look on every scr
 
 ## Rules for every theme
 
+**Nothing keeps the old style (the user's decision, 2026-12-24).** The chosen theme and its palette draw the whole app: every
+screen, Studio tab, pop-up, picker, message and picture. It must feel like one program. A theme is finished only when
+every row of "Everything the theme draws" is ticked for it, and the redesign is released only when all six are.
+
 1. **Same controls, same order, same words in all six.** Only the drawing changes.
 2. **A track has the same colour on every screen.** Colour is never the only clue: a number, name or position says the
    same. No bright green and no grey as a coding colour. An effect command never uses another track's colour.
@@ -172,6 +176,27 @@ One sentence: **the D-pad moves, A changes, B switches the thing you are in, R t
 - Only on the bare ground, never under a panel, cell, button, window or POCKET's screen. The ground colour moved 7.5%
   towards the text (9.5% on light palettes) *(default)*. It never moves, and is drawn once and kept.
 
+## Everything the theme draws
+
+Taken from the code (`screen.h`, `layout.cpp`, `studio_view.cpp`, `modules/`), 2026-12-24. **New** = has its new
+drawing in LINE on a branch; **old** = still to do. A new screen or pop-up is added here in the branch that adds it.
+
+| Group | New in LINE | Still old |
+|---|---|---|
+| Tracker screens | SONG, CHAIN, PHRASE, INSTRUMENT (every type), TABLE, MIXER | GROOVE, SCALE, MODS, INST POOL, EFFECTS (master, reverb, delay), EQ editor |
+| Strip and frame | sidebar, page map | the top strip's views, status messages, key bar, selection and clipboard marks |
+| Settings and files | THEME, COLOURS, SETTINGS, PROJECT, file lists | MIDI, MIDI MAP, audio drivers, EXTRA SYNTHS |
+| Studio | synth page simple and advanced, sound browser | FX, MASTER, PUNCH, RECORD, DRUMLAB (and its step detail), SOURCE (files, timeline, history, collections), granular, SHOW, Studio settings, FM library, send editor, preset lists, model and engine lists, Studio help |
+| Sampler | slice, edit, fx, file | stretch editor, sample range strip, live resample strip and mark |
+| Dialogs | confirm, keyboard, render | loading strip, help overlay, help panel, effect helper, instrument picker, map picker, chord editor |
+| Playing and watching | - | PERFORM, VISUALIZER, SHOW, the idle demo, first-beat guide, start-up picture |
+| Pictures | filter, envelope and wave on the synth page | each synth's own animated picture, XY pad, algorithm, LFO and mod shapes, granular grains, meters |
+| Around the screen | - | the on-screen buttons and frame on phones |
+
+- **Synth pictures keep their subject** (the frog stays a frog) and take the theme's line, font and palette *(default)*.
+- **On-screen phone buttons** take the theme's colours; their shapes and places stay *(default)*.
+- **The Synth Lab** is a separate program for making synths and is not covered *(default)*.
+
 ## The theme picker
 
 - SETTINGS > THEME opens one full screen: six pictures, 3 x 2, each the theme's real SONG screen in small.
@@ -209,6 +234,11 @@ One sentence: **the D-pad moves, A changes, B switches the thing you are in, R t
 3. SIZE. 4. The old themes, materials and picker go. 5. Help, manual, hand test.
 
 ## Tests
+
+**Nothing old left:** every row of "Everything the theme draws", in every theme, is drawn twice with two palettes that share no
+colour. A pixel that is the same in both was not coloured by the theme: the check fails and names the screen. The same
+run fails when a screen reaches the old drawing code (old fonts, boxes, scenes). After step 4 that code is gone, so
+nothing can fall back to it.
 
 `ptui-style-check`: every screen x 6 themes x both sidebar sides x square and wide x three sizes. Each text inside its box and
 4 px (times the size) from the next; shapes inside their place; scroll tabs clear of values; contrast; a track's colour the

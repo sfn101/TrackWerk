@@ -27,7 +27,7 @@ struct FileInfo {
     // ⚠️ `delete_path` on one deletes the user's whole folder; the browser refuses every file operation.
     bool        isRoot = false;
 
-    // "mysong.ptp" → "mysong".
+    // "mysong.twx" → "mysong".
     std::string name_without_extension() const {
         if (extension.empty() || name.size() <= extension.size() + 1) return name;
         return name.substr(0, name.size() - extension.size() - 1);

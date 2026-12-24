@@ -167,7 +167,7 @@ constexpr int FX_PRB      = 0x40;
 
 // LEG xx: the row's note does not restart the sound — the note still sounding on the track moves to
 // its pitch, at once (00) or sliding over xx ticks. Nothing sounding, or another instrument: a plain
-// note. Phrase only. PocketTracker saves it as 0x40, our PRB: their songs are remapped on load.
+// note. Phrase only.
 // ⚠️ 0x41 and 0x42 are kept free for PocketTracker's TMB and CLR.
 constexpr int FX_LEG      = 0x43;
 
@@ -253,7 +253,7 @@ inline constexpr int effect_value_max(int effect_type) {
 inline constexpr int scale_cmd_key(int value) { return ((value >> 4) & 0x0F) > 11 ? 11 : ((value >> 4) & 0x0F); }
 inline constexpr int scale_cmd_slot(int value) { return value & 0x0F; }
 
-// The FX column's cycle order and the picker's reading order. A `.ptp` stores the CODE, so re-ordering
+// The FX column's cycle order and the picker's reading order. A `.twx` stores the CODE, so re-ordering
 // changes no saved cell — but it moves the picker, the input tests and the hidden tails below.
 inline constexpr int EFFECT_TYPES[] = {
     FX_NONE, FX_ARC, FX_CHA, FX_LAT, FX_GRV, FX_HOP, FX_TIC, FX_ARPEGGIO, FX_KILL, FX_OFFSET,

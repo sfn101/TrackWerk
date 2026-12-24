@@ -30,7 +30,7 @@ class Launcher(unittest.TestCase):
   self.tools=self.app/'tools';self.tools.mkdir();(self.tools/'cacert.pem').write_text('fixture')
   for name in ['qjs','yt-dlp','pte-iphone-usb','pte-iphone-pair','pte-usbmuxd']:(self.tools/name).write_text('#!/bin/sh\nexit 0\n')
   self.db=self.app/'controllerdb/gamecontrollerdb.txt';self.db.parent.mkdir();self.db.write_text('pinned fixture db')
-  self.data=self.app/'data';self.data.mkdir();(self.data/'own.ptp').write_text('KEEP')
+  self.data=self.app/'data';self.data.mkdir();(self.data/'own.twx').write_text('KEEP')
   self.snapshot=self.root/'snapshot.json';self.log=self.app/'log.txt';self.home=self.root/'home';self.home.mkdir()
   self.env=dict(os.environ)
   for name in ['SDL_GAMECONTROLLERCONFIG','SDL_GAMECONTROLLERCONFIG_FILE','SDL_VIDEODRIVER','SDL_AUDIODRIVER','SDL_RENDER_DRIVER','LD_LIBRARY_PATH','PTE_STARTUP_TIMEOUT_SECONDS','POCKETTRACKER_HOME','POCKETTRACKER_FULLSCREEN','POCKETTRACKER_AUDIO_FRAMES','POCKETTRACKER_CACERT','POCKETTRACKER_VIDEO']:
@@ -58,9 +58,9 @@ class Launcher(unittest.TestCase):
   while time.monotonic()<deadline and not (self.root/'ready').exists():time.sleep(.02)
   self.assertTrue((self.root/'ready').exists(),self.log.read_text())
  def test_no_portmaster_path_spaces_and_argv(self):
-  r=self.run_app('song $literal ; `x`.ptp','media folder');self.assertEqual(r.returncode,0,r.stderr+self.log.read_text())
-  s=self.snap();self.assertEqual(s['cwd'],str(self.app));self.assertEqual(s['argv'],['song $literal ; `x`.ptp','media folder'])
-  self.assertEqual(s['env']['POCKETTRACKER_HOME'],str(self.data));self.assertEqual((self.data/'own.ptp').read_text(),'KEEP')
+  r=self.run_app('song $literal ; `x`.twx','media folder');self.assertEqual(r.returncode,0,r.stderr+self.log.read_text())
+  s=self.snap();self.assertEqual(s['cwd'],str(self.app));self.assertEqual(s['argv'],['song $literal ; `x`.twx','media folder'])
+  self.assertEqual(s['env']['POCKETTRACKER_HOME'],str(self.data));self.assertEqual((self.data/'own.twx').read_text(),'KEEP')
   self.assertEqual(s['env']['POCKETTRACKER_VIDEO'],'renderer');self.assertEqual(s['env']['POCKETTRACKER_SYNC_STARTUP'],'1');self.assertEqual(s['env']['POCKETTRACKER_AUDIO_FRAMES'],'512');self.assertEqual(s['env']['POCKETTRACKER_FULLSCREEN'],'1')
   self.assertTrue(self.log.read_text().startswith('\n=== TrackWerk 1.3.0-R36S-Community-Test: shell entered'))
   self.assertFalse(list(self.app.glob('.pte-startup-ready.*')))

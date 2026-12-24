@@ -23,6 +23,7 @@
 #include "ui/instrument_picker.h"
 #include "ui/map_picker.h"
 #include "ui/modules/audio_drivers.h"
+#include "ui/modules/extra_synths.h"
 #include "ui/modules/confirm_dialog.h"
 #include "ui/modules/effects_editor.h"
 #include "ui/modules/eq_editor.h"
@@ -72,6 +73,7 @@ struct StudioSynthCompare {
 struct AppState {
     // The global AUDIO DRIVERS overlay (L1 + R1); the shell fills its list every frame.
     AudioDriversState audioDrivers;
+    ExtraSynthsState extraSynths;
     CaptureBackend* captureBackend=nullptr;
     CaptureView capture;
     LiveResampleView resampleView;
@@ -310,7 +312,7 @@ struct AppState {
         LOAD_SOURCE,        // unified instrument sources: audio, .pti, .sf2/.sf3 or Studio
         LOAD_PRESET,        // a .pti into the current instrument slot
         LOAD_SAMPLE_EDITOR, // a .wav into the slot the SAMPLE EDITOR is open on — and back to it
-        LOAD_PROJECT,       // a .ptp — the whole document (PROJECT's LOAD)
+        LOAD_PROJECT,       // a .twx — the whole document (PROJECT's LOAD)
         LOAD_THEME,         // a .ptt — and back into the THEME EDITOR that raised the browser
         LOAD_SCALE,         // a .pts into the slot the SCALE screen is showing
         LOAD_GROOVE,        // a .ptg into the slot the GROOVE screen is showing
@@ -477,7 +479,7 @@ struct AppState {
 
     bool project_dirty() const { return projectVersion != savedProjectVersion; }
 
-    // The .ptp this project came from or was last saved to; empty until it has one.
+    // The .twx this project came from or was last saved to; empty until it has one.
     std::string projectPath{};
     // Every completed project load (load_project_done); the First beat tutorial watches it.
     int projectLoads = 0;
@@ -516,7 +518,7 @@ inline bool modal_backdrop_active(const AppState& s) {
     // A load is not here: its strip dims nothing.
     return s.qwerty.isOpen || s.confirm.is_open() || s.fxHelper.isOpen || s.mapPicker.isOpen || s.instrumentPicker.isOpen ||
            s.helpOpen || s.helpFull || s.renderDialog.isOpen || send_editor_drawn(s) ||
-           stretch_editor_up(s) || s.audioDrivers.isOpen;
+           stretch_editor_up(s) || s.audioDrivers.isOpen || s.extraSynths.isOpen;
 }
 
 // Does a full-screen module own the frame (no furniture)? ⚠️ `draw` and `has_falling_meters` both ask

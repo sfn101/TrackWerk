@@ -2,7 +2,7 @@
 // way a newcomer would: help → START, R + arrows to the screens, a built-in synth applied from the
 // INSTRUMENT screen, four notes, START, a changed and a deleted note, the phrase into a chain and the
 // song, SAVE and LOAD on PROJECT. Every step must be ticked off by the action alone. Also: unsaved
-// work asks first (NO keeps it), an existing FIRSTBEAT.ptp is never overwritten, L steps back, START
+// work asks first (NO keeps it), an existing FIRSTBEAT.twx is never overwritten, L steps back, START
 // in help ends it, and firstBeatDone survives a settings save → load while an older file stays as it was.
 // usage: ptfirst-beat-check <new run directory>
 #include "audio-engine.h"
@@ -230,10 +230,10 @@ int main(int argc, char** argv) {
     while (r.state.projectCursorColumn < 1) r.tap(Button::DPAD_RIGHT);
     r.tap(Button::A);   // SAVE
     assert(r.step() == FirstBeatStep::RELOAD);
-    const std::string saved = r.fs.projects_directory() + "/FIRSTBEAT.ptp";
+    const std::string saved = r.fs.projects_directory() + "/FIRSTBEAT.twx";
     assert(std::filesystem::exists(saved));
 
-    // 10 · LOAD, then A on FIRSTBEAT.ptp in the browser.
+    // 10 · LOAD, then A on FIRSTBEAT.twx in the browser.
     r.tap(Button::DPAD_RIGHT);   // COPY
     r.tap(Button::DPAD_RIGHT);   // LOAD
     r.tap(Button::A);
@@ -250,7 +250,7 @@ int main(int argc, char** argv) {
     r.help_start();
     assert(!r.state.firstBeat.active);
 
-    // ── A second run: FIRSTBEAT.ptp exists, so the tutorial project is FIRSTBEAT2; L steps back ──
+    // ── A second run: FIRSTBEAT.twx exists, so the tutorial project is FIRSTBEAT2; L steps back ──
     const std::string before = [&] { std::string b; r.fs.read_file(saved, b); return b; }();
     r.help_start();
     assert(r.state.firstBeat.active && r.host.project().name == "FIRSTBEAT2");
@@ -341,7 +341,7 @@ int main(int argc, char** argv) {
         r.tap(Button::A);
         for (int i = 0; i < 40; ++i) {
             const auto* item = r.state.fileBrowser.current();
-            if (item && (item->displayName == "FIRSTBEAT" || item->displayName == "FIRSTBEAT.ptp")) break;
+            if (item && (item->displayName == "FIRSTBEAT" || item->displayName == "FIRSTBEAT.twx")) break;
             r.tap(Button::DPAD_DOWN);
         }
         r.tap(Button::A);
@@ -390,7 +390,7 @@ int main(int argc, char** argv) {
 
     std::cout << "ptfirst-beat-check: unsaved work asks first, ten steps ticked off by real buttons (chain into "
                  "the song, phrase into the chain, PHRASE, built-in synth, notes, START, change, delete, SAVE, LOAD), FIRSTBEAT2 beside an "
-                 "existing FIRSTBEAT.ptp, L steps back and the card holds, starts from PROJECT and INSTRUMENT land on SONG, NEW and another LOAD end it, a phrase "
+                 "existing FIRSTBEAT.twx, L steps back and the card holds, starts from PROJECT and INSTRUMENT land on SONG, NEW and another LOAD end it, a phrase "
                  "switch is no change, an unsaved sample edit (said in the editor's own line), a running recording and exhausted names refuse without touching the project, START ends, firstBeatDone persists only when set, the empty-song invitation shows until done and hides with help OFF\n";
     return 0;
 }

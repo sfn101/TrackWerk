@@ -92,10 +92,10 @@ void InputDispatcher::start_new_project() {
 }
 
 // A project name no saved project has, or "" when BASE … BASE9999 are all taken: SAVE writes
-// Projects/<name>.ptp and would replace an existing file silently.
+// Projects/<name>.twx and would replace an existing file silently.
 static std::string free_numbered_name(FileSystem& fs, const std::string& base) {
     const auto taken = [&fs](const std::string& n) {
-        return fs.file_exists(fs.projects_directory() + "/" + songcore::project_file_name(n) + ".ptp");
+        return fs.file_exists(fs.projects_directory() + "/" + songcore::project_file_name(n) + ".twx");
     };
     if (!taken(base)) return base;
     for (int n = 2; n <= 9999; ++n)
@@ -151,7 +151,7 @@ void InputDispatcher::begin_first_beat() {
     set_status(s_, "FIRST BEAT: " + name, true);
 }
 
-/** A .ptp just replaced the document. Leave the browser, and forget everything about the last one. */
+/** A .twx just replaced the document. Leave the browser, and forget everything about the last one. */
 void InputDispatcher::load_project_done(const std::string& path) {
     // Clean, with nothing to recover. ⚠️ Autosave recovery is the one load that is neither.
     s_.projectVersion      = 0;
@@ -163,7 +163,7 @@ void InputDispatcher::load_project_done(const std::string& path) {
     // A running First beat stays only when its own saved file came back (its RELOAD step); any
     // other project ends it, so the card never guides a stranger's song.
     if (s_.firstBeat.active &&
-        path != fs_.projects_directory() + "/" + songcore::project_file_name(s_.firstBeat.projectName) + ".ptp")
+        path != fs_.projects_directory() + "/" + songcore::project_file_name(s_.firstBeat.projectName) + ".twx")
         s_.firstBeat = FirstBeat{};
 
     autosavePending_ = false;   // …or it fires 3 s from now and re-creates the file this just deleted
@@ -176,17 +176,6 @@ void InputDispatcher::load_project_done(const std::string& path) {
     // ⚠️ The only report of a sample that did not load (no console on the devices), out of memory too.
     const int failed = host_.last_media_load().failed;
     set_status(s_, failed > 0 ? "LOADED: " + std::to_string(failed) + " MISSING" : "LOADED", (failed == 0));
-
-    // A PocketTracker song: what did not carry over goes to Import Reports, as an M8 import's does.
-    const songcore::Project& p = host_.project();
-    if (p.fromPocketTracker && failed == 0) {
-        const std::string folder = p.pocketTrackerReport.empty() ? "" : fs_.make_app_folder("Import Reports");
-        if (!folder.empty())
-            fs_.write_file(folder + "/" + safe_file_name(p.name) + ".txt",
-                           "PocketTracker song: " + path + "\n" + p.pocketTrackerReport);
-        set_status(s_, folder.empty() ? "POCKETTRACKER SONG CONVERTED" : "POCKETTRACKER SONG - SEE IMPORT REPORT",
-                   true);
-    }
 }
 
 void InputDispatcher::repair_pending_song() {

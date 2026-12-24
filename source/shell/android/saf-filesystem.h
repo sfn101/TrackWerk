@@ -9,7 +9,7 @@
 //
 //     pt://roots                          the virtual roots directory — one entry per granted tree
 //     pt://<root-id>                      the top of a granted tree; its parent is pt://roots
-//     pt://<root-id>/Projects/song.ptp    everything below
+//     pt://<root-id>/Projects/song.twx    everything below
 //
 // `<root-id>` is 12 hex characters of SHA-256 over the tree URI (Kotlin side): derived, never stored.
 // `roots` is not twelve hex characters, so it cannot collide with an id.
@@ -151,7 +151,7 @@ class SafFileSystem : public pt::ui::FileSystem {
     // `<home>/<sub>` as a `pt://` path, created if missing.
     std::string ensure_dir(const char* sub);
 
-    // `pt://<id>/Projects/song.ptp` → `song.ptp`; "" for a bare tree or the roots.
+    // `pt://<id>/Projects/song.twx` → `song.twx`; "" for a bare tree or the roots.
     std::string leaf_name(const std::string& path);
 
     // The document URI for a file `path`, created under its existing parent. "" on failure.

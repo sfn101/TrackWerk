@@ -1,10 +1,12 @@
 // What each synth is for: the purpose groups the Synth Lab's list and the app's model picker share, a one-line
-// label per synth, and the EXTRA SYNTHS the app does not offer (they stay in the code: songs that use one still play).
+// label per synth, and which are EXTRA SYNTHS: not offered until added (they stay in the code: songs still play them).
 // GPL-3.0-or-later.
 #pragma once
 #include "synth.h"
 #include "folder_synth.h"
+#include <bitset>
 #include <string>
+#include <vector>
 
 namespace studio {
 
@@ -22,33 +24,34 @@ inline const char* synth_group_name(int group) {
     return group >= 0 && group < kSynthGroupCount ? kNames[group] : "";
 }
 
-struct SynthGroupEntry { unsigned char group; const char* label; };
+// `extra`: kept out of the app's lists until the user adds it (SETTINGS > EXTRA SYNTHS); songs that use it always play.
+struct SynthGroupEntry { unsigned char group; const char* label; bool extra = false; };
 
 namespace synth_groups_detail {
 enum : unsigned char { K = kGroupKeys, ST = kGroupStringsPads, LD = kGroupSynthsLeads, BS = kGroupBass, PL = kGroupPluckedMallets,
                        VO = kGroupVoices, FM = kGroupFmDigital, CH = kGroupChips, DR = kGroupDrums, TX = kGroupTextures,
-                       EX = kGroupExperimental, XT = kGroupExtra };
+                       EX = kGroupExperimental };
 // The built-in models 0..127, in number order (synth.cpp's names).
 inline const SynthGroupEntry kBuiltIn[kFirstFolderModel] = {
     {LD, "Filtered analog wave: leads and bass"},       // 0 P VCF
     {FM, "Casio CZ-style phase distortion"},            // 1 P PHASE DIST
-    {XT, "DX7 patch bank inside Plaits"},               // 2 P DX BANK A
-    {XT, "DX7 patch bank inside Plaits"},               // 3 P DX BANK B
-    {XT, "DX7 patch bank inside Plaits"},               // 4 P DX BANK C
+    {FM, "DX7 patch bank inside Plaits", true},             // 2 P DX BANK A
+    {FM, "DX7 patch bank inside Plaits", true},             // 3 P DX BANK B
+    {FM, "DX7 patch bank inside Plaits", true},             // 4 P DX BANK C
     {FM, "Wave terrain: moving digital tones"},         // 5 P WAVE TERRAIN
-    {XT, "String-machine chords (Plaits)"},             // 6 P STRING MACHINE
+    {ST, "String-machine chords (Plaits)", true},           // 6 P STRING MACHINE
     {CH, "Chip square chords and arpeggios"},           // 7 P CHIPTUNE
     {LD, "Two analog oscillators: leads, bass"},        // 8 P VIRTUAL ANALOG
     {FM, "Folded waves: bright, growling tones"},       // 9 P WAVESHAPER
-    {XT, "Two-operator FM (Plaits)"},                   // 10 P FM
+    {FM, "Two-operator FM (Plaits)", true},                 // 10 P FM
     {FM, "Grain formants: vocal digital buzz"},         // 11 P GRAINS
-    {XT, "Additive partials (Plaits)"},                 // 12 P ADDITIVE
+    {FM, "Additive partials (Plaits)", true},               // 12 P ADDITIVE
     {FM, "Wavetables: evolving digital tones"},         // 13 P WAVETABLE
     {ST, "Chord machine: organ and string chords"},     // 14 P CHORD
     {VO, "Speech synth: robot words, vowels"},          // 15 P SPEECH
-    {XT, "Swarm of detuned saws (Plaits)"},             // 16 P SWARM
+    {LD, "Swarm of detuned saws (Plaits)", true},           // 16 P SWARM
     {TX, "Filtered noise: wind, sweeps, hiss"},         // 17 P NOISE
-    {XT, "Dust and particles (Plaits)"},                // 18 P PARTICLES
+    {TX, "Dust and particles (Plaits)", true},              // 18 P PARTICLES
     {PL, "Plucked string model: guitar, harp"},         // 19 P STRING
     {PL, "Struck resonator: bells, mallets"},           // 20 P MODAL
     {DR, "808-style analog kick"},                      // 21 P KICK
@@ -76,12 +79,12 @@ inline const SynthGroupEntry kBuiltIn[kFirstFolderModel] = {
     {FM, "Digital band-pass filter sweep"},             // 43 B DIGITAL FILTER BP
     {FM, "Digital high-pass filter sweep"},             // 44 B DIGITAL FILTER HP
     {VO, "VOSIM pulses: nasal vocal tones"},            // 45 B VOSIM
-    {XT, "Vowel synthesis (Braids)"},                   // 46 B VOWEL
+    {VO, "Vowel synthesis (Braids)", true},                 // 46 B VOWEL
     {VO, "FOF vowels: sung ah, ee, oh"},                // 47 B VOWEL FOF
     {FM, "Additive harmonics: organ-like"},             // 48 B HARMONICS
     {FM, "Two-operator FM: bells, keys, bass"},         // 49 B FM
     {FM, "FM with feedback: gritty, brassy"},           // 50 B FEEDBACK FM
-    {XT, "Chaotic feedback FM noise (Braids)"},         // 51 B CHAOTIC FEEDBACK FM
+    {FM, "Chaotic feedback FM noise (Braids)", true},       // 51 B CHAOTIC FEEDBACK FM
     {PL, "Plucked string: guitar and harp"},            // 52 B PLUCKED
     {ST, "Bowed string model: violin, cello"},          // 53 B BOWED
     {ST, "Blown pipe model: breathy reeds"},            // 54 B BLOWN
@@ -93,10 +96,10 @@ inline const SynthGroupEntry kBuiltIn[kFirstFolderModel] = {
     {DR, "Analog snare drum"},                          // 60 B SNARE
     {FM, "Wavetables: 80s digital tones"},              // 61 B WAVETABLES
     {FM, "2D wave map: morphing tones"},                // 62 B WAVE MAP
-    {XT, "Wave line scanning (Braids)"},                // 63 B WAVE LINE
+    {FM, "Wave line scanning (Braids)", true},              // 63 B WAVE LINE
     {ST, "Paraphonic wavetable chords: pads"},          // 64 B WAVE PARAPHONIC
     {TX, "Resonant noise: wind and whoosh"},            // 65 B FILTERED NOISE
-    {XT, "Two resonant noise peaks (Braids)"},          // 66 B TWIN PEAKS NOISE
+    {TX, "Two resonant noise peaks (Braids)", true},        // 66 B TWIN PEAKS NOISE
     {TX, "Clocked noise: chip-like hiss, buzz"},        // 67 B CLOCKED NOISE
     {TX, "Grain cloud: shimmering textures"},           // 68 B GRANULAR CLOUD
     {TX, "Noise particles: rain, crackle"},             // 69 B PARTICLE NOISE
@@ -105,25 +108,25 @@ inline const SynthGroupEntry kBuiltIn[kFirstFolderModel] = {
     {PL, "Modal resonator: bells, marimba"},            // 72 R MODAL
     {PL, "Sympathetic strings: sitar-like"},            // 73 R SYMPATHETIC
     {PL, "Ringing string: plucks, harp"},               // 74 R STRING
-    {XT, "FM resonator (Rings)"},                       // 75 R FM
-    {XT, "Strings tuned to a scale (Rings)"},           // 76 R QUANT STRINGS
-    {XT, "String with built-in reverb (Rings)"},        // 77 R STRING REVERB
+    {FM, "FM resonator (Rings)", true},                     // 75 R FM
+    {PL, "Strings tuned to a scale (Rings)", true},         // 76 R QUANT STRINGS
+    {PL, "String with built-in reverb (Rings)", true},      // 77 R STRING REVERB
     {PL, "Modal bars: struck or bowed"},                // 78 E MODAL
     {PL, "String: plucked or bowed"},                   // 79 E STRING
     {ST, "Chord-tuned strings: ringing pads"},          // 80 E CHORD
     {TX, "Dark drone: ominous resonance"},              // 81 E OMINOUS
     {TX, "Bowed metal plate: eerie drones"},            // 82 E BOWED PLATE
-    {XT, "Blown metal plate (Elements)"},               // 83 E AIR PLATE
+    {TX, "Blown metal plate (Elements)", true},             // 83 E AIR PLATE
     {PL, "Mallet on a plate: vibes, bells"},            // 84 E MALLET PLATE
-    {XT, "Bowed, blown and struck plate"},              // 85 E HYBRID PLATE
+    {TX, "Bowed, blown and struck plate", true},            // 85 E HYBRID PLATE
     {ST, "Bowed string: violin, cello lines"},          // 86 E BOWED STRING
-    {XT, "Blown string (Elements)"},                    // 87 E AIR STRING
+    {ST, "Blown string (Elements)", true},                  // 87 E AIR STRING
     {PL, "Plucked string: harp, koto"},                 // 88 E PLUCK STRING
-    {XT, "Bowed, blown and struck string"},             // 89 E HYBRID STRING
+    {ST, "Bowed, blown and struck string", true},           // 89 E HYBRID STRING
     {ST, "Bowed chord: string section pads"},           // 90 E BOWED CHORD
-    {XT, "Blown chord (Elements)"},                     // 91 E AIR CHORD
+    {ST, "Blown chord (Elements)", true},                   // 91 E AIR CHORD
     {PL, "Struck chord: bright strums"},                // 92 E STRUCK CHORD
-    {XT, "Bowed, blown and struck chord"},              // 93 E HYBRID CHORD
+    {ST, "Bowed, blown and struck chord", true},            // 93 E HYBRID CHORD
     {TX, "Tape-like grain cloud: lo-fi pads"},          // 94 G TAPE CLOUD
     {TX, "Shimmering octave grains: ambient"},          // 95 G SHIMMER CLOUD
     {TX, "Reversed grains: swelling dust"},             // 96 G REVERSE DUST
@@ -138,8 +141,8 @@ inline const SynthGroupEntry kBuiltIn[kFirstFolderModel] = {
     {PL, "Bank of ringing resonators: bells"},          // 105 S RING BANK
     {FM, "Additive partials with tilt: organs"},        // 106 S ADDITIVE TILT
     {PL, "Nylon classical guitar (Karplus)"},           // 107 S KARPLUS NYLON
-    {XT, "Bowed comb-filter string"},                   // 108 S BOWED COMB
-    {XT, "Formant-filter vowels"},                      // 109 S FORMANT VOWEL
+    {ST, "Bowed comb-filter string", true},                 // 108 S BOWED COMB
+    {VO, "Formant-filter vowels", true},                    // 109 S FORMANT VOWEL
     {LD, "Hard-sync sweep: biting leads"},              // 110 S HARD SYNC
     {FM, "West-coast wavefolder: rich tones"},          // 111 S WAVEFOLD
     {EX, "Endless rising tone (Shepard)"},              // 112 S OCTAVE ORBIT
@@ -152,9 +155,9 @@ inline const SynthGroupEntry kBuiltIn[kFirstFolderModel] = {
     {VO, "A choir of vowels: ah, oh, ee"},              // 119 FORMANT CHOIR
     {CH, "Commodore 64 SID: pulse, noise, arps"},       // 120 SID CHIP
     {LD, "Juno-style DCO poly: pads, brass"},           // 121 DCO POLY
-    {XT, "FM with DX7 voice banks you load"},           // 122 FM SYSEX
+    {FM, "FM with DX7 voice banks you load", true},         // 122 FM SYSEX
     {EX, "Dub siren: wails, sweeps, pings"},            // 123 DUB SIREN
-    {XT, "A croaking frog: ri-bbit"},                   // 124 CROAKER
+    {VO, "A croaking frog: ri-bbit", true},                 // 124 CROAKER
     {VO, "Sings the words you type"},                   // 125 FROGGY
     {BS, "Squelchy 303-style acid bass"},               // 126 ACID BOX
     {BS, "Detuned Reese bass: drum and bass"},          // 127 REESE BASS
@@ -167,9 +170,9 @@ inline const FolderEntry kFolder[] = {
     {130, {K, "Rhodes-style electric piano"}},               // E.PIANO
     {131, {K, "Acoustic piano model"}},                      // PIANO
     {132, {CH, "Sega Genesis FM chip (YM2612)"}},            // YM2612
-    {133, {XT, "Yamaha OPM arcade FM chip"}},                // YM2151
+    {133, {CH, "Yamaha OPM arcade FM chip", true}},                  // YM2151
     {134, {CH, "PC sound card FM (Sound Blaster)"}},         // OPL3
-    {135, {XT, "Yamaha OPLL (MSX) FM chip"}},                // OPLL
+    {135, {CH, "Yamaha OPLL (MSX) FM chip", true}},                  // OPLL
     {136, {CH, "Game Boy sound chip"}},                      // GAME BOY
     {137, {CH, "NES chip: pulses, triangle, noise"}},        // NES
     {138, {CH, "AY chip: ZX Spectrum, Atari ST"}},           // AY-3-8910
@@ -178,7 +181,7 @@ inline const FolderEntry kFolder[] = {
     {141, {DR, "Analog drum-machine percussion"}},           // ANALOG PERC
     {142, {EX, "Subharmonic undertones: Trautonium"}},       // UNDERTOW
     {143, {EX, "Scanned synthesis: a moving string"}},       // SCANNED
-    {144, {XT, "Flock of phase-locked oscillators"}},        // PHASE FLOCK
+    {144, {TX, "Flock of phase-locked oscillators", true}},          // PHASE FLOCK
     {152, {DR, "Shakers, maracas, tambourine"}},             // SHAKERS
     {155, {BS, "TR-808 sub bass: hip-hop, trap"}},           // 808 BASS
     {156, {DR, "Metallic FM percussion (SOPHIE)"}},          // SOPHIE
@@ -192,12 +195,12 @@ inline const FolderEntry kFolder[] = {
     {164, {LD, "Roland Juno-60: pads, brass, bass"}},        // JUNO-60
     {165, {K, "Drawbar and combo organs (reface YC)"}},      // ORGAN
     {166, {LD, "Oberheim poly: brassy 80s synths"}},         // OB POLY
-    {167, {XT, "Roland JX-10 style analog poly"}},           // JX10
+    {167, {LD, "Roland JX-10 style analog poly", true}},             // JX10
     {168, {K, "Hohner Clavinet: funky keys"}},               // CLAVINET
     {169, {VO, "Chanting monks: FOF choir"}},                // MONK
-    {170, {XT, "Warps cross-modulation voice"}},             // MME
+    {170, {K, "Warps cross-modulation voice", true}},                // MME
     {171, {K, "Mellotron tapes: strings, flutes, choir"}},   // MELLOTRON
-    {172, {XT, "Roland D-50 copy: 80s pads and bells"}},     // D500
+    {172, {LD, "Roland D-50 copy: 80s pads and bells", true}},       // D500
     {173, {FM, "Korg M1 from your ROMs: 90s house"}},        // PICO M1
     {175, {FM, "Roland D-5 LA synth from your ROMs"}},       // PICO D5
 };
@@ -213,7 +216,16 @@ inline const SynthGroupEntry* synth_group_entry(int model) {
 }
 // The purpose group (SynthGroup). A folder synth missing from the table: EXPERIMENTAL, until it gets its line.
 inline int synth_group(int model) { const SynthGroupEntry* e = synth_group_entry(model); return e ? e->group : kGroupExperimental; }
-inline bool synth_is_extra(int model) { return synth_group(model) == kGroupExtra; }
+inline bool synth_is_extra(int model) { const SynthGroupEntry* e = synth_group_entry(model); return e && e->extra; }
+// The extras the user added (settings.json "extraSynths"). UI thread only.
+inline std::bitset<256>& added_extras() { static std::bitset<256> added; return added; }
+// Shown after an extra synth's name in the app.
+inline const char* extra_mark(int model) { return synth_is_extra(model) ? " +" : ""; }
+inline void set_added_extras(const std::vector<int>& models) {
+    added_extras().reset();
+    for (int m : models)
+        if (m >= 0 && m < 256 && synth_is_extra(m)) added_extras().set(static_cast<size_t>(m));
+}
 // One plain line: what the synth is and what it is for. nullptr: none.
 inline const char* synth_label(int model) { const SynthGroupEntry* e = synth_group_entry(model); return e ? e->label : nullptr; }
 
@@ -230,29 +242,29 @@ namespace multi_engine_detail {
 // cpu-table begin
 inline constexpr MultiEngineItem kPlaits[] = {
     {14, kCpuLight},   // P CHORD, STRINGS & PADS: 1.3
+    {6, kCpuLight},   // P STRING MACHINE, STRINGS & PADS: 1.4
     {8, kCpuLight},   // P VIRTUAL ANALOG, SYNTHS & LEADS: 1.0
     {0, kCpuLight},   // P VCF, SYNTHS & LEADS: 1.3
+    {16, kCpuLight},   // P SWARM, SYNTHS & LEADS: 1.5
     {20, kCpuLight},   // P MODAL, PLUCKED & MALLETS: 1.4
     {19, kCpuLight},   // P STRING, PLUCKED & MALLETS: 1.5
     {15, kCpuLight},   // P SPEECH, VOICES: 1.1
+    {2, kCpuLight},   // P DX BANK A, FM & DIGITAL: 0.8
+    {4, kCpuLight},   // P DX BANK C, FM & DIGITAL: 0.8
+    {3, kCpuLight},   // P DX BANK B, FM & DIGITAL: 0.8
     {9, kCpuLight},   // P WAVESHAPER, FM & DIGITAL: 1.1
     {1, kCpuLight},   // P PHASE DIST, FM & DIGITAL: 1.2
     {13, kCpuLight},   // P WAVETABLE, FM & DIGITAL: 1.3
     {5, kCpuLight},   // P WAVE TERRAIN, FM & DIGITAL: 1.5
     {11, kCpuLight},   // P GRAINS, FM & DIGITAL: 1.6
+    {12, kCpuLight},   // P ADDITIVE, FM & DIGITAL: 1.8
+    {10, kCpuLight},   // P FM, FM & DIGITAL: 2.0
     {7, kCpuLight},   // P CHIPTUNE, CHIPS & RETRO: 1.0
     {22, kCpuLight},   // P SNARE, DRUMS & PERC: 1.4
     {21, kCpuLight},   // P KICK, DRUMS & PERC: 1.4
     {23, kCpuLight},   // P HI HAT, DRUMS & PERC: 1.4
     {17, kCpuLight},   // P NOISE, TEXTURES & GRAINS: 1.1
-    {2, kCpuLight},   // P DX BANK A, EXTRA SYNTHS: 0.8
-    {4, kCpuLight},   // P DX BANK C, EXTRA SYNTHS: 0.8
-    {3, kCpuLight},   // P DX BANK B, EXTRA SYNTHS: 0.8
-    {6, kCpuLight},   // P STRING MACHINE, EXTRA SYNTHS: 1.4
-    {16, kCpuLight},   // P SWARM, EXTRA SYNTHS: 1.5
-    {12, kCpuLight},   // P ADDITIVE, EXTRA SYNTHS: 1.8
-    {18, kCpuLight},   // P PARTICLES, EXTRA SYNTHS: 2.0
-    {10, kCpuLight},   // P FM, EXTRA SYNTHS: 2.0
+    {18, kCpuLight},   // P PARTICLES, TEXTURES & GRAINS: 2.0
 };
 inline constexpr MultiEngineItem kBraids[] = {
     {53, kCpuLight},   // B BOWED, STRINGS & PADS: 0.6
@@ -276,6 +288,7 @@ inline constexpr MultiEngineItem kBraids[] = {
     {52, kCpuLight},   // B PLUCKED, PLUCKED & MALLETS: 0.7
     {56, kCpuLight},   // B STRUCK BELL, PLUCKED & MALLETS: 0.9
     {45, kCpuLight},   // B VOSIM, VOICES: 0.6
+    {46, kCpuLight},   // B VOWEL, VOICES: 0.6
     {47, kCpuLight},   // B VOWEL FOF, VOICES: 1.0
     {49, kCpuLight},   // B FM, FM & DIGITAL: 0.5
     {61, kCpuLight},   // B WAVETABLES, FM & DIGITAL: 0.6
@@ -287,6 +300,8 @@ inline constexpr MultiEngineItem kBraids[] = {
     {50, kCpuLight},   // B FEEDBACK FM, FM & DIGITAL: 0.7
     {37, kCpuLight},   // B TRIPLE RING MOD, FM & DIGITAL: 0.8
     {62, kCpuLight},   // B WAVE MAP, FM & DIGITAL: 0.8
+    {63, kCpuLight},   // B WAVE LINE, FM & DIGITAL: 0.8
+    {51, kCpuLight},   // B CHAOTIC FEEDBACK FM, FM & DIGITAL: 0.8
     {48, kCpuLight},   // B HARMONICS, FM & DIGITAL: 1.1
     {40, kCpuLight},   // B TOY, CHIPS & RETRO: 0.5
     {58, kCpuLight},   // B KICK, DRUMS & PERC: 0.7
@@ -295,40 +310,37 @@ inline constexpr MultiEngineItem kBraids[] = {
     {57, kCpuLight},   // B STRUCK DRUM, DRUMS & PERC: 0.8
     {67, kCpuLight},   // B CLOCKED NOISE, TEXTURES & GRAINS: 0.5
     {65, kCpuLight},   // B FILTERED NOISE, TEXTURES & GRAINS: 0.6
+    {66, kCpuLight},   // B TWIN PEAKS NOISE, TEXTURES & GRAINS: 0.6
     {69, kCpuLight},   // B PARTICLE NOISE, TEXTURES & GRAINS: 0.7
     {68, kCpuLight},   // B GRANULAR CLOUD, TEXTURES & GRAINS: 0.8
     {70, kCpuLight},   // B DIGITAL MODULATION, EXPERIMENTAL: 0.5
     {71, kCpuLight},   // B QUESTION MARK, EXPERIMENTAL: 0.6
-    {46, kCpuLight},   // B VOWEL, EXTRA SYNTHS: 0.6
-    {66, kCpuLight},   // B TWIN PEAKS NOISE, EXTRA SYNTHS: 0.6
-    {63, kCpuLight},   // B WAVE LINE, EXTRA SYNTHS: 0.8
-    {51, kCpuLight},   // B CHAOTIC FEEDBACK FM, EXTRA SYNTHS: 0.8
 };
 inline constexpr MultiEngineItem kRings[] = {
     {74, kCpuLight},   // R STRING, PLUCKED & MALLETS: 1.3
+    {77, kCpuLight},   // R STRING REVERB, PLUCKED & MALLETS: 1.8
     {73, kCpuMid},   // R SYMPATHETIC, PLUCKED & MALLETS: 3.2
+    {76, kCpuMid},   // R QUANT STRINGS, PLUCKED & MALLETS: 3.2
     {72, kCpuHeavy},   // R MODAL, PLUCKED & MALLETS: 4.4
-    {75, kCpuLight},   // R FM, EXTRA SYNTHS: 0.9
-    {77, kCpuLight},   // R STRING REVERB, EXTRA SYNTHS: 1.8
-    {76, kCpuMid},   // R QUANT STRINGS, EXTRA SYNTHS: 3.2
+    {75, kCpuLight},   // R FM, FM & DIGITAL: 0.9
 };
 inline constexpr MultiEngineItem kElements[] = {
+    {89, kCpuLight},   // E HYBRID STRING, STRINGS & PADS: 1.6
+    {87, kCpuLight},   // E AIR STRING, STRINGS & PADS: 1.6
     {86, kCpuLight},   // E BOWED STRING, STRINGS & PADS: 1.7
     {90, kCpuMid},   // E BOWED CHORD, STRINGS & PADS: 3.1
     {80, kCpuMid},   // E CHORD, STRINGS & PADS: 3.1
+    {91, kCpuMid},   // E AIR CHORD, STRINGS & PADS: 3.1
+    {93, kCpuMid},   // E HYBRID CHORD, STRINGS & PADS: 3.1
     {79, kCpuLight},   // E STRING, PLUCKED & MALLETS: 1.7
     {88, kCpuLight},   // E PLUCK STRING, PLUCKED & MALLETS: 1.7
     {92, kCpuMid},   // E STRUCK CHORD, PLUCKED & MALLETS: 3.1
     {84, kCpuHeavy},   // E MALLET PLATE, PLUCKED & MALLETS: 3.5
     {78, kCpuHeavy},   // E MODAL, PLUCKED & MALLETS: 3.9
     {82, kCpuMid},   // E BOWED PLATE, TEXTURES & GRAINS: 3.3
+    {83, kCpuMid},   // E AIR PLATE, TEXTURES & GRAINS: 3.3
+    {85, kCpuMid},   // E HYBRID PLATE, TEXTURES & GRAINS: 3.3
     {81, kCpuHeavy},   // E OMINOUS, TEXTURES & GRAINS: 6.4
-    {89, kCpuLight},   // E HYBRID STRING, EXTRA SYNTHS: 1.6
-    {87, kCpuLight},   // E AIR STRING, EXTRA SYNTHS: 1.6
-    {91, kCpuMid},   // E AIR CHORD, EXTRA SYNTHS: 3.1
-    {93, kCpuMid},   // E HYBRID CHORD, EXTRA SYNTHS: 3.1
-    {83, kCpuMid},   // E AIR PLATE, EXTRA SYNTHS: 3.3
-    {85, kCpuMid},   // E HYBRID PLATE, EXTRA SYNTHS: 3.3
 };
 inline constexpr MultiEngineItem kGranular[] = {
     {97, kCpuLight},   // G CHORD SWARM, STRINGS & PADS: 1.5
@@ -341,17 +353,17 @@ inline constexpr MultiEngineItem kGranular[] = {
     {94, kCpuLight},   // G TAPE CLOUD, TEXTURES & GRAINS: 1.7
 };
 inline constexpr MultiEngineItem kStudio[] = {
+    {108, kCpuLight},   // S BOWED COMB, STRINGS & PADS: 1.1
     {110, kCpuLight},   // S HARD SYNC, SYNTHS & LEADS: 0.5
     {102, kCpuLight},   // S SUPER SAW, SYNTHS & LEADS: 0.9
     {107, kCpuLight},   // S KARPLUS NYLON, PLUCKED & MALLETS: 0.6
     {105, kCpuLight},   // S RING BANK, PLUCKED & MALLETS: 0.6
+    {109, kCpuLight},   // S FORMANT VOWEL, VOICES: 0.7
     {111, kCpuLight},   // S WAVEFOLD, FM & DIGITAL: 0.6
     {103, kCpuLight},   // S VECTOR, FM & DIGITAL: 0.6
     {104, kCpuLight},   // S PHASE FM, FM & DIGITAL: 0.6
     {106, kCpuLight},   // S ADDITIVE TILT, FM & DIGITAL: 1.1
     {112, kCpuLight},   // S OCTAVE ORBIT, EXPERIMENTAL: 1.0
-    {109, kCpuLight},   // S FORMANT VOWEL, EXTRA SYNTHS: 0.7
-    {108, kCpuLight},   // S BOWED COMB, EXTRA SYNTHS: 1.1
 };
 inline constexpr MultiEngineItem kGravity[] = {
     {113, kCpuLight},   // S GRAVITY BOUNCE, EXPERIMENTAL: 0.8
@@ -420,7 +432,7 @@ inline const char* kMultiEngineGroupName = "MULTI-ENGINE";
 inline const char* kMultiEngineInfo =
     "One synth, many engines: pick one inside it, by type.";
 inline const char* kExtraSynthsInfo =
-    "These synths are kept in the Lab, not in the app: they overlap others or are niche. Songs that use one still "
-    "play. A step to add one to the app is planned (not built yet).";
+    "These synths stay out of the app's list until you add them: ADD TO APP on the synth's page here, or SETTINGS > "
+    "EXTRA SYNTHS in TrackWerk. Songs that use one always play.";
 
 }  // namespace studio

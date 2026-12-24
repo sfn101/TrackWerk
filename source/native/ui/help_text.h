@@ -398,6 +398,7 @@ enum class HelpTopic {
     SET_LATENCY,
     SET_KEY_BAR,
     SET_MOTION,
+    SET_EXTRA_SYNTHS,
     SCREEN_CHORD,
     CHORD_SLOT,
     CHORD_NAME,
@@ -1547,7 +1548,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "export."},
      {"A opens the keyboard"}},
     /* PROJECT_SAVE */
-    {"SAVE: write the song to disk", "It uses the name on the NAME", "row above.",
+    {"SAVE: write the song to disk", "A .twx file, named by the NAME", "row above.",
      {"Saves under the NAME above, in",
       "the folder the song came from.",
       "New songs go to Projects. The",
@@ -1556,14 +1557,11 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "with that name asks first. A",
       "locked file is left alone: the",
       "song is saved as NAME-backup."},
-     {"A saves",
-      "A PocketTracker song asks first",
-      "A there saves it for TrackWerk,",
-      "B saves nothing: use COPY"}},
+     {"A saves a .twx file"}},
     /* PROJECT_LOAD */
     {"LOAD: open another song", "Opens the file browser to", "pick one.",
      {"Opens the file browser on your",
-      "songs. With changes, LOAD asks",
+      ".twx songs. With changes, asks",
       "first: B keeps your work. A",
       "damaged song offers a repair.",
       "A song from a newer TrackWerk",
@@ -3384,6 +3382,16 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "the intro at start and the",
       "demo when left alone."},
      {"A+←/→ picks one"}},
+    /* SET_EXTRA_SYNTHS */
+    {"EXTRA SYNTHS: more sounds", "Synths kept out of the list.", "A opens them.",
+     {"A adds or removes one, and",
+      "songs using one still play it.",
+      "An added synth shows in the",
+      "Studio picker in its group,",
+      "marked with a + after its",
+      "name. Some need a data or ROM",
+      "file and are silent without."},
+     {"A opens, B closes the list"}},
     /* SCREEN_CHORD */
     {"CHORD: the chords CHD plays", "64 chords in four banks: CHD,", "CH2, CH3, CH4 xy play them.",
      {"Each chord is up to four notes",
@@ -3866,6 +3874,7 @@ inline HelpTopic settings_cell_topic(int row, int column) {
         case SettingsRow::INTERP_LIM: return HelpTopic::SET_INTERP_LIMIT;
         case SettingsRow::KEY_BAR:    return HelpTopic::SET_KEY_BAR;
         case SettingsRow::MOTION:     return HelpTopic::SET_MOTION;
+        case SettingsRow::EXTRA_SYNTHS: return HelpTopic::SET_EXTRA_SYNTHS;
         case SettingsRow::OVERLAY:
             return second ? HelpTopic::SET_OVERLAY_STRENGTH : HelpTopic::SET_OVERLAY;
         case SettingsRow::BTN_SOUND:

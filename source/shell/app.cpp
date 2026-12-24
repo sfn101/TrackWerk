@@ -248,7 +248,7 @@ bool audio_is_audible(const ui::AppState& s) {
 bool open_boot_project(const AppConfig& cfg, SongcoreHost& host) {
     if (!cfg.projectPath.empty()) {
         if (!host.push_project(cfg.projectBlob)) {
-            std::fprintf(stderr, "%s did not parse as a .ptp\n", cfg.projectPath.c_str());
+            std::fprintf(stderr, "%s did not parse as a .twx\n", cfg.projectPath.c_str());
             return false;
         }
 

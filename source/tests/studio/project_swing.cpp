@@ -26,7 +26,7 @@ struct Capture : IMidiConsumer {
 
 Project score(int tracks = 1, int phrases = 1) {
     auto p = make_default_project();
-    normalize_and_migrate(p);
+    normalize_project(p);
     p.tempo = 128;
     for (int t = 0; t < tracks; ++t) p.tracks[t].chainRefs = {0};
     for (int i = 0; i < phrases; ++i) {
@@ -45,14 +45,14 @@ int64_t render(const Project& p, Capture& capture, int rate = 48000, int repeat 
 
 void save_load() {
     auto legacy = parse_project(json::parse("{\"tempo\":123,\"name\":\"OLD\"}"));
-    normalize_and_migrate(legacy);
+    normalize_project(legacy);
     assert(legacy.swing == 50);
     assert(!json::parse(serialize_project(legacy)).contains("swing"));
     for (int ratio = 50; ratio <= 75; ++ratio) {
         auto p = score(); p.swing = ratio;
         const auto saved = serialize_project(p);
         auto loaded = parse_project(json::parse(saved));
-        normalize_and_migrate(loaded);
+        normalize_project(loaded);
         assert(loaded.swing == ratio && serialize_project(loaded) == saved);
         Capture before, after;
         assert(render(p, before) == render(loaded, after));

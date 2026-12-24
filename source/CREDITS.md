@@ -25,7 +25,7 @@ PocketTracker stands on a lot of excellent open-source work. Thank you to everyo
 | [stb_truetype](https://github.com/nothings/stb) | Public domain (MIT) | Rasterizing the touch skin's button-label glyphs |
 | [Liberation Sans](https://github.com/liberationfonts/liberation-fonts) | SIL OFL 1.1 | The letters and arrows on the touch control layout |
 | [QuinqueFive](https://ggbot.itch.io/quinquefive-font) by GGBotNet | SIL OFL 1.1 | The 5×5 pixel font the interface is drawn in, adapted from it |
-| [nlohmann/json](https://github.com/nlohmann/json) | MIT | Parsing `.ptp` / `.pti` project + instrument JSON |
+| [nlohmann/json](https://github.com/nlohmann/json) | MIT | Parsing `.twx` / `.pti` project + instrument JSON |
 | [SDL2](https://www.libsdl.org/) | zlib | Window, renderer, audio device, controller and keyboard input on every platform |
 | [AndroidX Core-KTX](https://developer.android.com/jetpack/androidx/releases/core) | Apache 2.0 | Window-insets handling in the Android launcher activity |
 | [AndroidX Core-SplashScreen](https://developer.android.com/jetpack/androidx/releases/core) | Apache 2.0 | Android 12+ splash-screen compatibility |

@@ -718,6 +718,8 @@ class InputDispatcher {
     bool audio_drivers_open() const { return s_.audioDrivers.isOpen; }
     GestureResult audio_drivers_layer(Gesture g);
     void close_audio_drivers() { s_.audioDrivers.isOpen = false; }
+    bool extra_synths_open() const { return s_.extraSynths.isOpen; }
+    GestureResult extra_synths_layer(Gesture g);
 
     // ── The theme editor (ui/dispatch/layers/theme.cpp), over SETTINGS ──
     // ⚠️ SAVE raises the keyboard on top of it, so QWERTY sits above THEME in the layer stack.
@@ -809,7 +811,7 @@ class InputDispatcher {
     // Slot 0 across the board, and no selection. Shared by NEW and LOAD.
     void reset_editing_context();
 
-    // A .ptp replaced the document: clean, no selection, browser closed.
+    // A .twx replaced the document: clean, no selection, browser closed.
     void load_project_done(const std::string& path);
 
     // A on REPAIR_SONG from LOAD: load `repairPendingPath` with its damage fixed, unsaved.

@@ -214,7 +214,7 @@ inline std::string collected_media_path(const std::string& path) {
 struct MediaRoots {
     std::string baseDir;        // a relative path joins onto it first
     std::string appRoot;        // this install's app folder — where a foreign absolute path is re-rooted
-    std::string projectDir;     // the opened .ptp's folder — a collected song's own copies
+    std::string projectDir;     // the opened .twx's folder — a collected song's own copies
     std::string collectedDir;   // Songs/<project name> — COLLECT's copies, when the originals are gone
 };
 

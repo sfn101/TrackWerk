@@ -5,7 +5,6 @@
 #include "studio/synth.h"
 #include "songcore/chords.h"
 #include "songcore/timing.h"
-#include "songcore/pocket_tracker_import.h"
 
 #include <algorithm>
 #include <cmath>
@@ -93,16 +92,13 @@ bool SongcoreHost::push_project(const std::string& blob, bool repair) {
         projectRepairable_ = true;
         return false;
     }
-    // parse_project and normalize_and_migrate below fix each one.
+    // parse_project and normalize_project below fix each one.
     for (const std::string& why : damages) std::fprintf(stderr, "repaired: %s\n", why.c_str());
     repairCount_    = static_cast<int>(damages.size());
     projectDamaged_ = false;
 
     Project parsed = parse_project(j);
-    normalize_and_migrate(parsed);   // pool repair + v0→1 table-volume migration
-    convert_pocket_tracker_song(j, parsed);   // only a file with neither minReader nor kidBunkaStudio
-    if (parsed.fromPocketTracker)
-        std::fprintf(stderr, "PocketTracker song converted\n%s", parsed.pocketTrackerReport.c_str());
+    normalize_project(parsed);
     if (engine_) engine_->local_wav_source().close();
     project_ = std::move(parsed);
     clear_master_maximum();

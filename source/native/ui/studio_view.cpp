@@ -15,6 +15,7 @@
 #include "ui/studio_workspace.h"
 #include "studio/synth.h"
 #include "studio/synth_groups.h"
+#include "studio/folder_synth.h"
 #include "studio/rack.h"
 #include "studio/punch.h"
 #include "ui/modules/theme_editor.h"
@@ -616,13 +617,14 @@ void synth_page(Canvas& c,const AppState& s){
   };
   choice(100,1,"SYNTH MODEL",synth->name,130);
   synth_diagram(c,s.studioModel,430,107,t.rowCursor,&s);
-  choice(137,kStudioEngineRow,synth->picker,studio::engine_name(s.studioModel),228);
+  choice(137,kStudioEngineRow,synth->picker,std::string(studio::engine_name(s.studioModel))+studio::extra_mark(s.studioModel),228);
  }else{
  studio_card(c,180,100,444,70,t,s.studioRow==1);
  label(c,"SYNTH MODEL",194,108,t.textParam,132);
  label(c,"A: Choose",527,108,s.studioRow==1?t.rowCursor:t.textParam,86);
- label(c,studio::model_name(s.studioModel),194,128,t.textValue,322,20);
- label(c,studio::is_gravity_model(s.studioModel)?gravity_description(s.studioModel):model_blurb(s.studioModel)?model_blurb(s.studioModel):studio::synth_group_name(studio::synth_group(s.studioModel)),194,153,t.textParam,316);
+ label(c,std::string(studio::model_name(s.studioModel))+studio::extra_mark(s.studioModel),194,128,t.textValue,322,20);
+ const char* missing=studio::folder_missing(s.studioModel);   // a data or ROM synth without its file
+ label(c,missing?missing:studio::is_gravity_model(s.studioModel)?gravity_description(s.studioModel):model_blurb(s.studioModel)?model_blurb(s.studioModel):studio::synth_group_name(studio::synth_group(s.studioModel)),194,153,t.textParam,316);
  synth_diagram(c,s.studioModel,526,134,t.rowCursor,&s);
  }
 
@@ -794,7 +796,7 @@ void engine_list(Canvas& c,const AppState& s,const Theme& t){
   const int id=engines[lines[n]];
   const bool focus=lines[n]==item;
   if(focus){c.panel_rect(22,y,596,rowH-2,mix(t.rowEvery4th,t.rowCursor,.15f),t.rowCursor,4);c.mark_cursor(22,y,596,rowH-2);}
-  label(c,studio::engine_name(id),44,y+4,focus?t.rowCursor:t.textValue,330,14);
+  label(c,std::string(studio::engine_name(id))+studio::extra_mark(id),44,y+4,focus?t.rowCursor:t.textValue,330,14);
   if(id==s.studioModel)label(c,"CURRENT",430,y+5,t.textParam,75,12);
   label(c,studio::engine_cpu_name(studio::multi_engine_item(id)->cpu),548,y+5,t.textParam,62,12);
  }
@@ -848,7 +850,7 @@ void synth_picker_page(Canvas& c,const AppState& s){
    const bool focus=i==picker.item;
    if(focus){c.panel_rect(modelX+6,y,410,25,mix(t.rowEvery4th,t.rowCursor,.15f),t.rowCursor,4);c.mark_cursor(modelX+6,y,410,25);}
    const auto* synth=studio::multi_engine_of(id);
-   label(c,id==kSampleGranularModel?"Sample Granular":synth?synth->name:studio::model_name(id),modelX+20,y+5,focus?t.rowCursor:t.textValue,307,14);
+   label(c,id==kSampleGranularModel?"Sample Granular":synth?std::string(synth->name):std::string(studio::model_name(id))+studio::extra_mark(id),modelX+20,y+5,focus?t.rowCursor:t.textValue,307,14);
    if(id==active)label(c,"CURRENT",modelX+338,y+6,t.textParam,65,12);
   }
   c.mark_scroll(20+16*picker.group,modelX+6,161,410,visible*27,first*27);   // one family's models slide

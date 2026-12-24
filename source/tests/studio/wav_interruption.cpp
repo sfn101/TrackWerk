@@ -157,7 +157,7 @@ void interrupt_between_rescue_and_publish(const fs::path& root) {
     // The backup is moved aside only after the publish: interrupted before it, it is still where
     // the load finds it.
     assert(!fs::exists(s.wav) && file_bytes(backup) == original && !fs::exists(rescue));
-    const auto project = root / "Test.ptp";
+    const auto project = root / "Test.twx";
     std::ofstream(project) << songcore::serialize_project(s.host.project());
     assert(s.host.load_project_file(project.string(), root.string()));
     assert(s.host.last_media_load().loaded == 1 && file_bytes(s.wav) == original && !fs::exists(backup));
@@ -172,7 +172,7 @@ void false_wav_signature(const fs::path& root) {
     const auto portable = root / "portable";
     assert(fs::create_directories(portable));
     const auto target = portable / "take.wav";
-    const auto projectFile = portable / "Portable.ptp";
+    const auto projectFile = portable / "Portable.twx";
     const auto wrongPath = app / "Samples" / "take.wav";
     const fs::path backup = wrongPath.string() + ".ptbak";
     assert(songcore::write_wav(target.string(), std::vector<float>(512, 0.25f), {}, 24000, {}, 1));

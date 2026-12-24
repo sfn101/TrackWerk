@@ -26,7 +26,7 @@ struct Capture : IMidiConsumer {
 };
 void project_checks() {
     for (const auto& value : {json(0),json(-12),json(1000000),json(INT_MAX),json(INT_MIN)}) {
-        auto p = parse_project(json{{"tempo",value}}); normalize_and_migrate(p);
+        auto p = parse_project(json{{"tempo",value}}); normalize_project(p);
         assert(p.tempo >= 20 && p.tempo <= 999);
         p.tracks[0].chainRefs = {0}; p.chains[0].phraseRefs[0] = 0;
         p.phrases[0].steps[0].note = Note::C4();
@@ -45,7 +45,7 @@ void project_checks() {
         auto rows = json::array();
         for (int i=0;i<n;++i) rows.push_back({{"note",{{"pitch",0},{"octave",4}}}});
         auto p = parse_project(json{{"phrases",json::array({{{"steps",rows}}})}});
-        normalize_and_migrate(p); assert(p.phrases[0].steps.size() == PHRASE_ROWS);
+        normalize_project(p); assert(p.phrases[0].steps.size() == PHRASE_ROWS);
         p.tracks[0].chainRefs={0}; p.chains[0].phraseRefs[0]=0;
         Capture c; MidiRouter router(&c); Sequencer seq(router,p,48000);
         const auto length=16 * frames_per_step(p.tempo,48000);
@@ -56,7 +56,7 @@ void project_checks() {
         assert(shortSeq.scheduleSongRowRange(0,0,nullptr)==length && empty.notes==0);
     }
     auto p = parse_project(json{{"grooves",json::array({{{"steps",json::array({-5,0,12,999,-1})}}})}});
-    normalize_and_migrate(p); assert(p.grooves[0].steps[0]==-1);
+    normalize_project(p); assert(p.grooves[0].steps[0]==-1);
     assert(p.grooves[0].steps[1]==0 && p.grooves[0].steps[3]==255);
     for(int tempo : {INT_MIN,0,1,20,120,999,1000000,INT_MAX})
         for(int rate : {-1,0,1,44100,48000,96000}) assert(frames_per_step(tempo,rate)>0);
@@ -67,9 +67,9 @@ void project_checks() {
     Groove g; g.steps={0,12,-1};
     assert(groove_step_duration(g,0,6000)==0 && groove_step_duration(g,1,6000)==6000);
     g.steps={-9,12,-1}; assert(groove_step_duration(g,0,6000)==0);
-    auto initial=make_default_project();normalize_and_migrate(initial);
+    auto initial=make_default_project();normalize_project(initial);
     const auto valid=serialize_project(initial);
-    auto loaded=parse_project(json::parse(valid));normalize_and_migrate(loaded);
+    auto loaded=parse_project(json::parse(valid));normalize_project(loaded);
     assert(serialize_project(loaded)==valid);  // valid documents are not rewritten differently
     for(int id : {-1,7,128,5000000}) {
         auto broken=make_default_project();broken.instruments[3].id=id;

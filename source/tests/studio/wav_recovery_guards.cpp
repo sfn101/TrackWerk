@@ -24,7 +24,7 @@ void invalid_backup_shadows_project_wav(const fs::path& root) {
     s.host.set_app_root(app.string());
     const auto portable = root / "portable";
     assert(fs::create_directories(portable));
-    const auto projectFile = portable / "Portable.ptp";
+    const auto projectFile = portable / "Portable.twx";
     const auto projectWav = portable / "take.wav";
     const auto appWav = app / "Samples" / "take.wav";
     const fs::path backup = appWav.string() + ".ptbak";

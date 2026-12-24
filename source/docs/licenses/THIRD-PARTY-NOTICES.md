@@ -529,7 +529,7 @@ regardless — the same rule every vendored component follows.
 
 ## nlohmann/json — MIT
 
-Used for: parsing `.ptp` / `.pti` project and instrument JSON (`native/vendor/nlohmann/json.hpp`,
+Used for: parsing `.twx` / `.pti` project and instrument JSON (`native/vendor/nlohmann/json.hpp`,
 v3.11.3). Copyright (c) 2013-2022 Niels Lohmann. `SPDX-License-Identifier: MIT` is carried
 throughout the header; MIT text as above.
 

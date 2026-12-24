@@ -328,7 +328,7 @@ int load_sample_file(Engine& engine, int instrumentId, const std::string& path) 
 
 // Load every instrument's media and fill the Routing: each sample's rate ratio and SoundFont slot.
 // ⚠️ The ratio is keyed by `instrument.id` but read by `sampleId`; they coincide in every factory project.
-// ⚠️ A WAV's `cue ` chunk REPLACES the .ptp's slice markers (hence the non-const `project`).
+// ⚠️ A WAV's `cue ` chunk REPLACES the .twx's slice markers (hence the non-const `project`).
 template <typename Engine>
 MediaLoadResult load_project_media(Engine& engine, Project& project, const MediaRoots& roots,
                                    Routing& routing) {

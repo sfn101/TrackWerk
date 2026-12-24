@@ -30,7 +30,7 @@ Everything lives in the port's own `data/` folder, on the SD card:
 
 ```
 ports/pockettracker/data/
-├── Projects/      your songs (.ptp)
+├── Projects/      your songs (.twx)
 ├── Samples/       .wav .mp3 .flac .ogg .opus
 ├── Soundfonts/    .sf2
 ├── Themes/        colour themes (.ptt)

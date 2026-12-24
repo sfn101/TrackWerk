@@ -27,7 +27,7 @@ void project_recovery(const fs::path& root) {
     const auto original = file_bytes(s.wav);
     const fs::path localBackup = s.wav.string() + ".ptbak";
     fs::rename(s.wav, localBackup);
-    auto result = openProject(root / "local.ptp", s.wav);
+    auto result = openProject(root / "local.twx", s.wav);
     assert(result.failed == 0 && result.loaded == 1);
     assert(file_bytes(s.wav) == original && !fs::exists(localBackup));
 
@@ -35,7 +35,7 @@ void project_recovery(const fs::path& root) {
     fs::create_directories(external.parent_path());
     const fs::path externalBackup = external.string() + ".ptbak";
     fs::copy_file(s.wav, externalBackup);
-    result = openProject(root / "external.ptp", external);
+    result = openProject(root / "external.twx", external);
     assert(result.failed == 0 && result.loaded == 1);
     assert(file_bytes(external) == original && !fs::exists(externalBackup));
     std::cout << "Project reopen: backups in the app root and at an external Samples/ path both restored\n";

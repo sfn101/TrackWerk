@@ -17,7 +17,7 @@ class StdFileSystem : public FileSystem {
     // `root` holds the app folders, created on first use.
     explicit StdFileSystem(std::string root) : StdFileSystem(root, root) {}
 
-    // `private_root` holds settings.json, template.ptp and autosave.ptp. They differ on Android only,
+    // `private_root` holds settings.json, template.twx and autosave.twx. They differ on Android only,
     // where the media tree may be unreadable at boot. config.json stays under `root`: the user edits it.
     StdFileSystem(std::string root, std::string private_root)
         : root_(std::move(root)), privateRoot_(std::move(private_root)) {}
@@ -40,10 +40,10 @@ class StdFileSystem : public FileSystem {
     std::string songs_directory() override       { return ensure_dir(songcore::SONGS_FOLDER); }
 
     // ── The app's own files, beside the folders — never inside one the browser lists ─────────────
-    std::string template_project_path() override { return privateRoot_ + "/template.ptp"; }
+    std::string template_project_path() override { return privateRoot_ + "/template.twx"; }
     std::string settings_path() override         { return privateRoot_ + "/settings.json"; }
     std::string config_path() override           { return root_ + "/config.json"; }
-    std::string autosave_file_path() override    { return privateRoot_ + "/autosave.ptp"; }
+    std::string autosave_file_path() override    { return privateRoot_ + "/autosave.twx"; }
 
     // ── Reading ─────────────────────────────────────────────────────────────────────────────────
     bool read_file(const std::string& path, std::string& out) override;

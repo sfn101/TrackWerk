@@ -9,7 +9,7 @@
 
 namespace studio::granular::step {
 
-// Stable values saved in .ptp FX cells. Do not reuse these IDs for other effects.
+// Stable values saved in .twx FX cells. Do not reuse these IDs for other effects.
 inline constexpr int kFirstFx = 0x60;
 enum Field : uint8_t {
     Position, Size, Density, Spray, Pitch, PitchSpray, Scan, Freeze,

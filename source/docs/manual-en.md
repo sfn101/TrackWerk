@@ -47,7 +47,7 @@ PocketTracker is a sample-based music tracker for Android handhelds and budget A
 
 **New to trackers?** A tracker is a music sequencer where notes are arranged in a grid, with time flowing downward. Each row is a step, each column carries a parameter (note, instrument, volume, effect). Songs are built by chaining together short patterns called **phrases**, grouped into **chains**, arranged in a **song**. Think of it as building music from small, reusable blocks.
 
-PocketTracker stores everything in a single project file (`.ptp`). Sounds come from standard `.wav` files or **SoundFont (SF2 / SF3)** files that you load yourself — there are no bundled samples.
+TrackWerk DX stores everything in a single project file (`.twx`). Sounds come from standard `.wav` files or **SoundFont (SF2 / SF3)** files that you load yourself — there are no bundled samples.
 
 ### Minimum requirements
 
@@ -118,7 +118,7 @@ PocketTracker has no bundled default samples — all instrument slots start empt
 
 Below, `<home>` is the folder you chose above.
 
-Projects are saved as `.ptp` files in:
+Projects are saved as `.twx` files in:
 
 ```
 <home>/Projects/
@@ -1870,9 +1870,9 @@ Navigate here: **R+UP** from SONG or CHAIN.
 
 | Row | Action |
 |---|---|
-| SAVE | Save the song as `<NAME>.ptp`. A song opened from a file saves back into that file's folder; a new, recovered or imported song goes to `Projects/`. If that folder can't be written (read-only, or no permission on Android) it saves in `Projects/` and says `FOLDER READ-ONLY: SAVED IN PROJECTS`. If that file belongs to another song (two songs with the same name), choose REPLACE, NEW COPY (`<NAME>_2`) or CANCEL; the cursor starts on CANCEL. Whatever SAVE replaces is first kept in `<home>/Backups/<NAME>_bak1.ptp` (the last five versions: `_bak1` is the newest); to go back, copy one into `Projects/` and rename it. If the song's file is held by another program (OneDrive or a virus scanner on Windows), the file is left untouched and the song is saved beside it as `<NAME>-backup.ptp`, with `FILE LOCKED: SAVED AS <NAME>-backup.ptp`; load it from LOAD like any song. A later locked save never replaces that backup: it writes `<NAME>-backup-2.ptp`, then `-backup-3`, and so on. |
+| SAVE | Save the song as `<NAME>.twx`. A song opened from a file saves back into that file's folder; a new, recovered or imported song goes to `Projects/`. If that folder can't be written (read-only, or no permission on Android) it saves in `Projects/` and says `FOLDER READ-ONLY: SAVED IN PROJECTS`. If that file belongs to another song (two songs with the same name), choose REPLACE, NEW COPY (`<NAME>_2`) or CANCEL; the cursor starts on CANCEL. Whatever SAVE replaces is first kept in `<home>/Backups/<NAME>_bak1.twx` (the last five versions: `_bak1` is the newest); to go back, copy one into `Projects/` and rename it. If the song's file is held by another program (OneDrive or a virus scanner on Windows), the file is left untouched and the song is saved beside it as `<NAME>-backup.twx`, with `FILE LOCKED: SAVED AS <NAME>-backup.twx`; load it from LOAD like any song. A later locked save never replaces that backup: it writes `<NAME>-backup-2.twx`, then `-backup-3`, and so on. |
 | COPY | Save as: save the song under a new name and keep the old file. The keyboard opens on `<NAME>-COPY` (`-COPY-2`, `-COPY-3`… if that is taken too). START saves it beside the old file, and the copy becomes the open song: its NAME changes and the next SAVE writes to the copy. A name you type that is already in use asks `SONG EXISTS - OVERWRITE?` again; it is never numbered for you. SELECT + B cancels and nothing changes. |
-| LOAD | Open file browser to load a project. With unsaved changes, **LOAD PROJECT?** asks first: A opens the browser, B keeps your work. A damaged song asks `FILE DAMAGED - REPAIR?` (see below). A PocketTracker song is converted as it opens (see [Opening PocketTracker songs](#opening-pockettracker-songs)). |
+| LOAD | Open file browser to load a project. With unsaved changes, **LOAD PROJECT?** asks first: A opens the browser, B keeps your work. A damaged song asks `FILE DAMAGED - REPAIR?` (see below). Only `.twx` songs (and M8 `.m8s` files) are listed. |
 | COLLECT | Copy the song and every sample and SoundFont it plays into `<home>/Songs/ProjectName/`. Move or share that folder and the song opens anywhere. If the folder is already there, choose REPLACE, NEW COPY (`ProjectName_2`) or CANCEL. Two different samples with the same file name are both kept, the second as `kick_2.wav`. |
 | EXPORT — MIX | Open the RENDER panel, set to a stereo WAV (offline, faster than real-time). |
 | EXPORT — STEMS | Open the RENDER panel, set to one stereo WAV stem per active track, plus reverb and delay send returns. |
@@ -1896,17 +1896,6 @@ A file that is not a readable song at all (not valid JSON) can't be repaired and
 **Songs from a newer TrackWerk.** A song saved by a newer TrackWerk that holds things this version doesn't know is not loaded, because saving it here would lose them. The status says `MADE WITH TRACKWERK 1.3.0 - UPDATE TO OPEN` (the version that saved it), or `MADE WITH A NEWER TRACKWERK` when the file doesn't say. The open song stays as it was, and the file is never changed. Update TrackWerk to open it. The same happens to a recovery file from a newer TrackWerk at RESUME: it isn't loaded and isn't deleted.
 
 WAV exports are saved to `<home>/Renders/` — `<home>` being PocketTracker's home folder (section 2) — with auto-incremented filenames (`ProjectName_0001.wav`). Stems are written to a per-project subfolder — `Renders/ProjectName/ProjectName_1.wav`, `_2.wav`, … — plus `_reverb.wav` / `_delay.wav` when those sends are in use.
-
-### Opening PocketTracker songs
-
-LOAD opens songs saved by PocketTracker as well as TrackWerk ones. The app tells them apart by what the file holds: a TrackWerk DX song records the oldest version that can read it, an upstream TrackWerk song has a Studio section, and a file with neither is taken as PocketTracker's and converted as it opens:
-
-- Their LEG command becomes ours (they store it under the number our PRB uses).
-- A DETUNE from a newer PocketTracker (one semitone either way, 1/128 steps) becomes the nearest of our 1/16 steps; ROOT stays as it is.
-- FILTER LD, K35 and NT are the same filters here.
-- What this app can't play (their MACRO and FM instrument types, TMB and CLR, their envelopes timed in milliseconds) is left at our defaults and listed in `Import Reports/<NAME>.txt`. The status says `POCKETTRACKER SONG - SEE IMPORT REPORT`, or `POCKETTRACKER SONG CONVERTED` when everything carried over.
-
-The conversion is only in memory: the file on the card isn't touched. The first SAVE asks `SAVE AS TRACKWERK DX SONG?`, because PocketTracker can't fully read a song saved here. A saves it; B saves nothing (`NOT SAVED`), and COPY saves it under a new name so the PocketTracker file stays as it was. Songs from TrackWerk and upstream TrackWerk open exactly as before.
 
 ### The RENDER panel
 
@@ -1951,7 +1940,7 @@ The SETTINGS screen is opened from the PROJECT screen (cursor on SETTINGS row, p
 The rows stand in six sections: SCREEN, SOUND, EDITING, LOOK, FILES and HELP. A name too long for its row
 (a sound driver, a theme) scrolls while the cursor is on it, unless MOTION is OFF.
 
-All value rows are edited with **A + D-pad**. A single **A** press is reserved for the three action rows: APPEARANCE (opens the Appearance page), THEME (opens the editor) and TEMPLATE (SAVE / CLEAR).
+All value rows are edited with **A + D-pad**. A single **A** press is reserved for the four action rows: APPEARANCE (opens the Appearance page), THEME (opens the editor), EXTRA SYNTHS (opens the list) and TEMPLATE (SAVE / CLEAR).
 
 | Setting | Options | Description |
 |---|---|---|
@@ -1976,6 +1965,7 @@ All value rows are edited with **A + D-pad**. A single **A** press is reserved f
 | APPEARANCE | PALETTE / FONT > | Press **A** to open the Appearance page. **B** returns to SETTINGS. |
 | MOTION | OFF / CALM / SHOW | **OFF**: nothing moves but data (meters, scope, the playing row). **CALM** (default): short moves that show what changed: the cursor glides, a list slides, a new page is pushed in from the side you moved to. **SHOW**: also the Scene animations, the intro at start and the demo when the app is left alone. |
 | THEME | theme name > | Shows the current theme name. Press A to open the THEME EDITOR. |
+| EXTRA SYNTHS | n ADDED > | Press **A** for the synths kept out of the Studio's picker, to add or remove them (see *Extra synths* in the Studio appendix). |
 | TEMPLATE | SAVE / CLEAR | SAVE stores the current project as a template for new projects. CLEAR removes the saved template. |
 | ABXY | AUTO / XBOX / NINTENDO | Which face button your controller has **printed** A. Appears only while a controller is attached. **AUTO** trusts the controller and is right for a handheld's built-in pad and for a real Switch pad. Use **NINTENDO** if A is the right-hand button but the app reads it as B - common with 8BitDo pads in XInput mode, which report themselves as Xbox controllers. **XBOX** = A is the bottom button. Keyboard keys are never affected. |
 | RESUME | ASK / AUTO | What happens to unsaved work after the app is killed in the background. **ASK** shows a "RECOVER WORK?" prompt on the next launch; **AUTO** silently restores the autosave (a damaged recovery file asks `FILE DAMAGED - REPAIR?` in both cases) (use on ROMs that kill the app when backgrounded, e.g. Miyoo Flip / Ayaneo). |
@@ -2507,8 +2497,6 @@ ticks, on PSL's scale.
   to glide or carry on; a slide is sent as pitch bend, scaled to the instrument's BEND. CHD and LEG on one
   row cannot both act there: the leftmost does, and the other is drawn dimmed.
 - In a phrase only. The MIDI file export writes it as a plain note.
-- PocketTracker saves LEG under another number; a PocketTracker song is converted when it is opened
-  (see [Opening PocketTracker songs](#opening-pockettracker-songs)).
 
 ---
 
@@ -3142,7 +3130,7 @@ active one.
 
 ### Project files
 
-- Format: `.ptp` (JSON with version field; old projects are migrated automatically on load)
+- Format: `.twx` (JSON with a version field; `.ptp` songs from earlier builds do not open)
 - Every song, instrument, scale, groove and Studio or Grain preset records the TrackWerk version that
   saved it. A file from a newer TrackWerk that this version can't open safely is refused with
   `MADE WITH TRACKWERK <version> - UPDATE TO OPEN` (or `MADE WITH A NEWER TRACKWERK`), and is left as it was.
@@ -4020,7 +4008,15 @@ A bar length is counted at the song's tempo, and every take stops at 60 seconds.
 
 Choosing one of them in the model picker loads its home engine and opens its presets, as for any synth. Choosing the synth the slot already uses keeps its engine. On the engine row, **A + LEFT/RIGHT** steps one engine and **A** opens the full list: a header for each type of sound, the lightest engine first under each, UP/DOWN to move, **A + UP/DOWN** for a page, **hold L** to listen, **A** to use it, **B** to go back. **A new engine loads its first preset**, because the three macros mean something else on each engine. The word on the right is what one voice asks of the processor, compared with PLAITS' virtual analog: **LIGHT** (up to about twice as much), **MID** (up to three and a half times) or **HEAVY** (more). On a small handheld, prefer LIGHT engines for chords. The song stores the engine itself, so songs made before this list sound the same and open on their engine.
 
-**Extra synths.** 31 synths that overlap others or are niche (the DX banks inside Plaits, FM SYSEX, YM2151, OPLL, D500, JX10, CROAKER and others) are not offered in the app's picker; the Synth Lab lists them under **EXTRA SYNTHS**. A song that uses one still opens and plays. A step to add an extra synth to the app is planned, not built yet.
+### Extra synths
+
+31 synths that overlap others or are niche (the DX banks inside Plaits, FM SYSEX, YM2151, OPLL, D500, JX10, CROAKER and others) are kept out of the picker until you add them. A song that uses one always opens and plays it.
+
+- **Add or remove one in the app:** SETTINGS → EXTRA SYNTHS → **A** lists every extra with its group. UP/DOWN chooses, LEFT/RIGHT jumps a page, **A** adds or removes, **B** closes.
+- **Add or remove one in the Synth Lab (computer builds):** open the synth under **EXTRA SYNTHS** and press **ADD TO APP** or **REMOVE FROM APP**. Close TrackWerk first: a running app writes its own list over the change.
+- An added extra shows in its own purpose group (an engine in its synth's engine list), with a small **+** after its name. A slot that already uses an extra you haven't added shows it with the **+** too, and it leaves the list when you choose another synth.
+- The list is saved in `settings.json` in TrackWerk's data folder, so on Android it is changed on the SETTINGS screen.
+- Extras that need a data or ROM file are silent without it, and the Studio says which file is missing.
 
 **MELLOTRON and D500 (your own data files).** Neither ships any recording. MELLOTRON plays `Sounds/Built-in/mellotron-tapes.bin` and D500 plays `Sounds/Built-in/d500-data.bin` in TrackWerk's data folder; `make-tapes.py` and `make-data.py`, in the source tree's `native/studio/synths/mellotron/` and `d500/`, make them on a PC. TrackWerk reads them when it starts. Without its file the synth is silent and SELECT's help says which file is needed.
 
@@ -4129,7 +4125,7 @@ points to where the manual explains it in full.
   share with older ones.
 - **Damaged songs can be repaired** on request (`FILE DAMAGED - REPAIR?`).
 - **Safe saving:** the last five versions in `Backups/`, a locked file left alone and saved beside it as
-  `NAME-backup.ptp`, a read-only folder falling back to `Projects/`.
+  `NAME-backup.twx`, a read-only folder falling back to `Projects/`.
 - **COPY** saves the song under a new name and keeps the old file. See [PROJECT Screen](#19-project-screen).
 
 ### Song

@@ -92,6 +92,7 @@ void TrackerLayout::draw(Canvas& c, const AppState& s) {
     draw_loading_strip(c, s.loading, s.theme);
     draw_live_resample_indicator(c,s);
     // Last: it is reachable from Studio too, which does not draw the editor's overlays.
+    draw_extra_synths(c, s.extraSynths, s.settings.extraSynths, s.theme);
     draw_audio_drivers(c, s.audioDrivers, s.theme);
 }
 

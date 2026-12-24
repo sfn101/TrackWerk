@@ -132,6 +132,9 @@ struct SettingsValues {
     std::vector<std::string> soundRecent;
     int soundPreviewLevel = 100;
 
+    // EXTRA SYNTHS added to the app's lists (model numbers; studio/synth_groups.h). Saved only when there is one.
+    std::vector<int> extraSynths;
+
     // NAV = POOL / SONG. POOL: B+LEFT/RIGHT scroll the chain and phrase pools; SONG: B+D-pad walks
     // the arrangement. ⚠️ This default reaches existing installs.
     bool navSongRelative = true;

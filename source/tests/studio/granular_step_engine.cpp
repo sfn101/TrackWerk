@@ -201,7 +201,7 @@ void resets_and_render(const std::string& wav) {
 void real_tracker_and_project(const std::string& wav) {
     Fixture f(wav);
     auto p = songcore::make_default_project();
-    songcore::normalize_and_migrate(p);
+    songcore::normalize_project(p);
     p.tempo = 120;
     auto& i = p.instruments[0];
     i.sampleFilePath = wav;
@@ -218,7 +218,7 @@ void real_tracker_and_project(const std::string& wav) {
     songcore::step_set_fx(rows[2], 1, g::code(g::Clear), 0);
     const auto saved = songcore::serialize_project(p);
     auto loaded = songcore::parse_project(songcore::json::parse(saved));
-    songcore::normalize_and_migrate(loaded);
+    songcore::normalize_project(loaded);
     assert(songcore::serialize_project(loaded) == saved);
     songcore::Routing routing;
     routing.reset();
@@ -237,7 +237,7 @@ void real_tracker_and_project(const std::string& wav) {
     assert(!third.frozen && third.scanSourceFrame > third.sourceFrames * .3);
     assert(third.renderedFrames > second.renderedFrames && second.renderedFrames > first.renderedFrames);
     assert(songcore::serialize_project(p) == saved);
-    std::cout << "PASS real tracker→EngineConsumer→PCM path; Gxx .ptp roundtrip and unchanged authored preset\n";
+    std::cout << "PASS real tracker→EngineConsumer→PCM path; Gxx .twx roundtrip and unchanged authored preset\n";
 }
 }
 

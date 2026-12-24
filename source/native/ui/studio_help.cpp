@@ -216,7 +216,7 @@ StudioHelpContent studio_help_quick_content(const AppState& s) {
                 return {"Multi-engine synths", {"One synth each, made of many engines", "A  Choose    Then pick its engine on the row under SYNTH MODEL",
                     "Left / Right  Group    Up / Down  Synth    Hold L  Audition"}};
             return {"Synth models",
-                {"Left / Right  Group    Up / Down  Synth", "Hold L  Audition as you browse",
+                {"Left / Right  Group    Up / Down  Synth", "Hold L  Audition    +  an EXTRA SYNTH",
                  "A  Choose the highlighted item    B  Return to Synth"}};
         }
         if (sample_granular_studio(s)) {
@@ -368,6 +368,8 @@ StudioHelpContent studio_help_content(const AppState& s,int topic,int page) {
             if(studio::folder_registered(s.studioModel)&&!studio::folder_synth(s.studioModel))
                 v.insert(v.begin()+1,"MISSING SYNTH: this build lacks that added synth. It plays silence; the song keeps it.");
             if(const char* why=studio::folder_missing(s.studioModel))v.insert(v.begin()+1,why);
+            if(studio::synth_is_extra(s.studioModel))
+                v.insert(v.begin()+1,"+ means EXTRA SYNTH: listed once added in SETTINGS > EXTRA SYNTHS. Songs always play it.");
             if(control>=0&&control<count)v.push_back(control_hint(studio_synth_control_label(s,control),s.studioModel));
             for(int i=0;i<count;++i)v.push_back((i==control?"> ":"  ")+studio_synth_control_label(s,i)+" = "+studio_synth_control_value(s,i));
             break;}

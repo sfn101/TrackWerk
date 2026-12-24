@@ -63,6 +63,7 @@
 #include "songcore/effects.h"
 #include "ui/synth_visuals.h"
 #include "ui/project_actions.h"
+#include "ui/settings_store.h"
 #include "ui/std_filesystem.h"
 
 // Last: <windows.h> macros (DELETE and friends) break the UI headers above.
@@ -1063,7 +1064,7 @@ struct Lab {
         if (chordSlot < 0) { out.push_back(midi); return out; }
         const int value = (chordSlot << 4) | voicing;
         int semis[songcore::CHORD_MAX_NOTES];
-        const int n = songcore::chord_notes(value, midi, nullptr, 0, semis);
+        const int n = songcore::chord_notes(songcore::chord_shape(songcore::Chord(chordSlot)), value, midi, nullptr, 0, semis);
         for (int i = 0; i < n; ++i) if (midi + semis[i] >= 0 && midi + semis[i] < 128) out.push_back(midi + semis[i]);
         return out;
     }
@@ -2295,7 +2296,7 @@ void synth_list(Lab& lab) {
     std::vector<Entry> entries;
     for (const Merged& g : studio::kMultiEngineSynths) entries.push_back({kMulti, g.home});
     for (int m : models)
-        if (!merged_of(m) || studio::synth_is_extra(m)) entries.push_back({studio::synth_group(m), m});
+        if (!merged_of(m) || studio::synth_is_extra(m)) entries.push_back({studio::synth_is_extra(m) ? studio::kGroupExtra : studio::synth_group(m), m});
     auto range = [&](const Entry& en, float* lo, float* hi) {   // a merged entry's cheapest and dearest engine
         *lo = 1e9f; *hi = -1.f;
         for (int e : en.group == kMulti ? engines_of(en.model) : std::vector<int>{en.model}) {
@@ -2555,6 +2556,7 @@ void synth_folders_window(Lab& lab) {
             else ImGui::TextColored(ImVec4(1.f, .75f, .3f, 1), "LAB ONLY");
             ImGui::TableNextColumn();
             if (moved.count(f.name)) ImGui::TextDisabled("rebuild to use");
+            else if (studio::synth_is_extra(f.number)) ImGui::TextDisabled("EXTRA: add on its page");
             else {
                 ImGui::PushStyleColor(ImGuiCol_Button, f.inApp ? ImVec4(.6f, .38f, .1f, 1) : ImVec4(.1f, .55f, .28f, 1));
                 if (ImGui::SmallButton(f.inApp ? "Move out of app" : "Move into app")) {
@@ -2727,6 +2729,27 @@ void dx7_voice_editor(Lab& lab, const Slot& s) {
     }
 }
 
+// An extra synth's page: put it in TrackWerk's lists or take it out (the app's settings.json, "extraSynths").
+void extra_synth_button(Lab& lab, int model) {
+    static int shown = -1;
+    static bool added = false;
+    pt::ui::StdFileSystem files(pt::ui::default_app_root());
+    if (shown != model) {
+        shown = model;
+        const std::vector<int> list = pt::ui::read_extra_synths(files);
+        added = std::find(list.begin(), list.end(), model) != list.end();
+    }
+    if (ImGui::Button(added ? "REMOVE FROM APP" : "ADD TO APP")) {
+        if (pt::ui::write_extra_synth(files, model, !added)) {
+            added = !added;
+            lab.status = std::string(studio::model_name(model)) + (added ? " added to TrackWerk" : " removed from TrackWerk");
+        } else
+            lab.status = "Not saved: TrackWerk's settings.json could not be read or written";
+    }
+    text_tooltip("Whether TrackWerk's model picker lists this extra synth; songs that use it play either way. "
+                 "Close TrackWerk first: a running app writes its own list over this.");
+}
+
 void synth_page(Lab& lab) {
     Slot& s = lab.slot[lab.active];
     if (!s.isSynth) {
@@ -2739,6 +2762,7 @@ void synth_page(Lab& lab) {
     ImGui::SameLine();
     ImGui::TextDisabled("(model %d, %s, %s)", model, studio::synth_group_name(studio::synth_group(model)), family_of(model));
     if (const char* about = studio::synth_label(model)) ImGui::TextDisabled("%s", about);
+    if (studio::synth_is_extra(model)) extra_synth_button(lab, model);
     if (const std::string romMsg = lab.roms.message(model); !romMsg.empty()) {   // silent until its ROM set loads
         ImGui::TextColored(ImVec4(1.f, .45f, .35f, 1.f), "%s", romMsg.c_str());
         text_tooltip("This synth plays only from your own ROM files. Settings > ROMs shows its folder and each file found or missing.");
@@ -3980,11 +4004,11 @@ void piano(Lab& lab) {
     ImGui::SetNextItemWidth(220);
     // shortcut: main has CHD's 16 built-in chords; follow the song's chord banks once chord-editor merges.
     const std::string chordLabel = lab.chordSlot < 0 ? std::string("Single notes")
-        : fmt("CHD %X: %s", lab.chordSlot, songcore::chord_name(lab.chordSlot << 4));
+        : fmt("CHD %X: %s", lab.chordSlot, songcore::Chord(lab.chordSlot).name.c_str());
     if (ImGui::BeginCombo("Chord", chordLabel.c_str())) {
         if (ImGui::Selectable("Single notes", lab.chordSlot < 0)) lab.chordSlot = -1;
         for (int sl = 0; sl < 16; ++sl)
-            if (ImGui::Selectable(fmt("CHD %X: %s", sl, songcore::chord_name(sl << 4)).c_str(), sl == lab.chordSlot))
+            if (ImGui::Selectable(fmt("CHD %X: %s", sl, songcore::Chord(sl).name.c_str()).c_str(), sl == lab.chordSlot))
                 lab.chordSlot = sl;
         ImGui::EndCombo();
     }
@@ -4947,7 +4971,7 @@ bool check_sound_ref(Lab& lab, std::FILE* f, const std::string& root) {
     lab.active = 1;
     lab.pick_sound("check-missing-bank.sf2", 0, 73, abc, "Flute");
     const std::string song = songcore::serialize_project(lab.project());
-    lab.host->load_project_blob(song, root + "/SynthLab/check-sound.ptp", root + "/SynthLab");
+    lab.host->load_project_blob(song, root + "/SynthLab/check-sound.twx", root + "/SynthLab");
     lab.read_slot(1);
     const Instrument& i1 = lab.project().instruments[1];
     const bool songOk = lab.slot[1].isSound && lab.slot[1].missing && i1.soundfontPath && *i1.soundfontPath == "/@sounds/check-missing-bank.sf2" &&

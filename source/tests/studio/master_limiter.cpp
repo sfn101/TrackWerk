@@ -96,25 +96,23 @@ void classic_unchanged() {
 void song_files() {
     using namespace songcore;
     auto old = parse_project(json::parse("{\"version\":1,\"tempo\":120}"));
-    normalize_and_migrate(old);
+    normalize_project(old);
     check(old.limiterMode == 0, "a song without the field opens as CLASSIC");
     const json oldSaved = json::parse(serialize_project(old));
-    check(!oldSaved.contains("limiter") && oldSaved["version"] == 1 && oldSaved["minReader"] == 1,
-          "a CLASSIC song saves as format 1, with no field");
+    check(!oldSaved.contains("limiter") && oldSaved["version"] == 1 && !oldSaved.contains("minReader"),
+          "a CLASSIC song saves with no field");
 
     Project fresh;
     new_project(fresh);
     check(fresh.limiterMode == 1, "a new song starts on CLEAN");
     const std::string text = serialize_project(fresh);
     const json saved = json::parse(text);
-    check(saved.value("limiter", 0) == 1 && saved["version"] == 2 && saved["minReader"] == 2,
-          "a CLEAN song saves its field as format 2");
-    check(check_format(saved, FileFormat{1, 1}) == FormatCheck::TOO_NEW, "an older app refuses a CLEAN song");
-    check(check_format(oldSaved, FileFormat{1, 1}) == FormatCheck::OK, "an older app opens a CLASSIC song");
+    check(saved.value("limiter", 0) == 1 && saved["version"] == 1,
+          "a CLEAN song saves its field");
     auto back = parse_project(saved);
-    normalize_and_migrate(back);
+    normalize_project(back);
     check(back.limiterMode == 1 && serialize_project(back) == text, "CLEAN survives SAVE and LOAD");
-    auto junk = parse_project(json::parse("{\"version\":2,\"limiter\":77}"));
+    auto junk = parse_project(json::parse("{\"version\":1,\"limiter\":77}"));
     check(junk.limiterMode == 0, "an unknown limiter value opens as CLASSIC");
 }
 

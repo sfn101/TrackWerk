@@ -76,7 +76,7 @@ def fix(card,device,backup,apply=False):
         for rel in ['launch.sh']:
             q=p.parent/rel
             protected[str(q.relative_to(card))]=sha(q.read_bytes())
-    for name in ['config.json','settings.json','autosave.ptp','.factory-presets-pack.id']:
+    for name in ['config.json','settings.json','autosave.twx','.factory-presets-pack.id']:
         p=card/'TrackWerk'/name
         if p.is_file():protected[str(p.relative_to(card))]=sha(p.read_bytes())
     dbreports=[]

@@ -1,9 +1,9 @@
 #ifndef POCKETTRACKER_SONGCORE_PROJECT_IO_H
 #define POCKETTRACKER_SONGCORE_PROJECT_IO_H
 
-// .ptp / .pti: read with nlohmann/json (unknown keys ignored), written by a hand-rolled MINIFIED
+// .twx / .pti: read with nlohmann/json (unknown keys ignored), written by a hand-rolled MINIFIED
 // emitter — autosave rewrites the whole file every 3 s.
-// ⚠️ The golden .ptp files are pretty-printed by the ORIGINAL implementation; never regenerate them
+// ⚠️ The golden .twx files are pretty-printed by the ORIGINAL implementation; never regenerate them
 // from this emitter.
 // Output: keys in declaration order (model.h); a field equal to its default is omitted, except
 // fixed-size arrays and fields with no default; nulls omitted; enums by NAME. Legacy values
@@ -440,25 +440,17 @@ inline std::vector<T> parse_pool(const json& j, const char* k, F&& parse_elem) {
 
 }  // namespace detail
 
-// ─── File versions (specs/refuse-newer-files.md) ────────────────────────────────────────────────
-// `version` is the format that wrote a file, `minReader` the oldest format that can open it safely.
-// ⚠️ The rule for every later format change: raise minReader with version whenever losing the new
-// data would change how the file sounds, plays or is arranged (notes, commands, instruments, mixing,
-// tracks); raise only version for harmless data (view state, a remembered cursor). An older app never
-// carries data it does not know through SAVE.
-struct FileFormat { int version; int minReader; };
-// 2: PROJECT > LIMITER (specs/master-limiter.md). 3: PROJECT > INTERP (specs/sample-interpolation.md).
-// 4: the LEG command, commands switched off (R+B), FILTER LD/K35/NT (specs/pockettracker-imports.md).
-// A song still saves with the lowest format that holds it: see song_format().
-inline constexpr FileFormat SONG_FORMAT{4, 4};
-// 2: table rows with LEG or a command switched off, FILTER LD/K35/NT. A preset also saves with the
-// lowest format that holds it: see instrument_preset_format().
-inline constexpr FileFormat INSTRUMENT_FORMAT{2, 2};
-inline constexpr FileFormat SCALE_FORMAT{1, 1};
-inline constexpr FileFormat GROOVE_FORMAT{1, 1};
-inline constexpr FileFormat STUDIO_PRESET_FORMAT{1, 1};
-inline constexpr FileFormat GRAIN_PRESET_FORMAT{1, 1};
-inline constexpr FileFormat CHORD_FORMAT{1, 1};
+// ─── File versions (specs/twx-format-switch.md) ─────────────────────────────────────────────────
+// `version` is the format that wrote a file; a higher one than we know is refused, never damaged.
+// Raise it when losing new data would change how a file sounds, plays or is arranged.
+struct FileFormat { int version; };
+inline constexpr FileFormat SONG_FORMAT{1};        // .twx
+inline constexpr FileFormat INSTRUMENT_FORMAT{2};
+inline constexpr FileFormat SCALE_FORMAT{1};
+inline constexpr FileFormat GROOVE_FORMAT{1};
+inline constexpr FileFormat STUDIO_PRESET_FORMAT{1};
+inline constexpr FileFormat GRAIN_PRESET_FORMAT{1};
+inline constexpr FileFormat CHORD_FORMAT{1};
 inline constexpr double FORMAT_NUMBER_MAX = 1000000;
 
 // The TrackWerk version saved into every versioned file as "app". The shell sets it once at boot;
@@ -471,14 +463,13 @@ inline bool valid_format_number(const json& v) {
     return v.is_number_integer() && v.get<double>() >= 0 && v.get<double>() <= FORMAT_NUMBER_MAX;
 }
 
-// A missing `version` is 0 (an old file); a missing `minReader` is the `version`.
+// A missing `version` is accepted.
 inline FormatCheck check_format(const json& j, const FileFormat& supported) {
     if (!j.is_object()) return FormatCheck::DAMAGED;
-    const auto v = j.find("version"), m = j.find("minReader");
-    if ((v != j.end() && !valid_format_number(*v)) || (m != j.end() && !valid_format_number(*m)))
-        return FormatCheck::DAMAGED;
-    const int minReader = m != j.end() ? m->get<int>() : v != j.end() ? v->get<int>() : 0;
-    return minReader > supported.version ? FormatCheck::TOO_NEW : FormatCheck::OK;
+    const auto v = j.find("version");
+    if (v == j.end()) return FormatCheck::OK;
+    if (!valid_format_number(*v)) return FormatCheck::DAMAGED;
+    return v->get<int>() > supported.version ? FormatCheck::TOO_NEW : FormatCheck::OK;
 }
 
 // The refusal the screen shows for a TOO_NEW file. "app" is untrusted: shown only as a short version.
@@ -500,10 +491,9 @@ inline std::string newer_file_message(const std::string& text, const FileFormat&
     return check_format(j, supported) == FormatCheck::TOO_NEW ? too_new_message(j) : std::string();
 }
 
-// The two numbers and the app, for files written through nlohmann::json.
+// The number and the app, for files written through nlohmann::json.
 inline void stamp_format(json& j, const FileFormat& f) {
     j["version"]   = f.version;
-    j["minReader"] = f.minReader;
     if (!app_version().empty()) j["app"] = app_version();
 }
 
@@ -528,7 +518,7 @@ inline std::vector<std::string> project_damages(const json& j) {
         return it != j.end() && it->is_array() ? &*it : nullptr;
     };
     if (check_format(j, SONG_FORMAT) == FormatCheck::DAMAGED)
-        out.push_back("version or minReader is not a whole number from 0 to 1000000");
+        out.push_back("version is not a whole number from 0 to 1000000");
     if (bad(j, "tempo", 20, 999)) out.push_back("tempo " + j["tempo"].dump() + " outside 20..999");
     if (const json* a = pool("instruments"))
         for (size_t i = 0; i < a->size(); ++i) {
@@ -567,14 +557,11 @@ inline std::vector<std::string> project_damages(const json& j) {
     return out;
 }
 
-// Parse a decoded .ptp object into a Project (field defaults for anything missing). Pools are taken
+// Parse a decoded .twx object into a Project (field defaults for anything missing). Pools are taken
 // verbatim; normalize_project() repairs their sizes.
 inline Project parse_project(const json& j) {
     using namespace detail;
     Project p;  // scalar members hold their field defaults; pools start EMPTY
-    p.version         = get_int(j, "version", p.version);
-    // A repaired broken version is taken as this format's, not as an old file to migrate.
-    if (auto v = j.find("version"); v != j.end() && !valid_format_number(*v)) p.version = SONG_FORMAT.version;
     p.name           = get_str(j, "name", p.name);
     p.tempo           = bounded_tempo(get_int(j, "tempo", p.tempo));
     p.swing           = std::clamp(get_int(j, "swing", p.swing), 50, 75);
@@ -715,25 +702,9 @@ inline bool normalize_project(Project& p) {
     return true;
 }
 
-// Version 0 → 1: a table row volume of 0xFF meant "full"; it now means "no change", spelled -1.
-inline void migrate_project(Project& p) {
-    if (p.version < 1) {
-        for (auto& t : p.tables)
-            for (auto& r : t.rows)
-                if (r.volume == 0xFF) r.volume = -1;
-        p.version = 1;
-    }
-}
-
-// The full loader tail: normalize pools, then migrate. (decode is the caller's json::parse.)
-inline void normalize_and_migrate(Project& p) {
-    normalize_project(p);
-    migrate_project(p);
-}
-
 // ─── writer ─────────────────────────────────────────────────────────────────────────────────────
 
-// Same schema either way. No default: MINIFIED for .ptp/.pti, PRETTY for hand-editable .ptt themes.
+// Same schema either way. No default: MINIFIED for .twx/.pti, PRETTY for hand-editable .ptt themes.
 enum class JsonLayout { Minified, Pretty };
 
 // ⚠️ The JSON reader refuses the WHOLE file over one ill-formed byte, so a name with half a letter
@@ -854,7 +825,6 @@ private:
 // stamp_format, for files written through JsonWriter.
 inline void emit_format(JsonWriter& w, const FileFormat& f) {
     w.field_int("version", f.version);
-    w.field_int("minReader", f.minReader);
     if (!app_version().empty()) w.field_string("app", app_version());
 }
 
@@ -1138,41 +1108,13 @@ inline void emit_pool(JsonWriter& w, const char* key, const std::vector<T>& pool
 
 }  // namespace detail
 
-// The numbers a song is saved with: the lowest format that holds everything in it, so a song using
-// nothing newer still opens in older apps.
-namespace detail {
-// What format 4 (song) and 2 (instrument) added: older apps would play these wrongly or drop them.
-template <typename Row> bool row_needs_leg_format(const Row& r) {
-    constexpr int kLeg = 0x43;  // FX_LEG, songcore/effects.h
-    return r.fx1Type == kLeg || r.fx2Type == kLeg || r.fx3Type == kLeg ||
-           r.fx1Off || r.fx2Off || r.fx3Off;
-}
-inline bool instrument_needs_new_filter(const Instrument& ins) {
-    return ins.filterType == "ld" || ins.filterType == "k35" || ins.filterType == "nt";
-}
-inline bool song_needs_format_4(const Project& p) {
-    for (const auto& ph : p.phrases)
-        for (const auto& st : ph.steps) if (row_needs_leg_format(st)) return true;
-    for (const auto& t : p.tables)
-        for (const auto& r : t.rows) if (row_needs_leg_format(r)) return true;
-    for (const auto& ins : p.instruments) if (instrument_needs_new_filter(ins)) return true;
-    return false;
-}
-}  // namespace detail
-
-inline FileFormat song_format(const Project& p) {
-    if (detail::song_needs_format_4(p)) return FileFormat{4, 4};
-    if (p.interpMode != 1) return FileFormat{3, 3};
-    return p.limiterMode != 0 ? FileFormat{2, 2} : FileFormat{1, 1};
-}
-
-// Serialize a Project to its .ptp bytes (minified, no trailing newline).
+// Serialize a Project to its .twx bytes (minified, no trailing newline).
 inline std::string serialize_project(const Project& p) {
     using namespace detail;
     JsonWriter w{JsonLayout::Minified};
     w.begin_object();
     // This app's numbers, never the file's: whatever a newer file held beyond them is gone.
-    if (p.version != 0)         emit_format(w, song_format(p));
+    emit_format(w, SONG_FORMAT);
     if (p.name != "UNTITLED")   w.field_string("name", p.name);
     if (p.tempo != 128)         w.field_int("tempo", p.tempo);
     if (p.swing != 50)          w.field_int("swing", std::clamp(p.swing, 50, 75));
@@ -1270,20 +1212,12 @@ inline std::string serialize_project(const Project& p) {
     return std::move(w.out);
 }
 
-// The numbers a preset is saved with: format 2 only when it holds something format 2 added.
-inline FileFormat instrument_preset_format(const InstrumentPreset& ip) {
-    bool needs2 = detail::instrument_needs_new_filter(ip.instrument);
-    if (ip.tableRows)
-        for (const auto& r : *ip.tableRows) needs2 = needs2 || detail::row_needs_leg_format(r);
-    return needs2 ? INSTRUMENT_FORMAT : FileFormat{1, 1};
-}
-
 // Serialize an InstrumentPreset (.pti).
 inline std::string serialize_instrument_preset(const InstrumentPreset& ip) {
     using namespace detail;
     JsonWriter w{JsonLayout::Minified};
     w.begin_object();
-    emit_format(w, instrument_preset_format(ip));
+    emit_format(w, INSTRUMENT_FORMAT);
     w.key("instrument");
     emit_instrument(w, ip.instrument);
     if (ip.tableRows) {

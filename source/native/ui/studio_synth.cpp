@@ -322,13 +322,16 @@ int listed_index(int model){
  return 0;
 }
 }
-// EXTRA SYNTHS are not offered; songs that use one still play.
-bool studio_synth_offered(int model){return !studio::synth_is_extra(model);}
+// EXTRA SYNTHS are offered once added; songs that use one still play.
+bool studio_synth_offered(int model){return !studio::synth_is_extra(model)||studio::added_extras().test(static_cast<size_t>(model));}
+namespace {
+int gKeptModel=-1;   // the slot's synth while its picker is open: listed even as an extra that isn't added
+}
 int studio_synth_entry(int model){const auto* synth=studio::multi_engine_of(model);return synth?synth->home:model;}
 std::vector<int> studio_synth_engines(int model){
  std::vector<int> out;
  if(const auto* synth=studio::multi_engine_of(model))
-  for(const auto& e:*synth)if(studio_synth_offered(e.model))out.push_back(e.model);
+  for(const auto& e:*synth)if(studio_synth_offered(e.model)||e.model==model)out.push_back(e.model);   // the slot's own engine too
  return out;
 }
 
@@ -337,12 +340,17 @@ std::vector<int> studio_synth_engines(int model){
 const std::array<StudioSynthModelGroup,kStudioSynthTabs>& studio_synth_model_groups(){
  static int models[studio::kGroupExtra][256]{};
  static int multi[std::size(studio::kMultiEngineSynths)]{};
- static const std::array<StudioSynthModelGroup,kStudioSynthTabs> groups=[]{
+ static std::array<StudioSynthModelGroup,kStudioSynthTabs> groups;
+ static std::bitset<256> builtAdded;
+ static int builtKept=-2;
+ if(builtKept!=gKeptModel||builtAdded!=studio::added_extras()){
+  builtKept=gKeptModel;builtAdded=studio::added_extras();
+  groups=[]{
   std::array<StudioSynthModelGroup,kStudioSynthTabs> g{};
   int counts[studio::kGroupExtra]{};
   for(int i=0;i<listed_count();++i){
    const int m=listed_model(i);
-   if(!studio_synth_offered(m)||studio::multi_engine_of(m))continue;
+   if((!studio_synth_offered(m)&&m!=gKeptModel)||studio::multi_engine_of(m))continue;
    const int group=studio::synth_group(m);
    if(group<0||group>=studio::kGroupExtra||counts[group]>=256)continue;
    models[group][counts[group]++]=m;
@@ -355,7 +363,8 @@ const std::array<StudioSynthModelGroup,kStudioSynthTabs>& studio_synth_model_gro
   for(int k=0;k<studio::kGroupExtra;++k)
    if(counts[k])g[static_cast<size_t>(tabs++)]={studio::synth_group_name(k),models[k][0],counts[k],models[k]};
   return g;
- }();
+  }();
+ }
  return groups;
 }
 
@@ -403,6 +412,7 @@ bool studio_synth_open_picker_for_row(AppState& s,songcore::SongcoreHost& host){
  if(s.studioRow==1){
   picker.mode=StudioSynthPickerMode::Model;
   const int current=granular?kSampleGranularModel:s.studioModel;
+  gKeptModel=current;
   picker.group=studio_synth_model_group(current);
   const auto& group=studio_synth_model_groups()[picker.group];
   picker.item=std::clamp(studio_synth_group_index(group,studio_synth_entry(current)),0,group.count-1);

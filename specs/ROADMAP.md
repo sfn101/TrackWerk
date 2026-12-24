@@ -1,19 +1,13 @@
 # Roadmap
 
 Work top to bottom. Each item has its own spec; finish (build, test on Windows, CI green) before starting the next.
-**Start here (2026-12-23):** the Synth Lab is finished and merged into `main` (all synth items below are Done); work now moves to the app, in `main`, from the table's first row (item 18). Item 19's code is on branch `chord-editor` (10 commits, from 2026-12-05, not merged): merge `main` into it, make the code moves its row names, build, then merge it. Branches kept for later: `hit-review-audition` (1 commit, sample editor), `more-visualizers` (old visualizer demos), `proto/bank-display` (the bank prototype renders), `upstream/refuse-newer-files` (old upstream PR). The Lab is built from `main` too (`CLAUDE.md`, Synth Lab).
+**Start here (2026-12-24):** items 18, 19, 21, 22, 26 and 26a are Done, and every Lab synth not marked extra plays in the app on every platform; item 24 is in progress on `dx/ui-redesign`. The user's hand test of all of it comes once, at the end, before any release. Branches kept for later: `hit-review-audition` (1 commit, sample editor), `more-visualizers` (old visualizer demos), `proto/bank-display` (the bank prototype renders), `upstream/refuse-newer-files` (old upstream PR). The Lab is built from `main` too (`CLAUDE.md`, Synth Lab).
 **Open question (2026-12-23), release gate:** before the first public build, decide whether PICO D5 and PICO M1 (rebuilt from Roland/Korg firmware) ship in the app or only in EXTRA SYNTHS.
 
 
 | # | Item | Spec | Status |
 |---|---|---|---|
-| 18 | **Songs become `.twx`** (decided 2026-12-22/23): the old `.ptp` loader, version migration and PocketTracker converter go; demos converted once. Do it first: later items write `.twx` | [twx-format-switch.md](twx-format-switch.md) | Spec ready |
-| 19 | Chord editor. **Required before it merges (decided 2026-12-21):** CH2-CH4 move to codes `0x80`-`0x82` and the song format takes the next free number, because `0x43` and format 4 already belong to LEG on `main` (see [command-codes.md](command-codes.md)); the code fix is a separate task on that branch | [chord-editor.md](chord-editor.md) | Spec ready |
-| 21 | Warm console themes | [warm-console-themes.md](warm-console-themes.md) | Spec ready |
-| 22 | Top strip views: a view per screen in the top strip (8 steps; views 9 and 10 dropped) | [top-strip-views.md](top-strip-views.md) | Spec ready |
-| 26 | **Multi-engine synths in the app:** the Lab's MULTI-ENGINE group and the ENGINE / SHAPE / … row in the app's Studio, one shared table for both | [app-engine-picker.md](app-engine-picker.md) | Spec ready |
-| 26a | **EXTRA SYNTHS:** every extra built into every platform (fixes the silent folder extras), added to the picker from SETTINGS or the Lab's ADD TO APP | [extra-synths.md](extra-synths.md) | Spec ready |
-| 24 | **One look: the interface redesign** (asked 2026-12-20): one grid, three type sizes, colour roles on the theme fields, one set of boxes, one motion language, the Studio inside the frame | [themes.md](themes.md) (first), [ui-redesign.md](ui-redesign.md) | Drawing: six themes, waiting for the user on the pictures |
+| 24 | **One look: the interface redesign** (asked 2026-12-20): one grid, three type sizes, colour roles on the theme fields, one set of boxes, one motion language, the Studio inside the frame | [themes.md](themes.md) (first), [ui-redesign.md](ui-redesign.md) | Building: six themes, approved 2026-12-24 |
 | 25 | **Synth Studio redesign:** SIMPLE (3 pages of 3 knobs per synth), the shared sections FILTER / AMP / MODS / RACK, ADVANCED (absorbs the Advanced Synth Studio), SYNTH VISUALS setting | [studio-redesign.md](studio-redesign.md) | Spec ready |
 | 25a | Studio's other tabs: what to change and the new words | [studio-tabs-audit.md](studio-tabs-audit.md) | Spec ready |
 | Z | **Our own website and illustrated guide: the LAST item** (decided 2026-12-21: after the software is finished; `docs/site/` stays until then) | [website-and-guide.md](website-and-guide.md) | Spec ready, last |
@@ -110,7 +104,7 @@ Ideas taken from comparing TrackWerk with the OZMA handheld groovebox (closed so
 
 ### Synths: Done (built in the Synth Lab, 2026-12-23)
 
-Moving them into the app is part of item 25.
+They are in the app since 2026-12-24 (item 26), except those marked extra (item 26a).
 
 - **Synth: acid bass (Open303)**: [synth-candidates-2026-12.md](synth-candidates-2026-12.md), [synth-build-notes.md](synth-build-notes.md)
 - **Synth: mda pianos (E.PIANO, PIANO) and ORGAN (PicoVintage YC)**: [synth-candidates-2026-12.md](synth-candidates-2026-12.md), [synth-build-notes.md](synth-build-notes.md)
@@ -131,6 +125,12 @@ Moving them into the app is part of item 25.
 
 ### App
 
+- **18. Songs are `.twx`** (2026-12-24): [twx-format-switch.md](twx-format-switch.md). `.ptp` songs from earlier builds no longer open; the demos are converted.
+- **19. Chord editor** (2026-12-24): [chord-editor.md](chord-editor.md)
+- **21. Warm console themes** (2026-12-24): [warm-console-themes.md](warm-console-themes.md)
+- **22. Top strip views** (2026-12-24): [top-strip-views.md](top-strip-views.md)
+- **26. Multi-engine synths in the app** (2026-12-24), with the Lab's synths built into every platform: [app-engine-picker.md](app-engine-picker.md)
+- **26a. EXTRA SYNTHS** (2026-12-24): [extra-synths.md](extra-synths.md). The CPU tier shows only for extra engines, not standalone extras; the description only for the selected row.
 - **1. Audit fixes, batch 1 (crashes and lost work)**: [audit-fixes-batch1.md](audit-fixes-batch1.md)
 - **2. Latency display in Settings**: [latency-display.md](latency-display.md)
 - **3. Full-screen visualizer (VI screen)**: [fullscreen-visualizer.md](fullscreen-visualizer.md)

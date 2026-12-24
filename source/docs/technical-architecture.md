@@ -93,7 +93,7 @@ native/                            The portable program
 │
 ├── songcore/                      Platform-free. No SDL, no JNI, no POSIX.
 │   ├── model.h                      Project, Chain, Phrase, Table, Groove, Instrument, Note
-│   ├── project_io.h                 .ptp / .pti parse + emit (minified), and JsonWriter
+│   ├── project_io.h                 .twx / .pti parse + emit (minified), and JsonWriter
 │   ├── project_ops.h                Compact, transitive table walks, slot surgery
 │   ├── timing.h                     frames_per_step / _tic, groove timing, transpose
 │   ├── effects.h                    Effect codes, names, EFFECT_TYPES, resolve_step_params
@@ -583,7 +583,7 @@ drawing persisted data as something else would misrepresent the file on disk. Th
 surfaces sit behind the same kind of flag (`PlatformCaps::midi`), on in every shipping profile, and
 the `LPO` effect behind `loopWindow` as well — which is why it shows wherever MIDI does. Hiding an
 effect works only on a
-**tail** of `EFFECT_TYPES`: a cell stores an index into that array while a `.ptp` stores the effect
+**tail** of `EFFECT_TYPES`: a cell stores an index into that array while a `.twx` stores the effect
 *code*, so shortening the list leaves every remaining index naming the effect it always named. `LPO`
 sits directly below the MIDI six for that reason, which also means the two trims nest — nothing can
 drop an entry from the middle of the list.
@@ -622,7 +622,7 @@ note-on on an empty instrument is still a valid *event*; the consumer is what dr
 
 | Extension | Contents |
 |---|---|
-| `.ptp` | A project. JSON, minified, defaults omitted. |
+| `.twx` | A project. JSON, minified, defaults omitted. |
 | `.pti` | A single instrument preset — any type, including external. |
 | `settings.json` | Device and app settings. Shared shape across platforms. |
 | `config.json` | Optional overrides: the browser's folders, the gamepad's face-button layout, and the keyboard bindings. |
@@ -633,7 +633,7 @@ fixed, and a set of golden projects round-trips against them under the headless 
 separately — see [`building.md`](building.md)). Any new serialized field must be default-guarded or
 those goldens break.
 
-A `.ptp` is written **minified** and a `.ptt` **pretty-printed**, from the same emitter, and the split
+A `.twx` is written **minified** and a `.ptt` **pretty-printed**, from the same emitter, and the split
 is not cosmetic. Autosave rewrites the whole project every few seconds, and layout was 82 % of the
 bytes; a theme is a few hundred bytes a person may open or hand to someone else. The goldens stay
 pretty-printed either way — they are the only artifact here written by an implementation that no
@@ -656,7 +656,7 @@ second one never relocates the app's six directories.
 **Paths stay composable, and the document URI is an implementation detail.** The interface assumes
 paths compose — the browser's `..` is a string trim, a rename builds its target as `parent / name` — and
 a SAF document URI is an opaque handle with no derivable parent or child. So `SafFileSystem` addresses
-files as `pt://<root-id>/Projects/song.ptp`, where `<root-id>` is a hash of the granted tree's URI, and
+files as `pt://<root-id>/Projects/song.twx`, where `<root-id>` is a hash of the granted tree's URI, and
 resolves that to a document URI internally. The id is derived rather than stored, so it re-derives from
 the grant list on any boot in any order.
 
@@ -666,7 +666,7 @@ paths directly rather than through the interface. `common/byte_source.h` provide
 derived from the string, once, below every call site — not repeated at each of them. On every platform
 but Android no hook is installed and all three are a rename of the libc call.
 
-Three files — `settings.json`, `template.ptp` and the crash-recovery autosave — live in app-private
+Three files — `settings.json`, `template.twx` and the crash-recovery autosave — live in app-private
 storage on Android, because they are read at boot before any folder can have been granted. `config.json`
 stays in the granted tree: it is the one file the user hand-edits, and its `folders` values are relative
 to the app's root unless written as absolute paths, so the file means the same thing on every device.

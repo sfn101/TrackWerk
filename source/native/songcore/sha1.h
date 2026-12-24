@@ -1,7 +1,7 @@
 #ifndef POCKETTRACKER_SONGCORE_SHA1_H
 #define POCKETTRACKER_SONGCORE_SHA1_H
 
-// SHA-1 of the .ptp bytes — the trace header's project id, not a security primitive.
+// SHA-1 of the .twx bytes — the trace header's project id, not a security primitive.
 
 #include <cstdint>
 #include <cstdio>

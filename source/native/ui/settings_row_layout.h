@@ -38,10 +38,11 @@ enum class SettingsRow {
     INTERP_DEF = 23,   // NONE … SINC 8 LP — the INTERP a new song starts on
     INTERP_LIM = 24,   // NONE … SINC 8 LP — the highest INTERP live playback uses
     KEY_BAR    = 25,   // ON / OFF — the shortcuts bar at the foot of every screen
-    MOTION     = 26,   // OFF / CALM / SHOW
+    EXTRA_SYNTHS = 26,   // A opens the list of synths kept out of the Studio's lists
+    MOTION     = 27,   // OFF / CALM / SHOW
 };
 
-inline constexpr int SETTINGS_ROW_COUNT = 27;
+inline constexpr int SETTINGS_ROW_COUNT = 28;
 
 // The order rows are drawn and walked; every SettingsRow exactly once.
 inline constexpr SettingsRow SETTINGS_DISPLAY_ORDER[SETTINGS_ROW_COUNT] = {
@@ -49,7 +50,7 @@ inline constexpr SettingsRow SETTINGS_DISPLAY_ORDER[SETTINGS_ROW_COUNT] = {
     SettingsRow::LAYOUT,     SettingsRow::TOUCH_BTNS, SettingsRow::SCALING,   SettingsRow::SCREEN, SettingsRow::OVERLAY,
     // SOUND
     SettingsRow::AUDIO_OUT,  SettingsRow::LATENCY,    SettingsRow::INTERP_DEF, SettingsRow::INTERP_LIM,
-    SettingsRow::BTN_SOUND,  SettingsRow::BTN_VIBRO,  SettingsRow::ABXY,      SettingsRow::METRONOME,
+    SettingsRow::BTN_SOUND,  SettingsRow::BTN_VIBRO,  SettingsRow::ABXY,      SettingsRow::METRONOME, SettingsRow::EXTRA_SYNTHS,
     // EDITING
     SettingsRow::KB_INSERT,  SettingsRow::CURSOR,     SettingsRow::NAV,       SettingsRow::FOLDER, SettingsRow::NOTE_PREV,
     // LOOK

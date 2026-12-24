@@ -27,7 +27,7 @@ void impulse(const std::filesystem::path& path){
     for(int i=0;i<64;++i)u16(f,i<48?22000:0);
 }
 Project project(const std::filesystem::path& sample,int swing,bool custom){
-    auto p=make_default_project();normalize_and_migrate(p);p.tempo=128;p.swing=swing;p.masterVolume=255;
+    auto p=make_default_project();normalize_project(p);p.tempo=128;p.swing=swing;p.masterVolume=255;
     p.reverbWet=0;p.delayWet=0;p.studioMaster[0]=0;
     for(int lane=0;lane<5;++lane){auto& ins=p.instruments[lane];ins.sampleFilePath=sample.string();
         ins.root=Note::C4();ins.volume=210;ins.pan=128;ins.reverbSend=0;ins.delaySend=0;ins.loopMode="off";

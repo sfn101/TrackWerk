@@ -1,7 +1,7 @@
 #ifndef POCKETTRACKER_SONGCORE_MODEL_H
 #define POCKETTRACKER_SONGCORE_MODEL_H
 
-// The song data model behind the .ptp / .pti JSON (project_io.h).
+// The song data model behind the .twx / .pti JSON (project_io.h).
 // ⚠️ Field defaults, order and pool sizes are part of the file format: a key equal to its member
 // initializer is omitted on save and a missing one loads as it. A FACTORY value differs only for
 // Instrument.sampleId (the slot index). Legacy fields are integers; optional granular settings
@@ -209,7 +209,7 @@ struct Chain {
 };
 
 // The phrase a chain row names, or -1.
-// ⚠️ Every bound on a chain row lives here: the arrays may be short and a hand-edited .ptp can hold
+// ⚠️ Every bound on a chain row lives here: the arrays may be short and a hand-edited .twx can hold
 // 9999, which would go straight into `project.phrases[ref]`.
 inline int chain_phrase_ref(const Chain& c, int row) {
     if (row < 0 || row >= CHAIN_ROWS || row >= static_cast<int>(c.phraseRefs.size())) return -1;
@@ -584,7 +584,6 @@ inline std::array<PerformSlot, PERFORM_SLOTS> default_perform_slots() {
 }
 
 struct Project {
-    int version = 0;
     std::string name = "UNTITLED";
     int tempo = 128;
     // Global sixteenth swing: long step as a percentage of a pair, 50 = straight, 75 = 3:1.
@@ -593,10 +592,6 @@ struct Project {
     // ⚠️ RUNTIME ONLY, never saved: an incoming MIDI clock's tempo while it leads (SYNC IN); 0 = none.
     // A playback path reads `tempo_in_force()`, not `tempo`; an export plays `tempo`.
     int clockTempo = 0;
-    // ⚠️ RUNTIME ONLY, never saved: opened from a PocketTracker file and converted on load
-    // (pocket_tracker_import.h); its first SAVE warns. The report lists what did not carry over.
-    bool fromPocketTracker = false;
-    std::string pocketTrackerReport;
     int transpose = 0;
     int masterVolume = 0xFF;
     std::string m8SourceHex, m8ImportReport;

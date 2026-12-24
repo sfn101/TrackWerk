@@ -121,7 +121,7 @@ int main(int argc, char** argv) {
     SDL_SetMainReady();
     log_startup_phase("SDL main prepared");
 
-    // usage: pockettracker-sdl [project.ptp] [media-base-dir] [app-root]
+    // usage: pockettracker-sdl [project.twx] [media-base-dir] [app-root]
     // All optional — PortMaster passes none, and the app opens a blank project. media-base-dir defaults
     // to the project's folder (else the app root); app-root to $POCKETTRACKER_HOME, else the
     // platform's (ui::default_app_root).

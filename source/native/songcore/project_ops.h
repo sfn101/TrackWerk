@@ -179,7 +179,6 @@ inline bool leave_track_headroom(Project& project) {
 // NEW: a fresh document. The file defaults still describe how older projects play.
 inline void new_project(Project& project) {
     project         = make_default_project();
-    project.version = 1;
     for (auto& track : project.tracks) track.volume = NEW_TRACK_FADER;
     project.masterVolume = NEW_MASTER_FADER;
     project.limiterMode  = 1;   // CLEAN

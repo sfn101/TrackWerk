@@ -56,5 +56,5 @@ The rules:
   tables in place: a preset that points into a copy points at nothing.
 - **Pitch:** `hz` can move during a note (slides, vibrato, fine tune). Follow it on every render.
 
-`synthlab/candidates/md/` is a worked example: a voice from another project behind a small
+`md/` (here) is a worked example: a voice from another project behind a small
 adapter.

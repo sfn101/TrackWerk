@@ -20,6 +20,7 @@
 #include "ui/input_dispatcher.h"
 #include "ui/layout.h"
 #include "ui/studio.h"
+#include "studio/folder_synth.h"
 #include "ui/live_resample.h"
 #include "ui/sample_granular_recording.h"
 #include "ui/modules/oscilloscope.h"   // WAVEFORM_SIZE
@@ -1829,6 +1830,9 @@ int run(const AppConfig& cfg) {
 
     // Before the first load, so another install's absolute media paths are re-rooted onto ours.
     host.set_app_root(cfg.appRoot);
+    // Before the first folder synth is asked for: their data files and the user's ROMs live under it.
+    studio::set_data_root(cfg.appRoot);
+    studio::load_user_files();
 
     // Before the project loads, so an EXTERNAL instrument is routed from its first note.
     host.set_midi_out(cfg.midiOut);

@@ -2233,4 +2233,9 @@ uint8_t const ds1001::s_default_instruments[] =
 template class opl_registers_base<4>;
 template class fm_engine_base<opl_registers_base<4>>;
 
+// TrackWerk: instantiated here because the synth headers call the engines directly and GCC emits no copies otherwise
+template class opl_registers_base<3>;
+template class fm_engine_base<opl_registers_base<3>>;
+template class fm_engine_base<opll_registers>;
+
 }

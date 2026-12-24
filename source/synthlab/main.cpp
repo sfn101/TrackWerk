@@ -6169,7 +6169,7 @@ int run_check(Lab& lab, const std::string& root) {
     for (int n = 0; n < studio::folder_built_count(); ++n) {
         const int m = studio::folder_built_model(n);
         const auto* fi = studio::folder_synth(m);
-        if (fi->rom && !fi->rom->ready()) continue;   // silent until the user's ROMs load: checked above
+        if (studio::folder_missing(m)) continue;   // silent without the user's ROMs (checked above) or data file (ptfolder-synths-check)
         const float p = peak(studio::preset_code(m, 0), studio::default_synth_params());
         bool ok = p > .01f && p < 4.f && fi->controlCount > 0;
         for (int pr = 0; pr < fi->presetCount; ++pr)
@@ -6382,7 +6382,7 @@ int run_check(Lab& lab, const std::string& root) {
                 studio::Synth s;
                 s.start(code); s.update(code, studio::default_synth_params());
                 if (s.owns_release() != fi->ownsRelease) bad += fmt(" folder %d owns_release", m);
-                if (!fi->ownsRelease || fi->struck || (fi->rom && !fi->rom->ready())) continue;
+                if (!fi->ownsRelease || fi->struck || studio::folder_missing(m)) continue;
                 const double on = rms(s, 24000);
                 s.release();
                 const double tail = rms(s, 480), end = (rms(s, 480000), rms(s, 4800));
@@ -7423,6 +7423,7 @@ int main(int argc, char** argv) {
     engine->onResumeRequested = [&audio] { audio.resumeStream(); };
 
     const std::string root = pt::ui::default_app_root();
+    studio::set_data_root(root);   // the folder synths' data files; the Lab reads ROMs itself (roms.h)
     pt::ui::StdFileSystem fs(root);
     Lab lab;
     {

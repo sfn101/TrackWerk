@@ -185,6 +185,8 @@ inline const studio::FolderSynthInfo& info() {
         false, sizeof(Voice), alignof(Voice),
         [](void* memory) -> studio::FolderVoice* { return new (memory) Voice; },
         {0, 0, 0}, true,   // ownsRelease: the TVA's own release ends the note
+        false, nullptr, false, false, -1, nullptr,   // no rom, mono, host velocity, fixed names
+        []() -> const char* { return data().patchCount ? nullptr : "NEEDS D500 DATA: SEE THE MANUAL"; },
     };
     return i;
 }

@@ -539,4 +539,7 @@ void ym2151::generate(output_data *output, uint32_t numsamples)
 	}
 }
 
+// TrackWerk: instantiated here because the synth headers call the engines directly and GCC emits no copies otherwise
+template class fm_engine_base<opm_registers>;
+
 }

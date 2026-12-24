@@ -1096,6 +1096,9 @@ target_compile_definitions(ptchord-editor-check PRIVATE PT_TREE="${CMAKE_CURRENT
  # DX7, the Studio's folder synth on MSFA (studio/synths/dx7/): renders, kept voices, save and load.
  add_executable(ptdx7-check ../tests/studio/dx7.cpp)
  target_link_libraries(ptdx7-check PRIVATE pt-ui)
+ # Every folder synth renders, or says which of the user's files it lacks (specs/synth-lab-to-app.md).
+ add_executable(ptfolder-synths-check ../tests/studio/folder_synths.cpp)
+ target_link_libraries(ptfolder-synths-check PRIVATE pt-mutable)
  add_executable(ptshortcut-fixes-check ../tests/studio/shortcut_fixes.cpp)
  target_link_libraries(ptshortcut-fixes-check PRIVATE pt-ui)
  # The bundled demo songs and samples (ui/bundled_content.h), read from the tree's content/.

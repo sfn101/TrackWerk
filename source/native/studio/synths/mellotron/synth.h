@@ -145,6 +145,8 @@ inline const studio::FolderSynthInfo& info() {
         false, sizeof(Voice), alignof(Voice),
         [](void* memory) -> studio::FolderVoice* { return new (memory) Voice; },
         {0, 0, 0}, true,   // ownsRelease
+        false, nullptr, false, false, -1, nullptr,   // no rom, mono, host velocity, fixed names
+        []() -> const char* { return load_tapes() ? nullptr : "NEEDS MELLOTRON TAPES: SEE THE MANUAL"; },
     };
     return i;
 }

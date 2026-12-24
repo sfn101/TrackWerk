@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-#include "ui/std_filesystem.h"
+#include "studio/folder_synth.h"
 
 namespace mello {
 Instrument kBank[tw_synth_mellotron::kMaxSets] = {};
@@ -87,8 +87,7 @@ int read_tapes(const std::string& path) {
 
 int load_tapes() {
     static const int sets = [] {
-        // shortcut: the Lab's data folder (pt-ui's), read here; at the move into the app the host passes its root.
-        const int n = read_tapes(pt::ui::default_app_root() + "/Sounds/Built-in/" + kTapesFile);
+        const int n = read_tapes(studio::data_root() + "/Sounds/Built-in/" + kTapesFile);
         mello::kBankSize = n;
         return n;
     }();

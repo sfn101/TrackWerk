@@ -8,7 +8,7 @@ description: Adds one synth to TrackWerk's Synth Lab as a candidate folder (synt
 Work in the `synth-lab` worktree (`.claude/worktrees/synth-lab`, branch `synth-lab`). Read first, once per
 session: `specs/synth-guidelines.md`, `specs/synth-build-notes.md` (progress and the open items),
 `source/native/studio/synths/README.md`, `source/native/studio/folder_synth.h`.
-The worked example to copy: `source/synthlab/candidates/md/` (a PicoVintage voice behind a small adapter).
+The worked example to copy: `source/native/studio/synths/md/` (a PicoVintage voice behind a small adapter).
 
 ## 1. Get the source
 

@@ -11,6 +11,7 @@
 // MISSING SYNTH and plays silence until the folder comes back.
 #include <atomic>
 #include <cstddef>
+#include <string>
 #include <cstdint>
 
 namespace studio {
@@ -94,6 +95,9 @@ struct FolderSynthInfo {
     // a negative one or nullptr meaning its default), or nullptr to show choiceNames. For names that come from the
     // user's files (a ROM synth's loaded banks); the text it returns must stay valid and unchanged for good.
     const char* (*choiceName)(int control, int choice, const int* controls) = nullptr;
+    // Optional: a data file the user makes from their own files is absent (every note is silent): the line
+    // the Studio shows, or nullptr. ROM synths use `rom` instead.
+    const char* (*missing)() = nullptr;
 };
 
 inline constexpr int kFirstFolderModel = 128;   // built-in models are 0..127
@@ -106,6 +110,14 @@ bool folder_registered(int model);
 // The built folder synths, in number order.
 int folder_built_count();
 int folder_built_model(int index);
+// The app's data folder, where folder synths find the user's files (Sounds/Built-in, ROMS). The host sets it
+// before the first folder_synth() call.
+void set_data_root(const std::string& root);
+const std::string& data_root();
+// Off the audio thread, once at start: reads every synth's data file and the user's ROMs (ROMS/<folder>).
+void load_user_files();
+// Why `model` is silent: its ROMs or its data file are not there. nullptr: it plays.
+const char* folder_missing(int model);
 // Whether `model` is built from the Synth Lab's candidates (never true in TrackWerk itself).
 bool folder_is_candidate(int model);
 

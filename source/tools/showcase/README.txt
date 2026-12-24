@@ -4,7 +4,7 @@ These optional development tools render the actual TrackerLayout and AudioEngine
 used by TrackWerk. They are not features of the shipping application.
 They create scripted software captures, not physical-device camera footage.
 
-stills.cpp renders menu illustrations from a supplied real .ptp project.
+stills.cpp renders menu illustrations from a supplied real .twx project.
 capture.cpp renders a 640x480,24fps RGB stream and diagnostic float-stereo audio.
 source_capture.cpp uses the shipping network backend to save genuine Wikimedia
 Commons search/preview/marker/render states. Its example is Cloud rap beat by
@@ -18,9 +18,9 @@ as the libraries. The website and review-package manifests record the production
 capture inputs, project, rights information and software-only scope.
 
 Usage:
-  stills PROJECT.ptp APPDATA OUTPUT
+  stills PROJECT.twx APPDATA OUTPUT
   source_capture OUTPUT
-  capture PROJECT.ptp APPDATA SOURCE_SNAPSHOTS OUTPUT FRAME_COUNT
+  capture PROJECT.twx APPDATA SOURCE_SNAPSHOTS OUTPUT FRAME_COUNT
 
 The supplied Mint Afterhours demo project is a separate release asset. Prepare its
 original samples in APPDATA/Samples and the factory preset pack in APPDATA/Presets.

@@ -118,7 +118,7 @@ class SongcoreHost {
     double follow_error() const { return followError_; }
 
     // ── data ──
-    // Replace the project from .ptp JSON, in place: `project_` never moves, so the Sequencer's pointer
+    // Replace the project from .twx JSON, in place: `project_` never moves, so the Sequencer's pointer
     // stays valid. A full parse; the app edits through edit_project() instead. A damaged song
     // (project_damages) is refused unless `repair`: then each bad value is fixed and logged.
     bool push_project(const std::string& blob, bool repair = false);
@@ -282,7 +282,7 @@ class SongcoreHost {
 
     // ── files: paths, opened through byte_source.h ──
 
-    // Replace the project from a .ptp: stop → parse → push → load its media → push its params.
+    // Replace the project from a .twx: stop → parse → push → load its media → push its params.
     bool load_project_blob(const std::string& blob,const std::string& path,const std::string& baseDir,
                            bool repair = false);
     bool load_project_file(const std::string& path, const std::string& baseDir, bool repair = false);

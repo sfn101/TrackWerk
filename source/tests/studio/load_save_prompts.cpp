@@ -1,5 +1,5 @@
 // ptload-save-prompts-check: AUDIT.md findings 1 and 2, driven through the real buttons on PROJECT.
-// LOAD with unsaved work asks first and B keeps the song; SAVE onto Projects/<name>.ptp that holds a
+// LOAD with unsaved work asks first and B keeps the song; SAVE onto Projects/<name>.twx that holds a
 // different song asks first and B leaves that file alone; re-saving the open song does not ask.
 // A damaged song (specs/repair-damaged-song.md): unsaved changes are asked about first, then
 // FILE DAMAGED - REPAIR?; B keeps the open song, A loads it repaired and unsaved, and its first SAVE
@@ -99,7 +99,7 @@ int main(int argc, char** argv) {
     r.tap(Button::B);
 
     // ── 2 · SAVE onto another song's file ──
-    const std::string other = r.fs.projects_directory() + "/" + songcore::project_file_name("OTHER") + ".ptp";
+    const std::string other = r.fs.projects_directory() + "/" + songcore::project_file_name("OTHER") + ".twx";
     r.fs.write_file(other, "{\"name\":\"OTHER\"}");
     r.host.edit_project().name = "OTHER";
     r.state.projectPath.clear();   // the open song never came from that file
@@ -125,14 +125,12 @@ int main(int argc, char** argv) {
     r.host.edit_project().name = "FRESH";
     r.project_cell(1);
     check(!r.state.confirm.is_open() && r.fs.file_exists(r.fs.projects_directory() + "/" +
-                                                         songcore::project_file_name("FRESH") + ".ptp"),
+                                                         songcore::project_file_name("FRESH") + ".twx"),
           "SAVE under a free name saves at once");
 
     // ── 5 · LOAD a damaged song: unsaved changes first, then the repair ──
-    const std::string damaged = r.fs.projects_directory() + "/DAMAGED.ptp";
-    // minReader marks these as TrackWerk songs; a file with neither it nor kidBunkaStudio is a
-    // PocketTracker song, and its first SAVE would warn first (pocket_tracker_import.h).
-    const std::string damagedText = "{\"version\":1,\"minReader\":1,\"name\":\"DAMAGED\",\"tempo\":5000}";
+    const std::string damaged = r.fs.projects_directory() + "/DAMAGED.twx";
+    const std::string damagedText = "{\"version\":1,\"name\":\"DAMAGED\",\"tempo\":5000}";
     r.fs.write_file(damaged, damagedText);
     auto pick = [&](const std::string& path) {   // put the browser cursor on `path`, press A
         auto& items = r.state.fileBrowser.items;
@@ -191,21 +189,21 @@ int main(int argc, char** argv) {
     // ── 7 · A song opened from another folder saves back there, not into Projects ──
     const std::string elsewhere = (dir / "Elsewhere").generic_string();
     std::filesystem::create_directories(elsewhere);
-    const std::string away = elsewhere + "/AWAY.ptp";
-    r.fs.write_file(away, "{\"version\":1,\"minReader\":1,\"name\":\"AWAY\"}");
+    const std::string away = elsewhere + "/AWAY.twx";
+    r.fs.write_file(away, "{\"version\":1,\"name\":\"AWAY\"}");
     r.host.edit_project().name = "AWAY";
     r.state.projectPath = away;   // as if LOAD had opened it there
     r.state.repairedUnsaved = false;
     r.state.projectVersion++;
     r.project_cell(1);
-    check(!r.state.confirm.is_open() && read(r.fs, away) != "{\"version\":1,\"minReader\":1,\"name\":\"AWAY\"}" &&
-          !r.fs.file_exists(r.fs.projects_directory() + "/AWAY.ptp"),
+    check(!r.state.confirm.is_open() && read(r.fs, away) != "{\"version\":1,\"name\":\"AWAY\"}" &&
+          !r.fs.file_exists(r.fs.projects_directory() + "/AWAY.twx"),
           "a song opened elsewhere saves back into its own folder");
     check(r.state.projectPath == away, "...and keeps that path");
 
     // ── 7b · A song from a newer TrackWerk (specs/refuse-newer-files.md) ──
-    const std::string newer = r.fs.projects_directory() + "/NEWER.ptp";
-    const std::string newerText = "{\"version\":2,\"minReader\":99,\"app\":\"9.9.9\",\"name\":\"NEWER\"}";
+    const std::string newer = r.fs.projects_directory() + "/NEWER.twx";
+    const std::string newerText = "{\"version\":99,\"app\":\"9.9.9\",\"name\":\"NEWER\"}";
     const char* newerMessage = "MADE WITH TRACKWERK 9.9.9 - UPDATE TO OPEN";
     r.fs.write_file(newer, newerText);
     r.project_cell(3);
@@ -226,9 +224,21 @@ int main(int argc, char** argv) {
     r.tap(Button::A);
     check(r.host.project().name == "AWAY" && read(r.fs, autosave) == newerText,
           "ASK: A refuses it and keeps the file");
-    r.fs.write_file(newer, "{\"version\":99,\"minReader\":1,\"name\":\"OLDREADER\"}");
-    check(r.host.load_project_file(newer, "") && r.host.project().name == "OLDREADER",
-          "a newer song this format can read (minReader 1) opens");
+
+    // ── 8 · .twx: format 1, and LOAD lists no .ptp (specs/twx-format-switch.md) ──
+    check(songcore::SONG_FORMAT.version == 1 && nlohmann::json::parse(songcore::serialize_project(r.host.project()))["version"] == 1,
+          "a song saves as format 1");
+    const std::string oldSong = r.fs.projects_directory() + "/OLD.ptp";
+    r.fs.write_file(oldSong, "{}");
+    r.state.projectVersion = r.state.savedProjectVersion;
+    r.project_cell(3);
+    bool listedOld = false, listedNew = false;
+    for (const auto& item : r.state.fileBrowser.items) {
+        listedOld = listedOld || item.path == oldSong;
+        listedNew = listedNew || item.path == newer;
+    }
+    check(listedNew && !listedOld, "LOAD lists .twx songs, not .ptp");
+    r.tap(Button::B);
 
     // ── 9 · Save under a new name (specs/save-under-new-name.md) ──
     // The keyboard is filled in as typed, then START applies it: the real apply path.
@@ -297,7 +307,7 @@ int main(int argc, char** argv) {
     r.host.edit_project().name = "ASONG";
     r.state.projectPath.clear();
     r.project_cell(1);
-    const std::string asong = r.fs.projects_directory() + "/ASONG.ptp";
+    const std::string asong = r.fs.projects_directory() + "/ASONG.twx";
     const std::string asongText = read(r.fs, asong);
     r.project_cell(2);
     check(r.state.qwerty.isOpen && r.state.qwerty.text == "ASONG-COPY", "COPY opens the keyboard on ASONG-COPY");
@@ -306,7 +316,7 @@ int main(int argc, char** argv) {
           "cancelling COPY changes nothing");
     r.project_cell(2);
     r.tap(Button::START);
-    const std::string acopy = r.fs.projects_directory() + "/ASONG-COPY.ptp";
+    const std::string acopy = r.fs.projects_directory() + "/ASONG-COPY.twx";
     check(exists(acopy) && r.host.project().name == "ASONG-COPY" && r.state.projectPath == acopy &&
               !r.state.project_dirty() && read(r.fs, asong) == asongText,
           "COPY saves the copy, makes it the song's file and leaves the old one");
@@ -320,7 +330,7 @@ int main(int argc, char** argv) {
     r.dispatch.on_select_b();
 
     // FILE RENAME never overwrites: NAME TAKEN, and the keyboard comes back with the typed name.
-    const std::string renameA = r.fs.projects_directory() + "/RA.ptp", renameB = r.fs.projects_directory() + "/RB.ptp";
+    const std::string renameA = r.fs.projects_directory() + "/RA.twx", renameB = r.fs.projects_directory() + "/RB.twx";
     r.fs.write_file(renameA, "{\"name\":\"RA\"}");
     r.fs.write_file(renameB, "{\"name\":\"RB\"}");
     type_save(QwertyContext::FILE_RENAME, renameA, "RB");

@@ -97,7 +97,7 @@ std::string browser_title(const std::vector<std::string>& extensions) {
     if (!extensions.empty() && std::all_of(extensions.begin(), extensions.end(),
         [](const std::string& ext) { return ext_matches(ext, sample_extensions()); })) return "Samples";
     if (std::find(extensions.begin(), extensions.end(), "pti") != extensions.end()) return "Instruments";
-    if (std::find(extensions.begin(), extensions.end(), "ptp") != extensions.end() ||
+    if (std::find(extensions.begin(), extensions.end(), "twx") != extensions.end() ||
         std::find(extensions.begin(), extensions.end(), "m8s") != extensions.end()) return "Projects";
     if (extensions == soundfont_extensions()) return "Soundfonts";
     return "Library";

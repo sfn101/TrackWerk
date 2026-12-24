@@ -811,7 +811,7 @@ class InputDispatcher {
     // Slot 0 across the board, and no selection. Shared by NEW and LOAD.
     void reset_editing_context();
 
-    // A .ptp replaced the document: clean, no selection, browser closed.
+    // A .twx replaced the document: clean, no selection, browser closed.
     void load_project_done(const std::string& path);
 
     // A on REPAIR_SONG from LOAD: load `repairPendingPath` with its damage fixed, unsaved.

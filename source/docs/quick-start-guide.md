@@ -81,7 +81,7 @@ For an independent second pattern, allocate or clone a separate phrase. Reusing 
 
 Stop playback, open PROJECT and save under a new project name. Confirm the displayed destination. Load that saved project again and check both the notes and the sound.
 
-A `.ptp` contains the arrangement and references to media; it is not a guarantee that every referenced sample is embedded. Keep the project's media available at the saved paths. Use the documented collection/export tools when making a portable copy; Android content-URI references do not automatically become Linux paths.
+A `.twx` contains the arrangement and references to media; it is not a guarantee that every referenced sample is embedded. Keep the project's media available at the saved paths. Use the documented collection/export tools when making a portable copy; Android content-URI references do not automatically become Linux paths.
 
 ## Where to go next
 

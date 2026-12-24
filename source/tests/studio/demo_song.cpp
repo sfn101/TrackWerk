@@ -1,6 +1,6 @@
 // demo-song: the demo songs, built in code and rendered to a WAV to listen to.
 //   demo-song audition <pack folder> <note, e.g. A-1 or root>   measure every sound in a folder
-//   demo-song song <new output directory>                       build, save .ptp, render mix + stems
+//   demo-song song <new output directory>                       build, save .twx, render mix + stems
 // Sounds come from the factory pack.
 #include "audio-engine.h"
 #include "audio-decoders.h"
@@ -305,7 +305,7 @@ int song(const fsys::path& out) {
     }
 
     {
-        std::ofstream f(out / "DEEPHOUSE.ptp", std::ios::binary);
+        std::ofstream f(out / "DEEPHOUSE.twx", std::ios::binary);
         f << songcore::serialize_project(p);
     }
     const auto mix = r.host.render_song_to_wav((out / "DEEPHOUSE.wav").string());
@@ -323,7 +323,7 @@ int song(const fsys::path& out) {
 // Render the mix, and each track on its own.
 int render(Rig& r, const fsys::path& out, const std::string& name) {
     {
-        std::ofstream f(out / (name + ".ptp"), std::ios::binary);
+        std::ofstream f(out / (name + ".twx"), std::ios::binary);
         f << songcore::serialize_project(r.p());
     }
     const auto mix = r.host.render_song_to_wav((out / (name + ".wav")).string());
@@ -1182,7 +1182,7 @@ int sampling(const fsys::path& out, const std::string& kit) {
     for (auto& ins : p.instruments)
         if (ins.sampleFilePath && ins.sampleFilePath->rfind("/@mutable/", 0) != 0)
             ins.sampleFilePath = fsys::path(*ins.sampleFilePath).filename().string();
-    std::ofstream(bundle / "GYMNO-FLIP.ptp", std::ios::binary) << songcore::serialize_project(p);
+    std::ofstream(bundle / "GYMNO-FLIP.twx", std::ios::binary) << songcore::serialize_project(p);
     std::printf("bundle: %s (%zu chop points in the piano)\n", bundle.string().c_str(), cues.size());
     return 0;
 }

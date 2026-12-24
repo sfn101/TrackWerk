@@ -24,7 +24,7 @@ YOUR FILES
 
 Everything lives in your Documents folder:
 
-    Documents\TrackWerk\Projects       songs (.ptp)
+    Documents\TrackWerk\Projects       songs (.twx)
     Documents\TrackWerk\Samples        WAV, MP3, FLAC, OGG, Opus, M4A
     Documents\TrackWerk\Soundfonts     .sf2
     Documents\TrackWerk\Instruments    saved instruments
@@ -96,7 +96,7 @@ There are two ways out, and they mean different things:
                      but it does write the autosave on the way out, so the work is
                      still there when you come back.
 
-Neither one writes your .ptp file for you. Use PROJECT > SAVE for that.
+Neither one writes your .twx file for you. Use PROJECT > SAVE for that.
 
 
 LICENCES

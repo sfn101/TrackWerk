@@ -469,7 +469,7 @@ fi
 # songcore::app_root_relative_tail (native/songcore/media_path.h), and this repeats that function's
 # two anchors so the question asked here is the question the device asks.
 #
-# ⚠️ The paths are READ OUT of the .ptp, never listed here. A hand-typed list is a list that agrees
+# ⚠️ The paths are READ OUT of the .twx, never listed here. A hand-typed list is a list that agrees
 # with itself while the project names something else entirely.
 if [ -d "$GAMEDIR/demo" ]; then
 echo
@@ -484,13 +484,13 @@ demo_tail() {
     printf '%s\n' "$best"
 }
 mapfile -t DEMO_REFS < <(
-    find "$GAMEDIR/demo" -name '*.ptp' -print0 | xargs -0 cat \
+    find "$GAMEDIR/demo" -name '*.twx' -print0 | xargs -0 cat \
         | grep -oE '"(sampleFilePath|soundfontPath)":"[^"]+"' \
         | sed 's/^"[^"]*":"//; s/"$//' | sort -u)
 echo "demo media named   : ${#DEMO_REFS[@]}"
 # The parse finding NOTHING is the failure this check would otherwise report as a pass — an empty
 # list has no unresolved entries in it.
-[ "${#DEMO_REFS[@]}" -ge 1 ] || { echo "FAIL: no sample or soundfont path parsed out of the demo .ptp - the reader is broken."; exit 1; }
+[ "${#DEMO_REFS[@]}" -ge 1 ] || { echo "FAIL: no sample or soundfont path parsed out of the demo .twx - the reader is broken."; exit 1; }
 DEMO_UNMET=0
 for REF in "${DEMO_REFS[@]}"; do
     TAIL=$(demo_tail "$REF")

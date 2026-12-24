@@ -94,7 +94,7 @@ inline void scale_apply_bank(Scale& s, int index) {
 }
 
 // The name to show: stored, else the bank name it matches, else empty.
-// ⚠️ Never written back: an untouched scale pool is omitted from the .ptp.
+// ⚠️ Never written back: an untouched scale pool is omitted from the .twx.
 inline std::string scale_display_name(const Scale& s) {
     if (!s.name.empty()) return s.name;
     const int idx = scale_bank_index_by_mask(scale_mask(s));

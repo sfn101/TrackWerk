@@ -84,7 +84,7 @@ void reads() {
 void songs_and_limit() {
     using namespace songcore;
     auto old = parse_project(json::parse("{\"version\":1}"));
-    normalize_and_migrate(old);
+    normalize_project(old);
     check(old.interpMode == INTERP_LINEAR, "a song without the field opens as LINEAR");
 
     auto engine = std::make_unique<AudioEngine>();
@@ -93,9 +93,8 @@ void songs_and_limit() {
     host.new_project();
     check(host.project().interpMode == INTERP_CUBIC, "a new song starts on the factory default, CUBIC");
     const json saved = json::parse(serialize_project(host.project()));
-    check(saved.value("interp", -1) == INTERP_CUBIC && saved["minReader"] == 3,
-          "a song not on LINEAR saves its mode as format 3");
-    check(check_format(saved, FileFormat{2, 2}) == FormatCheck::TOO_NEW, "an app before INTERP refuses it");
+    check(saved.value("interp", -1) == INTERP_CUBIC && saved["version"] == 1,
+          "a song not on LINEAR saves its mode");
     host.set_new_song_interp(INTERP_SINC8_LP);
     host.new_project();
     check(host.project().interpMode == INTERP_SINC8_LP, "a new song follows INTERP DEF");

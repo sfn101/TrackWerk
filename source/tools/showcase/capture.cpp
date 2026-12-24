@@ -25,7 +25,7 @@ struct RecordedSource:SourceBackend{
  std::string state_json()override{return state.dump();}
 };
 int main(int argc,char**argv){
- if(argc!=6){std::cerr<<"capture PROJECT.ptp APPDATA SOURCE_SNAPSHOTS OUTPUT FRAMES\n";return 1;}
+ if(argc!=6){std::cerr<<"capture PROJECT.twx APPDATA SOURCE_SNAPSHOTS OUTPUT FRAMES\n";return 1;}
  const fs::path project=fs::absolute(argv[1]),data=fs::absolute(argv[2]),sources=fs::absolute(argv[3]),out=fs::absolute(argv[4]);
  const int count=std::stoi(argv[5]);constexpr int fps=24,rate=48000;fs::create_directories(out/"shots");fs::create_directories(data);
  auto engine=std::make_unique<AudioEngine>();songcore::SongcoreHost host(engine.get(),rate);

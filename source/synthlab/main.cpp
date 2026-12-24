@@ -4971,7 +4971,7 @@ bool check_sound_ref(Lab& lab, std::FILE* f, const std::string& root) {
     lab.active = 1;
     lab.pick_sound("check-missing-bank.sf2", 0, 73, abc, "Flute");
     const std::string song = songcore::serialize_project(lab.project());
-    lab.host->load_project_blob(song, root + "/SynthLab/check-sound.ptp", root + "/SynthLab");
+    lab.host->load_project_blob(song, root + "/SynthLab/check-sound.twx", root + "/SynthLab");
     lab.read_slot(1);
     const Instrument& i1 = lab.project().instruments[1];
     const bool songOk = lab.slot[1].isSound && lab.slot[1].missing && i1.soundfontPath && *i1.soundfontPath == "/@sounds/check-missing-bank.sf2" &&

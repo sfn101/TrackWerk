@@ -165,7 +165,7 @@ Record what's currently playing in the sequencer into a new sample — capture a
   can switch material mid-set
 - Slow loads show progress and can be stopped with B — large compressed soundfonts and long samples
   report how far along they are; quick loads show nothing
-- Projects saved as .ptp files in `Projects/`, inside PocketTracker's home folder
+- Projects saved as .twx files in `Projects/`, inside PocketTracker's home folder
 - Instruments saved as .pti files in `Presets/Instruments/`
 - Samples stored wherever you put them; paths stored in the project
 - File move — move files and folders to a different location from within the browser

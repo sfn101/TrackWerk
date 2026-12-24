@@ -312,7 +312,7 @@ struct AppState {
         LOAD_SOURCE,        // unified instrument sources: audio, .pti, .sf2/.sf3 or Studio
         LOAD_PRESET,        // a .pti into the current instrument slot
         LOAD_SAMPLE_EDITOR, // a .wav into the slot the SAMPLE EDITOR is open on — and back to it
-        LOAD_PROJECT,       // a .ptp — the whole document (PROJECT's LOAD)
+        LOAD_PROJECT,       // a .twx — the whole document (PROJECT's LOAD)
         LOAD_THEME,         // a .ptt — and back into the THEME EDITOR that raised the browser
         LOAD_SCALE,         // a .pts into the slot the SCALE screen is showing
         LOAD_GROOVE,        // a .ptg into the slot the GROOVE screen is showing
@@ -479,7 +479,7 @@ struct AppState {
 
     bool project_dirty() const { return projectVersion != savedProjectVersion; }
 
-    // The .ptp this project came from or was last saved to; empty until it has one.
+    // The .twx this project came from or was last saved to; empty until it has one.
     std::string projectPath{};
     // Every completed project load (load_project_done); the First beat tutorial watches it.
     int projectLoads = 0;

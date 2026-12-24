@@ -50,13 +50,13 @@ void old_voicing(int value, int out[4]) {
 
 songcore::Project loaded(const std::string& text) {
     songcore::Project p = songcore::parse_project(songcore::json::parse(text));
-    songcore::normalize_and_migrate(p);
+    songcore::normalize_project(p);
     return p;
 }
 
 void old_songs() {
     using namespace songcore;
-    const Project p = loaded("{\"version\":3,\"tempo\":120}");
+    const Project p = loaded("{\"version\":1,\"tempo\":120}");
     check(p.chords.size() == 64 && p.chords[7].name == "MINOR 7", "an old song opens with bank 1 the old 16 chords");
     bool same = true;
     for (int v = 0; v < 256; ++v) {
@@ -164,7 +164,7 @@ void leg_beside_banks() {
 
 void editing() {
     using namespace songcore;
-    Project p = loaded("{\"version\":3}");
+    Project p = loaded("{\"version\":1}");
     p.chords[2].notes = {0, 3, 7, 11};   // SUS2 becomes minor-major 7
     int n[4];
     chord_voicing(song_chord_shape(p, 0x20), 0x20, n);
@@ -227,7 +227,7 @@ void editing() {
 
 void files() {
     using namespace songcore;
-    Project p = loaded("{\"version\":3}");
+    Project p = loaded("{\"version\":1}");
     p.chords[5].name  = "MY CHORD";
     p.chords[5].notes = {0, 2, 5, 9};
     const std::string text = serialize_project(p);
@@ -238,7 +238,7 @@ void files() {
               serialize_project(back) == text,
           "song chords survive SAVE and LOAD");
 
-    const Project bad = loaded("{\"version\":4,\"chords\":[{\"name\":\"WAY TOO LONG A NAME\",\"notes\":[5,-3,99,"
+    const Project bad = loaded("{\"version\":1,\"chords\":[{\"name\":\"WAY TOO LONG A NAME\",\"notes\":[5,-3,99,"
                                "1,1,1,1,1,1,1,1,1,1,1,1,1]},{\"notes\":[]}]}");
     check(bad.chords[0].notes.size() == CHORD_FILE_NOTES && bad.chords[0].notes[0] == 0 &&
               bad.chords[0].notes[1] == 0 && bad.chords[0].notes[2] == CHORD_NOTE_MAX,
@@ -255,7 +255,7 @@ void files() {
               read.notes == c.notes,
           ".ptc save and load, keeping the slot");
     Chord untouched(3);
-    check(!pt::ui::parse_chord_text("{\"version\":2,\"minReader\":2,\"notes\":[0,4]}", untouched) &&
+    check(!pt::ui::parse_chord_text("{\"version\":2,\"notes\":[0,4]}", untouched) &&
               untouched.name == "SUS4",
           "a .ptc from a newer TrackWerk is refused and changes nothing");
     check(!pt::ui::parse_chord_text("{\"version\":1,\"name\":\"X\"}", untouched), "a .ptc with no notes is refused");
@@ -263,7 +263,7 @@ void files() {
 
 void usage_and_screen() {
     using namespace songcore;
-    Project p = loaded("{\"version\":3}");
+    Project p = loaded("{\"version\":1}");
     p.phrases[0].steps[0].fx1Type  = FX_CHD; p.phrases[0].steps[0].fx1Value  = 0x35;
     p.phrases[4].steps[9].fx2Type  = FX_CHD; p.phrases[4].steps[9].fx2Value  = 0x30;
     p.phrases[4].steps[10].fx2Type = FX_CHD; p.phrases[4].steps[10].fx2Value = 0x40;

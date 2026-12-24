@@ -99,7 +99,7 @@ void project_relative_backup(const fs::path& root) {
     assert(fs::create_directories(songDir));
     const auto target = songDir / "portable.wav";
     const fs::path backup = target.string() + ".ptbak";
-    const auto project = songDir / "Portable.ptp";
+    const auto project = songDir / "Portable.twx";
     assert(songcore::write_wav(target.string(), std::vector<float>(512, 0.25f), {}, 24000, {16}, 1));
     const auto original = file_bytes(target);
     s.host.edit_project().instruments[instrument].sampleFilePath = "portable.wav";
@@ -107,7 +107,7 @@ void project_relative_backup(const fs::path& root) {
 
     const auto open = [&] {
         s.dispatch.open_file_browser(pt::ui::AppState::BrowserPurpose::LOAD_PROJECT,
-                                     songDir.string(), {"ptp"});
+                                     songDir.string(), {"twx"});
         auto& browser = s.state.fileBrowser;
         const auto item = std::find_if(browser.items.begin(), browser.items.end(),
                                       [&](const auto& entry) { return entry.path == project.string(); });
@@ -122,7 +122,7 @@ void project_relative_backup(const fs::path& root) {
     open();
     assert(s.host.last_media_load().loaded == 1 && s.host.sample_length(s.slot) == 512);
     assert(file_bytes(target) == original && !fs::exists(backup));
-    std::cout << "Project LOAD: a relative WAV left only as .ptbak beside the .ptp is restored and loaded\n";
+    std::cout << "Project LOAD: a relative WAV left only as .ptbak beside the .twx is restored and loaded\n";
 }
 } // namespace
 

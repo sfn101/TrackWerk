@@ -9,7 +9,7 @@ namespace pt::ui {
 
 namespace {
 
-// "Projects/Demos/NAME.ptp" or "Projects/Demos/Song/NAME.wav" → top, one or two folders, the file name;
+// "Projects/Demos/NAME.twx" or "Projects/Demos/Song/NAME.wav" → top, one or two folders, the file name;
 // false for anything else, so a damaged manifest can never write outside the two data folders.
 bool split(const std::string& rel, std::string& top, std::vector<std::string>& folders, std::string& name) {
     std::vector<std::string> parts;

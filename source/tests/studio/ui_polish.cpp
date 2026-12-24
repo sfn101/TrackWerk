@@ -370,7 +370,7 @@ int main() {
         mods[2].type = songcore::ModType::TRIG; mods[2].sustain = 0; mods[2].release = 0;
         assert(changes(ScreenType::MODS, [&] { mods[2].sustain = 0xFF; }) > 10);
         assert(changes(ScreenType::MODS, [&] { mods[2].release = 0xFF; }) > 10);
-        // A loaded key outside 0..11 (a .ptp with "scaleKey":25) draws as its pitch class, no out-of-range read.
+        // A loaded key outside 0..11 (a .twx with "scaleKey":25) draws as its pitch class, no out-of-range read.
         for (int scene : {-1, 12, 28}) {
             d.theme = scene < 0 ? theme_default() : scene_preset(scene, VisualizerType::SCOPE);
             d.currentScreen = ScreenType::SCALE;

@@ -34,7 +34,7 @@ inline constexpr char MIDI_PORT_OFF[]  = "OFF";
 inline constexpr char MIDI_PORT_AUTO[] = "AUTO";
 
 struct MidiState {
-    // PROG CHG is the song's (.ptp).
+    // PROG CHG is the song's (.twx).
     const songcore::Project& project;
 
     // OUTPUT and OFFSET are this machine's cable (settings).

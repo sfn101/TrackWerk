@@ -225,7 +225,7 @@ inline std::string safe_project_name(const std::string& name) {
     return out;
 }
 
-// The project's name as a file or folder name. ⚠️ Never empty: ".ptp" alone is a dotfile the browser
+// The project's name as a file or folder name. ⚠️ Never empty: ".twx" alone is a dotfile the browser
 // never lists.
 inline std::string project_file_name(const std::string& name) {
     const std::string safe = safe_project_name(name);

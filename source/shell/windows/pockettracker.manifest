@@ -13,7 +13,7 @@
   measurement. Two attempts to show a behavioural difference on this box BOTH came back with the
   control passing:
     - a Cyrillic+Japanese POCKETTRACKER_HOME: both builds created the folder tree correctly;
-    - opening `日本語のうた.ptp` by argv, straight into std::ifstream: both builds read it,
+    - opening `日本語のうた.twx` by argv, straight into std::ifstream: both builds read it,
       neither printed main.cpp's "cannot read".
   This machine's ACP is 1251, which cannot represent 日本語, so the control was expected to fail and
   did not — meaning the mechanism is not the simple one assumed, and MSVC's filesystem picks its

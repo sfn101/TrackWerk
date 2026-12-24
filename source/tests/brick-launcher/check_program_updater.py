@@ -34,7 +34,7 @@ class UpdateChecks(unittest.TestCase):
         self.program.write_bytes(self.old)
         for name, value in {
             'data/Samples/Nested/my drum.wav': b'private drums',
-            'data/Projects/my song.ptp': b'private song',
+            'data/Projects/my song.twx': b'private song',
             'data/Presets/Edited preset.json': b'custom preset',
             'data/settings.json': b'theme32 surface8 controls custom',
             'data/.factory-presets-pack.id': b'existing-pack-id',

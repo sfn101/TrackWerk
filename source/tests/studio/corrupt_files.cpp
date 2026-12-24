@@ -57,7 +57,7 @@ int main(int argc, char** argv) {
             ++seen;
             std::printf("--  %s\n", name.c_str());
             const std::string text = read_text(path);
-            const songcore::FileFormat format = ext == ".ptp"   ? songcore::SONG_FORMAT
+            const songcore::FileFormat format = ext == ".twx"   ? songcore::SONG_FORMAT
                                                 : ext == ".pti" ? songcore::INSTRUMENT_FORMAT
                                                 : ext == ".pts" ? songcore::SCALE_FORMAT
                                                 : ext == ".ptg" ? songcore::GROOVE_FORMAT
@@ -67,7 +67,7 @@ int main(int argc, char** argv) {
                                             : "MADE WITH TRACKWERK 9.9.9 - UPDATE TO OPEN"),
                   name + ": says " + message);
             bool refused = false;
-            if (ext == ".ptp") {
+            if (ext == ".twx") {
                 refused = !host.load_project_file(path, "") && !host.last_project_repairable();
             } else if (ext == ".pti") {
                 refused = !host.load_instrument_preset(0, path);
@@ -84,7 +84,7 @@ int main(int argc, char** argv) {
             check(refused, name + ": refused");
             check(songcore::serialize_project(host.project()) == before, name + ": open song untouched");
             check(read_text(path) == text, name + ": file untouched");
-        } else if (ext == ".ptp") {
+        } else if (ext == ".twx") {
             ++seen;
             std::printf("--  %s\n", name.c_str());
             const bool loaded = host.load_project_file(path, "");
@@ -93,7 +93,7 @@ int main(int argc, char** argv) {
             check(songcore::serialize_project(host.project()) == before, name + ": open song untouched");
 
             // The repair: it loads, counts one fix per bad value, and the result loads clean.
-            const int expected = name == "18-several-damages.ptp" ? 4 : 1;
+            const int expected = name == "18-several-damages.twx" ? 4 : 1;
             check(host.load_project_file(path, "", /*repair=*/true) && !host.last_project_damaged(),
                   name + ": loads repaired");
             check(host.last_repair_count() == expected,

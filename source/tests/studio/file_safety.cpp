@@ -8,7 +8,7 @@
 //   E5 a case-only rename works, and an extension in another case is not doubled
 //   E6 an instrument preset's FILE name is sanitised like every other preset's
 //   E7 COLLECT keeps two different files of one name apart (kick.wav, kick_2.wav)
-//   B1 SAVE keeps the previous versions (Backups/<NAME>_bak1..5.ptp), also what REPLACE overwrites
+//   B1 SAVE keeps the previous versions (Backups/<NAME>_bak1..5.twx), also what REPLACE overwrites
 //   M1 EXPORT > MIDI writes <Renders>/<NAME>_NNNN.mid through the real button
 //   P1 Presets/Inbox installs dropped presets, keeps both on a name clash, leaves what it cannot read
 //   S1 the synced write (temp, fsync, rename) is correct, replaces cleanly and fails without a trace
@@ -123,7 +123,7 @@ void load_asks(const fs::path& root) {
     r.host.edit_project().name = "KEEP";
     r.cell(ProjectRow::PROJECT, 1);
     r.tap(Button::A);
-    const std::string keep = r.sfs.projects_directory() + "/KEEP.ptp";
+    const std::string keep = r.sfs.projects_directory() + "/KEEP.twx";
     assert(r.file_tempo(keep) == 128 && !r.state.project_dirty());
 
     // Clean: LOAD goes straight to the browser, as before.
@@ -159,7 +159,7 @@ void load_asks(const fs::path& root) {
 
 void save_asks(const fs::path& root) {
     Rig r(root / "e2");
-    const std::string untitled = r.sfs.projects_directory() + "/UNTITLED.ptp";
+    const std::string untitled = r.sfs.projects_directory() + "/UNTITLED.twx";
     r.tempo_up(5);
     r.cell(ProjectRow::PROJECT, 1);
     r.tap(Button::A);
@@ -187,7 +187,7 @@ void save_asks(const fs::path& root) {
     r.tap(Button::A);
     r.tap(Button::DPAD_LEFT);   // CANCEL → NEW COPY
     r.tap(Button::A);
-    const std::string copy = r.sfs.projects_directory() + "/UNTITLED_2.ptp";
+    const std::string copy = r.sfs.projects_directory() + "/UNTITLED_2.twx";
     assert(r.host.project().name == "UNTITLED_2" && r.file_tempo(copy) == 148);
     assert(r.file_tempo(untitled) == 134 && !r.state.project_dirty());
 
@@ -216,19 +216,19 @@ void save_asks(const fs::path& root) {
     // The free name keeps the NAME row's 20 characters.
     r.host.edit_project().name = "ABCDEFGHIJKLMNOPQRST";
     r.state.projectPath.clear();
-    assert(r.sfs.write_file(r.sfs.projects_directory() + "/ABCDEFGHIJKLMNOPQRST.ptp", "{}"));
+    assert(r.sfs.write_file(r.sfs.projects_directory() + "/ABCDEFGHIJKLMNOPQRST.twx", "{}"));
     assert(free_project_name(r.sfs, r.host.project().name) == "ABCDEFGHIJKLMNOPQR_2");
 }
 
-// SAVE after renaming the loaded "Song" to "SONG": a separate SONG.ptp (Linux) must ask; on a
-// case-folding filesystem SONG.ptp IS this song's own file and saves at once.
+// SAVE after renaming the loaded "Song" to "SONG": a separate SONG.twx (Linux) must ask; on a
+// case-folding filesystem SONG.twx IS this song's own file and saves at once.
 void save_case_identity(const fs::path& root) {
     Rig r(root / "e2-case");
     r.host.edit_project().name = "Song";
     r.cell(ProjectRow::PROJECT, 1);
     r.tap(Button::A);
-    const std::string own = r.sfs.projects_directory() + "/Song.ptp";
-    const std::string upper = r.sfs.projects_directory() + "/SONG.ptp";
+    const std::string own = r.sfs.projects_directory() + "/Song.twx";
+    const std::string upper = r.sfs.projects_directory() + "/SONG.twx";
     assert(r.state.projectPath == own && fs::exists(own));
     const bool sensitive = case_sensitive(r.sfs.projects_directory());
     if (sensitive) {
@@ -293,28 +293,28 @@ void rename_cases(const fs::path& root) {
         return out;
     };
 
-    const std::string song = make("song.ptp");
+    const std::string song = make("song.twx");
     assert(sfs.rename_file(song, "SONG"));
-    assert(names() == "SONG.ptp ");
-    fs::remove(dir / "SONG.ptp");
+    assert(names() == "SONG.twx ");
+    fs::remove(dir / "SONG.twx");
 
     const std::string kick = make("Kick.WAV");
     assert(sfs.rename_file(kick, "Snare.wav") && fs::exists(dir / "Snare.wav") && !fs::exists(dir / "Snare.wav.WAV"));
     fs::remove(dir / "Snare.wav");
 
     // Never onto another file. "b" is that file; "B" is it too where the filesystem folds case, and a
-    // different, free name where it does not (Linux) — then the rename is allowed and b.ptp stays.
-    const std::string a = make("a.ptp");
-    make("b.ptp");
-    assert(!sfs.rename_file(a, "b") && fs::exists(dir / "a.ptp"));
+    // different, free name where it does not (Linux) — then the rename is allowed and b.twx stays.
+    const std::string a = make("a.twx");
+    make("b.twx");
+    assert(!sfs.rename_file(a, "b") && fs::exists(dir / "a.twx"));
     if (case_sensitive(dir)) {
-        assert(sfs.rename_file(a, "B") && fs::exists(dir / "B.ptp") && !fs::exists(dir / "a.ptp"));
-        std::ifstream b(dir / "b.ptp");
+        assert(sfs.rename_file(a, "B") && fs::exists(dir / "B.twx") && !fs::exists(dir / "a.twx"));
+        std::ifstream b(dir / "b.twx");
         std::string kept;
         b >> kept;
-        assert(kept == "b.ptp");   // the other file untouched
+        assert(kept == "b.twx");   // the other file untouched
     } else {
-        assert(!sfs.rename_file(a, "B") && fs::exists(dir / "a.ptp"));
+        assert(!sfs.rename_file(a, "B") && fs::exists(dir / "a.twx"));
     }
 }
 
@@ -324,14 +324,14 @@ void fast_a_after_a_move(const fs::path& root) {
         Rig r(root / "e4-browser");
         r.host.edit_project().name = "SUBSONG";
         const std::string sub = r.sfs.projects_directory() + "/Sub";
-        assert(r.sfs.write_file(sub + "/SUBSONG.ptp", songcore::serialize_project(r.host.project())));
+        assert(r.sfs.write_file(sub + "/SUBSONG.twx", songcore::serialize_project(r.host.project())));
         r.cell(ProjectRow::PROJECT, 3);
         r.tap(Button::A);
         r.focus(sub);
         r.tap(Button::A);
         assert(r.state.fileBrowser.currentDirectory == sub);
         const uint64_t first = r.now - 40;   // the folder's A press
-        r.focus(sub + "/SUBSONG.ptp", /*fast=*/true);
+        r.focus(sub + "/SUBSONG.twx", /*fast=*/true);
         r.quick(Button::A);
         assert(r.now - 80 - first < 300);
         assert(r.state.currentScreen != ScreenType::FILE_BROWSER && r.state.statusMessage == "LOADED");
@@ -427,7 +427,7 @@ void collect_keeps_namesakes(const fs::path& root) {
     const ActionResult r = collect_project(host, sfs, "MIX", {});
     assert(r.ok);
     std::string text;
-    assert(sfs.read_file((home / "Songs/MIX/MIX.ptp").string(), text));
+    assert(sfs.read_file((home / "Songs/MIX/MIX.twx").string(), text));
     const auto q = songcore::parse_project(songcore::json::parse(text));
     assert(*q.instruments[0].sampleFilePath == "Samples/kick.wav");
     assert(*q.instruments[1].sampleFilePath == "Samples/kick_2.wav");
@@ -451,7 +451,7 @@ void collect_keeps_namesakes(const fs::path& root) {
         const ActionResult ra = collect_project(again, rfs, "MIX", {});
         assert(ra.ok);
         std::string t;
-        assert(rfs.read_file((h / "Songs/MIX/MIX.ptp").string(), t));
+        assert(rfs.read_file((h / "Songs/MIX/MIX.twx").string(), t));
         const auto a = songcore::parse_project(songcore::json::parse(t));
         assert(*a.instruments[1].sampleFilePath == "Samples/kick.wav");
         assert(*a.instruments[0].sampleFilePath == "Samples/kick_2.wav");
@@ -476,7 +476,7 @@ void collect_keeps_namesakes(const fs::path& root) {
         const ActionResult rc = collect_project(cases, cfs, "CASES", {});
         assert(rc.ok);
         std::string t;
-        assert(cfs.read_file((h / "Songs/CASES/CASES.ptp").string(), t));
+        assert(cfs.read_file((h / "Songs/CASES/CASES.twx").string(), t));
         const auto c = songcore::parse_project(songcore::json::parse(t));
         const std::string p0 = *c.instruments[0].sampleFilePath, p1 = *c.instruments[1].sampleFilePath;
         if (two) {
@@ -556,7 +556,7 @@ void midi_button_case(const fs::path& root) {
 // SAVE keeps what it replaces, newest first, up to five, and never the same version twice.
 void backup_cases(const fs::path& root) {
     Rig r(root / "b1");
-    const std::string file = r.sfs.projects_directory() + "/UNTITLED.ptp";
+    const std::string file = r.sfs.projects_directory() + "/UNTITLED.twx";
     const auto bak = [&](int n) { return project_backup_path(r.sfs, "UNTITLED", n); };
     const auto save_tempo = [&](int tempoUps) {
         r.tempo_up(tempoUps);
@@ -581,7 +581,7 @@ void backup_cases(const fs::path& root) {
     q.tempo_up(5);
     q.cell(ProjectRow::PROJECT, 1);
     q.tap(Button::A);
-    const std::string untitled = q.sfs.projects_directory() + "/UNTITLED.ptp";
+    const std::string untitled = q.sfs.projects_directory() + "/UNTITLED.twx";
     q.cell(ProjectRow::PROJECT, 4);
     q.tap(Button::A);                                // NEW
     q.tempo_up(20);
@@ -605,7 +605,7 @@ void write_cases(const fs::path& root) {
         assert(sfs.read_file(path, text));
         return text;
     };
-    const std::string a = (dir / "sub/a.ptp").generic_string();   // the parent folder does not exist yet
+    const std::string a = (dir / "sub/a.twx").generic_string();   // the parent folder does not exist yet
     assert(sfs.write_file(a, "one") && read(a) == "one");
     assert(sfs.write_file(a, "2") && read(a) == "2");             // shorter: no tail of the old content
     assert(sfs.write_file(a, "") && fs::exists(a) && fs::file_size(a) == 0);
@@ -617,7 +617,7 @@ void write_cases(const fs::path& root) {
     assert(!fs::exists(a + ".tmp"));
 
     // The target is a folder: the rename cannot succeed. False, the folder intact, no temp.
-    const std::string folder = (dir / "folder.ptp").generic_string();
+    const std::string folder = (dir / "folder.twx").generic_string();
     fs::create_directories(folder + "/keep");
     assert(!sfs.write_file(folder, "x") && fs::is_directory(folder + "/keep") && !fs::exists(folder + ".tmp"));
 

@@ -160,7 +160,7 @@ One sentence: **the D-pad moves, A changes, B switches the thing you are in, R t
 
 - A palette brings its font; the font can then be changed alone.
 - Today's 17 stay. New smooth ones, SIL Open Font License, the licence checked for each file: Atkinson Hyperlegible, Inter,
-  IBM Plex Mono, JetBrains Mono, B612 Mono *(default)*. Liberation Sans is already in the app.
+  IBM Plex Mono (shown as COLUMN MONO: its licence reserves the name), JetBrains Mono, B612 Mono *(default)*. Liberation Sans is already in the app.
 - Stored as ready-made letters, as `font_ui.h` is, so nothing draws from a font file while running. Sizes 12 and 18, and
   24, 27 and 36 for X1.5 and X2, because stretching looks rough.
 - Notes and hex always sit in fixed cells, so a proportional font never shifts a column.

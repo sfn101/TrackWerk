@@ -529,6 +529,8 @@ add_library(pt-ui STATIC
         ui/screens_dx_instrument.cpp
         ui/screens_dx_mixer.cpp
         ui/screens_dx_table.cpp
+        ui/screens_dx_studio.cpp
+        ui/studio_sheet.cpp
         ui/themes/theme_line.cpp
         ui/themes/theme_tiles.cpp
         ui/themes/theme_field.cpp
@@ -873,6 +875,10 @@ if(PT_STUDIO_CHECK)
  add_executable(ptstudio-navigation-check ../tests/studio/navigation.cpp)
  target_link_libraries(ptstudio-navigation-check PRIVATE pt-ui)
  target_compile_options(ptstudio-navigation-check PRIVATE -UNDEBUG)
+ # The new look's SYNTH page: every tab, part and setting by the shoulder keys and by the D-pad alone.
+ add_executable(ptstudio-sheet-check ../tests/studio/studio_sheet.cpp)
+ target_link_libraries(ptstudio-sheet-check PRIVATE pt-ui)
+ target_compile_options(ptstudio-sheet-check PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
  add_executable(ptfm-sysex-song-check ../tests/studio/fm_sysex_song.cpp)
  target_link_libraries(ptfm-sysex-song-check PRIVATE pt-ui)
  target_compile_options(ptfm-sysex-song-check PRIVATE -UNDEBUG)

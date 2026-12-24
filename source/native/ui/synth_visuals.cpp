@@ -179,6 +179,8 @@ void draw_lfo(Canvas& c, int x, int y, int w, int h, int shape, float phase, con
     }
 }
 
+float wave_point(Wave w, float phase) { return wave_value(w, phase); }
+
 Wave wave_from_name(const std::string& raw) {
     std::string n = raw;
     std::transform(n.begin(), n.end(), n.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });

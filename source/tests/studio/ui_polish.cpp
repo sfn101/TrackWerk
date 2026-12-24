@@ -50,6 +50,8 @@ int main() {
     assert(host.push_project(songcore::serialize_project(p)));
 
     AppState s;
+
+    s.settings.look = LOOK_OLD;
     s.project = &host.edit_project();
     s.currentScreen = ScreenType::PHRASE;
     s.currentPhrase = 0;
@@ -200,7 +202,7 @@ int main() {
         std::filesystem::remove_all(dir);
 
         // The Appearance row toggles it through the real Studio input (A + Right on row 3).
-        AppState a; a.project = &host.edit_project(); a.theme = th;
+        AppState a; a.project = &host.edit_project(); a.theme = th; a.settings.look = LOOK_OLD;
         open_studio_appearance(a); a.studioRow = 3;
         StdFileSystem nofs((std::filesystem::temp_directory_path() / "trackwerk-ui-polish-none").string());
         auto press = [&](Button b, ButtonAction act, ButtonMods m = {}) { studio_button({b, act, m}, a, host, *engine, nofs); };
@@ -330,6 +332,7 @@ int main() {
     // the picture, and a classic theme keeps its REV/DEL and MOD label face.
     {
         AppState d;
+        d.settings.look = LOOK_OLD;
         d.project = &host.edit_project();
         auto& proj = host.edit_project();
         auto& mods = proj.instruments[0].modSlots;

@@ -1,6 +1,7 @@
 #include "audio-engine.h"
 #include "songcore/host.h"
 #include "songcore/project_io.h"
+#include "ui/theme_dx.h"
 #include "ui/style.h"
 #include "ui/help_text.h"
 #include "ui/helpers.h"
@@ -66,7 +67,7 @@ void check_controls(StdFileSystem& files) {
     songcore::SongcoreHost host(engine.get(), 48000);
     assert(host.push_project(songcore::serialize_project(songcore::make_default_project())));
     const std::string unchanged = songcore::serialize_project(host.project());
-    AppState state;
+    AppState state; state.settings.look = LOOK_OLD;
     state.project = &host.edit_project();
     state.currentScreen = ScreenType::SETTINGS;
     state.settingsCursorRow = static_cast<int>(SettingsRow::THEME);
@@ -152,7 +153,7 @@ void check_rendering() {
     auto project = songcore::make_default_project();
     project.phrases[0].steps[5].note = songcore::Note::C4();
     project.chains[0].phraseRefs[5] = 0;
-    AppState state;
+    AppState state; state.settings.look = LOOK_OLD;
     state.project = &project;
     state.theme = theme_classic();
     state.settings.look = LOOK_OLD;   // the grids belong to the earlier themes

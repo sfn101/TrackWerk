@@ -35,4 +35,7 @@ bool draw_sounds_dx(Canvas& c, const AppState& s);
 // Its rows in `tab`, valid until the next call (ui/studio_view.cpp).
 const std::vector<SoundEntry>& browser_rows(const AppState& s, SoundTab tab);
 
+// The Studio's SYNTH page (ui/studio_sheet.h); false for its other pages, its help and its pickers.
+bool draw_studio_dx(Canvas& c, const AppState& s);
+
 }  // namespace pt::ui

@@ -3,6 +3,7 @@
 // cheap enough to draw every frame.
 // usage: ptdemo-fx-check <new run directory>
 #include "studio/rack.h"
+#include "ui/theme_dx.h"
 #include "ui/demo_fx.h"
 #include "ui/layout.h"
 #include "ui/modules/oscilloscope.h"
@@ -80,6 +81,7 @@ int main(int argc, char** argv) {
     auto project = songcore::make_default_project();
     project.name = "BLUE HOUR";
     AppState s;
+    s.settings.look = LOOK_OLD;
     s.project = &project;
     s.theme = theme_default();
     s.attractActive = true;
@@ -145,6 +147,7 @@ int main(int argc, char** argv) {
     {
         auto p = songcore::make_default_project();
         AppState st;
+        st.settings.look = LOOK_OLD;
         st.project = &p;
         st.theme = theme_default();
         st.currentScreen = ScreenType::PHRASE;
@@ -196,6 +199,7 @@ int main(int argc, char** argv) {
     {
         auto p = songcore::make_default_project();
         AppState st;
+        st.settings.look = LOOK_OLD;
         st.project = &p;
         st.theme = theme_default();
         const auto mark = [&](auto&& setup) {
@@ -224,6 +228,7 @@ int main(int argc, char** argv) {
     {
         auto p = songcore::make_default_project();
         AppState st;
+        st.settings.look = LOOK_OLD;
         st.project = &p;
         st.theme = theme_default();
         for (bool studio : {true, false}) {
@@ -272,6 +277,7 @@ int main(int argc, char** argv) {
     {
         auto p = songcore::make_default_project();
         AppState st;
+        st.settings.look = LOOK_OLD;
         st.project = &p;
         st.theme = theme_default();
         const auto check = [&](auto&& setup, auto&& change) {
@@ -317,6 +323,7 @@ int main(int argc, char** argv) {
     {
         auto p = songcore::make_default_project();
         AppState st;
+        st.settings.look = LOOK_OLD;
         st.project = &p;
         st.theme = theme_default();
         st.studioOpen = true;
@@ -345,6 +352,7 @@ int main(int argc, char** argv) {
     {
         auto p = songcore::make_default_project();
         AppState st;
+        st.settings.look = LOOK_OLD;
         st.project = &p;
         st.theme = theme_default();
         st.currentScreen = ScreenType::PHRASE;
@@ -384,6 +392,7 @@ int main(int argc, char** argv) {
     {
         auto p = songcore::make_default_project();
         AppState st;
+        st.settings.look = LOOK_OLD;
         st.project = &p;
         st.theme = theme_default();
         st.trackMask = 0xFF;
@@ -417,6 +426,7 @@ int main(int argc, char** argv) {
         auto p = songcore::make_default_project();
         p.phrases[0].steps[4].note = songcore::Note::C4();
         AppState st;
+        st.settings.look = LOOK_OLD;
         st.project = &p;
         st.theme = theme_default();
         st.currentScreen = ScreenType::SONG;
@@ -445,6 +455,7 @@ int main(int argc, char** argv) {
         auto p = songcore::make_default_project();
         p.phrases[0].steps[4].note = songcore::Note::C4();
         AppState st;
+        st.settings.look = LOOK_OLD;
         st.project = &p;
         st.theme = theme_default();
         st.currentScreen = ScreenType::SONG;
@@ -555,6 +566,7 @@ int main(int argc, char** argv) {
         auto p = songcore::make_default_project();
         p.tracks[0].chainRefs = {3};
         AppState st;
+        st.settings.look = LOOK_OLD;
         st.project = &p;
         st.theme = th;
         st.currentScreen = ScreenType::SONG;
@@ -584,6 +596,7 @@ int main(int argc, char** argv) {
         for (int id = 0; id < 16; ++id) assert(ok_delta_e(inst_color(th, id), inst_color(th, id + 1)) > 0.05);
         auto p = songcore::make_default_project();
         AppState st;
+        st.settings.look = LOOK_OLD;
         st.project = &p;
         st.theme = th;
         st.currentScreen = ScreenType::INST_POOL;
@@ -599,6 +612,7 @@ int main(int argc, char** argv) {
     {
         auto p = songcore::make_default_project();
         AppState st;
+        st.settings.look = LOOK_OLD;
         st.project = &p;
         st.theme = theme_default();
         st.currentScreen = ScreenType::CHAIN;

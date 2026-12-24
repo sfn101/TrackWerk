@@ -227,6 +227,10 @@ drawing in LINE on a branch; **old** = still to do. A new screen or pop-up is ad
 - **Platforms:** all. No theme may cost more per frame than today's heaviest scene; patterns and TRANSIT's lines are
   redrawn only when they change.
 
+- **Studio in LINE, as built:** the Studio's other sections and the granular page keep their present drawing in the
+  theme's colours. No MODS / RACK, COST or CPU: the app has no such figures yet. XY PAD is a tab beside FILTER and AMP.
+  Operators, routing lines and engines come from each synth's own part list; a synth without one shows its groups.
+
 ## Order
 
 1. Shared parts and LINE on every screen, sidebar side, palettes, picker, scrolling. Fonts at the same time, apart.

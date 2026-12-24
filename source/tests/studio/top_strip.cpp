@@ -7,6 +7,7 @@
 #include "songcore/project_io.h"
 #include "songcore/project_ops.h"
 #include "songcore/wav_writer.h"
+#include "ui/theme_dx.h"
 #include "ui/engine_feed.h"
 #include "ui/input_dispatcher.h"
 #include "ui/layout.h"
@@ -54,7 +55,7 @@ void engine_views(const std::filesystem::path& dir) {
     check(host.push_project(songcore::serialize_project(p)) && host.load_media("").failed == 0, "engine: the song loads");
     host.push_params();
 
-    AppState state;
+    AppState state; state.settings.look = LOOK_OLD;
     state.project = &host.edit_project();
     state.currentInstrument = 0;
     state.stripViews = ~0u;
@@ -194,7 +195,7 @@ int main(int argc, char** argv) {
     project.scaleKey = 2;
     const std::string before = songcore::serialize_project(project);
 
-    AppState state;
+    AppState state; state.settings.look = LOOK_OLD;
     state.project = &project;
     state.theme = theme_default();
     std::vector<float> wave;

@@ -310,6 +310,10 @@ struct SampleEditorInputResult {
 // A loop's tempo from its name ("90bpm"), else from its length in whole bars, else the song's (sample_editor.cpp).
 int guess_loop_bpm(const std::string& name, int frames, int sampleRate, int songTempo);
 
+/** The TIMESTRETCH box's lines: a name, its value, and its StretchCell (-1 = a reading). */
+struct StretchRow { const char* label; std::string value; int cell; };
+std::vector<StretchRow> stretch_rows(const SampleEditorState& s, int song_tempo);
+
 class SampleEditorModule {
 public:
     static constexpr int WIDTH  = 640;
@@ -387,6 +391,15 @@ public:
 
     // Seconds to the millisecond, minutes from a minute up: "0.500 s", "1:02.345".
     static std::string time_text(int64_t frames, int sample_rate);
+
+    /** What a cell of page_rows says: a button's text, or a name with its value. */
+    struct CellText {
+        std::string label, value;
+        bool        button = false;
+    };
+    static CellText cell_text(const Cell& cell, const SampleEditorState& s);
+    /** The message of the moment for the line at the wave: a tool's answer, or what a review's buttons do. */
+    static std::string wave_message(const SampleEditorState& s);
 
 private:
     // One cell of a page, by its row/column ID.

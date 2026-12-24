@@ -195,6 +195,19 @@ Pictures: `themes/pages16-1-line.png` to `pages16-6-transit.png`, and `pages16-7
 
 To rebuild the sketch: `fourteen_lib.cpp` is `fourteenth.cpp` with `int main(` renamed to `int main14(`.
 
+## Studio, mixer, sampler and sound browser, square (drawn 2026-12-24) *(default)*
+
+Pictures: `themes/screens19-1-studio-simple.png`, `screens19-2-studio-advanced.png`, `screens19-3-mixer.png`, `screens19-4-sampler.png`, `screens19-5-sounds.png`. Each holds the six themes; the same controls stand in the same order in all of them, only the drawing changes. Values and names in them are examples.
+
+- **How each theme draws a control:** LINE a big number over a thin line; TILES a tile that fills up; FIELD a colour block with a bar on its top edge; POCKET a ring of segments; DESKTOP a real knob or fader; TRANSIT an arc with a stop on it. Waves and envelopes follow the same rule (line, bars, filled area, dots, scope, route line).
+- **Studio, simple:** Studio tabs, model, preset, the Advanced button, three macros, then Filter / Amp / Mods / Rack, which every instrument shares.
+- **Studio, advanced:** page tabs, the two oscillator waves, twelve controls to a page. On/off controls are switches, never knobs. The page count (`2 / 8`) stands in the side panel.
+- **Mixer:** eight tracks, the `9 >` scroll tab, and the master strip, which never scrolls. Effects and master values are below. In LINE only the cursor's track shows its name and dB, because its letters are wide; the track number is always shown.
+- **Sampler:** the wave with numbered slices, the chosen one lit, nine values, six buttons.
+- **Sound browser:** tabs All / Factory / Yours / Stars, kinds on the left, sounds on the right, the `12 v` scroll tab, and a listen panel. Keys as today: hold L listens, A loads, R stars.
+- When LINE's Studio tabs don't fit, the row ends in a scroll tab (`DRUMLAB >`).
+- Not drawn: the wide versions, X1.5 and X2, the other Studio tabs.
+
 ## Scrolling: showing that there is more
 
 *(default)*, waiting for the user. It replaces the small triangle, and it replaces turning whole pages wherever this

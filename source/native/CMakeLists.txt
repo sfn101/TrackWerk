@@ -531,6 +531,7 @@ add_library(pt-ui STATIC
         ui/parts_dx.cpp
         ui/theme_picker_dx.cpp
         ui/screens_dx.cpp
+        ui/screens_dx_rest.cpp
         ui/screens_dx_sampler.cpp
         ui/screens_dx_settings.cpp
         ui/screens_dx_sounds.cpp

@@ -28,13 +28,6 @@ struct ListLine {
     const char* heading = nullptr;
 };
 
-// The red of an error or a delete, readable on `under`.
-Argb red_on(Argb under) {
-    for (Argb red : {0xFFFF5A5Au, 0xFFE0303Au, 0xFFB0101Eu, 0xFF7A0010u})
-        if (contrast_ratio(red, under) >= 4.5f) return red;
-    return contrast_ratio(0xFFFFFFFFu, under) >= 4.5f ? 0xFFFFFFFFu : 0xFF000000u;
-}
-
 // Hints of up to `lines` lines, broken between two hints (three spaces).
 void hints(const Dx& d, std::string text, int x, int y, int w, Argb ink, int lines = 1) {
     for (int i = 0; i < lines && !text.empty(); ++i) {
@@ -55,10 +48,17 @@ int button(const Dx& d, const std::string& s, int x, int y, bool cursor) {
     return x + w + 8;
 }
 
+// A message on at most two lines from y down; one line stands on `one`.
+void message(const Dx& d, const std::string& s, int x, int y, int one, int w, Argb ink) {
+    std::vector<std::string> lines = dx_wrap(d.p, d.l, s, w);
+    for (size_t i = 2; i < lines.size(); ++i) lines[1] += " " + lines[i];
+    for (size_t i = 0; i < std::min<size_t>(2, lines.size()); ++i) d.text(dx_fit(d, lines[i], w), x, (lines.size() == 1 ? one : y) + int(i) * 16, ink);
+}
+
 // The message of the moment, else what the buttons do here.
 void bottom_line(const Dx& d, const AppState& s, const Rect& r, const char* help, int w) {
     if (!s.statusMessage.empty())
-        hints(d, s.statusMessage, r.x, 448, w, s.statusSuccess ? d.ink() : red_on(d.l.pal.ground));
+        message(d, s.statusMessage, r.x, 446, 448, w, s.statusSuccess ? d.ink() : red_on(d.l.pal.ground));
     else if (s.settings.helpMode != static_cast<int>(HelpMode::OFF))
         hints(d, help, r.x, 448, w, d.l.label_ink());
 }
@@ -345,8 +345,7 @@ void draw_files_dx(Canvas& c, const AppState& s) {
     } else if (f.mode == BrowserMode::FORGET_ROOT) {
         question("FORGET ACCESS: ", at ? at->displayName : "", "?");
     } else if (!f.statusMessage.empty()) {
-        hint = f.statusMessage;
-        ink = f.statusSuccess ? d.ink() : red;
+        return message(d, f.statusMessage, r.x, 446, 446, r.w, f.statusSuccess ? d.ink() : red);
     } else if (f.selectionMode) {
         hint = "B COPY   L+A CUT   L+B SELECT ALL   L+R CANCEL SELECTION";
     } else if (!f.fileClipboard.empty()) {
@@ -550,7 +549,7 @@ bool draw_lists_dx(Canvas& c, const AppState& s) {
 
 // The line under a tracker screen: the message of the moment, a held chord's notes, else the screen's keys;
 // the marks and the clipboard at its right end.
-void draw_status_dx(Canvas& c, const AppState& s, const std::string& chord) {
+void draw_status_dx(Canvas& c, const AppState& s, const std::string& chord, const StatusMotion& motion) {
     const Dx d = dx_begin(c, s);
     const int y = 466, w = DESIGN_W - 48 - d.p.sidebar_width(d.l) + 5;
     const int x = d.l.sideLeft ? DESIGN_W - 24 - w : 24;
@@ -564,7 +563,22 @@ void draw_status_dx(Canvas& c, const AppState& s, const std::string& chord) {
     const int room = right - x;
     const auto say = [&](const std::string& t, Argb ink) { d.text(dx_fit(d, t, room), x, y, ink); };
     if (!chord.empty()) return say(chord, d.ink());
-    if (!s.statusMessage.empty()) return say(s.statusMessage, s.statusSuccess ? d.ink() : red_on(d.l.pal.ground));
+    if (!s.statusMessage.empty()) {
+        // A long message takes a second line, over the foot of the screen: cut, it would say nothing.
+        std::vector<std::string> lines = dx_wrap(d.p, d.l, s.statusMessage, room);
+        for (size_t i = 2; i < lines.size(); ++i) lines[1] += " " + lines[i];
+        lines.resize(std::min<size_t>(2, lines.size()));
+        const Argb ink = s.statusSuccess ? d.ink() : red_on(d.l.pal.ground);
+        if (lines.size() == 2) c.fill_rect(x - 6, 444, w + 6, DESIGN_H - 444, d.l.pal.ground);
+        int wide = 0;
+        for (size_t i = 0; i < lines.size(); ++i) {
+            lines[i] = dx_fit(d, lines[i], room);
+            d.text(lines[i], x + motion.dx, lines.size() == 1 ? y : 450 + int(i) * 16, with_alpha(ink, .25f + .75f * motion.in));
+            wide = std::max(wide, d.width(lines[i]));
+        }
+        if (motion.line > 0.f) c.fill_rect(x, 478, int(float(wide) * motion.in), 1, with_alpha(ink, .7f * motion.line));
+        return;
+    }
     if (s.settings.helpMode != static_cast<int>(HelpMode::OFF) && first_beat_invite(s))
         return say("NEW HERE?  SELECT, THEN START: FIRST BEAT", d.ink());
     const bool bar = key_bar_shown(s);

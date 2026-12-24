@@ -20,15 +20,15 @@ struct Page {
 // A name over its value; `note` stands at the right of the second line.
 void pair_row(const Page& p, const std::string& name, const std::string& value, const std::string& note, int x, int y, int w, bool cursor, bool current, bool loud) {
     const DxLook& l = p.l;
-    const int h = l.px(32), pad = l.px(10), nw = note.empty() ? 0 : p.v.p.text_width(l, note, 12) + l.px(12);
+    const int h = l.px(36), pad = l.px(10), nw = note.empty() ? 0 : p.v.p.text_width(l, note, 12) + l.px(12);
     const Argb bar = l.track(p.v.tint), first = cursor ? l.ink_on(bar) : loud ? p.v.ink() : l.label_ink(), second = cursor ? first : loud ? l.label_ink() : p.v.ink();
     if (cursor) {
         p.v.c.fill_rect(x, y, w, h, bar);
         p.v.c.mark_focus(x, y, w, h);
     } else if (current) p.v.c.fill_rect(x, y + l.px(3), l.px(3), h - l.px(6), bar);
-    p.v.p.text(p.v.c, l, p.v.cut(caps(name), w - 2 * pad), x + pad, y + l.px(4), first, 12);
-    p.v.p.text(p.v.c, l, p.v.cut(caps(value), w - 2 * pad - nw), x + pad, y + l.px(18), second, 12);
-    if (nw) p.v.right_text(note, x + w - pad, y + l.px(18), second);
+    p.v.p.text(p.v.c, l, p.v.cut(caps(name), w - 2 * pad), x + pad, y + l.px(5), first, 12);
+    p.v.p.text(p.v.c, l, p.v.cut(caps(value), w - 2 * pad - nw), x + pad, y + l.px(20), second, 12);
+    if (nw) p.v.right_text(note, x + w - pad, y + l.px(20), second);
 }
 
 int first_of(int cursor, int shown, int count) { return std::clamp(cursor - shown / 2, 0, std::max(0, count - shown)); }
@@ -36,7 +36,7 @@ int first_of(int cursor, int shown, int count) { return std::clamp(cursor - show
 // Rows between y and bottom, with how many more there are above and below on the lines of the heading.
 void results(const Page& p, int x, int y, int w) {
     const DxLook& l = p.l;
-    constexpr int SHOWN = 5;
+    constexpr int SHOWN = 4;
     const auto& items = p.view.items;
     const int count = int(items.size()), first = first_of(std::max(0, p.view.item), SHOWN, count);
     p.v.p.text(p.v.c, l, p.view.tracks ? "TITLES" : "RESULTS", x + l.px(10), y, p.v.ink(), 12);
@@ -50,7 +50,7 @@ void results(const Page& p, int x, int y, int w) {
     }
     for (int i = first; i < std::min(count, first + SHOWN); ++i) {
         const auto& at = items[size_t(i)];
-        pair_row(p, at.title, at.detail, at.note, x, y + l.px(16 + (i - first) * 32), w, i == p.view.item && p.s.listFocused, at.current || i == p.view.item, true);
+        pair_row(p, at.title, at.detail, at.note, x, y + l.px(18 + (i - first) * 42), w, i == p.view.item && p.s.listFocused, at.current || i == p.view.item, true);
     }
 }
 
@@ -135,10 +135,10 @@ void draw_sources_dx(Canvas& c, const AppState& s) {
     }
     const Page p{v, src, view, l};
     const int top = l.px(98), left = v.w * 41 / 100, rx = v.x + left + l.px(14), rw = v.w - left - l.px(14);
-    constexpr int ROWS = 9;
+    constexpr int ROWS = 7;
     const int count = int(view.rows.size()), first = first_of(view.row, ROWS, count);
     for (int i = first; i < std::min(count, first + ROWS); ++i)
-        pair_row(p, view.rows[size_t(i)].name, view.rows[size_t(i)].value, "", v.x, top + (i - first) * l.px(34), left, i == view.row && !src.listFocused, i == view.row, false);
+        pair_row(p, view.rows[size_t(i)].name, view.rows[size_t(i)].value, "", v.x, top + (i - first) * l.px(44), left, i == view.row && !src.listFocused, i == view.row, false);
     v.more(first, ROWS, count, v.x + left, l.px(410), l.px(430));
 
     std::string keys = view.keys;

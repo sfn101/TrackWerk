@@ -29,6 +29,8 @@ struct PhraseOverviewState {
     int height = 70;   // the strip's height: OscilloscopeModule::HEIGHT, less the key bar while it shows
     int width  = 0;    // and its width; 0 = OscilloscopeModule::WIDTH
     const songcore::Project* project = nullptr;   // what holds a chord to a scale; null = no scale
+    bool plain = false;   // StripFrame's
+    bool cursor = true;   // CHAIN's view of a phrase has no step under the cursor
 };
 
 // Session-local history for one phrase. Only an exact expected revision may be restored.

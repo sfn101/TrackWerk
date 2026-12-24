@@ -57,14 +57,15 @@ int LineTheme::text(Canvas& c, const DxLook& l, const std::string& s, int x, int
     return text_width(l, s, size);
 }
 
-void LineTheme::title_line(Canvas& c, const DxLook& l, const std::string& title, int titleTrack, const std::string& subtitle,
+int  LineTheme::title_line(Canvas& c, const DxLook& l, const std::string& title, int titleTrack, const std::string& subtitle,
                            int x, int right) const {
     if (l.pal.font == FONT_DEFAULT) c.set_font_style(LINE_FONT);
     draw_ground(c, l);
     const int y = l.px(20);
     x += text(c, l, title, x, y, ground_ink(l.pal), 26) + l.px(18);
     if (titleTrack >= 0) x += text(c, l, "T" + std::to_string(titleTrack + 1), x, y, l.track_text(titleTrack), 26) + l.px(18);
-    if (!subtitle.empty()) text(c, l, fit(*this, l, upper(subtitle), right - x, 12), x, y + l.px(3), l.label_ink(), 12);
+    if (!subtitle.empty()) x += text(c, l, fit(*this, l, upper(subtitle), right - x, 12), x, y + l.px(3), l.label_ink(), 12) + l.px(18);
+    return x;
 }
 
 Rect LineTheme::frame_full(Canvas& c, const DxLook& l, const std::string& title, int titleTrack, const SidebarInfo& side) const {
@@ -76,8 +77,9 @@ Rect LineTheme::frame_full(Canvas& c, const DxLook& l, const std::string& title,
     text(c, l, bpm, tx, l.px(20), ground_ink(l.pal), 18);
     if (!side.page.empty()) text(c, l, side.page, tx - l.px(28) - text_width(l, side.page, 12), l.px(25), l.label_ink(), 12);
     if (side.playing)
-        for (int i = 0; i < l.px(7); ++i)
-            c.fill_rect(tx - l.px(16) + i, l.px(20) + i, 1, l.px(14) - 2 * i, side.currentTrack >= 0 ? l.track(side.currentTrack) : ground_ink(l.pal));
+        // Two bars, as a level meter has them: a triangle would look like a button.
+        for (int i = 0; i < 2; ++i)
+            c.fill_rect(tx - l.px(18) + i * l.px(5), l.px(i ? 20 : 25), l.px(3), l.px(i ? 14 : 9), side.currentTrack >= 0 ? l.track(side.currentTrack) : ground_ink(l.pal));
     return {x, l.px(54), right - x, l.px(462 - 54)};
 }
 
@@ -86,7 +88,9 @@ Rect LineTheme::frame(Canvas& c, const DxLook& l, const std::string& title, int 
     const int nx = l.sideLeft ? l.px(6) : DESIGN_W - l.px(11) - sw;     // the page letters
     const int tx = l.sideLeft ? nx : nx + l.px(28);                      // tempo and tracks
     Rect r{l.sideLeft ? nx + sw + l.px(13) : l.px(MARGIN), l.px(54), DESIGN_W - sw - l.px(43), l.px(462 - 54)};
-    title_line(c, l, title, titleTrack, side.subtitle, r.x, r.x + r.w);
+    // What the title and a short subtitle leave of their line is the top strip's (ui/layout.cpp).
+    const int free = title_line(c, l, title, titleTrack, side.subtitle, r.x, r.x + r.w * 11 / 20);
+    c.mark_strip({free, l.px(8), r.x + r.w - free, l.px(38)});
 
     text(c, l, std::to_string(side.tempo), tx, l.px(20), ground_ink(l.pal), 18);
     text(c, l, "BPM", tx, l.px(42), l.label_ink(), 12);
@@ -156,6 +160,7 @@ void LineTheme::signed_bar(Canvas& c, const DxLook& l, int v, int x, int y, int 
 
 void LineTheme::side_view(Canvas& c, const DxLook& l, const std::string& title, int x, int y, int w, int h) const {
     c.fill_rect(x - l.px(12), y, 1, h, l.empty_ink());
+    if (title.empty()) return;
     text(c, l, title, x, l.px(22), ground_ink(l.pal), 12);
     text(c, l, "VIEW", x + w - text_width(l, "VIEW", 12), l.px(22), l.label_ink(), 12);
 }

@@ -1023,6 +1023,15 @@ void FrameLoop::update_skin(bool useTouch, bool padChoice) {
 
         // The chromeless skin follows the live theme, so a theme edit restyles it at once.
         screen.portrait.set_theme(state.theme.background, state.theme.textValue);
+        const bool flat = state.settings.look != ui::LOOK_OLD;
+        ptshell::KeyColors keys{0x1A1A1A, 0x3D5A80, 0x98C1D9, 0xFFFFFF, 0xFFFFFF};   // CLASSIC's
+        if (flat) {
+            const ui::DxLook l = ui::make_look(state.settings);
+            const auto rgb = [](uint32_t argb) { return argb & 0xFFFFFFu; };
+            keys = {rgb(l.pal.ground), rgb(l.pal.panel), rgb(l.track(0)), rgb(l.pal.text), rgb(l.ink_on(l.track(0)))};
+        }
+        screen.portrait.set_flat(flat, keys);
+        screen.touch.set_colors(keys);
     } else {
         state.settings.skinCount = 0;
         if (!padChoice) { state.settings.layoutCount = 1; state.settings.layoutIndex = 0; }

@@ -45,7 +45,7 @@ public:
 
 protected:
     // The ground and the title line from `x` on, up to `right`.
-    void title_line(Canvas& c, const DxLook& l, const std::string& title, int titleTrack, const std::string& subtitle, int x, int right) const;
+    int  title_line(Canvas& c, const DxLook& l, const std::string& title, int titleTrack, const std::string& subtitle, int x, int right) const;
 };
 
 }  // namespace pt::ui

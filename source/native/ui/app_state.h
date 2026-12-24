@@ -542,9 +542,11 @@ inline bool full_screen_module(const AppState& s) {
            (s.currentScreen == ScreenType::SAMPLE_EDITOR && !s.eq.isOpen);
 }
 
-// Has the screen's own top strip view been picked over AUDIO? PHRASE has `phraseOverview` instead.
+// Is the screen's own top strip view up instead of AUDIO? PHRASE has `phraseOverview` instead.
+// In the new look CHAIN starts on its own view, so there its bit means AUDIO.
 inline bool strip_view_on(const AppState& s) {
-    return strip_view_screen(s.currentScreen) && (s.stripViews >> static_cast<int>(s.currentScreen) & 1u);
+    const bool first = s.currentScreen == ScreenType::CHAIN && s.settings.look != LOOK_OLD;
+    return strip_view_screen(s.currentScreen) && (s.stripViews >> static_cast<int>(s.currentScreen) & 1u) != (first ? 1u : 0u);
 }
 
 // Keep `row` inside SONG's 16-row window.

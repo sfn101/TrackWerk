@@ -29,6 +29,10 @@ SidebarInfo top_line(const AppState& s, const std::string& subtitle);
 
 // `s` as it is, or its start and ".." when it is wider than `w`; `head` keeps the end instead.
 std::string dx_fit(const Dx& d, const std::string& s, int w, int size = 12, bool head = false);
+// `s` broken between words into lines no wider than `w`.
+std::vector<std::string> dx_wrap(const ThemeParts& p, const DxLook& l, const std::string& s, int w);
+// A red that reads as text on `under`.
+Argb red_on(Argb under);
 // Text in the middle of the height `h`, at the left (0), centre (1) or right (2) of the width, shortened to fit.
 void dx_label(const Dx& d, const std::string& s, int x, int y, int w, int h, Argb ink, int align = 0, int size = 12);
 // Something A does: an outlined box, filled in the colour `fill` under the cursor.

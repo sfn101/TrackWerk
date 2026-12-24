@@ -88,14 +88,14 @@ void PhraseEditHistory::clear() {
 void PhraseEditorModule::draw_overview(Canvas& c, int x, int y, const PhraseOverviewState& s) const {
     const Theme& t = s.theme;
     const int width = s.width > 0 ? s.width : OscilloscopeModule::WIDTH, height = s.height;
-    const StripFrame frame{x, y, width, height};
+    const StripFrame frame{x, y, width, height, s.plain};
     constexpr int slots = songcore::PHRASE_ROWS;
     const int slotWidth = frame.plot_width() / slots, plotWidth = slots * slotWidth;
     // At 70 px: the plot from y+28 to y+61, the status line above it; a shorter strip scales both.
     const int left = frame.left(), top = frame.top(), baseline = frame.baseline();
     const int plot = baseline - top;   // 33 at 70 px
     const bool velocity = s.view == PhraseOverview::VELOCITY;
-    style::picture_box(c, x, y, width, height, t);
+    if (!s.plain) style::picture_box(c, x, y, width, height, t);
 
     std::array<int, slots> notes;
     notes.fill(-1);
@@ -200,7 +200,8 @@ void PhraseEditorModule::draw_overview(Canvas& c, int x, int y, const PhraseOver
     }
 
     const int cursor = std::clamp(s.cursorRow, 0, slots - 1);
-    c.stroke_rect(left + cursor * slotWidth + 1, top + 6, slotWidth - 2, baseline - top - 3, t.rowCursor, 2);
+    if (s.cursor) c.stroke_rect(left + cursor * slotWidth + 1, top + 6, slotWidth - 2, baseline - top - 3, t.rowCursor, 2);
+    if (s.plain) return;
     std::string readout = velocity ? "VELOCITY" : "NOTES";
     readout += "  " + hex1(cursor) + "  ";
     if (cursor < count && songcore::note_is_off(s.phrase.steps[cursor].note)) readout += "OFF";

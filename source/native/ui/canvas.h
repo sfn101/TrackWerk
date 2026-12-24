@@ -45,7 +45,7 @@ public:
     // highlight from where it was to there (ui/layout.cpp, apply_glide). Cleared at each frame's start.
     struct Rect { int x = 0, y = 0, w = 0, h = 0; };
     void mark_cursor(int x, int y, int w, int h) { cursorMark_ = {x + ox_, y, w, h}; }
-    void clear_cursor_mark() { cursorMark_ = {}; scrollMark_ = {}; stageMark_ = {}; selectorMark_ = {}; focusMark_ = {}; }
+    void clear_cursor_mark() { cursorMark_ = {}; scrollMark_ = {}; stripMark_ = {}; stageMark_ = {}; selectorMark_ = {}; focusMark_ = {}; }
     // A cursor drawn without the glide (the file browser's row): only kept clear of overlays, such as the
     // First Beat card (ui/first_beat.cpp).
     void mark_focus(int x, int y, int w, int h) { focusMark_ = {x + ox_, y, w, h}; }
@@ -68,6 +68,9 @@ public:
     // motion it is cut like any other (clip_text).
     std::string marquee(const std::string& text, int cells);
     Rect cursor_mark() const { return cursorMark_; }
+    // The room a new-look theme leaves in its title line for the top strip's view; no width = none.
+    void mark_strip(const Rect& r) { stripMark_ = {r.x + ox_, r.y, r.w, r.h}; }
+    Rect strip_mark() const { return stripMark_; }
     // A list that scrolls marks its viewport and how far its content is scrolled, in pixels; `id`
     // tells lists apart. The shell slides the content from the last offset to this one (slide).
     struct ScrollMark { int id = -1; Rect view; int offset = 0; };
@@ -208,7 +211,7 @@ private:
     int ox_ = 0;
     std::vector<TextMark>* textLog_ = nullptr;
     std::vector<uint32_t> px_;
-    Rect cursorMark_;
+    Rect cursorMark_, stripMark_;
     Rect focusMark_;
     ScrollMark scrollMark_;
     Rect stageMark_;

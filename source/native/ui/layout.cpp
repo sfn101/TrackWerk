@@ -59,13 +59,15 @@ void TrackerLayout::draw(Canvas& c, const AppState& s) {
         statusUntil_ = railUntil_ = selectorUntil_ = 0;
         std::fill(std::begin(railStart_), std::end(railStart_), uint64_t{0});
     }
-    if(s.splashProgress>=0){if(s.settings.motion==MOTION_SHOW)draw_extreme_splash(c,s.theme,s.splashProgress);else draw_mark_splash(c,s.theme);return;}
-    if(s.attractActive){demo_fx::draw_attract(c,s,s.animationMs-s.attractStarted);return;}
+    const bool dx = s.settings.look != LOOK_OLD;
+    if(s.splashProgress>=0){if(dx)draw_splash_dx(c,s);else if(s.settings.motion==MOTION_SHOW)draw_extreme_splash(c,s.theme,s.splashProgress);else draw_mark_splash(c,s.theme);return;}
+    if(s.attractActive){if(dx)draw_attract_dx(c,s,s.animationMs-s.attractStarted);else demo_fx::draw_attract(c,s,s.animationMs-s.attractStarted);return;}
     if(s.showActive){if(s.settings.look==LOOK_OLD)demo_fx::draw_show(c,s,&showPeaks_);else demo_fx::draw_show_dx(c,s,&showPeaks_);return;}
     if(s.localSampleRange.isOpen){
         // A 640-wide screen, centred on a wide canvas; it paints the whole background itself.
-        {const Canvas::OriginScope inMiddle(c, wide_dx());draw_local_sample_range(c,s.localSampleRange,s.theme);}
-        if(s.settings.look!=LOOK_OLD)draw_loading_dx(c,s);else draw_loading_strip(c,s.loading,s.theme);return;}
+        if(dx)draw_sample_range_dx(c,s);
+        else{const Canvas::OriginScope inMiddle(c, wide_dx());draw_local_sample_range(c,s.localSampleRange,s.theme);}
+        if(dx)draw_loading_dx(c,s);else draw_loading_strip(c,s.loading,s.theme);return;}
     if (s.scenePicker >= 0) {
         // A 640-wide screen, centred like the Studio.
         const Canvas::OriginScope inMiddle(c, wide_dx());
@@ -83,10 +85,12 @@ void TrackerLayout::draw(Canvas& c, const AppState& s) {
     }
     apply_glide(c, s);
     apply_selector_glide(c, s);
-    draw_first_beat(c, s);   // the tutorial card, under help
+    if (!dx) draw_first_beat(c, s);   // the tutorial card, under help
+    else if (s.firstBeat.active) draw_first_beat_dx(c, s);
 
     if (s.project) {
-        if (s.helpFull) {
+        if (s.helpFull && dx) draw_help_full_dx(c, s);
+        else if (s.helpFull) {
             std::string moreTitle;
             const HelpEntry* more = help_more_entry(s, moreTitle);
             helpOverlay_.draw(c, help_topic(s), s.theme, s.helpScroll, more, moreTitle.c_str());
@@ -98,7 +102,7 @@ void TrackerLayout::draw(Canvas& c, const AppState& s) {
     }
     if (s.settings.look != LOOK_OLD) draw_loading_dx(c, s);
     else draw_loading_strip(c, s.loading, s.theme);
-    draw_live_resample_indicator(c,s);
+    if(dx)draw_resample_mark_dx(c,s);else draw_live_resample_indicator(c,s);
     // Last: it is reachable from Studio too, which does not draw the editor's overlays.
     if (draw_lists_dx(c, s)) return;
     draw_extra_synths(c, s.extraSynths, s.settings.extraSynths, s.theme);
@@ -345,10 +349,23 @@ void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
         return;
     }
     // The new look draws its screens itself (ui/screens_dx.cpp, ui/screens_dx_settings.cpp).
+    stripDrawn_ = false;
     bool drawn = draw_screen_dx(c, s);
     if (drawn) {
+        // The strip stands in the title line, in the colour of the track the screen belongs to.
+        const Rect at = c.strip_mark();
+        if (at.w >= 96 && !s.eq.isOpen) {
+            Theme t = s.theme;
+            const DxLook look = make_look(s.settings);
+            t.vizWave = look.track(std::max(0, pointer_track(s)));
+            t.rowCursor = t.textTitle;
+            if (s.currentScreen == ScreenType::VISUALIZER) draw_visualizer_screen(c, s, at, t);
+            else draw_scope_strip(c, s, {at.x, at.y, at.w, at.h, true}, t);
+            stripDrawn_ = true;
+        }
         std::string head, notes;
-        draw_status_dx(c, s, chord_hint(s, head, notes) ? head + "  " + notes : "");
+        const std::string chord = chord_hint(s, head, notes) ? head + "  " + notes : "";
+        draw_status_dx(c, s, chord, chord.empty() ? status_motion(s) : StatusMotion{});
     }
     if (!drawn && s.settings.look != LOOK_OLD && !s.eq.isOpen && !theme_editor_up(s)) {
         drawn = true;
@@ -383,7 +400,7 @@ void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
     const int editorY = scene.scopeBottom ? SCREEN_SPACER : EDITOR_Y - barH;
     const int scopeY = scene.scopeBottom ? DESIGN_H - barH - SCREEN_SPACER - scopeH : SCREEN_SPACER;
 
-    draw_scope_strip(c, s, scopeY, scopeH);
+    draw_scope_strip(c, s, {SIDE_SPACER, scopeY, scope_width(), scopeH}, s.theme);
     draw_editor(c, s, editorX, editorY, editorWidth);
     // Wide mode's side views (PHRASE: the other tracks; SONG / CHAIN: a peek one level down), in the
     // spare space right of the editor, whichever side the rail is on.
@@ -438,31 +455,42 @@ ScaleState scale_state(const AppState& s);
 }  // namespace
 
 // ─── The oscilloscope or the screen's own view ──────────────────────────────────────────────────────────
-void TrackerLayout::draw_scope_strip(Canvas& c, const AppState& s, int y, int h) {
-    const Theme& t = s.theme;
-
+void TrackerLayout::draw_scope_strip(Canvas& c, const AppState& s, const StripFrame& f, const Theme& t) {
     if (phrase_overview_visible(s)) {
         PhraseOverviewState view{s.project->phrases[static_cast<size_t>(s.currentPhrase)],
                                  s.playheads, t, s.phraseOverview, s.cursorRow};
-        view.height  = h;
-        view.width   = scope_width();
+        view.height  = f.height;
+        view.width   = f.width;
         view.project = s.project;
+        view.plain   = f.plain;
         if (s.selection.active) {
             const auto bounds = s.selection.bounds();
             view.selectedFirst = bounds.topLeftRow;
             view.selectedLast = bounds.bottomRightRow;
         }
-        phraseEditor_.draw_overview(c, SIDE_SPACER, y, view);
+        phraseEditor_.draw_overview(c, f.x, f.y, view);
         return;
     }
     if (own_strip_view(s)) {
-        const StripFrame f{SIDE_SPACER, y, scope_width(), h};
         const int modSlot = s.modCursorPair * 2 + s.modCursorSide;
         switch (s.currentScreen) {
             case ScreenType::SONG:
                 draw_song_strip(c, f, t, *s.project, s.songScrollPosition + s.cursorRow, s.cursorColumn, s.playheads);
                 return;
             case ScreenType::CHAIN:
+                if (f.plain) {   // the phrase under the cursor, as PHRASE draws it, moved by its TSP
+                    const auto& chains = s.project->chains;
+                    if (s.currentChain < 0 || static_cast<size_t>(s.currentChain) >= chains.size()) return;
+                    const songcore::Phrase row = chain_row_phrase(*s.project, chains[static_cast<size_t>(s.currentChain)], s.cursorRow);
+                    if (row.steps.empty()) return;
+                    TrackPlayhead heads[8];
+                    for (int i = 0; i < 8; ++i)   // only what plays this row of the chain
+                        if (s.playheads[i].chainId == s.currentChain && s.playheads[i].chainRow == s.cursorRow) heads[i] = s.playheads[i];
+                    PhraseOverviewState view{row, heads, t, PhraseOverview::NOTES};
+                    view.height = f.height, view.width = f.width, view.project = s.project, view.plain = true, view.cursor = false;
+                    phraseEditor_.draw_overview(c, f.x, f.y, view);
+                    return;
+                }
                 draw_chain_strip(c, f, t, *s.project, s.currentChain, s.cursorRow, s.playheads);
                 return;
             case ScreenType::INSTRUMENT:
@@ -471,13 +499,15 @@ void TrackerLayout::draw_scope_strip(Canvas& c, const AppState& s, int y, int h)
             case ScreenType::MODS:
                 draw_mod_strip(c, f, t, current_instrument(s).modSlots[static_cast<size_t>(modSlot)], modSlot, s.stripMod);
                 return;
-            case ScreenType::TABLE: draw_table_strip(c, f, table_state(s)); return;
-            case ScreenType::SCALE: draw_scale_strip(c, f, scale_state(s)); return;
+            case ScreenType::TABLE: draw_table_strip(c, f, table_state(s), t); return;
+            case ScreenType::SCALE: draw_scale_strip(c, f, scale_state(s), t); return;
             default: break;
         }
     }
 
-    oscilloscope_.draw_sized(c, SIDE_SPACER, y, scope_width(), h, scope_state(s));
+    OscilloscopeState scope = scope_state(s);
+    scope.theme = t;
+    oscilloscope_.draw_sized(c, f.x, f.y, f.width, f.height, scope);
 }
 
 // What the visualizer is handed, the strip's and VI's alike.
@@ -514,14 +544,24 @@ OscilloscopeState TrackerLayout::scope_state(const AppState& s) {
 }
 
 // VI: the visualizer across the main area, redrawn for its size; the style's name fades in after a change.
-void TrackerLayout::draw_visualizer_screen(Canvas& c, const AppState& s, int x, int y, int w) {
-    constexpr int h = DESIGN_H - EDITOR_Y - SCREEN_SPACER;
-    visualizer_.draw_sized(c, x, y, w, h, scope_state(s));
+void TrackerLayout::draw_visualizer_screen(Canvas& c, const AppState& s, const Canvas::Rect& r, const Theme& t) {
+    const int x = r.x, y = r.y, w = r.w;
+    OscilloscopeState scope = scope_state(s);
+    scope.theme = t;
+    visualizer_.draw_sized(c, x, y, w, r.h, scope);
     if (s.vizNameUntilMs <= s.animationMs) return;
     const float a = std::min(1.f, float(s.vizNameUntilMs - s.animationMs) / float(style::FADE_MS));   // fades at the end
     const auto& names = SettingsModule::visualizer_names();
     const int i = std::clamp(static_cast<int>(s.theme.visualizerType), 0, static_cast<int>(names.size()) - 1);
     const std::string& name = names[static_cast<size_t>(i)];
+    if (s.settings.look != LOOK_OLD) {
+        const DxLook l = make_look(s.settings);
+        const ThemeParts& p = theme_parts(l.kind);
+        const int wide = p.text_width(l, name, 18);
+        c.fill_rect(x + (w - wide) / 2 - 12, y + 12, wide + 24, 31, with_alpha(l.pal.panel, a));
+        p.text(c, l, name, x + (w - wide) / 2, y + 20, with_alpha(l.pal.text, a), 18);
+        return;
+    }
     const int tw = Canvas::text_width(name, 2, 3);
     c.fill_rect(x + (w - tw) / 2 - 10, y + 12, tw + 20, 27, with_alpha(s.theme.background, .85f * a));
     c.draw_text(name, x + (w - tw) / 2, y + 18, with_alpha(s.theme.textTitle, a), 2, 3);
@@ -797,7 +837,7 @@ void TrackerLayout::draw_editor(Canvas& c, const AppState& s, int x, int y, int 
         case ScreenType::MODS:       modulation_.draw(c, x, y, mods_state(s)); break;
         case ScreenType::MIXER:      mixer_.draw(c, x, y, mixer_state(s)); break;
         case ScreenType::PERFORM:    draw_perform(c, x, y, s); break;
-        case ScreenType::VISUALIZER: draw_visualizer_screen(c, s, x, y, editorWidth); break;
+        case ScreenType::VISUALIZER: draw_visualizer_screen(c, s, {x, y, editorWidth, DESIGN_H - EDITOR_Y - SCREEN_SPACER}, s.theme); break;
         case ScreenType::EFFECTS:    effects_.draw(c, x, y, effects_state(s)); break;
         case ScreenType::PROJECT:    project_.draw(c, x, y, project_state(s)); break;
         case ScreenType::SETTINGS:   settings_.draw(c, x, y, settings_state(s)); break;
@@ -852,19 +892,35 @@ bool TrackerLayout::has_falling_meters(const AppState& s) const {
     if (vt != VisualizerType::SPECTRUM && vt != VisualizerType::SPECTRUM_PEAKS) return false;
     if (full_screen_module(s) || s.helpOpen || s.helpFull) return false;
     if (s.currentScreen == ScreenType::VISUALIZER && !editor_overlay_up(s) && !visualizer_.bars_at_rest()) return true;
-    // The new look has no scope strip: bars left from the old look would never fall.
-    return s.settings.look == LOOK_OLD && !own_strip_view(s) && !oscilloscope_.bars_at_rest();
+    return (s.settings.look == LOOK_OLD || stripDrawn_) && !own_strip_view(s) && !oscilloscope_.bars_at_rest();
 }
 
 // ─── The status line, under the editor's last row ────────────────────────────────────────────────
+// A new message slides in from the left and fades up over 120 ms, a fine line running out under it; an
+// error shakes instead. Only with a running clock and Motion on; a still draws it in place.
+StatusMotion TrackerLayout::status_motion(const AppState& s) const {
+    if (s.statusMessage.empty()) return statusShown_.clear(), StatusMotion{};   // the same message later enters again
+    constexpr uint64_t kEnterMs = style::FAST_MS;
+    const uint64_t now = s.animationMs;
+    const std::string key = (s.statusSuccess ? "+" : "-") + s.statusMessage;
+    if (key != statusShown_) {
+        statusShown_ = key;
+        statusStart_ = now;
+        statusUntil_ = now && s.settings.motion ? now + kEnterMs : 0;
+    }
+    if (statusUntil_ <= now || now < statusStart_) return {};
+    const float p = float(now - statusStart_) / float(kEnterMs), e = 1.f - (1.f - p) * (1.f - p) * (1.f - p);
+    return {s.statusSuccess ? static_cast<int>((1.f - e) * -26.f) : static_cast<int>(std::sin(p * 18.f) * 5.f * (1.f - p)), e, 1.f - p};
+}
+
 void TrackerLayout::draw_status_line(Canvas& c, const AppState& s, int x, int y, int w) const {
     const int textY = y + 3;
     const auto say = [&](const std::string& text, int atX, Argb ink) {
         shaded_label(c, Canvas::clip_label(text, w - (atX - x), style::SMALL), atX, textY, ink, s.theme.background, style::SMALL);
     };
     if (draw_chord_hint(c, s, x, textY, w)) return;
+    const StatusMotion motion = status_motion(s);
     if (s.statusMessage.empty()) {
-        statusShown_.clear();   // the same message later enters again
         if (s.settings.helpMode == static_cast<int>(HelpMode::OFF)) return;
         int at = x;
         if (!key_bar_shown(s)) {   // the key bar says it too
@@ -879,25 +935,10 @@ void TrackerLayout::draw_status_line(Canvas& c, const AppState& s, int x, int y,
 
     const std::string text = Canvas::clip_label(style::caps(s.statusMessage), w, style::SMALL);
     const Argb        color = s.statusSuccess ? s.theme.vizWave : error_ink(s.theme);
-    // A new message slides in from the left and fades up over 120 ms, a fine line running out under
-    // it; an error shakes instead. Only with a running clock and Motion on; a still draws it in place.
-    constexpr uint64_t kEnterMs = style::FAST_MS;
-    const uint64_t now = s.animationMs;
-    const std::string key = (s.statusSuccess ? "+" : "-") + s.statusMessage;
-    if (key != statusShown_) {
-        statusShown_ = key;
-        statusStart_ = now;
-        statusUntil_ = now && s.settings.motion ? now + kEnterMs : 0;
-    }
-    if (statusUntil_ > now && now >= statusStart_) {
-        const float p = float(now - statusStart_) / float(kEnterMs);
-        const float e = 1.f - (1.f - p) * (1.f - p) * (1.f - p);
-        const int width = style::small_w(text);
-        int dx = s.statusSuccess ? static_cast<int>((1.f - e) * -26.f)
-                                 : static_cast<int>(std::sin(p * 18.f) * 5.f * (1.f - p));
-        shaded_label(c, text, x + dx, textY, with_alpha(color, .25f + .75f * e), s.theme.background, style::SMALL);
-        c.fill_rect(x, y + style::STATUS_H - 2, static_cast<int>(width * e), 1,
-                    with_alpha(color, .7f * (1.f - p)));
+    if (motion.line > 0.f) {
+        shaded_label(c, text, x + motion.dx, textY, with_alpha(color, .25f + .75f * motion.in), s.theme.background, style::SMALL);
+        c.fill_rect(x, y + style::STATUS_H - 2, static_cast<int>(style::small_w(text) * motion.in), 1,
+                    with_alpha(color, .7f * motion.line));
         return;
     }
     say(text, x, color);

@@ -15,23 +15,28 @@ namespace pt::ui {
 
 namespace {
 
-struct Cell { std::string label, value; float bar; };   // bar < 0: none
+struct Cell { std::string label, value; float bar; bool idle = false; };   // bar < 0: none; idle: this ROOM does not use it
 
 Cell send_cell(const songcore::Project& p, EffectsRow row) {
     const auto hex = [](const char* name, int v) { return Cell{name, hex2(v), float(std::clamp(v, 0, 255)) / 255.f}; };
+    const auto used = [&](const char* name, int v) {
+        Cell cell = hex(name, v);
+        if (!reverb_algo_reads_size_and_mod(p.reverbAlgo)) cell.bar = -1.f, cell.idle = true;
+        return cell;
+    };
     const auto eq = [](int slot) { return Cell{"INPUT EQ", slot < 0 ? "OFF" : hex2(slot), -1.f}; };
     const auto preset = [](std::string name, bool drifted) { return Cell{"PRESET", (name.empty() ? "OWN" : name) + (drifted ? " *" : ""), -1.f}; };
     switch (row) {
         case EffectsRow::MASTER_TYPE: return {"TYPE", p.masterBusFx == 0 ? "OTT" : "DUST", -1.f};
         case EffectsRow::REV_TYPE:    return preset(reverb_preset_display_name(p), reverb_preset_differs_from_its_name(p));
         case EffectsRow::REV_ALGO:    return {"ROOM", reverb_algo_name(p.reverbAlgo), -1.f};
-        case EffectsRow::REV_SIZE:    return hex("SIZE", p.reverbSize);
+        case EffectsRow::REV_SIZE:    return used("SIZE", p.reverbSize);
         case EffectsRow::REV_PRE:     return hex("PRE-DELAY", p.reverbPreDelay);
         case EffectsRow::REV_DECAY:   return hex("DECAY", p.reverbFeedback);
         case EffectsRow::REV_WIDE:    return hex("WIDTH", p.reverbWidth);
         case EffectsRow::REV_DAMP:    return hex("DAMPING", p.reverbDamp);
         case EffectsRow::REV_EQ:      return eq(p.reverbInputEq);
-        case EffectsRow::REV_MOD:     return hex("MOVEMENT", p.reverbMod);
+        case EffectsRow::REV_MOD:     return used("MOVEMENT", p.reverbMod);
         case EffectsRow::DLY_TYPE:    return preset(delay_preset_display_name(p), delay_preset_differs_from_its_name(p));
         case EffectsRow::DLY_PONG:    return {"PING-PONG", p.delayPong ? "ON" : "OFF", -1.f};
         case EffectsRow::DLY_TIME:
@@ -69,11 +74,13 @@ bool draw_send_editor_dx(Canvas& c, const AppState& s) {
         if (effects_row_section(line.cell[0]) != section) continue;
         for (int i = 0; i < line.count; ++i) {
             const Cell cell = send_cell(*s.project, line.cell[i]);
+            DxLook k = l;
+            if (cell.idle) k.pal.text = k.pal.label = k.pal.empty;
             const bool here = int(line.cell[i]) == at;
             if (line.count == 3 && i > 0) {   // SAVE and LOAD
                 const int w = d.l.px(88);
                 d.p.button(c, l, cell.label, r.x + r.w - (3 - i) * w - (2 - i) * d.l.px(8), y, w, d.l.px(24), here, 0);
-            } else d.p.control(c, l, cell.label, cell.value, r.x + i * (half + gap), y, line.count == 3 ? r.w - d.l.px(200) : half, cell.bar, here, 0);
+            } else d.p.control(c, k, cell.label, cell.value, r.x + i * (half + gap), y, line.count == 3 ? r.w - d.l.px(200) : half, cell.bar, here, 0);
         }
         y += d.l.px(30);
     }

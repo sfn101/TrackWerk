@@ -182,6 +182,19 @@ earlier one differs.
   the phrase.
 - **TRANSIT wide:** the melody line stretches over the effects and the other tracks *(default)*.
 
+## SONG, CHAIN and INSTRUMENT, square and wide (drawn 2026-12-24)
+
+Pictures: `themes/pages16-1-line.png` to `pages16-6-transit.png`, and `pages16-7-song-9-16.png` for SONG's second page. Drawn with a made-up song. Every choice below is *(default)* until the user says otherwise.
+
+- **SONG, square (all themes):** eight tracks a page. The arrow at the edge flips 1-8 / 9-16; only the tracks change, the row numbers, sidebar and title stay. `1-8` or `9-16` stands under the S of the page map.
+- **SONG, wide:** all 16 tracks at once, with a wider gap between 8 and 9. LINE's bigger letters don't fit 16, so LINE keeps the two pages and shows the chain under the cursor (Phr, Tsp) at the right, view only.
+- **SONG, playing row:** a bar under each playing cell. The small triangle is drawn only where there is room: not in wide, LINE or TRANSIT.
+- **SONG, TRANSIT:** a track is a line; a stop is where a new chain starts. Square: plain numbers beside the line. The cursor is the only dark pill, with its stop filled.
+- **CHAIN:** phrases and transpose at the left, with a small bar per row for the transpose amount; the phrase under the cursor at the right, view only. Square shows Note, Vol and Inst; wide adds FX1 to FX3.
+- **INSTRUMENT:** the same rows as the app today, grouped under Shape, Send and Sample. A bar shows the amount of each value and never runs under the number (TILES fills the cell instead). Wide adds the mods' live values at the right, view only.
+
+To rebuild the sketch: `fourteen_lib.cpp` is `fourteenth.cpp` with `int main(` renamed to `int main14(`.
+
 ## Screen size: X1, X1.5, X2 (proposal 2026-12-24, waiting for the user)
 
 Pictures: `themes/size-text-only.png`, `size-scaled.png`, `size-page2.png`.

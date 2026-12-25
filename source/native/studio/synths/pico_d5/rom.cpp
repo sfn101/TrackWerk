@@ -126,6 +126,42 @@ void decode(const std::vector<uint8_t>& raw, std::vector<int16_t>& out) {
     }
 }
 
+// Upstream's sanity net: if the block layout were wrong these would leave their ranges at once.
+bool sane(const std::vector<std::vector<uint8_t>>& bodies) {
+    static const int kChecks[8][3] = {{2, 10, 6}, {5, 10, 6}, {2, 42, 7}, {6, 18, 8}, {6, 30, 31}, {0, 7, 99}, {0, 6, 1}, {0, 14, 30}};
+    for (const auto& body : bodies)
+        for (const auto& c : kChecks)
+            if (body[static_cast<size_t>(c[0] * 64 + c[1])] > c[2]) return false;
+    return true;
+}
+
+// A D-50 memory card's raw image (specs/d50-cards.md): "Roland D-50 " at 0, as the hardware checks it, patches 1-36 at
+// 0x40, 37-64 at 0x4000, reverb types 17-32 at 0x7100. It has no samples and no checksum.
+constexpr size_t kCardSize = 32768;
+bool is_card(const std::vector<uint8_t>& d) {
+    static const char kId[] = "Roland D-50 ";
+    return d.size() >= 12 && std::equal(kId, kId + 12, d.begin());
+}
+
+// The card's 64 patches; empty when the image is cut short or damaged (a byte above 127 or out of range).
+std::vector<std::vector<uint8_t>> card_patches(const std::vector<uint8_t>& d) {
+    if (!is_card(d) || d.size() < kCardSize) return {};
+    std::vector<std::vector<uint8_t>> out;
+    for (size_t p = 0; p < 64; ++p) {
+        const auto at = d.begin() + static_cast<std::ptrdiff_t>(p < 36 ? 0x40 + p * 448 : 0x4000 + (p - 36) * 448);
+        out.emplace_back(at, at + 448);
+        for (uint8_t b : out.back()) if (b > 127) return {};
+    }
+    if (!sane(out)) return {};
+    return out;
+}
+
+std::vector<uint16_t> card_reverbs(const std::vector<uint8_t>& d) {   // d: an image card_patches() accepted
+    std::vector<uint16_t> out(16 * 94);
+    for (size_t w = 0; w < out.size(); ++w) out[w] = static_cast<uint16_t>(d[0x7100 + 2 * w] | d[0x7101 + 2 * w] << 8);
+    return out;
+}
+
 // The patches of one SysEx bulk dump: DT1 messages, every checksum checked, 448 bytes per patch from 02-00-00.
 // Empty when it isn't a D-50 dump or fails a check.
 std::vector<std::vector<uint8_t>> sysex_patches(const std::vector<uint8_t>& raw) {
@@ -154,11 +190,7 @@ std::vector<std::vector<uint8_t>> sysex_patches(const std::vector<uint8_t>& raw)
         for (size_t k = 0; k < kSize; ++k) body[k] = static_cast<uint8_t>(mem[kBase + p * kSize + k] & 0x7F);
         out.push_back(std::move(body));
     }
-    // Upstream's sanity net: if the block layout were wrong these would leave their ranges at once.
-    static const int kChecks[8][3] = {{2, 10, 6}, {5, 10, 6}, {2, 42, 7}, {6, 18, 8}, {6, 30, 31}, {0, 7, 99}, {0, 6, 1}, {0, 14, 30}};
-    for (const auto& body : out)
-        for (const auto& c : kChecks)
-            if (body[c[0] * 64 + c[1]] > c[2]) return {};
+    if (!sane(out)) return {};
     return out;
 }
 
@@ -166,11 +198,12 @@ bool load(const std::string& dir, studio::RomReport& rep) {
     std::lock_guard<std::mutex> lock(gLoad);
     rep = {};
     std::vector<uint8_t> a, b, prom;
-    std::vector<std::filesystem::path> syx;
+    std::vector<std::filesystem::path> syx;   // the banks: SysEx dumps and card images
     for (const auto& p : studio::rom::files(dir)) {
         if (studio::rom::lower(p.extension().u8string()) == ".syx") { syx.push_back(p); continue; }
         std::vector<uint8_t> d;
         if (!studio::rom::read(p, d, 1, 2u << 20)) continue;
+        if (is_card(d)) { syx.push_back(p); continue; }
         fold(d);
         const uint32_t c = crc32(d);
         if (c == kPcmA) a = d;
@@ -189,7 +222,7 @@ bool load(const std::string& dir, studio::RomReport& rep) {
     rep.error = studio::rom::missing(rep);
 
     if (!rep.error.empty() && !gTables.load(std::memory_order_acquire)) {
-        rep.files.push_back({"SysEx patch banks (*.syx, optional): read once the ROMs are there", true});
+        rep.files.push_back({"SysEx and card patch banks (optional): read once the ROMs are there", true});
         return false;
     }
     std::unique_ptr<Set> fresh;
@@ -207,7 +240,7 @@ bool load(const std::string& dir, studio::RomReport& rep) {
         set = fresh.get();
     }
 
-    // SysEx banks, one per dump, added after those already loaded (never replaced): the factory PND50-00.syx first,
+    // Banks, one per SysEx dump or card image, added after those already loaded (never replaced): the factory PND50-00.syx first,
     // then the rest in the order they arrived (file time), so a song's bank letter stays the same.
     auto when = [](const std::filesystem::path& p) {
         std::error_code ec;
@@ -229,17 +262,20 @@ bool load(const std::string& dir, studio::RomReport& rep) {
     };
     for (const auto& p : syx) {
         std::vector<uint8_t> d;
-        if (!studio::rom::read(p, d, 10, 1u << 20)) { refused += " " + p.filename().u8string(); continue; }
+        if (!studio::rom::read(p, d, 10, 2u << 20)) { refused += " " + p.filename().u8string(); continue; }
+        const bool card = is_card(d);
+        if (card && d.size() > kCardSize) d.resize(kCardSize);   // a 32 KB card read as 64 KB: doubled or padded
         const uint32_t c = crc32(d);
         bool have = false;
         for (int k = 0; k < count; ++k) have = have || gBanks[k]->crc == c;
         if (have) continue;
-        const auto got = sysex_patches(d);
+        const auto got = card ? card_patches(d) : sysex_patches(d);
         if (got.empty()) { refused += " " + p.filename().u8string(); continue; }
         if (count >= kMaxBanks) { full += " " + p.filename().u8string(); continue; }
         auto bk = std::make_unique<Bank>();
         bk->crc = c;
-        bk->reverbs = sysex_reverbs(d);
+        bk->card = card;
+        bk->reverbs = card ? card_reverbs(d) : sysex_reverbs(d);
         for (size_t k = 0; k < got.size(); ++k) {
             bk->patches.push_back(d5::patch_from_bytes(got[k].data(), set->pcm.data()));
             patch_name(got[k], static_cast<int>(k), bk->names[k], sizeof bk->names[k]);
@@ -258,8 +294,8 @@ bool load(const std::string& dir, studio::RomReport& rep) {
     }
     std::string list;
     for (int k = 0; k < count; ++k) list += std::string(k ? ", " : " (") + gBanks[k]->label + (k + 1 == count ? ")" : "");
-    rep.files.push_back({"SysEx patch banks (*.syx, optional): " + std::to_string(count) + " bank" + (count == 1 ? "" : "s") + list +
-                         (refused.empty() ? "" : "; not D-50 dumps or bad checksums:" + refused) +
+    rep.files.push_back({"SysEx and card patch banks (optional): " + std::to_string(count) + " bank" + (count == 1 ? "" : "s") + list +
+                         (refused.empty() ? "" : "; not D-50 dumps, or damaged:" + refused) +
                          (full.empty() ? "" : "; no room past bank P:" + full), true});
     // shortcut: a loaded set and its banks live until the Lab quits (voices may hold them); never unloaded.
     if (fresh) gTables.store(fresh.release(), std::memory_order_release);   // after bank A: a voice always finds one
@@ -269,12 +305,13 @@ bool load(const std::string& dir, studio::RomReport& rep) {
 bool ready() { return gTables.load(std::memory_order_acquire) != nullptr; }
 
 // LOAD ROMS: the files load() above would use, by its rules (CRC32 of the PCM dumps, "Marmba" in the program EPROM,
-// a valid SysEx bank).
+// a valid SysEx bank or card image).
 void recognise(const std::vector<studio::RomCandidate>& files, std::vector<char>& keep) {
     for (size_t i = 0; i < files.size(); ++i) {
         const std::string n = studio::rom::lower(files[i].name);
         std::vector<uint8_t> d = files[i].data;
         if (d.empty() || d.size() > (2u << 20)) continue;
+        if (is_card(d)) { keep[i] = !card_patches(d).empty(); continue; }
         if (n.size() > 4 && n.compare(n.size() - 4, 4, ".syx") == 0) {
             if (d.size() >= 10 && d.size() <= (1u << 20) && !sysex_patches(d).empty()) keep[i] = 1;
             continue;

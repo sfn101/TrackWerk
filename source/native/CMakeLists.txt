@@ -1162,6 +1162,10 @@ target_compile_definitions(ptchord-editor-check PRIVATE PT_TREE="${CMAKE_CURRENT
  add_executable(ptfolder-synths-check ../tests/studio/folder_synths.cpp)
  target_link_libraries(ptfolder-synths-check PRIVATE pt-mutable)
  target_compile_definitions(ptfolder-synths-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
+ # D-50 card images: layout, refusals, reverb programs (specs/d50-cards.md).
+ add_executable(ptd50-cards-check ../tests/studio/d50_cards.cpp)
+ target_link_libraries(ptd50-cards-check PRIVATE pt-mutable)
+ target_include_directories(ptd50-cards-check PRIVATE studio studio/synths/pico_d5/upstream/include)
  add_executable(ptshortcut-fixes-check ../tests/studio/shortcut_fixes.cpp)
  target_link_libraries(ptshortcut-fixes-check PRIVATE pt-ui)
  # The bundled demo songs and samples (ui/bundled_content.h), read from the tree's content/.

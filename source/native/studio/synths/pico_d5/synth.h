@@ -3,13 +3,14 @@
 // synth (studio/folder_synth.h). Adapter: GPL-3.0-or-later.
 //
 // It plays only from the user's own D-50 ROMs in ROMS\D5\ (rom.cpp, specs/rom-files.md); until they load it is
-// silent and the Lab says which files are missing. Each SysEx bank dump there (*.syx) is a bank of 64 patches, by
+// silent and the Lab says which files are missing. Each SysEx dump or card image there is a bank of 64 patches, by
 // name as on the D-50's display (11 Fantasia...): PND50-00.syx is A, the others B, C... as they arrive; without any,
 // upstream's 8 hand-built patches are A. The Bank knob picks one; banks are added at once, never replaced.
 // One note at a time per voice: upstream's d5::Patch (two tones, 24 slots and the reverb, 164 KB) is too big for a
 // voice, so the voice runs the same two d5::Tone objects with 2 slots each, the Lower tone 128 samples behind the
 // Upper as d5::Patch does, and the same tone balance, output-mode mix, reverb and soft clip. Each patch's EQ, chorus
-// and reverb play as stored (upstream's reverb, as the creator plays it); the Effects knob Off leaves
+// and reverb play as stored (upstream's reverb, as the creator plays it; a card's own reverb types 17-32 play the
+// card's programs, chip_reverb.h); the Effects knob Off leaves
 // chorus and reverb out. Stereo out, as the hardware's two jacks (FolderSynthInfo::stereo).
 //   macro A  Cutoff     every synth partial's TVF cutoff, ±0.5 (centre = as stored)
 //   macro B  Resonance  every synth partial's TVF resonance, ±0.5 (centre = as stored)
@@ -25,28 +26,30 @@
 #include "studio/folder_synth.h"
 #include "rom.h"
 #include "big.h"
+#include "chip_reverb.h"
 
 namespace tw_synth_pico_d5 {
 
 // Two tones of 2 slots each: one note, and its release under the next.
 class Engine {
 public:
-    // `reverb`: unused (the D-50 chip's type programs; chip_reverb.h removed 2026-12-23, in git history); upstream's own reverb plays, as in the creator's
-    // engine.
+    // `reverb`: a card's own reverb program (94 words), or nullptr: upstream's own reverb, as in the creator's engine.
     void play(const d5::PatchSpec& spec, const uint16_t* reverb) {
-        (void)reverb;
         spec_ = spec;
         upper_.configure(spec.upper, 32000.f);
         lower_.configure(spec.lower, 32000.f);
         upper_.set_voice_limit(2);
         lower_.set_voice_limit(2);
-        reverb_.configure(spec.reverb, 32000.f);
+        card_ = reverb != nullptr;
+        if (card_) { chip_.program(reverb); chip_.set_balance(spec.reverb.balance); }
+        else reverb_.configure(spec.reverb, 32000.f);
         pending_ = -1;
         key_ = -1;
     }
     // New macros on the same patch: heard from the next note (a voice copies its spec at the strike).
     void retune(const d5::PatchSpec& spec) {
-        reverb_.set_balance(spec.reverb.balance);   // the type only changes with the patch
+        reverb_.set_balance(spec.reverb.balance);
+        chip_.set_balance(spec.reverb.balance);   // the type only changes with the patch
         spec_ = spec;
         upper_.reconfigure(spec.upper);
         lower_.reconfigure(spec.lower);
@@ -92,12 +95,12 @@ public:
             // modes 2-4: Lower left, Upper right at full, the reverb fed and returned by mode.
             if (om == 0) {
                 const float xl = .5f * (ul * uw + ll * lw), xr = .5f * (ur * uw + lr * lw);
-                reverb_.process(xl, xl, xr, l, r);
+                reverb(xl, xl, xr, l, r);
             } else {
                 const float lo = ll * lw, up = ul * uw;
-                if (om == 1) reverb_.process(.5f * (lo + up), lo, up, l, r);
-                else if (om == 2) { reverb_.process(up, 0.f, up, l, r); l = lo; }
-                else { reverb_.process(lo, lo, 0.f, l, r); r = up; }
+                if (om == 1) reverb(.5f * (lo + up), lo, up, l, r);
+                else if (om == 2) { reverb(up, 0.f, up, l, r); l = lo; }
+                else { reverb(lo, lo, 0.f, l, r); r = up; }
             }
             l = d5::Patch::saturate(l * spec_.volume);
             r = d5::Patch::saturate(r * spec_.volume);
@@ -111,10 +114,16 @@ public:
     }
 
 private:
+    void reverb(float send, float xl, float xr, float& l, float& r) {
+        if (card_) chip_.process(send, xl, xr, l, r);
+        else reverb_.process(send, xl, xr, l, r);
+    }
     d5::PatchSpec spec_{};
     d5::Tone<2> upper_{};
     d5::Tone<2> lower_{};
     d5::Reverb reverb_{};
+    ChipReverb chip_{};
+    bool card_ = false;   // chip_ plays, not reverb_
     static constexpr float kDcPole = 0.999f;   // 1 - 2 pi 5 Hz / 32 kHz
     float xL_ = 0.f, xR_ = 0.f, dcL_ = 0.f, dcR_ = 0.f;
     int pending_ = -1, key_ = -1;
@@ -207,7 +216,7 @@ private:
                 s.resonance = clamp01(s.resonance + (mb - 128) / 255.f);
             }
         if (!fx) spec.reverb.balance = spec.upper.chorus.balance = spec.lower.chorus.balance = 0.f;   // dry
-        if (newPatch) eng_.play(spec, set_->reverb(*bk, spec.reverb.type));
+        if (newPatch) eng_.play(spec, bk->card_reverb(spec.reverb.type));
         else eng_.retune(spec);
     }
 

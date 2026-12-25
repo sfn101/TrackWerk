@@ -15,7 +15,7 @@ namespace {
 constexpr int BIG_FONT = 7;   // the block digits of the value at the top, and the shared code's own style
 
 // The value of a short setting stands in cells of 12 px, so digits do not dance; longer words are plain text.
-bool in_cells(const std::string& s) { return Canvas::glyph_count(s) <= 3; }
+bool in_cells(const std::string& s) { return s != "%" && Canvas::glyph_count(s) <= 3; }   // "%" is wider than a cell
 
 }  // namespace
 
@@ -347,7 +347,7 @@ void PocketTheme::page_map(Canvas& c, const DxLook& l, const SidebarInfo& side, 
 int PocketTheme::text(Canvas& c, const DxLook& l, const std::string& s, int x, int y, Argb ink, int size) const {
     if (l.lit && head_.live && y >= head_.bottom) {   // under the lit screen: the inks of the case
         const DxLook body = body_look(l);
-        return text(c, body, s, x, y, ink == l.pal.text ? body.pal.text : body.pal.label, size);
+        return text(c, body, s, x, y, ink == l.pal.label || ink == l.label_ink() ? body.pal.label : body.pal.text, size);
     }
     const PocketPen d(c, l);
     if (size < 15) d.l(say(s), x, y - 2, ink);
@@ -595,7 +595,8 @@ void PocketTheme::macro(Canvas& c, const DxLook& l, const std::string& label, co
     const Argb k = cursor ? d.bg : d.ink;
     if (Canvas::glyph_count(value) <= 2) d.v(value, cx - PocketPen::vw(value) / 2, cy - 9, 18, k);
     else {
-        const auto v = lines_of(d, say(value), 2 * radius - 22);
+        // "100%" would touch a small ring; the block at the top has the sign.
+        const auto v = lines_of(d, radius < 32 && value.size() == 4 && value.back() == '%' ? value.substr(0, 3) : say(value), 2 * radius - 22);
         for (size_t i = 0; i < v.size(); ++i) d.lc(v[i], cx - 40, 80, cy - 6 + int(i) * 13 - int(v.size() - 1) * 6, k);
     }
     d.lc(d.fit(say(label), r.w - 6), r.x, r.w, r.y + r.h - 15, k);
@@ -672,10 +673,10 @@ void PocketTheme::part_row(Canvas& c, const DxLook& l, const std::vector<DxPart>
     const PocketPen d(c, l);
     const int n = static_cast<int>(parts.size());
     if (!n) return;
-    static const Argb inks[6] = {0xFF86C6AB, 0xFF84ACDA, 0xFFE1C573, 0xFFE096A9, 0xFFAE98D8, 0xFFE3A67B};
     static const int four[4] = {0, 1, 3, 5};
     bool fed = false;
     for (const DxPart& part : parts) fed |= part.feeds != 0;
+    const auto ink = [&](int i) { return l.pal.track[n == 4 && !fed ? four[i & 3] : i % 6]; };
     // Four parts that feed nothing are two pairs (D500), a little apart.
     const int pair = n == 4 && !fed ? 12 : 0, h = 20, y = r.y + r.h - h;
     const double pitch = (r.w - pair + 6) / double(n);
@@ -702,9 +703,9 @@ void PocketTheme::part_row(Canvas& c, const DxLook& l, const std::vector<DxPart>
         const bool here = i == current;
         if (here && cursor) d.rr(x - 3, y - 3, w + 6, h + 6, 7, d.ink), d.rr(x - 1, y - 1, w + 2, h + 2, 6, d.bg), c.mark_focus(x, y, w, h);
         d.rr(x, y, w, h, 5, d.ink);
-        if (!here) d.rr(x + 1, y + 1, w - 2, h - 2, 4, part.on ? inks[n == 4 && !fed ? four[i] : i % 6] : d.bg);
+        if (!here) d.rr(x + 1, y + 1, w - 2, h - 2, 4, part.on ? ink(i) : d.bg);
         if (here && cursor) show(c, l, say(part.name), part.on ? "ON" : "OFF");
-        d.lc(d.fit(part.name + (part.on ? "" : " off"), w - 6), x, w, y + 4, here ? d.bg : part.on ? 0xFF10131A : d.soft);
+        d.lc(d.fit(part.name + (part.on ? "" : " off"), w - 6), x, w, y + 4, here ? d.bg : part.on ? l.ink_on(ink(i)) : d.soft);
     }
 }
 

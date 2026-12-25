@@ -118,7 +118,7 @@ void draw_perform_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeP
     const std::string load = "CPU " + tenths(state.meanLoad) + "%   PEAK " + tenths(state.worstLoad) + "%";
     const bool desk = l.kind == ThemeKind::DESKTOP;   // in the title bar, left of the window's buttons
     const Argb bar = l.track(std::max(0, side.currentTrack));
-    d.text(load, r.x + r.w - (desk ? 44 : 0) - d.width(load), desk ? 16 : 25, perform_load_level(state.worstLoad) ? (desk ? red_on(bar) : red) : desk ? l.ink_on(bar) : l.label_ink());
+    d.text(load, r.x + r.w - (desk ? 44 : 0) - d.width(load), desk ? 16 : l.lit ? 312 : 25, perform_load_level(state.worstLoad) ? (desk ? red_on(bar) : red) : desk ? l.ink_on(bar) : l.label_ink());
 
     const int gap = 10, w = (r.w - (desk ? 8 : 0) - 3 * gap) / 4, h = 112;
     for (int i = 0; i < songcore::PERFORM_SLOTS; ++i) {
@@ -274,7 +274,7 @@ void draw_first_beat_dx(Canvas& c, const AppState& s) {
     const int y = under ? 6 : low;
     c.reset_clip();
     const int top = under ? y - 6 : cover;
-    if (l.kind == ThemeKind::DESKTOP) d.p.dialog(c, l, {x, y, w, h}, "First beat: " + dx_keys(text.title));   // one more window
+    if (l.kind == ThemeKind::DESKTOP || l.lit) d.p.dialog(c, l, {x, y, w, h}, "First beat: " + dx_keys(text.title));   // one more window
     else {
         c.fill_rect(x - 6, top, w + 12, y + h + 6 - top, l.pal.ground);
         d.p.box(c, l, x, y, w, h, l.pal.panel);
@@ -282,8 +282,8 @@ void draw_first_beat_dx(Canvas& c, const AppState& s) {
         dx_label(d, dx_keys(text.title), after, y + 10, x + w - in - after, 10, l.pal.label);
     }
     for (int i = 0; i < FIRST_BEAT_STEPS; ++i)   // one piece a step, the done ones lit
-        c.fill_rect(x + in + i * (w - 2 * in) / FIRST_BEAT_STEPS, y + 28, (w - 2 * in) / FIRST_BEAT_STEPS - 2, 3,
-                    i < int(s.firstBeat.step) ? l.track(0) : l.pal.ground);
+        c.fill_rect(x + in + i * (w - 2 * in) / FIRST_BEAT_STEPS, y + (l.lit ? 35 : 28), (w - 2 * in) / FIRST_BEAT_STEPS - 2, 3,
+                    i < int(s.firstBeat.step) ? l.track(0) : l.lit ? l.pal.empty : l.pal.ground);
     int ty = y + 40;
     for (const Line& one : lines) d.text(one.text, x + in, ty, one.ink), ty += 16;
 }

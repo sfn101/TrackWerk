@@ -884,7 +884,7 @@ int main(int argc, char** argv) {
                     check_line(log, *canvas, where, make_look(s.settings).pal.empty);
                     if (pal == 0) for (const auto& mark : log) if (mark.text.size() > 2 && mark.text.compare(mark.text.size() - 2, 2, "..") == 0) ++cut[shot.name + ": " + mark.text + (wide ? " wide" : "")];
                     if (argc > 2 && (pal == 0 || pal == look))
-                        write_bmp(std::filesystem::path(argv[2]) / ((look == 4 ? "desktop-" : look == 1 ? "tiles-" : "line-") + std::string(palette_at(pal).name) + (side == 1 ? "-left-" : "-right-") + shot.name + (wide ? "-wide" : "-43") + ".bmp"), *canvas);
+                        write_bmp(std::filesystem::path(argv[2]) / ((look == 4 ? "desktop-" : look == 3 ? "pocket-" : look == 1 ? "tiles-" : "line-") + std::string(palette_at(pal).name) + (side == 1 ? "-left-" : "-right-") + shot.name + (wide ? "-wide" : "-43") + ".bmp"), *canvas);
                 }
     }
     // Every synth's own names and values: each tab and part, on one dark and one light palette.

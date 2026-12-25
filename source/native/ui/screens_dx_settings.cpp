@@ -55,17 +55,20 @@ int button(const Dx& d, const std::string& s, int x, int y, bool cursor) {
 void message(const Dx& d, const std::string& s, int x, int y, int one, int w, Argb ink) {
     std::vector<std::string> lines = dx_wrap(d.p, d.l, s, w);
     for (size_t i = 3; i < lines.size(); ++i) lines[2] += " " + lines[i];
-    lines.resize(std::min<size_t>(3, lines.size()));
+    if (d.l.lit && lines.size() == 3) lines[1] += " " + lines[2];   // under the lit screen there is room for two
+    lines.resize(std::min<size_t>(d.l.lit ? 2 : 3, lines.size()));
     if (lines.size() == 3) y -= 16, d.c.fill_rect(x - 6, y - 6, w + 12, 16, d.l.pal.ground);
     for (size_t i = 0; i < lines.size(); ++i) d.text(dx_fit(d, lines[i], w), x, (lines.size() == 1 ? one : y) + int(i) * 16, ink);
 }
 
+int bottom_y(const DxLook& l) { return l.lit ? 460 : 448; }   // a lit screen ends above it
+
 // The message of the moment, else what the buttons do here.
 void bottom_line(const Dx& d, const AppState& s, const Rect& r, const char* help, int w) {
     if (!s.statusMessage.empty())
-        message(d, s.statusMessage, r.x, 446, 448, w, s.statusSuccess ? d.ink() : red_on(d.l.pal.ground));
+        message(d, s.statusMessage, r.x, d.l.lit ? 453 : 446, bottom_y(d.l), w, s.statusSuccess ? d.ink() : red_on(d.l.pal.ground));
     else if (s.settings.helpMode != static_cast<int>(HelpMode::OFF))
-        hints(d, help, r.x, 448, w, d.l.label_ink());
+        hints(d, help, r.x, bottom_y(d.l), w, d.l.label_ink());
 }
 
 // The first line shown: the cursor's in the middle, the ends of the list at the ends of the screen.
@@ -89,7 +92,7 @@ void list(const Dx& d, const std::vector<ListLine>& lines, int cursorRow, const 
         if (line.heading) d.p.section(d.c, d.l, line.heading, r.x, y + 7, r.w - 80);
         else if (line.row >= 0) draw(line.row, y);
     }
-    dx_more(d, above, shown, total, r.x + r.w, r.y + 2, 442);
+    dx_more(d, above, shown, total, r.x + r.w, r.y + 2, d.l.lit ? 431 : 442);
 }
 
 }  // namespace
@@ -200,7 +203,7 @@ void draw_project_dx(Canvas& c, const AppState& s, const ProjectState& state) {
         const std::string ram = "RAM " + megabytes_str(state.sampleRamBytes) +
                                 (state.freeRamBytes > 0 ? "   FREE " + megabytes_str(state.freeRamBytes) : "");
         w -= d.width(ram) + 16;
-        d.text(ram, r.x + w + 16, 448, l.label_ink());
+        d.text(ram, r.x + w + 16, bottom_y(l), l.label_ink());
     }
     const ProjectRow at = static_cast<ProjectRow>(state.cursorRow);
     const bool change = project_display_index(at) <= project_display_index(ProjectRow::INTERP) && state.cursorColumn == 1;
@@ -278,7 +281,7 @@ void draw_midi_map_dx(Canvas& c, const AppState& s, const MidiMapState& state) {
 void draw_files_dx(Canvas& c, const AppState& s) {
     const Dx d = dx_begin(c, s);
     const bool desk = d.l.kind == ThemeKind::DESKTOP;   // its window begins lower
-    const int H = desk ? 18 : 19;   // a row
+    const int H = desk || d.l.lit ? 18 : 19;   // a row
     const DxLook& l = d.l;
     const FileBrowserState& f = s.fileBrowser;
     std::string folder = path_name(f.currentDirectory);
@@ -286,7 +289,7 @@ void draw_files_dx(Canvas& c, const AppState& s) {
     std::string title = browser_title(f);
     for (char& ch : title) ch = static_cast<char>(ch >= 'a' && ch <= 'z' ? ch - 32 : ch);
     const Rect r = d.p.frame_full(c, l, title, -1, top_line(s, dx_subtitle(d, s, title, -1, folder)));
-    const int top = desk ? 62 : 50, total = static_cast<int>(f.items.size()), cols = browser_columns();
+    const int top = desk ? 62 : l.lit ? 68 : 50, total = static_cast<int>(f.items.size()), cols = browser_columns();
     const int visible = BROWSER_VISIBLE_ROWS * cols, gap = 16, w = (r.w - (cols - 1) * gap) / cols;
     const Argb red = red_on(l.pal.ground), accent = f.mode == BrowserMode::DELETE ? red : l.track(0);
     const int sizeW = d.width("9999MB"), extW = d.width("WAVE");
@@ -329,7 +332,7 @@ void draw_files_dx(Canvas& c, const AppState& s) {
     }
 
     // Where the cursor is in the list, its file's date, and the scroll tabs.
-    const int y = desk ? 407 : 419, footY = desk ? 434 : 446;
+    const int y = desk ? 407 : l.lit ? 430 : 419, footY = desk ? 434 : l.lit ? 454 : 446;
     const BrowserItem* at = f.current();
     int x = r.x + d.text(total ? std::to_string(f.cursor + 1) + " OF " + std::to_string(total) : "0 FILES", r.x, y + 5, l.label_ink()) + 24;
     if (at && !at->dateText.empty()) d.text(at->dateText, x, y + 5, l.label_ink());

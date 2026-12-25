@@ -94,8 +94,12 @@ bool PocketTheme::page(Canvas& c, const DxLook& l, const AppState& s, DxPage whi
     if (which == DxPage::SYNTHS) return synths(c, s, l);
     if (!s.project) return false;
     Canvas::OriginScope at(c, c.origin_x() + shift(l));
+    const Head kept = head_;
     switch (which) {
-        case DxPage::SONG:       song(c, s, l); break;
+        case DxPage::SONG:
+            song(c, s, l);
+            if (s.themePicker.isOpen) head_ = kept;   // the picker's small picture, not the page
+            break;
         case DxPage::CHAIN:      chain(c, s, l); break;
         case DxPage::PHRASE:     phrase(c, s, l); break;
         case DxPage::INSTRUMENT: instrument(c, s, l); break;
@@ -145,14 +149,12 @@ void PocketTheme::song(Canvas& c, const AppState& s, const DxLook& l) const {
             if (!wide) for (int j = 0; j < 5; ++j) d.r(x - 7 + j, y + ROW_H / 2 - 5 + j, 1, 11 - 2 * j, d.ink);
         }
     }
-    const auto more = [&](const std::string& t, char dir, int y) {
-        const int n = PocketPen::lw(t);
-        d.rr(X - 6, y, n + 22, 14, 5, d.ink);
-        d.l(t, X - 1, y + 1, d.bg);
-        d.down(X + n + 7, y + 4, dir, d.bg);
-    };
-    if (first > 0) more(hex2(first - 1), '^', hy - 1);
-    if (first + 16 < 256) more(hex2(first + 16), 'v', 405 - 14 + 1);
+    // More rows above or below: arrows beside the track numbers, the 16 rows leave no other room.
+    if (first > 0 || first + 16 < 256) {
+        d.rr(X - 6, hy - 1, 32, 14, 5, d.ink);
+        if (first > 0) d.down(X + 3, hy + 3, '^', d.bg);
+        if (first + 16 < 256) d.down(X + 16, hy + 3, 'v', d.bg);
+    }
     if (!wide) return;
     const int px = x0 + int(8 * cw) + 16;
     d.rr(px - 8, 68, R - px + 8, 338, 6, d.pan);

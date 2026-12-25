@@ -344,8 +344,9 @@ MidiMapState midi_map_state(const AppState& s);
 static bool chord_hint(const AppState& s, std::string& head, std::string& notes);
 
 void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
+    set_look_track(s.project ? pointer_track(s) : 0);
     if (s.settings.look == LOOK_OLD) c.surface_rect(0, 0, DESIGN_W, DESIGN_H, s.theme.background);
-    else c.fill_rect(0, 0, DESIGN_W, DESIGN_H, make_look(s.settings).pal.ground);
+    else c.fill_rect(0, 0, DESIGN_W, DESIGN_H, make_look(s.settings).backdrop());
 
     if (!s.project) return;
 
@@ -364,8 +365,10 @@ void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
         const bool sounds = s.isPlaying || s.previewLaneActive || s.currentScreen == ScreenType::VISUALIZER ||
                             (s.waveform && std::any_of(s.waveform, s.waveform + WAVEFORM_SIZE, [](float v) { return std::fabs(v) > .0005f; }));
         if (at.w >= 96 && !s.eq.isOpen && sounds) {
-            Theme t = s.theme;
             const DxLook look = make_look(s.settings);
+            DxLook worn = look;
+            worn.lit = false;   // the colours the screen wears, not the palette's
+            Theme t = look.lit ? theme_from_look(worn, s.theme.visualizerType) : s.theme;
             t.vizWave = look.track(std::max(0, pointer_track(s)));
             t.rowCursor = t.textTitle;
             if (s.currentScreen == ScreenType::VISUALIZER) draw_visualizer_screen(c, s, at, t);

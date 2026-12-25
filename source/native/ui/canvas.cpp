@@ -711,7 +711,10 @@ void Canvas::draw_text(const std::string& text, int x, int y, Argb color, int sp
 
 void Canvas::draw_label_cells(const std::string& text, int x, int y, Argb color, int size, int pitch) {
     auto* const log = textLog_;
-    if (log) log->push_back({text, {x, y, pitch * glyph_count(text), label_font(size).height}, {clipX_, clipY_, clipW_, clipH_}, size, color, true, themed_});
+    size_t first = 0;
+    next_codepoint(text, first);
+    const int lead = std::min(0, (pitch - label_width(text.substr(0, first), size)) / 2);   // a letter wider than its cell
+    if (log) log->push_back({text, {x + ox_ + lead, y, pitch * glyph_count(text) - lead, std::min(size, label_font(size).height)}, {clipX_, clipY_, clipW_, clipH_}, size, color, true, themed_});
     textLog_ = nullptr;   // one word, not a word a letter
     for (size_t i = 0; i < text.size(); x += pitch) {
         size_t end = i;

@@ -633,7 +633,7 @@ std::vector<Shot> dx_shots() {
 std::string look_name(int look) { return std::array{"LINE", "TILES", "FIELD", "POCKET", "DESKTOP", "TRANSIT"}[size_t(look)]; }
 
 int main(int argc, char** argv) {
-    if (argc < 2) { std::puts("usage: ptui-style-check <demo song> [picture folder] [only the screens starting with this,or this] [only this look: 0 LINE, 1 TILES, 4 DESKTOP]"); return 2; }
+    if (argc < 2) { std::puts("usage: ptui-style-check <demo song> [picture folder] [only the screens starting with this,or this] [only this look: 0 LINE, 1 TILES, 3 POCKET, 4 DESKTOP]"); return 2; }
     const std::string only = argc > 3 ? "," + std::string(argv[3]) + "," : "";   // while working on a screen
     const auto wanted = [&](const std::string& name) {
         for (size_t i = 0; i + 1 < only.size(); i = only.find(',', i + 1))
@@ -745,12 +745,13 @@ int main(int argc, char** argv) {
             }
     }
 
-    {   // DESKTOP moves: the cursor and the playing row are on their way at 40 ms, there at 300 ms, and still with Motion OFF.
+    for (const int look : {3, 4}) {   // POCKET and DESKTOP move: the cursor and the playing row are on their way at 40 ms, there at 300 ms, and still with Motion OFF.
         auto project = song;
         AppState s;
         s.project = &project;
         s.currentScreen = ScreenType::PHRASE;
-        s.settings.look = 4;
+        s.settings.look = look;
+        const std::string who = std::string(look_name(look)) + ": ";
         s.theme = theme_from_look(make_look(s.settings), s.theme.visualizerType);
         s.isPlaying = true;
         const auto at = [&](TrackerLayout& layout, Canvas& c, uint64_t ms, int row) {
@@ -766,10 +767,10 @@ int main(int argc, char** argv) {
             at(layout, *c, 1000, 2);
             at(layout, *c, 1100, 3);
             const auto moving = at(layout, *c, 1140, 3);
-            if (motion && argc > 2) write_bmp(std::filesystem::path(argv[2]) / "desktop-motion.bmp", *c);
+            if (motion && argc > 2) write_bmp(std::filesystem::path(argv[2]) / (look == 3 ? "pocket-motion.bmp" : "desktop-motion.bmp"), *c);
             const auto there = at(layout, *c, 1400, 3), settled = at(still, *c2, 1400, 3);
-            check(there == settled, "DESKTOP: the cursor and the playing row come to rest");
-            check((moving != there) == (motion != 0), motion ? "DESKTOP: the cursor and the playing row move" : "DESKTOP: nothing moves with Motion OFF");
+            check(there == settled, who + "the cursor and the playing row come to rest");
+            check((moving != there) == (motion != 0), who + (motion ? "the cursor and the playing row move" : "nothing moves with Motion OFF"));
         }
     }
 
@@ -788,7 +789,7 @@ int main(int argc, char** argv) {
 
     std::map<std::string, int> cut;   // names and values drawn with ".."
     // The themes: the new look's screens (square and wide, sidebar both sides, every palette).
-    const std::vector<int> looks = argc > 4 ? std::vector<int>{std::atoi(argv[4])} : std::vector<int>{0, 1, 4};
+    const std::vector<int> looks = argc > 4 ? std::vector<int>{std::atoi(argv[4])} : std::vector<int>{0, 1, 3, 4};
     for (const int look : looks)
     for (bool wide : {false, true}) {
         set_design_width(wide);
@@ -806,6 +807,7 @@ int main(int argc, char** argv) {
                                                              0xFF6A3A00, 0xFF005060, 0xFF701070, 0xFF303090, 0xFF5A1010};
                     if (pal < 0) std::copy(kOther, kOther + LOOK_COLORS, s.settings.lookColors[look]);
                     s.settings.lookSide[look] = side;
+                    s.settings.lookReverse = look == 3 && side == 1;   // POCKET with the sidebar left: REVERSE COLOURS as well
                     s.theme = theme_from_look(make_look(s.settings), s.theme.visualizerType);
                     s.waveform = wave.data();
                     s.settings.keyBar = true;
@@ -883,7 +885,7 @@ int main(int argc, char** argv) {
                     check_line(log, *canvas, where, make_look(s.settings).pal.empty);
                     if (pal == 0) for (const auto& mark : log) if (mark.text.size() > 2 && mark.text.compare(mark.text.size() - 2, 2, "..") == 0) ++cut[shot.name + ": " + mark.text + (wide ? " wide" : "")];
                     if (argc > 2 && (pal == 0 || pal == look))
-                        write_bmp(std::filesystem::path(argv[2]) / ((look == 4 ? "desktop-" : look == 1 ? "tiles-" : "line-") + std::string(palette_at(pal).name) + (side == 1 ? "-left-" : "-right-") + shot.name + (wide ? "-wide" : "-43") + ".bmp"), *canvas);
+                        write_bmp(std::filesystem::path(argv[2]) / ((look == 4 ? "desktop-" : look == 3 ? "pocket-" : look == 1 ? "tiles-" : "line-") + std::string(palette_at(pal).name) + (side == 1 ? "-left-" : "-right-") + shot.name + (wide ? "-wide" : "-43") + ".bmp"), *canvas);
                 }
     }
     // Every synth's own names and values: each tab and part, on one dark and one light palette.

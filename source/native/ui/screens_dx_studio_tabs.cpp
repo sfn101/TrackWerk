@@ -124,7 +124,7 @@ void master_page(const StudioPage& v) {
         v.p.control(v.c, l, caps(studio_label(s, i + 1)), caps(studio_value(s, i + 1)), i < 5 ? v.x : right, y + i % 5 * l.px(30), w,
                     i ? m[size_t(kKeys[i])] / 255.f : -1.f, s.studioRow == i + 1, v.tint);
     v.p.plot(v.c, l, dynamics_plot(m), {v.x, y + l.px(160), w, l.px(446) - y - l.px(160)}, v.tint);
-    preset_files(v, right, y + l.px(160), w, 11);
+    preset_files(v, right, y + l.px(l.lit ? 154 : 160), w, 11);
     v.foot(s.studioMessage, kEditKeys);
 }
 

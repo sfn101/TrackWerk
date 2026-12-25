@@ -130,6 +130,12 @@ public:
     // `size` is draw_text's font_scale, or draw_label's size.
     struct TextMark { std::string text; Rect at, clip; int size = 0; Argb ink = 0; bool label = false; bool themed = false; };
     void log_text(std::vector<TextMark>* log) { textLog_ = log; }
+    // Something was painted over `r`: the texts logged there no longer show.
+    void forget_text(const Rect& r) {
+        if (!textLog_) return;
+        for (TextMark& m : *textLog_)
+            if (m.at.x >= r.x + ox_ && m.at.y >= r.y && m.at.x + m.at.w <= r.x + ox_ + r.w && m.at.y + m.at.h <= r.y + r.h) m.text.clear();
+    }
     // What the "nothing old left" check reads: a theme says when it is the one writing, and the old
     // boxes, surfaces and scene edges count themselves.
     void set_themed(bool on) { themed_ = on; }

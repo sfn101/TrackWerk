@@ -20,7 +20,6 @@ inline constexpr int THEME_COUNT = 6;
 inline constexpr int LOOK_OLD = 6;   // settings.look: the earlier themes (ui/theme.h), kept for now
 
 using Rect = Canvas::Rect;
-
 struct AppState;
 struct StudioLayout;   // ui/studio_sheet.h
 
@@ -28,6 +27,8 @@ struct StudioLayout;   // ui/studio_sheet.h
 struct DxLook {
     ThemeKind  kind = ThemeKind::LINE;
     PaletteDx  pal = kPalettesDx[0];
+    PaletteDx  chosen = kPalettesDx[0];   // the palette as picked; `pal` is what the screen wears
+    bool       lit = false;      // POCKET: `pal` is the backlit screen's, its ground the track's colour
     bool       sideLeft = false;
     bool       wide = false;     // the 16:9 canvas
     int        reverse = 0;      // POCKET's REVERSE COLOURS
@@ -39,7 +40,7 @@ struct DxLook {
     int        px(int n) const { return n * size; }
     // The palette as it is written down: the colour editor and theme files work on this one.
     PaletteDx  written() const {
-        PaletteDx p = pal;
+        PaletteDx p = lit ? chosen : pal;
         if (desk) p.panel = pal.ground, p.ground = desk;
         return p;
     }
@@ -51,6 +52,9 @@ struct DxLook {
     Argb       empty_ink() const;
     // Text on a filled colour (a cursor block, a tile): dark or light ink, whichever reads better (one place for all themes).
     Argb       ink_on(Argb fill) const;
+    // The colour of the whole window, under every screen.
+    Argb       backdrop() const { return lit ? body : pal.ground; }
+    Argb       body = 0;         // lit: the case round the screen
 };
 
 // The screens around this one as the sidebar shows them: the main row (S C P I T) in one line, and the
@@ -70,6 +74,9 @@ struct SidebarInfo {
     bool        playing = false;
     int         tracks = 8;
     std::string note[16];          // the note each track is playing ("" = silent)
+    std::string name[16];          // the instrument it plays (POCKET's track names)
+    unsigned    steps = 0;         // the notes of the current track's phrase, bit n = step n
+    int         step = -1;         // the one playing
     bool        audible[16] = {};
     int         currentTrack = -1;
     int         screen = 0;        // which nav letter is lit: 0 S, 1 C, 2 P, 3 I, 4 M, -1 none
@@ -102,7 +109,7 @@ struct DxBlock { float x = 0.f, y = 0.f, w = 0.f, h = 0.f; BlockTone tone = Bloc
 struct DxPianoKey { bool on = false, root = false, dot = false, lit = false, cursor = false; };
 
 // The screens a theme may lay out itself.
-enum class DxPage { SONG, CHAIN, PHRASE, INSTRUMENT, MIXER, STUDIO, SAMPLER, SOUNDS };
+enum class DxPage { SONG, CHAIN, PHRASE, INSTRUMENT, MIXER, STUDIO, SAMPLER, SOUNDS, SYNTHS };
 
 // Where the sampler's pieces stand on its full-width page.
 struct SamplerBox {
@@ -114,6 +121,15 @@ public:
     virtual ~ThemeParts() = default;
     virtual const char* name() const = 0;
     virtual bool default_side_left() const { return false; }
+    // Hooks for a theme that lights the screen in the track's colour (POCKET). light: change the look for
+    // `track`. body_look: the look of what stands outside the screen (the bar at the foot).
+    virtual void light(DxLook&, int /*track*/) const {}
+    virtual DxLook body_look(const DxLook& l) const { return l; }
+    // Where the bar at the foot starts, and its width.
+    virtual Rect status_rect(const DxLook& l) const {
+        const int w = DESIGN_W - 48 - sidebar_width(l) + 5;
+        return {l.sideLeft ? DESIGN_W - 24 - w : 24, 466, w, 10};
+    }
 
     // The ground, the title (top line: name, track number + colour, play mark, tempo) and the sidebar
     // with the page letters. Returns the rectangle left for the screen.

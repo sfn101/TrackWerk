@@ -256,6 +256,19 @@ LINE draws text on a bare ground, with no boxes. What is where:
 - **TABLE** — like PHRASE; a mark at the left shows which row each playing track is on.
 - **MIXER** — each channel's level is a bar in its track's colour, its number under it.
 - **Studio, Synth page** — see "Synth page in the new look" in the Studio appendix.
+
+#### The POCKET theme
+
+POCKET is a groovebox: a screen lit in the current track's colour, in a dark case.
+
+- **The dark block at the top** — the value under the cursor, large, and what it is. The screen's name and the tempo
+  stand at its right.
+- **Step lamps** — sixteen lamps under the main screens: lit where the phrase playing on this track has a note, white on
+  the step that plays. They only show; they are not buttons.
+- **Sidebar** — at the right: the tracks with the note each one plays, and the screen map.
+- **Knobs** — a ring of segments round the value: the more are dark, the further it is turned.
+- **REVERSE COLOURS** (SETTINGS, THEME, only in POCKET) — ON swaps the two: a dark screen written in the track's colour,
+  in a coloured case. OFF by default.
 - A panel marked **VIEW** is for reading; the cursor does not go there.
 
 Some screens (SAMPLE EDITOR, EQ EDITOR, THEME EDITOR) open as full-screen overlays that temporarily replace the main layout.

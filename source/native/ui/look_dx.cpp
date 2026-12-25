@@ -20,7 +20,10 @@ Argb mixc(Argb a, Argb b, float t) {
     const auto ch = [&](int sh) { return unsigned(float(a >> sh & 0xFF) * (1.f - t) + float(b >> sh & 0xFF) * t + .5f) & 0xFF; };
     return 0xFF000000u | ch(16) << 16 | ch(8) << 8 | ch(0);
 }
+int g_track = 0;   // set_look_track
 }  // namespace
+
+void set_look_track(int track) { g_track = std::clamp(track, 0, 15); }
 
 float contrast_ratio(Argb a, Argb b) {
     const float x = lum(a) + .05f, y = lum(b) + .05f;
@@ -28,6 +31,7 @@ float contrast_ratio(Argb a, Argb b) {
 }
 
 Argb DxLook::ink_on(Argb fill) const {
+    if (lit) return contrast_ratio(pal.ground, fill) >= contrast_ratio(pal.text, fill) ? pal.ground : pal.text;   // the screen has two inks
     constexpr Argb kDark = 0xFF1B1A1C, kLight = 0xFFF6F3EC;
     return contrast_ratio(kDark, fill) >= contrast_ratio(kLight, fill) ? kDark : kLight;
 }
@@ -67,6 +71,8 @@ DxLook make_look(const SettingsValues& v) {
         const Argb ink = l.pal.panel, ground = l.pal.ground;
         l.pal.text = ink, l.pal.label = mixc(ink, ground, .12f), l.pal.empty = mixc(ink, ground, .45f), l.pal.panel = mixc(ground, 0xFF000000, .3f);
     }
+    l.chosen = l.pal;
+    theme_parts(l.kind).light(l, g_track);
     return l;
 }
 
@@ -120,33 +126,33 @@ PaletteDx roll_palette(uint32_t& seed) {
 DxLook default_look() { return make_look(SettingsValues{}); }
 
 Theme theme_from_look(const DxLook& l, VisualizerType viz) {
-    const PaletteDx& p = l.pal;
+    const PaletteDx& p = l.lit ? l.chosen : l.pal;
     Theme t;
     t.name = p.name;
     // Text sits on the panel when the ground is too close to the ink (LAGOON's teal).
     const Argb ground = contrast_ratio(p.text, p.ground) >= 4.5f ? p.ground : p.panel;
     t.background = ground;
     t.rowEvery4th = mixc(ground, p.panel, .6f);
-    t.rowCursor = l.track(0);
-    t.rowSelection = l.track(1);
+    t.rowCursor = p.track[0];
+    t.rowSelection = p.track[1];
     t.textTitle = p.text;
     t.textParam = p.label;
     t.textValue = p.text;
     t.textEmpty = p.empty;
-    t.textCursor = l.track(0);
-    t.textSelection = l.track(1);
-    t.textPlayhead = l.track(2);
+    t.textCursor = p.track[0];
+    t.textSelection = p.track[1];
+    t.textPlayhead = p.track[2];
     t.vizBackground = ground;
     t.vizCenterLine = p.empty;
-    t.vizWave = l.track(0);
+    t.vizWave = p.track[0];
     t.eqBg = ground;
     t.eqFill = p.panel;
     t.eqBorder = p.label;
     t.eqTxt = p.empty;
     t.meterBackground = p.panel;
-    t.meterLow = l.track(0);
-    t.meterMid = l.track(2);
-    t.meterHigh = l.track(3);
+    t.meterLow = p.track[0];
+    t.meterMid = p.track[2];
+    t.meterHigh = p.track[3];
     t.meterBorder = p.empty;
     t.visualizerType = viz;
     colors_of_palette(p, t.dxColors);

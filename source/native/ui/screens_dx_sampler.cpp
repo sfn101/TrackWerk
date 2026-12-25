@@ -209,6 +209,7 @@ void draw_row(const Dx& d, const SampleEditorState& s, const std::vector<M::Cell
         const bool number = !t.button && t.value.size() <= 4;
         need.push_back(t.button ? d.width(t.label) + 8 : d.width(t.label) + 14 + d.width(t.value, number ? 18 : 12));
     }
+    const int rowH = d.l.lit ? 24 : CELL_H;   // POCKET stands its rows closer
     const bool own = d.p.own_parts();   // DESKTOP: a value and a button are the same box
     int gap = own ? 8 : 13, sum = 0, widest = 0;
     for (const int k : need) sum += k, widest = std::max(widest, k);
@@ -222,8 +223,8 @@ void draw_row(const Dx& d, const SampleEditorState& s, const std::vector<M::Cell
         const auto& cell = cells[static_cast<size_t>(i)];
         const int cw = n == 1 && !t.button && !four ? w : equal ? (w + gap) / columns - gap : std::min(need[static_cast<size_t>(i)] + spare, x + w - cx);
         const bool on = cell.row >= 0 && s.cursorRow == cell.row && s.cursorCol == cell.col;
-        if (on) d.c.mark_focus(cx, y, cw, CELL_H - 4);
-        if (t.button) dx_button(d, t.label, cx, y, cw, CELL_H - (own ? 5 : 4), on, d.l.track(track));
+        if (on) d.c.mark_focus(cx, y, cw, rowH - 4);
+        if (t.button) dx_button(d, t.label, cx, y, cw, rowH - (own ? 5 : 4), on, d.l.track(track));
         else if (own) d.p.control(d.c, d.l, t.label, t.value, cx + 4, y, cw - 8, bar_of(s, cell), on, track);
         else d.p.control(d.c, d.l, t.label, t.value, cx, y - 1, cw, bar_of(s, cell), on, track);
         cx += cw + gap;

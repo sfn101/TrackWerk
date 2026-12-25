@@ -1028,7 +1028,7 @@ void FrameLoop::update_skin(bool useTouch, bool padChoice) {
         if (flat) {
             const ui::DxLook l = ui::make_look(state.settings);
             const auto rgb = [](uint32_t argb) { return argb & 0xFFFFFFu; };
-            keys = {rgb(l.pal.ground), rgb(l.pal.panel), rgb(l.track(0)), rgb(l.pal.text), rgb(l.ink_on(l.track(0)))};
+            keys = {rgb(l.backdrop()), rgb(l.chosen.panel), rgb(l.chosen.track[0]), rgb(l.chosen.text), rgb(l.ink_on(l.chosen.track[0]))};
         }
         screen.portrait.set_flat(flat, keys);
         screen.touch.set_colors(keys);

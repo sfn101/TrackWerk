@@ -10,6 +10,7 @@
 #include "ui/helpers.h"
 #include "ui/look_dx.h"
 #include "ui/sample_granular_ui.h"
+#include "ui/parts_dx.h"
 #include "ui/studio.h"
 #include "ui/studio_help.h"
 #include "ui/studio_navigation.h"
@@ -110,6 +111,7 @@ void engines(const StudioPage& v) {
 
 void draw_studio_lists_dx(Canvas& c, const AppState& s) {
     if (s.studioWorkspace.open) sections({c, s, "STUDIO", "GO TO SECTION", ""});
+    else if (const Dx d = dx_begin(c, s); d.p.page(c, d.l, s, DxPage::SYNTHS)) return;
     else if (s.studioSynthPicker.mode == StudioSynthPickerMode::Engine) {
         const auto* multi = studio::multi_engine_of(s.studioModel);
         engines({c, s, multi ? multi->picker : "ENGINE", multi ? multi->name : "", "", false});
@@ -123,7 +125,7 @@ void draw_studio_help_dx(Canvas& c, const AppState& s) {
                        quick ? "" : std::to_string(topic + 1) + " / " + std::to_string(STUDIO_HELP_TOPICS), false);
     const DxLook& l = v.l;
     const auto content = quick ? studio_help_quick_content(s) : studio_help_content(s, topic, page);
-    if (!quick) v.p.tabs(c, l, {"WORKFLOW", "CONTROLS", "NOW"}, page, v.x, l.px(62), v.w, true, v.tint);
+    if (!quick) v.p.tabs(c, l, {"WORKFLOW", "CONTROLS", "NOW"}, page, v.x, l.px(l.lit ? 70 : 62), v.w, true, v.tint);
     int y = l.px(quick ? 70 : 102);
     v.p.text(c, l, v.cut(caps(content.title), v.w, 18), v.x, y, v.ink(), 18);
     y += l.px(32);

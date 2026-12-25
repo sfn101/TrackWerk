@@ -18,6 +18,26 @@ Dx dx_begin(Canvas& c, const AppState& s) {
     return {c, l, theme_parts(l.kind)};
 }
 
+// What the tracks play, for POCKET's step lamps and track names: the phrase that sounds, or else SONG's row.
+void dx_live(const AppState& s, SidebarInfo& si) {
+    const songcore::Project& p = *s.project;
+    const int now = std::clamp(si.currentTrack, 0, 7);
+    for (int t = 0; t < 8; ++t) {
+        const TrackPlayhead& h = s.playheads[t];
+        const bool on = s.isPlaying && h.phraseId >= 0;
+        const int phrase = on ? h.phraseId : songcore::phrase_at(p, songcore::chain_at(p, t, pointer_song_row(s)), 0);
+        const songcore::Phrase* ph = phrase >= 0 && phrase < static_cast<int>(p.phrases.size()) ? &p.phrases[static_cast<size_t>(phrase)] : nullptr;
+        const songcore::Phrase* shown = t == now && !on && s.currentPhrase >= 0 && s.currentPhrase < static_cast<int>(p.phrases.size())
+                                            ? &p.phrases[static_cast<size_t>(s.currentPhrase)] : ph;
+        int ins = -1;
+        if (ph) for (const auto& st : ph->steps) if (st.note.pitch != -1) { ins = st.instrument; break; }
+        if (ins >= 0 && ins < static_cast<int>(p.instruments.size())) si.name[t] = p.instruments[static_cast<size_t>(ins)].name;
+        if (t != now) continue;
+        if (shown) for (size_t i = 0; i < 16 && i < shown->steps.size(); ++i) if (shown->steps[i].note.pitch != -1) si.steps |= 1u << i;
+        if (on) si.step = h.step;
+    }
+}
+
 SidebarInfo top_line(const AppState& s, const std::string& subtitle) {
     SidebarInfo si;
     si.subtitle = subtitle;
@@ -26,6 +46,7 @@ SidebarInfo top_line(const AppState& s, const std::string& subtitle) {
     if (!s.project) return si;
     si.tempo = s.project->tempo;
     si.currentTrack = std::clamp(pointer_track(s), -1, 7);
+    dx_live(s, si);
     return si;
 }
 
@@ -131,7 +152,8 @@ Rect dx_card(const Dx& d, int w, int h, const std::string& title) {
 void dx_key(const Dx& d, const std::string& s, int x, int y, int w, int h, bool cursor, int size, int track) {
     if (d.p.own_parts() && size < 15) return d.p.button(d.c, d.l, dx_fit(d, s, w - 8), x, y, w, h, cursor, track);
     const Argb fill = cursor ? d.l.track(track) : d.l.pal.ground;
-    d.c.fill_rect(x, y, w, h, fill);
+    if (d.l.lit) d.p.box(d.c, d.l, x, y, w, h, fill);
+    else d.c.fill_rect(x, y, w, h, fill);
     dx_label(d, s, x + 4, y, w - 8, h, cursor ? d.l.ink_on(fill) : d.ink(), 1, size);
 }
 

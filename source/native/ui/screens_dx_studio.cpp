@@ -255,7 +255,7 @@ bool draw_studio_dx(Canvas& c, const AppState& s) {
     }
     else if (at.plot.h > 0) {
         const auto plots = plots_of(s, at);
-        const int gap = l.px(20), n = int(plots.size()), w = (at.plot.w + gap) / n - gap;
+        const int gap = l.lit ? 10 : l.px(20), n = int(plots.size()), w = (at.plot.w + gap) / n - gap;
         for (int i = 0; i < n; ++i) p.plot(c, ofPart ? inPart : l, plots[size_t(i)], {at.plot.x + i * (w + gap), at.plot.y, w, at.plot.h}, ofPart ? 0 : tint);
     }
 
@@ -276,7 +276,7 @@ bool draw_studio_dx(Canvas& c, const AppState& s) {
         const int right = extra > 0 ? p.next_tab(c, l, name((at.top + 1) % (extra + 1)), h.x + h.w, h.y, tint) - l.px(12) : h.x + h.w;
         p.section(c, l, name(at.top), h.x, h.y + l.px(5), right - h.x, tint);
         const Rect& last = at.spots.back().r;
-        const int x = last.x + last.w + l.px(16), end = DESIGN_W - l.px(24), y = last.y + l.px(6);
+        const int x = last.x + last.w + l.px(16), end = DESIGN_W - (l.lit ? 18 : l.px(24)), y = last.y + l.px(6);
         if (end - x > l.px(70)) {
             const int bar = x + p.text(c, l, "Out", x, y, l.label_ink(), 12) + l.px(10);
             const float peak = std::clamp(std::max(s.masterPeaks[0], s.masterPeaks[1]), 0.f, 1.f);

@@ -222,6 +222,28 @@ drawing in LINE on a branch; **old** = still to do. A new screen or pop-up is ad
 - The sound browser keeps its one row of kinds (MODEL, FAV, RECENT, ALL, then the types), drawn as the picture's left column;
   the picture's second row (Factory, Yours, Stars) is not there: only factory sounds are listed *(default)*.
 
+## Synth icons (asked 2026-12-25)
+
+The synth picker shows the icon of the synth under the cursor. The drawings are the showroom's own (165, one per model
+and engine), as vectors.
+
+- **Where:** a panel on the right of the synth list and of the engine list: icon in a frame, then name, what it is
+  (wrapped), presets or number of engines, CPU note. The list keeps the rest of the width. DESKTOP shows the panel as a
+  second window named Icon. The panel never covers the list, and no name is cut in either.
+- **Families** *(default)*: a multi-engine synth (PLAITS, BRAIDS, RINGS...) shows one family icon in the synth list, its
+  home engine's. Inside its engine list every engine shows its own icon and its own one-line description.
+- **Colours:** never the drawing's own. Each of its colours takes the nearest track colour of the palette by hue, pushed
+  toward the text colour until it stands out from the panel (contrast 3 or more); the near-black lines take the panel's
+  ground. POCKET draws in one ink and a lighter ink. Changing the theme or palette recolours it at once.
+- **Size:** drawn from the curves at the size needed (X1, X1.5, X2), smooth edges, never a scaled bitmap. The filled shape
+  is kept until the synth, size or palette changes, so moving the cursor stays instant on the handhelds.
+- **Data:** a tool turns the SVGs into one compact table in the repo (points on a 256 grid, about 0.75 MB); the app reads
+  no SVG. The table is keyed by model number, so a synth moved to the Lab's extras and back keeps its icon.
+- **A synth with no drawing** gets a new one in the same style. Until then the panel shows the name and text, no empty frame.
+- **Help:** one line in the synth list's SELECT help and in the manual's synth section.
+- **Test:** every model in the lists has an icon that fills without gaps at the three sizes; nothing overlaps or is cut in
+  any theme written so far.
+
 ## How it is built *(default)*
 
 - **Shared parts:** screen frame, sidebar, title, row, cell, cursor, value bar, control, picture box, meter, section, tabs,

@@ -249,7 +249,9 @@ void draw_first_beat_dx(Canvas& c, const AppState& s) {
     const int w = 502, in = 14;
     const int x = l.sideLeft && !s.studioOpen ? DESIGN_W - 24 - w : 24;
     std::string keys = dx_keys(text.keys);
-    if (s.caps.touchLayouts) keys += "   (ON-SCREEN BUTTONS)";
+    // The old card parts its keys with wide gaps, which wrapping drops.
+    for (size_t at; (at = keys.find("  ")) != std::string::npos;) keys.replace(at, keys.find_first_not_of(' ', at) - at, ", ");
+    if (s.caps.touchLayouts) keys += " (ON-SCREEN BUTTONS)";
     struct Line { std::string text; Argb ink; };
     std::vector<Line> lines;
     const auto add = [&](const std::string& t, Argb ink) { for (std::string& one : dx_wrap(d.p, l, t, w - 2 * in)) lines.push_back({std::move(one), ink}); };
@@ -260,10 +262,13 @@ void draw_first_beat_dx(Canvas& c, const AppState& s) {
     // Above the bottom line, or at the top when the cursor is there.
     const Rect cur = c.focus_mark();
     const int low = DESIGN_H - 24 - h;
-    const bool under = cur.w > 0 && cur.h > 0 && cur.y + cur.h > low - 4 && cur.x < x + w && cur.x + cur.w > x;
+    // Whole tracker rows (22 high from 76) disappear under the card, never half of one.
+    const int cover = s.studioOpen ? low - 6 : 76 + (low - 6 - 76) / 22 * 22;
+    const bool under = cur.w > 0 && cur.h > 0 && cur.y + cur.h > cover + 2 && cur.x < x + w && cur.x + cur.w > x;
     const int y = under ? 6 : low;
     c.reset_clip();
-    c.fill_rect(x - 6, y - 6, w + 12, h + 12, l.pal.ground);
+    const int top = under ? y - 6 : cover;
+    c.fill_rect(x - 6, top, w + 12, y + h + 6 - top, l.pal.ground);
     c.fill_rect(x, y, w, h, l.pal.panel);
     const int after = x + in + d.p.text(c, l, "FIRST BEAT", x + in, y + 10, l.pal.text, 12) + 16;
     dx_label(d, dx_keys(text.title), after, y + 10, x + w - in - after, 10, l.pal.label);

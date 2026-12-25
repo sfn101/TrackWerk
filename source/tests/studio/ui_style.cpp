@@ -577,7 +577,11 @@ std::vector<Shot> dx_shots() {
     for (const auto& [name, screen] : {std::pair{"strip-phrase", ScreenType::PHRASE}, {"strip-chain", ScreenType::CHAIN}, {"strip-song", ScreenType::SONG}, {"strip-instrument", ScreenType::INSTRUMENT},
                                        {"strip-mods", ScreenType::MODS}, {"strip-table", ScreenType::TABLE}, {"strip-scale", ScreenType::SCALE}}) {
         const ScreenType at = screen;
-        add(name, at, [=](AppState& s) { s.stripViews |= 1u << int(at); });
+        add(name, at, [=](AppState& s) {
+            if (at == ScreenType::PHRASE) s.phraseOverview = PhraseOverview::NOTES;
+            else if (at != ScreenType::CHAIN) s.stripViews |= 1u << int(at);   // CHAIN's own view comes first
+            else s.stripViews &= ~(1u << int(at));
+        });
     }
     const auto picker = [](AppState& s, int row, bool colors) {
         s.currentScreen = ScreenType::SETTINGS;

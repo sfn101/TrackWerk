@@ -259,6 +259,8 @@ Some screens (SAMPLE EDITOR, EQ EDITOR, THEME EDITOR) open as full-screen overla
 > [!TIP]
 > If you're on a low-power device and notice audio hiccups, switch the visualizer to **FLAT** — it disables the real-time waveform rendering and frees up CPU for the audio engine.
 
+When a device is overloaded and one audio block comes late, the next one fades in over about a millisecond: you hear a short dip instead of a click. Synth knobs, macros and the XY pad glide to a new value over 10 ms when you move them by hand; values from a song or a preset still jump.
+
 ---
 
 ## 4. Navigation

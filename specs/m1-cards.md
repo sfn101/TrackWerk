@@ -82,7 +82,7 @@ A program played directly from the card (C00) uses the M1's **internal** drum ki
 
 ## Tests
 
-`ptm1-cards-check` (host check, Linux and Windows CI) invents a whole ROM set, two sound cards and a program card in which every sound is a sine of its own pitch, so it can tell by frequency what plays. It covers reading, both byte orders, cards cut anywhere, 1,500 damaged cards, linking, late arrival, a held note, missing cards and sounds, kits and the importer.
+`ptm1-cards-check` (host check, Linux and Windows CI) invents a whole ROM set, two sound cards and a program card in which every sound is a sine of its own pitch, so it can tell by frequency what plays. It covers reading, both byte orders, cards cut anywhere, 1,500 damaged cards, linking, late arrival, a held note, missing cards and sounds, kits and the importer. By hand: with a real ROM set and no card, 300 notes (100 programs, three keys) came out bit-identical to the version before cards.
 
 ## Out of scope
 

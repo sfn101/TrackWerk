@@ -262,9 +262,12 @@ CursorContext InputDispatcher::instrument_context() const {
 
 bool InputDispatcher::instrument_edit(const InputAction& action) {
     Project& p = host_.edit_project();
+    songcore::Instrument& ins = p.instruments[static_cast<size_t>(s_.currentInstrument)];
+    const int oldNna = ins.nna;
     const InstrumentInputResult r = instrument_.handle_input(
-        p.instruments[static_cast<size_t>(s_.currentInstrument)], s_.instrumentCursorRow,
-        s_.instrumentCursorColumn, action);
+        ins, s_.instrumentCursorRow, s_.instrumentCursorColumn, action);
+    if (ins.nna != oldNna && ins.nna != 0 && !s_.settings.voiceMode)
+        s_.confirm.open(ConfirmDialogState::Kind::NEED_POLY, oldNna);
 
     // The PRESET row: only the engine knows the SF2's list, so the index is resolved here.
     if (r.presetIndexChanged) host_.set_sf_preset_by_index(s_.currentInstrument, r.presetIndex);

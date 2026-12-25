@@ -71,6 +71,8 @@ const char* cell_label(Cell cell, int cc_slot_index) {
         case Cell::END:          return "END";
         case Cell::LOOP_END:     return "LOOP END";
         case Cell::REVERSE:      return "REVERSE";
+        case Cell::NNA:          return "NNA";
+        case Cell::DUP:          return "DUP";
         case Cell::MIDI_CHANNEL: return "CHAN";
         case Cell::MIDI_BANK:    return "BANK";
         case Cell::MIDI_PROGRAM: return "PROG";
@@ -92,6 +94,9 @@ const char* cell_label(Cell cell, int cc_slot_index) {
     }
     return "";
 }
+
+constexpr const char* NNA_NAMES[] = {"CUT", "OFF", "FADE", "CONT"};
+constexpr const char* DUP_NAMES[] = {"--", "CUT", "OFF", "FADE"};
 
 const char* on_off(bool v) { return v ? "ON" : "OFF"; }
 
@@ -145,6 +150,8 @@ std::string cell_text(Cell cell, int cc_slot_index, const InstrumentEditorState&
         case Cell::END:        return hex2(ins.sampleEnd);
         case Cell::LOOP_END:   return hex2(ins.loopEnd);
         case Cell::REVERSE:    return on_off(ins.reverse);
+        case Cell::NNA:        return NNA_NAMES[clamp(ins.nna, 0, 3)];
+        case Cell::DUP:        return DUP_NAMES[clamp(ins.dup, 0, 3)];
         // CHAN is stored 0-15 and shown 1-16.
         case Cell::MIDI_CHANNEL: return dec2(clamp(ins.midiChannel, 0, 15) + 1);
         // 14-bit, so four hex digits.
@@ -401,6 +408,12 @@ CursorContext InstrumentEditorModule::cursor_context(const InstrumentEditorState
         case Cell::END:        return cc::plain_byte(ins.sampleEnd, 0xFF);
         case Cell::LOOP_END:   return cc::plain_byte(ins.loopEnd, 0xFF);
         case Cell::REVERSE:    return cc::toggle_binary(ins.reverse);
+        case Cell::NNA:
+        case Cell::DUP: {
+            CursorContext c = cc::enum_cycle(cell == Cell::NNA ? ins.nna : ins.dup, 4);
+            c.defaultValue  = 0;
+            return c;
+        }
 
         // Steps the stored 0-15, wrapping as the wire does.
         case Cell::MIDI_CHANNEL:
@@ -478,6 +491,8 @@ songcore::MapTarget InstrumentEditorModule::map_target(const InstrumentEditorSta
         case Cell::END:
         case Cell::LOOP_END:
         case Cell::REVERSE:
+        case Cell::NNA:
+        case Cell::DUP:
         case Cell::MIDI_CHANNEL:
         case Cell::MIDI_BANK:
         case Cell::MIDI_PROGRAM:
@@ -546,6 +561,8 @@ InstrumentInputResult InstrumentEditorModule::handle_input(Instrument& ins, int 
         case Cell::END:        b255(ins.sampleEnd);                break;
         case Cell::LOOP_END:   b255(ins.loopEnd);                  break;
         case Cell::REVERSE:    flag(ins.reverse);                  break;
+        case Cell::NNA:        if (isSet) ins.nna = clamp(v, 0, 3); break;
+        case Cell::DUP:        if (isSet) ins.dup = clamp(v, 0, 3); break;
 
         case Cell::MIDI_CHANNEL: if (isSet) ins.midiChannel = clamp(v, 0, 15); break;  // stored 0-15
         case Cell::MIDI_BANK:    optional(ins.midiBank, 16383);   break;

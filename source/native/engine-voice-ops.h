@@ -34,13 +34,10 @@ inline bool AudioEngine::startChord(Voice& v, const int* semis, int n, const int
         v.synthChord = Voice::SynthChord::Engine;
         return true;
     }
-    const bool poly = chordSynths.load(std::memory_order_acquire) &&
-                      (isOfflineRendering.load(std::memory_order_relaxed) || voiceMode.load(std::memory_order_relaxed) == 1);
-    if (way == studio::ChordWay::Voices && poly) {
-        int left = MAX_CHORD_SYNTHS;
-        for (const Voice& o : voices)
-            if (o.holdsNote() && o.synthChord == Voice::SynthChord::Voices) left -= o.chordExtra;
-        v.setChord(semis, std::min(n, 1 + std::max(0, left)), wait);
+    if (way == studio::ChordWay::Voices && poly()) {
+        while (extraVoicesInUse() + n - 1 > MAX_CHORD_SYNTHS && dropQuietestTail(0)) {}
+        const int extra = std::min({n - 1, (int)Voice::CHORD_EXTRA, std::max(0, MAX_CHORD_SYNTHS - extraVoicesInUse())});
+        v.setChord(semis, 1 + claimChordSynths(v, extra), wait);
         v.synthChord = Voice::SynthChord::Voices;
         for (int k = 0; k < v.chordExtra; ++k) chordSynth(v, k).start_like(synth);
         return true;

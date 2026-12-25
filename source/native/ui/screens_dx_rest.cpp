@@ -164,21 +164,20 @@ void draw_perform_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeP
     // How much of one core each track's sound costs.
     const int y = r.y + 2 * (h + gap) + 14, top = y + 24, tall = 64, step = r.w / 10;
     const int64_t drops = state.lateAtOpen >= 0 ? state.lateBlocks - state.lateAtOpen : 0;
-    const std::string cut = perform_chord_note(state);
+    const std::string cut = perform_mono_note(state);
     const int cutX = r.x + d.text(cut.empty() ? "CPU PER TRACK, % OF ONE CORE" : "CPU %", r.x, y, l.label_ink()) + 16;
     const std::string lost = drops > 0 ? "DROPOUTS " + std::to_string(drops) : "NO DROPOUTS";
     const int lostX = r.x + r.w - d.width(lost);
     d.text(lost, lostX, y, drops > 0 ? red : l.label_ink());
     if (!cut.empty()) d.text(dx_fit(d, cut, lostX - 12 - cutX), cutX, y, d.ink());
     for (int lane = 0; lane < 10; ++lane) {
-        static constexpr const char* names[10] = {"1", "2", "3", "4", "5", "6", "7", "8", "PRV", "MIX"};
         const int x = r.x + lane * step, w = step - 10, cost = state.laneLoad[lane];
         const int high = std::min(tall, cost * tall / 333);   // full: a third of the core
         p.box(c, l, x, top, w, tall, l.pal.panel);
         c.fill_rect(x, top + tall - high, w, high, cost >= 250 ? red_on(l.pal.panel) : lane < 8 ? l.track(lane) : l.pal.label);
         dx_label(d, cost >= 100 ? std::to_string((cost + 5) / 10) : tenths(cost), x, top + tall + 8, w, 10, l.label_ink(), 1);
         const bool muted = lane < 8 && lane < int(song.tracks.size()) && song.tracks[size_t(lane)].mute;
-        dx_label(d, names[lane], x, top + tall + 26, w, 10, muted ? l.empty_ink() : lane < 8 ? l.track_text(lane) : d.ink(), 1);
+        dx_label(d, perform_lane_name(state, lane), x, top + tall + 26, w, 10, muted ? l.empty_ink() : lane < 8 ? l.track_text(lane) : d.ink(), 1);
     }
 }
 

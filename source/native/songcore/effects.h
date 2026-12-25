@@ -175,6 +175,12 @@ constexpr int FX_LEG      = 0x43;
 // to the song's TEMPO. Read with GRV, before the row is timed, so CHA and RND do not act on it.
 constexpr int FX_TPO      = 0x83;
 
+// NNA xy (specs/new-note-action.md): x on the notes still ringing on this track: 0 leave, 1 cut, 2 release, 3 fade;
+// y the new-note action of this row's note: 0 the instrument's, 1 CUT, 2 OFF, 3 FADE, 4 CONT. In a table, x only.
+constexpr int FX_NNA      = 0x84;
+inline constexpr int nna_tails(int value) { const int x = (value >> 4) & 0x0F; return x > 3 ? 0 : x; }
+inline constexpr int nna_note(int value)  { const int y = value & 0x0F;        return y > 4 ? 0 : y; }
+
 // The row, column and song commands (phrase_commands.h, scheduler.cpp). Phrase only. Signed: 80 = zero.
 constexpr int FX_RNN      = 0xA1;  // RNN  xy: a random note within y of the row's; x 0 any, 1 scale, 2 octaves
 constexpr int FX_RNS      = 0xA2;  // RNS  xy: a random slice, x to y
@@ -259,7 +265,7 @@ inline std::string effect_name(int code) {
         case FX_FIN: return "FIN"; case FX_TSX: return "TSX"; case FX_LPO: return "LPO";
         case FX_INS: return "INS"; case FX_TIM: return "TIM"; case FX_NTH: return "NTH"; case FX_PRB: return "PRB";
         case FX_CHD: return "CHD"; case FX_CH2: return "CH2"; case FX_CH3: return "CH3"; case FX_CH4: return "CH4";
-        case FX_LEG: return "LEG"; case FX_TPO: return "TPO";
+        case FX_LEG: return "LEG"; case FX_TPO: return "TPO"; case FX_NNA: return "NNA";
         case FX_RNN: return "RNN"; case FX_RNS: return "RNS"; case FX_EUC: return "EUC"; case FX_REP: return "REP";
         case FX_RTO: return "RTO"; case FX_SPD: return "SPD"; case FX_GGR: return "GGR"; case FX_SNG: return "SNG";
         case FX_VSL: return "VSL";
@@ -319,7 +325,7 @@ inline constexpr int EFFECT_TYPES[] = {
     FX_PRB,
     FX_CH2, FX_CH3, FX_CH4,
     FX_LEG,
-    FX_TPO,
+    FX_TPO, FX_NNA,
     FX_RNN, FX_RNS, FX_EUC, FX_REP, FX_RTO, FX_SPD, FX_GGR, FX_SNG,
     FX_VSL, FX_EAT, FX_EDC, FX_ESU, FX_ERL, FX_MRT, FX_MKL, FX_SEN, FX_SLP,
     FX_M1A, 0xB9, 0xBA, 0xBB, 0xBC, 0xBD, 0xBE, FX_M8A,
@@ -437,6 +443,7 @@ struct ResolvedStepParams {
     std::optional<int> loopSlideValue;    // LPO — already decoded to signed sixteenths of a loop
     std::optional<int> chordValue;        // CHD — the authored byte (chords.h)
     std::optional<int> legatoTicks;       // LEG — how long the slide takes, 0 = at once
+    std::optional<int> nnaValue;          // NNA, both nibbles still packed
     std::optional<int> volSlide;          // VSL — already signed, 0 = stop
     uint32_t noteCmds = 0;                // EAT-ERL, MRT, MKL, SEN, SLP, M1A-M8A: a bit per code from
     uint8_t  noteCmd[NOTE_CMD_COUNT] = {};   // NOTE_CMD_FIRST, and its byte
@@ -522,6 +529,7 @@ inline ResolvedStepParams resolve_step_params(const PhraseStep& step,
             case FX_CHD: case FX_CH2: case FX_CH3: case FX_CH4:
                 p.chordValue = chord_ref(type, value); arcStrums = true; break;
             case FX_LEG:    p.legatoTicks = value & 0xFF; break;
+            case FX_NNA:    p.nnaValue = value; break;
             case FX_EQN:    p.eqnSlot = value; break;
             case FX_EQM:    p.eqmSlot = value; break;
             case FX_SCA:    p.scaleTrackByte = value; break;

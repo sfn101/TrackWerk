@@ -379,6 +379,10 @@ inline Instrument parse_instrument(const json& j, int index) {
     { auto it = j.find("sfOverrides"); if (it != j.end() && it->is_object()) i.sfOverrides = parse_sf_overrides(*it); }
     i.reverbSend     = get_int(j, "reverbSend", i.reverbSend);
     i.delaySend      = get_int(j, "delaySend", i.delaySend);
+    i.nna            = get_int(j, "nna", 0);
+    i.dup            = get_int(j, "dup", 0);
+    if (i.nna < 0 || i.nna > 3) i.nna = 0;
+    if (i.dup < 0 || i.dup > 3) i.dup = 0;
     i.eqSlot         = get_int(j, "eqSlot", i.eqSlot);
     i.slicingMode    = get_int(j, "slicingMode", i.slicingMode);
     i.transposeEnabled = get_bool(j, "transposeEnabled", i.transposeEnabled);
@@ -1070,6 +1074,8 @@ inline void emit_instrument(JsonWriter& w, const Instrument& i) {
     if (i.sfOverrides != SFOverrides{}) { w.key("sfOverrides"); emit_sf_overrides(w, i.sfOverrides); }
     if (i.reverbSend != 0x00) w.field_int("reverbSend", i.reverbSend);
     if (i.delaySend != 0x00) w.field_int("delaySend", i.delaySend);
+    if (i.nna != 0)         w.field_int("nna", i.nna);
+    if (i.dup != 0)         w.field_int("dup", i.dup);
     if (i.eqSlot != -1)     w.field_int("eqSlot", i.eqSlot);
     if (i.slicingMode != 0) w.field_int("slicingMode", i.slicingMode);
     // ⚠️ Defaults to TRUE, so the guard is inverted: the field appears only once turned OFF.

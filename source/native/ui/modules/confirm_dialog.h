@@ -43,7 +43,7 @@ struct ConfirmDialogState {
         BUNDLE_SAVE_EXISTS,  // a zipped song's first SAVE, when Songs/<name> is already there
         CLEAN_FILES,         // PROJECT → COMPACT → FILES; `details[0]` is the question
         // A chord command put where only VOICE MODE: POLY plays it. A switches to POLY; B puts back the
-        // command that was there, `arg`: its type << 16 | its value.
+        // command that was there, `arg`: its type << 16 | its value. On INSTRUMENT: its NNA, `arg` the old one.
         NEED_POLY,
     };
 

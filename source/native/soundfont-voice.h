@@ -7,11 +7,15 @@
 // tsf is defined in soundfont-voice.cpp; note-queue.h declares soundfonts[].
 
 // A track's SoundFont state. One tsf handle per slot, shared: track N plays on MIDI channel N, the
-// preview lane on channel 8. Audio thread only (or a render with the device paused), no lock.
+// preview lane on channel 8, the tails on the ones above. Audio thread only (or a render with the device paused), no lock.
 struct SoundfontVoice : public IAudioVoice {
     int   sfSlot      = -1;    // -1 = unassigned
     uint32_t sfGen    = 0;     // the slot's gen when armed; a stale one is detached
-    int   _trackId    = -1;    // = the MIDI channel
+    int   _trackId    = -1;
+    int   channel     = -1;    // its MIDI channel: the track, or a tail's own
+    bool  isTail      = false; // left ringing under newer notes (engine-tails.cpp)
+    int   nna         = 0;     // NewNoteAction
+    float level       = 1.0f;  // a tail's falling peak
     int   instrId     = -1;    // -1 = preview; for the instrument spectrum
     bool  isActive    = false;
     int   activeNote  = -1;
@@ -269,8 +273,16 @@ struct SoundfontVoice : public IAudioVoice {
     // Advances slide and vibrato by `numFrames` and writes the wheel; before each render.
     void applyPitchMod(float sampleRate, int numFrames);
 
+    // This voice's note goes on as `tail`, on `tail`'s own channel; this one is left silent and free.
+    // False, and nothing moved, when the font is gone.
+    bool moveTo(SoundfontVoice& tail, int tailChannel);
+
+    // A key of its is still sounding, or still to come.
+    bool ringing() const;
+
     // The owning slot was unloaded.
     void detach() {
+        isTail         = false;
         isActive       = false;
         activeNote     = -1;
         chordKeyCount  = 0;

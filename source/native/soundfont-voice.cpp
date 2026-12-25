@@ -177,7 +177,7 @@ void SoundfontVoice::hardStop() {
             struct tsf_voice* v    = h->voices;
             struct tsf_voice* vEnd = v + h->voiceNum;
             for (; v != vEnd; v++) {
-                if (v->playingPreset != -1 && v->playingChannel == _trackId) tsf_voice_kill(v);
+                if (v->playingPreset != -1 && v->playingChannel == channel) tsf_voice_kill(v);
             }
         }
     }
@@ -194,15 +194,15 @@ void SoundfontVoice::hardStop() {
 }
 
 void SoundfontVoice::keysOff(tsf* h, int key) {
-    tsf_channel_note_off(h, _trackId, key);
+    tsf_channel_note_off(h, channel, key);
     if (key != chordWith) return;
-    for (int k = 0; k < chordKeyCount; ++k) tsf_channel_note_off(h, _trackId, chordKeys[k]);
+    for (int k = 0; k < chordKeyCount; ++k) tsf_channel_note_off(h, channel, chordKeys[k]);
     strumCount = 0;
 }
 
 void SoundfontVoice::shiftKey(tsf* h, int key) {
     for (int i = 0; i < keyShiftCount; ++i)
-        if (keyShiftKey[i] == key) tsf_channel_set_key_shift(h, _trackId, key, keyShift[i] + keyTune[i] + keyGlide[i]);
+        if (keyShiftKey[i] == key) tsf_channel_set_key_shift(h, channel, key, keyShift[i] + keyTune[i] + keyGlide[i]);
 }
 
 void SoundfontVoice::fireStrumKeys(tsf* h, int atFrame) {
@@ -213,7 +213,7 @@ void SoundfontVoice::fireStrumKeys(tsf* h, int atFrame) {
             strumAt[kept++] = strumAt[k];
             continue;
         }
-        tsf_channel_note_on(h, _trackId, strumKeys[k], strumVel);
+        tsf_channel_note_on(h, channel, strumKeys[k], strumVel);
         shiftKey(h, strumKeys[k]);
         if (strumKeys[k] != chordWith && chordKeyCount < 3) chordKeys[chordKeyCount++] = strumKeys[k];
     }
@@ -259,7 +259,7 @@ void SoundfontVoice::noteOffAt(int atFrame) {
                 // ⚠️ TSF steps its envelope per 64 samples, so a release of a few ms lands as one
                 // crack. A short one runs as our ramp (never faster than the declick) while TSF
                 // holds sustain; a long one is TSF's own.
-                const float rel = longest_release(h, _trackId);
+                const float rel = longest_release(h, channel);
                 if (rel < SF_RELEASE_RAMP_MAX_SECS) {
                     const int want = static_cast<int>(rel * h->outSampleRate);
                     startStopFade(want > KILL_FADE_SAMPLES ? want : KILL_FADE_SAMPLES, atFrame);
@@ -289,7 +289,7 @@ void SoundfontVoice::setPan(float pan) {
     int slot = sfSlot;
     if (slot >= 0 && slot < MAX_SOUNDFONTS) {
         tsf* h = soundfonts[slot].handle.load();
-        if (h) tsf_channel_set_pan(h, _trackId, pan);
+        if (h) tsf_channel_set_pan(h, channel, pan);
     }
 }
 
@@ -299,7 +299,7 @@ void SoundfontVoice::setMidiNote(int midiNote) {
     tsf* h = soundfonts[slot].handle.load();
     if (!h) return;
     if (activeNote >= 0) keysOff(h, activeNote);
-    tsf_channel_note_on(h, _trackId, midiNote, noteVolume);
+    tsf_channel_note_on(h, channel, midiNote, noteVolume);
     activeNote    = midiNote;
     chordKeyCount = 0;
     strumCount    = 0;
@@ -316,7 +316,7 @@ bool SoundfontVoice::armNote(int slot, int midiNote, int midiVelocity,
 
     sfSlot      = slot;
     sfGen       = gen;
-    _trackId    = trackId;
+    _trackId    = channel = trackId;
     noteVolume  = noteVol;
 
     // ⚠️ activeNote stays the old note until the arm fires — it is what hardStop()/noteOff() release.
@@ -328,6 +328,30 @@ bool SoundfontVoice::armNote(int slot, int midiNote, int midiVelocity,
     // A stale stop ramp would fade the new note as it starts.
     stopFade = Ramp{};
     return true;
+}
+
+bool SoundfontVoice::moveTo(SoundfontVoice& tail, int tailChannel) {
+    tsf* h = sfSlot >= 0 && sfSlot < MAX_SOUNDFONTS ? soundfonts[sfSlot].handle.load() : nullptr;
+    // Its channels were made at load (readyForAudio).
+    if (!h || !h->channels || channel < 0 || std::max(channel, tailChannel) >= h->channels->channelNum) return false;
+    h->channels->channels[tailChannel] = h->channels->channels[channel];
+    for (int i = 0; i < h->voiceNum; ++i)
+        if (h->voices[i].playingPreset != -1 && h->voices[i].playingChannel == channel) h->voices[i].playingChannel = tailChannel;
+    tail = *this;
+    tail.channel = tailChannel;
+    isActive = isReleasingOnly = hasArmedNote = false;
+    activeNote = pendingTsfOffAt = -1;
+    chordKeyCount = strumCount = 0;
+    stopFade = Ramp{};
+    return true;
+}
+
+bool SoundfontVoice::ringing() const {
+    tsf* h = sfSlot >= 0 && sfSlot < MAX_SOUNDFONTS ? soundfonts[sfSlot].handle.load() : nullptr;
+    if (strumCount > 0) return true;
+    for (int i = 0; h && i < h->voiceNum; ++i)
+        if (h->voices[i].playingPreset != -1 && h->voices[i].playingChannel == channel) return true;
+    return false;
 }
 
 void SoundfontVoice::fireArmedNote(tsf* h, int atFrame) {
@@ -342,13 +366,13 @@ void SoundfontVoice::fireArmedNote(tsf* h, int atFrame) {
         struct tsf_voice* v = h->voices;
         struct tsf_voice* vEnd = v + h->voiceNum;
         for (; v != vEnd; v++) {
-            if (v->playingPreset != -1 && v->playingChannel == _trackId) tsf_voice_kill(v);
+            if (v->playingPreset != -1 && v->playingChannel == channel) tsf_voice_kill(v);
         }
     }
-    tsf_channel_set_pan(h, _trackId, a.pan);
+    tsf_channel_set_pan(h, channel, a.pan);
     panGlide.set(a.pan, false);
     // The channel volume stays at unity: note gain and fader are ramped on the rendered samples.
-    tsf_channel_set_bank_preset(h, _trackId, a.bank, a.preset);
+    tsf_channel_set_bank_preset(h, channel, a.bank, a.preset);
     // The instrument's ADSR override, just before note_on, which captures it per voice. -1 = the file's.
     tsf_preset_apply_overrides(h, a.bank, a.preset, a.envAtk, a.envDec, a.envSus, a.envRel);
     rootNote = a.midiNote;
@@ -363,7 +387,7 @@ void SoundfontVoice::fireArmedNote(tsf* h, int atFrame) {
         }
     }
     if (a.keyCount == 0) {
-        tsf_channel_note_on(h, _trackId, a.midiNote, a.midiVelocity / 127.0f);
+        tsf_channel_note_on(h, channel, a.midiNote, a.midiVelocity / 127.0f);
         shiftKey(h, a.midiNote);
         activeNote    = a.midiNote;
         chordKeyCount = 0;
@@ -421,8 +445,8 @@ void SoundfontVoice::applyPitchMod(float sampleRate, int numFrames) {
 
     constexpr float PITCH_RANGE = 48.0f;
     if (needsPitchReset) {
-        tsf_channel_set_pitchrange(h, _trackId, PITCH_RANGE);
-        tsf_channel_set_pitchwheel(h, _trackId, 8192);
+        tsf_channel_set_pitchrange(h, channel, PITCH_RANGE);
+        tsf_channel_set_pitchwheel(h, channel, 8192);
         needsPitchReset = false;
     }
 
@@ -432,7 +456,7 @@ void SoundfontVoice::applyPitchMod(float sampleRate, int numFrames) {
             const float step = keyGlideRate[i] * (float)numFrames;
             g = fabsf(step) >= fabsf(g) ? 0.0f : g + step;
         }
-        tsf_channel_set_key_shift(h, _trackId, keyShiftKey[i], keyShift[i] + keyTune[i] + g);
+        tsf_channel_set_key_shift(h, channel, keyShiftKey[i], keyShift[i] + keyTune[i] + g);
     }
 
     // The wheel persists in TSF, so with no pitch source at all it is re-centred explicitly. Detune, a
@@ -440,8 +464,8 @@ void SoundfontVoice::applyPitchMod(float sampleRate, int numFrames) {
     if (!pitchSliding && !vibratoActive && pitchOffset == 0.0f && legatoShift == 0.0f &&
         modDestValues[PARAM_PITCH] == 0.0f && detuneSemitones == 0.0f &&
         params.base[PARAM_PITCH] == 0.0f && midiWheel == 0.0f) {
-        tsf_channel_set_pitchrange(h, _trackId, PITCH_RANGE);
-        tsf_channel_set_pitchwheel(h, _trackId, 8192);
+        tsf_channel_set_pitchrange(h, channel, PITCH_RANGE);
+        tsf_channel_set_pitchwheel(h, channel, 8192);
         return;
     }
 
@@ -460,8 +484,8 @@ void SoundfontVoice::applyPitchMod(float sampleRate, int numFrames) {
     if (pitchWheel < 0) pitchWheel = 0;
     if (pitchWheel > 16383) pitchWheel = 16383;
 
-    tsf_channel_set_pitchrange(h, _trackId, PITCH_RANGE);
-    tsf_channel_set_pitchwheel(h, _trackId, pitchWheel);
+    tsf_channel_set_pitchrange(h, channel, PITCH_RANGE);
+    tsf_channel_set_pitchwheel(h, channel, pitchWheel);
 }
 
 // Needs the full tsf struct, visible only in this file.

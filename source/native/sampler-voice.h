@@ -133,6 +133,9 @@ struct Voice : public IAudioVoice {
     // double: float spacing reaches 1.0 at 2^24 frames (~6 min), where interpolation collapses.
     double position = 0;
     int trackId = -1;
+    bool isTail = false;               // left ringing under newer notes (engine-tails.cpp)
+    int nna = 0;                       // NewNoteAction, what it does when the next note starts
+    float level = 1.0f;                // a tail's falling peak, before the track fader
     int instrId = -1;                  // = sampleId; names the instrument for its spectrum
     uint32_t sampleGen = 0;            // AudioEngine::sampleGen[instrId] when triggered; the mix ends a stale one
     float playbackRate = 1.0f;
@@ -171,6 +174,7 @@ struct Voice : public IAudioVoice {
     // the voice ends with the last of them. ⚠️ Whatever moves `position` moves these too
     // (`chordFollow`).
     static constexpr int CHORD_EXTRA = 3;
+    int8_t chordSlot[CHORD_EXTRA] = {};      // SynthChord::Voices: its synths in the engine's pool
     int    chordExtra = 0;                    // 0 = a single note
     int    chordLow   = 0;                    // the lowest note, semitones from the note: already in the rate
     int    chordSemis[CHORD_EXTRA] = {};      // the others, semitones from the lowest
@@ -286,6 +290,7 @@ struct Voice : public IAudioVoice {
         sampleDataRight = sampleRight;
         sampleLength = length;
         trackId = track;
+        isTail = false;
         playbackRate = rate;
         basePlaybackRate = rate;
         // Neutral: instrVol is PARAM_VOL's base and phraseVol a mod source — the fixed VOL route

@@ -104,7 +104,7 @@ void draw_instrument_dx(Canvas& c, const AppState& s, const DxLook& l, const The
     const int right = r.x + r.w - (l.wide ? l.px(226) : 0), cw = (right - r.x + l.px(8)) / 3, w = cw - l.px(16), h = l.px(25);
     for (int row = 0; row < instrument_grid_rows(type); ++row) {
         const InstrumentGridRow& g = instrument_grid_row(type, row);
-        const int y = r.y + l.px(2) + row * l.px(29);
+        const int y = r.y + l.px(2) + row * l.px(406) / std::max(14, instrument_grid_rows(type));
         if (g.section) {
             const char* chord = ins.sampleFilePath && std::string(g.section) == "SAMPLE"
                                     ? synth_chord_note(studio::uri_code(ins.sampleFilePath->c_str()), ins.studioSynthParams) : nullptr;

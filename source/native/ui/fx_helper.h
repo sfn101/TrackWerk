@@ -68,7 +68,7 @@ inline constexpr int FX_MIDI_CODES[] = {
 // What a command does to the one note that is sounding.
 inline constexpr int FX_NOTE_CODES[] = {
     songcore::FX_VSL, songcore::FX_EAT, songcore::FX_EDC, songcore::FX_ESU, songcore::FX_ERL,
-    songcore::FX_SEN, songcore::FX_SLP, songcore::FX_MRT, songcore::FX_MKL,
+    songcore::FX_SEN, songcore::FX_SLP, songcore::FX_MRT, songcore::FX_MKL, songcore::FX_NNA,
     songcore::FX_M1A, 0xB9, 0xBA, 0xBB, 0xBC, 0xBD, 0xBE, songcore::FX_M8A,
 };
 
@@ -377,38 +377,39 @@ inline const std::vector<std::vector<std::string>>& effect_descriptions() {
                       "nothing playing: a plain note"},
         /* 52 TPO */ {"TPO: Song tempo", "xx=BPM in hex 5A: 90 BPM", "00: SONG TEMPO",
                       "every track, till next TPO"},
-        /* 53 RNN */ {"RNN: Random note", "y=how far, in semitones", "x=0 any 1 scale 2 octaves", "05: up to 5 either way"},
-        /* 54 RNS */ {"RNS: Random slice", "one of slices x to y", "03: SLICE 0 TO 3", "takes the place of SLI"},
-        /* 55 EUC */ {"EUC: Euclidean retrigger", "x hits spread over y+1 rows", "37: 3 HITS IN 8 ROWS", "till a note, OFF, KIL, EUC 00"},
-        /* 56 REP */ {"REP: Repeat down the column", "the FX at left, on each row", "below, moved by xx each time", "84: +4  7C: -4  80: the same"},
-        /* 57 RTO */ {"RTO: Where REP stops", "xx=the value REP holds at", "on the same row as the REP", "none: REP goes to 00 or FF"},
-        /* 58 SPD */ {"SPD: Track speed", "01: HALF  02: NORMAL", "04: DOUBLE SPEED", "this track, till next SPD"},
-        /* 59 GGR */ {"GGR: Groove, every track", "xx=groove (00-1F)", "GRV on all eight tracks"},
-        /* 60 SNG */ {"SNG: Song jump", "when this phrase ends, move", "xx rows past the next row", "80: next  81: +1  7F: again"},
-        /* 61 VSL */ {"VSL: Volume slide", "xx-80 every tick", "81: up slowly  7F: down slowly", "till a note, a VOL or VSL 80"},
-        /* 62 EAT */ {"EAT: Envelope attack", "xx=ticks (00-FF)", "the volume MOD, this note only", "no volume MOD: gets one"},
-        /* 63 EDC */ {"EDC: Envelope decay", "xx=ticks (00-FF)", "the volume MOD, this note only", "no volume MOD: gets one"},
-        /* 64 ESU */ {"ESU: Envelope sustain", "xx=level (00-FF)", "the volume MOD, this note only", "ADSR and TRIG MODs"},
-        /* 65 ERL */ {"ERL: Envelope release", "xx=ticks (00-FF)", "the volume MOD, this note only", "ADSR and TRIG MODs"},
-        /* 66 MRT */ {"MRT: Restart MODs", "add up: MOD1=01 MOD2=02", "MOD3=04 MOD4=08  0F: all", "without a new note"},
-        /* 67 MKL */ {"MKL: Hold MODs at zero", "add up: MOD1=01 MOD2=02", "MOD3=04 MOD4=08  0F: all", "till the next note or an MRT"},
-        /* 68 SEN */ {"SEN: Sample end", "xx=where it ends (00-FF)", "as the instrument END", "this note only, samples only"},
-        /* 69 SLP */ {"SLP: Loop mode", "00: INSTRUMENT  01: ONE-SHOT", "02: LOOP  03: PING-PONG", "this note only, samples only"},
-        /* 70 M1A */ {"M1A: MOD 1 amount", "xx-80 added to its AMT", "this note only", "80: the MOD's own AMT"},
-        /* 71 M2A */ {"M2A: MOD 2 amount", "xx-80 added to its AMT", "this note only", "80: the MOD's own AMT"},
-        /* 72 M3A */ {"M3A: MOD 3 amount", "xx-80 added to its AMT", "this note only", "80: the MOD's own AMT"},
-        /* 73 M4A */ {"M4A: MOD 4 amount", "xx-80 added to its AMT", "this note only", "80: the MOD's own AMT"},
-        /* 74 M5A */ {"M5A: MOD 5 amount", "xx-80 added to its AMT", "MOD 5-8: NOT YET", "80: the MOD's own AMT"},
-        /* 75 M6A */ {"M6A: MOD 6 amount", "xx-80 added to its AMT", "MOD 5-8: NOT YET", "80: the MOD's own AMT"},
-        /* 76 M7A */ {"M7A: MOD 7 amount", "xx-80 added to its AMT", "MOD 5-8: NOT YET", "80: the MOD's own AMT"},
-        /* 77 M8A */ {"M8A: MOD 8 amount", "xx-80 added to its AMT", "MOD 5-8: NOT YET", "80: the MOD's own AMT"},
-        /* 78 LPO */ {"LPO: Loop window slide", "moves the whole loop, both ends", "10=one loop 01=a 16th", "F0=back a loop  adds up"},
-        /* 79 MPG */ {"MPG: MIDI program change", "xx=program (00-7F)", "external instruments only"},
-        /* 80 MPB */ {"MPB: MIDI pitch bend", "00=down 80=centre FF=up", "how far: the instrument BEND", "external only, holds till stop"},
-        /* 81 CCA */ {"CCA: MIDI CC slot A", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC A row"},
-        /* 82 CCB */ {"CCB: MIDI CC slot B", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC B row"},
-        /* 83 CCC */ {"CCC: MIDI CC slot C", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC C row"},
-        /* 84 CCD */ {"CCD: MIDI CC slot D", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC D row"},
+        /* 53 NNA */ {"NNA: Notes that ring on", "x=ringing notes: 1 CUT 2 OFF", "3 FADE.  y=this note: 0 INST", "1 CUT 2 OFF 3 FADE 4 CONT"},
+        /* 54 RNN */ {"RNN: Random note", "y=how far, in semitones", "x=0 any 1 scale 2 octaves", "05: up to 5 either way"},
+        /* 55 RNS */ {"RNS: Random slice", "one of slices x to y", "03: SLICE 0 TO 3", "takes the place of SLI"},
+        /* 56 EUC */ {"EUC: Euclidean retrigger", "x hits spread over y+1 rows", "37: 3 HITS IN 8 ROWS", "till a note, OFF, KIL, EUC 00"},
+        /* 57 REP */ {"REP: Repeat down the column", "the FX at left, on each row", "below, moved by xx each time", "84: +4  7C: -4  80: the same"},
+        /* 58 RTO */ {"RTO: Where REP stops", "xx=the value REP holds at", "on the same row as the REP", "none: REP goes to 00 or FF"},
+        /* 59 SPD */ {"SPD: Track speed", "01: HALF  02: NORMAL", "04: DOUBLE SPEED", "this track, till next SPD"},
+        /* 60 GGR */ {"GGR: Groove, every track", "xx=groove (00-1F)", "GRV on all eight tracks"},
+        /* 61 SNG */ {"SNG: Song jump", "when this phrase ends, move", "xx rows past the next row", "80: next  81: +1  7F: again"},
+        /* 62 VSL */ {"VSL: Volume slide", "xx-80 every tick", "81: up slowly  7F: down slowly", "till a note, a VOL or VSL 80"},
+        /* 63 EAT */ {"EAT: Envelope attack", "xx=ticks (00-FF)", "the volume MOD, this note only", "no volume MOD: gets one"},
+        /* 64 EDC */ {"EDC: Envelope decay", "xx=ticks (00-FF)", "the volume MOD, this note only", "no volume MOD: gets one"},
+        /* 65 ESU */ {"ESU: Envelope sustain", "xx=level (00-FF)", "the volume MOD, this note only", "ADSR and TRIG MODs"},
+        /* 66 ERL */ {"ERL: Envelope release", "xx=ticks (00-FF)", "the volume MOD, this note only", "ADSR and TRIG MODs"},
+        /* 67 MRT */ {"MRT: Restart MODs", "add up: MOD1=01 MOD2=02", "MOD3=04 MOD4=08  0F: all", "without a new note"},
+        /* 68 MKL */ {"MKL: Hold MODs at zero", "add up: MOD1=01 MOD2=02", "MOD3=04 MOD4=08  0F: all", "till the next note or an MRT"},
+        /* 69 SEN */ {"SEN: Sample end", "xx=where it ends (00-FF)", "as the instrument END", "this note only, samples only"},
+        /* 70 SLP */ {"SLP: Loop mode", "00: INSTRUMENT  01: ONE-SHOT", "02: LOOP  03: PING-PONG", "this note only, samples only"},
+        /* 71 M1A */ {"M1A: MOD 1 amount", "xx-80 added to its AMT", "this note only", "80: the MOD's own AMT"},
+        /* 72 M2A */ {"M2A: MOD 2 amount", "xx-80 added to its AMT", "this note only", "80: the MOD's own AMT"},
+        /* 73 M3A */ {"M3A: MOD 3 amount", "xx-80 added to its AMT", "this note only", "80: the MOD's own AMT"},
+        /* 74 M4A */ {"M4A: MOD 4 amount", "xx-80 added to its AMT", "this note only", "80: the MOD's own AMT"},
+        /* 75 M5A */ {"M5A: MOD 5 amount", "xx-80 added to its AMT", "MOD 5-8: NOT YET", "80: the MOD's own AMT"},
+        /* 76 M6A */ {"M6A: MOD 6 amount", "xx-80 added to its AMT", "MOD 5-8: NOT YET", "80: the MOD's own AMT"},
+        /* 77 M7A */ {"M7A: MOD 7 amount", "xx-80 added to its AMT", "MOD 5-8: NOT YET", "80: the MOD's own AMT"},
+        /* 78 M8A */ {"M8A: MOD 8 amount", "xx-80 added to its AMT", "MOD 5-8: NOT YET", "80: the MOD's own AMT"},
+        /* 79 LPO */ {"LPO: Loop window slide", "moves the whole loop, both ends", "10=one loop 01=a 16th", "F0=back a loop  adds up"},
+        /* 80 MPG */ {"MPG: MIDI program change", "xx=program (00-7F)", "external instruments only"},
+        /* 81 MPB */ {"MPB: MIDI pitch bend", "00=down 80=centre FF=up", "how far: the instrument BEND", "external only, holds till stop"},
+        /* 82 CCA */ {"CCA: MIDI CC slot A", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC A row"},
+        /* 83 CCB */ {"CCB: MIDI CC slot B", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC B row"},
+        /* 84 CCC */ {"CCC: MIDI CC slot C", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC C row"},
+        /* 85 CCD */ {"CCD: MIDI CC slot D", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC D row"},
     };
     return d;
 }
@@ -431,6 +432,12 @@ inline std::string fx_value_words(int code, int value) {
     }
     switch (code) {
         case songcore::FX_TPO: return head + (value == 0 ? "SONG TEMPO" : n(std::max(value, 20)) + " BPM");
+        case songcore::FX_NNA: {
+            static constexpr const char* tails[] = {"", "TAILS CUT", "TAILS OFF", "TAILS FADE"};
+            static constexpr const char* note[] = {"", "NOTE CUT", "NOTE OFF", "NOTE FADE", "NOTE CONT"};
+            const std::string a = tails[songcore::nna_tails(value)], b = note[songcore::nna_note(value)];
+            return head + (a.empty() && b.empty() ? "NOTHING" : a.empty() || b.empty() ? a + b : a + ", " + b);
+        }
         case songcore::FX_VSL: return head + (by == 0 ? "STOP" : sign(by) + " PER TICK");
         case songcore::FX_RNN: {
             const std::string far = n(y) + (x == 2 ? " OCT" : "");

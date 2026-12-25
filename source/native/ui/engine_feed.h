@@ -178,6 +178,8 @@ private:
         p.filter = engine.performFilterValue();
         p.chordCut = 0;
         for (int t = 0; t < 8; ++t) p.chordCut |= int(engine.chordCutOnTrack(t)) << t;
+        for (int t = 0; t < 8; ++t) p.tails[t] = engine.tailsOnTrack(t);
+        p.tailsOff = engine.monoStopsTails();
     }
 
     // The MIXER's meters, only on MIXER (the read takes a mutex the audio callback takes).

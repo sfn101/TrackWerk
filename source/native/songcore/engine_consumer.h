@@ -35,6 +35,7 @@ static_assert(::FX_DRV    == FX_DRV,    "audio-defs.h FX_DRV has drifted from ef
 static_assert(::FX_CRU    == FX_CRU,    "audio-defs.h FX_CRU has drifted from effects.h");
 static_assert(::FX_FIN    == FX_FIN,    "audio-defs.h FX_FIN has drifted from effects.h");
 static_assert(::FX_LPO    == FX_LPO,    "audio-defs.h FX_LPO has drifted from effects.h");
+static_assert(::FX_NNA    == FX_NNA,    "audio-defs.h FX_NNA has drifted from effects.h");
 static_assert(::FX_TIM    == FX_TIM,    "audio-defs.h FX_TIM has drifted from effects.h");
 static_assert(::FX_RND    == FX_RND,    "audio-defs.h FX_RND has drifted from effects.h");
 static_assert(::FX_PAN    == FX_PAN,    "audio-defs.h FX_PAN has drifted from effects.h");
@@ -174,6 +175,7 @@ class EngineConsumer : public IMidiConsumer {
             case CC_CRUSH:
             case CC_FINE_TUNE:
             case CC_LOOP_SLIDE:
+            case CC_NNA:
                 engine.scheduleVoiceCc(frame, track, param, v);
                 break;
             // The mixer faders. VTR is subject to the EXTERNAL gate; VMV rides TRACK_GLOBAL, which is not.

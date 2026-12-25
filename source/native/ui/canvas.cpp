@@ -709,6 +709,19 @@ void Canvas::draw_text(const std::string& text, int x, int y, Argb color, int sp
     }
 }
 
+// One mark for the whole text; each character sits centred in its own `pitch` px cell (FIELD's notes and hex).
+void Canvas::draw_label_cells(const std::string& text, int x, int y, Argb color, int size, int pitch) {
+    auto* const log = textLog_;
+    if (log) log->push_back({text, {x, y, pitch * static_cast<int>(text.size()), label_font(size).height},
+                             {clipX_, clipY_, clipW_, clipH_}, size, color, true, themed_});
+    textLog_ = nullptr;
+    for (size_t i = 0; i < text.size(); ++i) {
+        const std::string ch(1, text[i]);
+        draw_label(ch, x + static_cast<int>(i) * pitch + (pitch - label_width(ch, size)) / 2, y, color, size);
+    }
+    textLog_ = log;
+}
+
 void Canvas::draw_label(const std::string& text, int x, int y, Argb color, int size) {
     if (size <= 0 || clipW_ <= 0 || clipH_ <= 0 || (color >> 24) == 0) return;
     const Absolute at(*this, x);

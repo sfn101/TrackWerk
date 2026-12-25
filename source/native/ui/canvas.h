@@ -140,6 +140,7 @@ public:
     // Proportional interface text. Sizes 12/18 use 14/21-pixel ink atlases;
     // intermediate sizes select the nearest atlas. Grid text keeps draw_text.
     void draw_label(const std::string& text, int x, int y, Argb color, int size = 12);
+    void draw_label_cells(const std::string& text, int x, int y, Argb color, int size, int pitch);
     static int label_width(const std::string& text, int size = 12);
     static std::string clip_label(const std::string& text, int maxWidth, int size = 12);
 

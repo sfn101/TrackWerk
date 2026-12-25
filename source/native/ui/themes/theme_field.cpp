@@ -37,15 +37,16 @@ void chevron(Canvas& c, char dir, int x, int y, Argb ink) {   // 9 x 9, open
         if (dir == '<') { c.line(x + 6 + o, y, x + 2 + o, y + 4, ink); c.line(x + 2 + o, y + 4, x + 6 + o, y + 8, ink); }
     }
 }
-Argb low(const DxLook& l, Argb tr, float t = .86f) { return mix(tr, l.pal.ground, t); }
-// The flat block every control is: tinted, with a 3 px edge on top that is the value (or just a colour mark).
+Argb low(const DxLook& l, Argb tr, float t = .74f) { return mix(tr, l.pal.ground, t); }
+// The block every control is (sketch): the accent faded .74, a 3 px level line on top; under the cursor the full accent with an ink line.
 void tile(Canvas& c, const DxLook& l, int x, int y, int w, int h, Argb tr, bool cursor, float bar) {
     c.fill_rect(x, y, w, h, cursor ? tr : low(l, tr));
     const int e = l.px(3);
+    const Argb ink = l.ink_on(tr);
     if (bar >= 0.f) {
-        c.fill_rect(x, y, w, e, cursor ? low(l, tr, .5f) : low(l, tr, .5f));
-        c.fill_rect(x, y, int(float(w) * std::clamp(bar, 0.f, 1.f)), e, cursor ? l.ink_on(tr) : tr);
-    } else if (!cursor) c.fill_rect(x, y, w, e, tr);
+        c.fill_rect(x, y, w, e, cursor ? mix(ink, tr, .6f) : low(l, tr, .5f));
+        c.fill_rect(x, y, int(float(w) * std::clamp(bar, 0.f, 1.f)), e, cursor ? ink : tr);
+    } else c.fill_rect(x, y, w, e, cursor ? mix(ink, tr, .6f) : tr);
 }
 
 class FieldTheme : public LineTheme {
@@ -74,10 +75,7 @@ public:
         c.set_themed(true);
         const int ls = label_size(size), oy = size < 15 ? 2 : 3;
         if (size >= 15 && size < 40 && cells(s)) {
-            for (size_t i = 0; i < s.size(); ++i) {
-                const std::string ch(1, s[i]);
-                c.draw_label(ch, x + int(i) * 12 + (12 - Canvas::label_width(ch, ls)) / 2, y - oy, ink, ls);
-            }
+            c.draw_label_cells(s, x, y - oy, ink, ls, 12);
         } else c.draw_label(s, x, y - oy, ink, ls);
         c.set_themed(false);
         return text_width(l, s, size);
@@ -153,15 +151,24 @@ public:
 
     void column_head(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int track, bool current) const override {
         if (track < 0) { LineTheme::column_head(c, l, s, x, y, w, track, current); return; }
-        c.fill_rect(x, y - l.px(3), w, l.px(4), l.track(track));
-        text(c, l, s, x + (w - text_width(l, s, 18)) / 2, y + l.px(3), current ? ground_ink(l.pal) : l.label_ink(), 18);
+        c.fill_rect(x, y - l.px(13), w, l.px(4), l.track(track));   // sketch: 4 px bar, the number in ink under it
+        text(c, l, s, x + (w - text_width(l, s, 18)) / 2, y - l.px(3), ground_ink(l.pal), 18);
+    }
+
+    // sketch: row numbers are 12 px labels, soft except every fourth row; the playing row is an ink bar with the number cut out
+    void row_label(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, bool beat, bool cursorRow,
+                   bool playing, bool quiet) const override {
+        const int h = l.px(19);
+        if (playing) c.fill_rect(x, y - 1, w, h + 2, ground_ink(l.pal));
+        text(c, l, s, x + (w - text_width(l, s, 12)) / 2, y + (h - text_h(l, 12)) / 2,
+             playing ? l.pal.ground : (beat || cursorRow) && !quiet ? ground_ink(l.pal) : l.label_ink(), 12);
     }
 
     void cell(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int h, CellState st, int track) const override {
         const Argb tr = track >= 0 ? l.track(track) : l.label_ink();
         if (st == CellState::NORMAL || st == CellState::SOFT || st == CellState::PLAYING || st == CellState::SELECTED)
-            c.fill_rect(x + 1, y, w - 2, h, low(l, tr, st == CellState::SELECTED ? .68f : .8f));
-        if (st == CellState::PLAYING) c.fill_rect(x + 1, y, l.px(3), h, tr);
+            c.fill_rect(x, y - 1, w, h + 2, low(l, tr, st == CellState::SELECTED ? .6f : .74f));
+        if (st == CellState::PLAYING) c.fill_rect(x, y - 1, w, l.px(3), tr);
         if (st == CellState::CURSOR) {
             c.fill_rect(x, y - 1, w, h + 2, tr);
             text(c, l, s, x + (w - text_width(l, s, 18)) / 2, y + (h - text_h(l, 18)) / 2, l.ink_on(tr), 18);

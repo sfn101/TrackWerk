@@ -40,7 +40,7 @@ void hints(const Dx& d, std::string text, int x, int y, int w, Argb ink, int lin
         // The last line drops the hints that have no room: half a hint says nothing.
         std::string shown = line;
         for (size_t cut; d.width(shown) > w && (cut = shown.rfind("   ")) != std::string::npos;) shown.erase(cut);
-        d.text(dx_fit(d, shown, w), x, y + i * 16, ink);
+        d.text(dx_fit(d, shown, w), x, y + i * (d.l.lit ? 14 : 16), ink);
         text.erase(0, std::min(text.size(), line.size() + 3));
     }
 }
@@ -58,7 +58,7 @@ void message(const Dx& d, const std::string& s, int x, int y, int one, int w, Ar
     if (d.l.lit && lines.size() == 3) lines[1] += " " + lines[2];   // under the lit screen there is room for two
     lines.resize(std::min<size_t>(d.l.lit ? 2 : 3, lines.size()));
     if (lines.size() == 3) y -= 16, d.c.fill_rect(x - 6, y - 6, w + 12, 16, d.l.pal.ground);
-    for (size_t i = 0; i < lines.size(); ++i) d.text(dx_fit(d, lines[i], w), x, (lines.size() == 1 ? one : y) + int(i) * 16, ink);
+    for (size_t i = 0; i < lines.size(); ++i) d.text(dx_fit(d, lines[i], w), x, (lines.size() == 1 ? one : y) + int(i) * (d.l.lit ? 14 : 16), ink);
 }
 
 int bottom_y(const DxLook& l) { return l.lit ? 460 : 448; }   // a lit screen ends above it
@@ -66,7 +66,7 @@ int bottom_y(const DxLook& l) { return l.lit ? 460 : 448; }   // a lit screen en
 // The message of the moment, else what the buttons do here.
 void bottom_line(const Dx& d, const AppState& s, const Rect& r, const char* help, int w) {
     if (!s.statusMessage.empty())
-        message(d, s.statusMessage, r.x, d.l.lit ? 453 : 446, bottom_y(d.l), w, s.statusSuccess ? d.ink() : red_on(d.l.pal.ground));
+        message(d, s.statusMessage, r.x, d.l.lit ? 452 : 446, bottom_y(d.l), w, s.statusSuccess ? d.ink() : red_on(d.l.pal.ground));
     else if (s.settings.helpMode != static_cast<int>(HelpMode::OFF))
         hints(d, help, r.x, bottom_y(d.l), w, d.l.label_ink());
 }
@@ -332,7 +332,7 @@ void draw_files_dx(Canvas& c, const AppState& s) {
     }
 
     // Where the cursor is in the list, its file's date, and the scroll tabs.
-    const int y = desk ? 407 : l.lit ? 430 : 419, footY = desk ? 434 : l.lit ? 454 : 446;
+    const int y = desk ? 407 : l.lit ? 430 : 419, footY = desk ? 434 : l.lit ? 452 : 446;
     const BrowserItem* at = f.current();
     int x = r.x + d.text(total ? std::to_string(f.cursor + 1) + " OF " + std::to_string(total) : "0 FILES", r.x, y + 5, l.label_ink()) + 24;
     if (at && !at->dateText.empty()) d.text(at->dateText, x, y + 5, l.label_ink());

@@ -152,6 +152,8 @@ void PocketTheme::light(DxLook& l, int track) const {
     l.pal.label = PocketPen::mix(bg, ink, l.reverse ? .72f : .68f);
     l.pal.empty = PocketPen::mix(bg, ink, .35f);
     l.pal.panel = PocketPen::mix(bg, ink, .13f);
+    // A weak pair of colours needs a stronger soft ink, on the panels too.
+    for (float t = .7f; t < 1.f && contrast_ratio(l.pal.label, l.pal.panel) < 3.2f; t += .04f) l.pal.label = PocketPen::mix(bg, ink, t);
     for (Argb& t : l.pal.track) t = ink;
 }
 
@@ -622,8 +624,8 @@ void PocketTheme::knob(Canvas& c, const DxLook& l, const std::string& label, con
     }
     const int room = r.x + r.w - 6 - tx;
     const auto name = lines_of(d, say(label), room);
-    const int up = name.size() > 1 ? 5 : 0;
-    for (size_t i = 0; i < name.size(); ++i) d.l(name[i], tx, cy - (on >= 0 ? 13 : 16) - up + int(i) * 12, k);
+    const int up = name.size() > 1 ? 7 : 0;
+    for (size_t i = 0; i < name.size(); ++i) d.l(name[i], tx, cy - (on >= 0 ? 13 : 16) - up + int(i) * 14, k);
     const int vy = cy + (on >= 0 ? 2 : -1) + (up ? 7 : 0);
     if (on < 0 && Canvas::glyph_count(value) <= 4) d.v(value, tx, vy, 18, k);
     else d.l(d.fit(say(value), room), tx, vy + (on < 0 ? 1 : 0), on >= 0 ? q : k);

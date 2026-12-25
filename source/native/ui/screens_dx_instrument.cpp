@@ -99,7 +99,7 @@ void draw_instrument_dx(Canvas& c, const AppState& s, const DxLook& l, const The
     for (int row = 0; row < instrument_grid_rows(type); ++row) {
         const InstrumentGridRow& g = instrument_grid_row(type, row);
         const int y = r.y + l.px(2) + row * l.px(29);
-        if (g.section) { p.section(c, l, g.section, r.x, y + l.px(7), right - r.x, track); continue; }
+        if (g.section) { p.section(c, l, g.section, r.x, y + l.px(9), right - r.x, track); continue; }
         for (int i = 0; i < 3; ++i) {
             const Cell cell = g.cells[i];
             const int x = r.x + i * cw;

@@ -179,6 +179,7 @@ void SongcoreHost::keep_walking(int64_t aheadMs) {
     sync_clock();
     apply_follow_step(aheadMs);
     seq_.updatePlaybackBuffer(aheadMs);
+    sync_command_tempo();
     // MUTE/SOLO on the cable: a track the mixer silences, or every track while a return is heard alone.
     uint32_t muted = 0;
     for (int t = 0; t < POOL_TRACKS; ++t)
@@ -206,6 +207,7 @@ void SongcoreHost::prepare_render(int startRow, int endRow) {
     router_.remove_consumer(&external_);
     // An export plays the song's own TEMPO; the next poll gives a leading clock's back.
     project_.clockTempo = 0;
+    project_.commandTempo = 0;
     songcore::prepare_render(*engine_, project_, routing_, startRow, endRow);
     consumer_.clear_track_mask();
     sync_clock();                   // the frame counter is back at 0 — re-read it
@@ -1295,6 +1297,16 @@ void SongcoreHost::apply_follow_step(int64_t aheadMs) {
 
 int64_t SongcoreHost::guess_step() const {
     return followStep_ > 0 ? followStep_ : frames_per_step(tempo_in_force(project_), sampleRate_);
+}
+
+void SongcoreHost::sync_command_tempo() {
+    const int bpm = seq_.is_playing() ? seq_.command_tempo_at(seq_.clock()) : 0;
+    if (project_.commandTempo == bpm) return;
+    project_.commandTempo = bpm;
+    if (seq_.is_playing() || !engine_) return;   // playing, the engine changed on the TPO's own frame
+    engine_->setTempo(tempo_in_force(project_));
+    if (project_.delaySync)
+        engine_->setDelayTime(project_.delayTime, true, static_cast<float>(tempo_in_force(project_)));
 }
 
 void SongcoreHost::set_clock_tempo(int bpm) {

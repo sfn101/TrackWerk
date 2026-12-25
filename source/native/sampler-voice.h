@@ -160,6 +160,7 @@ struct Voice : public IAudioVoice {
     // required argument of trigger() because forgetting it is silent in every other mode.
     float baseFrequency = 0.0f;
     bool reverse = false;
+    int ownLoopMode = 0;               // the loop mode the note started with (SLP 00); -1 on a synth
     int loopMode = 0;                  // 0=off, 1=forward, 2=ping-pong, 3=oscillator (note-queue.h)
     bool loopingBack = false;          // ping-pong: on the way down
     // An ADSR release began on a looping voice: the loop is abandoned and the tail plays out.
@@ -193,6 +194,8 @@ struct Voice : public IAudioVoice {
     TableLane lanes[TABLE_LANES];
     float tableTranspose = 0.0f;       // semitones
     float tableVolume = 1.0f;
+    float volSlide   = 0.0f;   // a table's VSL per tic
+    float volSlideBy = 0.0f;   // and how far it has moved tableVolume
     // Picked up passing through INS rows; every table pitch / volume write adds / multiplies it.
     float carrySemitones = 0.0f;
     float carryVolume    = 1.0f;
@@ -323,7 +326,7 @@ struct Voice : public IAudioVoice {
 
         reverse = instrParams.reverse;
         // A slice plays once to its boundary: no looping.
-        loopMode = (endPointOverride >= 0) ? 0 : instrParams.loopMode;
+        loopMode = ownLoopMode = (endPointOverride >= 0) ? 0 : instrParams.loopMode;
         loopingBack = false;
 
         chain.reset(sampleRate);
@@ -346,6 +349,7 @@ struct Voice : public IAudioVoice {
         tableId = tblId;
         tableTranspose = 0.0f;
         tableVolume = 1.0f;
+        volSlide = volSlideBy = 0.0f;
         carrySemitones = 0.0f;
         carryVolume    = 1.0f;
         // The lanes themselves are placed below, once the note they may be mapped from is known.

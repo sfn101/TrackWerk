@@ -56,6 +56,8 @@ inline constexpr AutomatableParam AUTOMATABLE_PARAMS[] = {
     // TIM: the delay head glides and shifts pitch — the ramp is the point of the command. Global,
     // with the same restore-on-stop debt as VMV.
     { FX_TIM,    CC_DELAY_TIME,  true,  RampKind::BYTE },
+    // TPO: one tempo per step, taken by the walk as it times the row (scheduler.cpp); it sends no CC.
+    { FX_TPO,    0,              true,  RampKind::BYTE },
     // ── The EQ presets emit a band set, not a controller value ──
     // ⚠️ EQN is per VOICE: a note-on resets it, so the morph re-asserts a tic after each retrigger.
     { FX_EQN,    0,              false, RampKind::EQ_PRESET },
@@ -364,6 +366,26 @@ struct RampCells {
         return used[stepIndex][slot];
     }
 };
+
+// The TPO a phrase row plays: its cell (the rightmost slot wins), else a ramp's value there; -1 = none.
+// `skip(ramp)` leaves out a ramp whose AUS did not run.
+template <class Skip>
+int tempo_command_at(const PhraseStep& step, const std::vector<RampSpec>& ramps, int stepIndex, int songTempo, Skip skip) {
+    for (int slot = 3; slot >= 1; --slot)
+        if (step_fx_type(step, slot) == FX_TPO) return step_fx_value(step, slot) & 0xFF;
+    for (const RampSpec& r : ramps) {
+        if (r.fxCode != FX_TPO) continue;
+        if (r.ausStep >= 0 && stepIndex <= r.ausStep) continue;   // the AUS row plays its own TPO
+        if (r.aufStep >= 0 && stepIndex > r.aufStep) continue;
+        if (skip(r)) continue;
+        // 00 at either end is the song's TEMPO, as far as a byte reaches.
+        RampSpec bpm = r;
+        if (bpm.startByte == 0) bpm.startByte = std::min(255, songTempo);
+        if (bpm.destByte == 0)  bpm.destByte = std::min(255, songTempo);
+        return ramp_value(bpm, static_cast<double>(r.stepOffset + stepIndex) / static_cast<double>(r.span));
+    }
+    return -1;
+}
 
 // Every AUS/AUF cell of the phrase a ramp uses, over every chain row that plays it — through
 // `find_ramps_in_chain`, so the editor cannot show a fade that will not play.

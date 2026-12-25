@@ -43,7 +43,7 @@ void draw_fx_helper(Canvas& c, const FxHelperState& s, const Theme& t) {
     const int BOX_Y     = (DESIGN_H - box_h(s.layout.total_rows())) / 2;
 
     draw_modal_backdrop(c);
-    style::dialog(c, BOX_X, BOX_Y, BOX_W, BOX_H, "EFFECT", t);
+    style::dialog(c, BOX_X, BOX_Y, BOX_W, BOX_H, fx_helper_title(s), t);
 
     const int CONTENT_Y = BOX_Y + CONTENT_PAD;
 

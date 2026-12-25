@@ -2,7 +2,7 @@
 // The song as a Standard MIDI File (format 1, 480 ticks per quarter): one tempo track and one track per
 // audible tracker track, each on its own channel. Pure: no I/O, no engine.
 //
-// What is written: the notes of each track's first block of song rows (the rows that would play from
+// What is written: the tempo with every TPO (of silent tracks too: they set it in playback), the notes of each track's first block of song rows (the rows that would play from
 // the top of the song), chain by chain and phrase by phrase, with the chain's and the project's
 // transpose, the step's volume as velocity (1..127), OFF steps as note-offs, and the project swing.
 // A tracker track is monophonic, so a new note ends the one before it.
@@ -12,6 +12,7 @@
 #ifndef TRACKWERK_MIDI_EXPORT_H
 #define TRACKWERK_MIDI_EXPORT_H
 
+#include "automation.h"   // tempo_command_at
 #include "effects.h"   // step_plays_on_pass (NTH, PRB)
 #include "model.h"
 #include "render.h"   // find_song_bounds
@@ -57,11 +58,13 @@ inline std::string mtrk(const std::string& body) {
     return chunk + body;
 }
 
+struct TempoChange { uint32_t tick; int bpm; };   // bpm 0 = back to the song's TEMPO
 struct MidiEvent { uint32_t tick; int order; unsigned char status, a, b; };   // order: offs (0) before ons (1)
 
 // One tracker track's notes, or an empty list when it has none.
 inline std::vector<MidiEvent> track_events(const Project& p, int trackIndex, const SongBounds& bounds,
-                                           int swing, int& stepsWithFx, int& noteCount) {
+                                           int swing, int& stepsWithFx, int& noteCount,
+                                           std::vector<TempoChange>& tempo) {
     std::vector<MidiEvent> events;
     const Track& track = p.tracks[static_cast<size_t>(trackIndex)];
     const unsigned char channel = static_cast<unsigned char>(trackIndex & 15);
@@ -88,6 +91,7 @@ inline std::vector<MidiEvent> track_events(const Project& p, int trackIndex, con
             if (ref < 0 || ref >= static_cast<int>(p.phrases.size())) continue;
             const Phrase& phrase = p.phrases[static_cast<size_t>(ref)];
             const int transpose = chain_transpose_semitones(*chain, cr) + project_transpose_semitones(p);
+            const std::vector<RampSpec> ramps = find_ramps_in_chain(p, *chain, cr);
             for (int i = 0; i < PHRASE_ROWS; ++i) {
                 const PhraseStep empty;
                 // As played: a command switched off (R+B) is not there.
@@ -95,6 +99,8 @@ inline std::vector<MidiEvent> track_events(const Project& p, int trackIndex, con
                 if (step.fx1Type || step.fx2Type || step.fx3Type) ++stepsWithFx;
                 // A row its NTH or PRB holds back on the first pass is not in the sketch (the same draw as in playback).
                 if (!step_plays_on_pass(step, 1, prb_salt(trackIndex, ref, i))) { tick += static_cast<uint32_t>(swing_step_duration(kMidiStepTicks, swing, (i & 1) != 0)); continue; }
+                if (const int bpm = tempo_command_at(step, ramps, i, bounded_tempo(p.tempo), [](const RampSpec&) { return false; }); bpm >= 0)
+                    tempo.push_back({tick, bpm == 0 ? 0 : bounded_tempo(bpm)});
                 if (note_is_off(step.note)) {
                     close_note(tick);
                 } else if (note_is_pitch(step.note)) {
@@ -128,10 +134,12 @@ inline std::string export_midi_file(const Project& p, MidiExportReport* report =
 
     const int swing = std::clamp(p.swing, 50, 75);
     std::vector<std::string> trackChunks;
+    std::vector<detail::TempoChange> tempo;
     for (size_t t = 0; t < p.tracks.size() && t < 16; ++t) {
-        if (!track_audible(p, p.tracks[t])) continue;
-        int notes = 0;
-        std::vector<detail::MidiEvent> events = detail::track_events(p, static_cast<int>(t), bounds, swing, r.stepsWithEffects, notes);
+        int notes = 0, withFx = 0;
+        std::vector<detail::MidiEvent> events = detail::track_events(p, static_cast<int>(t), bounds, swing, withFx, notes, tempo);
+        if (!track_audible(p, p.tracks[t])) continue;   // its TPO still counts
+        r.stepsWithEffects += withFx;
         if (notes == 0) continue;
         std::stable_sort(events.begin(), events.end(), [](const detail::MidiEvent& a, const detail::MidiEvent& b) {
             return a.tick != b.tick ? a.tick < b.tick : a.order < b.order;
@@ -157,14 +165,25 @@ inline std::string export_midi_file(const Project& p, MidiExportReport* report =
     // Track 0: the tempo (what the song plays at) and the meter.
     std::string conductor;
     detail::put_meta_text(conductor, 0, 0x03, p.name.empty() ? std::string("TRACKWERK") : p.name);
-    detail::put_vlq(conductor, 0);
-    const uint32_t micros = static_cast<uint32_t>(60000000 / std::max(1, bounded_tempo(p.tempo)));
-    conductor += std::string("\xFF\x51\x03", 3);
-    conductor.push_back(char((micros >> 16) & 255));
-    conductor.push_back(char((micros >> 8) & 255));
-    conductor.push_back(char(micros & 255));
+    const auto put_tempo = [&](uint32_t delta, int bpm) {
+        const uint32_t micros = static_cast<uint32_t>(60000000 / std::max(1, bpm));
+        detail::put_vlq(conductor, delta);
+        conductor += std::string("\xFF\x51\x03", 3);
+        conductor.push_back(char((micros >> 16) & 255));
+        conductor.push_back(char((micros >> 8) & 255));
+        conductor.push_back(char(micros & 255));
+    };
+    put_tempo(0, bounded_tempo(p.tempo));
     detail::put_vlq(conductor, 0);
     conductor += std::string("\xFF\x58\x04\x04\x02\x18\x08", 7);   // 4/4
+    // Gathered track by track, so of several on one tick the last (the highest track's) holds.
+    std::stable_sort(tempo.begin(), tempo.end(), [](const auto& a, const auto& b) { return a.tick < b.tick; });
+    uint32_t tempoTick = 0;
+    for (size_t i = 0; i < tempo.size(); ++i) {
+        if (i + 1 < tempo.size() && tempo[i + 1].tick == tempo[i].tick) continue;
+        put_tempo(tempo[i].tick - tempoTick, tempo[i].bpm > 0 ? tempo[i].bpm : bounded_tempo(p.tempo));
+        tempoTick = tempo[i].tick;
+    }
     detail::put_vlq(conductor, 0);
     conductor += std::string("\xFF\x2F\x00", 3);
 

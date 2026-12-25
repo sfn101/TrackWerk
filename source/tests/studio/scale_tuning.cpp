@@ -168,7 +168,8 @@ int model_named(const std::string& name) {
     return 0;
 }
 Setup synth(int model) {
-    return [=](songcore::SongcoreHost& h) { h.load_sample(0, uri(preset_code(model, 0))); };
+    const int preset = std::strcmp(model_name(model), "SHAKERS") ? 0 : 15;   // Tuned Bamboo: the others ignore the note
+    return [=](songcore::SongcoreHost& h) { h.load_sample(0, uri(preset_code(model, preset))); };
 }
 
 // A note, the same with -50 cents on its degree, and the note a semitone down as the ruler: a synth whose ruler does
@@ -178,7 +179,7 @@ void every_synth(const char* only) {
     std::vector<int> all;
     for (int m = 0; m < model_count(); ++m) all.push_back(m);
     for (int i = 0; i < folder_built_count(); ++i) all.push_back(folder_built_model(i));
-    std::string unpitched, exact, missing;
+    std::string exact, missing;
     for (int m : all) {
         if (only && std::strcmp(only, model_name(m))) continue;
         if (const char* why = folder_missing(m)) { missing += std::string(" / ") + model_name(m) + ": " + why; continue; }
@@ -198,24 +199,29 @@ void every_synth(const char* only) {
             for (int c : {-10, -25, -50, -75, -100, 50}) std::printf("  %d: %.1f", c, shift(plain, play(0, c)));
             std::printf("\n");
         }
-        if (std::fabs(ruler + 100) > 3) {   // no steady pitch: is -100 cents the very sound of the semitone down?
-            const auto a = raw(-1, 0), b = raw(0, -100);
-            float loud = 0, apart = 0;
-            for (size_t i = 0; i < a.size(); ++i) loud = std::max(loud, std::fabs(a[i])), apart = std::max(apart, std::fabs(a[i] - b[i]));
-            if (loud > 1e-4f && apart < .01f * loud) { exact += std::string(" / ") + model_name(m); continue; }
-            unpitched += std::string(" / ") + model_name(m) + " " + num(ruler) + " " + num(got);
+        const std::string name = model_name(m);
+        // Braids holds this noise's clock to whole samples, 63 cents apart at A-4, to keep it clean.
+        if (name == "B CLOCKED NOISE") continue;
+        // These chips' own pitch steps are 7 cents apart at A-4: the nearest one is within half a step at each end.
+        const bool steps = name == "NES" || name == "AY-3-8910" || name == "SN76489";
+        if (std::fabs(ruler + 100) > 3 || std::fabs(got + 50) > (steps ? 7 : 2)) {
+            // Noise, grains and the like, too unsteady to read: -100 cents must be the very sound of the semitone down,
+            // and -50 neither that nor the note itself.
+            const auto down = raw(-1, 0), note = raw(0, 0), half = raw(0, -50), full = raw(0, -100);
+            const auto apart = [&](const std::vector<float>& a, const std::vector<float>& b) {
+                float most = 0, loud = 1e-4f;
+                for (size_t i = 0; i < a.size(); ++i) loud = std::max(loud, std::fabs(a[i])), most = std::max(most, std::fabs(a[i] - b[i]));
+                return most / loud;
+            };
+            if (apart(down, full) < .01f && apart(half, note) > .01f && apart(half, down) > .01f) { exact += std::string(" / ") + model_name(m); continue; }
+            check(false, name + ": -50 cents plays " + num(got) + ", a semitone down " + num(ruler));
             continue;
         }
         ++measured;
-        // These chips' own pitch steps are 7 cents apart at A-4: the nearest one is within half a step at each end.
-        const std::string name = model_name(m);
-        const bool steps = name == "NES" || name == "AY-3-8910" || name == "SN76489";
-        if (std::fabs(got + 50) > (steps ? 7 : 2)) check(false, std::string(model_name(m)) + ": -50 cents plays " + num(got));
     }
-    check(measured > 0, std::to_string(measured) + " of " + std::to_string(all.size()) + " synths follow a quarter tone within 2 cents");
-    std::printf("no steady pitch, but -100 cents is the semitone down to 1 %%:%s\n", exact.c_str());
+    check(measured > 0 || only, std::to_string(measured) + " of " + std::to_string(all.size()) + " synths follow a quarter tone within 2 cents");
+    std::printf("too unsteady to read, but -100 cents is the semitone down to 1 %% and -50 lies between:%s\n", exact.c_str());
     std::printf("no file here, not measured:%s\n", missing.c_str());
-    std::printf("no steady pitch to measure (semitone down, tuned):%s\n", unpitched.c_str());
 }
 
 struct Notes : songcore::IMidiConsumer {
@@ -340,13 +346,14 @@ int main(int argc, char** argv) {
         put(kRate, 4); put(kRate * 2, 4); put(2, 2); put(16, 2); tag("data"); put(frames * 2, 4);
         for (int i = 0; i < frames; ++i) put(uint32_t(int(12000 * std::sin(2 * kPi * 440 * i / kRate))) & 0xFFFF, 2);
         std::ofstream(wav, std::ios::binary).write(b.data(), std::streamsize(b.size()));
-        // The repo's sine font, its release (the fourth generator) made two seconds.
+        // The repo's sine font is a blip: its sample comes before its loop and release, which a reader then skips.
+        // Here the sample is last, as the format has it, looped through a release of two seconds.
         std::ifstream in(std::filesystem::path(__FILE__).parent_path() / "fixtures/tone.sf2", std::ios::binary);
         std::vector<char> f((std::istreambuf_iterator<char>(in)), {});
         check(f.size() == 1020 && f[912] == 38, "the tone font is the one this check edits");
         if (failures) return 1;
-        f[914] = char(1200 & 255);
-        f[915] = char(1200 >> 8);
+        const uint8_t zone[16] = {54, 0, 1, 0, 34, 0, 0x20, 0xD1, 38, 0, 1200 & 255, 1200 >> 8, 53, 0, 0, 0};
+        std::copy(zone, zone + 16, f.begin() + 900);
         std::ofstream(font, std::ios::binary).write(f.data(), std::streamsize(f.size()));
     }
     const Setup sample = [&](songcore::SongcoreHost& h) { if (!h.load_sample(0, wav)) check(false, "the sine loads"); };
@@ -401,11 +408,10 @@ int main(int argc, char** argv) {
             p.instruments[0].transposeEnabled = false;
         }, {4}, {3.5});
         if (name != "SoundFont") continue;
-        // The E dies away under a C an instant later; its tail is still a quarter tone flat.
+        // The E is let go and dies away; its tail is still a quarter tone flat.
         tuned("a release tail keeps its tuning", [](auto& p) {
             p.phrases[0].steps[0].note = Note{4, 4};
-            p.phrases[0].steps[1].note = Note{0, 4};
-            p.phrases[0].steps[1].instrument = 0;
+            p.phrases[0].steps[1].note = Note::OFF();
         }, {3.5}, {4}, .4, 1.0);
     }
 

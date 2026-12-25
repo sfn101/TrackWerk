@@ -122,7 +122,8 @@ void LineTheme::cell(Canvas& c, const DxLook& l, const std::string& s, int x, in
         case CellState::SOFT: ink = l.label_ink(); break;
         default: break;
     }
-    text(c, l, s, x + (w - text_width(l, s, 18)) / 2, y + (h - text_h(l, 18)) / 2, ink, 18);
+    const int size = Canvas::glyph_count(s) <= 4 || text_width(l, s, 18) <= w ? 18 : 12;   // SCALE's -2400
+    text(c, l, s, x + (w - text_width(l, s, size)) / 2, y + (h - text_h(l, size)) / 2, ink, size);
 }
 
 // A step's volume is quieter than its note.

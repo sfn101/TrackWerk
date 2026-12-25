@@ -78,6 +78,7 @@ const char* cell_label(Cell cell, int cc_slot_index) {
         case Cell::CC_NUMBER:    return CC_LABELS[clamp(cc_slot_index, 0, 3)];
         case Cell::CC_VALUE:     return "VAL";
         case Cell::MIDI_BEND:    return "BEND";
+        case Cell::MIDI_CHORD:   return "CHORD CH";
         // drawn by their own rows
         case Cell::NONE:
         case Cell::TYPE:
@@ -152,6 +153,7 @@ std::string cell_text(Cell cell, int cc_slot_index, const InstrumentEditorState&
         case Cell::MIDI_LENGTH:  return hex2(ins.midiLen);
         // Semitones, in decimal like the device's own menu, so the two can be set alike.
         case Cell::MIDI_BEND:    return dec2(ins.midiBendRange);
+        case Cell::MIDI_CHORD:   return std::to_string(ins.midiChordChannels);
         case Cell::CC_NUMBER: {
             const auto* slot = cc_slot(ins, cc_slot_index);
             return slot ? midi_opt(slot->cc) : "";
@@ -419,6 +421,11 @@ CursorContext InstrumentEditorModule::cursor_context(const InstrumentEditorState
             c.largeStep = 12;   // an octave
             return c;
         }
+        case Cell::MIDI_CHORD: {
+            CursorContext c = cc::hex_byte(ins.midiChordChannels, 1, songcore::CHORD_MAX_NOTES, -1, false, false, false, 1);
+            c.largeStep = 1;
+            return c;
+        }
         case Cell::CC_NUMBER: {
             const auto* slot = cc_slot(ins, r.ccSlot);
             return slot ? midi_opt_context(slot->cc, 127) : cc::none();
@@ -476,6 +483,7 @@ songcore::MapTarget InstrumentEditorModule::map_target(const InstrumentEditorSta
         case Cell::MIDI_PROGRAM:
         case Cell::MIDI_LENGTH:
         case Cell::MIDI_BEND:
+        case Cell::MIDI_CHORD:
         case Cell::CC_NUMBER:
         case Cell::CC_VALUE:
             return {};
@@ -545,6 +553,9 @@ InstrumentInputResult InstrumentEditorModule::handle_input(Instrument& ins, int 
         case Cell::MIDI_LENGTH:  b255(ins.midiLen);               break;
         case Cell::MIDI_BEND:
             if (isSet) ins.midiBendRange = clamp(v, songcore::MIDI_BEND_RANGE_MIN, songcore::MIDI_BEND_RANGE_MAX);
+            break;
+        case Cell::MIDI_CHORD:
+            if (isSet) ins.midiChordChannels = clamp(v, 1, songcore::CHORD_MAX_NOTES);
             break;
         case Cell::CC_NUMBER:
             if (auto* slot = cc_slot(ins, ccSlot)) optional(slot->cc, 127);

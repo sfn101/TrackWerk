@@ -482,7 +482,10 @@ void InputDispatcher::preview_held_note() {
     if (!songcore::step_has_note(step)) return;
 
     host_.set_preview_track(audition_track());
-    host_.preview_note(std::min(std::max(step.instrument, 0), 127), step.note, /*durationFrames=*/0);
+    const songcore::ScaleAt scale = songcore::phrase_scale_at_row(p.phrases[static_cast<size_t>(s_.currentPhrase)],
+                                                                  s_.cursorRow, p.scaleKey);
+    host_.preview_note(std::min(std::max(step.instrument, 0), 127), step.note, /*durationFrames=*/0,
+                       /*rootAudition=*/false, /*tableIdOverride=*/-1, /*chord=*/-1, /*strumTicks=*/0, &scale);
     heldNotePreview_ = true;
 }
 

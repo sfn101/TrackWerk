@@ -596,6 +596,7 @@ class InputDispatcher {
     // ── The FX helper (ui/dispatch/layers/fx_helper.cpp) ───────────────────────────────────────
     GestureResult fx_helper_layer(Gesture g);
     void open_fx_helper();
+    void smooth_chord(int effect_code);
     // On an FX-TYPE column (PHRASE 4/6/8, TABLE 3/5/7)?
     bool on_fx_type_column() const;
     // The effect code the cursor's FX column holds — where the picker opens.

@@ -21,6 +21,7 @@
 #include "model.h"
 #include "note_command.h"
 #include "router.h"
+#include "scales.h"
 #include "seqlock.h"
 
 namespace songcore {
@@ -283,6 +284,7 @@ struct MidiRouteInstrument {
     float   volume   = 1.0f;   // hex_to_float(ins.volume), baked into a note-on as the sequencer does
     float   pan      = 0.5f;
     uint8_t external = 0;      // routes to the cable, not to a voice
+    uint8_t tuned    = 0;      // follows the scale's tuning: TRANSP. on, no slices
 };
 
 // ⚠️ The ONLY view of the project the drain sees, published whole from the UI thread. A new routing
@@ -296,6 +298,7 @@ struct MidiRoute {
     uint8_t  learnArmed;                   // R is held: a knob on the control channel names, never drives
     uint8_t  velocity;                     // 0 = every key plays at full strength
     uint64_t claimed[2];                   // bit per controller number: a mapping would drive it
+    int16_t  tune[12];                     // scale 00 in the song's key, cents by pitch class
     MidiRouteInstrument ins[POOL_INSTRUMENTS];
 
     bool claims(uint8_t controller) const {
@@ -321,7 +324,9 @@ inline MidiRoute build_midi_route(const Project& p, int instrument, int baseTrac
         r.ins[i].volume   = hex_to_float(ins.volume);
         r.ins[i].pan      = hex_to_float(ins.pan);
         r.ins[i].external = instrument_routes_external(ins) ? 1 : 0;
+        r.ins[i].tuned    = instrument_note_scale(p, {}, i).scale ? 1 : 0;
     }
+    scale_tuning(scale_at(p, 0), p.scaleKey, r.tune);
     for (const MidiMapping& m : p.midiMappings) {
         if (m.controller > 127) continue;
         if (!map_dest(m.dest) || !map_dest_present(p, m)) continue;
@@ -631,6 +636,7 @@ class MidiInputRouter {
         n.start = -1; n.slice = -1; n.tableId = -1; n.tableRow = -1;
         n.transpose = 0; n.pit = 0; n.arp = 0;
         n.pslOffBits = n.pslDurBits = n.pbnRateBits = n.vibSpdBits = n.vibDepBits = f32_bits(0.0f);
+        if (ins.tuned) std::copy(route_->tune, route_->tune + 12, n.tune);
     }
 
     // A literal controller, as `CCA` sends; 0-127 → 0-1, narrowed back by `to7bit`.

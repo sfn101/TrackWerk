@@ -3,6 +3,9 @@
 
 #include "ui/dispatch/dispatch_common.h"
 #include "ui/perform.h"   // synth_code
+#include "songcore/chords.h"
+#include "songcore/scales.h"
+#include "ui/helpers.h"
 #include "studio/synth.h"
 
 namespace pt::ui {
@@ -39,6 +42,15 @@ GestureResult InputDispatcher::fx_helper_layer(Gesture g) {
             apply_fx_type_change(s_.fxHelper.selected_effect_code());
             s_.fxHelper = FxHelperState{};
             break;
+
+        // SMOOTH. The list closes here, so the release of A that follows writes nothing.
+        case Gesture::A_B: {
+            const int code = s_.fxHelper.selected_effect_code();
+            if (s_.currentScreen != ScreenType::PHRASE || !songcore::is_chord_fx(code)) break;
+            smooth_chord(code);
+            s_.fxHelper = FxHelperState{};
+            break;
+        }
 
         // The screen behind may have an audition ringing.
         case Gesture::STOP_PREVIEW: return GestureResult::PASS;
@@ -90,6 +102,43 @@ void InputDispatcher::apply_fx_type_change(int effect_code) {
     mark_modified(/*table_touched=*/s_.currentScreen == ScreenType::TABLE);
     remember_fx_at_cursor();
     ask_poly_for_chord(oldType, oldValue);
+}
+
+// The layout of the cell's chord whose notes move least from the nearest chord above in the phrase.
+void InputDispatcher::smooth_chord(int effect_code) {
+    const Project& p    = *s_.project;
+    const Phrase&  ph   = p.phrases[static_cast<size_t>(s_.currentPhrase)];
+    const int      slot = fx_slot_at_cursor() + 1;
+    const auto root_of = [&](int row) {
+        const songcore::PhraseStep& st = ph.steps[static_cast<size_t>(row)];
+        return songcore::phrase_note_scale(p, ph, row, st.instrument).snap(songcore::note_to_midi(st.note));
+    };
+    if (slot < 1 || !songcore::note_is_pitch(ph.steps[static_cast<size_t>(s_.cursorRow)].note)) {
+        set_status(s_, "NEEDS A NOTE ON THIS ROW", false);
+        return;
+    }
+    int above = s_.cursorRow - 1, from = -1;
+    for (; above >= 0; --above) {
+        const songcore::PhraseStep st = songcore::as_played(ph.steps[static_cast<size_t>(above)]);
+        if (!songcore::note_is_pitch(st.note)) continue;
+        for (int k = 1; k <= 3; ++k)
+            if (songcore::is_chord_fx(songcore::step_fx_type(st, k)))
+                from = songcore::chord_ref(songcore::step_fx_type(st, k), songcore::step_fx_value(st, k));
+        if (from >= 0) break;
+    }
+    if (from < 0) {
+        set_status(s_, "NO CHORD ABOVE", false);
+        return;
+    }
+    const int oldType = current_fx_type_code();
+    const int old = songcore::step_fx_value(ph.steps[static_cast<size_t>(s_.cursorRow)], slot);
+    const int to  = songcore::chord_ref(effect_code, old);
+    const int layout = songcore::smooth_layout(songcore::song_chord_shape(p, from), from, root_of(above),
+                                               songcore::song_chord_shape(p, to), root_of(s_.cursorRow));
+    set_fx_at_cursor(effect_code, (old & 0xF0) | layout);
+    remember_fx_at_cursor();
+    set_status(s_, "SMOOTH: LAYOUT " + hex1(layout), true);
+    ask_poly_for_chord(oldType, old);
 }
 
 void InputDispatcher::set_fx_at_cursor(int type, int value) {

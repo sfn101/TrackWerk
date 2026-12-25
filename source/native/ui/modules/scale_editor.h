@@ -6,7 +6,7 @@
 // slot is a shape the key positions.
 // ⚠️ The root and the last degree on cannot be turned off — an empty scale leaves the note cursor
 // nowhere to step.
-// Only the NAME row has a column (`ui/cursor_move.h`). Cycling the name replaces the degrees, as the
+// The NAME row has three columns, a degree row two: on/off and its tuning in cents. Cycling the name replaces the degrees, as the
 // THEME row does; a slot drifted from its shape draws a `*`.
 
 #include <string>
@@ -28,10 +28,20 @@ inline constexpr int SCALE_NAME_COL_SAVE  = 1;
 inline constexpr int SCALE_NAME_COL_LOAD  = 2;
 inline constexpr int SCALE_NAME_COL_COUNT = 3;
 
+inline constexpr int SCALE_DEGREE_COL_TUNE  = 1;   // 0 is on/off
+inline constexpr int SCALE_DEGREE_COL_COUNT = 2;
+
 // −1 for the NAME and KEY rows.
 inline int scale_row_degree(int row) {
     return (row >= SCALE_KEY_ROW + 1 && row < SCALE_ROW_COUNT) ? row - (SCALE_KEY_ROW + 1) : -1;
 }
+
+inline int scale_row_columns(int row) {
+    return row == SCALE_NAME_ROW ? SCALE_NAME_COL_COUNT : scale_row_degree(row) >= 0 ? SCALE_DEGREE_COL_COUNT : 1;
+}
+
+// A degree's tuning as the screen shows it: "+50", "-14", "0".
+inline std::string scale_tune_text(int cents) { return (cents > 0 ? "+" : "") + std::to_string(cents); }
 
 // What a bare A does; the geometry stays in this file.
 enum class ScaleNameAction { NONE, SAVE, LOAD };
@@ -47,7 +57,7 @@ struct ScaleState {
     const songcore::Scale& scale;
     int   key         = 0;   // the project's, 0-11
     int   cursorRow   = 0;
-    int   cursorColumn = 0;  // NAME row only
+    int   cursorColumn = 0;  // NAME and degree rows
 
     // The pitch classes sounding now (bit 0 = C), for the `>` marker.
     // ⚠️ What is heard, not scheduled — filled from the engine's voices, as the note monitor is; the

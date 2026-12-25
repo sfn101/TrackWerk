@@ -173,6 +173,7 @@ struct Voice : public IAudioVoice {
     static constexpr int CHORD_EXTRA = 3;
     int    chordExtra = 0;                    // 0 = a single note
     int    chordLow   = 0;                    // the lowest note, semitones from the note: already in the rate
+    int    chordSemis[CHORD_EXTRA] = {};      // the others, semitones from the lowest
     float  chordRatio[CHORD_EXTRA] = {};      // each one's rate against the voice's own, >= 1
     // LEG onto another chord: each note's own slide, in semitones off its ratio, running out to 0.
     // Read through chordRatioNow().
@@ -435,7 +436,8 @@ struct Voice : public IAudioVoice {
         }
         chordExtra = std::max(0, std::min(count - 1, CHORD_EXTRA));
         for (int k = 0; k < chordExtra; ++k) {
-            chordRatio[k] = powf(2.0f, (float)(semis[k + 1] - low) / 12.0f);
+            chordSemis[k] = semis[k + 1] - low;
+            chordRatio[k] = powf(2.0f, (float)chordSemis[k] / 12.0f);
             chordGlide[k] = chordGlideRate[k] = 0.0f;
         }
         // The first to sound starts under the note's own fade-in; a later one ramps in by itself.
@@ -443,14 +445,32 @@ struct Voice : public IAudioVoice {
         chordFollow();
         chordIn  = 1.0f / (float)(chordExtra + 1);
         chordOut = sqrtf((float)(chordExtra + 1));
+        if (tuning.on) retune();
+    }
+
+    // The whole semitones a table moves the note by, and the scale's cents where that lands: the lowest
+    // note's on the voice, the others' in their ratios. After any change to those semitones.
+    void retune() {
+        const float moved = tableTranspose + carrySemitones;
+        modSourceValues[MOD_SRC_TABLE_PITCH] = tuning.on ? moved + lowTune() : moved;
+        for (int k = 0; tuning.on && k < chordExtra; ++k) chordRatio[k] = powf(2.0f, tunedSemis(k) / 12.0f);
+    }
+    float lowTune() const { return tuning.at((int)(tableTranspose + carrySemitones) + chordLow); }
+    // Chord note k (above the lowest) in semitones above the lowest, both tuned.
+    float tunedSemis(int k) const {
+        const int low = (int)(tableTranspose + carrySemitones) + chordLow;
+        return tuning.on ? (float)chordSemis[k] + (tuning.at(low + chordSemis[k]) - tuning.at(low)) : (float)chordSemis[k];
     }
 
     // LEG onto another chord, `semis` from the new note, ascending: note k goes to the new chord's note
     // k, lowest to lowest, and a note the new chord lacks joins its top one. Each slides from where it
     // sounds now over `frames`, 0 = at once. The lowest is the voice's own rate, which the caller moves.
+    // `count` 0 keeps the shape and slides only the tuning. After `tuning` and `chordLow` are the new note's.
     void legatoChord(const int8_t* semis, int count, float frames) {
-        for (int k = 0; k < chordExtra; ++k)
-            glideChordNote(k, (float)(semis[std::min(k + 1, count - 1)] - semis[0]), frames);
+        for (int k = 0; k < chordExtra; ++k) {
+            if (count > 0) chordSemis[k] = semis[std::min(k + 1, count - 1)] - semis[0];
+            glideChordNote(k, tunedSemis(k), frames);
+        }
     }
 
     // Chord note k (above the lowest) to `to` semitones above the lowest, from where it sounds now.

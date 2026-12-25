@@ -51,6 +51,9 @@ struct JunoVoiceParams {
 
     /* Global pitch: master tune and the bender, in semitones. */
     float pitchSemis = 0.0f;
+
+    /* TrackWerk: each key of the octave's own tuning, in semitones (a scale with quarter tones). */
+    float keyTune[12] = {};
 };
 
 class JunoVoice
@@ -113,7 +116,7 @@ public:
      */
     void updatePitch(const JunoVoiceParams& p)
     {
-        const float semis = (float) note_ + p.pitchSemis + p.octave * 12.0f;
+        const float semis = (float) note_ + p.keyTune[note_ % 12] + p.pitchSemis + p.octave * 12.0f;
         baseInc_ = junoNoteToHz(semis) * invOsSr_;
     }
 

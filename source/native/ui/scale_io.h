@@ -3,6 +3,7 @@
 // `.pts`: one scale slot as a file to save and share. `enabled` is always written (a Chromatic scale
 // would otherwise be `{}`). Read tolerantly; a load never touches the slot's `id`.
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -43,6 +44,7 @@ inline bool parse_scale_text(const std::string& text, songcore::Scale& out) {
     // A short hand-edited array must not leave a 12-degree reader running off its end.
     s.enabled.resize(12, 1);
     s.offset.resize(12, 0);
+    for (int& cents : s.offset) cents = std::clamp(cents, -songcore::SCALE_TUNE_MAX, songcore::SCALE_TUNE_MAX);
 
     out = s;
     return true;

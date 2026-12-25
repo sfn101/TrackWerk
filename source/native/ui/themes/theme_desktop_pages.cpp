@@ -16,6 +16,7 @@
 #include "ui/modules/oscilloscope.h"
 #include "ui/parts_dx.h"
 #include "ui/song_pointer.h"
+#include "ui/style.h"
 #include "ui/sound_browser.h"
 #include "ui/studio.h"
 #include "ui/studio_sheet.h"
@@ -239,6 +240,7 @@ void phrase(Canvas& c, const DxLook& l, const AppState& s) {
         if (on) {
             if (!nc && !off) k.r(n0 + 2, y + 5, 5, 14, k.tk(track));
             k.v(songcore::note_name(st.note), n0 + 10, y, 22, nc ? k.bg : k.ink);
+            style::tune_mark(c, songcore::phrase_note_cents(*s.project, ph, i), n0 + 45, y + 8, nc ? k.bg : k.soft);
             if (!off || vc) k.m(hex2(st.volume), v0 + 6, y + 2, vc ? k.bg : k.ink);
             if (!off || ic) k.m(hex2(st.instrument), i0 + 6, y + 2, ic ? k.bg : k.soft);
         } else {

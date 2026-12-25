@@ -94,9 +94,11 @@ void AudioEngine::triggerSoundfontNote(const ScheduledNote& note, int frame, int
         const float shift = (float)(note.midiNote - sv.rootNote);
         legatoPitchFx(sv, sv.legatoShift + sv.pitchOffset - shift, note);
         sv.legatoShift = shift;
+        const bool tuned = sv.tuning.on;
+        sv.tuning.set(note.noteOn.tune, songcore::sounding_note(note.noteOn));
         // A CHD on the row reshapes a sounding chord, key by key; without one it moves as a whole.
-        if (note.noteOn.chordCount > 0 && sv.chordKeyCount > 0)
-            sv.legatoChord(note.noteOn.chord, std::min<int>(note.noteOn.chordCount, 4), note.legatoFrames);
+        const int reshape = sv.chordKeyCount > 0 ? std::min<int>(note.noteOn.chordCount, 4) : 0;
+        if (reshape > 0 || tuned || sv.tuning.on) sv.legatoChord(note.noteOn.chord, reshape, note.legatoFrames);
         return;
     }
     // ⚠️ Read before `armNote`, which sets both: is a note still sounding here, and is this the block's
@@ -137,6 +139,7 @@ void AudioEngine::triggerSoundfontNote(const ScheduledNote& note, int frame, int
     sv.detuneSemitones = note.detuneSemitones;  // after the reset
     sv.startDelayFrames = frame;
     sv.instrId = note.sampleId;
+    sv.tuning.set(note.noteOn.tune, songcore::sounding_note(note.noteOn));
 
     // A TIC in the table's last row overrides the instrument's tic rate, per FX column.
     int effectiveTicRates[TABLE_LANES];
@@ -223,9 +226,14 @@ bool AudioEngine::legatoSamplerNote(const ScheduledNote& note) {
         const bool reshape = on.chordCount > 0 && v.chordExtra > 0;
         const int  low     = reshape ? on.chord[0] : v.chordLow;
         const float rate = note.frequency / note.baseFrequency * powf(2.0f, (float)low / 12.0f);
-        legatoPitchFx(v, v.pitchOffset + 12.0f * log2f(v.playbackRate / rate), note);
-        if (reshape) v.legatoChord(on.chord, std::min<int>(on.chordCount, 1 + Voice::CHORD_EXTRA), note.legatoFrames);
-        v.chordLow         = low;
+        const bool  tuned = v.tuning.on;
+        const float cents = v.lowTune();
+        v.tuning.set(on.tune, songcore::sounding_note(on));
+        v.chordLow = low;
+        legatoPitchFx(v, v.pitchOffset + 12.0f * log2f(v.playbackRate / rate) + (cents - v.lowTune()), note);
+        if (reshape || tuned || v.tuning.on)
+            v.legatoChord(on.chord, reshape ? std::min<int>(on.chordCount, 1 + Voice::CHORD_EXTRA) : 0, note.legatoFrames);
+        v.modSourceValues[MOD_SRC_TABLE_PITCH] = v.tableTranspose + v.carrySemitones + v.lowTune();
         v.playbackRate     = rate;
         v.basePlaybackRate = rate;
         v.baseFrequency    = note.baseFrequency;
@@ -337,6 +345,7 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
             lyricNotesShown[note.sampleId&255].store(lyricNotes[note.sampleId&255],std::memory_order_relaxed);
             if(studioVoices[v].active())voices[v].studioTuneRatio=songcore::detune_multiplier(instrumentParams[note.sampleId].studioDetune);
             voices[v].instrId = note.sampleId;
+            voices[v].tuning.set(on.tune, songcore::sounding_note(on));
             startChord(voices[v], chordSemis, chordCount, strumWait);
             voices[v].sampleGen = gen;
             bindGranularNote(note, v, gen);

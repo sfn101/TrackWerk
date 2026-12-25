@@ -934,7 +934,8 @@ int SongcoreHost::chop_sample(int id, const std::string& dir, const std::string&
 }
 
 void SongcoreHost::preview_note(int instrumentId, const Note& note, int64_t durationFrames,
-                                bool rootAudition, int tableIdOverride, int chord, int strumTicks) {
+                                bool rootAudition, int tableIdOverride, int chord, int strumTicks,
+                                const ScaleAt* scale) {
     if (!engine_) return;
     if (!note_is_pitch(note)) return;   // A on an empty cell or an OFF must not thump the lane
     if (instrumentId < 0 || instrumentId >= static_cast<int>(project_.instruments.size())) return;
@@ -966,9 +967,13 @@ void SongcoreHost::preview_note(int instrumentId, const Note& note, int64_t dura
     n.transpose = 0; n.pit = 0; n.arp = 0;
     n.pslOffBits = n.pslDurBits = n.pbnRateBits = n.vibSpdBits = n.vibDepBits = f32_bits(0.0f);
 
+    const NoteScale tuning =
+        instrument_note_scale(project_, scale ? *scale : ScaleAt{0, project_.scaleKey}, instrumentId);
+    if (tuning.scale) scale_tuning(*tuning.scale, tuning.key, n.tune);
+
     if (chord >= 0) {
         int intervals[CHORD_MAX_NOTES];
-        n.chordCount = chord_notes(song_chord_shape(project_, chord), chord, n.note, nullptr, 0, intervals);
+        n.chordCount = chord_notes(song_chord_shape(project_, chord), chord, intervals);
         for (int i = 0; i < n.chordCount; ++i) {
             n.chord[i] = intervals[i];
             n.strumOrder[i] = i;
@@ -1042,8 +1047,9 @@ void SongcoreHost::chord_preview_stop() {
 void SongcoreHost::refresh_chord_preview() {
     if (!chordPreview_.active || !engine_) return;
     int notes[CHORD_MAX_NOTES] = {};
-    const int count = chord_notes(song_chord_shape(project_, chordPreview_.value), chordPreview_.value, 60,
-                                  nullptr, 0, notes);
+    const int count = chord_notes(song_chord_shape(project_, chordPreview_.value), chordPreview_.value, notes);
+    const Scale& scale = scale_at(project_, 0);
+    for (int k = 0; k < count; ++k) notes[k] = notes[k] * 100 + scale_cents(scale, project_.scaleKey, 60 + notes[k]);
     if (chordPreview_.pushed && count == chordPreview_.count &&
         std::equal(notes, notes + count, chordPreview_.notes))
         return;
@@ -1051,9 +1057,8 @@ void SongcoreHost::refresh_chord_preview() {
     chordPreview_.count  = count;
     std::copy(notes, notes + count, chordPreview_.notes);
     if (chordPreview_.sound < pt::CHORD_SOUND_COUNT) {
-        int midi[CHORD_MAX_NOTES] = {};
-        for (int k = 0; k < count; ++k) midi[k] = 60 + notes[k];
-        engine_->chord_preview().play(chordPreview_.sound, midi, count);
+        for (int& cents : notes) cents += 6000;
+        engine_->chord_preview().play(chordPreview_.sound, notes, count);
         return;
     }
     engine_->chord_preview().stop();

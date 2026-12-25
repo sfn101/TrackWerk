@@ -971,8 +971,6 @@ static bool chord_hint(const AppState& s, std::string& head, std::string& notes)
     if (!s.aHeld || s.selection.active) return false;
     const songcore::Project& p = *s.project;
     int value = -1, root = 60;
-    const songcore::Scale* scale = nullptr;
-    int key = 0;
     std::string where;   // the root's name, or why there is none
     if (s.currentScreen == ScreenType::PHRASE) {
         const int col = s.cursorColumn;
@@ -988,8 +986,6 @@ static bool chord_hint(const AppState& s, std::string& head, std::string& notes)
         } else {
             const songcore::NoteScale ns = songcore::phrase_note_scale(p, ph, s.cursorRow, step.instrument);
             root  = ns.snap(songcore::note_to_midi(step.note));
-            scale = ns.scale;
-            key   = ns.key;
         }
     } else if (s.currentScreen == ScreenType::TABLE) {
         const int col = s.tableCursorColumn;
@@ -1017,7 +1013,7 @@ static bool chord_hint(const AppState& s, std::string& head, std::string& notes)
             notes = "ON " + songcore::note_name(songcore::note_from_midi(root)) + ":";
         }
         int semis[songcore::CHORD_MAX_NOTES];
-        const int n = songcore::chord_notes(songcore::song_chord_shape(p, value), value, root, scale, key, semis);
+        const int n = songcore::chord_notes(songcore::song_chord_shape(p, value), value, semis);
         for (int i = 0; i < n; ++i) {
             if (!notes.empty()) notes += ' ';
             notes += songcore::note_name(songcore::note_from_midi(root + semis[i]));

@@ -744,9 +744,14 @@ void PocketTheme::picture_box(Canvas& c, const DxLook& l, int x, int y, int w, i
 void PocketTheme::meter(Canvas& c, const DxLook& l, int x, int y, int w, int h, float v, int) const {
     const PocketPen d(c, l);
     v = std::clamp(v, 0.f, 1.f);
-    d.r(x, y, w, h, PocketPen::mix(d.pan, d.ink, .12f));
-    if (h > w) d.r(x, y + h - int(float(h) * v), w, int(float(h) * v), d.ink);
-    else d.r(x, y, int(float(w) * v), h, d.ink);
+    const Color rest = PocketPen::mix(d.pan, d.ink, .12f);
+    if (h > w) {
+        d.r(x, y, w, h, rest);
+        d.r(x, y + h - int(float(h) * v), w, int(float(h) * v), d.ink);
+        return;
+    }
+    const int n = std::max(1, (w + 1) / 8), lit = int(float(n) * v + .5f);   // blocks of 7, one apart
+    for (int i = 0; i < n; ++i) d.r(x + i * 8, y, 7, h, i < lit ? d.ink : rest);
 }
 
 void PocketTheme::blocks(Canvas& c, const DxLook& l, const std::vector<DxBlock>& all, const Rect& r, int) const {

@@ -256,6 +256,7 @@ inline Scale parse_scale(const json& j, int index) {
     // A hand-edited or truncated array must not leave a 12-degree consumer reading past its end.
     s.enabled.resize(12, 1);
     s.offset.resize(12, 0);
+    for (int& cents : s.offset) cents = std::clamp(cents, -SCALE_TUNE_MAX, SCALE_TUNE_MAX);
     return s;
 }
 
@@ -402,6 +403,7 @@ inline Instrument parse_instrument(const json& j, int index) {
     i.midiBank    = get_int(j, "midiBank", i.midiBank);
     i.midiProgram = get_int(j, "midiProgram", i.midiProgram);
     i.midiLen     = get_int(j, "midiLen", i.midiLen);
+    i.midiChordChannels = std::clamp(get_int(j, "midiChordChannels", 1), 1, 4);
     i.midiBendRange = std::clamp(get_int(j, "midiBendRange", i.midiBendRange),
                                  MIDI_BEND_RANGE_MIN, MIDI_BEND_RANGE_MAX);
     { auto it = j.find("midiCC");
@@ -946,8 +948,6 @@ inline void emit_scale(JsonWriter& w, const Scale& s) {
     w.begin_object();
     w.field_int("id", s.id);
     if (!s.name.empty()) w.field_string("name", s.name);
-    // ⏸️ `offset` is written once non-default although nothing reads it yet, so microtuning will need
-    // no migration.
     if (s.enabled != std::vector<int>(12, 1)) emit_int_array(w, "enabled", s.enabled);
     if (s.offset  != std::vector<int>(12, 0)) emit_int_array(w, "offset",  s.offset);
     w.end_object();
@@ -1098,6 +1098,7 @@ inline void emit_instrument(JsonWriter& w, const Instrument& i) {
     if (i.midiBank != -1)    w.field_int("midiBank", i.midiBank);
     if (i.midiProgram != -1) w.field_int("midiProgram", i.midiProgram);
     if (i.midiLen != 0)      w.field_int("midiLen", i.midiLen);
+    if (i.midiChordChannels != 1) w.field_int("midiChordChannels", i.midiChordChannels);
     if (i.midiBendRange != MIDI_BEND_RANGE_DEFAULT) w.field_int("midiBendRange", i.midiBendRange);
     if (i.midiCC != std::vector<MidiCcSlot>(MIDI_CC_SLOTS)) {
         w.key("midiCC");

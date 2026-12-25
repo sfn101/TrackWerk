@@ -558,6 +558,15 @@ std::vector<Shot> dx_shots() {
     add("perform", ScreenType::PERFORM, play);
     add("perform-macro", ScreenType::PERFORM, [=](AppState& s) { play(s); s.perform.cursor = 4; s.perform.lateBlocks = 14; });
     add("visualizer", ScreenType::VISUALIZER, [](AppState&) {});
+    for (int i = 0; i <= static_cast<int>(VisualizerType::RIDGES); ++i)   // every style, in VI and in the strip
+        for (const bool strip : {false, true})
+            add((std::string(strip ? "viz-strip-" : "viz-") + std::to_string(i)).c_str(), strip ? ScreenType::PHRASE : ScreenType::VISUALIZER, [=](AppState& s) {
+                s.theme.visualizerType = static_cast<VisualizerType>(i);
+                s.isPlaying = true; s.trackMask = 0xFF; s.animationMs = 4321;
+                static float bins[1024];
+                for (int b = 0; b < 1024; ++b) bins[b] = .2f + .6f * float(b % 7) / 7.f;
+                if (!s.spectrum) s.spectrum = bins;
+            });
     const auto range = [](AppState& s) {
         auto& v = s.localSampleRange;
         v.isOpen = true; v.title = "A LONG FIELD RECORDING FROM THE OLD TOWN MARKET, SECOND TAKE.WAV";

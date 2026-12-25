@@ -329,9 +329,9 @@ void preview() {
 
     pt::ChordPreview player;
     player.install(bank);
-    const int midi[4] = {60, 64, 67, 71};
+    const int cents[4] = {6000, 6400, 6700, 7100};
     std::vector<float> out(2 * 4410, 0.0f);
-    player.play(4, midi, 4);
+    player.play(4, cents, 4);
     player.render(out.data(), 4410, 2, 44100.0f);
     float peak = 0.0f;
     for (float v : out) peak = std::max(peak, std::fabs(v));

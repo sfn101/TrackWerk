@@ -40,6 +40,14 @@ inline std::string caps(std::string s) {
     for (char& ch : s) if (ch >= 'a' && ch <= 'z') ch = static_cast<char>(ch - 'a' + 'A');
     return s;
 }
+// The mark after a note the scale tunes: an arrow down for flat, up for sharp, nothing for 0. 6 x 8.
+inline void tune_mark(Canvas& c, int cents, int x, int y, Argb ink) {
+    if (cents == 0) return;
+    c.fill_rect(x + 2, y, 2, 8, ink);
+    const int head = cents < 0 ? 5 : 1;   // the wide row; the tip is outside it
+    c.fill_rect(x, y + head, 6, 1, ink);
+    c.fill_rect(x + 1, y + head + (cents < 0 ? 1 : -1), 4, 1, ink);
+}
 inline int label_w(const std::string& s) { return Canvas::text_width(s, LABEL_SPACING, LABEL_SCALE); }
 // Both take the row's top and centre the text in the row.
 inline void label(Canvas& c, const std::string& s, int x, int rowY, Argb ink) {

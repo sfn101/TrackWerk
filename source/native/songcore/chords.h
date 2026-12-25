@@ -165,24 +165,38 @@ inline int chord_voicing(const ChordShape& c, int value, int out[CHORD_MAX_NOTES
     return n;
 }
 
-// What a CHD byte plays on `root` (MIDI, where the note sounds): each note pulled onto `scale` on its
-// own, two that land together kept once. Semitones from `root`, ascending; returns how many.
-// A null scale leaves them alone.
-inline int chord_notes(const ChordShape& c, int value, int root, const Scale* scale, int key,
-                       int out[CHORD_MAX_NOTES]) {
+// What a CHD byte plays: the chord exactly as designed, a doubled note kept once. Semitones from the
+// row's note, ascending; returns how many. ⚠️ The scale never moves them; it only tunes them.
+inline int chord_notes(const ChordShape& c, int value, int out[CHORD_MAX_NOTES]) {
     int voicing[CHORD_MAX_NOTES] = {};
     const int n = chord_voicing(c, value, voicing);
     int count = 0;
     for (int i = 0; i < n; ++i) {
-        int semis = voicing[i];
-        const int pitch = root + semis;
-        if (scale && pitch >= 0 && pitch <= 127) semis = scale_snap(*scale, key, pitch) - root;
+        const int semis = voicing[i];
         bool merged = false;
         for (int k = 0; k < count; ++k) merged |= out[k] == semis;
         if (!merged) out[count++] = semis;
     }
     chord_sort(out, count);
     return count;
+}
+
+// SMOOTH: the layout y (0-F) of chord `c` on `root` whose four notes move least, lowest to lowest up to
+// highest to highest, from the chord `prevValue` plays on `prevRoot`. A tie keeps the lower y.
+inline int smooth_layout(const ChordShape& prev, int prevValue, int prevRoot, const ChordShape& c, int root) {
+    int from[CHORD_MAX_NOTES] = {}, to[CHORD_MAX_NOTES] = {};
+    chord_voicing(prev, prevValue, from);
+    int best = 0, least = -1;
+    for (int y = 0; y < 16; ++y) {
+        chord_voicing(c, y, to);
+        int moved = 0;
+        for (int i = 0; i < CHORD_MAX_NOTES; ++i) {
+            const int d = (root + to[i]) - (prevRoot + from[i]);
+            moved += d < 0 ? -d : d;
+        }
+        if (least < 0 || moved < least) { least = moved; best = y; }
+    }
+    return best;
 }
 
 // A strum's order: `out[i]` = when note i (ascending) sounds, 0 first. ARC's x: 0 up, 1 down, 2 up and

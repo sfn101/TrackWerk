@@ -2086,6 +2086,7 @@ void Sequencer::carry_fade(NoteCarry& c, const RampSpec& r, int byte) {
 void Sequencer::emit_note(NoteArgs a, const Note& note, TrackState& ts) {
     if (!note_is_pitch(note)) return;
     apply_track_scale(a);
+    apply_tuning(a, ts);
     apply_chord(a);
     apply_strum(a, ts);
     router_.note_on(a);
@@ -2093,8 +2094,6 @@ void Sequencer::emit_note(NoteArgs a, const Note& note, TrackState& ts) {
 
 const Scale* Sequencer::scale_for_note(const NoteArgs& a) const {
     const Scale& scale = scale_at(*project_, track_scale_slot(clampi(a.track, 0, 7)));
-    if (scale_is_chromatic(scale)) return nullptr;
-
     if (a.instrument >= 0 && a.instrument < static_cast<int>(project_->instruments.size())) {
         const Instrument& ins = project_->instruments[static_cast<size_t>(a.instrument)];
         if (!ins.transposeEnabled) return nullptr;
@@ -2106,9 +2105,20 @@ const Scale* Sequencer::scale_for_note(const NoteArgs& a) const {
 void Sequencer::apply_chord(NoteArgs& a) const {
     a.chordCount = 0;
     if (a.chord < 0) return;
-    const int sounding = (a.noteOctave + 1) * 12 + a.notePitch + a.pit + a.arp;
-    a.chordCount = chord_notes(song_chord_shape(*project_, a.chord), a.chord, sounding, scale_for_note(a), track_scale_key(clampi(a.track, 0, 7)),
-                               a.chordNotes);
+    a.chordCount = chord_notes(song_chord_shape(*project_, a.chord), a.chord, a.chordNotes);
+}
+
+// After the snap: the tuning is of the note that sounds.
+void Sequencer::apply_tuning(NoteArgs& a, TrackState& ts) const {
+    int cents = 0;
+    if (const Scale* scale = scale_for_note(a)) {
+        const int key = track_scale_key(clampi(a.track, 0, 7));
+        scale_tuning(*scale, key, a.tune);
+        cents = scale_cents(*scale, key, (a.noteOctave + 1) * 12 + a.notePitch + a.pit + a.arp);
+    }
+    if (a.pslOff != 0.0f && ts.lastNoteCents != cents)
+        a.pslOff += static_cast<float>(ts.lastNoteCents - cents) / 100.0f;
+    ts.lastNoteCents = cents;
 }
 
 void Sequencer::apply_strum(NoteArgs& a, TrackState& ts) {

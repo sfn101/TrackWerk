@@ -28,7 +28,7 @@ enum class InstrumentCell {
     // sampler
     SLICE, LOOP, START, LOOP_START, END, LOOP_END, REVERSE,
     // EXTERNAL
-    MIDI_CHANNEL, MIDI_BANK, MIDI_PROGRAM, MIDI_LENGTH, CC_NUMBER, CC_VALUE, MIDI_BEND,
+    MIDI_CHANNEL, MIDI_BANK, MIDI_PROGRAM, MIDI_LENGTH, CC_NUMBER, CC_VALUE, MIDI_BEND, MIDI_CHORD,
     STUDIO, RECORD,
 };
 
@@ -102,7 +102,7 @@ inline constexpr InstrumentRow EXTERNAL[] = {
     {K::DUAL, C::CC_NUMBER, C::CC_VALUE, C::NONE, 1},    // 10
     {K::DUAL, C::CC_NUMBER, C::CC_VALUE, C::NONE, 2},    // 11
     {K::DUAL, C::CC_NUMBER, C::CC_VALUE, C::NONE, 3},    // 12
-    {K::SINGLE, C::MIDI_BEND},                           // 13
+    {K::DUAL, C::MIDI_BEND, C::MIDI_CHORD},              // 13
 };
 }  // namespace instrument_rows
 
@@ -247,7 +247,7 @@ inline constexpr InstrumentGridRow EXTERNAL[] = {
     {nullptr, {C::CC_NUMBER, C::CC_VALUE, C::NONE}, 1},
     {nullptr, {C::CC_NUMBER, C::CC_VALUE, C::NONE}, 2},
     {nullptr, {C::CC_NUMBER, C::CC_VALUE, C::NONE}, 3},
-    {nullptr, {C::NONE, C::STUDIO, C::RECORD}, -1},
+    {nullptr, {C::MIDI_CHORD, C::STUDIO, C::RECORD}, -1},
 };
 }  // namespace instrument_grids
 

@@ -12,6 +12,7 @@
 #include "synth.h"
 
 #include <cmath>
+#include <cstring>
 #include <new>
 
 #include "juno/juno.h"
@@ -100,10 +101,13 @@ public:
         held_ = false;
         strike_ = false;
     }
-    // shortcut: the arpeggiator's keys are whole semitones from the lowest, retune them each when scales get quarter tones
     void set_chord(const float* ratios, int count) override {
         chordKeys_ = count < 1 ? 1 : count;
-        for (int i = 1; i < chordKeys_; ++i) semis_[i] = static_cast<int>(std::lround(12.f * std::log2(ratios[i])));
+        for (int i = 1; i < chordKeys_; ++i) {   // the nearest key, and what is left as that key's tuning
+            const float semis = 12.f * std::log2(ratios[i]);
+            semis_[i] = static_cast<int>(std::lround(semis));
+            cents_[i] = std::fabs(semis - semis_[i]) < 0.001f ? 0.f : semis - semis_[i];
+        }
     }
     void render(float* out, int frames, float hz, float a, float b, float c, const int* controls) override {
         // The patch half: from the factory patch or from the knobs.
@@ -164,6 +168,9 @@ private:
     }
     // The hand on the note's keys: those not down yet go down, those no longer in it come up.
     void press() {
+        float tune[12] = {};
+        for (int i = 1; i < chordKeys_; ++i) tune[chord_key(i) % 12] = cents_[i];
+        if (std::memcmp(tune, tune_, sizeof tune) != 0) { std::memcpy(tune_, tune, sizeof tune); juno_.setKeyTune(tune); }
         int old[4], olds = downCount_;
         for (int i = 0; i < olds; ++i) old[i] = down_[i];
         downCount_ = 0;
@@ -192,6 +199,8 @@ private:
     Juno juno_;
     int key_ = 60;               // the note's own key: the lowest of a chord
     int semis_[4] = {};          // a chord's keys above it
+    float cents_[4] = {};        // and how far each is from its key, in semitones
+    float tune_[12] = {};        // as the engine has them, by key of the octave
     int chordKeys_ = 1;
     int down_[4] = {}, downCount_ = 0;
     int bend_ = -1;

@@ -35,9 +35,11 @@ struct SoundfontVoice : public IAudioVoice {
     // `rootNote` (the key the note was struck with, before a chord's offsets).
     int   rootNote         = -1;
     float legatoShift      = 0.0f;
-    // LEG onto another chord: each held key's own pitch on top of the wheel, `keyShift` plus a slide
-    // running out to 0. Empty until a chord is reshaped; a new note empties it.
+    // Each held key's own pitch on top of the wheel: `keyShift` (LEG onto another chord) and `keyTune`
+    // (the scale's cents), plus a slide running out to 0. Empty until a key needs one; a new note empties it.
     int   keyShiftKey[4]   = {};
+    int   keySemis[4]      = {};   // the note it plays, semitones from the voice's note
+    float keyTune[4]       = {};
     float keyShift[4]      = {};
     float keyGlide[4]      = {};
     float keyGlideRate[4]  = {};   // semitones a frame
@@ -205,6 +207,9 @@ struct SoundfontVoice : public IAudioVoice {
     // either way.
     void fireArmedNote(tsf* h, int atFrame);
 
+    // A key just struck takes its own pitch: a note-on clears it in TSF.
+    void shiftKey(tsf* h, int key);
+
     // Sounds every strummed key due at or before frame `atFrame` of this block.
     void fireStrumKeys(tsf* h, int atFrame);
     void strumBlockEnd(int numFrames) {
@@ -247,12 +252,19 @@ struct SoundfontVoice : public IAudioVoice {
                instrId == instrument && sfSlot == slot;
     }
 
+    // The whole semitones a table moves the note by go to the wheel, the scale's cents where each key then
+    // lands to the key. After any change to those semitones.
+    void retune() {
+        modSourceValues[MOD_SRC_TABLE_PITCH] = tableTranspose + carrySemitones;
+        for (int i = 0; i < keyShiftCount; ++i) keyTune[i] = tuneOf(keySemis[i]);
+    }
+    float tuneOf(int semis) const { return tuning.at((int)(tableTranspose + carrySemitones) + semis); }
+
     // LEG onto another chord, `semis` from the new note, ascending: the held keys, lowest first, go to
     // the new chord's notes in order, and a key the new chord lacks joins its top one. Each slides from
     // where it sounds now over `frames`, 0 = at once. The wheel carries the root, as for any LEG.
+    // `count` 0 keeps the shape and slides only the tuning, a single note's included.
     void legatoChord(const int8_t* semis, int count, float frames);
-    // The held keys, lowest first, to `semis` from the note, over `frames`. A single note is left alone.
-    void chordGlideTo(const float semis[4], float frames);
 
     // Advances slide and vibrato by `numFrames` and writes the wheel; before each render.
     void applyPitchMod(float sampleRate, int numFrames);

@@ -93,6 +93,15 @@ class TraceWriter : public IMidiConsumer {
                     s += " leg=";
                     s += std::to_string(static_cast<int>(n.legatoTicks));
                 }
+                bool tuned = false;
+                for (int16_t c : n.tune) tuned |= c != 0;
+                if (tuned) {
+                    s += " tune=";
+                    for (int i = 0; i < 12; ++i) {
+                        if (i > 0) s += ',';
+                        s += std::to_string(static_cast<int>(n.tune[i]));
+                    }
+                }
                 append_granular(s, n.granular);
                 break;
             }

@@ -1066,7 +1066,7 @@ struct Lab {
         if (chordSlot < 0) { out.push_back(midi); return out; }
         const int value = (chordSlot << 4) | voicing;
         int semis[songcore::CHORD_MAX_NOTES];
-        const int n = songcore::chord_notes(songcore::chord_shape(songcore::Chord(chordSlot)), value, midi, nullptr, 0, semis);
+        const int n = songcore::chord_notes(songcore::chord_shape(songcore::Chord(chordSlot)), value, semis);
         for (int i = 0; i < n; ++i) if (midi + semis[i] >= 0 && midi + semis[i] < 128) out.push_back(midi + semis[i]);
         return out;
     }

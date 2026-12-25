@@ -119,8 +119,7 @@ void PhraseEditorModule::draw_overview(Canvas& c, int x, int y, const PhraseOver
         if (chord < 0 || !s.project) continue;
         const songcore::NoteScale scale = songcore::phrase_note_scale(*s.project, s.phrase, step, played.instrument);
         const int root = scale.snap(notes[step]);
-        chordCount[step] = songcore::chord_notes(songcore::song_chord_shape(*s.project, chord), chord, root, scale.scale,
-                                                  scale.key, chords[step]);
+        chordCount[step] = songcore::chord_notes(songcore::song_chord_shape(*s.project, chord), chord, chords[step]);
         for (int i = 0; i < chordCount[step]; ++i) {
             chords[step][i] += root;
             low = std::min(low, chords[step][i]);
@@ -342,6 +341,9 @@ void PhraseEditorModule::draw_row(Canvas& c, int x, int y, int index, const Phra
     const bool emptyNote = step.note == Note::EMPTY();
     const bool hasNote = songcore::step_has_note(step);
     draw_cell(note_name(step.note), noteX, 1, cutOff || emptyNote, t.textValue, emptyNote ? " - " : nullptr);
+    if (s.project)
+        style::tune_mark(c, songcore::phrase_note_cents(*s.project, s.phrase, index), noteX + 3 * CHAR_W + 2,
+                         dataRowY + ROW_HEIGHT / 2 - 4, t.textParam);
     draw_cell(hex2(step.volume), volX, 2, cutOff || !hasNote, t.textParam,
               !hasNote && step.volume == defaults.volume ? "  " : nullptr);
     // The level under its number: a thin bar, full at 7F, so loud and soft hits read without reading.

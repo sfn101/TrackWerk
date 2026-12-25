@@ -43,6 +43,7 @@ struct NoteArgs {
     int     strumOrder[4] = {}; // what goes on the bus: when each of chordNotes sounds, 0 = first
     int64_t strumStep    = 0;   // …and how far apart; 0 = together
     int     legato       = -1;  // LEG's ticks, or -1: a plain note
+    int16_t tune[12]     = {};  // the scale's cents by sounding pitch class; all 0 = untuned
     studio::granular::step::Delta granular{};
 };
 
@@ -143,6 +144,7 @@ struct MidiRouter {
         n.legato      = a.legato >= 0 ? 1 : 0;
         n.legatoTicks = static_cast<uint8_t>(a.legato >= 0 ? a.legato : 0);
         n.granular = a.granular;
+        for (int i = 0; i < 12; ++i) n.tune[i] = a.tune[i];
         emit(ev);
     }
 

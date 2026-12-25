@@ -882,7 +882,8 @@ OUTPUT row ([section 22](#22-midi-screen)). Choose it with A + D-pad on TYPE.
 | TSP | ON / OFF | As on a WAV instrument. |
 | TIC | 00–FF | How fast this instrument's table runs, in ticks per table row. |
 | CC A – CC D | `--` / 00–7F | Four controller slots, each a controller number and the **VAL** to send to it. A filled slot is sent with every note; `CCA`–`CCD` move it from a phrase (section 23). |
-| BEND | 01–48 | How many semitones the device bends at full wheel. The pitch commands are scaled to it, and the device is told it before the first bend. A device that does not take that message needs the same number set on it. |
+| BEND | 01–48 | How many semitones the device bends at full wheel. The pitch commands are scaled to it, and the device is told it before the first bend. A device that does not take that message needs the same number set on it. The tuning of a scale is sent the same way. |
+| CHORD CH | 1–4 | **CHORD CHANNELS**: how many MIDI channels a chord spreads over, one per note from CHANNEL up, so that each note can have its own tuning. `1` sends the whole chord on one channel. See [Scale tuning and maqam](#scale-tuning-and-maqam). |
 
 ### Volume chain
 
@@ -1470,7 +1471,7 @@ Each track uses groove `00` by default. Use the **GRV XX** phrase effect to swit
 
 ## 14. SCALE Screen
 
-A scale is a set of notes. While a track is using one, every note it plays lands on the nearest note in that set — including notes you wrote before you chose the scale.
+A scale is a set of notes and their tuning. While a track is using one, every note it plays lands on the nearest note in that set — including notes you wrote before you chose the scale — and sounds as many cents off as its **TUNE** says.
 
 Navigate here: **R+UP** from GROOVE (column 2).
 
@@ -1481,27 +1482,28 @@ SCALE 00                 LEN: 7
 MAJOR              SAVE  LOAD
 KEY        C
 
-       EN
-0  C   >ON
-1  C#   --
-2  D   >ON
-3  D#   --
-4  E    ON
-5  F    ON
-6  F# >--
-7  G    ON
-8  G#   --
-9  A    ON
-A  A#   --
-B  B    ON
+       EN     TUNE
+0  C   >ON      0
+1  C#   --      0
+2  D   >ON      0
+3  D#   --      0
+4  E    ON      0
+5  F    ON      0
+6  F# >--      0
+7  G    ON      0
+8  G#   --      0
+9  A    ON      0
+A  A#   --      0
+B  B    ON      0
 ```
 
 | Field | Meaning |
 |---|---|
-| Name | The scale this slot was taken from. A+LEFT/RIGHT steps through the 38 built-in scales and loads the one you land on. **SAVE** and **LOAD** write and read scale files — see below. |
+| Name | The scale this slot was taken from. A+LEFT/RIGHT steps through the 50 built-in scales and loads the one you land on. **SAVE** and **LOAD** write and read scale files — see below. |
 | KEY | The root the scale is built from. It belongs to the project rather than to the individual scale, so changing it re-labels every row and moves all 16 scales to the new key. |
 | LEN | How many notes this scale contains. 7 is a mode, 5 a pentatonic, 12 no constraint at all. |
 | Rows 0–B | The twelve intervals above the key, each `ON` or `--`. The note name beside each row is what that interval sounds like in the current key. |
+| TUNE | How far that note plays from its normal pitch, in cents: `100` is a semitone, `-50` a quarter tone flat. From `-2400` to `+2400`. |
 
 Row 0 is the root and cannot be switched off, and neither can the last note still on.
 
@@ -1512,14 +1514,14 @@ The `>` marker shows a note that is sounding right now. Play a chromatic run und
 
 ### The built-in scales, and scale files
 
-The name row cycles 38 built-in scales — the modes, the pentatonics, the bebop and diminished scales, and a set of Japanese and Indian ones. Landing on a name loads that scale's twelve notes into the slot.
+The name row cycles 50 built-in scales — the modes, the pentatonics, the bebop and diminished scales, a set of Japanese and Indian ones, and twelve maqamat. Landing on a name loads that scale's twelve notes and their tuning into the slot.
 
-Switching a note on or off afterwards leaves the name alone and puts a `*` in front of it, so `*MAJOR` is a major scale you have changed.
+Switching a note on or off, or tuning one, afterwards leaves the name alone and puts a `*` in front of it, so `*MAJOR` is a major scale you have changed.
 
-**SAVE** names the slot and writes it to `PocketTracker/Scales` as a `.pts` file; **LOAD** reads one back into the slot you are looking at. The 38 built-ins are written into that folder the first time the app finds it empty, so they are there to edit, rename and copy between devices. Deleting the ones you do not use is permanent — the app does not put them back, and the name row still offers all 38.
+**SAVE** names the slot and writes it to `PocketTracker/Scales` as a `.pts` file; **LOAD** reads one back into the slot you are looking at. The 50 built-ins are written into that folder the first time the app finds it empty, so they are there to edit, rename and copy between devices. Deleting the ones you do not use is permanent — the app does not put them back, and the name row still offers all 50.
 
 > [!NOTE]
-> Cycling the name replaces all twelve notes. Save a scale you have built before stepping off it.
+> Cycling the name replaces all twelve notes and their TUNE. Save a scale you have built before stepping off it.
 
 ### What a scale changes
 
@@ -1528,6 +1530,21 @@ Switching a note on or off afterwards leaves the name alone and puts a `*` in fr
 - **PIT and ARP.** The pitch offset and the arpeggio land in the scale too. Because each result goes to the *nearest* note in the scale, a small `PIT` under a narrow scale can leave a note exactly where it was rather than moving it.
 
 Two things are left alone. **Sliced instruments are never moved** — there the note picks which slice of the sample to play rather than a pitch, so moving it would play a different slice. And any instrument whose **TSP** is `OFF` (INSTRUMENT screen, between VOL and PAN) is left exactly as written, which is how you keep a hand-pitched drum kit out of the scale.
+
+A **chord** is the third exception: only the note you type is held to the scale. The chord built on it keeps the exact shape designed on the CHORD screen, and the scale only tunes its notes.
+
+### Scale tuning and maqam
+
+**TUNE** moves each of the twelve notes off its normal pitch. Press **RIGHT** on a note's ON/OFF cell to reach it. The rule is the same everywhere: the note that *sounds* takes the cents of its row, whether that row is on or off. That covers samples, SoundFonts and every synth, each note of a chord, and the notes `PIT`, `ARP` and a table's transpose or `CHD` lead to. Slides run from one tuned pitch to the next. A scale with all twelve notes on can be tuned too.
+
+- A note already sounding keeps its tuning when you change TUNE; the next note takes the new one.
+- An instrument with **TSP** `OFF` and a sliced instrument are not tuned.
+- The synths modelled on sound chips play the nearest pitch their chip has.
+- In PHRASE, a small arrow after a note shows that it plays flat (down) or sharp (up).
+
+**Maqam.** The name row has Rast, Bayati, Saba, Sikah, Huzam, Hijaz, Nahawand, Kurd, Ajam, Jiharkah, Nikriz and Hijazkar, with their quarter tones at 50 cents. Pick one, set **KEY** to the note it starts on, and adjust TUNE to the intonation you want. Sikah and Huzam start *on* a quarter tone, so their first row is at `-50`: KEY `E` starts them on E half-flat. For a maqam that goes up one way and down another, put each in its own slot and switch with `SCA`.
+
+**Over MIDI** the tuning is sent as pitch bend, scaled to the EXTERNAL instrument's **BEND**. One MIDI channel has one bend, so with **CHORD CH** at `1` a whole chord takes the tuning of its root. Set it to `4` to give each chord note its own channel, counted up from CHANNEL (and never past 16): the device must listen on all of them, with the same bend range.
 
 ### Choosing a scale for a track
 
@@ -1548,11 +1565,11 @@ scale are lit and the root of its KEY is marked.
 | Input | Action |
 |---|---|
 | D-pad UP/DOWN | Move between rows |
-| D-pad LEFT/RIGHT | On the name row, move between the name, SAVE and LOAD |
-| A + LEFT/RIGHT | Step through the built-in scales / change KEY / switch a note ON or off |
+| D-pad LEFT/RIGHT | On the name row, move between the name, SAVE and LOAD. On a note, between ON/OFF and TUNE |
+| A + LEFT/RIGHT | Step through the built-in scales / change KEY / switch a note ON or off / TUNE by 1 cent |
 | A | On SAVE or LOAD, run it. Nothing on any other cell |
-| A + B | On the name, put the slot back to Chromatic — all twelve notes on |
-| A + UP/DOWN | The same as A + LEFT/RIGHT — none of these cells has a large step |
+| A + B | On the name, put the slot back to Chromatic — all twelve notes on. On TUNE, back to `0` |
+| A + UP/DOWN | TUNE by 10 cents; elsewhere the same as A + LEFT/RIGHT |
 | B + LEFT/RIGHT | Previous / next scale |
 | SELECT + LEFT / RIGHT | Top strip: the oscilloscope or the keyboard |
 
@@ -2436,8 +2453,12 @@ Edit a chord on the CHORD screen and every CHD with that `X` plays the new notes
   Android); past that the chord loses its upper notes, never the root. ARC does not strum synths with a chord engine.
 - **Mono synths** (ACID BOX, MD MINI and OPEN303) always play the root only; their pages say `CHORDS: ROOT ONLY`.
 - A chord is about as loud as a single note.
-- On a track with a scale, each note of the chord moves into the scale, so a major chord may come out
-  minor; notes that land together play once.
+- On a track with a scale, the note you typed is held to the scale and the chord on it keeps its exact
+  shape: a major chord stays major. The scale's TUNE tunes each of its notes ([section 14](#scale-tuning-and-maqam)).
+- **SMOOTH** picks the layout for you. On the command of a chord in PHRASE, hold **A** and press **UP** or
+  **DOWN** to open the effect helper, then press **B**, still holding A, with `CHD`, `CH2`, `CH3` or `CH4` highlighted. It writes the
+  `Y` whose notes move least from the nearest chord above in the phrase. It is a normal edit: undo it or change it by hand. With no
+  chord above it says `NO CHORD ABOVE` and changes nothing.
 - It belongs to its own row: the next note is a single note again. ARP and RPT on the same note
   repeat the whole chord.
 - **Strum:** put **ARC** to the right of the CHD and the notes come in one after another instead of
@@ -2446,11 +2467,12 @@ Edit a chord on the CHORD screen and every CHD with that `X` plays the new notes
   `0` plays the chord all at once. RPT strums every repeat; ARP's notes play the chord all at once.
 - An ARC belongs to the nearest CHD or ARP on its left. With an ARP there, or nothing, it sets the
   arpeggio and the chord is not strummed.
-- On a phrase row with a note. An EXTERNAL instrument sends one note-on per chord note.
+- On a phrase row with a note. An EXTERNAL instrument sends one note-on per chord note, on one
+  channel or on up to four (its CHORD CH).
 - **In a table**, CHD works in a column whose TIC is `00`, `FC` or `FE`: each note plays the chord of
   the row it reads, and the row's transpose moves the whole chord — one note in the phrase, the chords
   in the table. An ARC in a column to its right strums it — the ARC that column's playhead is on, so
-  the strums can cycle on their own. A table's chord replaces the phrase's and is not moved into a scale.
+  the strums can cycle on their own. A table's chord replaces the phrase's, and is tuned by the scale like it.
 
 ---
 
@@ -3261,7 +3283,7 @@ moves all eight.
     04   D#4   SCG 03           ← every track plays scale 03 in the key of C
 ```
 
-From that step onward every note the track plays lands on a note of that scale — see
+From that step onward every note the track plays lands on a note of that scale and takes its tuning (TUNE) — see
 [section 14](#14-scale-screen) for what a scale is and what it leaves alone. The command takes effect
 on its own step, so a note written beside it is already in the new scale.
 
@@ -4188,7 +4210,7 @@ Open with **A** on an EQ cell.
 | FIN | Fine Tune | `XX` | `80` in tune, a semitone either way; retunes a note already playing |
 | TSX | Transpose Multiplier | `XX` | How far TSP moves this note: `01` normal, `00` not at all, `FF` the other way. Phrase only |
 | INS | Instrument | `XX` | This note plays instrument `XX` (00–7F); randomize it with RND or RNL. On a table row it hands the note on to that instrument and its table |
-| SCA | Track Scale | `XY` | Puts this track on scale `Y` in key `X` (`0`=C … `B`=B); resets on stop |
+| SCA | Track Scale | `XY` | Puts this track on scale `Y`, its tuning too, in key `X` (`0`=C … `B`=B); resets on stop |
 | SCG | Global Scale | `XY` | The same for all eight tracks |
 | MPG | MIDI Program | `XX` | Program change (00–7F) on an EXTERNAL instrument's channel |
 | MPB | MIDI Bend | `XX` | Pitch bend position (00=down 80=centre FF=up); EXTERNAL only, centred on stop |

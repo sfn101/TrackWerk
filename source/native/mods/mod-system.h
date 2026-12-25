@@ -85,6 +85,9 @@ struct VoiceModSlot {
     float lfoRandValue = 0.0f;   // LFO RND/DRNK: current sample-&-hold / drunk-walk level
     uint32_t lfoRngState = 1u;   // LFO RND/DRNK: per-slot xorshift32 state (seeded at trigger, never 0)
     int releaseSamples = 0;      // ADSR/TRIG: release duration in audio samples
+    bool  held       = false;    // MKL: at zero until the next note or an MRT; its stages still run
+    int   age        = 0;        // frames since the note's start
+    float baseAmount = 0.5f;     // the instrument's AMT, which M1A-M4A offset
 
     // Mod-to-mod, recomputed every block
     float effectiveAmt = 0.5f;        // amount + incoming MOD_AMT/BOTH

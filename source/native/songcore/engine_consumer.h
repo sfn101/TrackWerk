@@ -44,6 +44,7 @@ static_assert(::FX_ARC    == FX_ARC,    "audio-defs.h FX_ARC has drifted from ef
 static_assert(::FX_ARPEGGIO == FX_ARPEGGIO, "audio-defs.h FX_ARPEGGIO has drifted from effects.h");
 static_assert(::FX_RNL    == FX_RNL,    "audio-defs.h FX_RNL has drifted from effects.h");
 static_assert(::FX_CHA    == FX_CHA,    "audio-defs.h FX_CHA has drifted from effects.h");
+static_assert(::FX_VSL    == FX_VSL,    "audio-defs.h FX_VSL has drifted from effects.h");
 static_assert(::FX_INS    == FX_INS,    "audio-defs.h FX_INS has drifted from effects.h");
 static_assert(::tableFxCeiling(FX_INS) == effect_value_max(FX_INS) &&
               ::tableFxCeiling(FX_EQN) == effect_value_max(FX_EQN) &&
@@ -125,8 +126,8 @@ class EngineConsumer : public IMidiConsumer {
 
     // Transport belongs to the host. The track→instrument map is ours, and a stale one would route the
     // first track-scoped event of a new take at the last take's instrument.
-    void on_play(const std::string&, const std::string&, int64_t, int, int) override { tracks_.reset(); }
-    void on_stop() override { tracks_.reset(); }
+    void on_play(const std::string&, const std::string&, int64_t, int, int) override { tracks_.reset(); walkBpm_ = -1; }
+    void on_stop() override { tracks_.reset(); walkBpm_ = -1; }
 
     // A push may have changed the tables, so the "already sent" cache must not survive it.
     void invalidate_tables() {
@@ -180,13 +181,21 @@ class EngineConsumer : public IMidiConsumer {
             case CC_MASTER_VOL:  engine.scheduleMasterVolume(frame, v);          break;
             // TIM: global like the master fader, ungated for the same reason.
             case CC_DELAY_TIME:  engine.scheduleDelayTime(frame, v);             break;
-            // Any other CC moves external gear only.
-            default: break;
+            // The note commands go by their codes; any other CC moves external gear only.
+            default:
+                if (is_note_cmd(param)) engine.scheduleVoiceCc(frame, track, param, v);
+                break;
         }
     }
 
     void consume(const Event& ev) override {
         if (!engine_ || !project_) return;
+
+        if (ev.type == EV_EXT_TEMPO) {
+            walkBpm_ = ev.extTempo.bpm;
+            engine_->scheduleTempo(ev.frame, walk_tempo());
+            return;
+        }
 
         // The engine resolves the actually sounding source (including Table
         // INS), not the authored instrument column or the lookahead track map.
@@ -305,10 +314,16 @@ class EngineConsumer : public IMidiConsumer {
         return instrument_routes_external(project_->instruments[static_cast<size_t>(instrument)]);
     }
 
+    // The tempo the walk stands at once a TPO has played this take; 0 = the project's own answer.
+    int walk_tempo() const {
+        if (walkBpm_ < 0 || project_->clockTempo > 0) return 0;
+        return bounded_tempo(walkBpm_ > 0 ? walkBpm_ : project_->tempo);
+    }
+
     void note_on(const Event& ev) {
         // `ev.track` is unsigned; the upper bound excludes TRACK_PREVIEW and TRACK_GLOBAL.
         if (ev.track <= 7) trackMask_ |= (1 << ev.track);
-        plan_note_on(*engine_, ev, *project_, *routing_, tableLoaded_);
+        plan_note_on(*engine_, ev, *project_, *routing_, tableLoaded_, false, walk_tempo());
     }
 
     AudioEngine*   engine_  = nullptr;
@@ -317,6 +332,7 @@ class EngineConsumer : public IMidiConsumer {
     TrackInstruments tracks_;
     bool tableLoaded_[POOL_TABLES] = {false};
     int  trackMask_ = 0;
+    int  walkBpm_ = -1;   // the last TPO of the take (0 = back to the song's); -1 = none played
 };
 
 }  // namespace songcore

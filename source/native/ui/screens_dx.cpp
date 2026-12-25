@@ -67,6 +67,19 @@ namespace {
 constexpr int FX = 3;   // effects of a phrase step
 constexpr int ROWS = 16, SONG_ROWS = 256;   // SONG_ROWS: hex2 row numbers, as the old SONG editor *(default)*
 
+// Nothing in it yet: a chain without phrases, a phrase without notes or effects.
+bool blank_phrase(const songcore::Project& p, int id) {
+    if (id < 0 || id >= static_cast<int>(p.phrases.size())) return true;
+    for (const songcore::PhraseStep& st : p.phrases[static_cast<size_t>(id)].steps)
+        if (st.note.pitch != -1 || st.fx1Type || st.fx2Type || st.fx3Type) return false;
+    return true;
+}
+bool blank_chain(const songcore::Project& p, int id) {
+    if (id < 0 || id >= static_cast<int>(p.chains.size())) return true;
+    for (int i = 0; i < 16; ++i) if (songcore::chain_phrase_ref(p.chains[static_cast<size_t>(id)], i) >= 0) return false;
+    return true;
+}
+
 int transpose_of(const songcore::Chain& ch, int i) {
     return i < static_cast<int>(ch.transposeValues.size()) ? static_cast<int8_t>(ch.transposeValues[static_cast<size_t>(i)]) : 0;
 }
@@ -92,9 +105,11 @@ void draw_song(DxScreen& x) {
         for (int t = 0; t < 8; ++t) {
             const auto& refs = s.project->tracks[static_cast<size_t>(t)].chainRefs;
             const int id = row < static_cast<int>(refs.size()) ? refs[static_cast<size_t>(row)] : -1;
-            const bool playing = s.isPlaying && s.playheads[t].songRow == row && id >= 0;
-            x.p.cell(x.c, l, id < 0 ? "--" : hex2(id), col(t), y, cellW, x.cellH,
-                     dx_cell_state(s, row, t + 1, row == s.cursorRow && t == s.cursorColumn - 1, id < 0, playing), t);
+            CellState st = dx_cell_state(s, row, t + 1, row == s.cursorRow && t == s.cursorColumn - 1, id < 0, false);
+            if (st == CellState::NORMAL && blank_chain(*s.project, id)) st = CellState::HOLLOW;
+            else if (st == CellState::NORMAL && i > 0 && refs[static_cast<size_t>(row - 1)] == id) st = CellState::SOFT;
+            x.p.cell(x.c, l, id < 0 ? "--" : hex2(id), col(t), y, cellW, x.cellH, st, t);
+            if (s.isPlaying && s.playheads[t].songRow == row && id >= 0) x.p.play_mark(x.c, l, col(t), y, cellW, x.cellH);
         }
     }
     scroll_tabs(x, first, SONG_ROWS, l.px(490));
@@ -106,15 +121,16 @@ void draw_song(DxScreen& x) {
     const auto& refs = s.project->tracks[static_cast<size_t>(track)].chainRefs;
     const int id = s.cursorRow < static_cast<int>(refs.size()) ? refs[static_cast<size_t>(s.cursorRow)] : -1;
     const bool any = id >= 0 && id < static_cast<int>(s.project->chains.size());
-    x.p.side_view(x.c, l, any ? "CHAIN " + hex2(id) : "CHAIN --", px, x.r.y, x.r.x + x.r.w - l.px(6) - px, l.px(376));
-    x.p.column_head(x.c, l, "PHR", px + l.px(38), x.r.y, 0, -1, false);
+    x.p.side_view(x.c, l, any ? "CHAIN " + hex2(id) : "CHAIN --", px, x.r.y, x.r.x + x.r.w - l.px(6) - px, l.px(370));
+    x.p.column_head(x.c, l, "PHR", px + l.px(34), x.r.y, 0, -1, false);
     x.p.column_head(x.c, l, "TSP", px + l.px(100), x.r.y, 0, -1, false);
     for (int i = 0; i < ROWS; ++i) {
         const int ref = any ? songcore::chain_phrase_ref(s.project->chains[static_cast<size_t>(id)], i) : -1, y = x.y0 + i * x.rowH;
         const int tsp = any ? transpose_of(s.project->chains[static_cast<size_t>(id)], i) : 0;
         x.p.row_label(x.c, l, hex1(i), px, y, l.px(20), i % 4 == 0, false);
-        x.p.cell(x.c, l, ref < 0 ? "--" : hex2(ref), px + l.px(30), y, l.px(52), x.cellH, ref < 0 ? CellState::EMPTY : CellState::NORMAL, track);
-        x.p.cell(x.c, l, ref < 0 ? "--" : hex2(tsp & 0xFF), px + l.px(94), y, l.px(48), x.cellH,
+        x.p.cell(x.c, l, ref < 0 ? "--" : hex2(ref), px + l.px(30), y, l.px(52), x.cellH,
+                 ref < 0 ? CellState::EMPTY : blank_phrase(*s.project, ref) ? CellState::HOLLOW : CellState::NORMAL, track);
+        x.p.cell(x.c, l, ref < 0 ? "--" : hex2(tsp & 0xFF), px + l.px(92), y, l.px(48), x.cellH,
                  ref < 0 ? CellState::EMPTY : tsp ? CellState::NORMAL : CellState::SOFT, track);
     }
 }
@@ -129,9 +145,9 @@ void draw_chain(DxScreen& x) {
     const DxLook& l = x.l;
     const songcore::Chain& ch = s.project->chains[static_cast<size_t>(s.currentChain)];
     const int track = std::max(0, pointer_track(s));
-    const int cx = x.r.x + l.px(26), tx = x.r.x + l.px(88), ax = x.r.x + l.px(186);
-    x.p.column_head(x.c, l, "PHR", cx + l.px(8), x.r.y, 0, -1, s.cursorColumn == 1);
-    x.p.column_head(x.c, l, "TSP", tx + l.px(7), x.r.y, 0, -1, s.cursorColumn == 2);
+    const int cx = x.r.x + l.px(26), tx = x.r.x + l.px(86), ax = x.r.x + l.px(186);
+    x.p.column_head(x.c, l, "PHR", cx, x.r.y, 0, -1, s.cursorColumn == 1);
+    x.p.column_head(x.c, l, "TSP", tx + l.px(10), x.r.y, 0, -1, s.cursorColumn == 2);
     x.c.fill_rect(ax, x.y0, 1, 15 * x.rowH + x.cellH, l.empty_ink());
     for (int i = 0; i < ROWS; ++i) {
         const int ref = songcore::chain_phrase_ref(ch, i), y = x.y0 + i * x.rowH;
@@ -139,8 +155,9 @@ void draw_chain(DxScreen& x) {
         bool playing = false;
         if (s.isPlaying) for (const TrackPlayhead& ph : s.playheads) playing |= ph.chainId == ch.id && ph.chainRow == i;
         x.p.row_label(x.c, l, hex1(i), x.r.x, y, l.px(20), i % 4 == 0, i == s.cursorRow, playing);
+        const CellState ps = dx_cell_state(s, i, 1, i == s.cursorRow && s.cursorColumn == 1, ref < 0, false);
         x.p.cell(x.c, l, ref < 0 ? "--" : hex2(ref), cx, y, l.px(52), x.cellH,
-                 dx_cell_state(s, i, 1, i == s.cursorRow && s.cursorColumn == 1, ref < 0, false), track);
+                 ps == CellState::NORMAL && blank_phrase(*s.project, ref) ? CellState::HOLLOW : ps, track);
         const CellState ts = dx_cell_state(s, i, 2, i == s.cursorRow && s.cursorColumn == 2, ref < 0, false);
         x.p.cell(x.c, l, ref < 0 ? "--" : hex2(tsp & 0xFF), tx, y, l.px(48), x.cellH, ts == CellState::NORMAL && !tsp ? CellState::SOFT : ts, track);
         if (ref >= 0) x.p.signed_bar(x.c, l, tsp, ax, y, x.cellH, l.px(50), l.px(82), track);
@@ -151,11 +168,11 @@ void draw_chain(DxScreen& x) {
     const int px = x.r.x + l.px(282), right = x.r.x + x.r.w - l.px(6);
     const int c0 = px + l.px(l.wide ? 28 : 36), c1 = px + l.px(l.wide ? 90 : 108), c2 = px + l.px(l.wide ? 134 : 168), f0 = px + l.px(184);
     const int pitch = (x.r.x + x.r.w - f0) / FX;
-    // Its title line holds the top strip, so the phrase's number heads the row numbers.
-    x.p.side_view(x.c, l, "", px, x.r.y, right - px, l.px(376));
-    x.p.column_head(x.c, l, any ? hex2(ref) : "--", px, x.r.y, 0, -1, true);
+    x.p.side_view(x.c, l, any ? "PHRASE " + hex2(ref) : "PHRASE --", px, x.r.y, right - px, l.px(370));
+    const Rect strip = x.c.strip_mark();   // it ends before that title
+    x.c.mark_strip({strip.x, strip.y, px - l.px(16) - strip.x, strip.h});
     x.p.column_head(x.c, l, "NOTE", c0, x.r.y, 0, -1, false);
-    x.p.column_head(x.c, l, l.wide ? "VL" : "VOL", c1, x.r.y, 0, -1, false);
+    x.p.column_head(x.c, l, "VOL", c1, x.r.y, 0, -1, false);
     x.p.column_head(x.c, l, "IN", c2, x.r.y, 0, -1, false);
     if (l.wide) for (int f = 0; f < FX; ++f) x.p.column_head(x.c, l, "FX" + std::to_string(f + 1), f0 + f * pitch, x.r.y, 0, -1, false);
     for (int i = 0; i < ROWS; ++i) {
@@ -164,14 +181,14 @@ void draw_chain(DxScreen& x) {
                                              ? &s.project->phrases[static_cast<size_t>(ref)].steps[static_cast<size_t>(i)] : nullptr;
         const bool on = st && st->note.pitch != -1;
         x.p.row_label(x.c, l, hex1(i), px, y, l.px(15), i % 4 == 0, false, false, true);
-        x.p.cell(x.c, l, on ? songcore::note_name(st->note) : "--", c0, y, l.px(on ? 49 : 32), x.cellH, on ? CellState::NORMAL : CellState::EMPTY, track);
+        x.p.cell(x.c, l, on ? songcore::note_name(st->note) : "--", c0, y, l.px(on ? 49 : 36), x.cellH, on ? CellState::NORMAL : CellState::EMPTY, track);
         if (on) {
             x.p.level_cell(x.c, l, hex2(st->volume), c1, y, l.px(32), x.cellH, CellState::SOFT, track, float(st->volume) / 127.f);
             x.p.cell(x.c, l, hex2(st->instrument), c2, y, l.px(32), x.cellH, CellState::SOFT, track);
         }
-        if (l.wide && st) for (int f = 0; f < FX; ++f)
-            if (const Fx fx = effect_of(*st, f); fx.type)
-                x.p.effect(x.c, l, songcore::effect_name(fx.type), hex2(fx.value), f0 + f * pitch, y, l.px(76), x.cellH, CellState::NORMAL, CellState::SOFT, track);
+        if (l.wide) for (int f = 0; f < FX; ++f)
+            if (const Fx fx = st ? effect_of(*st, f) : Fx{0, 0}; !fx.type) x.p.cell(x.c, l, "--", f0 + f * pitch, y, l.px(24), x.cellH, CellState::EMPTY, track);
+            else x.p.effect(x.c, l, songcore::effect_name(fx.type), hex2(fx.value), f0 + f * pitch, y, l.px(76), x.cellH, CellState::NORMAL, CellState::SOFT, track);
     }
 }
 
@@ -185,10 +202,10 @@ void draw_phrase(DxScreen& x) {
     const int nx = pc.nx + l.px(4), vx = pc.vx + l.px(4), ix = pc.ix + l.px(4), f0 = pc.f0, pitch = pc.pitch;
     x.p.column_head(x.c, l, "NOTE", nx, x.r.y, 0, -1, s.cursorColumn == 1);
     x.p.column_head(x.c, l, "VOL", vx, x.r.y, 0, -1, s.cursorColumn == 2);
-    x.p.column_head(x.c, l, "INS", ix, x.r.y, 0, -1, s.cursorColumn == 3);
+    x.p.column_head(x.c, l, "IN", ix, x.r.y, 0, -1, s.cursorColumn == 3);
     for (int f = 0; f < FX; ++f)
         x.p.column_head(x.c, l, "FX" + std::to_string(f + 1), f0 + f * pitch + pc.fxHeadDx, x.r.y, 0, -1, s.cursorColumn == 4 + 2 * f || s.cursorColumn == 5 + 2 * f);
-    int lastVol = -1, lastInst = -1;
+    int lastVol = -1;
     for (int i = 0; i < ROWS && i < static_cast<int>(ph.steps.size()); ++i) {
         const songcore::PhraseStep& st = ph.steps[static_cast<size_t>(i)];
         const int y = x.y0 + i * x.rowH;
@@ -203,8 +220,8 @@ void draw_phrase(DxScreen& x) {
         x.p.cell(x.c, l, on ? songcore::note_name(st.note) : "---", pc.nx, y, pc.nw, x.cellH, state(1, !on, false), track);
         x.p.level_cell(x.c, l, on ? hex2(st.volume) : "--", pc.vx, y, pc.vw, x.cellH, state(2, !on, st.volume == lastVol), track,
                        float(st.volume) / 127.f);
-        x.p.cell(x.c, l, on ? hex2(st.instrument) : "--", pc.ix, y, pc.iw, x.cellH, state(3, !on, st.instrument == lastInst), track);
-        if (on) { lastVol = st.volume; lastInst = st.instrument; }
+        x.p.cell(x.c, l, on ? hex2(st.instrument) : "--", pc.ix, y, pc.iw, x.cellH, state(3, !on, true), track);
+        if (on) lastVol = st.volume;
         for (int f = 0; f < FX; ++f) {
             const Fx fx = effect_of(st, f);
             x.p.effect(x.c, l, fx.type ? songcore::effect_name(fx.type) : "---", hex2(fx.value), f0 + f * pitch, y, pc.fw, x.cellH,
@@ -231,6 +248,7 @@ bool draw_screen_dx(Canvas& c, const AppState& s) {
     if (!s.project || s.settings.look == LOOK_OLD) return false;
     const ScreenType sc = s.currentScreen;
     DxLook l = make_look(s.settings);
+    l.tint = std::max(0, pointer_track(s));
     c.set_palette_font(l.pal.font);
     const ThemeParts& p = theme_parts(l.kind);
     if (draw_editor_dx(c, s, l, p)) return true;   // first: the EQ opens over any screen

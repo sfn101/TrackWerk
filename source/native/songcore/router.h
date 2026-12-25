@@ -208,6 +208,16 @@ struct MidiRouter {
         emit(ev);
     }
 
+    // TPO: `bpm` holds from `frame` on; 0 = the song's TEMPO.
+    void ext_tempo(int64_t frame, int bpm) {
+        Event ev = base(frame, TRACK_GLOBAL, INSTRUMENT_NONE, EV_EXT_TEMPO);
+        ev.extTempo.bpm = static_cast<int16_t>(bpm);
+        emit(ev);
+    }
+
+    // While on, only the tempo is passed on: a render walks a track it leaves out for its TPOs.
+    void set_tempo_only(bool on) { tempoOnly_ = on; }
+
     // EQM is global: TRACK_GLOBAL (255), no instrument.
     void ext_master_eq(int64_t frame, int slot) {
         Event ev = base(frame, TRACK_GLOBAL, INSTRUMENT_NONE, EV_EXT_MASTER_EQ);
@@ -250,10 +260,14 @@ struct MidiRouter {
         ev.type = type;
         return ev;
     }
-    void emit(const Event& ev) { for (int i = 0; i < count_; ++i) consumers_[i]->consume(ev); }
+    void emit(const Event& ev) {
+        if (tempoOnly_ && ev.type != EV_EXT_TEMPO) return;
+        for (int i = 0; i < count_; ++i) consumers_[i]->consume(ev);
+    }
 
     IMidiConsumer* consumers_[MAX_CONSUMERS] = {nullptr, nullptr, nullptr, nullptr};
     int count_ = 0;
+    bool tempoOnly_ = false;
 };
 
 }  // namespace songcore

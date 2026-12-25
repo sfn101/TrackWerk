@@ -66,6 +66,7 @@ enum EventType : uint8_t {
     // so it cannot be folded into the two above.
     EV_EXT_EQ_MORPH        = 0x07,  // an AUS/AUF tick over EQN
     EV_EXT_MASTER_EQ_MORPH = 0x08,  // an AUS/AUF tick over EQM (track = TRACK_GLOBAL)
+    EV_EXT_TEMPO           = 0x0A,  // TPO (track = TRACK_GLOBAL)
     EV_EXT_GRANULAR        = 0x09,  // Gxx on an FX-only step, never routed to external MIDI
     EV_NOTE_OFF       = 0x80,
     EV_NOTE_ON        = 0x90,
@@ -205,6 +206,7 @@ struct ExtVibratoPayload   { uint32_t speedBits, depthBits; };     // speed dept
 struct ExtTableRowPayload  { uint8_t row; };                       // row       0-15
 struct ExtReversePayload   { uint8_t reverse, restart; };          // reverse restart
 struct ExtEqSlotPayload    { int16_t slot; };                      // slot      -1 bypass | 0-127
+struct ExtTempoPayload     { int16_t bpm; };                       // 0 = back to the song's TEMPO
 struct ExtMasterEqPayload  { int16_t slot; };                      // slot      -1 bypass | 0-127
 
 // One EQ setting as three bands of authored hex (linear in log-frequency, and integer for the goldens).
@@ -235,6 +237,7 @@ struct Event {
         ExtTableRowPayload  extTableRow;
         ExtReversePayload   extReverse;
         ExtEqSlotPayload    extEqSlot;
+        ExtTempoPayload     extTempo;
         ExtMasterEqPayload  extMasterEq;
         ExtEqMorphPayload   extEqMorph;      // EV_EXT_EQ_MORPH and EV_EXT_MASTER_EQ_MORPH both
         studio::granular::step::Delta extGranular; // EV_EXT_GRANULAR

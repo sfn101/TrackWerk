@@ -20,7 +20,12 @@ MIDI file import (`midi-import.md`) needs it for a file's tempo map. None of our
 - **Ramps:** `AUS`/`AUF` around two TPO steps ramp the tempo step by step, the way they ramp other values. No
   separate ramp command.
 - **Two tracks on one step:** the highest-numbered track wins (as for other global commands like `SCG` and `VMV`).
-- **In tables:** allowed; a table's TPO acts on the step it runs in.
+- **In tables:** does nothing *(default, 2026-12-24)*. A table runs in the audio engine, behind the rows the
+  sequencer has already timed (a quarter second live, the whole song in an export), so it cannot move them.
+- **With other commands** *(default)*: read with GRV, before the row is timed, so `CHA` and `RND` don't act on it. A row
+  `NTH` or `PRB` holds back doesn't run it.
+- **Repeats already sent** *(default)*: hits of another track's row already under way keep their old spacing; the
+  next row is exact.
 
 ## Controls
 

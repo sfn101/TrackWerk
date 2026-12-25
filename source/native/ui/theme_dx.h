@@ -30,6 +30,7 @@ struct DxLook {
     int        reverse = 0;      // POCKET's REVERSE COLOURS
     int        pattern = 0;      // the bare ground's faint pattern (ui/pattern_dx.h), 0 = none
     int        size = 1;         // SIZE X1; X1.5/X2 are a later stage: every length goes through px()
+    int        tint = 0;         // the track whose colour the screen wears
     bool       small = false;    // a page of many settings: every value the size of its label
     int        px(int n) const { return n * size; }
     // A track's colour (tracks 9-16 repeat the 8) and the same colour readable as text on the ground.
@@ -67,11 +68,12 @@ struct SidebarInfo {
 };
 
 // How a cell is drawn.
-// SOFT: a value that repeats the row above, or one shown for reading only.
-enum class CellState { NORMAL, EMPTY, CURSOR, SELECTED, PLAYING, DIM, SOFT };
+// SOFT: a value that repeats the row above, or one shown for reading only. HOLLOW: a chain or phrase with nothing in it yet.
+enum class CellState { NORMAL, EMPTY, CURSOR, SELECTED, PLAYING, DIM, SOFT, HOLLOW };
 
 struct ChannelStrip {
     std::string name, value, note;   // note: a few small words under the value, empty when there is nothing to say
+    std::string who;                 // the sound the track plays, over the value
     float fader = 0.f;               // both 0 to 1 on one scale
     float level[2] = {0.f, 0.f};     // left and right, the sound as it is
     bool audible = true, cursor = false;
@@ -163,6 +165,8 @@ public:
     // Filled blocks (a groove's steps, a reverb's tail, a spectrum), and a piano keyboard.
     virtual void blocks(Canvas& c, const DxLook& l, const std::vector<DxBlock>& b, const Rect& r, int track) const = 0;
     virtual void keyboard(Canvas& c, const DxLook& l, const std::vector<DxPianoKey>& keys, const Rect& r, int track) const = 0;
+    // Over SONG's cell that is sounding, drawn after the cell itself.
+    virtual void play_mark(Canvas& c, const DxLook& l, int x, int y, int w, int h) const = 0;
     // The tracker pages' grid: row pitch, cell height, and the gap from the column heads to the first row.
     struct GridGeom { int rowH, cellH, headGap; };
     virtual GridGeom grid(const DxLook& l) const { return {l.px(22), l.px(19), l.px(24)}; }

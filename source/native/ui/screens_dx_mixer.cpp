@@ -70,7 +70,7 @@ void draw_mixer_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemePar
 
     int y = top + l.px(312);
     p.section(c, l, "MASTER", r.x, y, right - r.x, tint);
-    y += l.px(22);
+    y += l.px(17);
     const int pw = (right - r.x + l.px(8)) / 3, w = pw - l.px(16);
     const auto cell = [&](int at, const char* label, const std::string& value, float bar, bool cursor) {
         p.control(c, l, label, value, r.x + at % 3 * pw, y + at / 3 * l.px(25), w, bar, cursor, tint);

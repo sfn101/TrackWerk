@@ -187,7 +187,7 @@ bool draw_studio_dx(Canvas& c, const AppState& s) {
     SidebarInfo info = sidebar_info(s, -1);
     info.subtitle = model;
     if (advanced && at.tab == sheet.partTab && at.part < int(sheet.parts.size())) info.subtitle += (!model.empty() && model.back() == '+' ? " " : "  ") + sheet.parts[size_t(at.part)].name;
-    if (advanced) info.page = std::to_string(at.tab + 1) + "/" + std::to_string(sheet.tabs.size());
+    if (advanced) info.page = std::to_string(at.tab + 1) + " / " + std::to_string(sheet.tabs.size());
     p.frame_full(c, l, "STUDIO " + hex2(s.currentInstrument), s.settings.navSongRelative ? track : -1, info);
 
     // Settings of a part are in the part's colour.
@@ -242,7 +242,11 @@ bool draw_studio_dx(Canvas& c, const AppState& s) {
 
     Rect pad;
     if (studio_pad_rect(s, pad)) draw_pad(c, s, l, pad, tint);
-    else if (!advanced) p.plot(c, l, at.low == 0 ? instrument_filter(s) : instrument_envelope(s), at.plot, tint);
+    else if (!advanced) {
+        DxPlot shape = at.low == 0 ? instrument_filter(s) : instrument_envelope(s);
+        shape.name.clear();   // the tab above says it
+        p.plot(c, l, shape, at.plot, tint);
+    }
     else if (at.plot.h > 0) {
         const auto plots = plots_of(s, at);
         const int gap = l.px(20), n = int(plots.size()), w = (at.plot.w + gap) / n - gap;

@@ -356,7 +356,10 @@ void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
     if (drawn) {
         // The strip stands in the title line, in the colour of the track the screen belongs to.
         const Rect at = c.strip_mark();
-        if (at.w >= 96 && !s.eq.isOpen) {
+        // At rest the title line is empty; it holds the strip while something sounds.
+        const bool sounds = s.isPlaying || s.previewLaneActive || s.currentScreen == ScreenType::VISUALIZER ||
+                            (s.waveform && std::any_of(s.waveform, s.waveform + WAVEFORM_SIZE, [](float v) { return std::fabs(v) > .0005f; }));
+        if (at.w >= 96 && !s.eq.isOpen && sounds) {
             Theme t = s.theme;
             const DxLook look = make_look(s.settings);
             t.vizWave = look.track(std::max(0, pointer_track(s)));

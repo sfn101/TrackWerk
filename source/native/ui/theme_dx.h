@@ -21,6 +21,8 @@ inline constexpr int LOOK_OLD = 6;   // settings.look: the earlier themes (ui/th
 
 using Rect = Canvas::Rect;
 
+struct AppState;
+
 // Everything a part needs to know about how the screen looks right now.
 struct DxLook {
     ThemeKind  kind = ThemeKind::LINE;
@@ -29,6 +31,7 @@ struct DxLook {
     bool       wide = false;     // the 16:9 canvas
     int        reverse = 0;      // POCKET's REVERSE COLOURS
     int        pattern = 0;      // the bare ground's faint pattern (ui/pattern_dx.h), 0 = none
+    Argb       desk = 0;         // DESKTOP: the ground behind its windows; pal.ground is the window there
     int        size = 1;         // SIZE X1; X1.5/X2 are a later stage: every length goes through px()
     bool       small = false;    // a page of many settings: every value the size of its label
     int        px(int n) const { return n * size; }
@@ -76,6 +79,9 @@ enum class BlockTone { QUIET, NORMAL, LIT };
 struct DxBlock { float x = 0.f, y = 0.f, w = 0.f, h = 0.f; BlockTone tone = BlockTone::NORMAL; };
 // One key of a piano keyboard that starts on a C. on: part of the scale or chord; dot: a note one could add; lit: sounding now.
 struct DxPianoKey { bool on = false, root = false, dot = false, lit = false, cursor = false; };
+
+// The screens a theme may lay out itself.
+enum class DxPage { SONG, CHAIN, PHRASE, INSTRUMENT, MIXER, STUDIO, SAMPLER, SOUNDS };
 
 class ThemeParts {
 public:
@@ -150,6 +156,8 @@ public:
     virtual void blocks(Canvas& c, const DxLook& l, const std::vector<DxBlock>& b, const Rect& r, int track) const = 0;
     virtual void keyboard(Canvas& c, const DxLook& l, const std::vector<DxPianoKey>& keys, const Rect& r, int track) const = 0;
     // The width `frame` keeps for the sidebar.
+    // A whole screen in the theme's own layout; false = the shared layout is used.
+    virtual bool page(Canvas&, const DxLook&, const AppState&, DxPage) const { return false; }
     virtual int  sidebar_width(const DxLook& l) const { return l.px(95); }
 };
 

@@ -59,6 +59,7 @@ DxLook make_look(const SettingsValues& v) {
     l.wide = DESIGN_W > DESIGN_W_4_3;
     l.reverse = v.lookReverse;
     l.size = std::clamp(v.lookSize, 1, 2);
+    if (l.kind == ThemeKind::DESKTOP) { l.desk = l.pal.ground; l.pal.ground = l.pal.panel; }   // text stands on windows
     return l;
 }
 

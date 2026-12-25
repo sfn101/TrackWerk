@@ -169,7 +169,7 @@ void written_notes(const Case& c) {
 }
 
 // One note through the whole engine: `chord` (its CHD, or none) on a phrase's first row.
-struct Song { int code; std::vector<int> chord; int semis = 0; int arc = -1; bool poly = false; };
+struct Song { int code; std::vector<int> chord; int semis = 0; int arc = -1; bool poly = false; std::vector<int> leg; };   // `leg`: a LEG onto this chord, two rows on
 std::vector<float> render(const Song& song, float seconds, double* cost = nullptr, bool* cut = nullptr) {
     const auto engine = std::make_unique<AudioEngine>();
     songcore::SongcoreHost host{engine.get(), kRate};
@@ -186,6 +186,16 @@ std::vector<float> render(const Song& song, float seconds, double* cost = nullpt
         p.chords[0x20].notes = song.chord;
         s.fx1Type = songcore::FX_CH3;
         s.fx1Value = 0;
+    }
+    if (!song.leg.empty()) {
+        p.chords[0x21].notes = song.leg;
+        auto& to = p.phrases[0].steps[2];
+        to.note = s.note;
+        to.instrument = 0;
+        to.fx1Type = songcore::FX_CH3;
+        to.fx1Value = 0x10;   // x is the chord, y its inversion
+        to.fx2Type = songcore::FX_LEG;
+        to.fx2Value = 6;
     }
     if (song.arc >= 0) { s.fx2Type = songcore::FX_ARC; s.fx2Value = song.arc; }
     host.push_params();
@@ -238,6 +248,17 @@ void voices(const char* name, bool triple = false) {
     char text[160];
     std::snprintf(text, sizeof text, "%s: POLY is the four notes at half gain each (off by %.4f)", name, worst(sum, poly));
     check(worst(sum, poly) < .02 && !cut, text);
+}
+// LEG onto another chord: every note goes on to the new chord's, a voice per note or in one engine.
+void slides(const char* name) {
+    const auto x = render({preset_code(model_named(name), 0), {0, 4, 7}, 0, -1, true, {0, 3, 8}}, 1.6f);
+    root = 220;
+    const float* late = x.data() + kRate;   // the slide starts at .5 s and is over well before 1 s
+    const size_t n = x.size() - kRate;
+    const double kept = std::max(at(late, n, 4), at(late, n, 7)), came = std::min(at(late, n, 3), at(late, n, 8));
+    char text[160];
+    std::snprintf(text, sizeof text, "%s: LEG slides the chord onto the new one (old %.4f, new %.4f)", name, kept, came);
+    check(came > 4 * kept && came > 0, text);
 }
 // A chord command put in on PHRASE (`table`: on a table) with instrument 0 playing `model`; does it ask for POLY?
 // The box is answered with `yes`; the row must end as that answer says.
@@ -315,6 +336,7 @@ int main(int argc, char** argv) {
     for (const char* name : {"S SUPER SAW", "DCO POLY",
                              "P VIRTUAL ANALOG", "R MODAL", "E MALLET PLATE", "JUNO-60"})
         voices(name);
+    for (const char* name : {"DCO POLY", "P STRING MACHINE"}) slides(name);
     check(synth_chord_way(preset_code(model_named("ACID BOX"), 0), default_synth_params()) == ChordWay::Mono, "ACID BOX stays mono");
     asks("DCO POLY", true, true);
     asks("DCO POLY", true, false);

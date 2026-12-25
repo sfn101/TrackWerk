@@ -54,8 +54,37 @@ public:
     bool default_side_left() const override { return true; }
     int sidebar_width(const DxLook& l) const override { return l.px(128); }
 
+    // FIELD writes in the smooth proportional letters (labels 12/18/26); notes and hex sit in 12 px cells so a column
+    // never shifts. The 48 is the big pixel number of the side panel.
+    static bool cells(const std::string& s) {
+        if (s.empty() || s.size() > 4) return false;
+        for (char ch : s) if (!((ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'Z') || ch == '#' || ch == '-' || ch == '+')) return false;
+        return true;
+    }
+    static int label_size(int size) { return size >= 40 ? 26 : size >= 15 ? 18 : 12; }
+    int text_width(const DxLook& l, const std::string& s, int size) const override {
+        (void)l;
+        if (size >= 40) return Canvas::text_width(s, 9, 9);
+        if (size >= 15 && size < 40 && cells(s)) return 12 * int(s.size());
+        return Canvas::label_width(s, label_size(size));
+    }
+    int text(Canvas& c, const DxLook& l, const std::string& s, int x, int y, Argb ink, int size) const override {
+        if (size >= 40) { c.set_font_style(7); c.draw_text(s, x, y, ink, 9, 9); c.set_font_style(0); return text_width(l, s, size); }
+        if (l.pal.font == FONT_DEFAULT) c.set_font_style(0);
+        c.set_themed(true);
+        const int ls = label_size(size), oy = size < 15 ? 2 : 3;
+        if (size >= 15 && size < 40 && cells(s)) {
+            for (size_t i = 0; i < s.size(); ++i) {
+                const std::string ch(1, s[i]);
+                c.draw_label(ch, x + int(i) * 12 + (12 - Canvas::label_width(ch, ls)) / 2, y - oy, ink, ls);
+            }
+        } else c.draw_label(s, x, y - oy, ink, ls);
+        c.set_themed(false);
+        return text_width(l, s, size);
+    }
+
     Rect frame(Canvas& c, const DxLook& l, const std::string& title, int titleTrack, const SidebarInfo& side) const override {
-        if (l.pal.font == FONT_DEFAULT) c.set_font_style(7);
+        if (l.pal.font == FONT_DEFAULT) c.set_font_style(0);
         draw_ground(c, l);
         const int sw = sidebar_width(l), px0 = l.sideLeft ? 0 : DESIGN_W - sw, m = l.px(10);
         // A screen of one track (phrase, instrument...) is that track's colour; the others are the panel's.
@@ -94,7 +123,7 @@ public:
     }
 
     Rect frame_full(Canvas& c, const DxLook& l, const std::string& title, int titleTrack, const SidebarInfo& side) const override {
-        if (l.pal.font == FONT_DEFAULT) c.set_font_style(7);
+        if (l.pal.font == FONT_DEFAULT) c.set_font_style(0);
         draw_ground(c, l);
         const int cur = std::max(0, titleTrack >= 0 ? titleTrack : side.currentTrack), x = l.px(24), right = DESIGN_W - x, h = l.px(46);
         const Argb tr = l.track(cur), ink = l.ink_on(tr), faint = mix(ink, tr, .2f);

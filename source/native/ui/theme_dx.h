@@ -117,6 +117,7 @@ public:
     // A theme with a layout of its own for a screen draws all of it here; false: the shared layout.
     virtual bool screen(Canvas&, const AppState&, const DxLook&, ScreenType) const { return false; }
     virtual bool sounds(Canvas&, const AppState&, const DxLook&) const { return false; }   // the sound browser, the same way
+    virtual bool synths(Canvas&, const AppState&, const DxLook&) const { return false; }   // the synth and engine lists, the same way
     // The block under a cursor, for the pieces of parts_dx.
     virtual void cursor_block(Canvas& c, const DxLook&, int x, int y, int w, int h, Argb fill) const { c.fill_rect(x, y, w, h, fill); }
 

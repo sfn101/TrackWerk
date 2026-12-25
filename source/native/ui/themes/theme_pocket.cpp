@@ -181,8 +181,8 @@ Rect PocketTheme::status_rect(const DxLook& l) const { return {14 + shift(l), 46
 
 std::string PocketTheme::say(const std::string& s) {
     for (char ch : s) if (ch >= 'a' && ch <= 'z') return s;   // written as it is meant
-    static const char* const small[] = {"TO", "OF", "ON", "IS", "IT", "NO", "IN", "AT", "BY", "UP", "OR", "AS", "BE", "IF", "SO", "DO", "GO", "MY"};
-    static const char* const names[] = {"BPM", "LFO", "CPU", "MIDI", "USB", "TIC", "TSP", "ADSR", "AHD", "ASIO", "WAV", "MP3", "OTT", "DB", "HZ", "KHZ", "MS", "VST", "PWM", "ROM", "RAM", "FM", "AM", "BBD", "MPE", "CC", "RMS", "LR", "XY", "ID"};
+    static const char* const small[] = {"TO", "OF", "ON", "IS", "IT", "NO", "IN", "AT", "BY", "UP", "OR", "AS", "BE", "IF", "SO", "DO", "GO", "MY", "ST"};
+    static const char* const names[] = {"BPM", "LFO", "CPU", "MIDI", "USB", "TSP", "ADSR", "AHD", "ASIO", "WAV", "MP3", "OTT", "DB", "HZ", "KHZ", "MS", "VST", "PWM", "ROM", "RAM", "FM", "AM", "BBD", "MPE", "CC", "RMS", "LR", "XY", "ID"};
     std::string out, word;
     bool first = true;
     const auto flush = [&] {
@@ -309,7 +309,7 @@ Rect PocketTheme::frame(Canvas& c, const DxLook& l, const std::string& title, in
 
 Rect PocketTheme::frame_full(Canvas& c, const DxLook& l, const std::string& title, int, const SidebarInfo& side) const {
     // The Studio, the sampler and the sounds are drawn with the lamps; they lay themselves out for it.
-    const bool lamps = title.rfind("STUDIO ", 0) == 0 || title == "SAMPLER" || title == "SOUNDS";
+    const bool lamps = title.rfind("STUDIO ", 0) == 0 || title == "SAMPLER" || title == "SOUNDS" || title == "SYNTHS" || title == "ENGINES";
     shell(c, l, title, side, true, !lamps, side.subtitle);
     show(c, l, say(title), "");
     return lamps ? Rect{18, 72, DESIGN_W - 36, 326} : Rect{18, 68, DESIGN_W - 36, 384};
@@ -594,6 +594,18 @@ void PocketTheme::knob(Canvas& c, const DxLook& l, const std::string& label, con
     else d.l(d.fit(say(value), room), tx, vy + (on < 0 ? 1 : 0), on >= 0 ? q : k);
 }
 
+// A transpose: segments from the axis, a semitone each, and the number past their end.
+void PocketTheme::signed_bar(Canvas& c, const DxLook& l, int v, int x, int y, int h, int left, int right, int) const {
+    const PocketPen d(c, l);
+    const int mid = y + h / 2;
+    if (!v) { d.r(x - 4, mid - 1, 8, 2, d.dim); return; }
+    const std::string n = (v > 0 ? "+" : "") + std::to_string(v);
+    const int nw = PocketPen::lw(n), room = (v > 0 ? right : left) - nw - 8;
+    const int count = std::clamp(std::abs(v), 1, std::max(1, room / 4));
+    for (int i = 0; i < count; ++i) d.r(v > 0 ? x + 1 + i * 4 : x - 4 - i * 4, mid - 4, 3, 8, d.ink);
+    d.l(n, v > 0 ? x + count * 4 + 6 : x - count * 4 - 6 - nw, mid - 6, d.soft);
+}
+
 void PocketTheme::plot(Canvas& c, const DxLook& l, const DxPlot& p, const Rect& r, int) const {
     const PocketPen d(c, l);
     const int nh = p.name.empty() ? 0 : 18, y0 = r.y + nh, hh = r.h - nh - 1, n = r.w / 7;
@@ -626,28 +638,39 @@ void PocketTheme::part_row(Canvas& c, const DxLook& l, const std::vector<DxPart>
     const PocketPen d(c, l);
     const int n = static_cast<int>(parts.size());
     if (!n) return;
-    const int gap = 8, w = std::min(150, (r.w + gap) / n - gap), h = 24, y = r.y + r.h - h;
-    // Who feeds whom: a line over the boxes, from the middle of one to the middle of the other.
-    int level = 0;
+    static const Argb inks[6] = {0xFF86C6AB, 0xFF84ACDA, 0xFFE1C573, 0xFFE096A9, 0xFFAE98D8, 0xFFE3A67B};
+    static const int four[4] = {0, 1, 3, 5};
+    bool fed = false;
+    for (const DxPart& part : parts) fed |= part.feeds != 0;
+    // Four parts that feed nothing are two pairs (D500), a little apart.
+    const int pair = n == 4 && !fed ? 12 : 0, h = 20, y = r.y + r.h - h;
+    const double pitch = (r.w - pair + 6) / double(n);
+    const int w = int(pitch) - 6;
+    const auto left = [&](int i) { return r.x + int(i * pitch) + (i >= 2 ? pair : 0); };
+    // Who feeds whom: an arrow over the names; one to a part further away runs higher.
+    int side = 0;
     for (int i = 0; i < n; ++i)
-        for (int t = 0; t < n; ++t) {
-            if (!(parts[size_t(i)].feeds >> t & 1u)) continue;
-            const int a = r.x + i * (w + gap) + w / 2 - (t == i ? 6 : 2), b = r.x + t * (w + gap) + w / 2 + (t == i ? 6 : 2);
-            const int up = std::max(r.y + 1, y - 5 - level % 4 * 4);
-            ++level;
-            d.r(std::min(a, b), up, std::abs(b - a) + 2, 2, d.ink);
-            d.r(a, up, 2, y - up, d.ink);
-            d.r(b, up, 2, y - up, d.ink);
+        for (int k = 0; k < n; ++k)
+            if (k != i && (parts[size_t(i)].feeds >> k & 1u) && !side) side = k < i ? 1 : -1;
+    if (!side) side = 1;
+    for (int i = 0; i < n; ++i)
+        for (int k = 0; k < n; ++k) {
+            if (!(parts[size_t(i)].feeds >> k & 1u)) continue;
+            const int g = k < i ? -1 : 1, mid = left(i) + w / 2;
+            const double from = i == k ? mid + 4 * side : mid + 10 * g, to = i == k ? from + 18 * side : left(k) + w / 2 - 10 * g;
+            const double up = y - 15 - 3 * std::clamp(std::abs(k - i) - 1, 0, 2), foot = y - 4;
+            d.track({{from, y - 2.}, {from, up}, {to, up}, {to, foot}}, 3, d.ink);
+            d.track({{to - 4, foot - 4}, {to, foot + .5}, {to + 4, foot - 4}}, 3, d.ink);
         }
     for (int i = 0; i < n; ++i) {
         const DxPart& part = parts[size_t(i)];
-        const int x = r.x + i * (w + gap);
+        const int x = left(i);
         const bool here = i == current;
         if (here && cursor) d.rr(x - 3, y - 3, w + 6, h + 6, 7, d.ink), d.rr(x - 1, y - 1, w + 2, h + 2, 6, d.bg), c.mark_focus(x, y, w, h);
-        if (here) d.rr(x, y, w, h, 5, d.ink);
-        else d.ol(x, y, w, h, 5, d.ink, d.bg);
+        d.rr(x, y, w, h, 5, d.ink);
+        if (!here) d.rr(x + 1, y + 1, w - 2, h - 2, 4, part.on ? inks[n == 4 && !fed ? four[i] : i % 6] : d.bg);
         if (here && cursor) show(c, l, say(part.name), part.on ? "ON" : "OFF");
-        d.lc(d.fit(part.name + (part.on ? "" : " off"), w - 6), x, w, y + 6, here ? d.bg : part.on ? d.ink : d.soft);
+        d.lc(d.fit(part.name + (part.on ? "" : " off"), w - 6), x, w, y + 4, here ? d.bg : part.on ? 0xFF10131A : d.soft);
     }
 }
 

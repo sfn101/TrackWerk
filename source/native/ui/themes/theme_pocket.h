@@ -58,6 +58,7 @@ public:
     Rect   status_rect(const DxLook& l) const override;
     bool   screen(Canvas& c, const AppState& s, const DxLook& l, ScreenType which) const override;
     bool   sounds(Canvas& c, const AppState& s, const DxLook& l) const override;
+    bool   synths(Canvas& c, const AppState& s, const DxLook& l) const override;
     void   cursor_block(Canvas& c, const DxLook& l, int x, int y, int w, int h, Argb fill) const override;
     int    sidebar_width(const DxLook&) const override { return 104; }
     void   page_map(Canvas& c, const DxLook& l, const SidebarInfo& side, const Rect& r) const override;
@@ -69,6 +70,7 @@ public:
     void column_head(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int track, bool current) const override;
     void effect(Canvas& c, const DxLook& l, const std::string& name, const std::string& value, int x, int y, int w, int h,
                 CellState nameState, CellState valueState, int track) const override;
+    void signed_bar(Canvas& c, const DxLook& l, int value, int x, int y, int h, int left, int right, int track) const override;
     void side_view(Canvas& c, const DxLook& l, const std::string& title, int x, int y, int w, int h) const override;
     void cell(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int h, CellState st, int track) const override;
     void row_label(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, bool beat, bool cursorRow,

@@ -10,6 +10,7 @@
 #include "ui/helpers.h"
 #include "ui/look_dx.h"
 #include "ui/sample_granular_ui.h"
+#include "ui/parts_dx.h"
 #include "ui/studio.h"
 #include "ui/studio_help.h"
 #include "ui/studio_navigation.h"
@@ -110,6 +111,7 @@ void engines(const StudioPage& v) {
 
 void draw_studio_lists_dx(Canvas& c, const AppState& s) {
     if (s.studioWorkspace.open) sections({c, s, "STUDIO", "GO TO SECTION", ""});
+    else if (const Dx d = dx_begin(c, s); d.p.synths(c, s, d.l)) return;
     else if (s.studioSynthPicker.mode == StudioSynthPickerMode::Engine) {
         const auto* multi = studio::multi_engine_of(s.studioModel);
         engines({c, s, multi ? multi->picker : "ENGINE", multi ? multi->name : "", "", false});

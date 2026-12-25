@@ -153,9 +153,9 @@ static StudioLayout pocket_layout(const AppState& s) {
         spot(StudioSpotKind::TABS, -1, kStudioTabsRow, {X, 102, w, TH});
         int y = 132;
         if (out.tab == sheet.partTab) {
-            out.parts = {X, 126, w, 46};
-            spot(StudioSpotKind::TABS, -1, kStudioPartsRow, {X, 148, w, 24});
-            y = 180;
+            out.parts = {X, 128, w, 42};
+            spot(StudioSpotKind::TABS, -1, kStudioPartsRow, {X, 150, w, 20});
+            y = 176;
         }
         std::vector<int> here;
         for (size_t i = 0; i < sheet.settings.size(); ++i)
@@ -163,7 +163,8 @@ static StudioLayout pocket_layout(const AppState& s) {
         const int n = int(here.size());
         const bool dense = n > (y > 132 ? 12 : 16);
         const int cols = dense ? (n > 36 ? 4 : 3) : 4, rows = std::max(dense ? 1 : 3, (n + cols - 1) / cols), gap = 10;   // the first row of knobs stands where the drawing has it
-        const int pitch = dense ? std::min(24, (BOT + 4 - y) / rows) : std::min(56, (BOT - y - (rows < 4 ? 92 : 0)) / rows);
+        const int pitch = y > 132 ? (dense ? ((BOT - y - 62) / rows >= 20 ? std::min(25, (BOT - y - 62) / rows) : std::min(24, (BOT + 4 - y) / rows)) : std::min(54, (BOT - y - 72) / rows)) :
+                          dense ? std::min(24, (BOT + 4 - y) / rows) : std::min(56, (BOT - y - (rows < 4 ? 92 : 0)) / rows);
         const int plot = BOT - y - rows * pitch - 10;
         int top = y;
         if (plot >= 44) out.plot = {X, y, w, plot}, top = y + plot + 12;

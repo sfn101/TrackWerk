@@ -8,6 +8,9 @@
 #include "songcore/effects.h"
 #include "songcore/traversal.h"
 #include "studio/synth.h"
+#include "studio/folder_synth.h"
+#include "studio/synth_groups.h"
+#include "ui/sample_granular_ui.h"
 #include "ui/app_state.h"
 #include "ui/helpers.h"
 #include "ui/mixer_cell_layout.h"
@@ -126,9 +129,7 @@ void PocketTheme::song(Canvas& c, const AppState& s, const DxLook& l) const {
     }
     for (int i = 0; i < 16; ++i) {
         const int row = first + i, y = 86 + i * 20;
-        bool playing = false;
-        for (int t = 0; t < 8; ++t) playing |= s.isPlaying && s.playheads[t].songRow == row && id_at(row, t) >= 0;
-        number(d, hex2(row), 24, row, y, playing);
+        number(d, hex2(row), 24, row, y, false);
         if (here < 0 && row == s.cursorRow) c.mark_focus(X, y, 24, ROW_H);
         for (int t = 0; t < 8; ++t) {
             const int id = id_at(row, t), x = x0 + int(t * cw);
@@ -412,7 +413,7 @@ void PocketTheme::mixer(Canvas& c, const AppState& s, const DxLook& l) const {
         if (cursor) d.cursor(mid - (vw + 12) / 2, foot + 21, vw + 12, 20, 4);
         d.v(value, mid - vw / 2, foot + 22, 18, cursor ? d.bg : d.ink);
         const std::string db = mixer_fader_db(volume);
-        d.lc(db == "0.0" ? "0 dB" : db, x - 4, w + 8, foot + 43, d.soft);
+        d.lc(db == "0.0" || db == "+0.0" ? "0 dB" : db, x - 4, w + 8, foot + 43, d.soft);
     };
     for (int t = 0; t < 8; ++t)
         strip(std::to_string(t + 1), side.name[t], X + t * cw, cw - gap, project.tracks[static_cast<size_t>(t)].volume, s.trackPeaks + t * 2,
@@ -553,6 +554,102 @@ bool PocketTheme::sounds(Canvas& c, const AppState& s, const DxLook& l) const {
     const std::string foot = !s.studioMessage.empty() ? say(s.studioMessage)
                              : s.settings.helpMode != static_cast<int>(HelpMode::OFF) ? "A load     B back     Select help" : "";
     b.l(b.fit(foot, W), 18, 460, s.studioMessage.empty() ? b.soft : b.ink);
+    return true;
+}
+
+// The synths by group, or the engines of a multi-engine synth (specs/themes.md, screens22-1 and -2). The frame at the
+// right waits for the synth's icon; until then it shows what is heard. (default)
+bool PocketTheme::synths(Canvas& c, const AppState& s, const DxLook& l) const {
+    const auto& pick = s.studioSynthPicker;
+    const auto* multi = studio::multi_engine_of(s.studioModel);
+    const bool eng = pick.mode == StudioSynthPickerMode::Engine && multi;
+    const std::string inst = hex2(s.currentInstrument), draft = studio_synth_live(s) ? "" : " (draft)";
+    frame_full(c, l, eng ? "ENGINES" : "SYNTHS", 0, top_line(s, eng ? multi->name : "for Instrument " + inst + draft));
+    show(c, l, eng ? multi->name : "Synths", inst);
+    const PocketPen d(c, l);
+
+    const auto& groups = studio_synth_model_groups();
+    const int shown = studio_synth_model_group_count(), group = std::clamp(pick.group, 0, shown - 1);
+    std::vector<int> ids;
+    if (eng) for (int id : studio_synth_engines(s.studioModel)) ids.push_back(id);
+    else for (int i = 0; i < groups[size_t(group)].count; ++i) ids.push_back(studio_synth_group_model(groups[size_t(group)], i));
+    const int n = int(ids.size());
+    if (!n) return true;
+    const auto name = [&](int id) -> std::string {
+        if (id == kSampleGranularModel) return "Sample Granular";
+        if (!eng) if (const auto* m = studio::multi_engine_of(id)) return m->name;
+        return std::string(eng ? studio::engine_name(id) : studio::model_name(id)) + studio::extra_mark(id);
+    };
+
+    constexpr int ROWS = 13, RH = 22, H = RH - 3, PW = 212, y = 76;
+    const int right = DESIGN_W - 18, cw = eng ? 0 : 150, px = right - PW, lx = X + cw + (cw ? 14 : 0), lw = px - 14 - lx;
+    static_assert(kStudioSynthTabs <= ROWS, "a row for each group");
+    if (cw) {
+        for (int i = 0; i < shown; ++i) {
+            std::string t = groups[size_t(i)].name;
+            for (size_t k = 1; k < t.size(); ++k) if (t[k - 1] != ' ') t[k] = char(std::tolower(static_cast<unsigned char>(t[k])));
+            if (t.rfind("Fm ", 0) == 0) t[1] = 'M';
+            if (i == group) d.rr(X, y + i * RH, cw - 4, H, 5, PocketPen::mix(d.bg, d.ink, .18f));
+            d.l(d.fit(t, cw - 20), X + 8, y + i * RH + 3, i == group ? d.ink : d.soft);
+        }
+        d.r(lx - 9, y, 1, ROWS * RH - 4, d.dim);
+    }
+    const int cur = std::clamp(pick.item, 0, n - 1), first = std::clamp(cur - ROWS / 2, 0, std::max(0, n - ROWS));
+    const int active = sample_granular_studio(s) ? kSampleGranularModel : eng ? s.studioModel : studio_synth_entry(s.studioModel);
+    for (int i = first; i < std::min(n, first + ROWS); ++i) {
+        const int ry = y + (i - first) * RH, id = ids[size_t(i)];
+        const bool on = i == cur;
+        if (on) d.cursor(lx, ry, lw, H, 5);
+        const std::string note = id == active ? "in use" : eng ? studio::synth_group_name(studio::synth_group(id)) : "";
+        d.lr(note, lx + lw - 10, ry + 3, on ? PocketPen::mix(d.bg, d.ink, .25f) : d.soft);
+        d.l(d.fit(name(id), lw - 28 - (note.empty() ? 0 : PocketPen::lw(note))), lx + 10, ry + 3, on ? d.bg : d.ink);
+    }
+    const int fy = y + ROWS * RH + 2, below = n - first - ROWS;
+    d.l(std::to_string(cur + 1) + " of " + std::to_string(n), lx + 10, fy + 3, d.soft);
+    if (below > 0) {
+        d.rr(lx + lw - 54, fy, 54, 18, 6, d.ink);
+        d.l(std::to_string(below), lx + lw - 38, fy + 3, d.bg);
+        d.down(lx + lw - 33 + PocketPen::lw(std::to_string(below)), fy + 6, 'v', d.bg);
+    }
+    if (first > 0) scroll_tab(c, l, std::to_string(first), '^', lx + lw - 90 - PocketPen::lw(std::to_string(first)), fy - 1);
+
+    // The one under the cursor.
+    const int id = ids[size_t(cur)];
+    DxPlot wave;
+    wave.middle = true;
+    for (int i = 0; i <= 64; ++i)
+        wave.line.push_back({float(i) / 64.f, s.waveform ? .5f + .5f * std::clamp(s.waveform[i * (WAVEFORM_SIZE - 1) / 64], -1.f, 1.f) : .5f});
+    d.ol(px, y, PW, PW - 18, 8, d.ink, d.bg);
+    plot(c, l, wave, {px + 18, y + 18, PW - 36, PW - 54}, 0);
+    int ty = y + PW - 18 + 14;
+    d.l(d.fit(name(id), PW, 18), px, ty, d.ink, 18);
+    ty += 30;
+    const char* label = eng ? studio::synth_label(id) : nullptr;
+    std::string about = label ? label : id == kSampleGranularModel ? "Granulate a loaded sample. Load or crop the source in its editor." : studio_model_about(id);
+    std::string line, word;
+    const auto put = [&] { if (!line.empty()) d.l(d.fit(line, PW), px, ty, d.ink), ty += 20; line.clear(); };
+    for (char ch : about + " ") {
+        if (ch != ' ') { word += ch; continue; }
+        if (word.empty()) continue;
+        if (!line.empty() && PocketPen::lw(line + " " + word) > PW) put();
+        line += (line.empty() ? "" : " ") + word;
+        word.clear();
+    }
+    put();
+    ty += 6;
+    std::string count;
+    if (eng) count = std::string("CPU ") + studio::engine_cpu_name(studio::multi_engine_item(id)->cpu);
+    else if (id != kSampleGranularModel) {
+        if (studio::multi_engine_of(id)) count = std::to_string(studio_synth_engines(id).size()) + " engines";
+        else if (const auto* f = studio::folder_synth(id)) count = std::to_string(f->presetCount) + " presets";
+    }
+    d.l(count, px, ty, d.soft);
+
+    const PocketPen b(c, body_look(l));
+    const std::string foot = !s.studioMessage.empty() ? say(s.studioMessage)
+                             : eng ? "A use     B back     Hold L listen"
+                             : id == kSampleGranularModel ? "A open editor     B back" : "A presets     B back     Hold L listen";
+    b.l(b.fit(foot, right - X), 18, 460, s.studioMessage.empty() ? b.soft : b.ink);
     return true;
 }
 

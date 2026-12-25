@@ -11,6 +11,7 @@
 #include "ui/parts_dx.h"
 #include "ui/premium.h"
 #include "ui/screens_dx.h"
+#include "ui/screens_dx_parts.h"
 #include "ui/song_pointer.h"
 
 namespace pt::ui {
@@ -262,10 +263,23 @@ void draw_stretch(const Dx& d, const SampleEditorState& s, int tempo, int track)
 
 }  // namespace
 
+int sampler_slices_dx(const SampleEditorState& s) { return slice_count(s); }
+bool sampler_reviewing_dx(const SampleEditorState& s) { return reviewing(s); }
+std::vector<std::pair<int64_t, int64_t>> sampler_lit_dx(const SampleEditorState& s) { return lit_spans(s); }
+float sampler_bar_dx(const SampleEditorState& s, const M::Cell& cell) { return bar_of(s, cell); }
+
+void draw_sampler_boxes_dx(const Dx& d, const AppState& app, int track) {
+    const SampleEditorState& s = app.sampleEditor;
+    if (s.levelEdit.open()) draw_level(d, s.levelEdit, track);
+    if (s.showConfirmClose) dx_question(d, "ARE YOU SURE?", {"A  YES", "B  NO"}, -1);
+    if (s.stretchOpen && app.project) draw_stretch(d, s, app.project->tempo, track);
+}
+
 void draw_sampler_dx(Canvas& c, const AppState& app) {
     const SampleEditorState& s = app.sampleEditor;
     const Dx d = dx_begin(c, app);
     const DxLook& l = d.l;
+    if (d.p.screen(c, app, l, 5)) return;
     const int track = app.project ? std::clamp(pointer_track(app), 0, 7) : 0;
     const std::string name = (s.sampleName.empty() ? "UNTITLED" : s.sampleName) + (s.isModified ? " *" : "");
     const Rect r = d.p.frame_full(c, l, "SAMPLER", track, top_line(app, dx_subtitle(d, app, "SAMPLER", track, std::to_string(s.page + 1) + "/4  " + name)));
@@ -336,9 +350,7 @@ void draw_sampler_dx(Canvas& c, const AppState& app) {
         dx_label(d, hint, r.x, HINT_Y - 5, r.w, 20, l.label_ink());
     }
 
-    if (s.levelEdit.open()) draw_level(d, s.levelEdit, track);
-    if (s.showConfirmClose) dx_question(d, "ARE YOU SURE?", {"A  YES", "B  NO"}, -1);
-    if (s.stretchOpen && app.project) draw_stretch(d, s, app.project->tempo, track);
+    draw_sampler_boxes_dx(d, app, track);
 }
 
 }  // namespace pt::ui

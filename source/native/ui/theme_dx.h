@@ -15,6 +15,8 @@
 
 namespace pt::ui {
 
+struct AppState;
+
 enum class ThemeKind { LINE = 0, TILES, FIELD, POCKET, DESKTOP, TRANSIT };
 inline constexpr int THEME_COUNT = 6;
 inline constexpr int LOOK_OLD = 6;   // settings.look: the earlier themes (ui/theme.h), kept for now
@@ -160,6 +162,16 @@ public:
     // Filled blocks (a groove's steps, a reverb's tail, a spectrum), and a piano keyboard.
     virtual void blocks(Canvas& c, const DxLook& l, const std::vector<DxBlock>& b, const Rect& r, int track) const = 0;
     virtual void keyboard(Canvas& c, const DxLook& l, const std::vector<DxPianoKey>& keys, const Rect& r, int track) const = 0;
+    // A theme may draw a whole screen itself: true when it did. `which`: 0 SONG, 1 CHAIN, 2 PHRASE,
+    // 3 INSTRUMENT, 4 MIXER, 5 the sampler, 6 the sound browser.
+    virtual bool screen(Canvas&, const AppState&, const DxLook&, int /*which*/) const { return false; }
+    // The plain blocks of the shared screens: a filled one, an outline, and the small tabs of a page (their
+    // height, 0 = the shared ones).
+    virtual void block(Canvas& c, const DxLook&, const Rect& r, Argb fill) const { c.fill_rect(r.x, r.y, r.w, r.h, fill); }
+    virtual void outline(Canvas& c, const DxLook&, const Rect& r, Argb line) const { c.stroke_rect(r.x, r.y, r.w, r.h, line); }
+    virtual Argb cursor_fill(const DxLook&, Argb fill) const { return fill; }   // the block under the cursor
+    virtual int  page_tabs(Canvas&, const DxLook&, const std::vector<std::string>&, int, int, int, int, Argb) const { return 0; }
+
     // The width `frame` keeps for the sidebar.
     virtual int  sidebar_width(const DxLook& l) const { return l.px(95); }
     // The screen map (side.map) in `r`, at the foot of the sidebar (ui/themes/theme_registry.cpp).

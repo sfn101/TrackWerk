@@ -19,7 +19,10 @@ float scale_of_gain(float gain) {
 
 }  // namespace
 
+float mixer_scale_dx(float gain) { return scale_of_gain(gain); }
+
 void draw_mixer_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeParts& p) {
+    if (p.screen(c, s, l, 4)) return;
     constexpr int TRACKS = 8;
     const songcore::Project& project = *s.project;
     const int row = s.mixerMasterRow, column = s.mixerCursorColumn;

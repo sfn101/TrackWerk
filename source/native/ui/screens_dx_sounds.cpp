@@ -22,6 +22,7 @@ bool draw_sounds_dx(Canvas& c, const AppState& s) {
     constexpr int ROWS = 12, H = 24;
     const Dx d = dx_begin(c, s);
     const DxLook& l = d.l;
+    if (d.p.screen(c, s, l, 6)) return true;
     const int track = s.project ? std::clamp(pointer_track(s), 0, 7) : 0;
     const Rect r = d.p.frame_full(c, l, "SOUNDS", track, top_line(s, "FOR INST " + hex2(s.currentInstrument) + (studio_synth_live(s) ? "" : " (DRAFT)")));
     const Argb mark = l.track(track);

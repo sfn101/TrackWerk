@@ -88,7 +88,12 @@ void draw_mods(Canvas& c, const DxLook& l, const ThemeParts& p, const songcore::
 
 }  // namespace
 
+InstrumentCellText instrument_cell_dx(InstrumentCell cell, int ccSlot, const songcore::Instrument& ins) {
+    return {label_of(cell, ccSlot), button_of(cell), fraction_of(cell, ccSlot, ins)};
+}
+
 void draw_instrument_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeParts& p) {
+    if (p.screen(c, s, l, 3)) return;
     const songcore::Instrument& ins = s.project->instruments[static_cast<size_t>(s.currentInstrument)];
     const songcore::InstrumentType type = ins.instrumentType;
     const int track = std::max(0, pointer_track(s));

@@ -1,6 +1,6 @@
 // ptui-style-check: the interface's one look (specs/ui-redesign.md). Draws every tracker screen and every
 // dialog with a filled song, in 4:3 and 16:9. Portable, no assert.
-// usage: ptui-style-check <demo song> [picture folder]
+// usage: ptui-style-check <demo song> [picture folder] [only screens, "" = all] [theme number, 0 = LINE]
 #include "songcore/project_io.h"
 #include "ui/key_bar.h"
 #include "ui/layout.h"
@@ -609,11 +609,12 @@ std::vector<Shot> dx_shots() {
 
 int main(int argc, char** argv) {
     if (argc < 2) { std::puts("usage: ptui-style-check <demo song> [picture folder] [only the LINE screens starting with this,or this]"); return 2; }
-    const std::string only = argc > 3 ? "," + std::string(argv[3]) + "," : "";   // while working on a screen
+    const int look = argc > 4 ? std::atoi(argv[4]) : 0;   // the theme whose drawing is checked
+    const std::string only = argc > 3 && *argv[3] ? "," + std::string(argv[3]) + "," : look ? "," : "";   // while working on a screen
     const auto wanted = [&](const std::string& name) {
         for (size_t i = 0; i + 1 < only.size(); i = only.find(',', i + 1))
             if (const std::string start = only.substr(i + 1, only.find(',', i + 1) - i - 1); name.rfind(start, 0) == 0) return true;
-        return only.empty();
+        return only.size() < 2;
     };
     std::ifstream file(argv[1], std::ios::binary);
     const auto json = nlohmann::json::parse(file, nullptr, false);
@@ -743,13 +744,13 @@ int main(int argc, char** argv) {
                     if (!wanted(shot.name)) continue;
                     const auto fill = [&](AppState& s, songcore::Project& project, int pal) {
                     s.project = &project;
-                    s.settings.look = 0;
-                    s.settings.lookPalette[0] = std::max(0, pal);
+                    s.settings.look = look;
+                    s.settings.lookPalette[look] = std::max(0, pal);
                     // -1: the check's own palette, whose dark tracks also turn the ink of a cursor block light.
                     static const Argb kOther[LOOK_COLORS] = {0xFFF2E6D0, 0xFFE2D2B4, 0xFF201008, 0xFF4A3020, 0xFF8A7058, 0xFF8A1C3C, 0xFF1C4A1C, 0xFF402080,
                                                              0xFF6A3A00, 0xFF005060, 0xFF701070, 0xFF303090, 0xFF5A1010};
-                    if (pal < 0) std::copy(kOther, kOther + LOOK_COLORS, s.settings.lookColors[0]);
-                    s.settings.lookSide[0] = side;
+                    if (pal < 0) std::copy(kOther, kOther + LOOK_COLORS, s.settings.lookColors[look]);
+                    s.settings.lookSide[look] = side;
                     s.theme = theme_from_look(make_look(s.settings), s.theme.visualizerType);
                     s.waveform = wave.data();
                     s.settings.keyBar = true;
@@ -826,20 +827,21 @@ int main(int argc, char** argv) {
                     const std::string where = std::string("LINE ") + palette_at(pal).name + (side == 1 ? " left " : " right ") + shot.name + (wide ? " (wide)" : "");
                     check_line(log, *canvas, where, palette_at(pal).empty);
                     if (pal == 0) for (const auto& mark : log) if (mark.text.size() > 2 && mark.text.compare(mark.text.size() - 2, 2, "..") == 0) ++cut[shot.name + ": " + mark.text + (wide ? " wide" : "")];
-                    if (argc > 2 && (pal == 0 || pal == 4))
+                    if (argc > 2 && (pal == look || pal == 4))
                         write_bmp(std::filesystem::path(argv[2]) / ("line-" + std::string(palette_at(pal).name) + (side == 1 ? "-left-" : "-right-") + shot.name + (wide ? "-wide" : "-43") + ".bmp"), *canvas);
                 }
     }
     // Every synth's own names and values: each tab and part, on one dark and one light palette.
     int sheets = 0;
     for (const int pal : {0, 4})
-        for (int model = 0; model < studio::kMaxModels && only.empty(); ++model) {
+        for (int model = 0; model < studio::kMaxModels && only.size() < 2; ++model) {
             if (model >= 128 && !studio::folder_synth(model)) continue;
             set_design_width(pal != 0);
             auto project = song;
             AppState s;
             s.project = &project;
-            s.settings.lookPalette[0] = pal;
+            s.settings.look = look;
+            s.settings.lookPalette[look] = pal;
             s.settings.motion = MOTION_OFF;
             s.waveform = wave.data();
             const auto draw = [&](const std::string& name) {
@@ -865,7 +867,7 @@ int main(int argc, char** argv) {
                 for (size_t part = 0; part < (int(tab) == sheet.partTab ? sheet.parts.size() : 1); ++part, studio_sheet_part(s, 1)) draw(" " + sheet.tabs[tab] + " " + std::to_string(part));
         }
     for (const auto& [text, times] : cut) std::printf("cut  %s  x%d\n", text.c_str(), times);
-    check(sheets > 1000 || !only.empty(), "every synth's Studio pages were drawn");
+    check(sheets > 1000 || only.size() > 1, "every synth's Studio pages were drawn");
     set_design_width(false);
     std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures ? 1 : 0;

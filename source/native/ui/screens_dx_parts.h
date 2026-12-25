@@ -2,6 +2,7 @@
 
 // What the new look's screen files share (screens_dx*.cpp). Not for other code: the entry is screens_dx.h.
 
+#include "ui/instrument_row_layout.h"
 #include "ui/look_dx.h"
 #include "ui/screens_dx.h"
 
@@ -21,6 +22,20 @@ SidebarInfo sidebar_info(const AppState& s, int screen);
 
 // How a grid cell is drawn: under the cursor, selected, playing, empty or plain.
 CellState dx_cell_state(const AppState& s, int row, int col, bool cursor, bool empty, bool playing);
+
+// INSTRUMENT's words and bars, for a theme that lays the page out itself: `button` is null for a value, `bar`
+// negative where a bar says nothing.
+struct InstrumentCellText { std::string label; const char* button; float bar; };
+InstrumentCellText instrument_cell_dx(InstrumentCell cell, int ccSlot, const songcore::Instrument& ins);
+float mixer_scale_dx(float gain);   // -42 to +6 dB as 0..1
+
+// The sampler's facts, for a theme that lays the page out itself (screens_dx_sampler.cpp).
+struct Dx;
+int   sampler_slices_dx(const SampleEditorState& s);
+bool  sampler_reviewing_dx(const SampleEditorState& s);
+std::vector<std::pair<int64_t, int64_t>> sampler_lit_dx(const SampleEditorState& s);   // the frames drawn bright
+float sampler_bar_dx(const SampleEditorState& s, const SampleEditorModule::Cell& cell);   // 0..1, or negative for none
+void  draw_sampler_boxes_dx(const Dx& d, const AppState& app, int track);   // SAMPLE LEVEL, TIMESTRETCH, the question
 
 void draw_perform_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeParts& p);
 void draw_table_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeParts& p);

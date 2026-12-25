@@ -77,12 +77,14 @@ std::vector<std::string> dx_wrap(const ThemeParts& p, const DxLook& l, const std
 }
 
 void dx_button(const Dx& d, const std::string& s, int x, int y, int w, int h, bool cursor, Argb fill) {
-    if (cursor) d.c.fill_rect(x, y, w, h, fill), d.c.mark_focus(x, y, w, h);
-    else d.c.stroke_rect(x, y, w, h, d.l.label_ink());
+    fill = d.p.cursor_fill(d.l, fill);
+    if (cursor) d.p.block(d.c, d.l, {x, y, w, h}, fill), d.c.mark_focus(x, y, w, h);
+    else d.p.outline(d.c, d.l, {x, y, w, h}, d.l.label_ink());
     dx_label(d, s, x + 4, y, w - 8, h, cursor ? d.l.ink_on(fill) : d.ink(), 1);
 }
 
 int dx_tabs(const Dx& d, const std::vector<std::string>& names, int open, int x, int y, int w, Argb mark) {
+    if (const int own = d.p.page_tabs(d.c, d.l, names, open, x, y, w, mark)) return own;
     int tx = x + 12;
     for (size_t i = 0; i < names.size(); ++i) {
         const bool on = static_cast<int>(i) == open;
@@ -105,11 +107,12 @@ void dx_more(const Dx& d, int first, int shown, int total, int right, int topY, 
 
 void dx_value(const Dx& d, const std::string& s, int x, int y, int w, bool cursor, Argb ink, int track) {
     const std::string t = dx_fit(d, s, w - 6);
+    const Argb fill = d.p.cursor_fill(d.l, d.l.track(track));
     if (cursor) {
-        d.c.fill_rect(x - 6, y + 1, d.width(t) + 12, 20, d.l.track(track));
+        d.p.block(d.c, d.l, {x - 6, y + 1, d.width(t) + 12, 20}, fill);
         d.c.mark_focus(x - 6, y + 1, d.width(t) + 12, 20);   // the First Beat card keeps clear of it
     }
-    d.text(t, x, y + 6, cursor ? d.l.ink_on(d.l.track(track)) : ink);
+    d.text(t, x, y + 6, cursor ? d.l.ink_on(fill) : ink);
 }
 
 Rect dx_card(const Dx& d, int w, int h, const std::string& title) {
@@ -120,8 +123,8 @@ Rect dx_card(const Dx& d, int w, int h, const std::string& title) {
 }
 
 void dx_key(const Dx& d, const std::string& s, int x, int y, int w, int h, bool cursor, int size, int track) {
-    const Argb fill = cursor ? d.l.track(track) : d.l.pal.ground;
-    d.c.fill_rect(x, y, w, h, fill);
+    const Argb fill = cursor ? d.p.cursor_fill(d.l, d.l.track(track)) : d.l.pal.ground;
+    d.p.block(d.c, d.l, {x, y, w, h}, fill);
     dx_label(d, s, x + 4, y, w - 8, h, cursor ? d.l.ink_on(fill) : d.ink(), 1, size);
 }
 

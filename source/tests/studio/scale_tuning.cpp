@@ -182,6 +182,7 @@ void every_synth(const char* only) {
     std::string exact, missing;
     for (int m : all) {
         if (only && std::strcmp(only, model_name(m))) continue;
+        std::fprintf(stderr, "%s, ", model_name(m));   // where it was, if it is stopped
         if (const char* why = folder_missing(m)) { missing += std::string(" / ") + model_name(m) + ": " + why; continue; }
         const auto raw = [&](int semis, int cents) {
             return render([&](songcore::SongcoreHost& h) {

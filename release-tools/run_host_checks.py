@@ -18,7 +18,9 @@ for name in re.findall(r'add_executable\((pt[a-z0-9-]+)',(source/'native/CMakeLi
  elif name=='ptcorrupt-files-check':args=[str(source/'tests/corrupt-files')]
  elif name in ('ptcapture-input-policy-check','ptfft-roundtrip-check'):args=[]
  start=time.monotonic()
- with (out/(name+'.log')).open('w') as log:r=subprocess.run([str(exe),*args],cwd=folder,stdout=log,stderr=subprocess.STDOUT)
+ with (out/(name+'.log')).open('w') as log:
+  # Line by line, and never longer than ten minutes: a check that hangs shows how far it came (code 124).
+  r=subprocess.run(['timeout','600','stdbuf','-oL',str(exe),*args],cwd=folder,stdout=log,stderr=subprocess.STDOUT)
  result=dict(name=name,return_code=r.returncode,seconds=round(time.monotonic()-start,3));results.append(result);print(name,r.returncode,flush=True)
 (out/'HOST-CHECKS.json').write_text(json.dumps(results,indent=2));failed=[r for r in results if r['return_code']!=0];
 for r in failed:

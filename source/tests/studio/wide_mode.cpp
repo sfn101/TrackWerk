@@ -258,7 +258,7 @@ int main(int argc, char** argv) {
         struct Ref { ScreenType screen; uint64_t hash; };
         const Ref refs[] = {
             {ScreenType::SONG, 0xb7518d7b94c33abbull}, {ScreenType::PHRASE, 0x2e8bbb40d10c153aull},
-            {ScreenType::INSTRUMENT, 0xe660adf8bc5b6200ull}, {ScreenType::MIXER, 0x6e371d427f368f34ull},
+            {ScreenType::INSTRUMENT, 0x487e144138163013ull}, {ScreenType::MIXER, 0x6e371d427f368f34ull},
             {ScreenType::SETTINGS, 0x05853ee21649df33ull},
         };
         for (const Ref& r : refs) {

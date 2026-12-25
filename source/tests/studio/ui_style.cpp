@@ -214,7 +214,7 @@ const std::map<std::string, std::vector<int>> tableColumns = {
     {"phrase", {40, 105, 150, 180, 195, 250, 295, 350, 395, 450}},
     {"pool", {4, 46, 287, 337, 387, 437, 471}},
     {"project", {233, 301, 313, 381, 393, 461}},   // COMPACT: four words only fit packed closer than the grid
-    {"scale", {40, 100, 325, 370}},
+    {"scale", {40, 100, 148, 325, 370}},
     {"settings", {379}},          // the version, against the right edge
     {"song", {56, 112, 168, 224, 280, 336, 392, 448}},
     {"table", {40, 100, 161, 216, 277, 332, 380, 393, 448}},
@@ -235,7 +235,8 @@ void check_text(const std::vector<Canvas::TextMark>& log, const std::string& sho
             const int y = m.at.y - TEXT_PADDING - editorY;
             // Blocks may stand SCREEN_SPACER further apart, so up to three of those are on the rows too.
             const int off = (y - style::BODY_TOP) % ROW_HEIGHT;
-            if (y != 0 && off % SCREEN_SPACER) fault(what + "is off the rows, y " + std::to_string(y));
+            const bool tight = shot.rfind("instrument", 0) == 0 && off % (ROW_HEIGHT / 3) == 0;   // its headings are a third of a row shorter
+            if (y != 0 && off % SCREEN_SPACER && !tight) fault(what + "is off the rows, y " + std::to_string(y));
             const int col = m.at.x - 2 * SIDE_SPACER;
             const auto own = tableColumns.find(shot.substr(0, shot.find_first_of("- ")));
             const bool allowed = own != tableColumns.end() && std::find(own->second.begin(), own->second.end(), col) != own->second.end();

@@ -220,7 +220,11 @@ void InstrumentEditorModule::draw(Canvas& c, int x, int y, const InstrumentEdito
     rowY = y + style::BODY_TOP;
 
     const int rows = instrument_row_count(type);
-    for (int row = 0; row < rows; ++row, rowY += ROW_HEIGHT) {
+    // 17 rows stand above the key bar. With 18, the three headings give up a third of a row each.
+    const auto height = [&](int row) {
+        return rows > 17 && instrument_row(type, row).kind == InstrumentRowKind::SPACER ? ROW_HEIGHT * 2 / 3 : ROW_HEIGHT;
+    };
+    for (int row = 0; row < rows; rowY += height(row), ++row) {
         const InstrumentRow r     = instrument_row(type, row);
         const int           textY = rowY + TEXT_PADDING;
         const auto on = [&](int i) {

@@ -735,7 +735,7 @@ cursor or edit something else.
 
 Each FX slot has two parts: **type** (3-letter code) and **value** (2-digit hex). Use A+LEFT/RIGHT on the type to step through the available effects one at a time, or A+UP/DOWN to open the effect picker. A on an empty type inserts the effect you entered last, with its value. Effects are listed in §23.
 
-The picker groups the commands by what they act on — **SEQUENCE**, **INSTRUMENT**, **GLOBAL** and **MIDI** — and keeps one group open at a time. A closed group shows `→` after its name, the open one `↓`. Move past the last row of a group and the next one opens; every group starts with `---`, which clears the slot. Keep holding A while you look — the description above the grid follows the cursor — and release A on the command you want.
+The picker groups the commands by what they act on — **SEQUENCE**, **INSTRUMENT**, **NOTE + MODS**, **GLOBAL** and **MIDI** — and keeps one group open at a time. A closed group shows `→` after its name, the open one `↓`. Move past the last row of a group and the next one opens; every group starts with `---`, which clears the slot. Keep holding A while you look — the description above the grid follows the cursor — and release A on the command you want.
 
 > [!WARNING]
 > Some effects (**ARP**, **RPT**, **PBN**, **PVB**, **PVX**) **persist across steps that have no note** — they keep running on empty rows. They are cancelled by: a new note on the same track, any effect in the same FX column, setting the effect to `00`, or **KIL**.
@@ -2812,8 +2812,70 @@ song it stops at the first or last row.
 - It works in SONG playback and in exports, not in PHRASE, CHAIN or LIVE. An export ends at a jump that
   would go round for ever.
 
-`REP`, `SPD`, `SNG` and the other commands from `RNN` down work in a phrase and do nothing in a table.
+`REP`, `SPD`, `SNG` and the other commands from `RNN` down to here work in a phrase and do nothing in a table.
 The exported MIDI file has none of them.
+
+---
+
+### VSL `XX` — Volume Slide
+
+Moves the note's volume a little on every tick: `81` to `FF` up, `7F` down to `00` down. `VSL 7C` takes 4
+away each tick, so a full note is silent after 64 ticks, a little over five rows. It goes on through the
+rows below until a new note, a `VOL`, or `VSL 80`, and stops by itself at silence and at full.
+
+In a table it moves the table's own volume, until `VSL 80` or the table's next `VOL`.
+
+---
+
+### EAT · EDC · ESU · ERL `XX` — Envelope of This Note
+
+The attack, decay, sustain and release of the instrument's volume envelope (the MOD whose DEST is VOL), for
+this note only. Attack, decay and release are in ticks, sustain is a level, as on the MODS screen.
+
+- `EAT 18` fades this note in over two rows; `ERL 30` with an `OFF` lets it ring for four
+- An instrument with no volume MOD gets an ADSR for this note, in a free MOD. With all four MODs in use
+  nothing happens
+- AHD and DRUM MODs have no sustain or release, so `ESU` and `ERL` do nothing on them
+
+---
+
+### MRT `XX` — Restart MODs · MKL `XX` — Hold MODs
+
+`MRT` starts the chosen MODs again without a new note. `MKL` holds them at zero until the next note or an
+`MRT`. Add up the MODs you want: MOD 1 is `01`, MOD 2 `02`, MOD 3 `04`, MOD 4 `08`, all four `0F`.
+
+`MKL` on a volume envelope with AMT `FF` silences the note. `MRT` leaves an envelope alone once the note is
+releasing.
+
+---
+
+### SEN `XX` — Sample End · SLP `XX` — Loop Mode
+
+For this note only, on sample instruments:
+
+- `SEN` moves the end of the sample, as the instrument's END does: `SEN 80` plays the first half
+- `SLP 00` is the instrument's own loop mode, `01` one-shot, `02` loop, `03` ping-pong
+
+---
+
+### M1A – M4A `XX` — MOD Amount
+
+Adds to the AMT of MOD 1 to 4 for this note: `90` is 16 more, `70` is 16 less, `80` is the MOD's own AMT.
+`M5A` to `M8A` are kept for MODs 5 to 8, which don't exist yet; they do nothing.
+
+`VSL` and the commands from `EAT` to here work in a phrase and in a table, and stay with the note through
+`RPT`, `ARP` and `EUC`.
+
+---
+
+### Not Added, Use This Instead
+
+Two commands other trackers have:
+
+| Theirs | Here |
+|---|---|
+| Note off after some ticks (NOF) | An `OFF` note, with `LAT XX` on the same row to delay it by ticks |
+| Sample speed (SSP) | `PIT` and `FIN`: on a sample, speed is pitch. Half speed is `PIT F4`, double is `PIT 0C` |
 
 ---
 

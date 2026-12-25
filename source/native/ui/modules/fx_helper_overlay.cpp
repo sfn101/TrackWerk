@@ -56,11 +56,13 @@ void draw_fx_helper(Canvas& c, const FxHelperState& s, const Theme& t) {
         textY += ROW_HEIGHT;
     }
 
-    // ── "EFFECT", centred ────────────────────────────────────────────────────────────────────────
+    // ── "EFFECT", or what the cell's own value does, centred ────────────────────────────────────────────────────────────────────────
     // At a fixed offset, so the grid never moves between effects.
     const int headerY = CONTENT_Y + 4 * ROW_HEIGHT + 8;
-    const int headerX = BOX_X + (BOX_W - run_advance(6)) / 2;
-    c.draw_text("EFFECT", headerX, headerY + TEXT_PADDING, t.textTitle, CHAR_SPACING, FONT_SCALE);
+    std::string header = s.selected_effect_code() == s.cellCode ? fx_value_words(s.cellCode, s.cellValue) : "";
+    if (header.empty()) header = "EFFECT";
+    const int headerX = BOX_X + (BOX_W - run_advance(static_cast<int>(header.size()))) / 2;
+    c.draw_text(header, headerX, headerY + TEXT_PADDING, t.textTitle, CHAR_SPACING, FONT_SCALE);
 
     // ── The groups — a heading each, and six columns of cells under the open one ─────────────────
     // Each heading lands where the group above ended; the box fits the tallest group.

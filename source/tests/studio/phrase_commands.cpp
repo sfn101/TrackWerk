@@ -1,5 +1,5 @@
 // The general phrase commands (specs/new-phrase-commands.md), each rendered against a row-by-row answer
-// worked out by hand: RNN, RNS, EUC, REP / RTO, SPD, GGR, SNG.
+// worked out by hand: RNN, RNS, EUC, REP / RTO, SPD, GGR, SNG, VSL. The note commands are measured in note_commands.cpp.
 #include "songcore/project_io.h"
 #include "songcore/project_ops.h"
 #include "songcore/scheduler.h"
@@ -294,10 +294,33 @@ void song_jump() {
     assert(off);
 }
 
+// VSL's tics on the wire: 4/255 a tic from the note's own, over the row's end, and a retrigger starts where it is.
+void volume_slide() {
+    auto p = song();
+    note(p, 0, 0); put(p, 0, 0, FX_VOLUME, 0x20); put(p, 0, 0, FX_VSL, 0x84, 2);
+    put(p, 0, 1, FX_REPEAT, 0x06); put(p, 0, 2, FX_VSL, 0x80);
+    Capture c; render(p, c);
+    std::vector<int64_t> at; float last = 0;
+    for (const auto& e : c.events)
+        if (e.type == EV_CC && e.cc.param == CC_VOLUME && e.frame > 1) { at.push_back(e.frame); last = f32_from_bits(e.cc.valueBits); }
+    assert(at.size() == 23 && at[0] == ROW / 12 && at.back() == 23 * (ROW / 12));
+    for (size_t i = 1; i < at.size(); ++i) assert(at[i] - at[i - 1] == ROW / 12);
+    assert(std::abs(last - (0x20 + 23 * 4) / 255.0f) < 1e-4f);
+    live_is_the_same(p, 0, 1);
+
+    auto q = song();   // a note command crosses once, one frame behind its note
+    note(q, 0, 0); put(q, 0, 0, FX_ESU, 0x40); put(q, 0, 3, 0xB9, 0x90);
+    Capture d; render(q, d);
+    std::vector<std::pair<int, int64_t>> seen;
+    for (const auto& e : d.events) if (e.type == EV_CC && is_note_cmd(e.cc.param)) seen.push_back({e.cc.param, e.frame});
+    assert((seen == std::vector<std::pair<int, int64_t>>{{FX_ESU, 1}, {0xB9, 3 * ROW + 1}}) || (seen.size() == 2 && seen[1].second == 3 * ROW));
+}
+
 void save_load() {
     auto p = song(1, 2);
     fill(p, 0); fill(p, 8);
-    for (const int fx : {FX_RNN, FX_RNS, FX_EUC, FX_REP, FX_RTO, FX_SPD, FX_GGR, FX_SNG}) {
+    for (const int fx : {FX_RNN, FX_RNS, FX_EUC, FX_REP, FX_RTO, FX_SPD, FX_GGR, FX_SNG, FX_VSL, FX_EAT, FX_EDC,
+                         FX_ESU, FX_ERL, FX_MRT, FX_MKL, FX_SEN, FX_SLP, FX_M1A, 0xB9, 0xBA, 0xBB, 0xBC, 0xBD, 0xBE, FX_M8A}) {
         for (const int v : {0, 1, 0x80, 0xFF, -5, 99999, -2147483647}) {
             for (int slot = 1; slot <= 3; ++slot) for (int row : {0, 3, 7}) put(p, 0, row, slot == 1 && fx == FX_REP ? FX_VOLUME : fx, v, slot);
             auto q = parse_project(json::parse(serialize_project(p)));
@@ -320,6 +343,7 @@ int main() {
     track_speed_command();
     groove_everywhere();
     song_jump();
+    volume_slide();
     save_load();
     std::cout << "phrase commands ok\n";
 }

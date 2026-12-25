@@ -83,7 +83,7 @@ struct LiveSlot {
 // voice, and would otherwise undo a VOL, PAN, CUT… on an empty step, or a fade. Reset by the next note.
 // ⚠️ A new per-voice command must be added here.
 // One slot per controller, in re-apply order; LPF/HPF/BPF share one (each sets type AND cutoff).
-constexpr int CARRY_CC_SLOTS = 8;
+constexpr int CARRY_CC_SLOTS = 8 + NOTE_CMD_COUNT;
 inline constexpr int carry_cc_slot(int ccId) {
     switch (ccId) {
         case CC_REVERB_SEND: return 0;
@@ -94,7 +94,8 @@ inline constexpr int carry_cc_slot(int ccId) {
         case CC_DRIVE:       return 5;
         case CC_CRUSH:       return 6;
         case CC_FINE_TUNE:   return 7;
-        default:             return -1;
+        case FX_MRT:         return -1;   // a moment, not a setting
+        default:             return is_note_cmd(ccId) ? 8 + ccId - NOTE_CMD_FIRST : -1;
     }
 }
 
@@ -162,6 +163,8 @@ struct TrackState {
     int   lastInstrument = 0;
     int   lastStartPoint = -1;
     NoteCarry carry;
+    int     volSlide     = 0;   // VSL per tic, 0 = none
+    int64_t volSlideFrom = 0;   // its first tic is the first one after this frame
 
     int   repeatActiveColumn = 0;
     int   repeatTicInterval = 0;
@@ -701,11 +704,16 @@ class Sequencer {
     // `reapply_voice` mask bits beyond the controller slots.
     static constexpr unsigned CARRY_EQ      = 1u << CARRY_CC_SLOTS;
     static constexpr unsigned CARRY_REVERSE = 1u << (CARRY_CC_SLOTS + 1);
+    static_assert(CARRY_CC_SLOTS + 2 <= 32, "the carry mask is one 32-bit word");
     static constexpr unsigned CARRY_ALL     = ~0u;
 
     // One step's per-voice commands into the carry — all but VOL, PAN and vibrato, which their own
     // emit sites record.
     static void record_voice_commands(NoteCarry& c, const ResolvedStepParams& p);
+
+    // VSL: `vol` moved by the tics of this step up to `frame`, and the step's tics sent.
+    float vol_slide_at(const TrackState& ts, float vol, int64_t frame) const;
+    void  emit_vol_slide(StepPlay& s);
 
     // Where emit_ramp_ticks puts tic `k` of the step being scheduled.
     int64_t fade_tic_frame(int k) const;

@@ -896,6 +896,10 @@ if(PT_STUDIO_CHECK)
  add_executable(ptphrase-commands-check ../tests/studio/phrase_commands.cpp)
  target_link_libraries(ptphrase-commands-check PRIVATE songcore)
  target_compile_options(ptphrase-commands-check PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+ # The commands that act on the sounding note, measured through the engine: VSL, EAT-ERL, MRT, MKL, SEN, SLP, M1A-M8A.
+ add_executable(ptnote-commands-check ../tests/studio/note_commands.cpp)
+ target_link_libraries(ptnote-commands-check PRIVATE pt-ui)
+ target_compile_definitions(ptnote-commands-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
  # PRB: a phrase row that plays with a chance (songcore/effects.h), the same draw on every play-through.
  add_executable(ptstep-probability-check ../tests/studio/step_probability.cpp)
  target_link_libraries(ptstep-probability-check PRIVATE songcore)

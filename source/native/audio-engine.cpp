@@ -881,7 +881,9 @@ void AudioEngine::initVoiceModSlots(IAudioVoice& voice, int sampleId, int64_t cu
         VoiceModSlot& dst = voice.voiceMods[m];
         dst.type = src.type;
         dst.dest = src.dest;
-        dst.amount = src.amount;
+        dst.amount = dst.baseAmount = src.amount;
+        dst.held = false;
+        dst.age = 0;
         dst.attackSamples = src.attackSamples;
         dst.holdSamples = src.holdSamples;
         dst.decaySamples = src.decaySamples;

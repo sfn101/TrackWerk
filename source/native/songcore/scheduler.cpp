@@ -1406,6 +1406,7 @@ Sequencer::ScheduleStepResult Sequencer::scheduleStepWithEffects(const PhraseSte
     schedule_repeat(s);
     schedule_arpeggio(s);
     schedule_euclid(s);
+    emit_vol_slide(s);
     remember_column_fx(s);
     return ScheduleStepResult{s.triggers(), false, s.scheduledNoteFrame, s.voiceFxFrame, s.effectiveStep};
 }
@@ -1490,6 +1491,12 @@ void Sequencer::place_step(StepPlay& s) const {
 void Sequencer::apply_step_state(StepPlay& s) {
     TrackState& ts = s.ts;
     const ResolvedStepParams& params = s.params;
+    if (s.triggers() || params.volumeFromVxx) ts.volSlide = 0;
+    if (params.volSlide.has_value()) {
+        ts.volSlide     = *params.volSlide;
+        ts.volSlideFrom = s.effectiveTargetFrame;
+    }
+
     if (params.tableOverride.has_value() && *params.tableOverride >= 0) {
         ts.lastTableOverride = *params.tableOverride;
         s.tableId = *params.tableOverride;
@@ -1683,6 +1690,9 @@ void Sequencer::emit_step_fx(StepPlay& s) {
     // LPO sends the AUTHORED byte (the engine decodes it).
     if (params.loopSlideValue.has_value())
         router_.cc(voiceFxFrame, trackId, CC_LOOP_SLIDE, (*params.loopSlideValue & 0xFF) / 255.0f);
+    for (int i = 0; i < NOTE_CMD_COUNT; ++i)
+        if (params.noteCmds & (1u << i))
+            router_.cc(voiceFxFrame, trackId, NOTE_CMD_FIRST + i, params.noteCmd[i] / 255.0f);
     if (params.eqnSlot.has_value())
         router_.ext_eq_slot(voiceFxFrame, trackId, *params.eqnSlot);
     // The mixer faders REPLACE the authored value and hold, so the host restores it on stop()
@@ -1948,6 +1958,14 @@ void Sequencer::record_voice_commands(NoteCarry& c, const ResolvedStepParams& p)
     if (p.driveValue.has_value())      c.set_cc(CC_DRIVE, *p.driveValue / 255.0f);
     if (p.crushValue.has_value())      c.set_cc(CC_CRUSH, *p.crushValue / 255.0f);
     if (p.fineTuneValue.has_value())   c.set_cc(CC_FINE_TUNE, *p.fineTuneValue / 255.0f);
+    for (int i = 0; i < NOTE_CMD_COUNT; ++i) {
+        if (!(p.noteCmds & (1u << i))) continue;
+        const int held = carry_cc_slot(FX_MKL);
+        if (NOTE_CMD_FIRST + i == FX_MRT)   // the MODs it restarts are no longer held
+            c.ccValue[held] = (static_cast<int>(c.ccValue[held] * 255.0f + 0.5f) & ~p.noteCmd[i]) / 255.0f;
+        else
+            c.set_cc(NOTE_CMD_FIRST + i, p.noteCmd[i] / 255.0f);
+    }
     if (p.eqnSlot.has_value())         { c.eqnSlot = *p.eqnSlot; c.eqMorphed = false; }
     if (p.bckValue.has_value())        c.reverse = (*p.bckValue == 0) ? 1 : 0;
 }
@@ -1999,8 +2017,30 @@ NoteCarry Sequencer::voice_at(const TrackState& ts, int64_t frame, unsigned* fad
             else { v.set_cc(r.ccId, b / 255.0f); mask |= 1u << carry_cc_slot(r.ccId); }
         }
     }
+    if (ts.volSlide != 0) v.phraseVol = vol_slide_at(ts, v.phraseVol, frame);
     if (faded != nullptr) *faded = mask;
     return v;
+}
+
+float Sequencer::vol_slide_at(const TrackState& ts, float vol, int64_t frame) const {
+    for (int k = 0; k < TICS_PER_STEP; ++k) {
+        const int64_t at = stepTarget_ + k * (stepDuration_ / TICS_PER_STEP);
+        if (at > ts.volSlideFrom && at <= frame) vol = std::clamp(vol + ts.volSlide / 255.0f, 0.0f, 1.0f);
+    }
+    return vol;
+}
+
+void Sequencer::emit_vol_slide(StepPlay& s) {
+    TrackState& ts = s.ts;
+    if (ts.volSlide == 0) return;
+    const float from = ts.carry.phraseVol;
+    for (int k = 0; k < TICS_PER_STEP; ++k) {
+        const int64_t at = stepTarget_ + k * (stepDuration_ / TICS_PER_STEP);
+        if (at <= ts.volSlideFrom) continue;
+        const float vol = vol_slide_at(ts, from, at);
+        if (vol != ts.carry.phraseVol) router_.cc(at, s.trackId, CC_VOLUME, vol);
+        ts.carry.phraseVol = vol;
+    }
 }
 
 void Sequencer::reapply_voice(int64_t frame, int trackId, const NoteCarry& v, unsigned only) {

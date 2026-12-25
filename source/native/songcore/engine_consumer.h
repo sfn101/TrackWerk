@@ -44,6 +44,7 @@ static_assert(::FX_ARC    == FX_ARC,    "audio-defs.h FX_ARC has drifted from ef
 static_assert(::FX_ARPEGGIO == FX_ARPEGGIO, "audio-defs.h FX_ARPEGGIO has drifted from effects.h");
 static_assert(::FX_RNL    == FX_RNL,    "audio-defs.h FX_RNL has drifted from effects.h");
 static_assert(::FX_CHA    == FX_CHA,    "audio-defs.h FX_CHA has drifted from effects.h");
+static_assert(::FX_VSL    == FX_VSL,    "audio-defs.h FX_VSL has drifted from effects.h");
 static_assert(::FX_INS    == FX_INS,    "audio-defs.h FX_INS has drifted from effects.h");
 static_assert(::tableFxCeiling(FX_INS) == effect_value_max(FX_INS) &&
               ::tableFxCeiling(FX_EQN) == effect_value_max(FX_EQN) &&
@@ -180,8 +181,10 @@ class EngineConsumer : public IMidiConsumer {
             case CC_MASTER_VOL:  engine.scheduleMasterVolume(frame, v);          break;
             // TIM: global like the master fader, ungated for the same reason.
             case CC_DELAY_TIME:  engine.scheduleDelayTime(frame, v);             break;
-            // Any other CC moves external gear only.
-            default: break;
+            // The note commands go by their codes; any other CC moves external gear only.
+            default:
+                if (is_note_cmd(param)) engine.scheduleVoiceCc(frame, track, param, v);
+                break;
         }
     }
 

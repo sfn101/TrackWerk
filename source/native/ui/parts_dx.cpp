@@ -13,7 +13,7 @@ namespace pt::ui {
 Dx dx_begin(Canvas& c, const AppState& s) {
     const DxLook l = make_look(s.settings);
     c.set_palette_font(l.pal.font);
-    if (l.pal.font == FONT_DEFAULT) c.set_font_style(7);   // the themes' own letters, as their title line sets them
+    if (l.pal.font == FONT_DEFAULT && !theme_parts(l.kind).own_parts()) c.set_font_style(7);   // the themes' own letters, as their title line sets them
     return {c, l, theme_parts(l.kind)};
 }
 
@@ -77,12 +77,19 @@ std::vector<std::string> dx_wrap(const ThemeParts& p, const DxLook& l, const std
 }
 
 void dx_button(const Dx& d, const std::string& s, int x, int y, int w, int h, bool cursor, Argb fill) {
+    if (d.p.own_parts()) { if (cursor) d.c.mark_focus(x, y, w, h); return d.p.button(d.c, d.l, dx_fit(d, s, w - 8), x, y, w, h, cursor, 0); }
     if (cursor) d.c.fill_rect(x, y, w, h, fill), d.c.mark_focus(x, y, w, h);
     else d.c.stroke_rect(x, y, w, h, d.l.label_ink());
     dx_label(d, s, x + 4, y, w - 8, h, cursor ? d.l.ink_on(fill) : d.ink(), 1);
 }
 
 int dx_tabs(const Dx& d, const std::vector<std::string>& names, int open, int x, int y, int w, Argb mark) {
+    if (d.p.own_parts()) {
+        int track = 0;
+        for (int t = 0; t < 8; ++t) if (d.l.track(t) == mark) { track = t; break; }
+        d.p.tabs(d.c, d.l, names, open, x, y - 4, w, false, track);
+        return 18;
+    }
     int tx = x + 12;
     for (size_t i = 0; i < names.size(); ++i) {
         const bool on = static_cast<int>(i) == open;
@@ -105,6 +112,7 @@ void dx_more(const Dx& d, int first, int shown, int total, int right, int topY, 
 
 void dx_value(const Dx& d, const std::string& s, int x, int y, int w, bool cursor, Argb ink, int track) {
     const std::string t = dx_fit(d, s, w - 6);
+    if (cursor && d.p.own_parts()) { d.c.mark_focus(x - 6, y + 1, d.width(t) + 12, 20); return d.p.button(d.c, d.l, t, x - 6, y + 1, d.width(t) + 12, 20, true, track); }
     if (cursor) {
         d.c.fill_rect(x - 6, y + 1, d.width(t) + 12, 20, d.l.track(track));
         d.c.mark_focus(x - 6, y + 1, d.width(t) + 12, 20);   // the First Beat card keeps clear of it
@@ -120,6 +128,7 @@ Rect dx_card(const Dx& d, int w, int h, const std::string& title) {
 }
 
 void dx_key(const Dx& d, const std::string& s, int x, int y, int w, int h, bool cursor, int size, int track) {
+    if (d.p.own_parts() && size < 15) return d.p.button(d.c, d.l, dx_fit(d, s, w - 8), x, y, w, h, cursor, track);
     const Argb fill = cursor ? d.l.track(track) : d.l.pal.ground;
     d.c.fill_rect(x, y, w, h, fill);
     dx_label(d, s, x + 4, y, w - 8, h, cursor ? d.l.ink_on(fill) : d.ink(), 1, size);

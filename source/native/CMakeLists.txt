@@ -555,6 +555,8 @@ add_library(pt-ui STATIC
         ui/themes/theme_field.cpp
         ui/themes/theme_pocket.cpp
         ui/themes/theme_desktop.cpp
+        ui/themes/theme_desktop_pages.cpp
+        ui/themes/desktop_kit.cpp
         ui/themes/theme_transit.cpp
         ui/themes/theme_registry.cpp
         ui/clipboard.cpp
@@ -1149,6 +1151,9 @@ if(PT_STUDIO_CHECK OR PT_SAFETY_CHECK)
  target_link_libraries(ptkey-bar-check PRIVATE pt-ui)
  add_executable(ptui-style-check ../tests/studio/ui_style.cpp)
  target_link_libraries(ptui-style-check PRIVATE pt-ui)
+ # Pictures only: the app beside DESKTOP's approved drawings (specs/themes/).
+ add_executable(pttheme-match ../tests/studio/theme_match.cpp)
+ target_link_libraries(pttheme-match PRIVATE pt-ui)
  add_executable(ptchord-editor-check ../tests/studio/chord_editor.cpp)
  target_link_libraries(ptchord-editor-check PRIVATE pt-ui)
 # It reads the preview notes from the tree's content/Preview/Chords.

@@ -299,11 +299,11 @@ void draw_files_dx(Canvas& c, const AppState& s) {
         Argb ink = file ? d.ink() : l.track_text(0), quiet = l.label_ink();
         if (video) ink = quiet;   // shown, but not loadable
         if (index == f.cursor) {
-            c.fill_rect(x, y, w, H - 1, accent);
+            d.p.box(c, l, x, y, w, H - 1, accent);
             c.mark_focus(x, y, w, H - 1);
             ink = quiet = l.ink_on(accent);
         } else if (f.is_selected(index)) {
-            c.fill_rect(x, y, w, H - 1, l.pal.panel);
+            d.p.box(c, l, x, y, w, H - 1, l.pal.panel);
             c.fill_rect(x, y, 4, H - 1, l.track(0));
             ink = l.pal.text, quiet = l.pal.label;
         }
@@ -448,7 +448,7 @@ void card_list(const Dx& d, const Rect& r, int first, int rows, int total, int c
     for (int i = first; i < std::min(total, first + rows); ++i) {
         const int y = r.y + (i - first) * CARD_ROW;
         const bool on = i == cursor;
-        if (on) d.c.fill_rect(r.x - 6, y, r.w + 12, CARD_ROW - 2, d.l.track(0));
+        if (on) d.p.box(d.c, d.l, r.x - 6, y, r.w + 12, CARD_ROW - 2, d.l.track(0));
         const Argb ink = on ? d.l.ink_on(d.l.track(0)) : d.l.pal.text;
         draw(i, y, ink, on ? ink : d.l.pal.label);
     }

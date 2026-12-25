@@ -77,7 +77,7 @@ void draw_cards(const Dx& d, const AppState& s, const Rect& r) {
         const int x = r.x + k % 3 * (w + GAP), y = r.y - 6 + k / 3 * (H + GAP);
         const bool on = s.settings.look == k;
         const Argb fill = on ? ground_ink(l.pal) : l.pal.panel, ink = on ? l.pal.ground : l.pal.text;
-        c.fill_rect(x, y, w, H, fill);
+        d.p.box(c, l, x, y, w, H, fill);
         draw_thumb(c, s, static_cast<ThemeKind>(k), x + 4, y + 4, w - 8, H - 4 - NAME);
         const int nw = d.text(theme_name(static_cast<ThemeKind>(k)), x + 8, y + H - NAME + 5, ink, 18);
         const std::string mark = nw + d.width("IN USE") + 24 <= w ? "IN USE" : "ON";   // wide letters: the short word
@@ -103,7 +103,7 @@ void draw_rows(const Dx& d, const AppState& s, const Rect& r) {
         const int y = r.y + 270 + i * 21;
         const bool cur = s.themePicker.row == i + 1;
         const Argb fill = cur ? ground_ink(l.pal) : l.pal.panel, ink = cur ? l.pal.ground : l.pal.text;
-        d.c.fill_rect(r.x, y, r.w, 19, fill);
+        d.p.box(d.c, l, r.x, y, r.w, 19, fill);
         const int right = i == 0 ? r.x + r.w - 142 : r.x + r.w - 8;   // the swatches
         dx_label(d, rows[i].label, r.x + 8, y, valueX - r.x - 12, 19, cur ? ink : l.pal.label);
         const std::string value = dx_fit(d, rows[i].value, right - valueX);
@@ -124,7 +124,7 @@ void draw_colors(const Dx& d, const AppState& s, const Rect& r) {
     const DxLook& l = d.l;
     const ThemePickerState& e = s.themePicker;
     Argb v[LOOK_COLORS];
-    colors_of_palette(l.pal, v);
+    colors_of_palette(l.written(), v);
     const Argb mark = ground_ink(l.pal);
     for (int i = 0; i < LOOK_COLORS; ++i) {
         const int y = r.y + i * 25;
@@ -219,7 +219,7 @@ void theme_picker_color(AppState& s, int by) {
     if (e.colorRow >= LOOK_COLORS) return;
     const DxLook l = make_look(s.settings);
     Argb(&v)[LOOK_COLORS] = s.settings.lookColors[static_cast<int>(l.kind)];
-    colors_of_palette(l.pal, v);
+    colors_of_palette(l.written(), v);
     const int sh = 16 - 8 * e.colorColumn;
     const int ch = std::clamp(static_cast<int>(v[e.colorRow] >> sh & 0xFF) + by, 0, 255);
     v[e.colorRow] = (v[e.colorRow] & ~(Argb{0xFF} << sh)) | static_cast<Argb>(ch) << sh;
@@ -236,7 +236,7 @@ void theme_picker_random(AppState& s) {
 
 void theme_picker_use_theme(AppState& s, const Theme& loaded) {
     const DxLook l = make_look(s.settings);
-    colors_of_theme(loaded, l.pal, s.settings.lookColors[static_cast<int>(l.kind)]);
+    colors_of_theme(loaded, l.written(), s.settings.lookColors[static_cast<int>(l.kind)]);
     apply_look(s, static_cast<int>(l.kind));
 }
 

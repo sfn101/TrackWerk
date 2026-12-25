@@ -18,7 +18,7 @@ namespace pt::ui {
 namespace {
 
 using M = SampleEditorModule;
-constexpr int CELL_H = 26, CELLS_TOP = 316, HINT_Y = 449;
+constexpr int CELL_H = 26, HINT_Y = 449;
 
 // The wave's place on screen and the frames it shows.
 struct Wave {
@@ -268,16 +268,26 @@ void draw_sampler_dx(Canvas& c, const AppState& app) {
     const DxLook& l = d.l;
     const int track = app.project ? std::clamp(pointer_track(app), 0, 7) : 0;
     const std::string name = (s.sampleName.empty() ? "UNTITLED" : s.sampleName) + (s.isModified ? " *" : "");
-    const Rect r = d.p.frame_full(c, l, "SAMPLER", track, top_line(app, dx_subtitle(d, app, "SAMPLER", track, std::to_string(s.page + 1) + "/4  " + name)));
+    const bool own = d.p.own_parts();
+    static const char* const page[] = {"", "SEL+UP UNDO", "START PLAYS WITH THE EFFECT", "B BACK"};
+    std::string hint = "R+LEFT/RIGHT PAGE   ";
+    if (s.picking) hint = "D-PAD MOVE   R+LEFT/RIGHT LEAVE";
+    else if (s.page == M::PAGE_SLICE) hint += "START PLAYS   SELECT HELP";
+    else if (s.page == M::PAGE_EDIT) hint += s.picks.empty() ? "EDITS THE SELECTION" : "EDITS EACH PICKED SLICE";
+    else hint += page[std::clamp(s.page, 0, 3)];
+    SidebarInfo top = top_line(app, own ? name : dx_subtitle(d, app, "SAMPLER", track, std::to_string(s.page + 1) + "/4  " + name));
+    top.hints = hint;
+    const int tabsY = d.p.frame_full(c, l, "SAMPLER", own ? -1 : track, top).y;
+    const SamplerBox r = d.p.sampler_box(l);
     const Argb colour = l.track(track);
-    dx_tabs(d, {"SLICE", "EDIT", "FX", "FILE"}, s.page, r.x, r.y, r.w, colour);
+    if (own) d.p.tabs(c, l, {"SLICE", "EDIT", "FX", "FILE"}, s.page, r.x, tabsY, r.w, false, track);
+    else dx_tabs(d, {"SLICE", "EDIT", "FX", "FILE"}, s.page, r.x, tabsY, r.w, colour);
 
     const auto rows = M::page_rows(s, s.page);
-    if (!s.picking) draw_row(d, s, rows[0], r.x, r.y + 24, r.w, false, track);
-    const int numbersY = r.y + 52, waveY = numbersY + 20;
-    const Wave v{r.x, waveY, r.w, CELLS_TOP - 26 - waveY, s.view_start(), std::max<int64_t>(s.view_end() - s.view_start(), 1)};
-    draw_numbers(d, s, v, numbersY, colour);
-    draw_wave(d, s, v, colour);
+    if (!s.picking) draw_row(d, s, rows[0], r.x, r.strip, r.w, false, track);
+    const Wave v{r.x, r.wave, r.w, r.waveH, s.view_start(), std::max<int64_t>(s.view_end() - s.view_start(), 1)};
+    draw_numbers(d, s, v, r.numbers, colour);
+    draw_wave({c, d.p.wave_look(c, l, {v.x, v.y, v.w, v.h}), d.p}, s, v, colour);
     // Zoomed in: which part of the file this is.
     const bool zoomed = s.totalFrames > 0 && v.len < s.totalFrames;
     if (zoomed) {
@@ -287,7 +297,7 @@ void draw_sampler_dx(Canvas& c, const AppState& app) {
     }
 
     // Under the wave: the message of the moment, else the sound's own numbers and the step A+D-PAD moves by.
-    const int infoY = CELLS_TOP - 17;
+    const int infoY = r.info;
     const std::string message = M::wave_message(s);
     if (!message.empty()) {
         dx_label(d, message, r.x, infoY - 5, r.w, 20, d.ink());
@@ -304,11 +314,11 @@ void draw_sampler_dx(Canvas& c, const AppState& app) {
         d.text(step, r.x + r.w - right, infoY, l.label_ink());
     }
 
-    const auto row_y = [](int k) { return CELLS_TOP + k * CELL_H; };
+    const auto row_y = [&](int k) { return r.cells + k * r.cellH; };
     if (s.picking) {
         const char* const lines[] = {"PICKING SLICES", "A PICKS, A ON A PICK: DONE", "B UNPICKS, HOLD B: CLEAR ALL", "START PLAYS THE SLICE"};
         for (int i = 0; i < 4; ++i) dx_label(d, lines[i], r.x, row_y(i), r.w, CELL_H, i == 0 ? d.ink() : l.label_ink());
-        dx_label(d, "D-PAD MOVE   R+LEFT/RIGHT LEAVE", r.x, HINT_Y - 5, r.w, 20, l.label_ink());
+        if (!own) dx_label(d, hint, r.x, HINT_Y - 5, r.w, 20, l.label_ink());
         return;
     }
     for (size_t k = 1; k < rows.size(); ++k) {
@@ -327,14 +337,7 @@ void draw_sampler_dx(Canvas& c, const AppState& app) {
     if (s.page == M::PAGE_SLICE && s.sliceMethod == M::SLICE_OFF && !reviewing(s))
         dx_label(d, "SLICING OFF: SET A MODE, ADD A MARK OR FIND HITS", r.x, row_y(2), r.w, CELL_H, l.label_ink());
 
-    if (app.settings.helpMode != static_cast<int>(HelpMode::OFF)) {
-        static const char* const page[] = {"", "SEL+UP UNDO", "START PLAYS WITH THE EFFECT", "B BACK"};
-        std::string hint = "R+LEFT/RIGHT PAGE   ";
-        if (s.page == M::PAGE_SLICE) hint += "START PLAYS   SELECT HELP";
-        else if (s.page == M::PAGE_EDIT) hint += s.picks.empty() ? "EDITS THE SELECTION" : "EDITS EACH PICKED SLICE";
-        else hint += page[std::clamp(s.page, 0, 3)];
-        dx_label(d, hint, r.x, HINT_Y - 5, r.w, 20, l.label_ink());
-    }
+    if (!own && app.settings.helpMode != static_cast<int>(HelpMode::OFF)) dx_label(d, hint, r.x, HINT_Y - 5, r.w, 20, l.label_ink());
 
     if (s.levelEdit.open()) draw_level(d, s.levelEdit, track);
     if (s.showConfirmClose) dx_question(d, "ARE YOU SURE?", {"A  YES", "B  NO"}, -1);

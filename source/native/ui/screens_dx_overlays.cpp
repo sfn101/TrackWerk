@@ -19,7 +19,7 @@ namespace {
 
 // A line of a picker: the cursor's is filled.
 void line(const Dx& d, const std::string& s, int x, int y, int w, int h, bool cursor, bool quiet, int align) {
-    if (cursor) d.c.fill_rect(x, y, w, h, d.l.track(0));
+    if (cursor) d.p.box(d.c, d.l, x, y, w, h, d.l.track(0));
     dx_label(d, s, x + 6, y, w - 12, h, cursor ? d.l.ink_on(d.l.track(0)) : quiet ? d.l.pal.label : d.l.pal.text, align);
 }
 

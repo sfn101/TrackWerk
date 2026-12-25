@@ -22,6 +22,7 @@ inline constexpr int LOOK_OLD = 6;   // settings.look: the earlier themes (ui/th
 using Rect = Canvas::Rect;
 
 struct AppState;
+struct StudioLayout;   // ui/studio_sheet.h
 
 // Everything a part needs to know about how the screen looks right now.
 struct DxLook {
@@ -35,6 +36,12 @@ struct DxLook {
     int        size = 1;         // SIZE X1; X1.5/X2 are a later stage: every length goes through px()
     bool       small = false;    // a page of many settings: every value the size of its label
     int        px(int n) const { return n * size; }
+    // The palette as it is written down: the colour editor and theme files work on this one.
+    PaletteDx  written() const {
+        PaletteDx p = pal;
+        if (desk) p.panel = pal.ground, p.ground = desk;
+        return p;
+    }
     // A track's colour (tracks 9-16 repeat the 8) and the same colour readable as text on the ground.
     Argb       track(int t) const { return pal.track[((t % 8) + 8) % 8]; }
     Argb       track_text(int t) const;
@@ -67,6 +74,7 @@ struct SidebarInfo {
     int         screen = 0;        // which nav letter is lit: 0 S, 1 C, 2 P, 3 I, 4 M, -1 none
     std::string page;              // "2 / 8", for a screen with several pages
     std::string subtitle;          // small, after the title: SONG's song name, the Studio's synth
+    std::string hints;             // the keys of this page, for a theme with own_parts()
 };
 
 // How a cell is drawn.
@@ -93,6 +101,11 @@ struct DxPianoKey { bool on = false, root = false, dot = false, lit = false, cur
 
 // The screens a theme may lay out itself.
 enum class DxPage { SONG, CHAIN, PHRASE, INSTRUMENT, MIXER, STUDIO, SAMPLER, SOUNDS };
+
+// Where the sampler's pieces stand on its full-width page.
+struct SamplerBox {
+    int x, w, strip, numbers, wave, waveH, info, cells, cellH;
+};
 
 class ThemeParts {
 public:
@@ -170,6 +183,20 @@ public:
     // A whole screen in the theme's own layout; false = the shared layout is used.
     virtual bool page(Canvas&, const DxLook&, const AppState&, DxPage) const { return false; }
     virtual int  sidebar_width(const DxLook& l) const { return l.px(95); }
+    // true: the small shared pieces (parts_dx.h: keys, tabs, values) go through this theme's own button and tabs,
+    // and its full-width frame shows the key hints (SidebarInfo::hints), so no page writes them at its foot.
+    virtual bool own_parts() const { return false; }
+    // Under the start-up and idle pictures; what they draw is clipped to the rect it gives back.
+    virtual Rect backdrop(Canvas& c, const DxLook& l) const { c.fill_rect(0, 0, DESIGN_W, DESIGN_H, l.pal.ground); return {0, 0, DESIGN_W, DESIGN_H}; }
+    // A filled box on a shared page: a cell, a track's bar, a card in the list.
+    virtual void box(Canvas& c, const DxLook&, int x, int y, int w, int h, Argb fill) const { c.fill_rect(x, y, w, h, fill); }
+    // The sampler's layout; and the look its wave is drawn in (after drawing the box behind it).
+    virtual SamplerBox sampler_box(const DxLook&) const { return {24, DESIGN_W - 48, 88, 116, 136, 154, 299, 316, 26}; }
+    virtual DxLook     wave_look(Canvas&, const DxLook& l, const Rect&) const { return l; }
+    // The Studio's synth page: moves the pieces of the shared layout; draws the frame around them.
+    virtual void studio_arrange(StudioLayout&, bool /*advanced*/) const {}
+    virtual void studio_frame(Canvas& c, const DxLook& l, const std::string& title, int track, const SidebarInfo& side,
+                              const StudioLayout&, bool /*advanced*/) const { frame_full(c, l, title, track, side); }
     // The screen map (side.map) in `r`, at the foot of the sidebar (ui/themes/theme_registry.cpp).
     virtual void page_map(Canvas& c, const DxLook& l, const SidebarInfo& side, const Rect& r) const;
 };

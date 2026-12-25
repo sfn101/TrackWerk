@@ -24,7 +24,7 @@ void slots(const StudioPage& v) {
         const int x = v.x + i % cols * (cw + gap), y = l.px(92) + i / cols * (ch + gap);
         const bool here = i == h.slot, bar = here && h.cursor == kSlotRow, sounds = i == h.sounding;
         const Argb fill = bar ? l.track(v.tint) : l.pal.panel, ink = bar ? l.ink_on(fill) : l.pal.text;
-        v.c.fill_rect(x, y, cw, ch, fill);
+        v.p.box(v.c, l, x, y, cw, ch, fill);
         if (here && !bar) v.c.stroke_rect(x, y, cw, ch, l.track(v.tint), l.px(2));
         if (bar) v.c.mark_focus(x, y, cw, ch);
         const int room = cw - l.px(20), top = count > 4 ? y + l.px(7) : y + l.px(14);

@@ -101,6 +101,14 @@ values the note brought with it: fixed arrays, no allocation, no lock. Live scal
 - MIDI: bend values for a single note, and for a chord at CHORD CHANNELS 1 and 4.
 - `.pts` and `.twx` round trips keep the tuning.
 
+Exceptions the check found, kept as they are *(default)*:
+
+- The NES, AY-3-8910 and SN76489 chips play the nearest pitch their dividers have, up to about 7 cents off.
+- B CLOCKED NOISE holds its clock to whole samples, by its author's design: the steps are 63 cents apart at A-4.
+- SHAKERS ignores the note, tuned or not, unless its Tune is set to Note.
+- A new SoundFont note cuts the one before it, so a release tail is only heard after a note OFF.
+- The MIDI file export writes plain notes without effects, so it carries no tuning either.
+
 ## Help
 
 SELECT help for the TUNE column, the maqam presets and CHORD CHANNELS; `SCA`/`SCG` help mentions tuning; `CHD`'s help

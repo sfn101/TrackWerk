@@ -217,6 +217,7 @@ void Sequencer::shift_unwalked(int64_t delta) {
         if (trackStates_[t].walk.active) trackStates_[t].walk.startFrame += delta;
     }
     gridFrame_ += delta;
+    songJump_.frame += delta;
     for (TempoPoint& p : tempoPoints_) p.frame += delta;
 }
 
@@ -256,6 +257,7 @@ void Sequencer::rescale_after(int64_t frame, int64_t oldStep, int64_t newStep) {
         return frame + (d >= 0 ? (d * newStep + oldStep / 2) / oldStep : -((-d * newStep + oldStep / 2) / oldStep));
     };
     if (gridFrame_ > frame) gridFrame_ = moved(gridFrame_);
+    if (songJump_.frame > frame) songJump_.frame = moved(songJump_.frame);
     for (int t = 0; t < 8; ++t) {
         TrackState& ts = trackStates_[t];
         for (Checkpoint& c : checkpoints_[t])
@@ -293,8 +295,13 @@ void Sequencer::restore_tempo(int trackId, int64_t fromFrame) {
 
 bool Sequencer::next_row_sets_tempo(const Project& project, int trackId, int lastSongRow) const {
     const TrackState& ts = trackStates_[trackId];
+    if (song_jump_due(trackId)) return true;   // costs no time, and its new row is then looked at
     int phraseId = ts.walk.phraseId, row = ts.walk.row;
-    if (!ts.walk.active) {
+    if (ts.walk.active) {
+        if (ts.walk.songHop >= 0) return true;   // a HOP may end the phrase here: the others jump with it
+        for (int slot = 1; slot <= 3; ++slot)
+            if (const int fx = ts.walk.rep[slot].type; fx == FX_TPO || fx == FX_GGR) return true;
+    } else {
         // shortcut: a LIVE launch waiting to land is not looked into, so lower tracks' repeats and
         // arpeggios on that one row keep the old tempo; upgrade if a launch must bring its own TPO.
         if (ts.trackStopped) return false;
@@ -318,8 +325,9 @@ bool Sequencer::next_row_sets_tempo(const Project& project, int trackId, int las
     }
     if (phraseId < 0 || phraseId >= static_cast<int>(project.phrases.size())) return false;
     const std::vector<PhraseStep>& steps = project.phrases[static_cast<size_t>(phraseId)].steps;
-    return row >= 0 && row < static_cast<int>(steps.size()) &&
-           step_has_fx(as_played(steps[static_cast<size_t>(row)]), FX_TPO);
+    if (row < 0 || row >= static_cast<int>(steps.size())) return false;
+    const PhraseStep step = as_played(steps[static_cast<size_t>(row)]);
+    return step_has_fx(step, FX_TPO) || step_has_fx(step, FX_GGR) || step_has_fx(step, FX_SNG);
 }
 
 int Sequencer::next_track_to_walk(const Project& project, int lastSongRow) const {
@@ -338,6 +346,7 @@ int64_t Sequencer::take_start_frame() {
     gridStep_  = 0;
     gridFrame_ = f;
     tempoPoints_.clear();
+    songJump_ = SongJump{};
     return f;
 }
 
@@ -390,6 +399,7 @@ RollbackPlan Sequencer::set_live_mode(bool on, int64_t currentFrame) {
     RollbackPlan plan;
     if (liveMode_ == on) return plan;
     liveMode_ = on;
+    songJump_ = SongJump{};
     for (int t = 0; t < 8; ++t) liveQueue_[t] = LiveSlot{};
 
     if (!isPlaying_ || playbackMode_ != PlaybackMode::SONG) {
@@ -492,7 +502,7 @@ void Sequencer::updatePlaybackBuffer(int64_t aheadMs) {
                 }
                 if (trackState.trackStopped) {
                     nextChainRowToSchedule_ = (nextChainRowToSchedule_ + 1) % 16;
-                    nextFrameToSchedule_ += walk_step_frames() * 16;
+                    nextFrameToSchedule_ += track_bar_frames(trackState);
                     continue;
                 }
                 int nextRow = findNextNonEmptyChainRow(nextChainRowToSchedule_, chain);
@@ -550,10 +560,13 @@ int64_t Sequencer::scheduleSongRowRange(int startRow, int endRow, const std::set
     int64_t passStart = 0;
     rendering_ = true;
     tempoPoints_.clear();
-    // A stem, or a muted track's TPO: the tempo is every track's, so the tracks left out are walked too.
+    renderJumpsBack_ = 0;
+    // A stem, or a muted track's TPO, GGR or SNG: they are every track's, so the tracks left out are
+    // walked too.
     bool walkSilent = false;
     for (const Phrase& p : project.phrases)
-        for (const PhraseStep& st : p.steps) walkSilent = walkSilent || step_has_fx(st, FX_TPO);
+        for (const PhraseStep& st : p.steps)
+            walkSilent = walkSilent || step_has_fx(st, FX_TPO) || step_has_fx(st, FX_GGR) || step_has_fx(st, FX_SNG);
     for (int pass = 0; pass < repeat; ++pass) {
         const int64_t passEnd = schedule_range_pass(project, startRow, endRow, trackFilter,
                                                     passStart, walkSilent);
@@ -570,6 +583,9 @@ int64_t Sequencer::schedule_range_pass(const Project& project, int startRow, int
                                        const std::set<int>* trackFilter, int64_t passStart,
                                        bool walkSilent) {
     bool silent[8] = {};
+    songJump_       = SongJump{};
+    renderFirstRow_ = startRow;
+    renderLastRow_  = endRow;
     for (int trackId = 0; trackId < 8; ++trackId) {
         trackNextFrame_[trackId] = passStart;
         trackSongRow_[trackId]   = startRow;
@@ -581,11 +597,16 @@ int64_t Sequencer::schedule_range_pass(const Project& project, int startRow, int
         trackDone_[trackId] = silent[trackId] && !walkSilent;
     }
 
+    bool songHops = false;
+    for (const Phrase& p : project.phrases)
+        for (const PhraseStep& st : p.steps) songHops = songHops || step_has_fx(st, FX_SNG);
+
     // The SAME per-track walk as playback, minus the loop and the checkpoints. Every unit ends a track
     // or advances a cursor, so no step cap is needed.
     for (;;) {
         bool heard = false;
-        for (int t = 0; t < 8; ++t) heard = heard || (!silent[t] && !trackDone_[t]);
+        // A silent track still walking may hold the SNG that brings a finished one back.
+        for (int t = 0; t < 8; ++t) heard = heard || (!trackDone_[t] && (!silent[t] || songHops));
         if (!heard) break;
         const int nextTrack = next_track_to_walk(project, endRow);
         router_.set_tempo_only(silent[nextTrack]);
@@ -760,8 +781,86 @@ void Sequencer::checkpoint_track(int trackId, int songRow, int rowUnit, bool tak
     save_checkpoint(trackId, cp);
 }
 
+int64_t Sequencer::track_bar_frames(const TrackState& ts) const { return walk_step_frames() * 32 / ts.speed; }
+
+bool Sequencer::song_jump_due(int trackId) const {
+    return ((songJump_.pending >> trackId) & 1u) != 0 && trackNextFrame_[trackId] >= songJump_.frame;
+}
+
+void Sequencer::arm_song_jump(const Project& project, int trackId) {
+    const int64_t     at = trackNextFrame_[trackId];
+    const PhraseWalk& w  = trackStates_[trackId].walk;
+    if (songJump_.pending != 0 && at >= songJump_.frame) return;   // one is on its way already
+    auto row_plays = [&](int row) {
+        for (int t = 0; t < 8; ++t) if (song_cell_plays(project, t, row)) return true;
+        return false;
+    };
+    int last = -1;
+    for (int t = 0; t < 8; ++t) last = std::max(last, static_cast<int>(project.tracks[t].chainRefs.size()) - 1);
+    while (last >= 0 && !row_plays(last)) --last;
+    if (last < 0) return;
+    const int from = trackSongRow_[trackId];
+    int row = clampi(from + 1 + (w.songHop & 0xFF) - 0x80, 0, last);
+    while (!row_plays(row)) ++row;   // a blank row: on to the next one written
+    // An export ends where the song would loop for ever, or leave the rows being exported.
+    if (rendering_ && (row < renderFirstRow_ || row > renderLastRow_ ||
+                       (row <= from && (!w.songHopSometimes || ++renderJumpsBack_ > MAX_RENDER_JUMPS_BACK))))
+        row = -1;
+    songJump_ = SongJump{at, row, 0};
+    for (int t = 0; t < 8; ++t) {
+        if (trackDone_[t]) {   // a finished track comes back when it has something there
+            if (row < 0 || !song_cell_plays(project, t, row)) continue;
+            trackDone_[t]      = false;
+            trackNextFrame_[t] = at;
+        }
+        songJump_.pending |= 1u << t;
+    }
+}
+
+void Sequencer::take_song_jump(const Project& project, int trackId) {
+    TrackState& ts = trackStates_[trackId];
+    const int64_t at = songJump_.frame;
+    songJump_.pending &= ~(1u << trackId);
+    if (ts.walk.active) finish_phrase(ts);   // longer phrases are cut
+    ts.consumeHopTarget();
+    ts.trackStopped = false;
+    ts.emptyHops    = 0;
+    trackNextFrame_[trackId] = at;
+    drop_positions_from(phraseStepStartFrames_, at, [&](const StepPos& s) { return s.track == trackId; });
+    if (songJump_.row < 0) { trackDone_[trackId] = true; return; }
+    trackSongRow_[trackId]  = songJump_.row;
+    trackChainRow_[trackId] = 0;
+    if (song_cell_plays(project, trackId, songJump_.row)) return;
+    // Nothing for this track there: it falls silent, as on a LIVE stop.
+    trackDone_[trackId] = true;
+    router_.note_off(at, trackId, NOTE_OFF_RELEASE);
+    ts.clearPitchMod();
+    put_song_position(trackId, -1, -1, at);
+}
+
 void Sequencer::schedule_track_unit(const Project& project, int trackId, int lastSongRow,
                                     bool takeCheckpoint) {
+    if (liveMode_ && lastSongRow < 0) {   // LIVE launches rows by hand; SNG has no say there
+        walk_track_unit(project, trackId, lastSongRow, takeCheckpoint);
+        return;
+    }
+    if (song_jump_due(trackId)) { take_song_jump(project, trackId); return; }
+    walk_track_unit(project, trackId, lastSongRow, takeCheckpoint);
+
+    PhraseWalk& w = trackStates_[trackId].walk;
+    if (!w.active && w.songHop >= 0) {
+        // ⚠️ A phrase that took no time does not jump, or the song could turn on the spot for ever.
+        if (w.frameOffset > 0) arm_song_jump(project, trackId);
+        w.songHop = -1;
+    }
+    // Its last row ended before the jump: it waits for it.
+    if (trackDone_[trackId] && ((songJump_.pending >> trackId) & 1u) != 0) {
+        trackDone_[trackId]      = false;
+        trackNextFrame_[trackId] = std::max(trackNextFrame_[trackId], songJump_.frame);
+    }
+}
+
+void Sequencer::walk_track_unit(const Project& project, int trackId, int lastSongRow, bool takeCheckpoint) {
     // LIVE is a separate function so SONG's path stays exactly as goldened. Never on the RENDER
     // path — an export has no transport to queue at.
     if (liveMode_ && lastSongRow < 0) {
@@ -792,7 +891,7 @@ void Sequencer::schedule_track_unit(const Project& project, int trackId, int las
         const int satOut = next_chain_row_no_wrap(chain, trackChainRow_[trackId]);
         if (satOut < 0) { advance_track_song_row(project, trackId, lastSongRow); return; }
         checkpoint_track(trackId, songRow, satOut, takeCheckpoint);
-        trackNextFrame_[trackId] += walk_step_frames() * 16;
+        trackNextFrame_[trackId] += track_bar_frames(trackState);
         trackChainRow_[trackId] = satOut + 1;
         return;
     }
@@ -856,7 +955,7 @@ void Sequencer::schedule_live_unit(const Project& project, int trackId, bool tak
         const int satOut = next_chain_row_no_wrap(chain, trackChainRow_[trackId]);
         if (satOut >= 0) {
             checkpoint_track(trackId, songRow, satOut, takeCheckpoint);
-            trackNextFrame_[trackId] += framesPerPhrase;
+            trackNextFrame_[trackId] += track_bar_frames(trackState);
             trackChainRow_[trackId] = satOut + 1;
             return;
         }
@@ -922,6 +1021,8 @@ bool Sequencer::begin_phrase(int phraseId, int64_t startFrame, int trackId, int 
     w.anyGrooveActive = false;
     w.frameOffset     = 0;
     w.rowsScheduled   = 0;
+    w.songHop         = -1;
+    for (RepColumn& r : w.rep) r = RepColumn{};
     w.pass            = static_cast<int>(++trackState.phrasePasses[static_cast<size_t>(w.phraseId)]);
 
     // The phrase's AUS/AUF spans, in step indices (automation.h); in a chain they may cross phrases.
@@ -961,9 +1062,36 @@ int64_t Sequencer::walk_phrase_row(int trackId) {
         // A command switched off (R+B) plays as an empty slot.
         const PhraseStep candidate = stepIndex >= 0 && stepIndex < static_cast<int>(phrase.steps.size())
                                      ? as_played(phrase.steps[stepIndex]) : emptyStep;
-        const PhraseStep& step = step_plays_on_pass(candidate, w.pass, prb_salt(trackId, w.phraseId, stepIndex)) ? candidate : emptyStep;
+        const uint32_t salt  = prb_salt(trackId, w.phraseId, stepIndex);
+        const bool     plays = step_plays_on_pass(candidate, w.pass, salt);
+        PhraseStep step = plays ? candidate : emptyStep;
+        repeat_columns(w.rep, candidate, plays, step);
+        draw_random_row(step, salt, w, trackId);
 
-        // Pre-scan GRV so a new groove takes effect on its own step; the last GRV wins.
+        // Pre-scan GRV so a new groove takes effect on its own step; the last GRV wins, over a GGR too.
+        for (int fxSlot = 1; fxSlot <= 3; ++fxSlot) {
+            const int value = step_fx_value(step, fxSlot);
+            switch (step_fx_type(step, fxSlot)) {
+                case FX_GGR:
+                    // shortcut: a LIVE launch that rewinds a track past a GGR still in the lookahead
+                    // loses it there, upgrade if GGR and LIVE are used together.
+                    for (TrackState& ts : trackStates_) {
+                        ts.grooveId = value;
+                        ts.grooveStep = ts.walk.localGrooveStep = 0;
+                        ts.grooveCarry = 0;
+                    }
+                    break;
+                case FX_SPD:
+                    trackState.speed = track_speed(value);
+                    trackState.speedCarry = 0;
+                    break;
+                case FX_SNG:
+                    w.songHop = value & 0xFF;
+                    w.songHopSometimes = step_has_fx(candidate, FX_NTH) || step_has_fx(candidate, FX_PRB);
+                    break;
+                default: break;
+            }
+        }
         for (int fxSlot = 1; fxSlot <= 3; ++fxSlot) {
             if (step_fx_type(step, fxSlot) == FX_GRV) {
                 trackState.grooveId = step_fx_value(step, fxSlot);
@@ -990,6 +1118,11 @@ int64_t Sequencer::walk_phrase_row(int trackId) {
                                                         : clampi(project.swing, 50, 75);
         if (projectSwing)
             stepDuration = swing_step_duration(framesPerStep, swingRatio, trackState.swingShortStep);
+        if (trackState.speed != 2) {   // SPD; what a half frame leaves over goes to the next row
+            const int64_t doubled = stepDuration * 2 + trackState.speedCarry;
+            stepDuration = doubled / trackState.speed;
+            trackState.speedCarry = doubled % trackState.speed;
+        }
 
         if (stepDuration == 0) {
             trackState.swingShortStep = false;
@@ -1049,6 +1182,26 @@ int64_t Sequencer::walk_phrase_row(int trackId) {
 
     finish_phrase(trackState);
     return 0;
+}
+
+void Sequencer::draw_random_row(PhraseStep& step, uint32_t salt, const PhraseWalk& w, int trackId) const {
+    for (int slot = 1; slot <= 3; ++slot) {
+        const int type = step_fx_type(step, slot), value = step_fx_value(step, slot);
+        if (type == FX_RNN && step_has_note(step)) {
+            const Scale& scale = scale_at(*project_, track_scale_slot(trackId));
+            const int    key   = track_scale_key(trackId);
+            const int    moved = effective_transpose_semitones(w.transpose, *project_, step.instrument, std::nullopt);
+            const int    midi  = note_to_midi(step.note);
+            if (midi < 0) continue;
+            step.note = note_from_midi(random_note(midi, value, row_draw(salt, slot, w.pass), [&](int m) {
+                return m + moved >= 0 && m + moved <= 127 && scale_contains(scale, key, m + moved);
+            }));
+        } else if (type == FX_RNS) {
+            for (int s = 1; s <= 3; ++s)
+                if (step_fx_type(step, s) == FX_SLI) step_set_fx(step, s, FX_NONE, 0);
+            step_set_fx(step, slot, FX_SLI, random_slice(value, row_draw(salt, slot, w.pass)));
+        }
+    }
 }
 
 void Sequencer::finish_phrase(TrackState& trackState) {
@@ -1252,6 +1405,7 @@ Sequencer::ScheduleStepResult Sequencer::scheduleStepWithEffects(const PhraseSte
     if (!s.hasNote) emit_mid_note_pitch_and_volume(s);
     schedule_repeat(s);
     schedule_arpeggio(s);
+    schedule_euclid(s);
     remember_column_fx(s);
     return ScheduleStepResult{s.triggers(), false, s.scheduledNoteFrame, s.voiceFxFrame, s.effectiveStep};
 }
@@ -1278,10 +1432,10 @@ void Sequencer::end_repeat_and_arpeggio(StepPlay& s) {
     TrackState& ts = s.ts;
     const PhraseStep& step = s.step;
     const bool hasKill = step.fx1Type == FX_KILL || step.fx2Type == FX_KILL || step.fx3Type == FX_KILL;
-    if (hasKill || note_is_off(step.note)) { ts.clearRepeat(); ts.clearArpeggio(); }
+    if (hasKill || note_is_off(step.note)) { ts.clearRepeat(); ts.clearArpeggio(); ts.eucRows = 0; }
 
     s.hasNote = step_has_note(step);
-    if (s.hasNote) { ts.clearRepeat(); ts.clearArpeggio(); }
+    if (s.hasNote) { ts.clearRepeat(); ts.clearArpeggio(); ts.eucRows = 0; }
 
     s.savedRampPhraseVol = ts.repeatBasePhraseVol;
     if (ts.hasActiveRepeat() && ts.repeatRetrigCount > 0) {
@@ -1733,11 +1887,34 @@ void Sequencer::schedule_arpeggio_notes(StepPlay& s) {
     }
 }
 
+void Sequencer::schedule_euclid(StepPlay& s) {
+    TrackState& ts = s.ts;
+    for (int slot = 1; slot <= 3; ++slot) {
+        if (step_fx_type(s.effectiveStep, slot) != FX_EUC) continue;
+        const int value = step_fx_value(s.effectiveStep, slot);
+        ts.eucMask = euclid_mask((value >> 4) & 0x0F, (value & 0x0F) + 1);
+        ts.eucRows = ts.eucMask != 0 && !(s.hasNote && s.skipNote) ? (value & 0x0F) + 1 : 0;
+        ts.eucAt   = 0;
+    }
+    if (ts.eucRows <= 0) return;
+    const bool hit = ((ts.eucMask >> ts.eucAt) & 1u) != 0;
+    ts.eucAt = (ts.eucAt + 1) % ts.eucRows;
+    // The row's own note is its hit; a RPT or an ARP has the rows while it runs.
+    if (!hit || s.hasNote || ts.lastNote == Note::EMPTY() || ts.hasActiveRepeat() || ts.hasActiveArpeggio()) return;
+    NoteArgs a;
+    a.frame = s.effectiveTargetFrame; a.track = s.trackId; a.instrument = ts.lastInstrument;
+    a.notePitch = ts.lastNote.pitch; a.noteOctave = ts.lastNote.octave;
+    a.velocity = -1; a.start = ts.lastStartPoint;
+    a.transpose = s.transpose; a.arp = 0;
+    a.tableId = ts.lastTableOverride; a.tableRow = -1;
+    emit_retrigger(a, ts.lastNote, s.trackId, ts, -1.0f);
+}
+
 void Sequencer::remember_column_fx(StepPlay& s) {
     for (int col = 1; col <= 3; ++col) {
         int fxType = step_fx_type(s.step, col);
         if (fxType != FX_NONE && fxType != FX_RND && fxType != FX_RNL && fxType != FX_CHA &&
-            fxType != FX_NTH && fxType != FX_PRB) {
+            fxType != FX_NTH && fxType != FX_PRB && fxType != FX_REP && fxType != FX_RTO) {
             s.ts.lastColFxType[col] = fxType;
             s.ts.lastColFxValue[col] = step_fx_value(s.step, col);
         }

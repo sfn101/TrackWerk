@@ -16,6 +16,7 @@
 #include <utility>
 #include <vector>
 #include "model.h"
+#include "phrase_commands.h"
 #include "timing.h"
 #include "program.h"     // clampi / clampf
 #include "effects.h"
@@ -145,6 +146,9 @@ struct PhraseWalk {
     int64_t frameOffset = 0;      // frames scheduled so far, from `startFrame`
     int     rowsScheduled = 0;
     int     pass = 1;             // which entry of this phrase on this track this is (NTH), from 1
+    RepColumn rep[4];             // the REPs running down each column, 1-indexed
+    int     songHop = -1;         // SNG: the byte waiting for the phrase to end, or −1
+    bool    songHopSometimes = false;   // …on a row with NTH or PRB, so an export can take a jump back
     // The phrase's ramps, paired when it began (automation.h), and where each has got to.
     std::vector<RampSpec>      ramps;
     std::vector<RampLastValue> rampLast;
@@ -196,6 +200,11 @@ struct TrackState {
     int   grooveId = 0;
     int   grooveStep = 0;
     int64_t grooveCarry = 0;   // `groove_step_duration`'s remainder; a new groove starts it at 0
+    int   speed = 2;           // SPD in half-speeds (track_speed), and the frame it has left over
+    int64_t speedCarry = 0;
+    int   eucRows = 0;         // EUC: the pattern's length (0 = none running), its hits, the next row
+    uint32_t eucMask = 0;
+    int   eucAt = 0;
     // Independent of GRV resets. A live edit is latched for the entire next long/short pair.
     bool  swingShortStep = false;
     int   swingRatio = 50;
@@ -417,6 +426,21 @@ class Sequencer {
     // tempo, else the lowest. −1 = all done.
     int  next_track_to_walk(const Project& project, int lastSongRow) const;
     bool next_row_sets_tempo(const Project& project, int trackId, int lastSongRow) const;
+
+    // ── SNG ──
+    // Every track (`pending` bit N) goes to song row `row` when it reaches `frame`; row −1 ends a render.
+    struct SongJump { int64_t frame = 0; int row = 0; unsigned pending = 0; };
+    static constexpr int MAX_RENDER_JUMPS_BACK = 64;   // an export follows a sometimes-SNG this often
+    void arm_song_jump(const Project& project, int trackId);
+    bool song_jump_due(int trackId) const;
+    void take_song_jump(const Project& project, int trackId);
+    // One unit of a track's walk without the jumps (schedule_track_unit).
+    void walk_track_unit(const Project& project, int trackId, int lastSongRow, bool takeCheckpoint);
+
+    // Sixteen plain rows at this track's SPD.
+    int64_t track_bar_frames(const TrackState& ts) const;
+    // RNN and RNS: the row's note and slice become the ones drawn for this pass.
+    void draw_random_row(PhraseStep& step, uint32_t salt, const PhraseWalk& w, int trackId) const;
 
     static int clamp_track(int trackId) { return (trackId >= 0 && trackId < 8) ? trackId : 0; }
 
@@ -663,6 +687,7 @@ class Sequencer {
 
     // STEP 4: ARC configures the arpeggio; STEP 5: ARP arms or clears it, then it plays.
     void schedule_arpeggio(StepPlay& s);
+    void schedule_euclid(StepPlay& s);
 
     void schedule_arpeggio_notes(StepPlay& s);
 
@@ -780,6 +805,8 @@ class Sequencer {
     int64_t followLimit_ = -1;
     int64_t gridStep_    = 0;
     int64_t gridFrame_   = 0;
+    SongJump songJump_;
+    int renderFirstRow_ = 0, renderLastRow_ = 0, renderJumpsBack_ = 0;
     std::deque<TempoPoint> tempoPoints_;   // in frame order; the last is the tempo the walk plays at
     bool rendering_ = false;
     PlaybackMode playbackMode_ = PlaybackMode::STOPPED;

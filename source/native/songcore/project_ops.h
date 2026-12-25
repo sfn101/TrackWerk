@@ -88,13 +88,13 @@ inline void clean_unused_seq(Project& project) {
 
 struct DupCounts { int phrases = 0, chains = 0; };
 
-// PRB and NTH draw and count by the phrase's own number, so such a phrase keeps it. CHA, RND and RNL
+// PRB, NTH, RNN and RNS draw and count by the phrase's own number (EUC stays with them), so such a phrase keeps it. CHA, RND and RNL
 // draw from the track's random stream (scheduler), so they merge.
 inline bool phrase_mergeable(const Phrase& phrase) {
     bool filled = false;   // a factory phrase has nothing to free
     for (const PhraseStep& s : phrase.steps) {
         for (int slot = 1; slot <= 3; ++slot)
-            if (step_fx_type(s, slot) == FX_NTH || step_fx_type(s, slot) == FX_PRB) return false;
+            if (const int fx = step_fx_type(s, slot); fx == FX_NTH || fx == FX_PRB || fx == FX_RNN || fx == FX_RNS || fx == FX_EUC) return false;
         filled = filled || s.note != Note::EMPTY() || s.instrument != PhraseStep{}.instrument ||
                  s.volume != PhraseStep{}.volume || s.fx1Type || s.fx1Value || s.fx2Type || s.fx2Value ||
                  s.fx3Type || s.fx3Value || s.fx1Off || s.fx2Off || s.fx3Off;
@@ -162,7 +162,7 @@ inline void clean_unused_inst(Project& project) {
             const int values[3] = {step.fx1Value, step.fx2Value, step.fx3Value};
             for (int k = 0; k < 3; ++k) {
                 if (types[k] == FX_TBL) usedTables.insert(values[k] & 0xFF);
-                if (types[k] == FX_GRV) usedGrooves.insert(values[k] & 0xFF);
+                if (types[k] == FX_GRV || types[k] == FX_GGR) usedGrooves.insert(values[k] & 0xFF);
             }
         }
     }
@@ -189,7 +189,7 @@ inline void clean_unused_inst(Project& project) {
                 if (types[k] == FX_TBL) {
                     const int ref = values[k] & 0xFF;
                     if (usedTables.insert(ref).second) worklist.push_back(ref);
-                } else if (types[k] == FX_GRV) {
+                } else if (types[k] == FX_GRV || types[k] == FX_GGR) {
                     usedGrooves.insert(values[k] & 0xFF);
                 }
             }

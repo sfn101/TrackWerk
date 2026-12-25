@@ -892,6 +892,10 @@ if(PT_STUDIO_CHECK)
  add_executable(pttempo-command-check ../tests/studio/tempo_command.cpp)
  target_link_libraries(pttempo-command-check PRIVATE songcore)
  target_compile_options(pttempo-command-check PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+ # The commands of songcore/phrase_commands.h and the per-note ones that go with them.
+ add_executable(ptphrase-commands-check ../tests/studio/phrase_commands.cpp)
+ target_link_libraries(ptphrase-commands-check PRIVATE songcore)
+ target_compile_options(ptphrase-commands-check PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
  # PRB: a phrase row that plays with a chance (songcore/effects.h), the same draw on every play-through.
  add_executable(ptstep-probability-check ../tests/studio/step_probability.cpp)
  target_link_libraries(ptstep-probability-check PRIVATE songcore)

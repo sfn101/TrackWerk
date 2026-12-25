@@ -35,6 +35,7 @@ inline constexpr int FX_SEQUENCE_CODES[] = {
     songcore::FX_CHD,   // beside ARP, which moves the whole chord
     songcore::FX_CH2, songcore::FX_CH3, songcore::FX_CH4,   // chord banks 2-4
     songcore::FX_SCA,   // the track scale; SCG is in GLOBAL
+    songcore::FX_RNN, songcore::FX_RNS, songcore::FX_EUC, songcore::FX_REP, songcore::FX_RTO, songcore::FX_SPD,
 };
 
 inline constexpr int FX_INSTRUMENT_CODES[] = {
@@ -52,6 +53,7 @@ inline constexpr int FX_INSTRUMENT_CODES[] = {
 inline constexpr int FX_GLOBAL_CODES[] = {
     songcore::FX_VTR, songcore::FX_VMV, songcore::FX_EQM,
     songcore::FX_TPO,
+    songcore::FX_GGR, songcore::FX_SNG,
     songcore::FX_TIM,   // the shared delay's echo time
     songcore::FX_SCG,   // all eight tracks' scale — SCA, per track, is in SEQUENCE
     songcore::FX_AUS, songcore::FX_AUF,
@@ -361,13 +363,21 @@ inline const std::vector<std::vector<std::string>>& effect_descriptions() {
                       "nothing playing: a plain note"},
         /* 52 TPO */ {"TPO: Song tempo", "xx=BPM in hex 5A: 90 BPM", "00: SONG TEMPO",
                       "every track, till next TPO"},
-        /* 53 LPO */ {"LPO: Loop window slide", "moves the whole loop, both ends", "10=one loop 01=a 16th", "F0=back a loop  adds up"},
-        /* 54 MPG */ {"MPG: MIDI program change", "xx=program (00-7F)", "external instruments only"},
-        /* 55 MPB */ {"MPB: MIDI pitch bend", "00=down 80=centre FF=up", "how far: the instrument BEND", "external only, holds till stop"},
-        /* 56 CCA */ {"CCA: MIDI CC slot A", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC A row"},
-        /* 57 CCB */ {"CCB: MIDI CC slot B", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC B row"},
-        /* 58 CCC */ {"CCC: MIDI CC slot C", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC C row"},
-        /* 59 CCD */ {"CCD: MIDI CC slot D", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC D row"},
+        /* 53 RNN */ {"RNN: Random note", "y=how far, in semitones", "x=0 any 1 scale 2 octaves", "05: up to 5 either way"},
+        /* 54 RNS */ {"RNS: Random slice", "one of slices x to y", "03: SLICE 0 TO 3", "takes the place of SLI"},
+        /* 55 EUC */ {"EUC: Euclidean retrigger", "x hits spread over y+1 rows", "37: 3 HITS IN 8 ROWS", "till a note, OFF, KIL, EUC 00"},
+        /* 56 REP */ {"REP: Repeat down the column", "the FX at left, on each row", "below, moved by xx each time", "84: +4  7C: -4  80: the same"},
+        /* 57 RTO */ {"RTO: Where REP stops", "xx=the value REP holds at", "on the same row as the REP", "none: REP goes to 00 or FF"},
+        /* 58 SPD */ {"SPD: Track speed", "01: HALF  02: NORMAL", "04: DOUBLE SPEED", "this track, till next SPD"},
+        /* 59 GGR */ {"GGR: Groove, every track", "xx=groove (00-1F)", "GRV on all eight tracks"},
+        /* 60 SNG */ {"SNG: Song jump", "when this phrase ends, move", "xx rows past the next row", "80: next  81: +1  7F: again"},
+        /* 61 LPO */ {"LPO: Loop window slide", "moves the whole loop, both ends", "10=one loop 01=a 16th", "F0=back a loop  adds up"},
+        /* 62 MPG */ {"MPG: MIDI program change", "xx=program (00-7F)", "external instruments only"},
+        /* 63 MPB */ {"MPB: MIDI pitch bend", "00=down 80=centre FF=up", "how far: the instrument BEND", "external only, holds till stop"},
+        /* 64 CCA */ {"CCA: MIDI CC slot A", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC A row"},
+        /* 65 CCB */ {"CCB: MIDI CC slot B", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC B row"},
+        /* 66 CCC */ {"CCC: MIDI CC slot C", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC C row"},
+        /* 67 CCD */ {"CCD: MIDI CC slot D", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC D row"},
     };
     return d;
 }

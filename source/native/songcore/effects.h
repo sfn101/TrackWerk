@@ -175,6 +175,16 @@ constexpr int FX_LEG      = 0x43;
 // to the song's TEMPO. Read with GRV, before the row is timed, so CHA and RND do not act on it.
 constexpr int FX_TPO      = 0x83;
 
+// The row, column and song commands (phrase_commands.h, scheduler.cpp). Phrase only. Signed: 80 = zero.
+constexpr int FX_RNN      = 0xA1;  // RNN  xy: a random note within y of the row's; x 0 any, 1 scale, 2 octaves
+constexpr int FX_RNS      = 0xA2;  // RNS  xy: a random slice, x to y
+constexpr int FX_EUC      = 0xA3;  // EUC  xy: x hits spread over y+1 rows, looping; 00 ends it
+constexpr int FX_REP      = 0xA4;  // REP  the command at left again on the rows below, its value moved by xx
+constexpr int FX_RTO      = 0xA5;  // RTO  where the REP on this row stops
+constexpr int FX_SPD      = 0xA6;  // SPD  this track's speed: 01 half, 02 normal, 04 double
+constexpr int FX_GGR      = 0xA7;  // GGR  GRV on every track
+constexpr int FX_SNG      = 0xA8;  // SNG  at the end of this phrase the song moves signed rows past the next one
+
 inline constexpr bool prb_always(int value) { return (value & 0xFF) == 0x00 || (value & 0xFF) == 0xFF; }
 inline constexpr uint32_t prb_hash(uint32_t salt, int pass) {
     uint32_t x = salt * 0x9E3779B1u + static_cast<uint32_t>(pass) * 0x85EBCA6Bu + 0x27D4EB2Fu;
@@ -232,6 +242,8 @@ inline std::string effect_name(int code) {
         case FX_INS: return "INS"; case FX_TIM: return "TIM"; case FX_NTH: return "NTH"; case FX_PRB: return "PRB";
         case FX_CHD: return "CHD"; case FX_CH2: return "CH2"; case FX_CH3: return "CH3"; case FX_CH4: return "CH4";
         case FX_LEG: return "LEG"; case FX_TPO: return "TPO";
+        case FX_RNN: return "RNN"; case FX_RNS: return "RNS"; case FX_EUC: return "EUC"; case FX_REP: return "REP";
+        case FX_RTO: return "RTO"; case FX_SPD: return "SPD"; case FX_GGR: return "GGR"; case FX_SNG: return "SNG";
         case FX_VTR: return "VTR"; case FX_VMV: return "VMV";
         case FX_SCA: return "SCA"; case FX_SCG: return "SCG";
         case FX_AUS: return "AUS"; case FX_AUF: return "AUF";
@@ -247,7 +259,7 @@ inline constexpr int effect_value_max(int effect_type) {
     if (studio::granular::step::isFx(effect_type))
         return studio::granular::step::command(effect_type).maxByte;
     if (effect_type == FX_SCA || effect_type == FX_SCG) return 0xBF;
-    return (effect_type == FX_TBL || effect_type == FX_GRV ||
+    return (effect_type == FX_TBL || effect_type == FX_GRV || effect_type == FX_GGR ||
             effect_type == FX_EQN || effect_type == FX_EQM ||
             effect_type == FX_MPG || effect_type == FX_INS) ? 127 : 255;
 }
@@ -285,6 +297,7 @@ inline constexpr int EFFECT_TYPES[] = {
     FX_CH2, FX_CH3, FX_CH4,
     FX_LEG,
     FX_TPO,
+    FX_RNN, FX_RNS, FX_EUC, FX_REP, FX_RTO, FX_SPD, FX_GGR, FX_SNG,
     FX_LPO,
     // The MIDI commands — must stay the LAST six (asserted below)
     FX_MPG, FX_MPB, FX_CCA, FX_CCB, FX_CCC, FX_CCD,

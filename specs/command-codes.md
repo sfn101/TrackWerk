@@ -34,7 +34,8 @@ The chord editor first gave `CH2`, `CH3`, `CH4` the codes `0x41`-`0x43`, and `0x
 | `0x8C` | SLE | Smoothing for the next synth or rack command | `synth-control-commands.md` | Reserved |
 | `0x8D`-`0x8F` | | Spare for the synth commands | `synth-control-commands.md` | Reserved |
 | `0x90`-`0x9F` | P01-P16 | A synth's knob 1-16, absolute | `synth-control-commands.md` | Reserved |
-| `0xA0`-`0xA8` | VSL RNN RNS EUC REP RTO SPD GGR SNG | The general commands from ChooChooTracker, in that order | `new-phrase-commands.md` | Reserved |
+| `0xA0` | VSL | Volume slide, the first of the general commands from ChooChooTracker | `new-phrase-commands.md` | Reserved |
+| `0xA1`-`0xA8` | RNN RNS EUC REP RTO SPD GGR SNG | Those general commands, in that order | `new-phrase-commands.md` | Used |
 | `0xA9`-`0xAB` | | Free (TBX, TXH, TPN dropped) | | |
 | `0xAC`-`0xB3` | EAT EDC ESU ERL MRT MKL SEN SLP | The rest of those general commands | `new-phrase-commands.md` | Reserved |
 | `0xB4`-`0xB7` | | Spare for `new-phrase-commands.md` | | Reserved |

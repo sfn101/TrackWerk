@@ -59,6 +59,25 @@ defaults, so the command always does something audible.
 **M1A-M8A** need the eight MODs (`synth-envelopes-and-mods.md`). Until they are built, M5A-M8A do nothing and the
 FX helper says `MOD 5-8: NOT YET`.
 
+## Details settled in the build *(default, 2026-12-24)*
+
+- **RNN:** modes 3-F read as 0. In mode 2 `y` counts octaves. Mode 1 with no scale note in reach keeps the note.
+  RNN and RNS act before CHA and RND.
+- **RNS:** `x` and `y` work either way round.
+- **EUC:** `x` over the row count means every row. While RPT or ARP runs the hits are silent and still counted. It
+  doesn't start on a row whose note CHA held back.
+- **REP:** nothing to the left (FX1) = does nothing. AUS, AUF, NTH, PRB, REP and RTO are not repeated. RTO is read from
+  any column of REP's row; at the limit the command keeps repeating, held. A row NTH or PRB holds back still moves the
+  value. The ceiling is the command's own (GRV `7F`).
+- **SPD:** `00`-`01` half, `02`-`03` normal, `04` and up double.
+- **GGR:** a GRV on the same row wins on its track.
+- **SNG:** SONG playback and exports only. The jump lands when its phrase ends; other tracks' longer phrases are cut
+  there, and a track with nothing on the new row falls silent. A blank row goes on to the next written one. The earliest
+  of several jumps wins. An export ends at a jump back or out of its rows, unless the row has NTH or PRB (then up to 64
+  jumps back are followed).
+- **In a table** the commands `0xA1`-`0xA8` do nothing: a table runs in the engine, behind the rows already timed.
+- **MIDI export** leaves `0xA1`-`0xA8` out: it writes the rows as they stand.
+
 ## Controls
 
 None new. Every command is picked from PHRASE's and TABLE's command list (A+UP/DOWN on an FX type), edited with

@@ -2732,6 +2732,91 @@ is 120. `TPO 00` goes back to the song's own TEMPO. The slowest is 20 BPM (`14`)
 
 ---
 
+### RNN `XY` — Random Note
+
+Plays a random note up to `Y` away from the row's own note, drawn again on every pass of the phrase.
+
+- `X` = `0`: any semitone. `RNN 05` is up to 5 semitones either way
+- `X` = `1`: only notes of the track's scale. `RNN 1C` is anywhere within an octave, in the scale
+- `X` = `2`: octaves only, `Y` counting octaves. `RNN 21` is the note, an octave under or an octave over
+
+As with `PRB`, an export plays the same notes every time. It acts before `CHA` and `RND`, and does
+nothing on a row without a note.
+
+---
+
+### RNS `XY` — Random Slice
+
+Plays a random slice from `X` to `Y` of a sliced sample: `RNS 03` is slice 0, 1, 2 or 3. Drawn on every
+pass, and used in place of an `SLI` on the same row. It reaches slices `0` to `F`.
+
+---
+
+### EUC `XY` — Euclidean Roll
+
+Spreads `X` hits as evenly as they go over `Y`+1 rows and plays the last note on each, round and round.
+
+```
+    00    C-2 00  EUC 37   ← 3 hits in 8 rows: 0, 3, 6, then 8, 11, 14 …
+```
+
+`EUC 37` is the tresillo, `EUC 57` the cinquillo, `EUC 3F` three over a whole phrase. It goes on into the
+next phrase, until a new note, an OFF, a `KIL` or `EUC 00`. While a `RPT` or an `ARP` is running, that one
+plays and the hits stay silent.
+
+---
+
+### REP `XX` — Repeat Down the Column · RTO `XX` — Where It Stops
+
+`REP` takes the command to its left and repeats it on every empty row below in `REP`'s own column, moving its
+value each time by `XX`: `81` adds 1, `90` adds 10, `7F` takes 1 away, `80` repeats it unchanged. It ends at
+the next command in that column, or at the end of the phrase.
+
+`RTO` on the same row is the value it stops at and holds. Without one it holds at `00` or at the command's
+highest value.
+
+```
+    00    C-4 00  PAN 40  REP 90  RTO 80   ← pan 40
+    01    C-4 00  ---                      ← pan 50
+    02    C-4 00  ---                      ← pan 60 … held at 80 from row 04
+```
+
+`REP` in FX1 has nothing to its left and does nothing. `NTH`, `PRB`, `AUS`, `AUF` and `REP` itself are not
+repeated.
+
+---
+
+### SPD `XX` — Track Speed
+
+This track runs at another speed: `01` half, `02` normal, `04` double. It stays until the next `SPD` or
+until playback stops. The other tracks and the tempo do not change. Any other value is read as the nearest.
+
+---
+
+### GGR `XX` — Groove, Every Track
+
+`GRV` for all tracks at once: every track uses groove `XX` from this row on. A `GRV` on the same row
+wins for its own track.
+
+---
+
+### SNG `XX` — Song Jump
+
+When this phrase ends, the song goes somewhere other than the next row: `81` skips one row, `82` two, `7F`
+plays this row again, `7E` goes back one row. `80` is the next row, as without it. Past either end of the
+song it stops at the first or last row.
+
+- All tracks jump together, at the end of the phrase that holds the `SNG`; longer phrases are cut there.
+- A blank song row goes on to the next one with something in it.
+- With `NTH` or `PRB` on its row it jumps on some passes only: `SNG 7E` with `NTH 12` plays two rows twice.
+- It works in SONG playback and in exports, not in PHRASE, CHAIN or LIVE. An export ends at a jump that
+  would go round for ever.
+
+`REP`, `SPD`, `SNG` and the other commands from `RNN` down work in a phrase and do nothing in a table.
+The exported MIDI file has none of them.
+
+---
+
 ### AUS `XX` — Automation Start · AUF `XX` — Automation Finish
 
 `AUS` and `AUF` are a **pair**, and together they fade a parameter smoothly from one value to another

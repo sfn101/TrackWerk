@@ -116,6 +116,7 @@ struct NoteCarry {
     int     chord    = -1;                  // CHD byte from the note's own row, or -1
     int     strum    = -1;                  // ARC's mode on that row: the chord is strummed (NoteArgs)
     int64_t strumFrames = 0;
+    int     nna      = 0;                   // NNA's y from that row
 
     void set_cc(int id, float v) {
         const int s = carry_cc_slot(id);

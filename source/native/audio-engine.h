@@ -25,9 +25,11 @@
 
 // One SoundFont voice per song track (0-7) plus the preview lane (8). Defined in audio-engine.cpp.
 static const int SF_VOICE_COUNT = 9;
+// ...then the tails: a SoundFont note left ringing moves to a voice, and a MIDI channel, of its own.
+static const int SF_ALL_VOICES = SF_VOICE_COUNT + MAX_TAILS + 4;
 
 namespace fxrack { class Rack; }   // effects/instrument-rack.h
-extern SoundfontVoice sfVoices[SF_VOICE_COUNT];
+extern SoundfontVoice sfVoices[SF_ALL_VOICES];
 
 // ⚠️ A SoundFont has no size limit. What bounds a load is a check against the device's free memory
 // where memory grows (TSF_MALLOC/TSF_REALLOC, PcmSink::append, load_budget_bytes) — on Android an
@@ -54,7 +56,16 @@ public:
     studio::GranularDiskTake granularDiskTake;
     studio::Rack studioRack;
     std::atomic<int> studioCodes[256];
-    studio::Synth studioVoices[MAX_VOICES];
+    // One synth per voice. The tails' come with the chord synths (makeChordSynths): a voice past the lanes
+    // sounds only once they exist.
+    struct SynthVoices {
+        studio::Synth lane[LANE_VOICES];
+        std::unique_ptr<studio::Synth[]> tails;
+        studio::Synth& operator[](int v) { return v < LANE_VOICES ? lane[v] : tails[v - LANE_VOICES]; }
+        const studio::Synth& operator[](int v) const { return v < LANE_VOICES ? lane[v] : tails[v - LANE_VOICES]; }
+        studio::Synth* begin() { return lane; }
+        studio::Synth* end()   { return lane + LANE_VOICES; }
+    } studioVoices;
     // SETTINGS > VOICE MODE: 0 MONO, 1 POLY (a chord command gets a synth voice per note). A render is always POLY.
     // Control threads: the first POLY makes the voices, kept from then on.
     void setVoiceMode(int mode);
@@ -568,6 +579,7 @@ public:
     // ===================================
 
     void setInstrumentSendLevels(int instrId, int reverbHex, int delayHex);
+    void setInstrumentNewNoteAction(int instrId, int nna, int dup);   // NNA_*, and a TAIL_* action
 
     // ===================================
     // REVERB / DELAY SEND METHODS
@@ -665,10 +677,30 @@ public:
     bool startChord(SoundfontVoice& voice, const int* semis, int count, const int* wait);
     // The synth of chord note k (above the lowest) of a SynthChord::Voices voice.
     studio::Synth& chordSynth(const Voice& voice, int k) {
-        return chordSynths.load(std::memory_order_acquire)[(&voice - voices) * Voice::CHORD_EXTRA + k];
+        return chordSynths.load(std::memory_order_acquire)[voice.chordSlot[k]];
     }
     // The note-off, for a synth that ends its own notes.
     void releaseSynth(int v);
+
+    // Tails (engine-tails.cpp). Audio thread only.
+    // POLY sounds: chords get their voices and notes may ring on. Off = every NNA acts as CUT.
+    bool poly() const {
+        return chordSynths.load(std::memory_order_acquire) &&
+               (isOfflineRendering.load(std::memory_order_relaxed) || voiceMode.load(std::memory_order_relaxed) == 1);
+    }
+    int  nnaOf(const ScheduledNote& note) const;            // the note's own, else its instrument's
+    void retireNote(int track, int frame, int cutFrame);    // the sampler note playing here makes way
+    bool retireSoundfont(int track, int frame);             // the SoundFont one; true: it rings on as a tail
+    void cutDuplicates(const ScheduledNote& note, int frame);
+    void actOnTails(int track, int action, int frame);
+    int  extraVoicesInUse() const;                          // tails plus chord notes, against MAX_CHORD_SYNTHS
+    bool dropQuietestTail(int frame);
+    int  claimChordSynths(Voice& voice, int count);
+    void actOnTail(int v, int action, int frame);
+    void actOnTail(SoundfontVoice& sv, int action, int frame);
+    // A table's NNA x, per track, run at the next block's start: a helper core may be rendering the tail now.
+    // shortcut: up to a block (5 ms) late; a split at its frame would need the helpers to wait.
+    uint8_t tableTailAction[SONG_SAMPLE_VOICES] = {};
 
     // What one processAudioBlock call's stages share, built per block. Each ramp is a (start, end)
     // pair interpolated per sample across the block.
@@ -742,15 +774,16 @@ public:
     //
     // What a live command reaches: the sampler voice unless it is fading under the next note, and the
     // SoundFont voice while active (releasing included).
+    // Never a tail, here or below: those answer to actOnTails alone.
     template <typename F> void forEachTrackVoice(int track, F&& fn) {
         for (int v = 0; v < MAX_VOICES; v++)
-            if (voices[v].isActive && !voices[v].isFadingOut && voices[v].trackId == track) fn(voices[v]);
+            if (voices[v].isActive && !voices[v].isTail && !voices[v].isFadingOut && voices[v].trackId == track) fn(voices[v]);
         if (track >= 0 && track < SF_VOICE_COUNT && sfVoices[track].isActive) fn(sfVoices[track]);
     }
     // What a kill reaches: every sampler voice on the track, fading ones too, and its SoundFont voice.
     template <typename F> void forEachVoiceOnTrack(int track, F&& fn) {
         for (int v = 0; v < MAX_VOICES; v++)
-            if (voices[v].isActive && voices[v].trackId == track) fn(voices[v]);
+            if (voices[v].isActive && !voices[v].isTail && voices[v].trackId == track) fn(voices[v]);
         if (track >= 0 && track < SF_VOICE_COUNT) fn(sfVoices[track]);
     }
 
@@ -927,6 +960,7 @@ private:
             bool     active = false, fading = false;
             int      trackId = -1, instrId = -1, tableId = -1, note = -1, loopStart = 0, loopEnd = 0,synthCode=-1;
             bool     chordCut = false;   // Voice::chordCut
+            bool     tail = false;
             uint32_t sampleGen = 0;
             double   position  = 0.0;
             int      lanes[TABLE_LANES] = {-1, -1, -1};
@@ -941,6 +975,7 @@ private:
             int lanes[TABLE_LANES] = {-1, -1, -1};
         } tic00[SF_VOICE_COUNT][TIC00_SLOTS];
         struct Sounding { int tableId = -1; } tic00Sounding[SF_VOICE_COUNT];
+        int tails[SONG_SAMPLE_VOICES] = {};   // ringing per track, every voice type
         const Bookmark* bookmark(int trackId, int tableId) const {
             if (trackId < 0 || trackId >= SF_VOICE_COUNT || tableId < 0) return nullptr;
             for (const Bookmark& b : tic00[trackId]) if (b.tableId == tableId) return &b;
@@ -949,7 +984,7 @@ private:
         // The first sounding sampler voice on the track that is (or is not) fading; −1 for none.
         int trackVoice(int trackId, bool fadingOne) const {
             for (int v = 0; v < MAX_VOICES; v++)
-                if (sampler[v].active && sampler[v].fading == fadingOne && sampler[v].trackId == trackId) return v;
+                if (sampler[v].active && !sampler[v].tail && sampler[v].fading == fadingOne && sampler[v].trackId == trackId) return v;
             return -1;
         }
     };
@@ -1225,18 +1260,15 @@ private:
     // differ. A torn read is just other entropy.
     uint32_t noteSeedEntropy = 0x9E3779B9u;
     std::atomic<bool> isOfflineRendering{false};
-    // Every voice's three chord synths. Made once off the audio thread, never freed while the engine lives.
+    // Every lane's three chord synths, and the tails' own. Made once off the audio thread, never freed while the engine lives.
     void makeChordSynths();
     std::unique_ptr<studio::Synth[]> chordSynthPool;
     std::once_flag chordSynthsMade;
     std::atomic<studio::Synth*> chordSynths{nullptr};
     std::atomic<int> voiceMode{0};
-    // The most chord notes past the root that may sound at once, all tracks together.
-#ifdef __ANDROID__
-    static constexpr int MAX_CHORD_SYNTHS = 8;
-#else
-    static constexpr int MAX_CHORD_SYNTHS = 24;
-#endif
+    // The most chord notes past the root plus tails that may sound at once, all tracks together.
+    static constexpr int MAX_CHORD_SYNTHS = MAX_TAILS;
+    static constexpr int CHORD_SYNTHS = LANE_VOICES * Voice::CHORD_EXTRA + 9;   // the 9: ended tails still in their fade
 
     // getBlockTiming's second: summed on the audio thread, published once a second of audio is in.
     void recordBlockTiming(std::chrono::steady_clock::time_point start, int numFrames, float sampleRate);

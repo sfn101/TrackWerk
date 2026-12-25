@@ -201,6 +201,7 @@ void push_instrument_mod_eq_sends(Engine& engine, const Instrument& ins, int tem
     if (!m.anyActive) engine.clearInstrumentModulation(ins.sampleId);
     engine.setInstrumentEqSlot(ins.sampleId, ins.eqSlot);
     engine.setInstrumentSendLevels(ins.sampleId, ins.reverbSend, ins.delaySend);
+    engine.setInstrumentNewNoteAction(ins.sampleId, ins.nna, ins.dup);
 }
 
 // The sample-playback window, loop, drive/crush/downsample and filter. SoundFont and sampler

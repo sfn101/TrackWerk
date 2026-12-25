@@ -506,6 +506,8 @@ struct Instrument {
     int sfBank = 0, sfPreset = 0;
     SFOverrides sfOverrides{};
     int reverbSend = 0x00, delaySend = 0x00;
+    int nna = 0;   // its note when the next one starts: 0 CUT, 1 OFF, 2 FADE, 3 CONT
+    int dup = 0;   // the same note still ringing: 0 left alone, 1 CUT, 2 OFF, 3 FADE
     int eqSlot = -1;
     int slicingMode = 0;
     std::vector<int64_t> sliceMarkers;

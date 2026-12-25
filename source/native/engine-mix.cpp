@@ -94,6 +94,7 @@ void AudioEngine::triggerSoundfontNote(const ScheduledNote& note, int frame, int
         const float shift = (float)(note.midiNote - sv.rootNote);
         legatoPitchFx(sv, sv.legatoShift + sv.pitchOffset - shift, note);
         sv.legatoShift = shift;
+        sv.nna = nnaOf(note);
         const bool tuned = sv.tuning.on;
         sv.tuning.set(note.noteOn.tune, songcore::sounding_note(note.noteOn));
         // A CHD on the row reshapes a sounding chord, key by key; without one it moves as a whole.
@@ -105,6 +106,7 @@ void AudioEngine::triggerSoundfontNote(const ScheduledNote& note, int frame, int
     // first arm? A second one replaces the first, which never sounded.
     const bool wasSounding = sv.isActive;
     const bool firstArm    = !sv.hasArmedNote;
+    const bool ringsOn     = soundfonts[note.sfSlot].handle.load() && retireSoundfont(t, frame);
     // The instrument's ADSR override — by instrument id, since two instruments can share a handle.
     int eAtk = -1, eDec = -1, eSus = -1, eRel = -1;
     if (note.sampleId >= 0 && note.sampleId < 256) {
@@ -129,11 +131,9 @@ void AudioEngine::triggerSoundfontNote(const ScheduledNote& note, int frame, int
     trackOnsetFrame[t] = note.targetFrame;   // the authored frame: a late note still pairs with its VTR
     // Mono per track across voice types: an SF note fades a sampler note still sounding here, and
     // the sampler trigger does the reverse. Only after armNote said yes.
-    for (int v = 0; v < MAX_VOICES; v++) {
-        if (voices[v].trackId == t && voices[v].isActive && !voices[v].isFadingOut) {
-            voices[v].startFadeOut();
-        }
-    }
+    retireNote(t, frame, 0);
+    cutDuplicates(note, frame);
+    sv.nna = nnaOf(note);
     sv.isReleasingOnly = false;
     sv.resetPitchState();
     sv.detuneSemitones = note.detuneSemitones;  // after the reset
@@ -162,8 +162,8 @@ void AudioEngine::triggerSoundfontNote(const ScheduledNote& note, int frame, int
     }
     // The note this one cuts finishes through the chain it had; this one starts on a clean one.
     if (firstArm) {
-        sv.cutting = wasSounding;
-        if (wasSounding) {
+        sv.cutting = wasSounding && !ringsOn;
+        if (sv.cutting) {
             sv.cutChain = sv.chain;
             sv.cutChain.filter.snapshotCoeffs();   // it holds where the last piece left it
         }
@@ -217,11 +217,12 @@ bool AudioEngine::legatoSamplerNote(const ScheduledNote& note) {
     for (int i = 0; i < MAX_VOICES; i++) {
         Voice& v = voices[i];
         // TrackWerk: a granular voice reads its own pitch, so a LEG there plays as a plain note.
-        if (v.trackId != note.trackId || !v.holdsNote() || v.instrId != note.sampleId ||
+        if (v.trackId != note.trackId || v.isTail || !v.holdsNote() || v.instrId != note.sampleId ||
             v.playbackRate <= 0.0f || v.granularMode)
             continue;
         // The lowest note is in the rate. A CHD on the row reshapes a sounding chord, note by note;
         // without one the chord moves as a whole.
+        v.nna = nnaOf(note);
         const songcore::NoteOnPayload& on = note.noteOn;
         const bool reshape = on.chordCount > 0 && v.chordExtra > 0;
         const int  low     = reshape ? on.chord[0] : v.chordLow;
@@ -253,7 +254,7 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
     // chain can give the track a different one.
     const TableLane* liveLanes = nullptr;
     for (int v = 0; v < MAX_VOICES; v++) {
-        if (voices[v].trackId == note.trackId && voices[v].isActive && !voices[v].isFadingOut
+        if (voices[v].trackId == note.trackId && voices[v].isActive && !voices[v].isTail && !voices[v].isFadingOut
             && voices[v].tableId >= 0 && voices[v].tableId == note.tableId)
             liveLanes = voices[v].lanes;
     }
@@ -263,18 +264,27 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
     if (!haveSample) resetGranularTrack(note.trackId, frame);
 
     // Mono per track: whatever is playing here fades from the new note's own frame.
-    for (int v = 0; haveSample && v < MAX_VOICES; v++) {
-        if (voices[v].trackId == note.trackId && voices[v].isActive && !voices[v].isFadingOut) {
-            voices[v].startFadeOut(DECLICK_SAMPLES, frame);
-        }
+    if (haveSample) {
+        // …unless its NNA lets it ring on. A SoundFont note still sounding here gets a note-off either way but
+        // CONT, so its release plays out.
+        retireNote(note.trackId, frame, frame);
+        if (note.trackId >= 0 && note.trackId < SF_VOICE_COUNT && !retireSoundfont(note.trackId, frame) &&
+            sfVoices[note.trackId].isActive && !sfVoices[note.trackId].isReleasingOnly)
+            sfVoices[note.trackId].noteOffAt(frame);
+        cutDuplicates(note, frame);
     }
 
-    const int firstSlot=note.trackId==PREVIEW_LANE?SAMPLE_PREVIEW_VOICE:0;
-    const int lastSlot=note.trackId==PREVIEW_LANE?MAX_VOICES:SONG_SAMPLE_VOICES;
+    // The voices past the lanes only while something rings on, so a song of CUTs uses the slots it always did.
+    bool tails = false;
+    for (const Voice& o : voices) tails |= o.isActive && o.isTail;
+    const bool preview = note.trackId == PREVIEW_LANE;
+    const int firstSlot = preview ? SAMPLE_PREVIEW_VOICE : 0;
+    const int lastSlot  = preview ? LANE_VOICES : tails ? MAX_VOICES : SONG_SAMPLE_VOICES;
+    const auto usable = [&](int v) { return preview || v != SAMPLE_PREVIEW_VOICE; };
     // The slot: a free one first, so the faded voice's tail plays out…
     int targetSlot = -1;
     for (int v = firstSlot; v < lastSlot; v++) {
-        if (!voices[v].isActive) {
+        if (usable(v) && !voices[v].isActive) {
             targetSlot = v;
             break;
         }
@@ -283,7 +293,7 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
     // …else this track's own fading voice (trackId survives startFadeOut for this)…
     if (targetSlot == -1) {
         for (int v = firstSlot; v < lastSlot; v++) {
-            if (voices[v].trackId == note.trackId && voices[v].isFadingOut) {
+            if (usable(v) && voices[v].trackId == note.trackId && voices[v].isFadingOut) {
                 targetSlot = v;
                 break;
             }
@@ -293,7 +303,7 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
     // …else any fading voice: a ~1 ms click beats silence.
     if (targetSlot == -1) {
         for (int v = firstSlot; v < lastSlot; v++) {
-            if (voices[v].isFadingOut) {
+            if (usable(v) && voices[v].isFadingOut) {
                 targetSlot = v;
                 LOGT("⚠️ Voice pool tight: preempting fading slot %d for track %d", v, note.trackId);
                 break;
@@ -304,12 +314,6 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
     if (targetSlot != -1) {
         int v = targetSlot;
         if (haveSample) {
-            // Mono per track across voice types: an SF note still sounding here gets a note-off,
-            // so its release plays out.
-            if (note.trackId >= 0 && note.trackId < SF_VOICE_COUNT &&
-                sfVoices[note.trackId].isActive && !sfVoices[note.trackId].isReleasingOnly) {
-                sfVoices[note.trackId].noteOffAt(frame);
-            }
             float rate = note.frequency / note.baseFrequency;
             const songcore::NoteOnPayload& on = note.noteOn;
             const int chordCount = std::min<int>(on.chordCount, 1 + Voice::CHORD_EXTRA);
@@ -345,6 +349,7 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
             lyricNotesShown[note.sampleId&255].store(lyricNotes[note.sampleId&255],std::memory_order_relaxed);
             if(studioVoices[v].active())voices[v].studioTuneRatio=songcore::detune_multiplier(instrumentParams[note.sampleId].studioDetune);
             voices[v].instrId = note.sampleId;
+            voices[v].nna = nnaOf(note);
             voices[v].tuning.set(on.tune, songcore::sounding_note(on));
             startChord(voices[v], chordSemis, chordCount, strumWait);
             voices[v].sampleGen = gen;
@@ -638,7 +643,7 @@ void AudioEngine::takeQueuedWork(BlockMix& b) {
 
     // A SoundFont freed since a voice was armed: the voice lets go before anything this block can
     // reach the slot, which may by now hold a different font.
-    for (int t = 0; t < SF_VOICE_COUNT; t++) {
+    for (int t = 0; t < SF_ALL_VOICES; t++) {
         SoundfontVoice& sv = sfVoices[t];
         if (sv.sfSlot >= 0 && sv.sfGen != soundfonts[sv.sfSlot].gen.load()) sv.detach();
     }
@@ -656,6 +661,9 @@ void AudioEngine::takeQueuedWork(BlockMix& b) {
                 if (voices[i].isFadingOut) voices[i].stop();
         }
     }
+    if (!poly()) actOnTails(-1, TAIL_CUT, 0);   // VOICE MODE went to MONO, or a render ended
+    for (int t = 0; t < SONG_SAMPLE_VOICES; ++t)
+        if (tableTailAction[t]) { actOnTails(t, tableTailAction[t], 0); tableTailAction[t] = 0; }
     // A live key's bytes become records here, stamped at this block's first frame, so the drain
     // below takes them. Never during an export: a key is not part of the song.
     if (!b.offlineRender) {
@@ -769,6 +777,10 @@ void AudioEngine::applyParamUpdate(const ScheduledParamUpdate& upd, BlockMix& b)
         // A per-voice controller. ⚠️ PAN reaches only the note the track is playing; every
         // other one also reaches a SoundFont note still releasing there (forEachTrackVoice).
         case PARAM_UPDATE_VOICE_CC: {
+            if (upd.sourceId == songcore::CC_NNA) {
+                actOnTails(upd.trackId, (int)upd.value, (int)std::clamp<int64_t>(upd.targetFrame - b.startFrame, 0, b.numFrames - 1));
+                break;
+            }
             if (upd.sourceId == songcore::CC_PAN) {
                 // Glided, as a table PAN is — a pan that jumps on a sounding note clicks.
                 if (IAudioVoice* pv = findActiveVoiceForTrack(upd.trackId)) {
@@ -822,7 +834,7 @@ void AudioEngine::applyParamUpdate(const ScheduledParamUpdate& upd, BlockMix& b)
                 const int64_t sinceOnset = upd.targetFrame - trackOnsetFrame[t];
                 if (sinceOnset >= 0 && sinceOnset <= 1) {
                     for (Voice& v : voices)
-                        if (v.trackId == t && v.isActive && v.isFadingOut && !v.faderHeld) {
+                        if (v.trackId == t && v.isActive && !v.isTail && v.isFadingOut && !v.faderHeld) {
                             v.faderHeld = true;
                             v.faderHeldStart = b.trackVolStart[t];
                             v.faderHeldEnd   = b.trackVolEnd[t];
@@ -916,7 +928,7 @@ void AudioEngine::applyParamUpdate(const ScheduledParamUpdate& upd, BlockMix& b)
             for (int v = 0; v < MAX_VOICES; v++)
                 if (voices[v].isActive && !voices[v].isFadingOut && voices[v].instrId == id)
                     voiceReloadInstrument(voices[v], ip, sampleRate);
-            for (int t = 0; t < SF_VOICE_COUNT; t++)
+            for (int t = 0; t < SF_ALL_VOICES; t++)
                 if (sfVoices[t].isActive && sfVoices[t].instrId == id)
                     voiceReloadInstrument(sfVoices[t], ip, sampleRate);
             break;
@@ -944,7 +956,7 @@ void AudioEngine::applyKill(const ScheduledKill& kill, int frame) {
         // struck model (studio::synth_needs_strike) rings out like a one-shot.
         case KILL_KEY_OFF:
             for (int v = 0; v < MAX_VOICES; v++) {
-                if (!voices[v].isActive || voices[v].trackId != kill.trackId) continue;
+                if (!voices[v].isActive || voices[v].isTail || voices[v].trackId != kill.trackId) continue;
                 // A synth that ends its own notes (the SID's ADSR, a held DX gate) gets the note-off and rings
                 // out as a struck one does.
                 const bool own = studioVoices[v].active() && studioVoices[v].owns_release();
@@ -959,7 +971,7 @@ void AudioEngine::applyKill(const ScheduledKill& kill, int frame) {
         // own notes plays its release instead of the fade (the instrument's VOL release still runs with it).
         case KILL_SOFT:
             for (int v = 0; v < MAX_VOICES; v++) {
-                if (!voices[v].isActive || voices[v].trackId != kill.trackId) continue;
+                if (!voices[v].isActive || voices[v].isTail || voices[v].trackId != kill.trackId) continue;
                 if (studioVoices[v].active() && studioVoices[v].owns_release()) {
                     releaseSynth(v);
                     voices[v].releaseVolMods();   // no fade: it rings out, then decayed() frees it
@@ -999,7 +1011,7 @@ int64_t AudioEngine::mixSamplerVoice(Voice& voice, BlockMix& b, bool editLocked,
         int to = numFrames;
         if (voice.tableId >= 0) {
             to = from + processTableTick(voice, from, numFrames - from, b.sampleRate);
-            if (!voice.isFadingOut) storeTic00Cursor(voice.trackId, voice.tableId, voice.lanes);
+            if (!voice.isFadingOut && !voice.isTail) storeTic00Cursor(voice.trackId, voice.tableId, voice.lanes);
         }
         prepareSamplerPiece(voice, to - from, b.sampleRate);
         if (editLocked && voice.isActive) mixSamplerPiece(voice, b, from, to, tgt);
@@ -1043,7 +1055,7 @@ AudioEngine::VoiceTarget AudioEngine::sharedTarget(const Voice& voice, const Blo
 }
 
 void AudioEngine::setSynthHelpers(int helpers) {
-    helpers = std::clamp(helpers, 0, MAX_VOICES - 1);
+    helpers = std::clamp(helpers, 0, LANE_VOICES - 1);
     if (helpers == synthHelpers()) return;
     std::unique_ptr<pt::HelperPool> pool;
     if (helpers > 0) { pool = std::make_unique<pt::HelperPool>(); pool->start(helpers); }
@@ -1419,6 +1431,8 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
     const float volGlideFrom = voice.volGlideFrom;
     Ramp  volGlide     = voice.volGlide;
     float volRouteLast = voice.volRouteLast;
+    const bool tail    = voice.isTail;   // its level before the track fader, for dropQuietestTail
+    float tailPeak     = 0.0f;
 
     // ⚠️ SF_VOICE_COUNT, not 8: the preview lane carries a real fader. Off any track both are 1.
     const int   trackId = voice.trackId;
@@ -1606,6 +1620,8 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
             }
         }
 
+        if (tail) tailPeak = peak_hold(peak_hold(tailPeak, procL * voiceFade), procR * voiceFade);
+
         if (toReverb || toDelay) {
             if (toReverb) {
                 const float rev = revLevel.next() * gate;
@@ -1655,6 +1671,7 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
         }
     }
 
+    if (tail) voice.level = fmaxf(tailPeak, voice.level * 0.8f);
     voice.position         = ph.position;
     voice.loopingBack      = ph.loopingBack;
     if constexpr (Chord) voice.chordWait[0] = chordWait[0];
@@ -1716,9 +1733,10 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
 // chain runs per piece; the gate, the sends and the output once across the block.
 void AudioEngine::mixSoundfontVoices(BlockMix& b) {
     const int numFrames = b.numFrames;
-    for (int t = 0; t < SF_VOICE_COUNT; t++) {
-        SoundfontVoice& sv = sfVoices[t];
+    for (int i = 0; i < SF_ALL_VOICES; i++) {
+        SoundfontVoice& sv = sfVoices[i];
         if (!sv.isActive) continue;
+        const int t = sv._trackId;
         const auto sfStart = b.offlineRender ? std::chrono::steady_clock::time_point{} : std::chrono::steady_clock::now();
         struct LaneClock {   // attributes the voice's time on every way out of this iteration
             AudioEngine& e; int lane; bool on; std::chrono::steady_clock::time_point start;
@@ -1733,9 +1751,9 @@ void AudioEngine::mixSoundfontVoices(BlockMix& b) {
             int to = numFrames;
             if (sv.tableId >= 0) {
                 to = from + processTableTick(sv, from, numFrames - from, b.sampleRate);
-                storeTic00Cursor(t, sv.tableId, sv.lanes);
+                if (i < SF_VOICE_COUNT) storeTic00Cursor(t, sv.tableId, sv.lanes);
             }
-            prepareSoundfontPiece(sv, t, from, to - from, b.sampleRate);
+            prepareSoundfontPiece(sv, sv.channel, from, to - from, b.sampleRate);
             if (h) renderSoundfontPiece(sv, t, h, b, from, to);
             from = to;
         }
@@ -1744,6 +1762,8 @@ void AudioEngine::mixSoundfontVoices(BlockMix& b) {
 
         bool stopFadeDone = false;
         const float trackPeak = mixTrackBuffer(sv, t, sfBuf, b, stopFadeDone);
+        // shortcut: after the fader, unlike a sampler tail's; a pulled-down track's SoundFont tails go first.
+        if (sv.isTail) sv.level = fmaxf(trackPeak, sv.level * 0.8f);
 
         // A released note is rendered until TSF goes silent — unless an ADSR/TRIG VOL release is
         // still running: that one ends the note itself (prepareSoundfontPiece).
@@ -1757,6 +1777,8 @@ void AudioEngine::mixSoundfontVoices(BlockMix& b) {
             }
             if (!adsrReleasing) sv.hardStop();
         }
+
+        if (sv.isTail && !sv.ringing()) sv.hardStop();   // a one-shot that ran out
 
         // The stop ramp reached zero inside this block; its last samples are already in the bus.
         if (stopFadeDone) sv.hardStop();
@@ -1861,9 +1883,9 @@ void AudioEngine::renderSoundfontPiece(SoundfontVoice& sv, int t, tsf* h, const 
         // its frame: TSF steps its envelope from a render call's first frame.
         const int offAt = sv.pendingTsfOffAt;
         if (offAt > from && offAt < to) {
-            renderSoundfontKeys(sv, h, t, sfBuf, from, offAt);
+            renderSoundfontKeys(sv, h, sv.channel, sfBuf, from, offAt);
             sv.keysOff(h, sv.pendingTsfOffNote);
-            renderSoundfontKeys(sv, h, t, sfBuf, offAt, to);
+            renderSoundfontKeys(sv, h, sv.channel, sfBuf, offAt, to);
             sv.pendingTsfOffAt = -1;
         } else {
             // Due at or before this piece — or carried over at 0 from a block that did not
@@ -1872,7 +1894,7 @@ void AudioEngine::renderSoundfontPiece(SoundfontVoice& sv, int t, tsf* h, const 
                 sv.keysOff(h, sv.pendingTsfOffNote);
                 sv.pendingTsfOffAt = -1;
             }
-            renderSoundfontKeys(sv, h, t, sfBuf, from, to);
+            renderSoundfontKeys(sv, h, sv.channel, sfBuf, from, to);
         }
         applyGainRamp(sfBuf + from * 2, to - from, sv.volGainFrom, sv.volGainTo);
         faderThenChain(sv.chain, sfBuf, from, to, faderStart, faderEnd, numFrames, b.interpMode >= INTERP_CUBIC);
@@ -1884,7 +1906,7 @@ void AudioEngine::renderSoundfontPiece(SoundfontVoice& sv, int t, tsf* h, const 
         const int fadeEnd   = std::min(to, sfStart + DECLICK_SAMPLES);
         const int rampStart = std::max(from, fadeEnd - DECLICK_SAMPLES);
         const int rampLen   = fadeEnd - rampStart;
-        tsf_render_float_channel(h, t, sfBuf + from * 2, fadeEnd - from, 0 /* overwrite */);
+        tsf_render_float_channel(h, sv.channel, sfBuf + from * 2, fadeEnd - from, 0 /* overwrite */);
         // The old note keeps the gain it ended the last piece on — the new note's envelope has
         // already replaced the mods, and must not reach the note it cuts.
         applyGainRamp(sfBuf + from * 2, fadeEnd - from, sv.volGain, sv.volGain);
@@ -1904,7 +1926,7 @@ void AudioEngine::renderSoundfontPiece(SoundfontVoice& sv, int t, tsf* h, const 
         const int noteFrames = to - sfStart;
         if (noteFrames > 0) {
             float* const note = sfNoteBuf;
-            renderSoundfontKeys(sv, h, t, note, sfStart, to);
+            renderSoundfontKeys(sv, h, sv.channel, note, sfStart, to);
             applyGainRamp(note + sfStart * 2, noteFrames, sv.volGainFrom, sv.volGainTo);
             faderThenChain(sv.chain, note, sfStart, to, racked ? 1.0f : b.trackVolStart[t], racked ? 1.0f : b.trackVolEnd[t],
                            numFrames, b.interpMode >= INTERP_CUBIC);
@@ -1930,7 +1952,7 @@ void AudioEngine::mixTrackRacks(const BlockMix& b) {
             rackDlyLevel[t] = sfVoices[t].delaySend.goal;
         } else {
             for (int v = 0; v < MAX_VOICES; v++)
-                if (voices[v].isActive && !voices[v].isFadingOut && voices[v].trackId == t) {
+                if (voices[v].isActive && !voices[v].isTail && !voices[v].isFadingOut && voices[v].trackId == t) {
                     rackRevLevel[t] = voices[v].reverbSend.goal;
                     rackDlyLevel[t] = voices[v].delaySend.goal;
                 }
@@ -1969,7 +1991,7 @@ void AudioEngine::mixTrackRacks(const BlockMix& b) {
 // next block's first frame — one block late, never one block early.
 void AudioEngine::carryFadesToNextBlock() {
     for (int v = 0; v < MAX_VOICES; v++) voices[v].fadeStartFrame = 0;
-    for (int t = 0; t < SF_VOICE_COUNT; t++) {
+    for (int t = 0; t < SF_ALL_VOICES; t++) {
         sfVoices[t].stopFadeStartFrame = 0;
         if (sfVoices[t].pendingTsfOffAt > 0) sfVoices[t].pendingTsfOffAt = 0;
     }

@@ -102,6 +102,10 @@ class TraceWriter : public IMidiConsumer {
                         s += std::to_string(static_cast<int>(n.tune[i]));
                     }
                 }
+                if (n.nna) {
+                    s += " nna=";
+                    s += std::to_string(static_cast<int>(n.nna));
+                }
                 append_granular(s, n.granular);
                 break;
             }

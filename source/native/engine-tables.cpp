@@ -420,6 +420,12 @@ bool AudioEngine::processTableRow(V& voice, const TableRow (&rows)[16], const Ta
 
     auto processEffect = [&](uint8_t fxType, uint8_t fxValue) {
         switch (fxType) {
+            case FX_NNA: {
+                const int track = voice.getTrackId(), action = fxValue >> 4;
+                if (!voice.isTail && track >= 0 && track < SONG_SAMPLE_VOICES && action < TAIL_ACTION_COUNT && action)
+                    tableTailAction[track] = (uint8_t)action;
+                break;
+            }
             case FX_KILL:
                 if (fxValue == 0x00) {
                     voiceCut(voice, atFrame);
@@ -747,7 +753,7 @@ void AudioEngine::loadTable(int tableId, const uint8_t* rowData) {
 // TIC00 table outlives its voices), a fading voice last.
 static int findTrackVoice(Voice* voices, int trackId, bool fading) {
     for (int v = 0; v < MAX_VOICES; v++)
-        if (voices[v].isActive && voices[v].isFadingOut == fading && voices[v].trackId == trackId) return v;
+        if (voices[v].isActive && !voices[v].isTail && voices[v].isFadingOut == fading && voices[v].trackId == trackId) return v;
     return -1;
 }
 
@@ -795,7 +801,9 @@ void AudioEngine::publishVoiceView() {
         d.loopStart = src.actualLoopStart;
         d.loopEnd   = src.actualLoopEnd;
         d.sampleGen = src.sampleGen;
-        d.synthCode=studioVoices[i].code();
+        d.tail      = src.isActive && src.isTail;
+        if (d.tail && src.trackId >= 0 && src.trackId < SONG_SAMPLE_VOICES) v.tails[src.trackId]++;
+        if (i < LANE_VOICES || src.isActive) d.synthCode = studioVoices[i].code();
         d.chordCut  = src.chordCut;
         d.position  = src.position;
         lanesOf(src.lanes, d.lanes);
@@ -817,6 +825,8 @@ void AudioEngine::publishVoiceView() {
                 v.tic00[t][s].lanes[l] = c.active[l] ? laneMarker(c.row[l], c.lastProcessed[l]) : -1;
         }
     }
+    for (int t = SF_VOICE_COUNT; t < SF_ALL_VOICES; ++t)
+        if (sfVoices[t].isActive && sfVoices[t].isTail && sfVoices[t]._trackId < SONG_SAMPLE_VOICES) v.tails[sfVoices[t]._trackId]++;
     voiceViewPublisher.publish(v);
 }
 
@@ -824,7 +834,7 @@ AudioEngine::ModProgress AudioEngine::getModProgress(int instrId, int slot) {
     if (instrId < 0 || slot < 0 || slot >= 4) return {};
     const VoiceView& v = voiceView();
     for (int i = 0; i < MAX_VOICES; i++)
-        if (v.sampler[i].active && !v.sampler[i].fading && v.sampler[i].instrId == instrId) return v.samplerMods[i][slot];
+        if (v.sampler[i].active && !v.sampler[i].tail && !v.sampler[i].fading && v.sampler[i].instrId == instrId) return v.samplerMods[i][slot];
     for (int t = 0; t < SF_VOICE_COUNT; t++)
         if (v.sf[t].active && v.sf[t].instrId == instrId) return v.sfMods[t][slot];
     return {};

@@ -1576,6 +1576,7 @@ void Sequencer::schedule_step_note(StepPlay& s) {
     carry.vibSpeed = vibratoSpeed;
     carry.vibDepth = vibratoDepth;
     carry.chord = params.chordValue.value_or(-1);
+    carry.nna   = nna_note(params.nnaValue.value_or(0));
     // An ARC right of the CHD strums it: its mode is the order, its speed the tics between notes, and
     // speed 0 no strum.
     if (carry.chord >= 0 && params.strumValue.has_value() && (*params.strumValue & 0x0F) > 0) {
@@ -1619,6 +1620,7 @@ void Sequencer::schedule_step_note(StepPlay& s) {
     a.pslOff = pslInitialOffset; a.pslDur = pslDuration; a.pbnRate = pbnRate;
     a.vibSpd = vibratoSpeed; a.vibDep = vibratoDepth;
     a.chord = carry.chord;
+    a.nna   = carry.nna;
     a.strum = carry.strum; a.strumFrames = carry.strumFrames;
     a.legato = params.legatoTicks.value_or(-1);
     a.granular = params.granular;
@@ -1690,6 +1692,9 @@ void Sequencer::emit_step_fx(StepPlay& s) {
     // LPO sends the AUTHORED byte (the engine decodes it).
     if (params.loopSlideValue.has_value())
         router_.cc(voiceFxFrame, trackId, CC_LOOP_SLIDE, (*params.loopSlideValue & 0xFF) / 255.0f);
+    // On the note's own frame: the engine runs it before the note, so the one it replaces is not touched.
+    if (const int tails = nna_tails(params.nnaValue.value_or(0)))
+        router_.cc(s.effectiveTargetFrame, trackId, CC_NNA, static_cast<float>(tails));
     for (int i = 0; i < NOTE_CMD_COUNT; ++i)
         if (params.noteCmds & (1u << i))
             router_.cc(voiceFxFrame, trackId, NOTE_CMD_FIRST + i, params.noteCmd[i] / 255.0f);
@@ -2072,6 +2077,7 @@ void Sequencer::emit_retrigger(NoteArgs a, const Note& note, int trackId, TrackS
     a.vibSpd  = v.vibSpeed;
     a.vibDep  = v.vibDepth;
     a.chord   = v.chord;
+    a.nna     = v.nna;
     if (strum) { a.strum = v.strum; a.strumFrames = v.strumFrames; }
     emit_note(a, note, ts);
     reapply_voice(a.frame, trackId, v);

@@ -562,6 +562,10 @@ add_library(pt-ui STATIC
         ui/themes/theme_tiles_pages.cpp
         ui/themes/desktop_kit.cpp
         ui/themes/theme_transit.cpp
+        ui/themes/transit_draw.cpp
+        ui/themes/transit_screens.cpp
+        ui/themes/transit_pages.cpp
+        ui/themes/transit_studio.cpp
         ui/themes/theme_registry.cpp
         ui/clipboard.cpp
         ui/input_dispatcher.cpp

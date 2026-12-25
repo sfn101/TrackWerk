@@ -15,6 +15,8 @@
 
 namespace pt::ui {
 
+struct AppState;
+
 enum class ThemeKind { LINE = 0, TILES, FIELD, POCKET, DESKTOP, TRANSIT };
 inline constexpr int THEME_COUNT = 6;
 inline constexpr int LOOK_OLD = 6;   // settings.look: the earlier themes (ui/theme.h), kept for now
@@ -200,6 +202,17 @@ public:
     // Filled blocks (a groove's steps, a reverb's tail, a spectrum), and a piano keyboard.
     virtual void blocks(Canvas& c, const DxLook& l, const std::vector<DxBlock>& b, const Rect& r, int track) const = 0;
     virtual void keyboard(Canvas& c, const DxLook& l, const std::vector<DxPianoKey>& keys, const Rect& r, int track) const = 0;
+    // The shared screens' outline, and the small tabs of a page (their height, 0 = the shared ones).
+    virtual void outline(Canvas& c, const DxLook&, const Rect& r, Argb line) const { c.stroke_rect(r.x, r.y, r.w, r.h, line); }
+    virtual Argb bar_fill(const DxLook&, Argb fill) const { return fill; }   // a shared list's cursor bar
+    virtual int  page_tabs(Canvas&, const DxLook&, const std::vector<std::string>&, int, int, int, int, Argb) const { return 0; }
+
+    // The XY pad: the finger's place at `x`, `y`, 8 px inside `r`.
+    virtual void pad(Canvas& c, const DxLook& l, const Rect& r, int x, int y, int track) const;
+
+    // The wave in the title line, the theme's own way; false: the shared scope draws it.
+    virtual bool scope(Canvas&, const DxLook&, const Rect&, const float*, int, Argb) const { return false; }
+
     // Over SONG's cell that is sounding, drawn after the cell itself.
     virtual void play_mark(Canvas& c, const DxLook& l, int x, int y, int w, int h) const = 0;
     // The tracker pages' grid: row pitch, cell height, and the gap from the column heads to the first row.
@@ -221,6 +234,8 @@ public:
     virtual bool own_parts() const { return false; }
     // The cursor on its way to its new cell (layout.cpp, apply_glide): where it is now, `fade` 1 to 0.3. false = the shared bar.
     virtual bool cursor_trail(Canvas&, const DxLook&, int, int, int, int, float) const { return false; }
+    // The theme's own light over a value that was just edited, `a` strong; false = the shared one.
+    virtual bool edit_flash(Canvas&, const DxLook&, int, int, int, int, float) const { return false; }
     // Under the start-up and idle pictures; what they draw is clipped to the rect it gives back.
     virtual Rect backdrop(Canvas& c, const DxLook& l) const { c.fill_rect(0, 0, DESIGN_W, DESIGN_H, l.pal.ground); return {0, 0, DESIGN_W, DESIGN_H}; }
     // A filled box on a shared page: a cell, a track's bar, a card in the list.

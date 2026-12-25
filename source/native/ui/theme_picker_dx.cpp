@@ -83,7 +83,7 @@ void draw_cards(const Dx& d, const AppState& s, const Rect& r) {
         const int nw = d.text(theme_name(static_cast<ThemeKind>(k)), x + 8, y + H - NAME + 5, ink, 18);
         const std::string mark = nw + d.width("IN USE") + 24 <= w ? "IN USE" : "ON";   // wide letters: the short word
         if (on) d.text(mark, x + w - 8 - d.width(mark), y + H - NAME + 8, ink);
-        if (s.themePicker.row == PICK_THEME && (on || (s.settings.look == LOOK_OLD && k == 0))) c.stroke_rect(x - 3, y - 3, w + 6, H + 6, ground_ink(l.pal));
+        if (s.themePicker.row == PICK_THEME && (on || (s.settings.look == LOOK_OLD && k == 0))) d.p.outline(c, l, {x - 3, y - 3, w + 6, H + 6}, ground_ink(l.pal));
     }
 }
 
@@ -140,7 +140,8 @@ void draw_colors(const Dx& d, const AppState& s, const Rect& r) {
             const bool on = cur && e.colorColumn == ch;
             const std::string hex = hex2(static_cast<int>(v[i] >> (16 - 8 * ch) & 0xFF));
             const int x = r.x + 164 + ch * 44;
-            if (on) c.fill_rect(x - 4, y, d.width(hex, 18) + 8, 21, mark);
+            if (on && l.kind == ThemeKind::TRANSIT) d.p.box(c, l, x - 4, y, d.width(hex, 18) + 8, 21, mark);
+            else if (on) c.fill_rect(x - 4, y, d.width(hex, 18) + 8, 21, mark);
             d.text(hex, x, y + 3, on ? l.pal.ground : mark, 18);
         }
     }

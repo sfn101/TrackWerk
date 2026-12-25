@@ -135,7 +135,10 @@ void TrackerLayout::apply_glide(Canvas& c, const AppState& s) {
     flashVersion_ = s.projectVersion;
     if (flashUntil_ > now) {
         const float p = float(now - flashStart_) / float(kFlashMs);
-        c.fill_rect(mark.x, mark.y, mark.w, mark.h, with_alpha(s.theme.textValue, .38f * (1.f - p) * (1.f - p)));
+        const float a = .38f * (1.f - p) * (1.f - p);
+        const DxLook l = make_look(s.settings);
+        if (s.settings.look == LOOK_OLD || !theme_parts(l.kind).edit_flash(c, l, mark.x, mark.y, mark.w, mark.h, a))
+            c.fill_rect(mark.x, mark.y, mark.w, mark.h, with_alpha(s.theme.textValue, a));
     }
     const auto same = [](const Canvas::Rect& a, const Canvas::Rect& b) {
         return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;
@@ -372,7 +375,9 @@ void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
             t.vizWave = look.track(std::max(0, pointer_track(s)));
             t.rowCursor = t.textTitle;
             if (s.currentScreen == ScreenType::VISUALIZER) draw_visualizer_screen(c, s, at, t);
-            else draw_scope_strip(c, s, {at.x, at.y, at.w, at.h, true}, t);
+            else if (s.theme.visualizerType != VisualizerType::SCOPE || phrase_overview_visible(s) ||
+                     !theme_parts(look.kind).scope(c, look, at, s.waveform, WAVEFORM_SIZE, t.vizWave))
+                draw_scope_strip(c, s, {at.x, at.y, at.w, at.h, true}, t);
             stripDrawn_ = true;
         }
         std::string head, notes;

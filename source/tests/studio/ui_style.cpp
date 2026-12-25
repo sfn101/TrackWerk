@@ -1,6 +1,6 @@
 // ptui-style-check: the interface's one look (specs/ui-redesign.md). Draws every tracker screen and every
 // dialog with a filled song, in 4:3 and 16:9. Portable, no assert.
-// usage: ptui-style-check <demo song> [picture folder]
+// usage: ptui-style-check <demo song> [picture folder] [only screens, "" = all] [theme number, 0 = LINE]
 #include "songcore/project_io.h"
 #include "ui/key_bar.h"
 #include "ui/layout.h"
@@ -633,12 +633,12 @@ std::vector<Shot> dx_shots() {
 std::string look_name(int look) { return std::array{"LINE", "TILES", "FIELD", "POCKET", "DESKTOP", "TRANSIT"}[size_t(look)]; }
 
 int main(int argc, char** argv) {
-    if (argc < 2) { std::puts("usage: ptui-style-check <demo song> [picture folder] [only the screens starting with this,or this] [only this look: 0 LINE, 1 TILES, 3 POCKET, 4 DESKTOP]"); return 2; }
+    if (argc < 2) { std::puts("usage: ptui-style-check <demo song> [picture folder] [only the screens starting with this,or this] [only this look: 0 LINE, 1 TILES, 3 POCKET, 4 DESKTOP, 5 TRANSIT]"); return 2; }
     const std::string only = argc > 3 ? "," + std::string(argv[3]) + "," : "";   // while working on a screen
     const auto wanted = [&](const std::string& name) {
         for (size_t i = 0; i + 1 < only.size(); i = only.find(',', i + 1))
             if (const std::string start = only.substr(i + 1, only.find(',', i + 1) - i - 1); name.rfind(start, 0) == 0) return true;
-        return only.empty();
+        return only.size() < 2;
     };
     std::ifstream file(argv[1], std::ios::binary);
     const auto json = nlohmann::json::parse(file, nullptr, false);
@@ -745,7 +745,7 @@ int main(int argc, char** argv) {
             }
     }
 
-    for (const int look : {3, 4}) {   // POCKET and DESKTOP move: the cursor and the playing row are on their way at 40 ms, there at 300 ms, and still with Motion OFF.
+    for (const int look : {3, 4, 5}) {   // POCKET, DESKTOP and TRANSIT move: the cursor and the playing row are on their way at 40 ms, there at 300 ms, and still with Motion OFF.
         auto project = song;
         AppState s;
         s.project = &project;
@@ -767,7 +767,7 @@ int main(int argc, char** argv) {
             at(layout, *c, 1000, 2);
             at(layout, *c, 1100, 3);
             const auto moving = at(layout, *c, 1140, 3);
-            if (motion && argc > 2) write_bmp(std::filesystem::path(argv[2]) / (look == 3 ? "pocket-motion.bmp" : "desktop-motion.bmp"), *c);
+            if (motion && argc > 2) write_bmp(std::filesystem::path(argv[2]) / (look == 3 ? "pocket-motion.bmp" : look == 4 ? "desktop-motion.bmp" : "transit-motion.bmp"), *c);
             const auto there = at(layout, *c, 1400, 3), settled = at(still, *c2, 1400, 3);
             check(there == settled, who + "the cursor and the playing row come to rest");
             check((moving != there) == (motion != 0), who + (motion ? "the cursor and the playing row move" : "nothing moves with Motion OFF"));
@@ -828,6 +828,7 @@ int main(int argc, char** argv) {
                         const int tsp[8] = {0, 5, -5, 12, -12, 3, 48, -48};
                         for (int i = 0; i < 8; ++i) project.chains[size_t(s.currentChain)].transposeValues[size_t(i)] = tsp[i];
                         auto& steps = project.phrases[size_t(s.currentPhrase)].steps;
+                        steps[2].note = songcore::Note{1, 4};   // the marked cell of phrase-marks
                         for (int i = 0; i < 16; i += 3) {
                             steps[size_t(i)].fx1Type = songcore::FX_LAT; steps[size_t(i)].fx1Value = 0x40 + i;
                             steps[size_t(i + 1) % 16].fx3Type = songcore::FX_LAT; steps[size_t(i + 1) % 16].fx3Value = 0xA0 + i;
@@ -885,14 +886,14 @@ int main(int argc, char** argv) {
                     check_line(log, *canvas, where, make_look(s.settings).pal.empty);
                     if (pal == 0) for (const auto& mark : log) if (mark.text.size() > 2 && mark.text.compare(mark.text.size() - 2, 2, "..") == 0) ++cut[shot.name + ": " + mark.text + (wide ? " wide" : "")];
                     if (argc > 2 && (pal == 0 || pal == look))
-                        write_bmp(std::filesystem::path(argv[2]) / ((look == 4 ? "desktop-" : look == 3 ? "pocket-" : look == 1 ? "tiles-" : "line-") + std::string(palette_at(pal).name) + (side == 1 ? "-left-" : "-right-") + shot.name + (wide ? "-wide" : "-43") + ".bmp"), *canvas);
+                        write_bmp(std::filesystem::path(argv[2]) / ((look == 5 ? "transit-" : look == 4 ? "desktop-" : look == 3 ? "pocket-" : look == 1 ? "tiles-" : "line-") + std::string(palette_at(pal).name) + (side == 1 ? "-left-" : "-right-") + shot.name + (wide ? "-wide" : "-43") + ".bmp"), *canvas);
                 }
     }
     // Every synth's own names and values: each tab and part, on one dark and one light palette.
     int sheets = 0;
     for (const int look : looks)
     for (const int pal : {0, 4})
-        for (int model = 0; model < studio::kMaxModels && only.empty(); ++model) {
+        for (int model = 0; model < studio::kMaxModels && only.size() < 2; ++model) {
             if (model >= 128 && !studio::folder_synth(model)) continue;
             set_design_width(pal != 0);
             auto project = song;
@@ -925,7 +926,7 @@ int main(int argc, char** argv) {
                 for (size_t part = 0; part < (int(tab) == sheet.partTab ? sheet.parts.size() : 1); ++part, studio_sheet_part(s, 1)) draw(" " + sheet.tabs[tab] + " " + std::to_string(part));
         }
     for (const auto& [text, times] : cut) std::printf("cut  %s  x%d\n", text.c_str(), times);
-    check(sheets > 1000 || !only.empty(), "every synth's Studio pages were drawn");
+    check(sheets > 1000 || only.size() > 1, "every synth's Studio pages were drawn");
     set_design_width(false);
     std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures ? 1 : 0;

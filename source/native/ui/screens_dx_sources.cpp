@@ -21,7 +21,7 @@ struct Page {
 void pair_row(const Page& p, const std::string& name, const std::string& value, const std::string& note, int x, int y, int w, bool cursor, bool current, bool loud) {
     const DxLook& l = p.l;
     const int h = l.px(36), pad = l.px(10), nw = note.empty() ? 0 : p.v.p.text_width(l, note, 12) + l.px(12);
-    const Argb bar = l.track(p.v.tint), first = cursor ? l.ink_on(bar) : loud ? p.v.ink() : l.label_ink(), second = cursor ? first : loud ? l.label_ink() : p.v.ink();
+    const Argb bar = cursor ? p.v.p.bar_fill(l, l.track(p.v.tint)) : l.track(p.v.tint), first = cursor ? l.ink_on(bar) : loud ? p.v.ink() : l.label_ink(), second = cursor ? first : loud ? l.label_ink() : p.v.ink();
     if (cursor) {
         p.v.p.box(p.v.c, l, x, y, w, h, bar);
         p.v.c.mark_focus(x, y, w, h);

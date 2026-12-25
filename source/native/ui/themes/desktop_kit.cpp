@@ -32,6 +32,10 @@ Argb Desk::mix(Argb a, Argb b, float f) {
     return 0xFF000000u | ch(16) | ch(8) | ch(0);
 }
 Argb Desk::on(Argb fill, Argb wanted) const { return contrast_ratio(wanted, fill) >= 4.5f ? wanted : l.ink_on(fill); }
+Argb Desk::marked(int track) const {
+    const Argb fill = mix(tk(track), bg, .45f);
+    return contrast_ratio(on(fill, ink), fill) >= 3.1f ? fill : mix(tk(track), bg, .75f);
+}
 
 void Desk::vg(int x, int y, int w, int h, Argb a, Argb b) const {
     for (int i = 0; i < h; ++i) r(x, y + i, w, 1, mix(a, b, float(i) / float(std::max(1, h - 1))));

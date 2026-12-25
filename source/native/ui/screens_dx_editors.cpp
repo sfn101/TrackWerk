@@ -205,7 +205,7 @@ void draw_chord(Canvas& c, const AppState& s, const DxLook& l, const ThemeParts&
         const bool filled = k < static_cast<int>(ch.notes.size());
         const int v = filled ? ch.notes[static_cast<size_t>(k)] : 0, ny = y + k * pg.px(26);
         pg.control("NOTE " + std::to_string(k + 1), filled ? interval(v) : "--", r.x, ny, w, on(CHORD_NOTE_ROW + k));
-        if (filled) pg.note(songcore::chord_interval_name(v), r.x + pg.px(84), ny + pg.px(7), w - pg.px(140));
+        if (filled) pg.d.text(songcore::chord_interval_name(v), r.x + pg.px(84), ny + pg.px(7), l.kind == ThemeKind::TRANSIT ? l.pal.label : l.label_ink());   // TRANSIT: on the row's pill
     }
     if (ch.notes.size() > 4) pg.note("+" + std::to_string(ch.notes.size() - 4) + " MORE NOT PLAYED", x2, y + 3 * pg.px(26) + pg.px(7), w);
     pg.control("VOICING", songcore::chord_layout_name(s.chordVoicing), x2, y, w, on(CHORD_VOICING_ROW));

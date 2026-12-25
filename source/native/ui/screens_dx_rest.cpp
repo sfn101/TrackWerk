@@ -126,7 +126,7 @@ void draw_perform_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeP
         const auto& slot = song.perform[size_t(i)];
         const int x = r.x + (i % 4) * (w + gap), y = r.y + (i / 4) * (h + gap), ix = x + 10, iw = w - 20;
         const bool here = i == state.cursor, off = slot.type == Type::MUTE && perform_group_muted(song, i);
-        const Argb fill = here ? l.track(0) : l.pal.panel, ink = here ? l.ink_on(fill) : l.pal.text;
+        const Argb fill = here ? p.bar_fill(l, l.track(0)) : l.pal.panel, ink = here ? l.ink_on(fill) : l.pal.text;
         const Argb soft = here ? ink : l.pal.label, bare = here ? with_alpha(ink, .25f) : l.pal.ground;
         p.box(c, l, x, y, w, h, fill);
         if (here) c.mark_focus(x, y, w, h);
@@ -231,9 +231,10 @@ void draw_sample_range_dx(Canvas& c, const AppState& s) {
     int y = bar + 40;
     for (int i = 0; i < 7; ++i, y += 28) {
         const bool here = v.row == i;
-        if (here) d.p.box(c, l, r.x, y, r.w, 24, l.track(0)), c.mark_focus(r.x, y, r.w, 24);
-        dx_label(d, rows[i].first, r.x + 10, y, 180, 24, here ? l.ink_on(l.track(0)) : l.label_ink());
-        dx_label(d, rows[i].second, r.x + 210, y, r.w - 220, 24, here ? l.ink_on(l.track(0)) : d.ink());
+        const Argb fill = d.p.bar_fill(l, l.track(0)), on = l.ink_on(fill);
+        if (here) d.p.box(c, l, r.x, y, r.w, 24, fill), c.mark_focus(r.x, y, r.w, 24);
+        dx_label(d, rows[i].first, r.x + 10, y, 180, 24, here ? on : l.label_ink());
+        dx_label(d, rows[i].second, r.x + 210, y, r.w - 220, 24, here ? on : d.ink());
     }
     const std::string note = !v.message.empty() ? v.message : "THE EDITOR TAKES UP TO " + time(v.maxImportFrames) + " HERE";
     y = 428;
@@ -299,7 +300,10 @@ static void lanes(const Dx& d, int top, int h, uint64_t ms, float shown) {
             const uint32_t roll = (uint32_t(n) * 2654435761u ^ uint32_t(t + 1) * 40503u * 977u) >> 13 & 15u;
             if (roll > 6) continue;
             const int x = int(int64_t(i) * cell - slid % cell), w = std::min(x + int(cell * (1 + roll % 3)) - 6, right) - std::max(x, 0);
-            if (w > 0) d.c.fill_rect(std::max(x, 0), top + t * pitch, w, pitch - 6, roll % 2 ? d.l.track(t) : d.l.pal.panel);
+            if (w <= 0) continue;
+            const Argb fill = roll % 2 ? d.l.track(t) : d.l.pal.panel;
+            if (d.l.kind == ThemeKind::TRANSIT) d.p.box(d.c, d.l, std::max(x, 0), top + t * pitch, w, pitch - 6, fill);   // pieces of line, round at both ends
+            else d.c.fill_rect(std::max(x, 0), top + t * pitch, w, pitch - 6, fill);
         }
     }
 }

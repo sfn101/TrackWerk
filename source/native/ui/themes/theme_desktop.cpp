@@ -101,7 +101,7 @@ public:
         Argb q = st == CellState::DIM || st == CellState::SOFT ? k.soft : k.ink;
         if (st == CellState::CURSOR) { k.bev(x, y, w, h, k.ink, true); q = k.bg; }
         if (st == CellState::HOLLOW) c.stroke_rect(x, y, w, h, k.dim);
-        if (st == CellState::SELECTED) k.r(x, y, w, h, Desk::mix(k.tk(track), k.bg, .45f));
+        if (st == CellState::SELECTED) { const Argb sel = k.marked(track); k.r(x, y, w, h, sel); q = k.on(sel, q); }
         if (st == CellState::PLAYING) k.r(x, y + h - 2, w, 3, k.ink);
         if (dashes(s)) { k.r(x + w / 2 - 4, y + h / 2 - 1, 8, 2, st == CellState::CURSOR ? k.bg : k.dim); return; }
         const int n = Desk::vw(s);
@@ -113,16 +113,16 @@ public:
                 CellState ns, CellState vs, int track) const override {
         const Desk k(c, l);
         const bool none = ns == CellState::EMPTY || vs == CellState::EMPTY || dashes(name);
-        const Argb sel = Desk::mix(k.tk(std::max(0, track)), k.bg, .45f);
+        const Argb sel = k.marked(std::max(0, track));
         const bool nc = ns == CellState::CURSOR, vc = vs == CellState::CURSOR;
         const int px = x - 3, pw = 38, vx = x + pw + 1;
         if (nc) k.bev(px, y, pw, h, k.ink, true);
         else if (!none) k.bev(px, y, pw, h, ns == CellState::SELECTED ? sel : Desk::sh(k.bg, -.05f));
         if (none) { k.r(px + pw / 2 - 4, y + h / 2 - 1, 8, 2, nc ? k.bg : k.dim); if (vc) { k.bev(vx - 3, y, 30, h, k.ink, true); k.r(vx + 8, y + h / 2 - 1, 8, 2, k.bg); } return; }
-        k.tc(name, px, pw, y + (h - 12) / 2, nc ? k.bg : k.ink);
+        k.tc(name, px, pw, y + (h - 12) / 2, nc ? k.bg : ns == CellState::SELECTED ? k.on(sel, k.ink) : k.ink);
         if (vc) k.bev(vx - 3, y, std::min(30, x + w - vx + 3), h, k.ink, true);
         else if (vs == CellState::SELECTED) k.r(vx - 3, y, std::min(30, x + w - vx + 3), h, sel);
-        k.v(value, vx, y, h, vc ? k.bg : vs == CellState::SOFT ? k.soft : k.ink);
+        k.v(value, vx, y, h, vc ? k.bg : vs == CellState::SELECTED ? k.on(sel, k.ink) : vs == CellState::SOFT ? k.soft : k.ink);
     }
 
     void side_view(Canvas& c, const DxLook& l, const std::string& title, int x, int y, int w, int h) const override {

@@ -140,9 +140,9 @@ void punch_page(const StudioPage& v) {
     for (int i = 0; i < studio::kPunchPads; ++i) {
         const int id = studio::punch_id(bank, i), x = v.x + (i % 4) * (w + gap), y = l.px(130) + (i / 4) * (h + gap);
         const bool here = i == held, on = here && s.studioAUsed;
-        const Argb fill = on ? l.track(v.tint) : l.pal.panel, ink = on ? l.ink_on(fill) : l.pal.text;
+        const Argb fill = on ? v.p.bar_fill(l, l.track(v.tint)) : l.pal.panel, ink = on ? l.ink_on(fill) : l.pal.text;
         v.p.box(v.c, l, x, y, w, h, fill);
-        if (here) for (int k = 0; k < l.px(3); ++k) v.c.stroke_rect(x + k, y + k, w - 2 * k, h - 2 * k, l.track(v.tint));
+        if (here) for (int k = 0; k < l.px(3); ++k) v.p.outline(v.c, l, {x + k, y + k, w - 2 * k, h - 2 * k}, l.track(v.tint));
         v.lines(studio::punch_name(id), x + l.px(10), y + l.px(11), w - l.px(20), 2, ink);
         brand::punch_gesture(v.c, bank, id, x + l.px(10), y + l.px(46), w - l.px(20), l.px(50), on, ink);
         if (on) v.p.text(v.c, l, "HELD", x + l.px(10), y + h - l.px(18), ink, 12);

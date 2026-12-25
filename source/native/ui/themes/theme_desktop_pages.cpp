@@ -113,9 +113,9 @@ void chain_rows(const Page& p, const songcore::Chain& ch, int nx, int track, boo
         p.ref(id, cx, cw, y, H, track, state(1), true, phrase_empty(s, id));
         const CellState ts = state(2);
         if (ts == CellState::CURSOR) k.bev(tx - 5, y, 34, H, k.ink, true);
-        else if (ts == CellState::SELECTED) k.r(tx - 5, y, 34, H, Desk::mix(k.tk(track), k.bg, .45f));
+        else if (ts == CellState::SELECTED) k.r(tx - 5, y, 34, H, k.marked(track));
         if (id < 0) { p.none(tx, 24, y, H, ts == CellState::CURSOR); continue; }
-        k.v(hex2(t & 0xFF), tx, y, H, ts == CellState::CURSOR ? k.bg : t ? k.ink : k.soft);
+        k.v(hex2(t & 0xFF), tx, y, H, ts == CellState::CURSOR ? k.bg : ts == CellState::SELECTED ? k.on(k.marked(track), k.ink) : t ? k.ink : k.soft);
         if (!t) { k.r(ax - 3, y + 10, 7, 3, k.soft); continue; }
         const int len = std::min(t > 0 ? 44 : 38, std::abs(t) * 3);
         const std::string word = (t > 0 ? "+" : "") + std::to_string(t);
@@ -205,7 +205,7 @@ void phrase(Canvas& c, const DxLook& l, const AppState& s) {
     const Desk& k = p.k;
     const songcore::Phrase& ph = s.project->phrases[size_t(s.currentPhrase)];
     const int o = k.win_x() - 118, track = std::max(0, pointer_track(s));   // the drawing has the taskbar at the left
-    const Argb alt = Desk::mix(k.bg, k.ink, .06f), sel = Desk::mix(k.tk(track), k.bg, .45f);
+    const Argb alt = Desk::mix(k.bg, k.ink, .06f), sel = k.marked(track);
     std::string voice;   // the instrument at the cursor, or the last one above it
     for (int i = 0; i <= s.cursorRow && i < int(ph.steps.size()); ++i)
         if (const int n = ph.steps[size_t(i)].instrument; ph.steps[size_t(i)].note.pitch != -1 && n >= 0 && n < int(s.project->instruments.size()))
@@ -234,15 +234,18 @@ void phrase(Canvas& c, const DxLook& l, const AppState& s) {
             else if (cs == CellState::SELECTED) k.r(x, y, w, 24, sel);
             return cs == CellState::CURSOR;
         };
+        const auto ink = [&](int col, bool cur, Argb wanted) {
+            return cur ? k.bg : dx_cell_state(s, i, col, false, false, false) == CellState::SELECTED ? k.on(sel, wanted) : wanted;
+        };
         const auto dash = [&](int x, bool cur) { k.r(x, y + 11, 6, 2, cur ? k.bg : k.dim); };
         const int n0 = o + EDGE[0], v0 = o + EDGE[1], i0 = o + EDGE[2];
         const bool nc = cell(1, n0, 53), vc = cell(2, v0, 37), ic = cell(3, i0, 37), off = songcore::note_is_off(st.note);
         if (on) {
             if (!nc && !off) k.r(n0 + 2, y + 5, 5, 14, k.tk(track));
-            k.v(songcore::note_name(st.note), n0 + 10, y, 22, nc ? k.bg : k.ink);
-            style::tune_mark(c, songcore::phrase_note_cents(*s.project, ph, i), n0 + 45, y + 8, nc ? k.bg : k.soft);
-            if (!off || vc) k.m(hex2(st.volume), v0 + 6, y + 2, vc ? k.bg : k.ink);
-            if (!off || ic) k.m(hex2(st.instrument), i0 + 6, y + 2, ic ? k.bg : k.soft);
+            k.v(songcore::note_name(st.note), n0 + 10, y, 22, ink(1, nc, k.ink));
+            style::tune_mark(c, songcore::phrase_note_cents(*s.project, ph, i), n0 + 45, y + 8, ink(1, nc, k.soft));
+            if (!off || vc) k.m(hex2(st.volume), v0 + 6, y + 2, ink(2, vc, k.ink));
+            if (!off || ic) k.m(hex2(st.instrument), i0 + 6, y + 2, ink(3, ic, k.soft));
         } else {
             dash(n0 + 25, nc);
             if (vc) dash(v0 + 16, true);
@@ -254,7 +257,7 @@ void phrase(Canvas& c, const DxLook& l, const AppState& s) {
             if (!fx_type(st, f)) { dash(x + 16, cn); if (cv) dash(x + 50, true); continue; }
             if (!cn) k.bev(x + 1, y + 2, 36, 20, Desk::sh(k.bg, -.05f));
             k.tc(songcore::effect_name(fx_type(st, f)), x + 1, 36, y + 5, cn ? k.bg : k.ink);
-            k.m(hex2(fx_value(st, f)), x + 41, y + 2, cv ? k.bg : k.ink);
+            k.m(hex2(fx_value(st, f)), x + 41, y + 2, ink(5 + 2 * f, cv, k.ink));
         }
     }
     if (!l.wide) return;

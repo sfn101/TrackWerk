@@ -1175,6 +1175,8 @@ if(PT_STUDIO_CHECK OR PT_SAFETY_CHECK)
  # Scale tuning: every sound source measured, exact chords, SMOOTH, MIDI bends, files.
  add_executable(ptscale-tuning-check ../tests/studio/scale_tuning.cpp)
  target_link_libraries(ptscale-tuning-check PRIVATE pt-ui)
+ target_include_directories(ptscale-tuning-check PRIVATE vendor/mutable)
+ target_compile_definitions(ptscale-tuning-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
 # It reads the preview notes from the tree's content/Preview/Chords.
 target_compile_definitions(ptchord-editor-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
  # DX7, the Studio's folder synth on MSFA (studio/synths/dx7/): renders, kept voices, save and load.

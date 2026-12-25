@@ -8,6 +8,7 @@
 #include "ui/navigation.h"
 #include "ui/screens_dx_parts.h"
 #include "ui/song_pointer.h"
+#include "ui/style.h"
 
 namespace pt::ui {
 
@@ -219,7 +220,7 @@ void draw_phrase(DxScreen& x) {
         x.p.row_label(x.c, l, hex1(i), pc.labX, y, pc.labW, i % 4 == 0, i == s.cursorRow, playing, true);
         x.p.cell(x.c, l, on ? songcore::note_name(st.note) : "---", pc.nx, y, pc.nw, x.cellH, state(1, !on, false), track);
         style::tune_mark(x.c, songcore::phrase_note_cents(*s.project, ph, i), pc.nx + pc.nw - 9, y + x.cellH / 2 - 4,
-                         i == s.cursorRow && s.cursorColumn == 1 ? l.pal.bg : l.pal.label);
+                         i == s.cursorRow && s.cursorColumn == 1 ? l.pal.ground : l.pal.label);
         x.p.level_cell(x.c, l, on ? hex2(st.volume) : "--", pc.vx, y, pc.vw, x.cellH, state(2, !on, st.volume == lastVol), track,
                        float(st.volume) / 127.f);
         x.p.cell(x.c, l, on ? hex2(st.instrument) : "--", pc.ix, y, pc.iw, x.cellH, state(3, !on, true), track);

@@ -16,6 +16,7 @@
 #include "ui/modules/oscilloscope.h"
 #include "ui/parts_dx.h"
 #include "ui/song_pointer.h"
+#include "ui/style.h"
 #include "ui/sound_browser.h"
 #include "ui/studio.h"
 #include "ui/studio_sheet.h"

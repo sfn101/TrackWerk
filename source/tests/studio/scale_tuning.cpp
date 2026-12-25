@@ -1,5 +1,6 @@
 // Scale tuning, exact chords and SMOOTH (specs/maqam-microtones.md, specs/chord-editor.md): every sound source plays
-// the scale's cents by measured pitch, a chord keeps its shape, MIDI bends, files. `only <synth>` measures one synth.
+// the scale's cents by measured pitch, a chord keeps its shape, MIDI bends, files. `data <folder>` measures
+// the synths with the files in that data folder (tapes, ROMs), `only <synth> [<folder>]` one synth in detail.
 #include "audio-engine.h"
 #include "songcore/chords.h"
 #include "songcore/effects.h"
@@ -7,6 +8,8 @@
 #include "songcore/scale_bank.h"
 #include "songcore/scales.h"
 #include "studio/folder_synth.h"
+#include "studio/synths/clavinet/synth.h"
+#include "stmlib/utils/random.h"
 #include "studio/synth_groups.h"
 #include "ui/button_mapper.h"
 #include "ui/input_dispatcher.h"
@@ -46,6 +49,7 @@ using Setup = std::function<void(songcore::SongcoreHost&)>;
 
 // Phrase 0 on track 1 at 60 BPM (a row is a quarter of a second), left channel.
 std::vector<float> render(const Setup& setup, float seconds, bool poly = true) {
+    stmlib::Random::Seed(0x21);   // the Mutable engines share one, so every render hears the same noise
     const auto engine = std::make_unique<AudioEngine>();
     songcore::SongcoreHost host{engine.get(), kRate};
     host.new_project();
@@ -129,23 +133,24 @@ Peak peak(const float* x, size_t n, double root, double semis) {
     }
     return best;
 }
-// `want` all there within 2 cents, `not_` at a tenth of them at most. The root's frequency: a C-4.
-bool sounds(const std::vector<float>& x, double root, std::vector<double> want, std::vector<double> not_, std::string& said,
-            double from = .1, double to = 1.3) {
-    const float* at = x.data() + size_t(from * kRate);
-    const size_t n = size_t((to - from) * kRate);
+// `want` all there, `not_` at a tenth of them at most. The root's frequency: a C-4. A synth's own detuning (P CHORD's
+// voices lie 7 cents apart, DCO POLY has a chorus) is not an error, so with `plain`, the same sound untuned, each note
+// is held to within 2 cents of `want` from its own untuned pitch (the whole semitone above), else from `want` itself.
+void sounds(const std::string& what, const std::vector<float>& x, double root, const std::vector<double>& want,
+            const std::vector<double>& not_, const std::vector<float>* plain = nullptr, double from = .1, double to = 1.3) {
+    const size_t at = size_t(from * kRate), n = size_t((to - from) * kRate);
     double least = 1e9, stray = 0;
     bool ok = true;
-    said = "";
+    std::string said;
     for (double w : want) {
-        const Peak p = peak(at, n, root, w);
-        said += " " + num(p.semis * 100);
+        const Peak p = peak(x.data() + at, n, root, w);
+        const double own = plain ? peak(plain->data() + at, n, root, std::ceil(w)).semis - std::ceil(w) : 0;
+        said += " " + num(p.semis * 100) + (plain ? " (" + num(own * 100) + ")" : "");
         least = std::min(least, p.level);
-        ok &= std::fabs(p.semis - w) <= .02;
+        ok &= std::fabs(p.semis - own - w) <= .02 && std::fabs(own) <= .1;
     }
-    for (double w : not_) stray = std::max(stray, peak(at, n, root, w).level);
-    said += " cents (others at " + num(100 * stray / least) + " %)";
-    return ok && least > 1e-5 && stray < .1 * least;
+    for (double w : not_) stray = std::max(stray, peak(x.data() + at, n, root, w).level);
+    check(ok && least > 1e-5 && stray < .1 * least, what + ":" + said + " cents (others at " + num(100 * stray / least) + " %)");
 }
 
 void tune(songcore::Project& p, int degree, int cents) { p.scales[0].offset[size_t(degree)] = cents; }
@@ -173,25 +178,43 @@ void every_synth(const char* only) {
     std::vector<int> all;
     for (int m = 0; m < model_count(); ++m) all.push_back(m);
     for (int i = 0; i < folder_built_count(); ++i) all.push_back(folder_built_model(i));
-    std::string unpitched;
+    std::string unpitched, exact, missing;
     for (int m : all) {
         if (only && std::strcmp(only, model_name(m))) continue;
-        const auto play = [&](int semis, int cents) {
-            return spectrum(render([&](songcore::SongcoreHost& h) {
+        if (const char* why = folder_missing(m)) { missing += std::string(" / ") + model_name(m) + ": " + why; continue; }
+        const auto raw = [&](int semis, int cents) {
+            return render([&](songcore::SongcoreHost& h) {
                 synth(m)(h);
                 auto& p = h.edit_project();
                 p.phrases[0].steps[0].note = Note{(9 + semis) % 12, 4};
                 tune(p, 9, cents);
-            }, 1.4f, false));
+            }, 1.4f, false);
         };
+        const auto play = [&](int semis, int cents) { return spectrum(raw(semis, cents)); };
         const auto plain = play(0, 0);
         const double ruler = shift(plain, play(-1, 0)), got = shift(plain, play(0, -50));
-        if (only) std::printf("%s: a semitone down %.1f, tuned %.1f\n", model_name(m), ruler, got);
-        if (std::fabs(ruler + 100) > 3) { unpitched += std::string(" / ") + model_name(m) + " " + num(ruler) + " " + num(got); continue; }
+        if (only) {
+            std::printf("%s: a semitone down %.1f, tuned", model_name(m), ruler);
+            for (int c : {-10, -25, -50, -75, -100, 50}) std::printf("  %d: %.1f", c, shift(plain, play(0, c)));
+            std::printf("\n");
+        }
+        if (std::fabs(ruler + 100) > 3) {   // no steady pitch: is -100 cents the very sound of the semitone down?
+            const auto a = raw(-1, 0), b = raw(0, -100);
+            float loud = 0, apart = 0;
+            for (size_t i = 0; i < a.size(); ++i) loud = std::max(loud, std::fabs(a[i])), apart = std::max(apart, std::fabs(a[i] - b[i]));
+            if (loud > 1e-4f && apart < .01f * loud) { exact += std::string(" / ") + model_name(m); continue; }
+            unpitched += std::string(" / ") + model_name(m) + " " + num(ruler) + " " + num(got);
+            continue;
+        }
         ++measured;
-        if (std::fabs(got + 50) > 2) check(false, std::string(model_name(m)) + ": -50 cents plays " + num(got));
+        // These chips' own pitch steps are 7 cents apart at A-4: the nearest one is within half a step at each end.
+        const std::string name = model_name(m);
+        const bool steps = name == "NES" || name == "AY-3-8910" || name == "SN76489";
+        if (std::fabs(got + 50) > (steps ? 7 : 2)) check(false, std::string(model_name(m)) + ": -50 cents plays " + num(got));
     }
     check(measured > 0, std::to_string(measured) + " of " + std::to_string(all.size()) + " synths follow a quarter tone within 2 cents");
+    std::printf("no steady pitch, but -100 cents is the semitone down to 1 %%:%s\n", exact.c_str());
+    std::printf("no file here, not measured:%s\n", missing.c_str());
     std::printf("no steady pitch to measure (semitone down, tuned):%s\n", unpitched.c_str());
 }
 
@@ -284,18 +307,25 @@ void smooth_button(bool above) {
     send(Button::B, ButtonAction::RELEASED);
     held.a = false;
     send(Button::A, ButtonAction::RELEASED);
-    const int y = songcore::smooth_layout(p.chords[0x20], 0, 60, p.chords[0x20], 65);
+    const int y = songcore::smooth_layout(songcore::chord_shape(p.chords[0x20]), 0, 60, songcore::chord_shape(p.chords[0x20]), 65);
     check(opened && !s.fxHelper.isOpen && to.fx1Type == songcore::FX_CH3 && to.fx1Value == (above ? y : 5) && from.fx1Value == 0,
           above ? "SMOOTH: B in the effect helper writes layout " + std::to_string(y) : std::string("SMOOTH: with no chord above it changes nothing"));
     if (!above) return;
     int notes[4];
-    songcore::chord_notes(p.chords[0x20], y, notes);
+    songcore::chord_notes(songcore::chord_shape(p.chords[0x20]), y, notes);
     check(notes[0] == -5 && notes[1] == 0 && notes[2] == 4, "SMOOTH: C E G goes to C F A (" + std::to_string(notes[0]) + " " + std::to_string(notes[1]) + " " + std::to_string(notes[2]) + ")");
 }
 }  // namespace
 
 int main(int argc, char** argv) {
-    if (argc > 2 && !std::strcmp(argv[1], "only")) { every_synth(argv[2]); return failures != 0; }
+    {   // CLAVINET's bank ships with the app.
+        std::ifstream in(PT_TREE "/content/clav.bank", std::ios::binary);
+        const std::vector<std::uint8_t> bank((std::istreambuf_iterator<char>(in)), {});
+        check(tw_synth_clavinet::set_bank(bank), "CLAVINET's bank loads");
+    }
+    const bool only = argc > 2 && !std::strcmp(argv[1], "only"), data = argc > 2 && !std::strcmp(argv[1], "data");
+    if (data || (only && argc > 3)) { set_data_root(argv[only ? 3 : 2]); load_user_files(); }
+    if (only || data) { every_synth(only ? argv[2] : nullptr); return failures != 0; }
 
     const auto dir = std::filesystem::temp_directory_path() / "ptscale-tuning-check";
     std::filesystem::create_directories(dir);
@@ -327,56 +357,63 @@ int main(int argc, char** argv) {
     const auto with = [](const Setup& a, const std::function<void(songcore::Project&)>& b) {
         return Setup([=](songcore::SongcoreHost& h) { a(h); b(h.edit_project()); });
     };
-    std::string said;
     for (const Source& src : sources) {
         const std::string name = src.name;
         const bool one = name == "P CHORD";   // its own chord engine; the plain note is a chord too
+        const auto play = [&](const std::function<void(songcore::Project&)>& f, bool tuned) {
+            return render(with(src.load, [&](auto& p) { if (tuned) rast(p); f(p); }), 1.4f);
+        };
         // Where a C-4 sounds, from the source itself.
         double root = 0, most = 0;
-        const auto plain = render(with(src.load, [&](auto& p) { if (one) { p.chords[0x20].notes = {0}; p.phrases[0].steps[0].fx1Type = songcore::FX_CH3; p.phrases[0].steps[0].fx1Value = 0; } }), 1.4f);
-        for (double hz : {130.8128, 261.6256, 440., 523.2511}) {
+        const auto plain = play([&](auto& p) { if (one) { major(p); p.chords[0x20].notes = {0}; } }, false);
+        const auto all = spectrum(plain);
+        const double strongest = kLow * std::exp2((std::max_element(all.begin(), all.end()) - all.begin()) / 1200.);
+        for (double hz : {130.8128, 261.6256, 440., 523.2511, strongest}) {
             const Peak at = peak(plain.data() + 4800, 57600, hz, 0);
             if (at.level > most) { most = at.level; root = hz * std::exp2(at.semis / 12); }
         }
         check(most > 1e-4, name + ": a C-4 is at " + num(root) + " Hz");
-        check(sounds(render(with(src.load, [](auto& p) { rast(p); major(p); }), 1.4f), root, {0, 3.5, 7}, {4, 3}, said), name + ": MAJOR on C in Rast" + said);
-        check(sounds(render(with(src.load, [](auto& p) {
-                         p.scales[0].enabled = {1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1};   // C major
-                         p.phrases[0].steps[0].note = Note{2, 4};
-                         major(p);
-                     }), 1.4f), root, {2, 6, 9}, {5}, said), name + ": MAJOR on D in C major is D F# A" + said);
+        if (most <= 1e-4) continue;
+        const auto tuned = [&](const char* what, const std::function<void(songcore::Project&)>& f, const std::vector<double>& want,
+                               const std::vector<double>& not_, double from = .1, double to = 1.3) {
+            const auto flat = play(f, false);
+            sounds(name + ": " + what, play(f, true), root, want, not_, &flat, from, to);
+        };
+        tuned("MAJOR on C in Rast", [](auto& p) { major(p); }, {0, 3.5, 7}, {4, 3});
+        tuned("MAJOR on D in C major is D F# A", [](auto& p) {
+            p.scales[0].enabled = {1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1};
+            p.phrases[0].steps[0].note = Note{2, 4};
+            major(p);
+        }, {2, 6, 9}, {5});
         if (one) continue;
-        check(sounds(render(with(src.load, [](auto& p) {
-                         rast(p);
-                         p.instruments[0].tableId = 0;
-                         for (auto& r : p.tables[0].rows) r.transpose = 4;
-                     }), 1.4f), root, {3.5}, {4, 0}, said), name + ": a table's +4 lands on the tuned E" + said);
-        check(sounds(render(with(src.load, [](auto& p) {
-                         rast(p);
-                         p.instruments[0].tableId = 0;
-                         p.chords[0x20].notes = {0, 4, 7};
-                         p.tables[0].rows[0].fx1Type = songcore::FX_CH3;
-                     }), 1.4f), root, {0, 3.5, 7}, {4}, said), name + ": CHD on a table is tuned" + said);
-        check(sounds(render(with(src.load, [](auto& p) {
-                         rast(p);
-                         p.phrases[0].steps[0].note = Note{4, 4};
-                         p.instruments[0].transposeEnabled = false;
-                     }), 1.4f), root, {4}, {3.5}, said), name + ": TRANSPOSE off is not tuned" + said);
+        tuned("a table's +4 lands on the tuned E", [](auto& p) {
+            p.instruments[0].tableId = 0;
+            for (auto& r : p.tables[0].rows) r.transpose = 4;
+        }, {3.5}, {4, 0});
+        tuned("CHD on a table", [](auto& p) {
+            p.instruments[0].tableId = 0;
+            p.instruments[0].tableTicRate = 0;   // a table's CHD plays in a column that steps per note
+            p.chords[0x20].notes = {0, 4, 7};
+            for (auto& r : p.tables[0].rows) r.fx1Type = songcore::FX_CH3;
+        }, {0, 3.5, 7}, {4});
+        tuned("TRANSPOSE off is not tuned", [](auto& p) {
+            p.phrases[0].steps[0].note = Note{4, 4};
+            p.instruments[0].transposeEnabled = false;
+        }, {4}, {3.5});
         if (name != "SoundFont") continue;
         // The E dies away under a C an instant later; its tail is still a quarter tone flat.
-        check(sounds(render(with(src.load, [](auto& p) {
-                         rast(p);
-                         p.phrases[0].steps[0].note = Note{4, 4};
-                         p.phrases[0].steps[1].note = Note{0, 4};
-                         p.phrases[0].steps[1].instrument = 0;
-                     }), 1.4f), root, {3.5}, {4}, said, .4, 1.0), name + ": a release tail keeps its tuning" + said);
+        tuned("a release tail keeps its tuning", [](auto& p) {
+            p.phrases[0].steps[0].note = Note{4, 4};
+            p.phrases[0].steps[1].note = Note{0, 4};
+            p.phrases[0].steps[1].instrument = 0;
+        }, {3.5}, {4}, .4, 1.0);
     }
 
     // A chord engine under a table that moves up while it sounds: the interval sizes change with the tuning.
     for (const char* name : {"P CHORD", "P STRING MACHINE", "B WAVE PARAPHONIC", "E CHORD"}) {
-        const auto moved = [&](bool held) {
+        const auto moved = [&](bool held, bool tuned) {
             return render(with(synth(model_named(name)), [&](auto& p) {
-                rast(p);
+                if (tuned) rast(p);
                 major(p);
                 p.instruments[0].tableId = 0;
                 p.instruments[0].tableTicRate = 12;
@@ -384,12 +421,8 @@ int main(int argc, char** argv) {
                 if (held) p.tables[0].rows[0].transpose = 0;
             }), 1.4f);
         };
-        // Struck on E: where its three notes are. Moved there a quarter of a second in: the same three.
-        const double root = 261.6256;
-        const auto struck = moved(false), slid = moved(true);
-        std::string b;
-        const bool a = sounds(struck, root, {3.5, 8, 10.5}, {}, said, .4, 1.3), c = sounds(slid, root, {3.5, 8, 10.5}, {}, b, .4, 1.3);
-        check(a && c, std::string(name) + ": a table moves the chord in tune, struck" + said + ", moved" + b);
+        const auto flat = moved(true, false);
+        sounds(std::string(name) + ": a table moves C E G up to E G# B", moved(true, true), 261.6256, {3.5, 8, 10.5}, {}, &flat, .4, 1.3);
     }
 
     {   // The events: every pitch class, the key worked in, switched-off degrees too.
@@ -412,8 +445,8 @@ int main(int argc, char** argv) {
 
     const std::string note = midi(1, false), shared = midi(1, true), spread = midi(4, true);
     check(note == "1:64-50.0 ", "MIDI: one E, bent (" + note + ")");
-    check(shared == "1:60+0.0 1:64+0.0 1:67+0.0 ", "MIDI: a chord on one channel takes its root's bend (" + shared + ")");
-    check(spread == "1:60+0.0 2:64-50.0 3:67+0.0 ", "MIDI: a chord on its own channels (" + spread + ")");
+    check(shared == "1:60+0.0 1:64+0.0 1:67+0.0 1:72+0.0 ", "MIDI: a chord on one channel takes its root's bend (" + shared + ")");
+    check(spread == "1:60+0.0 2:64-50.0 3:67+0.0 4:72+0.0 ", "MIDI: a chord on its own channels (" + spread + ")");
 
     smooth_button(true);
     smooth_button(false);

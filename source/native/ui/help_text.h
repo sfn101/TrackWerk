@@ -1169,6 +1169,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "A+↑/↓ opens the command list",
       "Keep A held and move to browse",
       "Let go of A to pick one",
+      "B there on a CHD: SMOOTH layout",
       "A on --- repeats the last one",
       "A+B clears the command",
       "R+B switches it off and on",
@@ -3542,7 +3543,9 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"Lays the chord out as CHD y",
       "does: root, inversions, drop-2,",
       "drop-3 or spread. START plays",
-      "it. Nothing is saved."},
+      "it. Nothing is saved. In a song",
+      "SMOOTH picks it: hold A on the",
+      "CHD in PHRASE, press ↑, then B."},
      {"A+←/→ picks the voicing",
       "START plays the chord"}},
     /* CHORD_KEYS */

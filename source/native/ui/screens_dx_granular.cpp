@@ -67,7 +67,7 @@ void wave(const StudioPage& v, int y) {
 
     const Span all{double(snap.firstFrame), double(snap.endFrame), v.x, v.w}, view{double(g.waveformFirst), double(g.waveformEnd), v.x, v.w};
     const double position = all.first + std::clamp(g.parameters.position, 0.f, 1.f) * (all.end - all.first - 1.);
-    const Argb forward = part_ink(0, 6), back = part_ink(5, 6);
+    const Argb forward = part_ink(l, 0, 6), back = part_ink(l, 5, 6);
     const auto grain_ink = [&](const studio::granular::GrainSnapshot& at) { return at.signedReadIncrement < 0. ? back : forward; };
     const auto shown = [&](const studio::granular::GrainSnapshot& at) {
         return at.active && all.has(at.sourceFrame) && std::isfinite(at.signedReadIncrement) && std::isfinite(at.window) && std::isfinite(at.pan);

@@ -491,7 +491,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "B+←/→ track beside (NAV SONG)",
       "B+↑/↓ song row (NAV SONG)",
       "B+←/→ chain, ↑/↓ 16 (NAV POOL)",
-      "SELECT+←/→ top: Audio / Melody",
+      "SELECT+←/→ top: Melody / Audio",
       "R+→ opens the phrase you are on",
       "R+← goes back to SONG",
       "R+↑/↓ PROJECT / MIXER",
@@ -1963,7 +1963,8 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
     /* SET_SKIN */
     {"SKIN: the button artwork", "How the on-screen buttons", "look in portrait.",
      {"How the on-screen buttons look",
-      "in portrait."},
+      "in portrait. CLASSIC look only:",
+      "a theme colours them itself."},
      {"A+D-PAD picks a skin"}},
     /* SET_SCALING */
     {"SCALING: how pixels are drawn", "SHARP fills the screen and", "stays crisp.",

@@ -49,13 +49,13 @@ FirstBeatText first_beat_text(FirstBeatStep step) {
             return {"1/10  A chain into the song", "The SONG plays chains. Put one in the first row.",
                     "A on the first row of track 1"};
         case FirstBeatStep::CHAIN_PHRASE:
-            return {"2/10  A phrase into the chain", "A chain plays phrases. Open it and put one in.",
+            return {"2/10  A phrase in the chain", "A chain plays phrases. Open it and put one in.",
                     "Hold R, press Right. Then A on the first row"};
         case FirstBeatStep::GO_PHRASE:
             return {"3/10  Open the phrase", "A phrase holds the notes: 16 steps, top to bottom.",
                     "Hold R, press Right"};
         case FirstBeatStep::SOUND:
-            return {"4/10  Give instrument 00 a sound", "INSTRUMENT: down to STUDIO >, A. Down to APPLY, A.",
+            return {"4/10  A sound for inst 00", "INSTRUMENT: down to STUDIO >, A. Down to APPLY, A.",
                     "Hold R, press Right. In Studio B goes back"};
         case FirstBeatStep::NOTES:
             return {"5/10  Write four notes", "Back on PHRASE, put notes in the NOTE column.",

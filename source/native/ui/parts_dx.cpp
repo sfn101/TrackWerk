@@ -1,6 +1,7 @@
 #include "ui/parts_dx.h"
 
 #include <algorithm>
+#include <sstream>
 #include <utility>
 
 #include "ui/helpers.h"
@@ -55,6 +56,24 @@ void dx_label(const Dx& d, const std::string& s, int x, int y, int w, int h, Arg
     if (t.empty()) return;
     const int tw = d.width(t, size);
     d.text(t, x + (align == 0 ? 0 : align == 1 ? (w - tw) / 2 : w - tw), y + (h - (size < 15 ? 10 : 15) * d.l.size) / 2, ink, size);
+}
+
+Argb red_on(Argb under) {
+    for (Argb red : {0xFFFF5A5Au, 0xFFE0303Au, 0xFFB0101Eu, 0xFF7A0010u})
+        if (contrast_ratio(red, under) >= 4.5f) return red;
+    return contrast_ratio(0xFFFFFFFFu, under) >= 4.5f ? 0xFFFFFFFFu : 0xFF000000u;
+}
+
+std::vector<std::string> dx_wrap(const ThemeParts& p, const DxLook& l, const std::string& s, int w) {
+    std::vector<std::string> lines;
+    std::istringstream words(s);
+    std::string word, at;
+    while (words >> word) {
+        if (!at.empty() && p.text_width(l, at + " " + word, 12) > w) lines.push_back(std::exchange(at, {}));
+        at += (at.empty() ? "" : " ") + word;
+    }
+    if (!at.empty()) lines.push_back(at);
+    return lines;
 }
 
 void dx_button(const Dx& d, const std::string& s, int x, int y, int w, int h, bool cursor, Argb fill) {

@@ -677,7 +677,7 @@ std::string studio_synth_control_value(const AppState& s,int i,int page){
  if(kind(s,page)==1)return studio::synth_param_value(s.studioModel,extra_index(s,i,page),s.studioDraft.studioSynthParams[extra_index(s,i,page)],s.studioDraft.studioSynthParams.data());
  if(kind(s,page)==2&&i==0){const char* n[]={"Off","Low pass","High pass","Band pass","Ladder","Korg 35","Notch"};return n[filter_index(s.studioDraft)];}
  if(kind(s,page)==3&&i==1){if(std::abs(v-128)<=1)return "Center";return std::to_string(std::abs(v-128)*100/128)+(v<128?" % L":" % R");}
- if(kind(s,page)==3&&i==2){char out[32];std::snprintf(out,sizeof(out),"%+.1f cents",1200*std::log2(songcore::detune_multiplier(v)));return out;}
+ if(kind(s,page)==3&&i==2){const double cents=1200*std::log2(songcore::detune_multiplier(v));char out[32];std::snprintf(out,sizeof(out),std::fabs(cents)>=100?"%+.0f cents":"%+.1f cents",cents);return out;}
  if(kind(s,page)==4){if(!envelope(s.studioDraft))return std::any_of(s.studioDraft.modSlots.begin(),s.studioDraft.modSlots.end(),[](const auto& m){return m.type==songcore::ModType::NONE;})?"Off":"No free slot";if(i!=2)return std::to_string(v)+" ticks";}
  return percent(v);
 }

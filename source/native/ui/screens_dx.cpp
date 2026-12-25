@@ -67,6 +67,8 @@ void draw_song(DxScreen& x) {
         }
     }
     scroll_tabs(x, first, SONG_ROWS, l.px(490));
+    const Rect strip = x.c.strip_mark();   // it ends before the tab above the grid
+    x.c.mark_strip({strip.x, strip.y, x.r.x + l.px(490 - 64) - strip.x, strip.h});
     if (!l.wide) return;
     // Wide: the chain under the cursor, beside the grid.
     const int px = x.r.x + l.px(544), track = std::clamp(s.cursorColumn - 1, 0, 7);
@@ -118,7 +120,9 @@ void draw_chain(DxScreen& x) {
     const int px = x.r.x + l.px(282), right = x.r.x + x.r.w - l.px(6);
     const int c0 = px + l.px(l.wide ? 28 : 36), c1 = px + l.px(l.wide ? 90 : 108), c2 = px + l.px(l.wide ? 134 : 168), f0 = px + l.px(184);
     const int pitch = (x.r.x + x.r.w - f0) / FX;
-    x.p.side_view(x.c, l, any ? "PHRASE " + hex2(ref) : "PHRASE --", px, x.r.y, right - px, l.px(376));
+    // Its title line holds the top strip, so the phrase's number heads the row numbers.
+    x.p.side_view(x.c, l, "", px, x.r.y, right - px, l.px(376));
+    x.p.column_head(x.c, l, any ? hex2(ref) : "--", px, x.r.y, 0, -1, true);
     x.p.column_head(x.c, l, "NOTE", c0, x.r.y, 0, -1, false);
     x.p.column_head(x.c, l, l.wide ? "VL" : "VOL", c1, x.r.y, 0, -1, false);
     x.p.column_head(x.c, l, "IN", c2, x.r.y, 0, -1, false);
@@ -200,6 +204,11 @@ bool draw_screen_dx(Canvas& c, const AppState& s) {
     if (sc == ScreenType::INSTRUMENT) return draw_instrument_dx(c, s, l, p), true;
     if (sc == ScreenType::TABLE) return draw_table_dx(c, s, l, p), true;
     if (sc == ScreenType::MIXER) return draw_mixer_dx(c, s, l, p), true;
+    if (sc == ScreenType::PERFORM) return draw_perform_dx(c, s, l, p), true;
+    if (sc == ScreenType::VISUALIZER) {   // the page; the layout draws the picture into the marked room
+        const Rect r = p.frame(c, l, "VISUALIZER", -1, sidebar_info(s, -1));
+        return c.mark_strip(r), true;
+    }
     if (sc != ScreenType::SONG && sc != ScreenType::CHAIN && sc != ScreenType::PHRASE) return false;
     const int screen = sc == ScreenType::SONG ? 0 : sc == ScreenType::CHAIN ? 1 : 2;
     const char* name = sc == ScreenType::SONG ? "SONG" : sc == ScreenType::CHAIN ? "CHAIN" : "PHRASE";

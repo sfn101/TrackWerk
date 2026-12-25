@@ -253,6 +253,24 @@ void check_line(const std::vector<Canvas::TextMark>& log, const Canvas& canvas, 
     }
 }
 
+// Nothing old left (specs/themes.md, Tests): the same screen in two palettes that share no colour. A pixel that is the
+// same in both was not coloured by the theme; a text or box the theme did not draw is the old drawing code.
+// `from`: the first row that counts; the picker's pictures show the other themes in their own palettes.
+void check_themed(const Canvas& a, const Canvas& b, const std::vector<Canvas::TextMark>& log, const std::string& where, int from) {
+    int same = 0, x0 = DESIGN_W, y0 = DESIGN_H, x1 = 0, y1 = 0;
+    for (int y = from; y < DESIGN_H; ++y)
+        for (int x = 0; x < DESIGN_W; ++x) {
+            const size_t at = size_t(y) * DESIGN_W + x;
+            if (a.pixels()[at] != b.pixels()[at]) continue;
+            ++same; x0 = std::min(x0, x); y0 = std::min(y0, y); x1 = std::max(x1, x); y1 = std::max(y1, y);
+        }
+    // A few edge pixels of mixed colours meet by chance.
+    if (same > 64) fault(where + ": " + std::to_string(same) + " pixels ignore the palette, in " + std::to_string(x0) + "," + std::to_string(y0) + " to " + std::to_string(x1) + "," + std::to_string(y1));
+    for (const auto& mark : log)
+        if (!mark.themed && !mark.text.empty()) return fault(where + ": '" + mark.text + "' is drawn by the old code");
+    if (a.old_boxes()) fault(where + ": " + std::to_string(a.old_boxes()) + " boxes drawn by the old code");
+}
+
 // The screens the new look draws itself.
 bool line_shot(const std::string& name) {
     for (const char* start : {"song", "chain", "phrase", "instrument", "table", "mixer", "studio", "groove", "scale", "chord", "pool",
@@ -524,6 +542,56 @@ std::vector<Shot> dx_shots() {
     add("show", ScreenType::SONG, [](AppState& s) {
         s.showActive = true; s.trackWaveforms = tracks.data(); s.trackMask = 0xff; s.project->tracks[2].mute = true; s.project->name = "NIGHTBUS";
     });
+    add("card-help", ScreenType::PHRASE, [](AppState& s) { s.helpFull = true; s.phraseCursorColumn = 4; });
+    add("card-help-low", ScreenType::PHRASE, [](AppState& s) { s.helpFull = true; s.phraseCursorColumn = 4; s.helpScroll = 999; });
+    add("card-help-settings", ScreenType::SETTINGS, [](AppState& s) { s.helpFull = true; });
+    for (int step = 0; step < FIRST_BEAT_STEPS; ++step) {
+        add(("card-beat-" + std::to_string(step)).c_str(), ScreenType::PHRASE, [=](AppState& s) { s.firstBeat.active = true; s.firstBeat.step = FirstBeatStep(step); s.caps.touchLayouts = step == 1; });
+    }
+    const auto play = [](AppState& s) {
+        s.perform.cursor = 1; s.perform.trackCursor = 2; s.perform.filter = 90; s.perform.meanLoad = 231; s.perform.worstLoad = 407;
+        s.perform.lateAtOpen = 2; s.perform.lateBlocks = 2;
+        for (int i = 0; i < 10; ++i) s.perform.laneLoad[i] = 12 + i * 31;
+        s.project->perform[4] = {songcore::PerformSlot::Type::MACRO, 0, 0, 1};
+        s.project->tracks[2].mute = s.project->tracks[3].mute = true;
+    };
+    add("perform", ScreenType::PERFORM, play);
+    add("perform-macro", ScreenType::PERFORM, [=](AppState& s) { play(s); s.perform.cursor = 4; s.perform.lateBlocks = 14; });
+    add("visualizer", ScreenType::VISUALIZER, [](AppState&) {});
+    for (int i = 0; i <= static_cast<int>(VisualizerType::RIDGES); ++i)   // every style, in VI and in the strip
+        for (const bool strip : {false, true})
+            add((std::string(strip ? "viz-strip-" : "viz-") + std::to_string(i)).c_str(), strip ? ScreenType::PHRASE : ScreenType::VISUALIZER, [=](AppState& s) {
+                s.theme.visualizerType = static_cast<VisualizerType>(i);
+                s.isPlaying = true; s.trackMask = 0xFF; s.animationMs = 4321;
+                static float bins[1024];
+                for (int b = 0; b < 1024; ++b) bins[b] = .2f + .6f * float(b % 7) / 7.f;
+                if (!s.spectrum) s.spectrum = bins;
+            });
+    const auto range = [](AppState& s) {
+        auto& v = s.localSampleRange;
+        v.isOpen = true; v.title = "A LONG FIELD RECORDING FROM THE OLD TOWN MARKET, SECOND TAKE.WAV";
+        v.source.rate = 48000; v.source.bits = 24; v.source.channels = 2;
+        v.source.totalFrames = 48000LL * 3725; v.source.dataBytes = v.source.totalFrames * 6; v.source.positionFrame = 48000LL * 1300;
+        v.inFrame = 48000LL * 1200; v.outFrame = 48000LL * 1530; v.maxImportFrames = 48000LL * 600; v.row = 3;
+    };
+    add("long-sample", ScreenType::SAMPLE_EDITOR, range);
+    add("long-sample-help", ScreenType::SAMPLE_EDITOR, [=](AppState& s) { range(s); s.localSampleRange.help = true; });
+    add("start", ScreenType::SONG, [](AppState& s) { s.splashProgress = .6f; });
+    add("idle-0", ScreenType::SONG, [](AppState& s) { s.attractActive = true; s.animationMs = 5000; });
+    add("idle-1", ScreenType::SONG, [](AppState& s) { s.attractActive = true; s.animationMs = 17000; });
+    add("idle-2", ScreenType::SONG, [](AppState& s) { s.attractActive = true; s.animationMs = 29000; });
+    add("resample-mark", ScreenType::PHRASE, [](AppState& s) { s.resampleView.active = true; s.resampleView.frames = 400; s.resampleView.limit = 1000; });
+    add("message-long", ScreenType::PHRASE, [](AppState& s) { s.statusMessage = "FREE SOME SPACE: THE CARD IS FULL AND THE SONG IS NOT SAVED"; s.statusSuccess = false; });
+    add("message-long-project", ScreenType::PROJECT, [](AppState& s) { s.statusMessage = "FREE SOME SPACE: THE CARD IS FULL AND THE SONG IS NOT SAVED. DELETE FILES IN PROJECT, CLEAN"; s.statusSuccess = false; });
+    for (const auto& [name, screen] : {std::pair{"strip-phrase", ScreenType::PHRASE}, {"strip-chain", ScreenType::CHAIN}, {"strip-song", ScreenType::SONG}, {"strip-instrument", ScreenType::INSTRUMENT},
+                                       {"strip-mods", ScreenType::MODS}, {"strip-table", ScreenType::TABLE}, {"strip-scale", ScreenType::SCALE}}) {
+        const ScreenType at = screen;
+        add(name, at, [=](AppState& s) {
+            if (at == ScreenType::PHRASE) s.phraseOverview = PhraseOverview::NOTES;
+            else if (at != ScreenType::CHAIN) s.stripViews |= 1u << int(at);   // CHAIN's own view comes first
+            else s.stripViews &= ~(1u << int(at));
+        });
+    }
     const auto picker = [](AppState& s, int row, bool colors) {
         s.currentScreen = ScreenType::SETTINGS;
         const LookValues keep = s.settings;
@@ -665,6 +733,7 @@ int main(int argc, char** argv) {
             for (int col = 0; col < 9; ++col) check(mixer_cell_exists(r, col) == (seen.count({r, col}) == 1), "MIXER: the D-pad and cell " + std::to_string(r) + "," + std::to_string(col));
     }
 
+    std::map<std::string, int> cut;   // names and values drawn with ".."
     // LINE: the new look's screens (square and wide, sidebar both sides, every palette).
     for (bool wide : {false, true}) {
         set_design_width(wide);
@@ -672,12 +741,16 @@ int main(int argc, char** argv) {
             for (int pal = 0; pal < palette_count(); ++pal)
                 for (const Shot& shot : dx_shots()) {
                     if (!wanted(shot.name)) continue;
-                    auto project = song;
-                    AppState s;
+                    const auto fill = [&](AppState& s, songcore::Project& project, int pal) {
                     s.project = &project;
                     s.settings.look = 0;
-                    s.settings.lookPalette[0] = pal;
+                    s.settings.lookPalette[0] = std::max(0, pal);
+                    // -1: the check's own palette, whose dark tracks also turn the ink of a cursor block light.
+                    static const Argb kOther[LOOK_COLORS] = {0xFFF2E6D0, 0xFFE2D2B4, 0xFF201008, 0xFF4A3020, 0xFF8A7058, 0xFF8A1C3C, 0xFF1C4A1C, 0xFF402080,
+                                                             0xFF6A3A00, 0xFF005060, 0xFF701070, 0xFF303090, 0xFF5A1010};
+                    if (pal < 0) std::copy(kOther, kOther + LOOK_COLORS, s.settings.lookColors[0]);
                     s.settings.lookSide[0] = side;
+                    s.theme = theme_from_look(make_look(s.settings), s.theme.visualizerType);
                     s.waveform = wave.data();
                     s.settings.keyBar = true;
                     s.settings.firstBeatDone = true;
@@ -719,15 +792,27 @@ int main(int argc, char** argv) {
                         if (shot.name == "phrase" && side == 2) { s.cursorRow = 3; s.cursorColumn = 5; }
                         if (shot.name == "chain" && side == 2) { s.cursorRow = 2; s.cursorColumn = 2; }
                     }
+                    };
+                    auto project = song;
+                    AppState s;
+                    fill(s, project, pal);
                     auto canvas = std::make_unique<Canvas>();
                     TrackerLayout layout;
                     std::vector<Canvas::TextMark> log;
                     canvas->log_text(&log);
                     layout.draw(*canvas, s);
                     canvas->log_text(nullptr);
-                    if (shot.name.rfind("dialog", 0) == 0 || shot.name.rfind("send-", 0) == 0 || shot.name == "studio-keyboard") {   // the card covers the screen under it: only its own texts count
+                    if (pal == 0) {
+                        auto project2 = song;
+                        AppState s2;
+                        fill(s2, project2, -1);
+                        auto other = std::make_unique<Canvas>();
+                        TrackerLayout().draw(*other, s2);
+                        check_themed(*canvas, *other, log, "LINE " + shot.name + (wide ? " (wide)" : ""), shot.name == "picker" || shot.name == "picker-rows" ? 316 : 0);
+                    }
+                    if (shot.name.rfind("dialog", 0) == 0 || shot.name.rfind("card-", 0) == 0 || shot.name.rfind("send-", 0) == 0 || shot.name == "studio-keyboard") {   // the card covers the screen under it: only its own texts count
                         s.confirm = {}; s.qwerty = {}; s.sendEditor = {}; s.renderDialog = {}; s.audioDrivers = {}; s.extraSynths = {}; s.trashBox = {}; s.loading = {};
-                        s.fxHelper = {}; s.mapPicker = {}; s.instrumentPicker = {}; s.helpOpen = false;
+                        s.fxHelper = {}; s.mapPicker = {}; s.instrumentPicker = {}; s.helpOpen = s.helpFull = false; s.firstBeat = {};
                         s.sampleEditor.levelEdit = {}; s.sampleEditor.stretchOpen = s.sampleEditor.showConfirmClose = false;
                         std::vector<Canvas::TextMark> under;
                         auto behind = std::make_unique<Canvas>();
@@ -736,15 +821,17 @@ int main(int argc, char** argv) {
                         if (log.size() <= under.size()) fault(shot.name + ": no dialog drawn");
                         log.erase(log.begin(), log.begin() + std::ptrdiff_t(std::min(log.size(), under.size())));
                     }
+                    if (shot.name == "song-status")   // the two-line message covers the scroll tab under it
+                        log.erase(std::remove_if(log.begin(), log.end(), [](const Canvas::TextMark& m) { return m.text == "10"; }), log.end());
                     const std::string where = std::string("LINE ") + palette_at(pal).name + (side == 1 ? " left " : " right ") + shot.name + (wide ? " (wide)" : "");
                     check_line(log, *canvas, where, palette_at(pal).empty);
+                    if (pal == 0) for (const auto& mark : log) if (mark.text.size() > 2 && mark.text.compare(mark.text.size() - 2, 2, "..") == 0) ++cut[shot.name + ": " + mark.text + (wide ? " wide" : "")];
                     if (argc > 2 && (pal == 0 || pal == 4))
                         write_bmp(std::filesystem::path(argv[2]) / ("line-" + std::string(palette_at(pal).name) + (side == 1 ? "-left-" : "-right-") + shot.name + (wide ? "-wide" : "-43") + ".bmp"), *canvas);
                 }
     }
     // Every synth's own names and values: each tab and part, on one dark and one light palette.
     int sheets = 0;
-    std::map<std::string, int> cut;
     for (const int pal : {0, 4})
         for (int model = 0; model < studio::kMaxModels && only.empty(); ++model) {
             if (model >= 128 && !studio::folder_synth(model)) continue;

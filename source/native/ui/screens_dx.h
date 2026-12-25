@@ -18,6 +18,15 @@ namespace pt::ui {
 // Other screens return false: the caller draws them as before (in colours taken from the palette).
 bool draw_screen_dx(Canvas& c, const AppState& s);
 
+// ui/screens_dx_rest.cpp. The full help scrolls in rows: `help_full_max_dx` is how far.
+int  help_full_max_dx(const AppState& s);
+void draw_help_full_dx(Canvas& c, const AppState& s);
+void draw_sample_range_dx(Canvas& c, const AppState& s);
+void draw_first_beat_dx(Canvas& c, const AppState& s);
+void draw_splash_dx(Canvas& c, const AppState& s);
+void draw_attract_dx(Canvas& c, const AppState& s, uint64_t ms);
+void draw_resample_mark_dx(Canvas& c, const AppState& s);
+
 // The SONG screen in a given look, whatever screen is open: the theme picker's small pictures.
 void draw_song_dx(Canvas& c, const AppState& s, const DxLook& l);
 
@@ -44,7 +53,9 @@ const std::vector<SoundEntry>& browser_rows(const AppState& s, SoundTab tab);
 bool draw_studio_dx(Canvas& c, const AppState& s);
 
 // The bottom line of a tracker screen (`chord`: a held CHD's notes, or ""), and a slow load's strip.
-void draw_status_dx(Canvas& c, const AppState& s, const std::string& chord);
+// A message slides in from the side as it fades up; an error shakes. `line`: how much of the line under it is left.
+struct StatusMotion { int dx = 0; float in = 1.f, line = 0.f; };
+void draw_status_dx(Canvas& c, const AppState& s, const std::string& chord, const StatusMotion& motion);
 void draw_loading_dx(Canvas& c, const AppState& s);
 
 // Pickers held open, the quick help and the line under a help view (ui/screens_dx_overlays.cpp).

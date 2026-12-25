@@ -45,7 +45,7 @@ public:
     // highlight from where it was to there (ui/layout.cpp, apply_glide). Cleared at each frame's start.
     struct Rect { int x = 0, y = 0, w = 0, h = 0; };
     void mark_cursor(int x, int y, int w, int h) { cursorMark_ = {x + ox_, y, w, h}; }
-    void clear_cursor_mark() { cursorMark_ = {}; scrollMark_ = {}; stageMark_ = {}; selectorMark_ = {}; focusMark_ = {}; }
+    void clear_cursor_mark() { cursorMark_ = {}; scrollMark_ = {}; stripMark_ = {}; stageMark_ = {}; selectorMark_ = {}; focusMark_ = {}; }
     // A cursor drawn without the glide (the file browser's row): only kept clear of overlays, such as the
     // First Beat card (ui/first_beat.cpp).
     void mark_focus(int x, int y, int w, int h) { focusMark_ = {x + ox_, y, w, h}; }
@@ -68,6 +68,9 @@ public:
     // motion it is cut like any other (clip_text).
     std::string marquee(const std::string& text, int cells);
     Rect cursor_mark() const { return cursorMark_; }
+    // The room a new-look theme leaves in its title line for the top strip's view; no width = none.
+    void mark_strip(const Rect& r) { stripMark_ = {r.x + ox_, r.y, r.w, r.h}; }
+    Rect strip_mark() const { return stripMark_; }
     // A list that scrolls marks its viewport and how far its content is scrolled, in pixels; `id`
     // tells lists apart. The shell slides the content from the last offset to this one (slide).
     struct ScrollMark { int id = -1; Rect view; int offset = 0; };
@@ -125,8 +128,12 @@ public:
     // UTF-8; each code point advances `5 * font_scale + spacing`.
     // Checks only: every text drawn from here on, with the clip it was drawn under (canvas pixels).
     // `size` is draw_text's font_scale, or draw_label's size.
-    struct TextMark { std::string text; Rect at, clip; int size = 0; Argb ink = 0; bool label = false; };
+    struct TextMark { std::string text; Rect at, clip; int size = 0; Argb ink = 0; bool label = false; bool themed = false; };
     void log_text(std::vector<TextMark>* log) { textLog_ = log; }
+    // What the "nothing old left" check reads: a theme says when it is the one writing, and the old
+    // boxes, surfaces and scene edges count themselves.
+    void set_themed(bool on) { themed_ = on; }
+    int old_boxes() const { return oldBoxes_; }
 
     void draw_text(const std::string& text, int x, int y, Argb color, int spacing, int font_scale);
 
@@ -207,8 +214,10 @@ private:
 
     int ox_ = 0;
     std::vector<TextMark>* textLog_ = nullptr;
+    bool themed_ = false;
+    int oldBoxes_ = 0;
     std::vector<uint32_t> px_;
-    Rect cursorMark_;
+    Rect cursorMark_, stripMark_;
     Rect focusMark_;
     ScrollMark scrollMark_;
     Rect stageMark_;

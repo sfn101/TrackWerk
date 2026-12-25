@@ -2,6 +2,7 @@
 
 #include "ui/dispatch/dispatch_common.h"
 #include "ui/modules/help_overlay.h"
+#include "ui/screens_dx.h"
 
 #include <algorithm>
 
@@ -36,7 +37,7 @@ void InputDispatcher::on_help_button(Button button) {
         // UP / DOWN scroll a topic longer than the box (phase B2); a short one does not move.
         std::string moreTitle;
         const HelpEntry* more = help_more_entry(s_, moreTitle);
-        const int max = help_overlay_max_scroll(help_entry(help_topic(s_)), more, moreTitle.c_str());
+        const int max = s_.settings.look != LOOK_OLD ? help_full_max_dx(s_) : help_overlay_max_scroll(help_entry(help_topic(s_)), more, moreTitle.c_str());
         s_.helpScroll = std::clamp(s_.helpScroll + (button == Button::DPAD_DOWN ? 3 : -3), 0, max);
     } else if (button == Button::B || button == Button::SELECT) {
         on_help_dismiss();

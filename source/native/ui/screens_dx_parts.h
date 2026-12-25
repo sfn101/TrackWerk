@@ -22,6 +22,7 @@ SidebarInfo sidebar_info(const AppState& s, int screen);
 // How a grid cell is drawn: under the cursor, selected, playing, empty or plain.
 CellState dx_cell_state(const AppState& s, int row, int col, bool cursor, bool empty, bool playing);
 
+void draw_perform_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeParts& p);
 void draw_table_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeParts& p);
 void draw_mixer_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeParts& p);
 void draw_instrument_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeParts& p);

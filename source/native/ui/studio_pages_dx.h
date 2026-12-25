@@ -12,7 +12,7 @@
 
 namespace pt::ui {
 
-Argb part_ink(int part, int count);   // the colour of a synth's part, a voice, a kind of grain
+Argb part_ink(const DxLook& l, int part, int count);   // the colour of a synth's part, a voice, a kind of grain
 
 std::string caps(std::string s);         // the old pages name things in mixed case, the new look has one case
 

@@ -184,7 +184,7 @@ StudioLayout studio_layout(const AppState& s) {
     const int big = studio_synth_control_count(s, out.top), gap = px(20), cw = (w + gap) / 3;
     for (int i = 0; i < big; ++i) spot(StudioSpotKind::MACRO, out.top, 3 + i, {x + i * cw, px(166), cw - gap, px(80)});
     spot(StudioSpotKind::TABS, -1, kStudioPartsRow, {x, px(270), w, px(22)});
-    const int col = w * 315 / 1000;
+    const int col = w * 335 / 1000;
     const auto list = [&](int page, int column, bool alone = false) {
         for (int i = 0; i < studio_synth_control_count(s, page); ++i)
             spot(StudioSpotKind::CONTROL, page, 3 + i, {x + column * (col - px(4)), px(302) + i * px(25), (alone ? 2 : 1) * col - px(alone ? 80 : 18), px(25)});
@@ -199,7 +199,7 @@ StudioLayout studio_layout(const AppState& s) {
         at += width + px(12);
     };
     foot(StudioSpotKind::FIELD, 0, px(92));
-    if (studio::multi_engine_of(s.studioModel)) foot(StudioSpotKind::FIELD, kStudioEngineRow, px(270));
+    if (studio::multi_engine_of(s.studioModel)) foot(StudioSpotKind::FIELD, kStudioEngineRow, px(298));
     foot(StudioSpotKind::BUTTON, apply, px(96));
     foot(StudioSpotKind::BUTTON, apply, px(70), true);
     return out;

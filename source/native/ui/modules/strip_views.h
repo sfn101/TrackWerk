@@ -29,10 +29,11 @@ inline int strip_plot_width() { return DESIGN_W - 20 - STRIP_READOUT_W; }   // 4
 // Where a view draws, shared with PHRASE's overview. At 70 px the plot is 33 px high.
 struct StripFrame {
     int x, y, width, height;
-    int left() const { return x + 10; }
-    int plot_width() const { return width - STRIP_READOUT_W; }
-    int top() const { return y + height * 28 / 70; }
-    int baseline() const { return y + height - 9; }
+    bool plain = false;   // the new look: the graph alone, over the whole frame, on the theme's ground
+    int left() const { return plain ? x : x + 10; }
+    int plot_width() const { return plain ? width : width - STRIP_READOUT_W; }
+    int top() const { return plain ? y + 2 : y + height * 28 / 70; }
+    int baseline() const { return y + height - (plain ? 8 : 9); }
 };
 
 // A phrase's note as it sounds: from its step until the next note, OFF, KIL, HOP or the phrase's end.
@@ -57,6 +58,9 @@ struct SampleStripState {
     float position = -1.f;            // 0..1 while it sounds
 };
 
+// The phrase of one chain row, its notes moved by the row's TSP; no steps: none is there.
+songcore::Phrase chain_row_phrase(const songcore::Project& p, const songcore::Chain& chain, int row);
+
 void draw_chain_strip(Canvas& c, const StripFrame& f, const Theme& t, const songcore::Project& p, int chainId,
                       int cursorRow, const TrackPlayhead (&heads)[8]);
 void draw_song_strip(Canvas& c, const StripFrame& f, const Theme& t, const songcore::Project& p, int cursorRow,
@@ -64,7 +68,7 @@ void draw_song_strip(Canvas& c, const StripFrame& f, const Theme& t, const songc
 void draw_sample_strip(Canvas& c, const StripFrame& f, const Theme& t, const SampleStripState& s);
 void draw_mod_strip(Canvas& c, const StripFrame& f, const Theme& t, const songcore::ModSlot& slot, int slotIndex,
                     const ModDot& dot);
-void draw_table_strip(Canvas& c, const StripFrame& f, const TableState& s);
-void draw_scale_strip(Canvas& c, const StripFrame& f, const ScaleState& s);
+void draw_table_strip(Canvas& c, const StripFrame& f, const TableState& s, const Theme& t);
+void draw_scale_strip(Canvas& c, const StripFrame& f, const ScaleState& s, const Theme& t);
 
 }  // namespace pt::ui

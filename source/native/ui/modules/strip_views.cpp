@@ -52,7 +52,7 @@ int phrase_note_bars(const songcore::Phrase& phrase, NoteBar out[PHRASE_ROWS]) {
 namespace {
 
 void ground(Canvas& c, const StripFrame& f, const Theme& t) {
-    style::picture_box(c, f.x, f.y, f.width, f.height, t);
+    if (!f.plain) style::picture_box(c, f.x, f.y, f.width, f.height, t);
 }
 
 void rule(Canvas& c, const StripFrame& f, const Theme& t) {
@@ -61,6 +61,7 @@ void rule(Canvas& c, const StripFrame& f, const Theme& t) {
 
 // Where PHRASE's overview has it: the right end of the strip's last line.
 void readout(Canvas& c, const StripFrame& f, const Theme& t, const std::string& text) {
+    if (f.plain) return;   // the screen below says it
     shaded_label(c, Canvas::clip_label(text, 140, style::SMALL), f.x + f.width - 150, f.y + f.height - 15, t.textValue,
                  t.background, style::SMALL);
 }
@@ -79,6 +80,16 @@ void cursor_box(Canvas& c, const StripFrame& f, const Theme& t, int x, int w) {
 }
 
 std::string signed_semis(int v) { return (v < 0 ? "-" : "+") + std::to_string(std::abs(v)); }
+
+// A kit's notes and a slice's pick a sound, so TSP leaves them alone, as playback does.
+bool tsp_moves(const songcore::Project& p, const songcore::PhraseStep& step) {
+    int slice = -1;
+    for (int slot = 1; slot <= 3; ++slot)
+        if (songcore::step_fx_type(step, slot) == songcore::FX_SLI) slice = songcore::step_fx_value(step, slot);
+    if (step.instrument < 0 || static_cast<size_t>(step.instrument) >= p.instruments.size()) return true;
+    const songcore::Instrument& ins = p.instruments[static_cast<size_t>(step.instrument)];
+    return ins.transposeEnabled && !songcore::note_selects_slice(ins, slice);
+}
 
 std::string key_name(int pc) {
     std::string name = songcore::NOTE_NAMES[songcore::scale_mod12(pc)];
@@ -114,14 +125,7 @@ void draw_chain_strip(Canvas& c, const StripFrame& f, const Theme& t, const song
             NoteBar bar = found[i];
             if (hop >= 0 && bar.step >= hop) continue;   // never reached
             const songcore::PhraseStep step = songcore::as_played(phrase.steps[static_cast<size_t>(bar.step)]);
-            int slice = -1;
-            for (int slot = 1; slot <= 3; ++slot)
-                if (songcore::step_fx_type(step, slot) == songcore::FX_SLI) slice = songcore::step_fx_value(step, slot);
-            // A kit's notes and a slice's pick a sound, so TSP leaves them alone, as playback does.
-            const bool moves = step.instrument < 0 || static_cast<size_t>(step.instrument) >= p.instruments.size() ||
-                               (p.instruments[static_cast<size_t>(step.instrument)].transposeEnabled &&
-                                !songcore::note_selects_slice(p.instruments[static_cast<size_t>(step.instrument)], slice));
-            if (moves) bar.midi += shift;
+            if (tsp_moves(p, step)) bar.midi += shift;
             low  = std::min(low, bar.midi);
             high = std::max(high, bar.midi);
             bars[row][counts[row]++] = bar;
@@ -148,6 +152,18 @@ void draw_chain_strip(Canvas& c, const StripFrame& f, const Theme& t, const song
     const int ref = songcore::chain_phrase_ref(chain, cursor);
     readout(c, f, t, "CHAIN  " + hex1(cursor) + "  " +
                      (ref < 0 ? "--" : hex2(ref) + " " + signed_semis(songcore::chain_transpose_semitones(chain, cursor))));
+}
+
+// The phrase of one chain row, its notes moved as the row plays them.
+songcore::Phrase chain_row_phrase(const songcore::Project& p, const songcore::Chain& chain, int row) {
+    const int ref = songcore::chain_phrase_ref(chain, row);
+    if (ref < 0 || static_cast<size_t>(ref) >= p.phrases.size()) return {};
+    songcore::Phrase phrase = p.phrases[static_cast<size_t>(ref)];
+    const int shift = songcore::chain_transpose_semitones(chain, row);
+    for (songcore::PhraseStep& step : phrase.steps)
+        if (const int midi = songcore::note_to_midi(step.note); shift && midi >= 0 && tsp_moves(p, songcore::as_played(step)))
+            step.note = songcore::note_from_midi(std::clamp(midi + shift, 0, 127));
+    return phrase;
 }
 
 // ─── SONG: the map ───────────────────────────────────────────────────────────────────────────────
@@ -310,8 +326,7 @@ void draw_mod_strip(Canvas& c, const StripFrame& f, const Theme& t, const songco
 }
 
 // ─── TABLE: the columns as graphs ────────────────────────────────────────────────────────────────
-void draw_table_strip(Canvas& c, const StripFrame& f, const TableState& s) {
-    const Theme& t = s.theme;
+void draw_table_strip(Canvas& c, const StripFrame& f, const TableState& s, const Theme& t) {
     ground(c, f, t);
     const int rows = std::min<int>(16, static_cast<int>(s.table.rows.size()));
     const int w = f.plot_width() / 16, plot = f.baseline() - f.top(), mid = f.top() + plot / 2;
@@ -358,8 +373,7 @@ void draw_table_strip(Canvas& c, const StripFrame& f, const TableState& s) {
 }
 
 // ─── SCALE: the keyboard ─────────────────────────────────────────────────────────────────────────
-void draw_scale_strip(Canvas& c, const StripFrame& f, const ScaleState& s) {
-    const Theme& t = s.theme;
+void draw_scale_strip(Canvas& c, const StripFrame& f, const ScaleState& s, const Theme& t) {
     ground(c, f, t);
     constexpr int KEY_W = 26, BLACK_W = 16;
     static constexpr int WHITE[7] = {0, 2, 4, 5, 7, 9, 11};

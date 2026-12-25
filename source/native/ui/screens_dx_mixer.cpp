@@ -31,7 +31,7 @@ void draw_mixer_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemePar
         p.key_hints(c, l, hint, r.x + r.w - l.px(8) - p.text_width(l, hint, 12), l.px(24));
     }
     const int right = r.x + r.w - l.px(4), allW = l.px(48), gap = l.px(6);
-    const int cw = (right - r.x - allW - l.px(18)) / TRACKS, top = r.y + l.px(2), h = l.px(312);
+    const int cw = (right - r.x - allW - l.px(18)) / TRACKS, top = r.y + l.px(2), h = l.px(296);
 
     const auto strip = [&](int index, const std::string& name, int x, int w, int volume, const float* peaks, bool audible, bool cursor) {
         ChannelStrip st;
@@ -51,12 +51,12 @@ void draw_mixer_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemePar
               songcore::track_audible(project, t) && songcore::dry_audible(project), cur == MixerCell::TRACK_VOL && column == t);
     strip(-1, "ALL", right - allW, allW, project.masterVolume, s.masterPeaks, true, cur == MixerCell::MASTER_VOL);
 
-    int y = top + l.px(318);
+    int y = top + l.px(303);
     p.section(c, l, "MASTER", r.x, y, right - r.x, tint);
     y += l.px(17);
     const int pw = (right - r.x + l.px(8)) / 3, w = pw - l.px(16);
     const auto cell = [&](int at, const char* label, const std::string& value, float bar, bool cursor) {
-        p.control(c, l, label, value, r.x + at % 3 * pw, y + at / 3 * l.px(25), w, bar, cursor, tint);
+        p.control(c, l, label, value, r.x + at % 3 * pw, y + at / 3 * l.px(29), w, bar, cursor, tint);
     };
     const bool ott = project.masterBusFx == 0;
     const int depth = ott ? project.ottDepth : project.dustDepth;
@@ -73,7 +73,7 @@ void draw_mixer_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemePar
     const std::string loud = mixer_peak_db(peak), room = mixer_headroom(s.limiterInputMaximum);
     const bool number = !room.empty() && std::isdigit(static_cast<unsigned char>(room.back()));
     const std::string left = "LOUDEST " + loud + (loud == "--" || loud == "OVER" ? "" : " DB"), rest = number ? "ROOM LEFT " + room + " DB" : room;
-    y += l.px(57);
+    y += l.px(64);
     p.text(c, l, left, r.x, y, l.label_ink(), 12);
     p.text(c, l, rest, right - p.text_width(l, rest, 12), y, l.label_ink(), 12);
 }

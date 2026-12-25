@@ -42,7 +42,7 @@ void OscilloscopeModule::draw_sized(Canvas& c, int x, int y, int w, int h, const
             break;
         case VisualizerType::OCTA:
         case VisualizerType::OCTA_FULL:
-            draw_octa(c, x, y, s.trackWaveforms, s.activeTrackMask, t);
+            draw_octa(c, x, y, s.trackWaveforms, s.activeTrackMask, t, s.look);
             break;
         case VisualizerType::SPECTRUM:
             draw_bar_amps(c, x, y, s.spectrum, t, /*peak_mode=*/false);
@@ -217,10 +217,10 @@ void OscilloscopeModule::draw_flat(Canvas& c, int x, int y, const Theme& t) cons
 }
 
 void OscilloscopeModule::draw_octa(Canvas& c, int x, int y, const float* tracks, int mask,
-                                   const Theme& t) const {
+                                   const Theme& t, const DxLook* look) const {
     // The strip puts lanes side by side; a tall area (VI) stacks them as rows, each as wide as the
     // area, so a lane keeps the strip's wide-and-short shape instead of a narrow column.
-    const bool rows = !strip();
+    const bool rows = h_ > HEIGHT;   // the new look's strip is lower than HEIGHT
     const auto lane_rect = [&](int idx, int count, int& lx, int& ly, int& lw, int& lh) {
         const int along = rows ? h_ : w_;
         const int size  = (along - OCTA_TRACK_GAP * (count - 1)) / count;
@@ -237,8 +237,13 @@ void OscilloscopeModule::draw_octa(Canvas& c, int x, int y, const float* tracks,
             lane_rect(lane, 8, lx, ly, lw, lh);
             c.fill_rect(lx, ly, lw, lh, t.vizBackground);
             c.fill_rect(lx + 4, ly + lh / 2, lw - 8, 1, with_alpha(t.vizCenterLine, .6f));
-            if (lh < 16) continue;   // the strip's stacked lanes are lower than a number
+            if (lh < 16 || h_ < HEIGHT) continue;   // no room for a number that can be read
             const std::string number = std::to_string(lane + 1);
+            if (look) {
+                const ThemeParts& p = theme_parts(look->kind);
+                p.text(c, *look, number, lx + lw - 6 - p.text_width(*look, number, 12), ly + lh - 15, t.textParam, 12);
+                continue;
+            }
             c.draw_label(number, lx + lw - 6 - Canvas::label_width(number, 10), ly + lh - 15,
                          with_alpha(t.textEmpty, .8f), 10);
         }

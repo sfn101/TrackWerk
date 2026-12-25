@@ -37,6 +37,9 @@ inline ButtonLabel label_of(pt::ui::Button b) {
     }
 }
 
+// The new look's on-screen keys: flat, in the palette's colours (0xRRGGBB).
+struct KeyColors { uint32_t ground, key, held, ink, heldInk; };
+
 // Centred in `rc` at the largest 5×5 scale that leaves a margin; one filled rect per lit pixel.
 inline void draw_label(SDL_Renderer* r, pt::ui::Button b, const SDL_Rect& rc, uint32_t rgb = 0xFFFFFF) {
     const ButtonLabel lab = label_of(b);

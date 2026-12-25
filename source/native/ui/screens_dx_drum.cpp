@@ -30,12 +30,16 @@ struct Drum {
     }
 };
 
+// The lines of the grid in a box of height h at y; the list of sounds stands on the same ones.
+int lane_top(const DxLook& l, int y) { return y + l.px(44); }
+int lane_height(const DxLook& l, int h) { return (h - l.px(52)) / DRUMLAB_LANES; }
+
 void grid(const Drum& d, int x, int y, int w, int h) {
     const StudioPage& v = d.v;
     const DxLook& l = d.l;
     const int pages = std::max(1, std::clamp(d.d.steps, 16, 64) / 16), page = std::clamp(d.d.gridPage, 0, pages - 1);
     v.p.picture_box(v.c, l, x, y, w, h, "BAR " + std::to_string(page + 1) + " / " + std::to_string(pages));
-    const int names = l.px(64), gx = x + names, gw = w - names - l.px(10), top = y + l.px(44), lh = (h - l.px(52)) / DRUMLAB_LANES;
+    const int names = l.px(64), gx = x + names, gw = w - names - l.px(10), top = lane_top(l, y), lh = lane_height(l, h);
     for (int beat = 0; beat < 4; ++beat)
         v.p.text(v.c, l, std::to_string(beat + 1), gx + gw * beat / 4 + l.px(3), y + l.px(28), l.pal.text, 12);
     if (d.d.previewRunning && d.d.previewDisplayStep / 16 == page && d.d.previewDisplayStep >= 0) {
@@ -89,12 +93,17 @@ void settings(const Drum& d, int x, int y, int w) {
         rhythm_map(d, x, at + d.l.px(4), w, room - d.l.px(4));
 }
 
-void lanes(const Drum& d, int x, int y, int w) {
+// Each sound stands on the line of its lane in the grid, which says the lane's name; L: locked.
+void lanes(const Drum& d, int x, int y, int w, int h) {
     const StudioPage& v = d.v;
     const DxLook& l = d.l;
-    const int lw = v.p.text_width(l, "LOCK", 12) + l.px(12);
+    const int lw = l.px(24);
+    if (d.d.genre != DRUMLAB_MAP && d.d.genre != DRUMLAB_EUCLIDEAN) {
+        v.p.text(v.c, l, "SOUND", x + l.px(14), y + l.px(28), l.label_ink(), 12);
+        v.right_text("LOCK", x + w, y + l.px(28), l.label_ink());
+    }
     for (int lane = 0; lane < DRUMLAB_LANES; ++lane) {
-        const int ly = y + lane * l.px(25);
+        const int ly = lane_top(l, y) + lane * lane_height(l, h) + (lane_height(l, h) - l.px(22)) / 2;
         const bool here = d.d.row == lane + kLaneRow, slot = here && d.d.col == SLOT, lock = here && d.d.col == LOCK, other = here && d.d.col >= PERIOD;
         const Argb bar = d.lane_ink(lane);
         v.c.fill_rect(x, ly + l.px(1), l.px(4), l.px(20), d.active(lane) ? bar : l.pal.label);
@@ -106,13 +115,10 @@ void lanes(const Drum& d, int x, int y, int w) {
             return l.ink_on(l.track(v.tint));
         };
         const Argb ink = cell(nx, room, slot);
-        const std::string role = drumlab_lane_short(lane);
-        v.p.text(v.c, l, role, nx + l.px(4), ly + l.px(6), slot ? ink : l.label_ink(), 12);
-        const int sx = nx + l.px(4) + v.p.text_width(l, "KICK", 12) + l.px(8);
-        v.p.text(v.c, l, v.cut(caps(d.sound(lane)), nx + room - sx - l.px(4)), sx, ly + l.px(6), ink, 12);
+        v.p.text(v.c, l, v.cut(caps(d.sound(lane)), room - l.px(8)), nx + l.px(4), ly + l.px(6), ink, 12);
         const Argb li = cell(x + w - lw, lw, lock);
         const bool locked = d.d.lanes[size_t(lane)].locked;
-        v.p.text(v.c, l, locked ? "LOCK" : "FREE", x + w - lw + l.px(6), ly + l.px(6), lock || locked ? li : l.label_ink(), 12);
+        v.p.text(v.c, l, locked ? "L" : "-", x + w - lw + l.px(7), ly + l.px(6), lock || locked ? li : l.label_ink(), 12);
         if (other) v.c.stroke_rect(nx, ly, room, l.px(22), l.track(v.tint), l.px(2));
     }
 }
@@ -126,8 +132,9 @@ void rhythm(const Drum& d, int x, int y, int w) {
     if (!map && d.d.genre != DRUMLAB_EUCLIDEAN) return;
     const char* names[] = {map ? "DENSITY" : "PERIOD", "HITS", "ROTATE"};
     const std::string values[] = {map ? std::to_string(at.mapDensity) + "%" : std::to_string(at.period), std::to_string(at.hits), std::to_string(at.rotation)};
+    const int gap = d.l.px(8), fw = (w - 2 * gap) / 3;
     for (int i = 0; i < (map ? 1 : 3); ++i)
-        d.v.p.control(d.v.c, d.l, names[i], values[i], x, y + i * d.l.px(25), w, -1.f, d.d.col == PERIOD + i, d.v.tint);
+        d.v.p.field(d.v.c, d.l, names[i], values[i], x + i * (fw + gap), y, fw, d.l.px(40), d.d.col == PERIOD + i, d.v.tint);
 }
 
 void step_detail(const Drum& d, int x, int y, int w) {
@@ -159,9 +166,9 @@ void draw_drumlab_dx(Canvas& c, const AppState& s) {
         return;
     }
     const Drum d{v, state, l};
-    const int top = l.px(100), left = sources && !detail ? v.w / 2 : v.w * 2 / 5, gx = v.x + left + l.px(14), gw = v.w - left - l.px(14);
+    const int top = l.px(100), left = sources && !detail ? v.w * 54 / 100 : v.w * 2 / 5, gx = v.x + left + l.px(14), gw = v.w - left - l.px(14);
     if (detail) step_detail(d, v.x, top, left);
-    else if (sources) { lanes(d, v.x, top, left); rhythm(d, v.x, top + l.px(212), left); }
+    else if (sources) { lanes(d, v.x, top, left, l.px(286)); rhythm(d, v.x, top, left); }
     else settings(d, v.x, top, left);
     grid(d, gx, top, gw, l.px(286));
 
@@ -170,9 +177,11 @@ void draw_drumlab_dx(Canvas& c, const AppState& s) {
     const int gap = l.px(8), bw = (v.w - 3 * gap) / 4;
     for (int i = 0; i < 4; ++i)
         v.p.button(c, l, names[i], v.x + i * (bw + gap), l.px(398), bw, l.px(28), state.row == kActionRow + i, v.tint);
-    // The list has no room for a long name: the lane under the cursor says it in full.
+    // The lane under the cursor says its sound, or its lock, in full.
     const int at = state.row - kLaneRow;
-    const std::string say = lane && !detail && state.col == SLOT ? caps(drumlab_lane_name(at)) + ": " + caps(d.sound(at)) : caps(state.status);
+    const std::string say = lane && !detail && state.col == SLOT ? caps(drumlab_lane_name(at)) + ": " + caps(d.sound(at))
+                          : lane && !detail && state.col == LOCK ? caps(drumlab_lane_name(at)) + (state.lanes[size_t(at)].locked ? ": LOCKED" : ": FREE")
+                          : caps(state.status);
     v.p.text(c, l, v.cut(say, v.w), v.x, l.px(438), v.ink(), 12);
     const char* keys = detail ? "A: ON/OFF  A+UP/DOWN: VEL.  A+LEFT/RIGHT: DELAY"
                      : lane && state.col == SLOT ? "A: STEPS  A+ARROWS: SLOT  L+A: OPEN ITS SOUND"

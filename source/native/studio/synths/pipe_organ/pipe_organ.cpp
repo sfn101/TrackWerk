@@ -45,7 +45,7 @@ const uint8_t kStopFiles[kStops][kFileBytes] = {
 struct StopInfo { const char* name; float chiff, gain; int group; };   // group 0 foundation, 1 upperwork, 2 reed
 const StopInfo kStopInfo[kStops] = {
     {"Subbass 16", 1.4f, 1.8f, 0},     {"Principal 8", 0.6f, 1.f, 0}, {"Flute 8", 0.4f, 1.f, 0},
-    {"Gemshorn 8", 0.6f, 1.f, 0},      {"Celesta 8", 0.4f, 1.f, 0},   {"Harm. flute 8", 0.8f, 1.f, 0},
+    {"Gemshorn 8", 0.6f, 1.f, 0},      {"Celesta 8", 0.4f, 1.f, 0},   {"Harm flute 8", 0.8f, 1.f, 0},
     {"Principal 4", 0.9f, 1.f, 1},     {"Flute 4", 0.4f, 1.6f, 1},    {"Nasard 2 2/3", 0.4f, 2.f, 1},
     {"Octave 2", 0.9f, 1.8f, 1},       {"Tertia 1 3/5", 0.2f, 10.f, 1}, {"Mixture", 0.3f, 1.f, 1},
     {"Trumpet 8", 0.8f, 1.f, 2},       {"Krumhorn 8", 0.5f, 1.f, 2},  {"Oboe 8", 0.8f, 1.f, 2},

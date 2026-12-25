@@ -4,6 +4,7 @@
 #include <cstdlib>
 
 #include "ui/helpers.h"
+#include "ui/parts_dx.h"
 #include "ui/pattern_dx.h"
 
 namespace pt::ui {
@@ -52,32 +53,36 @@ int LineTheme::text_width(const DxLook& l, const std::string& s, int size) const
 
 int LineTheme::text(Canvas& c, const DxLook& l, const std::string& s, int x, int y, Argb ink, int size) const {
     const std::string t = size < 15 ? upper(s) : s;
+    c.set_themed(true);
     if (smooth(l)) c.draw_label(t, x, y - (size < 15 ? 2 : 3), ink, size >= 40 ? 26 : size >= 15 ? 18 : 12);
     else c.draw_text(t, x, y, ink, 2 * l.size, scale_of(l, size));
+    c.set_themed(false);
     return text_width(l, s, size);
 }
 
-void LineTheme::title_line(Canvas& c, const DxLook& l, const std::string& title, int titleTrack, const std::string& subtitle,
+int  LineTheme::title_line(Canvas& c, const DxLook& l, const std::string& title, int titleTrack, const std::string& subtitle,
                            int x, int right) const {
     if (l.pal.font == FONT_DEFAULT) c.set_font_style(LINE_FONT);
     draw_ground(c, l);
     const int y = l.px(20);
     x += text(c, l, title, x, y, ground_ink(l.pal), 26) + l.px(18);
     if (titleTrack >= 0) x += text(c, l, "T" + std::to_string(titleTrack + 1), x, y, l.track_text(titleTrack), 26) + l.px(18);
-    if (!subtitle.empty()) text(c, l, fit(*this, l, upper(subtitle), right - x, 12), x, y + l.px(3), l.label_ink(), 12);
+    if (!subtitle.empty()) x += text(c, l, fit(*this, l, upper(subtitle), right - x, 12), x, y + l.px(3), l.label_ink(), 12) + l.px(18);
+    return x;
 }
 
 Rect LineTheme::frame_full(Canvas& c, const DxLook& l, const std::string& title, int titleTrack, const SidebarInfo& side) const {
     const int x = l.px(MARGIN), right = DESIGN_W - x;
     const std::string bpm = std::to_string(side.tempo);
     const int bx = right - text_width(l, "BPM", 12), tx = bx - l.px(8) - text_width(l, bpm, 18);
-    title_line(c, l, title, titleTrack, side.subtitle, x, tx - l.px(110));
+    title_line(c, l, title, titleTrack, side.subtitle, x, tx - l.px(48) - (side.page.empty() ? 0 : text_width(l, side.page, 12) + l.px(10)));
     text(c, l, "BPM", bx, l.px(25), l.label_ink(), 12);
     text(c, l, bpm, tx, l.px(20), ground_ink(l.pal), 18);
-    if (!side.page.empty()) text(c, l, side.page, tx - l.px(28) - text_width(l, side.page, 12), l.px(25), l.label_ink(), 12);
+    if (!side.page.empty()) text(c, l, side.page, tx - l.px(38) - text_width(l, side.page, 12), l.px(25), l.label_ink(), 12);
     if (side.playing)
-        for (int i = 0; i < l.px(7); ++i)
-            c.fill_rect(tx - l.px(16) + i, l.px(20) + i, 1, l.px(14) - 2 * i, side.currentTrack >= 0 ? l.track(side.currentTrack) : ground_ink(l.pal));
+        // Two bars, as a level meter has them: a triangle would look like a button.
+        for (int i = 0; i < 2; ++i)
+            c.fill_rect(tx - l.px(18) + i * l.px(5), l.px(i ? 20 : 25), l.px(3), l.px(i ? 14 : 9), side.currentTrack >= 0 ? l.track(side.currentTrack) : ground_ink(l.pal));
     return {x, l.px(54), right - x, l.px(462 - 54)};
 }
 
@@ -86,7 +91,9 @@ Rect LineTheme::frame(Canvas& c, const DxLook& l, const std::string& title, int 
     const int nx = l.sideLeft ? l.px(6) : DESIGN_W - l.px(11) - sw;     // the page letters
     const int tx = l.sideLeft ? nx : nx + l.px(28);                      // tempo and tracks
     Rect r{l.sideLeft ? nx + sw + l.px(13) : l.px(MARGIN), l.px(54), DESIGN_W - sw - l.px(43), l.px(462 - 54)};
-    title_line(c, l, title, titleTrack, side.subtitle, r.x, r.x + r.w);
+    // What the title and a short subtitle leave of their line is the top strip's (ui/layout.cpp).
+    const int free = title_line(c, l, title, titleTrack, side.subtitle, r.x, r.x + r.w * 13 / 20);
+    c.mark_strip({free, l.px(8), r.x + r.w - free, l.px(33)});
 
     text(c, l, std::to_string(side.tempo), tx, l.px(20), ground_ink(l.pal), 18);
     text(c, l, "BPM", tx, l.px(42), l.label_ink(), 12);
@@ -156,6 +163,7 @@ void LineTheme::signed_bar(Canvas& c, const DxLook& l, int v, int x, int y, int 
 
 void LineTheme::side_view(Canvas& c, const DxLook& l, const std::string& title, int x, int y, int w, int h) const {
     c.fill_rect(x - l.px(12), y, 1, h, l.empty_ink());
+    if (title.empty()) return;
     text(c, l, title, x, l.px(22), ground_ink(l.pal), 12);
     text(c, l, "VIEW", x + w - text_width(l, "VIEW", 12), l.px(22), l.label_ink(), 12);
 }
@@ -179,10 +187,13 @@ void LineTheme::control(Canvas& c, const DxLook& l, const std::string& label, co
                         float bar, bool cursor, int track) const {
     // Numbers and short words are large, long words small: they would run into the label.
     const int h = l.px(25), tr = std::max(0, track), pad = l.px(4);
-    const int lw = text(c, l, fit(*this, l, label, w - std::min(l.px(46), text_width(l, value, 12) + l.px(14)), 12), x, y + (h - text_h(l, 12)) / 2, cursor ? ground_ink(l.pal) : l.label_ink(), 12);
-    if (bar >= 0.f) value_bar(c, l, x, y + h - 1, w - l.px(46), bar, track);
+    // A name that does not fit takes the room of the value's unit.
+    int kept = std::min(l.px(90), text_width(l, value, 12) + l.px(10));
+    if (text_width(l, label, 12) > w - kept) kept = std::min(kept, text_width(l, value.substr(0, value.find(' ')), 12) + l.px(10));
+    const int lw = text(c, l, fit(*this, l, label, w - kept, 12), x, y + (h - text_h(l, 12)) / 2, cursor ? ground_ink(l.pal) : l.label_ink(), 12);
+    if (bar >= 0.f) value_bar(c, l, x, y + h - 1, w - l.px(56), bar, track);
     if (value.empty()) return;
-    const int room = w - (lw ? lw + l.px(14) : 0);
+    const int room = w - (lw ? lw + l.px(10) : 0);
     const int size = !l.small && value.size() <= 4 && text_width(l, value, 18) <= room ? 18 : 12;
     const std::string v = fit(*this, l, upper(value), room, size);
     const int vw = text_width(l, v, size), vx = x + w - vw;
@@ -281,24 +292,39 @@ int LineTheme::next_tab(Canvas& c, const DxLook& l, const std::string& s, int ri
 
 void LineTheme::field(Canvas& c, const DxLook& l, const std::string& label, const std::string& value, int x, int y, int w, int h, bool cursor, int track) const {
     const int ty = y + (h - text_h(l, 12)) / 2, pad = l.px(4);
-    const int vx = x + text(c, l, label, x, ty, l.label_ink(), 12) + l.px(12);
+    // A value too long to stand beside its name stands alone.
+    const bool named = text_width(l, label, 12) + l.px(12) + text_width(l, upper(value), 12) <= w - pad;
+    const int vx = x + (named ? text(c, l, label, x, ty, l.label_ink(), 12) + l.px(12) : 0);
     const std::string v = fit(*this, l, upper(value), x + w - pad - vx, 12);
     const Argb tr = l.track(std::max(0, track));
     if (cursor) c.fill_rect(vx - pad, y + l.px(1), text_width(l, v, 12) + 2 * pad, h - l.px(2), tr);
     text(c, l, v, vx, ty, cursor ? l.ink_on(tr) : ground_ink(l.pal), 12);
 }
 
+// `s` in one line, or two when it is too long for `w`; what a second line cannot hold is cut.
+static std::vector<std::string> two_lines(const LineTheme& p, const DxLook& l, const std::string& s, int w) {
+    if (p.text_width(l, s, 12) <= w) return {s};
+    auto lines = dx_wrap(p, l, s, w);
+    for (size_t i = 2; i < lines.size(); ++i) lines[1] += " " + lines[i];
+    lines.resize(std::min<size_t>(lines.size(), 2));
+    for (auto& line : lines) line = fit(p, l, line, w, 12);
+    return lines;
+}
+
 void LineTheme::macro(Canvas& c, const DxLook& l, const std::string& label, const std::string& value, const Rect& r, float level, bool cursor, int track) const {
     const Argb tr = l.track(std::max(0, track));
     const int pad = l.px(6), vy = r.y + l.px(22);
-    text(c, l, fit(*this, l, label, r.w + l.px(8), 12), r.x, r.y, l.label_ink(), 12);
+    const auto name = two_lines(*this, l, label, r.w + l.px(8));
+    for (size_t i = 0; i < name.size(); ++i) text(c, l, name[i], r.x, r.y + int(i) * l.px(12), l.label_ink(), 12);
     int size = 48;
     if (text_width(l, value, size) > r.w - 2 * pad) size = 18;
     if (text_width(l, value, size) > r.w - 2 * pad) size = 12;
-    const std::string v = fit(*this, l, upper(value), r.w - pad, size);
-    const int ty = vy + (l.px(30) - text_h(l, size)) / 2;
-    if (cursor) c.fill_rect(r.x - l.px(4), ty - pad, text_width(l, v, size) + 2 * pad, text_h(l, size) + 2 * pad, tr);
-    text(c, l, v, r.x + l.px(2), ty, cursor ? l.ink_on(tr) : ground_ink(l.pal), size);
+    const auto v = size > 12 ? std::vector<std::string>{upper(value)} : two_lines(*this, l, upper(value), r.w - pad);
+    const int step = l.px(15), tall = text_h(l, size) + (int(v.size()) - 1) * step, ty = vy + (l.px(30) - tall) / 2 + (name.size() > 1 ? l.px(7) : 0);
+    int wide = 0;
+    for (const auto& line : v) wide = std::max(wide, text_width(l, line, size));
+    if (cursor) c.fill_rect(r.x - l.px(4), ty - pad, wide + 2 * pad, tall + 2 * pad, tr);
+    for (size_t i = 0; i < v.size(); ++i) text(c, l, v[i], r.x + l.px(2), ty + int(i) * step, cursor ? l.ink_on(tr) : ground_ink(l.pal), size);
     const int ly = r.y + r.h - l.px(9), at = int(float(r.w - l.px(3)) * std::clamp(level, 0.f, 1.f));
     c.fill_rect(r.x, ly, r.w, 1, l.empty_ink());
     c.fill_rect(r.x, ly - l.px(1), at, l.px(3), tr);
@@ -307,16 +333,22 @@ void LineTheme::macro(Canvas& c, const DxLook& l, const std::string& label, cons
 
 void LineTheme::knob(Canvas& c, const DxLook& l, const std::string& label, const std::string& value, const Rect& r, float level, int on, bool cursor, int track) const {
     const Argb tr = l.track(std::max(0, track)), ink = ground_ink(l.pal);
-    if (cursor) c.fill_rect(r.x - l.px(6), r.y - l.px(4), r.w + l.px(8), r.h, mix(tr, l.pal.ground, .78f));
-    text(c, l, fit(*this, l, label, r.w + l.px(8), 12), r.x, r.y, cursor ? ink : l.label_ink(), 12);
+    if (cursor) c.fill_rect(r.x - l.px(6), r.y - l.px(4), r.w + l.px(20), r.h, mix(tr, l.pal.ground, .78f));
+    // A long name takes two lines and moves its value down; the columns stand 20 apart.
+    const int step = l.px(12);
+    const auto name = two_lines(*this, l, label, r.w + l.px(8));
+    for (size_t i = 0; i < name.size(); ++i) text(c, l, name[i], r.x, r.y + int(i) * step, cursor ? ink : l.label_ink(), 12);
     // A short value is large with its line beside it; a long one has the line under it.
-    const int vy = r.y + l.px(17), pad = l.px(3), side = l.px(72);
+    const int vy = r.y + l.px(name.size() > 1 ? 27 : 17), pad = l.px(3), side = l.px(72);
     const bool brief = (on >= 0 && text_width(l, value, 12) <= side - l.px(6)) || (value.size() <= 4 && text_width(l, value, 18) <= side - l.px(6));
     const int size = brief && text_width(l, value, 18) <= side - l.px(6) ? 18 : 12;
-    const std::string v = fit(*this, l, upper(value), brief ? side - l.px(6) : r.w, size);
-    const int ty = vy + (brief ? (l.px(15) - text_h(l, size)) / 2 : 0);
-    if (cursor) c.fill_rect(r.x - pad, ty - pad, text_width(l, v, size) + 2 * pad, text_h(l, size) + 2 * pad, tr);
-    text(c, l, v, r.x, ty, cursor ? l.ink_on(tr) : ink, size);
+    const auto v = brief ? std::vector<std::string>{upper(value)} : two_lines(*this, l, upper(value), r.w + l.px(12));
+    const int ty = vy + (brief ? (l.px(15) - text_h(l, size)) / 2 : 0), tall = text_h(l, size) + (int(v.size()) - 1) * step;
+    int wide = 0;
+    for (const auto& line : v) wide = std::max(wide, text_width(l, line, size));
+    if (cursor) c.fill_rect(r.x - pad, ty - pad, wide + 2 * pad, tall + 2 * pad, tr);
+    for (size_t i = 0; i < v.size(); ++i) text(c, l, v[i], r.x, ty + int(i) * step, cursor ? l.ink_on(tr) : ink, size);
+    if (v.size() > 1) return;   // the two lines stand where the level would
     const int lx = r.x + (brief ? side : 0), lw = r.w - (brief ? side : 0), ly = vy + (brief ? l.px(7) : l.px(17));
     if (on >= 0) {
         c.fill_rect(lx, ly, l.px(30), 1, l.label_ink());

@@ -167,6 +167,11 @@ public:
         text(c, l, s, x + (w - text_width(l, s, 18)) / 2, y - l.px(3), ground_ink(l.pal), 18);
     }
 
+    // sketch: the sounding chain gets a 3 px ink bar along the foot of its cell
+    void play_mark(Canvas& c, const DxLook& l, int x, int y, int w, int h) const override {
+        c.fill_rect(x, y + h - l.px(2), w, l.px(3), ground_ink(l.pal));
+    }
+
     // sketch: row numbers are 12 px labels, soft except every fourth row; the playing row is an ink bar with the number cut out
     void row_label(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, bool beat, bool cursorRow,
                    bool playing, bool quiet) const override {
@@ -181,6 +186,7 @@ public:
         if (st == CellState::NORMAL || st == CellState::SOFT || st == CellState::PLAYING || st == CellState::SELECTED)
             c.fill_rect(x, y - 1, w, h + 2, low(l, tr, st == CellState::SELECTED ? .68f : .8f));
         if (st == CellState::PLAYING) c.fill_rect(x, y - 1, w, l.px(3), tr);
+        if (st == CellState::HOLLOW) c.stroke_rect(x, y, w, h, l.empty_ink());
         if (st == CellState::CURSOR) {
             c.fill_rect(x, y - 1, w, h + 2, tr);
             text(c, l, s, x + (w - text_width(l, s, 18)) / 2, y + (h - text_h(l, 18)) / 2, l.ink_on(tr), 18);

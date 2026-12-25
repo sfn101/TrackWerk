@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -204,9 +205,14 @@ class ExternalConsumer : public IMidiConsumer {
         const int64_t due = nowFrame - offset_frames();
         if (due > lastDue_) lastDue_ = due;
         // The clock first: Start must precede the take.
-        clock_.pump(due, frames_per_quarter(), [&](int64_t at, const uint8_t* bytes, int len) {
-            emit_bytes(at, bytes, len, nowFrame);
-        });
+        auto send = [&](int64_t at, const uint8_t* bytes, int len) { emit_bytes(at, bytes, len, nowFrame); };
+        // Each TPO turns the clock on its own frame: the ticks before it at the old length first.
+        while (!tempoPoints_.empty() && tempoPoints_.front().first <= due) {
+            clock_.pump(tempoPoints_.front().first - 1, frames_per_quarter(), send);
+            clockBpm_ = tempoPoints_.front().second;
+            tempoPoints_.pop_front();
+        }
+        clock_.pump(due, frames_per_quarter(), send);
         // Expired gates first, so their note-offs sort into the queue ahead of anything later.
         for (int t = 0; t < TrackInstruments::LANES; ++t) {
             producer_ = static_cast<uint8_t>(t);
@@ -357,6 +363,13 @@ class ExternalConsumer : public IMidiConsumer {
     // ⚠️ `mu_` held. `live_` says whether the record is a live key's.
     void consume_locked(const Event& ev) {
         if (!project_) return;
+        if (ev.type == EV_EXT_TEMPO) {
+            walkBpm_ = ev.extTempo.bpm;
+            // A TPO taken back (a LIVE launch) comes again from an earlier frame.
+            while (!tempoPoints_.empty() && tempoPoints_.back().first >= ev.frame) tempoPoints_.pop_back();
+            tempoPoints_.emplace_back(ev.frame, walkBpm_);
+            return;
+        }
         remember(ev);
         producer_ = ev.track;
 
@@ -394,6 +407,8 @@ class ExternalConsumer : public IMidiConsumer {
         testNote_.owed = false;   // its off goes out below with the other sounding notes
         // ⚠️ The Stop first: it stops the device's own sequencer at the same instant we end our notes.
         if (clock_.stop()) send_now_1(MIDI_RT_STOP);
+        walkBpm_ = clockBpm_ = 0;
+        tempoPoints_.clear();
         // ⚠️ From what the device RECEIVED, not from `active_`: that runs a lookahead early, so it can
         // name the next note while the sounding one's note-off is still queued — and dropped below.
         for (int c = 0; c < 16; ++c) {
@@ -995,11 +1010,14 @@ class ExternalConsumer : public IMidiConsumer {
     // from the clock's step while one leads, which the walk is on then.
     int64_t frames_per_quarter() const {
         if (followQuarter_ > 0) return followQuarter_;
-        return frames_per_step(tempo_now(), sampleRate_) * 4;
+        return frames_per_step(followBpm_ <= 0 && clockBpm_ > 0 ? clockBpm_ : song_tempo(), sampleRate_) * 4;
     }
 
-    // The tempo this plays at: a leading clock's, else the song's (`on_play`'s with no project).
-    int tempo_now() const {
+    // The tempo the events coming in play at: a leading clock's, else a TPO's, else the song's.
+    int tempo_now() const { return followBpm_ <= 0 && walkBpm_ > 0 ? walkBpm_ : song_tempo(); }
+
+    // …without the TPO (`on_play`'s with no project).
+    int song_tempo() const {
         if (followBpm_ > 0) return followBpm_;
         return (project_ && project_->tempo > 0) ? project_->tempo : tempo_;
     }
@@ -1117,6 +1135,8 @@ class ExternalConsumer : public IMidiConsumer {
     uint32_t seq_ = 0;
 
     int tempo_ = 128, sampleRate_ = 44100, offsetMs_ = 0;
+    int     walkBpm_ = 0, clockBpm_ = 0;   // the TPO in force where events come in / where the clock is; 0 none
+    std::deque<std::pair<int64_t, int>> tempoPoints_;   // TPOs the clock has not reached: frame, BPM
     int     followBpm_     = 0;   // set_follow's
     int64_t followQuarter_ = 0;
 

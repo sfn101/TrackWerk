@@ -11,7 +11,8 @@
 namespace pt::ui {
 
 Dx dx_begin(Canvas& c, const AppState& s) {
-    const DxLook l = make_look(s.settings);
+    DxLook l = make_look(s.settings);
+    l.tint = std::max(0, pointer_track(s));
     c.set_palette_font(l.pal.font);
     if (l.pal.font == FONT_DEFAULT) c.set_font_style(7);   // the themes' own letters, as their title line sets them
     return {c, l, theme_parts(l.kind)};

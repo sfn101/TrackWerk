@@ -70,6 +70,7 @@ const int FX_CRU    = 0x38;  // CRU xy - x = bits crushed, y = downsample; two 4
 const int FX_FIN    = 0x39;  // FIN xx - fine tune; 80 = in tune, one semitone either way
 const int FX_INS    = 0x3C;  // INS xx - play this hit on instrument xx; on a table row it is a SWITCH
 const int FX_TIM    = 0x3D;  // TIM xx - the delay's echo time, free scale (00-FF = 0-2 s); GLOBAL
+const int FX_VSL    = 0xA0;  // VSL xx - the volume slides by xx-80 every tic; 80 stops it
 const int FX_CHD    = 0x3F;  // CHD xy - the note as a chord; read only in a column that steps per note
 const int FX_CH2    = 0x80;  // CH2-CH4 xy - the same from chord banks 2-4
 const int FX_CH3    = 0x81;

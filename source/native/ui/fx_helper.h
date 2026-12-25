@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "songcore/effects.h"
+#include "songcore/model.h"
 
 namespace pt::ui {
 
@@ -35,6 +36,7 @@ inline constexpr int FX_SEQUENCE_CODES[] = {
     songcore::FX_CHD,   // beside ARP, which moves the whole chord
     songcore::FX_CH2, songcore::FX_CH3, songcore::FX_CH4,   // chord banks 2-4
     songcore::FX_SCA,   // the track scale; SCG is in GLOBAL
+    songcore::FX_RNN, songcore::FX_RNS, songcore::FX_EUC, songcore::FX_REP, songcore::FX_RTO, songcore::FX_SPD,
 };
 
 inline constexpr int FX_INSTRUMENT_CODES[] = {
@@ -51,6 +53,8 @@ inline constexpr int FX_INSTRUMENT_CODES[] = {
 
 inline constexpr int FX_GLOBAL_CODES[] = {
     songcore::FX_VTR, songcore::FX_VMV, songcore::FX_EQM,
+    songcore::FX_TPO,
+    songcore::FX_GGR, songcore::FX_SNG,
     songcore::FX_TIM,   // the shared delay's echo time
     songcore::FX_SCG,   // all eight tracks' scale — SCA, per track, is in SEQUENCE
     songcore::FX_AUS, songcore::FX_AUF,
@@ -59,6 +63,13 @@ inline constexpr int FX_GLOBAL_CODES[] = {
 inline constexpr int FX_MIDI_CODES[] = {
     songcore::FX_MPG, songcore::FX_MPB,
     songcore::FX_CCA, songcore::FX_CCB, songcore::FX_CCC, songcore::FX_CCD,
+};
+
+// What a command does to the one note that is sounding.
+inline constexpr int FX_NOTE_CODES[] = {
+    songcore::FX_VSL, songcore::FX_EAT, songcore::FX_EDC, songcore::FX_ESU, songcore::FX_ERL,
+    songcore::FX_SEN, songcore::FX_SLP, songcore::FX_MRT, songcore::FX_MKL,
+    songcore::FX_M1A, 0xB9, 0xBA, 0xBB, 0xBC, 0xBD, 0xBE, songcore::FX_M8A,
 };
 
 struct FxGroupDef {
@@ -71,6 +82,7 @@ struct FxGroupDef {
 inline constexpr FxGroupDef FX_GROUP_DEFS[] = {
     {"SEQUENCE",   FX_SEQUENCE_CODES,   static_cast<int>(sizeof(FX_SEQUENCE_CODES) / sizeof(int))},
     {"INSTRUMENT", FX_INSTRUMENT_CODES, static_cast<int>(sizeof(FX_INSTRUMENT_CODES) / sizeof(int))},
+    {"NOTE + MODS", FX_NOTE_CODES,      static_cast<int>(sizeof(FX_NOTE_CODES) / sizeof(int))},
     {"GLOBAL",     FX_GLOBAL_CODES,     static_cast<int>(sizeof(FX_GLOBAL_CODES) / sizeof(int))},
     {"MIDI",       FX_MIDI_CODES,       static_cast<int>(sizeof(FX_MIDI_CODES) / sizeof(int))},
 };
@@ -207,6 +219,8 @@ struct FxHelperState {
     int      group     = 0;   // the expanded group — and the one the cursor is in
     int      cursorRow = 0;   // row within that group
     int      cursorCol = 0;
+    int      cellCode  = 0;   // the command the cell holds, and its value
+    int      cellValue = 0;
     FxLayout layout    = fx_layout_full();
 
     const FxGroup* open_group() const {
@@ -358,15 +372,88 @@ inline const std::vector<std::vector<std::string>>& effect_descriptions() {
         /* 50 CH4 */ {"CH4: Chord from bank 4", "x=chord of bank 4, see CHORD", "y=voicing, as CHD"},
         /* 51 LEG */ {"LEG: Legato, no restart", "the playing note moves here", "xx=slide ticks 00=at once",
                       "nothing playing: a plain note"},
-        /* 52 LPO */ {"LPO: Loop window slide", "moves the whole loop, both ends", "10=one loop 01=a 16th", "F0=back a loop  adds up"},
-        /* 53 MPG */ {"MPG: MIDI program change", "xx=program (00-7F)", "external instruments only"},
-        /* 54 MPB */ {"MPB: MIDI pitch bend", "00=down 80=centre FF=up", "how far: the instrument BEND", "external only, holds till stop"},
-        /* 55 CCA */ {"CCA: MIDI CC slot A", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC A row"},
-        /* 56 CCB */ {"CCB: MIDI CC slot B", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC B row"},
-        /* 57 CCC */ {"CCC: MIDI CC slot C", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC C row"},
-        /* 58 CCD */ {"CCD: MIDI CC slot D", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC D row"},
+        /* 52 TPO */ {"TPO: Song tempo", "xx=BPM in hex 5A: 90 BPM", "00: SONG TEMPO",
+                      "every track, till next TPO"},
+        /* 53 RNN */ {"RNN: Random note", "y=how far, in semitones", "x=0 any 1 scale 2 octaves", "05: up to 5 either way"},
+        /* 54 RNS */ {"RNS: Random slice", "one of slices x to y", "03: SLICE 0 TO 3", "takes the place of SLI"},
+        /* 55 EUC */ {"EUC: Euclidean retrigger", "x hits spread over y+1 rows", "37: 3 HITS IN 8 ROWS", "till a note, OFF, KIL, EUC 00"},
+        /* 56 REP */ {"REP: Repeat down the column", "the FX at left, on each row", "below, moved by xx each time", "84: +4  7C: -4  80: the same"},
+        /* 57 RTO */ {"RTO: Where REP stops", "xx=the value REP holds at", "on the same row as the REP", "none: REP goes to 00 or FF"},
+        /* 58 SPD */ {"SPD: Track speed", "01: HALF  02: NORMAL", "04: DOUBLE SPEED", "this track, till next SPD"},
+        /* 59 GGR */ {"GGR: Groove, every track", "xx=groove (00-1F)", "GRV on all eight tracks"},
+        /* 60 SNG */ {"SNG: Song jump", "when this phrase ends, move", "xx rows past the next row", "80: next  81: +1  7F: again"},
+        /* 61 VSL */ {"VSL: Volume slide", "xx-80 every tick", "81: up slowly  7F: down slowly", "till a note, a VOL or VSL 80"},
+        /* 62 EAT */ {"EAT: Envelope attack", "xx=ticks (00-FF)", "the volume MOD, this note only", "no volume MOD: gets one"},
+        /* 63 EDC */ {"EDC: Envelope decay", "xx=ticks (00-FF)", "the volume MOD, this note only", "no volume MOD: gets one"},
+        /* 64 ESU */ {"ESU: Envelope sustain", "xx=level (00-FF)", "the volume MOD, this note only", "ADSR and TRIG MODs"},
+        /* 65 ERL */ {"ERL: Envelope release", "xx=ticks (00-FF)", "the volume MOD, this note only", "ADSR and TRIG MODs"},
+        /* 66 MRT */ {"MRT: Restart MODs", "add up: MOD1=01 MOD2=02", "MOD3=04 MOD4=08  0F: all", "without a new note"},
+        /* 67 MKL */ {"MKL: Hold MODs at zero", "add up: MOD1=01 MOD2=02", "MOD3=04 MOD4=08  0F: all", "till the next note or an MRT"},
+        /* 68 SEN */ {"SEN: Sample end", "xx=where it ends (00-FF)", "as the instrument END", "this note only, samples only"},
+        /* 69 SLP */ {"SLP: Loop mode", "00: INSTRUMENT  01: ONE-SHOT", "02: LOOP  03: PING-PONG", "this note only, samples only"},
+        /* 70 M1A */ {"M1A: MOD 1 amount", "xx-80 added to its AMT", "this note only", "80: the MOD's own AMT"},
+        /* 71 M2A */ {"M2A: MOD 2 amount", "xx-80 added to its AMT", "this note only", "80: the MOD's own AMT"},
+        /* 72 M3A */ {"M3A: MOD 3 amount", "xx-80 added to its AMT", "this note only", "80: the MOD's own AMT"},
+        /* 73 M4A */ {"M4A: MOD 4 amount", "xx-80 added to its AMT", "this note only", "80: the MOD's own AMT"},
+        /* 74 M5A */ {"M5A: MOD 5 amount", "xx-80 added to its AMT", "MOD 5-8: NOT YET", "80: the MOD's own AMT"},
+        /* 75 M6A */ {"M6A: MOD 6 amount", "xx-80 added to its AMT", "MOD 5-8: NOT YET", "80: the MOD's own AMT"},
+        /* 76 M7A */ {"M7A: MOD 7 amount", "xx-80 added to its AMT", "MOD 5-8: NOT YET", "80: the MOD's own AMT"},
+        /* 77 M8A */ {"M8A: MOD 8 amount", "xx-80 added to its AMT", "MOD 5-8: NOT YET", "80: the MOD's own AMT"},
+        /* 78 LPO */ {"LPO: Loop window slide", "moves the whole loop, both ends", "10=one loop 01=a 16th", "F0=back a loop  adds up"},
+        /* 79 MPG */ {"MPG: MIDI program change", "xx=program (00-7F)", "external instruments only"},
+        /* 80 MPB */ {"MPB: MIDI pitch bend", "00=down 80=centre FF=up", "how far: the instrument BEND", "external only, holds till stop"},
+        /* 81 CCA */ {"CCA: MIDI CC slot A", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC A row"},
+        /* 82 CCB */ {"CCB: MIDI CC slot B", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC B row"},
+        /* 83 CCC */ {"CCC: MIDI CC slot C", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC C row"},
+        /* 84 CCD */ {"CCD: MIDI CC slot D", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC D row"},
     };
     return d;
+}
+
+// A command's value in words, "" for one whose value needs none.
+inline std::string fx_value_words(int code, int value) {
+    const int  x = (value >> 4) & 0x0F, y = value & 0x0F, by = value - 0x80;
+    const auto n = [](int v) { return std::to_string(v); };
+    const auto sign = [&](int v) { return (v > 0 ? "+" : "") + n(v); };
+    const std::string head = std::string(songcore::effect_name(code)) + " " + songcore::hex2(value) + ": ";
+    const auto mods = [&](const char* verb) {
+        std::string list;
+        for (int m = 0; m < 4; ++m)
+            if (value & (1 << m)) list += " " + n(m + 1);
+        return head + (!list.empty() ? verb + (" MOD" + list) : value ? "MOD 5-8: NOT YET" : "NOTHING");
+    };
+    if (code >= songcore::FX_M1A && code <= songcore::FX_M8A) {
+        const int m = code - songcore::FX_M1A + 1;
+        return head + (m > 4 ? "MOD 5-8: NOT YET" : "MOD " + n(m) + " AMT " + sign(by));
+    }
+    switch (code) {
+        case songcore::FX_TPO: return head + (value == 0 ? "SONG TEMPO" : n(std::max(value, 20)) + " BPM");
+        case songcore::FX_VSL: return head + (by == 0 ? "STOP" : sign(by) + " PER TICK");
+        case songcore::FX_RNN: {
+            const std::string far = n(y) + (x == 2 ? " OCT" : "");
+            return head + "UP TO " + far + (x == 1 ? " IN SCALE" : "");
+        }
+        case songcore::FX_RNS: return head + "SLICE " + n(std::min(x, y)) + " TO " + n(std::max(x, y));
+        case songcore::FX_EUC: return head + (x == 0 ? "STOP" : n(std::min(x, y + 1)) + (x == 1 ? " HIT IN " : " HITS IN ") + n(y + 1) + (y == 0 ? " ROW" : " ROWS"));
+        case songcore::FX_REP: return head + (by == 0 ? "SAME" : sign(by)) + " PER ROW";
+        case songcore::FX_RTO: return head + "REP STOPS AT " + songcore::hex2(value);
+        case songcore::FX_SPD: return head + (value < 2 ? "HALF SPEED" : value < 4 ? "NORMAL SPEED" : "DOUBLE SPEED");
+        case songcore::FX_GGR: return head + "GROOVE " + songcore::hex2(std::min(value, 0x1F)) + " ON ALL";
+        case songcore::FX_SNG: return head + (by == -1 ? "THIS ROW AGAIN" : by == 0 ? "NEXT ROW" : by > 0 ? "SKIP " + n(by) : "BACK " + n(-by - 1));
+        case songcore::FX_EAT: case songcore::FX_EDC: case songcore::FX_ERL: return head + n(value) + (value == 1 ? " TICK" : " TICKS");
+        case songcore::FX_ESU: return head + "LEVEL " + n(value * 100 / 255) + "%";
+        case songcore::FX_MRT: return mods("RESTART");
+        case songcore::FX_MKL: return mods("HOLD");
+        case songcore::FX_SEN: return head + "END AT " + n(value * 100 / 255) + "%";
+        case songcore::FX_SLP: return head + (value == 0 ? "INSTRUMENT" : value == 1 ? "ONE-SHOT" : value == 2 ? "LOOP" : value == 3 ? "PING-PONG" : "NOTHING");
+        default:     return "";
+    }
+}
+
+// The list's heading: what the cell's own value does, while the cursor is on its command.
+inline std::string fx_helper_title(const FxHelperState& s) {
+    const std::string words = s.selected_effect_code() == s.cellCode ? fx_value_words(s.cellCode, s.cellValue) : "";
+    return words.empty() ? "EFFECT" : words;
 }
 
 // The highlighted effect's lines (a cell holds a code, so through `effect_type_index`).

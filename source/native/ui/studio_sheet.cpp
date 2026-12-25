@@ -149,8 +149,8 @@ static StudioLayout shared_layout(const AppState& s, const DxLook& l) {
         out.tab = std::clamp(s.studioPlace.tab, 0, int(sheet.tabs.size()) - 1);
         out.part = std::clamp(s.studioPlace.part, 0, std::max(0, int(sheet.parts.size()) - 1));
         fields(px(56));
-        spot(StudioSpotKind::TABS, -1, kStudioTabsRow, {x, px(87), w, px(22)});
-        int y = px(120);
+        spot(StudioSpotKind::TABS, -1, kStudioTabsRow, {x, px(86), w, px(22)});
+        int y = px(116);
         if (out.tab == sheet.partTab) {
             out.parts = {x, px(114), w, px(46)};
             spot(StudioSpotKind::TABS, -1, kStudioPartsRow, {x, px(136), w, px(24)});
@@ -159,9 +159,10 @@ static StudioLayout shared_layout(const AppState& s, const DxLook& l) {
         std::vector<int> here;
         for (size_t i = 0; i < sheet.settings.size(); ++i)
             if (on_page(sheet, sheet.settings[i], out.tab, out.part)) here.push_back(int(i));
-        const int n = int(here.size()), foot = px(444), gap = px(20);
+        const int n = int(here.size()), gap = px(20);
         const bool dense = n > 12;
-        const int cols = dense ? 3 : std::min(4, std::max(n, 2)), rows = (n + cols - 1) / cols, pitch = px(dense ? 25 : 52);
+        const int foot = px(dense ? 450 : 464);
+        const int cols = dense ? 3 : std::min(4, std::max(n, 2)), rows = (n + cols - 1) / cols, pitch = px(dense ? 25 : 56);
         int top = std::max(y, foot - rows * pitch);
         if (top - y >= px(66)) out.plot = {x, y, w, std::min(top - y - px(12), px(170))};
         if (out.plot.h) top = std::min(top, out.plot.y + out.plot.h + px(14));
@@ -171,30 +172,30 @@ static StudioLayout shared_layout(const AppState& s, const DxLook& l) {
             const auto& it = sheet.settings[size_t(here[size_t(i)])];
             // Lists read down the columns, knobs along the rows.
             const int col = dense ? i / rows : i % cols, row = dense ? i % rows : i / cols;
-            spot(dense ? StudioSpotKind::CONTROL : StudioSpotKind::KNOB, it.page, it.row, {x + col * cw, top + row * pitch, cw - gap, pitch - px(dense ? 0 : 6)}, here[size_t(i)]);
+            spot(dense ? StudioSpotKind::CONTROL : StudioSpotKind::KNOB, it.page, it.row, {x + col * cw, top + row * pitch, cw - gap, pitch - px(dense ? 0 : 5)}, here[size_t(i)]);
         }
         return out;
     }
     out.top = std::clamp(s.studioPlace.top, 0, extra);
     out.low = std::clamp(s.studioPlace.low, 0, 2);
-    spot(StudioSpotKind::TABS, -1, kStudioTabsRow, {x, px(58), w, px(22)});
+    spot(StudioSpotKind::TABS, -1, kStudioTabsRow, {x, px(56), w, px(22)});
     fields(px(97));
-    out.head = {x, px(138), w, px(20)};
+    out.head = {x, px(139), w, px(20)};
     const int big = studio_synth_control_count(s, out.top), gap = px(20), cw = (w + gap) / 3;
-    for (int i = 0; i < big; ++i) spot(StudioSpotKind::MACRO, out.top, 3 + i, {x + i * cw, px(166), cw - gap, px(80)});
-    spot(StudioSpotKind::TABS, -1, kStudioPartsRow, {x, px(270), w, px(22)});
-    const int col = w * 335 / 1000;
+    for (int i = 0; i < big; ++i) spot(StudioSpotKind::MACRO, out.top, 3 + i, {x + i * cw, px(164), cw - gap, px(92)});
+    spot(StudioSpotKind::TABS, -1, kStudioPartsRow, {x, px(277), w, px(22)});
+    const int col = w * 29 / 100;
     const auto list = [&](int page, int column, bool alone = false) {
         for (int i = 0; i < studio_synth_control_count(s, page); ++i)
-            spot(StudioSpotKind::CONTROL, page, 3 + i, {x + column * (col - px(4)), px(302) + i * px(25), (alone ? 2 : 1) * col - px(alone ? 80 : 18), px(25)});
+            spot(StudioSpotKind::CONTROL, page, 3 + i, {x + column * col, px(305) + i * px(24), (alone ? 2 : 1) * col - px(14), px(21)});
     };
-    out.plot = {x + 2 * col, px(304), w - 2 * col, px(118)};
-    if (out.low == 0) { list(extra + 1, 0, true); out.plot.x -= px(58); out.plot.w += px(58); }
+    out.plot = {x + 2 * col + px(4), px(305), w - 2 * col - px(4), px(115)};
+    if (out.low == 0) list(extra + 1, 0, true);
     else if (out.low == 1) { list(extra + 2, 0); list(extra + 3, 1); }
-    else { list(extra + 4, 0, true); out.plot.x -= px(58); out.plot.w += px(58); }
+    else list(extra + 4, 0, true);
     int at = x;
     const auto foot = [&](StudioSpotKind kind, int row, int width, bool compare = false) {
-        spot(kind, -1, row, {at, px(431), width, px(22)}, -1, compare);
+        spot(kind, -1, row, {at, px(435), width, px(22)}, -1, compare);
         at += width + px(12);
     };
     foot(StudioSpotKind::FIELD, 0, px(92));

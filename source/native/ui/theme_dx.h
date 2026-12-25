@@ -34,6 +34,7 @@ struct DxLook {
     int        pattern = 0;      // the bare ground's faint pattern (ui/pattern_dx.h), 0 = none
     Argb       desk = 0;         // DESKTOP: the ground behind its windows; pal.ground is the window there
     int        size = 1;         // SIZE X1; X1.5/X2 are a later stage: every length goes through px()
+    int        tint = 0;         // the track whose colour the screen wears
     bool       small = false;    // a page of many settings: every value the size of its label
     int        px(int n) const { return n * size; }
     // The palette as it is written down: the colour editor and theme files work on this one.
@@ -78,11 +79,12 @@ struct SidebarInfo {
 };
 
 // How a cell is drawn.
-// SOFT: a value that repeats the row above, or one shown for reading only.
-enum class CellState { NORMAL, EMPTY, CURSOR, SELECTED, PLAYING, DIM, SOFT };
+// SOFT: a value that repeats the row above, or one shown for reading only. HOLLOW: a chain or phrase with nothing in it yet.
+enum class CellState { NORMAL, EMPTY, CURSOR, SELECTED, PLAYING, DIM, SOFT, HOLLOW };
 
 struct ChannelStrip {
     std::string name, value, note;   // note: a few small words under the value, empty when there is nothing to say
+    std::string who;                 // the sound the track plays, over the value
     float fader = 0.f;               // both 0 to 1 on one scale
     float level[2] = {0.f, 0.f};     // left and right, the sound as it is
     bool audible = true, cursor = false;
@@ -130,6 +132,9 @@ public:
     // One value of a grid: the cursor is a filled block in the track's colour (`track` < 0: label colour).
     virtual void cell(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int h, CellState st,
                       int track) const = 0;
+    // A cell that also shows a level (a step's volume, 0..1): a theme may fill part of it; the default is a plain cell.
+    virtual void level_cell(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int h, CellState st,
+                            int track, float level) const { (void)level; cell(c, l, s, x, y, w, h, st, track); }
     // An effect of a phrase or table step: its name and its value, each with its own state (the cursor is on one of them).
     virtual void effect(Canvas& c, const DxLook& l, const std::string& name, const std::string& value, int x, int y, int w,
                         int h, CellState nameState, CellState valueState, int track) const = 0;
@@ -179,6 +184,18 @@ public:
     // Filled blocks (a groove's steps, a reverb's tail, a spectrum), and a piano keyboard.
     virtual void blocks(Canvas& c, const DxLook& l, const std::vector<DxBlock>& b, const Rect& r, int track) const = 0;
     virtual void keyboard(Canvas& c, const DxLook& l, const std::vector<DxPianoKey>& keys, const Rect& r, int track) const = 0;
+    // Over SONG's cell that is sounding, drawn after the cell itself.
+    virtual void play_mark(Canvas& c, const DxLook& l, int x, int y, int w, int h) const = 0;
+    // The tracker pages' grid: row pitch, cell height, and the gap from the column heads to the first row.
+    struct GridGeom { int rowH, cellH, headGap; };
+    virtual GridGeom grid(const DxLook& l) const { return {l.px(22), l.px(19), l.px(24)}; }
+    // PHRASE's columns (x of each cell and its width). `x0`: the screen's left edge. fxHeadDx moves the effect heads.
+    struct PhraseCols { int labX, labW, nx, nw, vx, vw, ix, iw, f0, pitch, fw, fxHeadDx; };
+    virtual PhraseCols phrase_cols(const DxLook& l, int x0) const {
+        const auto at = [&](int sq, int wd) { return x0 + l.px(l.wide ? wd : sq); };
+        return {x0 - l.px(3), l.px(21), at(32, 46) - l.px(4), l.px(57), at(98, 142) - l.px(4), l.px(40), at(144, 206) - l.px(4), l.px(40),
+                at(194, 290), l.px(l.wide ? 144 : 86), l.px(76), 0};
+    }
     // The width `frame` keeps for the sidebar.
     // A whole screen in the theme's own layout; false = the shared layout is used.
     virtual bool page(Canvas&, const DxLook&, const AppState&, DxPage) const { return false; }

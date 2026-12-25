@@ -42,7 +42,7 @@ void draw_fx(const Dx& d, const FxHelperState& s) {
     const FxGroup* group = s.open_group();
     if (!s.isOpen || !group) return;
     int step = 0;
-    const Rect r = stack_card(d, 600, 80, s.layout.count() + group->rows(), s.layout.total_rows(), step, "EFFECT");
+    const Rect r = stack_card(d, 600, 80, s.layout.count() + group->rows(), s.layout.total_rows(), step, fx_helper_title(s));
     const std::vector<std::string>& about = fx_description_lines(s);
     for (int i = 0; i < 4 && i < static_cast<int>(about.size()); ++i)
         d.text(dx_fit(d, about[static_cast<size_t>(i)], r.w), r.x, r.y + i * 18, i ? d.l.pal.label : d.l.pal.text);

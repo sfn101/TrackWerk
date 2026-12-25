@@ -27,6 +27,7 @@ StudioPage::StudioPage(Canvas& canvas, const AppState& state, const std::string&
     : c(canvas), s(state), l(make_look(state.settings)), p(theme_parts(l.kind)), track(pointer_track(state)),
       tint(std::max(0, track)), x(l.px(24)), w(DESIGN_W - l.px(48)) {
     l.small = true;
+    l.tint = tint;
     c.set_palette_font(l.pal.font);
     SidebarInfo info = sidebar_info(s, -1);
     info.subtitle = subtitle;

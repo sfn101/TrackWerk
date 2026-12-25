@@ -1,13 +1,13 @@
 # Roadmap
 
 Work top to bottom. Each item has its own spec; finish (build, test on Windows, CI green) before starting the next.
-**Start here (2026-12-25):** items 18, 19, 21, 22, 26 and 26a are Done, and every Lab synth not marked extra plays in the app on every platform; item 24 is in progress on `dx-build`: LINE, TILES, DESKTOP and POCKET are drawn from their approved sketches; TRANSIT and FIELD are not finished. The user's hand test of all of it comes once, at the end, before any release. Branches kept for later: `hit-review-audition` (1 commit, sample editor), `more-visualizers` (old visualizer demos), `proto/bank-display` (the bank prototype renders), `upstream/refuse-newer-files` (old upstream PR). The Lab is built from `main` too (`CLAUDE.md`, Synth Lab).
+**Start here (2026-12-25):** items 18, 19, 21, 22, 26 and 26a are Done, and every Lab synth not marked extra plays in the app on every platform; item 24 is in progress on `dx-build`: LINE, TILES, DESKTOP, POCKET and TRANSIT are drawn from their approved sketches; FIELD is not finished. The user's hand test of all of it comes once, at the end, before any release. Branches kept for later: `hit-review-audition` (1 commit, sample editor), `more-visualizers` (old visualizer demos), `proto/bank-display` (the bank prototype renders), `upstream/refuse-newer-files` (old upstream PR). The Lab is built from `main` too (`CLAUDE.md`, Synth Lab).
 **Open question (2026-12-23), release gate:** before the first public build, decide whether PICO D5 and PICO M1 (rebuilt from Roland/Korg firmware) ship in the app or only in EXTRA SYNTHS.
 
 
 | # | Item | Spec | Status |
 |---|---|---|---|
-| 24 | **One look: the interface redesign** (asked 2026-12-20): one grid, three type sizes, colour roles on the theme fields, one set of boxes, one motion language, the Studio inside the frame | [themes.md](themes.md) (first), [ui-redesign.md](ui-redesign.md) | Building: 4 of 6 themes merged (2026-12-25) |
+| 24 | **One look: the interface redesign** (asked 2026-12-20): one grid, three type sizes, colour roles on the theme fields, one set of boxes, one motion language, the Studio inside the frame | [themes.md](themes.md) (first), [ui-redesign.md](ui-redesign.md) | Building: 5 of 6 themes merged (2026-12-25) |
 | 25 | **Synth Studio redesign:** SIMPLE (3 pages of 3 knobs per synth), the shared sections FILTER / AMP / MODS / RACK, ADVANCED (absorbs the Advanced Synth Studio), SYNTH VISUALS setting | [studio-redesign.md](studio-redesign.md) | Spec ready |
 | 25a | Studio's other tabs: what to change and the new words | [studio-tabs-audit.md](studio-tabs-audit.md) | Spec ready |
 | Z | **Our own website and illustrated guide: the LAST item** (decided 2026-12-21: after the software is finished; `docs/site/` stays until then) | [website-and-guide.md](website-and-guide.md) | Spec ready, last |

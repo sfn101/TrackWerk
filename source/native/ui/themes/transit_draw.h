@@ -111,7 +111,10 @@ struct Pen {
     void tc(const std::string& s, int x, int w, int y, Argb k, int z = 12) const { t(s, x + (w - tw(s, z)) / 2, y, k, z); }
     void tr(const std::string& s, int right, int y, Argb k, int z = 12) const { t(s, right - tw(s, z), y, k, z); }
     void m(const std::string& s, int x, int y, Argb k) const {
-        for (size_t i = 0; i < s.size(); ++i) tc(s.substr(i, 1), x + static_cast<int>(i) * 12, 12, y, k, 18);
+        face();
+        c.set_themed(true);
+        c.draw_label_cells(s, x, y, k, 18, 12);
+        c.set_themed(false);
     }
     static int mw(const std::string& s) { return static_cast<int>(s.size()) * 12; }
     // `s` cut to `w`, with ".." where it was cut.

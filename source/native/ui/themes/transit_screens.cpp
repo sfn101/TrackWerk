@@ -407,8 +407,8 @@ void draw_mixer(const Page& g, MixerCell cur, int column) {
         const int ty = fb + 6;
         if (cursor) p.rr(cx - 18, ty + 15, 36, 20, 10, p.ink), p.c.mark_cursor(cx - 18, ty + 15, 36, 20);
         p.m(hex2(volume), cx - 12, ty + 16, cursor ? p.bg : p.ink);
-        p.tc(t < 0 ? "Mix" : p.fit(dx_track_sound(s, t), w + 8), x - 4, w + 8, ty, p.soft);
-        p.tc(volume == 255 ? "0 dB" : p.fit(sentence(mixer_fader_db(volume)), w + 8), x - 4, w + 8, ty + 37, p.soft);
+        p.tc(t < 0 ? "Mix" : p.fit(dx_track_sound(s, t), w + 2), x - 4, w + 8, ty, p.soft);
+        p.tc(volume == 255 ? "0 dB" : p.fit(sentence(mixer_fader_db(volume)), w + 2), x - 4, w + 8, ty + 37, p.soft);
     };
     for (int t = 0; t < 8; ++t)
         strip(t, x0 + t * cw, cw - 6, project.tracks[static_cast<size_t>(t)].volume, s.trackPeaks + t * 2,

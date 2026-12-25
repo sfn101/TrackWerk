@@ -89,7 +89,10 @@ public:
         std::string sub = titleTrack >= 0 ? "Track " + std::to_string(titleTrack + 1) : "";
         if (!side.subtitle.empty()) sub += (sub.empty() ? "" : "   ") + side.subtitle;
         if (!sub.empty()) { lab(c, sub, free, l.px(17), l.pal.label, 12); free += Canvas::label_width(sub, 12) + l.px(14); }
-        c.mark_strip({free, l.px(8), nx - l.px(6) - free, l.px(33)});
+        const std::string bpm = std::to_string(side.tempo) + " BPM";   // the tempo sits left of the track tiles
+        const int bx = nx - l.px(8) - Canvas::label_width(bpm, 18);
+        lab(c, bpm, bx, l.px(12), l.pal.text, 18);
+        c.mark_strip({free, l.px(8), bx - l.px(6) - free, l.px(33)});
         // A tile per track: in its colour while it plays, dark while it is silent.
         const int h = l.px(21), pitch = l.px(23), pad = l.px(5);
         for (int t = 0; t < side.tracks; ++t) {
@@ -102,15 +105,7 @@ public:
             const std::string n = on ? side.note[t] : "-";
             lab(c, n, nx + sw - l.px(4) - Canvas::label_width(n, 12), y + l.px(4), ink, 12);
         }
-        // The pages, the open one light; the tempo under them.
-        const int nw = l.px(19), ny = l.px(390);
-        for (int i = 0; i < 5; ++i) {
-            const bool lit = i == side.screen;
-            const Argb fill = lit ? l.pal.text : l.pal.panel;
-            tile(c, nx + i * nw, ny, l.px(16), l.px(24), fill);
-            lab(c, std::string(1, "SCPIM"[i]), nx + i * nw + (l.px(16) - Canvas::label_width(std::string(1, "SCPIM"[i]), 12)) / 2, ny + l.px(5), lit ? l.ink_on(fill) : l.pal.label, 12);
-        }
-        lab(c, std::to_string(side.tempo) + " BPM", nx, l.px(426), l.pal.text, 18);
+        page_map(c, l, side, {nx - l.px(2), l.px(382), sw + l.px(4), l.px(98)});
         return r;
     }
 
@@ -130,7 +125,12 @@ public:
     }
 
     void column_head(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int track, bool current) const override {
-        if (track < 0) { lab(c, s, x, y, current ? l.pal.text : l.pal.label, 12); return; }
+        if (track < 0) {   // "Note", not "NOTE"; a digit keeps its form
+            std::string t = s;
+            for (size_t i = 1; i < t.size(); ++i) if (t[i - 1] != ' ' && t[i] >= 'A' && t[i] <= 'Z' && t[0] > '@') t[i] = char(t[i] + 32);
+            lab(c, t, x, y, current ? l.pal.text : l.pal.label, 12);
+            return;
+        }
         const Argb fill = l.track(track);
         tile(c, x, y - l.px(4), w, l.px(21), fill);
         centred(c, l, s, x, y - l.px(4), w, l.px(21), l.ink_on(fill), 18);
@@ -160,7 +160,7 @@ public:
                 tile(c, x, y, int(float(w) * std::clamp(level, 0.f, 1.f)), h, bar);
             }
         if (st == CellState::PLAYING) for (int o = 0; o < l.px(2); ++o) c.stroke_rect(x + o, y + o, w - 2 * o, h - 2 * o, l.pal.text);
-        if (st == CellState::EMPTY && level < 0.f) return;   // an empty step is a blank tile
+        if (st == CellState::EMPTY) return;   // an empty step is a blank tile
         const int n = int(s.size());
         if (n * l.px(12) + l.px(4) <= w) mono(c, l, s, x + (w - n * l.px(12)) / 2, y, ink);
         else centred(c, l, s, x, y, w, h, ink, 18);

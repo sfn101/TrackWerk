@@ -79,10 +79,18 @@ void knob_big(const Pen& p, const std::string& label, const std::string& value, 
     const Pt at = on_arc(cx, cy, R0 - 4, f);
     p.stop(at.x, at.y, 7, cursor ? p.ink : k, 3.5, cursor ? k : p.bg);
     const bool large = big(value);
-    const int vw = large ? Pen::mw(value) : p.tw(p.fit(value, r.w)), bw = std::max(34, vw + 10);
+    if (!large && p.tw(value) > 2 * R0 - 24) {   // a word wider than the arc: under it, after the label
+        const std::string word = p.fit(value, r.w * 3 / 5), name = p.fit(label, r.w - 14 - p.tw(word));
+        const int nw = p.tw(name), ww = p.tw(word), left = cx - (nw + 10 + ww) / 2, y = r.y + r.h - 15;
+        if (cursor) p.rr(left + nw + 4, y - 4, ww + 12, 20, 10, p.ink), p.c.mark_cursor(left + nw + 4, y - 4, ww + 12, 20);
+        p.t(name, left, y, p.ink);
+        p.t(word, left + nw + 10, y, cursor ? p.bg : p.ink);
+        return;
+    }
+    const int vw = large ? Pen::mw(value) : p.tw(value), bw = std::max(34, vw + 10);
     if (cursor) p.rr(cx - bw / 2, cy - 11, bw, 22, 10, p.ink), p.c.mark_cursor(cx - bw / 2, cy - 11, bw, 22);
     if (large) p.m(value, cx - vw / 2, cy - 9, cursor ? p.bg : p.ink);
-    else p.t(p.fit(value, r.w), cx - vw / 2, cy - 6, cursor ? p.bg : p.ink);
+    else p.t(value, cx - vw / 2, cy - 6, cursor ? p.bg : p.ink);
     p.tc(p.fit(label, r.w + 8), r.x, r.w, r.y + r.h - 15, p.ink);
 }
 

@@ -41,8 +41,12 @@ void PocketPen::l(const std::string& s, int x, int y, Argb k, int size) const {
 
 std::string PocketPen::fit(const std::string& s, int w, int size) const {
     if (lw(s, size) <= w) return s;
-    const std::string cut = Canvas::clip_label(s, std::max(0, w - lw("..", size)), size);
-    return cut.empty() ? "" : cut + "..";
+    std::string t = s;
+    while (!t.empty() && lw(t + "..", size) > w) {
+        while (!t.empty() && (static_cast<unsigned char>(t.back()) & 0xC0) == 0x80) t.pop_back();   // a whole letter
+        if (!t.empty()) t.pop_back();
+    }
+    return t.empty() ? t : t + "..";
 }
 
 void PocketPen::m(const std::string& s, int x, int y, Argb k) const {
@@ -599,13 +603,18 @@ void PocketTheme::macro(Canvas& c, const DxLook& l, const std::string& label, co
     if (cursor) d.cursor(r.x, r.y - 4, r.w, r.h + 4, 8), show(c, l, say(label), value);
     ring(d, cx, cy, radius, true, level, cursor);
     const Argb k = cursor ? d.bg : d.ink;
-    if (Canvas::glyph_count(value) <= 2) d.v(value, cx - PocketPen::vw(value) / 2, cy - 9, 18, k);
-    else {
-        // "100%" would touch a small ring; the block at the top has the sign.
-        const auto v = lines_of(d, radius < 32 && value.size() == 4 && value.back() == '%' ? value.substr(0, 3) : say(value), 2 * radius - 22);
-        for (size_t i = 0; i < v.size(); ++i) d.lc(v[i], cx - 40, 80, cy - 6 + int(i) * 13 - int(v.size() - 1) * 6, k);
+    const int foot = r.y + r.h - 15;
+    const std::string shown = radius < 32 && value.size() == 4 && value.back() == '%' ? value.substr(0, 3) : say(value);   // the block at the top has the sign
+    if (PocketPen::lw(shown) > 2 * radius - (in_cells(value) ? 22 : 34)) {   // a word wider than the ring: under it, after the label
+        const std::string word = d.fit(shown, r.w * 3 / 5), name = d.fit(say(label), r.w - 14 - PocketPen::lw(word));
+        const int nw = PocketPen::lw(name), left = cx - (nw + 8 + PocketPen::lw(word)) / 2;
+        d.l(name, left, foot, cursor ? d.bg : d.soft);
+        d.l(word, left + nw + 8, foot, k);
+        return;
     }
-    d.lc(d.fit(say(label), r.w - 6), r.x, r.w, r.y + r.h - 15, k);
+    if (Canvas::glyph_count(value) <= 2) d.v(value, cx - PocketPen::vw(value) / 2, cy - 9, 18, k);
+    else d.lc(shown, cx - 40, 80, cy - 6, k);
+    d.lc(d.fit(say(label), r.w - 6), r.x, r.w, foot, k);
 }
 
 void PocketTheme::knob(Canvas& c, const DxLook& l, const std::string& label, const std::string& value, const Rect& r, float level, int on, bool cursor, int) const {

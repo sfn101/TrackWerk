@@ -635,7 +635,7 @@ std::string look_name(int look) { return std::array{"LINE", "TILES", "FIELD", "P
 
 int main(int argc, char** argv) {
     if (argc < 2) { std::puts("usage: ptui-style-check <demo song> [picture folder] [only the screens starting with this,or this] [only this look: 0 LINE, 1 TILES, 3 POCKET, 4 DESKTOP, 5 TRANSIT]"); return 2; }
-    const std::string only = argc > 3 ? "," + std::string(argv[3]) + "," : "";   // while working on a screen
+    const std::string only = argc > 3 && *argv[3] ? "," + std::string(argv[3]) + "," : "";   // while working on a screen
     const auto wanted = [&](const std::string& name) {
         for (size_t i = 0; i + 1 < only.size(); i = only.find(',', i + 1))
             if (const std::string start = only.substr(i + 1, only.find(',', i + 1) - i - 1); name.rfind(start, 0) == 0) return true;
@@ -676,7 +676,7 @@ int main(int argc, char** argv) {
         }
 
     for (bool wide : {false, true}) {
-        if (!only.empty()) break;
+        if (!only.empty() || argc > 4) break;
         set_design_width(wide);
         for (const Theme& theme : themes) {
             for (const Shot& shot : shots()) {
@@ -790,7 +790,7 @@ int main(int argc, char** argv) {
 
     std::map<std::string, int> cut;   // names and values drawn with ".."
     // The themes: the new look's screens (square and wide, sidebar both sides, every palette).
-    const std::vector<int> looks = argc > 4 ? std::vector<int>{std::atoi(argv[4])} : std::vector<int>{0, 1, 3, 4};
+    const std::vector<int> looks = argc > 4 ? std::vector<int>{std::atoi(argv[4])} : std::vector<int>{0, 1, 3, 4, 5};
     for (const int look : looks)
     for (bool wide : {false, true}) {
         set_design_width(wide);
@@ -891,7 +891,7 @@ int main(int argc, char** argv) {
                 }
     }
     // Every synth's own names and values: each tab and part, on one dark and one light palette.
-    int sheets = 0;
+    int sheets = 0, shown = 0;
     for (const int look : looks)
     for (const int pal : {0, 4})
         for (int model = 0; model < studio::kMaxModels && only.size() < 2; ++model) {
@@ -911,7 +911,9 @@ int main(int argc, char** argv) {
                 canvas->log_text(&log);
                 layout.draw(*canvas, s);
                 canvas->log_text(nullptr);
+                const int before = failures;
                 check_line(log, *canvas, look_name(look) + " studio " + studio::model_name(model) + name + (pal ? " (wide)" : ""), make_look(s.settings).pal.empty);
+                if (argc > 2 && failures > before && ++shown <= 6) write_bmp(std::filesystem::path(argv[2]) / ("fault-" + std::to_string(shown) + ".bmp"), *canvas);
                 for (const auto& mark : log) if (mark.text.size() > 2 && mark.text.compare(mark.text.size() - 2, 2, "..") == 0) ++cut[mark.text + " y" + std::to_string(mark.at.y) + (pal ? " wide" : "")];
                 ++sheets;
             };

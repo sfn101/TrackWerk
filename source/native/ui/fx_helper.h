@@ -427,6 +427,7 @@ inline std::string fx_value_words(int code, int value) {
         return head + (m > 4 ? "MOD 5-8: NOT YET" : "MOD " + n(m) + " AMT " + sign(by));
     }
     switch (code) {
+        case songcore::FX_TPO: return head + (value == 0 ? "SONG TEMPO" : n(std::max(value, 20)) + " BPM");
         case songcore::FX_VSL: return head + (by == 0 ? "STOP" : sign(by) + " PER TICK");
         case songcore::FX_RNN: {
             const std::string far = n(y) + (x == 2 ? " OCT" : "");

@@ -246,6 +246,7 @@ void words() {
     is(songcore::FX_MRT, 0x05, "MRT 05: RESTART MOD 1 3"); is(songcore::FX_MKL, 0x10, "MKL 10: MOD 5-8: NOT YET");
     is(songcore::FX_SLP, 0x03, "SLP 03: PING-PONG");     is(songcore::FX_M1A, 0x90, "M1A 90: MOD 1 AMT +16");
     is(songcore::FX_EUC, 0x37, "EUC 37: 3 HITS IN 8 ROWS"); is(songcore::FX_SNG, 0x7E, "SNG 7E: BACK 1");
+    is(songcore::FX_TPO, 0x5A, "TPO 5A: 90 BPM");        is(songcore::FX_TPO, 0x00, "TPO 00: SONG TEMPO");
     is(songcore::FX_VOLUME, 0x40, "");
     // The overlay's header is one line.
     for (int code = songcore::FX_VSL; code <= songcore::FX_M8A; ++code)

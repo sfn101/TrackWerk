@@ -40,6 +40,19 @@ ScreenMap screen_map(const AppState& s) {
 
 }  // namespace
 
+// Nothing in it yet: a chain without phrases, a phrase without notes or effects.
+bool blank_phrase(const songcore::Project& p, int id) {
+    if (id < 0 || id >= static_cast<int>(p.phrases.size())) return true;
+    for (const songcore::PhraseStep& st : p.phrases[static_cast<size_t>(id)].steps)
+        if (st.note.pitch != -1 || st.fx1Type || st.fx2Type || st.fx3Type) return false;
+    return true;
+}
+bool blank_chain(const songcore::Project& p, int id) {
+    if (id < 0 || id >= static_cast<int>(p.chains.size())) return true;
+    for (int i = 0; i < 16; ++i) if (songcore::chain_phrase_ref(p.chains[static_cast<size_t>(id)], i) >= 0) return false;
+    return true;
+}
+
 SidebarInfo sidebar_info(const AppState& s, int screen) {
     SidebarInfo si;
     si.tempo = s.project->tempo;
@@ -48,6 +61,7 @@ SidebarInfo sidebar_info(const AppState& s, int screen) {
     for (int t = 0; t < 8; ++t) {
         si.note[t] = s.isPlaying && s.trackNotes[t].pitch >= 0 ? songcore::note_name(s.trackNotes[t]) : "";
         si.audible[t] = songcore::track_audible(*s.project, t);
+        si.sound[t] = track_sound(s, t);
     }
     si.currentTrack = std::clamp(pointer_track(s), -1, 7);
     si.screen = screen;
@@ -66,19 +80,6 @@ namespace {
 
 constexpr int FX = 3;   // effects of a phrase step
 constexpr int ROWS = 16, SONG_ROWS = 256;   // SONG_ROWS: hex2 row numbers, as the old SONG editor *(default)*
-
-// Nothing in it yet: a chain without phrases, a phrase without notes or effects.
-bool blank_phrase(const songcore::Project& p, int id) {
-    if (id < 0 || id >= static_cast<int>(p.phrases.size())) return true;
-    for (const songcore::PhraseStep& st : p.phrases[static_cast<size_t>(id)].steps)
-        if (st.note.pitch != -1 || st.fx1Type || st.fx2Type || st.fx3Type) return false;
-    return true;
-}
-bool blank_chain(const songcore::Project& p, int id) {
-    if (id < 0 || id >= static_cast<int>(p.chains.size())) return true;
-    for (int i = 0; i < 16; ++i) if (songcore::chain_phrase_ref(p.chains[static_cast<size_t>(id)], i) >= 0) return false;
-    return true;
-}
 
 int transpose_of(const songcore::Chain& ch, int i) {
     return i < static_cast<int>(ch.transposeValues.size()) ? static_cast<int8_t>(ch.transposeValues[static_cast<size_t>(i)]) : 0;

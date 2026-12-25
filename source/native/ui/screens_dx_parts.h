@@ -27,6 +27,9 @@ CellState dx_cell_state(const AppState& s, int row, int col, bool cursor, bool e
 // negative where a bar says nothing.
 struct InstrumentCellText { std::string label; const char* button; float bar; };
 InstrumentCellText instrument_cell_dx(InstrumentCell cell, int ccSlot, const songcore::Instrument& ins);
+std::string track_sound(const AppState& s, int track);   // the sound the track plays from the row it is on
+bool blank_phrase(const songcore::Project& p, int id);   // nothing in it yet
+bool blank_chain(const songcore::Project& p, int id);
 float mixer_scale_dx(float gain);   // -42 to +6 dB as 0..1
 
 // The sampler's facts, for a theme that lays the page out itself (screens_dx_sampler.cpp).

@@ -42,9 +42,10 @@ Argb marked(const Pen& p, Mark m, int x, int y, int w, int h, int track, Argb pl
 void none(const Pen& p, int x, int y, int w, Argb k) { p.r(x + w / 2 - 1, y + H / 2 - 1, 3, 3, k); }
 
 // A chain or phrase number in its pill. `plain`: the number alone; `fresh`: not the one of the row above.
-void ref(const Pen& p, int x, int y, int w, int v, Mark m, int track, bool fresh, bool plain) {
-    if (v >= 0 && !plain && m == Mark::NONE) p.rr(x, y, w, H, 10, mix(p.tk(track), p.bg, fresh ? .62f : .8f));
-    const Argb k = marked(p, m, x, y, w, H, track, v < 0 ? p.dim : p.ink);
+void ref(const Pen& p, int x, int y, int w, int v, Mark m, int track, bool fresh, bool plain, bool hollow) {
+    if (v >= 0 && hollow && m == Mark::NONE) p.ol(x, y, w, H, 10, p.dim, p.bg);
+    else if (v >= 0 && !plain && m == Mark::NONE) p.rr(x, y, w, H, 10, mix(p.tk(track), p.bg, fresh ? .62f : .8f));
+    const Argb k = marked(p, m, x, y, w, H, track, v < 0 ? p.dim : hollow ? p.soft : p.ink);
     if (v < 0) none(p, x, y, w, k);
     else p.m(hex2(v), x + (w - 24) / 2 + (plain ? 4 : 0), y + (H - 18) / 2, k);   // the song's numbers stand off their line
 }
@@ -143,7 +144,7 @@ void chain_rows(const Page& g, const songcore::Chain& ch, int x, bool own) {
         row_number(p, hex1(r), x, 20, r, playing);
         if (v >= 0 && v != before) p.stop(x + 32, y + 10, cur ? 7 : 6, g.line, 3.5, cur ? p.ink : p.bg);
         before = v;
-        ref(p, cx, y, cw, v, a, g.track, true, false);
+        ref(p, cx, y, cw, v, a, g.track, true, false, blank_phrase(*s.project, v));
         const Argb k = marked(p, b, tx - 6, y, 36, H, g.track, v < 0 ? p.dim : t ? p.ink : p.soft);
         if (v < 0) { none(p, tx, y, 24, k); continue; }
         p.m(hex2(t & 0xFF), tx, y + (H - 18) / 2, k);
@@ -185,7 +186,7 @@ void draw_song(const Page& g) {
             const Mark m = mark_of(s, row, t + 1);
             const bool fresh = v >= 0 && v != at(t, row - 1);
             if (!wide && fresh) p.stop(bx, y + 10, 6, k, 3.5, m == Mark::CURSOR ? p.ink : p.bg);
-            ref(p, x, y, w, v, m, t, fresh, !wide);
+            ref(p, x, y, w, v, m, t, fresh, !wide, blank_chain(*s.project, v));
             if (v >= 0 && s.isPlaying && s.playheads[t].songRow == row) p.r(x, y + H - 2, w, 3, p.ink);
         }
     }
@@ -401,7 +402,7 @@ void draw_mixer(const Page& g, MixerCell cur, int column) {
         const int ty = fb + 6;
         if (cursor) p.rr(cx - 18, ty + 15, 36, 20, 10, p.ink), p.c.mark_focus(cx - 18, ty + 15, 36, 20);
         p.m(hex2(volume), cx - 12, ty + 16, cursor ? p.bg : p.ink);
-        if (t < 0) p.tc("Mix", x - 4, w + 8, ty, p.soft);
+        p.tc(t < 0 ? "Mix" : p.fit(track_sound(s, t), w + 8), x - 4, w + 8, ty, p.soft);
         p.tc(volume == 255 ? "0 dB" : p.fit(sentence(mixer_fader_db(volume)), w + 8), x - 4, w + 8, ty + 37, p.soft);
     };
     for (int t = 0; t < 8; ++t)

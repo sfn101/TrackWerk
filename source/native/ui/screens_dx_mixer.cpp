@@ -17,6 +17,8 @@ float scale_of_gain(float gain) {
     return (std::clamp(20.f * std::log10(std::max(gain, .00001f)), -42.f, 6.f) + 42.f) / 48.f;
 }
 
+}  // namespace
+
 // The name of the first sound the track plays from the row it is on, "" when it plays none.
 std::string track_sound(const AppState& s, int t) {
     const songcore::Project& p = *s.project;
@@ -32,8 +34,6 @@ std::string track_sound(const AppState& s, int t) {
     }
     return "";
 }
-
-}  // namespace
 
 float mixer_scale_dx(float gain) { return scale_of_gain(gain); }
 

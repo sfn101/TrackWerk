@@ -63,6 +63,7 @@ struct SidebarInfo {
     int         tracks = 8;
     std::string note[16];          // the note each track is playing ("" = silent)
     bool        audible[16] = {};
+    std::string sound[16];         // the sound each track plays, "" for none
     int         currentTrack = -1;
     int         screen = 0;        // which nav letter is lit: 0 S, 1 C, 2 P, 3 I, 4 M, -1 none
     std::string page;              // "2 / 8", for a screen with several pages

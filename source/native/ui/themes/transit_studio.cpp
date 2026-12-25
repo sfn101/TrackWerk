@@ -68,7 +68,7 @@ void TransitTheme::studio_layout(const DxLook&, StudioLayout& at) const {
 }
 
 void TransitTheme::pad(Canvas& c, const DxLook& l, const Rect& r, int x, int y, int track) const {
-    const Pen p(c, l);
+    const transit::Pen p(c, l);
     const Argb k = p.tk(track);
     p.rr(r.x, r.y, r.w, r.h, 8, p.pan);
     for (int i = 1; i < 4; ++i) {

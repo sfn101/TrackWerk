@@ -131,7 +131,9 @@ void side_list(const Pen& p, const SidebarInfo& side) {
         const Argb k = plays ? p.tk(t) : mix(p.tk(t), p.bg, .45f);
         p.ad(12, y, 9, k);
         p.tc(num(t + 1), 1, 23, y - 6, Pen::on(p.tk(t)));
-        p.tr(side.note[t].empty() ? "-" : side.note[t], 101, y - 6, p.soft);
+        const std::string note = side.note[t].empty() ? "-" : side.note[t];
+        p.tr(note, 101, y - 6, p.soft);
+        p.t(p.fit(side.sound[t], 70 - p.tw(note)), 27, y - 6, plays ? p.ink : p.soft);
     }
     if (!side.page.empty()) p.t(side.page, 3, 418, p.ink);
     p.t(num(side.tempo) + " BPM", 6, 436, p.ink, 18);
@@ -241,13 +243,16 @@ static Argb cell_ground(const Pen& p, CellState st, int track) {
     return st == CellState::CURSOR ? p.ink : mix(p.tk(std::max(0, track)), p.bg, .6f);
 }
 
+void TransitTheme::play_mark(Canvas& c, const DxLook& l, int x, int y, int w, int h) const { Pen(c, l).r(x, y + h - 2, w, 3, ground_ink(l.pal)); }
+
 void TransitTheme::cell(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int h, CellState st, int track) const {
     const Pen p(c, l);
     const bool marked = st == CellState::CURSOR || st == CellState::SELECTED;
+    if (st == CellState::HOLLOW) p.ol(x, y, w, h, 10, p.dim, p.bg);
     if (marked) p.rr(x, y - 1, w, h + 2, 10, cell_ground(p, st, track));
     if (st == CellState::PLAYING) p.r(x, y + h - 2, w, 3, p.ink);
     if (st == CellState::EMPTY && s.find_first_not_of("-. ") == std::string::npos) { p.r(x + w / 2 - 1, y + h / 2 - 1, 3, 3, p.dim); return; }
-    const Argb ink = st == CellState::CURSOR ? p.bg : st == CellState::EMPTY || st == CellState::DIM ? p.dim : st == CellState::SOFT ? p.soft
+    const Argb ink = st == CellState::CURSOR ? p.bg : st == CellState::EMPTY || st == CellState::DIM ? p.dim : st == CellState::SOFT || st == CellState::HOLLOW ? p.soft
                      : st == CellState::SELECTED ? Pen::on(cell_ground(p, st, track)) : p.ink;
     if (Pen::mw(s) <= w + 4 && s.size() <= 3) p.m(s, x + (w - Pen::mw(s)) / 2, y + (h - 18) / 2, ink);
     else p.tc(p.tw(s, 18) <= w ? s : p.fit(s, w), x, w, y + (h - (p.tw(s, 18) <= w ? 18 : 12)) / 2, ink, p.tw(s, 18) <= w ? 18 : 12);

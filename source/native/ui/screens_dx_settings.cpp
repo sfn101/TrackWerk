@@ -291,7 +291,7 @@ void draw_files_dx(Canvas& c, const AppState& s) {
     const Rect r = d.p.frame_full(c, l, title, -1, top_line(s, dx_subtitle(d, s, title, -1, folder)));
     const int top = desk ? 62 : l.lit ? 68 : 50, total = static_cast<int>(f.items.size()), cols = browser_columns();
     const int visible = BROWSER_VISIBLE_ROWS * cols, gap = 16, w = (r.w - (cols - 1) * gap) / cols;
-    const Argb red = red_on(l.pal.ground), accent = f.mode == BrowserMode::DELETE ? red : l.track(0);
+    const Argb red = red_on(l.pal.ground), accent = f.mode == BrowserMode::DELETE ? red : d.p.bar_fill(l, l.track(0));
     const int sizeW = d.width("9999MB"), extW = d.width("WAVE");
     for (int i = 0; i < visible && f.scroll + i < total; ++i) {
         const int index = f.scroll + i;
@@ -453,8 +453,9 @@ void card_list(const Dx& d, const Rect& r, int first, int rows, int total, int c
     for (int i = first; i < std::min(total, first + rows); ++i) {
         const int y = r.y + (i - first) * CARD_ROW;
         const bool on = i == cursor;
-        if (on) d.p.box(d.c, d.l, r.x - 6, y, r.w + 12, CARD_ROW - 2, d.l.track(0));
-        const Argb ink = on ? d.l.ink_on(d.l.track(0)) : d.l.pal.text;
+        const Argb fill = d.p.bar_fill(d.l, d.l.track(0));
+        if (on) d.p.box(d.c, d.l, r.x - 6, y, r.w + 12, CARD_ROW - 2, fill);
+        const Argb ink = on ? d.l.ink_on(fill) : d.l.pal.text;
         draw(i, y, ink, on ? ink : d.l.pal.label);
     }
     dx_more(d, first, rows, total, r.x + r.w, r.y - (d.l.kind == ThemeKind::DESKTOP ? 20 : 32), r.y + rows * CARD_ROW + 2);

@@ -106,6 +106,7 @@ void dx_button(const Dx& d, const std::string& s, int x, int y, int w, int h, bo
 }
 
 int dx_tabs(const Dx& d, const std::vector<std::string>& names, int open, int x, int y, int w, Argb mark) {
+    if (const int own = d.p.page_tabs(d.c, d.l, names, open, x, y, w, mark)) return own;
     if (d.p.own_parts()) {
         int track = 0;
         for (int t = 0; t < 8; ++t) if (d.l.track(t) == mark) { track = t; break; }
@@ -152,7 +153,7 @@ Rect dx_card(const Dx& d, int w, int h, const std::string& title) {
 void dx_key(const Dx& d, const std::string& s, int x, int y, int w, int h, bool cursor, int size, int track) {
     if (d.p.own_parts() && size < 15) return d.p.button(d.c, d.l, dx_fit(d, s, w - 8), x, y, w, h, cursor, track);
     const Argb fill = cursor ? d.l.track(track) : d.l.pal.ground;
-    if (d.l.lit) d.p.box(d.c, d.l, x, y, w, h, fill);
+    if (d.l.lit || d.l.kind == ThemeKind::TRANSIT) d.p.box(d.c, d.l, x, y, w, h, fill);
     else d.c.fill_rect(x, y, w, h, fill);
     dx_label(d, s, x + 4, y, w - 8, h, cursor ? d.l.ink_on(fill) : d.ink(), 1, size);
 }

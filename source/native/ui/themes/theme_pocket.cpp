@@ -744,7 +744,7 @@ void PocketTheme::picture_box(Canvas& c, const DxLook& l, int x, int y, int w, i
 void PocketTheme::meter(Canvas& c, const DxLook& l, int x, int y, int w, int h, float v, int) const {
     const PocketPen d(c, l);
     v = std::clamp(v, 0.f, 1.f);
-    const Argb rest = PocketPen::mix(d.pan, d.ink, .12f);
+    const auto rest = PocketPen::mix(d.pan, d.ink, .12f);
     if (h > w) {
         d.r(x, y, w, h, rest);
         d.r(x, y + h - int(float(h) * v), w, int(float(h) * v), d.ink);

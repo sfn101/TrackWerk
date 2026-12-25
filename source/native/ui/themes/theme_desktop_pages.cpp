@@ -43,12 +43,12 @@ struct Page {
     }
 
     void none(int x, int w, int y, int h, bool cursor = false) const { k.r(x + w / 2 - 4, y + h / 2 - 1, 8, 2, cursor ? k.bg : k.dim); }
-    void number(const std::string& n, int x, int w, int row, int y, int h, bool playing) const {
-        if (playing) k.r(x, y + 1, w, h - 2, k.ink);
+    void number(const std::string& n, int x, int w, int row, int y, int h, bool playing, bool glides = false) const {
+        if (playing) k.play_chip(x, y + 1, w, h - 2, glides);
         k.tc(n, x, w, y + (h - 12) / 2, playing ? k.bg : row % 4 ? k.soft : k.ink);
     }
     // A chain or phrase number as a key: full colour where it changes, paler where it repeats, hollow with nothing in it.
-    void ref(int id, int x, int w, int y, int h, int track, CellState st, bool fresh, bool hollow, bool playing) const {
+    void ref(int id, int x, int w, int y, int h, int track, CellState st, bool fresh, bool hollow, int step = -1) const {
         const bool cursor = st == CellState::CURSOR;
         const Argb c = k.tk(track);
         Argb q = Desk::INK;
@@ -60,7 +60,9 @@ struct Page {
             else { const Argb f = fresh ? c : Desk::mix(c, k.bg, .55f); k.bev(x, y, w, h, f); q = k.on(f, Desk::INK); }
         }
         k.v(hex2(id), x + (w - 24) / 2, y, h, q);
-        if (playing) k.r(x, y + h - 2, w, 3, k.ink);
+        if (step < 0) return;   // it plays: how far its phrase is
+        k.r(x, y + h - 2, w, 3, k.dim);
+        k.r(x, y + h - 2, k.c.tween(0xD1000000u | uint32_t(x), w * (std::min(step, 15) + 1) / 16, true), 3, k.ink);
     }
     // An arrow with the row it leads to, in the narrow column at the right of a grid.
     void row_tab(const std::string& to, bool up, int x, int y, int track) const {
@@ -101,12 +103,13 @@ void chain_rows(const Page& p, const songcore::Chain& ch, int nx, int track, boo
     for (int i = 0; i < ROWS; ++i) {
         const int y = Y + i * PY, id = songcore::chain_phrase_ref(ch, i), t = transpose_of(ch, i);
         bool playing = false;
-        if (s.isPlaying) for (const TrackPlayhead& h : s.playheads) playing |= h.chainId == ch.id && h.chainRow == i;
-        p.number(hex1(i), nx, 20, i, y, H, playing);
+        int lead = -1;   // tracks may play this chain at different rows; one of them glides
+        if (s.isPlaying) for (const TrackPlayhead& h : s.playheads) if (h.chainId == ch.id) { playing |= h.chainRow == i; if (lead < 0) lead = h.chainRow; }
+        p.number(hex1(i), nx, 20, i, y, H, playing, lead == i);
         const auto state = [&](int col) {
             return own ? dx_cell_state(s, i, col, i == s.cursorRow && s.cursorColumn == col, id < 0, false) : id < 0 ? CellState::EMPTY : CellState::NORMAL;
         };
-        p.ref(id, cx, cw, y, H, track, state(1), true, phrase_empty(s, id), false);
+        p.ref(id, cx, cw, y, H, track, state(1), true, phrase_empty(s, id));
         const CellState ts = state(2);
         if (ts == CellState::CURSOR) k.bev(tx - 5, y, 34, H, k.ink, true);
         else if (ts == CellState::SELECTED) k.r(tx - 5, y, 34, H, Desk::mix(k.tk(track), k.bg, .45f));
@@ -147,7 +150,7 @@ void song(Canvas& c, const DxLook& l, const AppState& s) {
             const int id = id_at(t, row);
             const bool playing = s.isPlaying && s.playheads[t].songRow == row && id >= 0;
             const CellState st = dx_cell_state(s, row, t + 1, row == s.cursorRow && t == s.cursorColumn - 1, id < 0, false);
-            p.ref(id, x0 + int(float(t) * cw), cell, y, H, t, st, id != id_at(t, row - 1), chain_empty(s, id), playing);
+            p.ref(id, x0 + int(float(t) * cw), cell, y, H, t, st, id != id_at(t, row - 1), chain_empty(s, id), playing ? std::max(0, s.playheads[t].step) : -1);
         }
     }
     if (first > 0) p.row_tab(hex2(first - 1), true, right + 4, Y, ct);
@@ -219,8 +222,9 @@ void phrase(Canvas& c, const DxLook& l, const AppState& s) {
         const bool on = st.note.pitch != -1;
         if (i % 4 == 0) k.r(o + 122, y, 500, 24, alt);
         bool playing = false;
-        if (s.isPlaying) for (const TrackPlayhead& h : s.playheads) playing |= h.phraseId == ph.id && h.step == i;
-        if (playing) k.r(o + 122, y + 1, 20, 22, k.ink);
+        int lead = -1;
+        if (s.isPlaying) for (const TrackPlayhead& h : s.playheads) if (h.phraseId == ph.id) { playing |= h.step == i; if (lead < 0) lead = h.step; }
+        if (playing) k.play_chip(o + 122, y + 1, 20, 22, lead == i);
         k.tc(hex1(i), o + 122, 20, y + 5, playing ? k.bg : i % 4 ? k.soft : k.ink);
         // The cell's ground; true: the cursor is on it.
         const auto cell = [&](int col, int x, int w) {

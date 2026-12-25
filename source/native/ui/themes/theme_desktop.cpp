@@ -7,6 +7,7 @@
 #include <cstdlib>
 
 #include "ui/parts_dx.h"
+#include "ui/helpers.h"
 #include "ui/themes/desktop_kit.h"
 #include "ui/themes/theme_line.h"
 
@@ -132,9 +133,17 @@ public:
         k.tr("View", x + w, y - 16, k.soft);
     }
 
+    // A small window dragged by its outline; the cursor itself is already there.
+    bool cursor_trail(Canvas& c, const DxLook& l, int x, int y, int w, int h, float fade) const override {
+        const Argb k = with_alpha(Desk(c, l).ink, fade);
+        c.stroke_rect(x - 1, y - 1, w + 2, h + 2, k, 1);
+        c.fill_rect(x, y, w, 3, k);
+        return true;
+    }
+
     void row_label(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, bool beat, bool cursorRow, bool playing, bool) const override {
         const Desk k(c, l);
-        if (playing) k.r(x, y, w, 19, k.ink);
+        if (playing) k.play_chip(x, y, w, 19, w < 30);   // SCALE's wide names: several sound at once
         k.tc(s, x, w, y + 4, playing ? k.bg : beat || cursorRow ? k.ink : k.soft);
     }
 

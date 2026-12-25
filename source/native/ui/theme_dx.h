@@ -203,6 +203,8 @@ public:
     // true: the small shared pieces (parts_dx.h: keys, tabs, values) go through this theme's own button and tabs,
     // and its full-width frame shows the key hints (SidebarInfo::hints), so no page writes them at its foot.
     virtual bool own_parts() const { return false; }
+    // The cursor on its way to its new cell (layout.cpp, apply_glide): where it is now, `fade` 1 to 0.3. false = the shared bar.
+    virtual bool cursor_trail(Canvas&, const DxLook&, int, int, int, int, float) const { return false; }
     // Under the start-up and idle pictures; what they draw is clipped to the rect it gives back.
     virtual Rect backdrop(Canvas& c, const DxLook& l) const { c.fill_rect(0, 0, DESIGN_W, DESIGN_H, l.pal.ground); return {0, 0, DESIGN_W, DESIGN_H}; }
     // A filled box on a shared page: a cell, a track's bar, a card in the list.

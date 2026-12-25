@@ -722,6 +722,34 @@ int main(int argc, char** argv) {
             }
     }
 
+    {   // DESKTOP moves: the cursor and the playing row are on their way at 40 ms, there at 300 ms, and still with Motion OFF.
+        auto project = song;
+        AppState s;
+        s.project = &project;
+        s.currentScreen = ScreenType::PHRASE;
+        s.settings.look = 4;
+        s.theme = theme_from_look(make_look(s.settings), s.theme.visualizerType);
+        s.isPlaying = true;
+        const auto at = [&](TrackerLayout& layout, Canvas& c, uint64_t ms, int row) {
+            s.animationMs = ms; s.cursorRow = row;
+            s.playheads[0].phraseId = s.currentPhrase; s.playheads[0].step = row + 4;
+            layout.draw(c, s);
+            return std::vector<uint32_t>(c.pixels(), c.pixels() + size_t(DESIGN_W) * DESIGN_H);
+        };
+        for (int motion : {1, 0}) {
+            s.settings.motion = motion;
+            TrackerLayout layout, still;
+            auto c = std::make_unique<Canvas>(), c2 = std::make_unique<Canvas>();
+            at(layout, *c, 1000, 2);
+            at(layout, *c, 1100, 3);
+            const auto moving = at(layout, *c, 1140, 3);
+            if (motion && argc > 2) write_bmp(std::filesystem::path(argv[2]) / "desktop-motion.bmp", *c);
+            const auto there = at(layout, *c, 1400, 3), settled = at(still, *c2, 1400, 3);
+            check(there == settled, "DESKTOP: the cursor and the playing row come to rest");
+            check((moving != there) == (motion != 0), motion ? "DESKTOP: the cursor and the playing row move" : "DESKTOP: nothing moves with Motion OFF");
+        }
+    }
+
     {   // and its MIXER
         std::set<std::pair<int, int>> seen;
         std::vector<MixerCursor> open{{0, 0}};

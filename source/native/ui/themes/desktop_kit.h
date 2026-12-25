@@ -31,7 +31,8 @@ struct Desk {
     // Shapes
     void r(int x, int y, int w, int h, Argb k) const { if (w > 0 && h > 0) c.fill_rect(x, y, w, h, k); }
     void vg(int x, int y, int w, int h, Argb a, Argb b) const;
-    void bev(int x, int y, int w, int h, Argb f, bool in = false) const;
+    void bev(int x, int y, int w, int h, Argb f, bool in = false) const;   // ink and pressed in: the cursor, which glides
+    void play_chip(int x, int y, int w, int h, bool glides) const;            // behind the number of the row that plays
     void outline(int x, int y, int w, int h, Argb line, Argb in) const { r(x, y, w, h, line); r(x + 1, y + 1, w - 2, h - 2, in); }
     void px(int x, int y, float a, Argb k) const;
     void disc(float x, float y, float radius, Argb k) const;

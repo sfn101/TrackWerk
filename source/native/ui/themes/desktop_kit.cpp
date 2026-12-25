@@ -36,9 +36,17 @@ Argb Desk::on(Argb fill, Argb wanted) const { return contrast_ratio(wanted, fill
 void Desk::vg(int x, int y, int w, int h, Argb a, Argb b) const {
     for (int i = 0; i < h; ++i) r(x, y + i, w, 1, mix(a, b, float(i) / float(std::max(1, h - 1))));
 }
+// Its outline steps down from the row above, as a window is dragged. Only one row a column may glide.
+void Desk::play_chip(int x, int y, int w, int h, bool glides) const {
+    r(x, y, w, h, ink);
+    if (!glides) return;
+    const int at = c.tween(0xD0000000u | uint32_t(x), y, true);
+    if (at < y) c.stroke_rect(x, at, w, h, ink, 1);
+}
 void Desk::bev(int x, int y, int w, int h, Argb f, bool in) const {
     Argb a = sh(f, .55f), b = sh(f, -.38f);
     if (in) std::swap(a, b);
+    if (in && f == ink) c.mark_cursor(x, y, w, h);
     r(x, y, w, h, f);
     r(x, y, w, 1, a);
     r(x, y, 1, h, a);

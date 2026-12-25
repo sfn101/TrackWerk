@@ -84,6 +84,7 @@ int main(int argc,char** argv){assert(argc==2);std::filesystem::create_directori
  source.status="Preview fixture - no live stream used";source.sourceUrl="https://example.invalid/fixture";
  source.licenseUrl="https://creativecommons.org/publicdomain/zero/1.0/";
  for(int tab=0;tab<8;++tab){s.studioTab=tab;s.studioRow=tab==0?3:tab==1?2:tab==2?3:0;shot((std::string(argv[1])+"/studio-"+std::to_string(tab)+".ppm").c_str(),s);}
+ s.settings.motion=MOTION_SHOW;
  for(float progress:{.1f,.4f,.8f}){s.splashProgress=progress;shot((std::string(argv[1])+"/splash-"+std::to_string(int(progress*100))+".ppm").c_str(),s);}
  s.splashProgress=-1;
  s.studioOpen=false;shot((std::string(argv[1])+"/tracker.ppm").c_str(),s);

@@ -1254,7 +1254,7 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
         }
     }
     const studio::Synth::SourceLoan sourceLoan(synth,loanData,loanLength,loanGeneration,loanRate);
-    if(synth.active()){synth.set_fm_voice(liveStudioFmVoice(voice.instrId));synth.set_extra(liveStudioExt(voice.instrId));synth.set_lyric(liveStudioLyric(voice.instrId));synth.update(liveStudioCode(voice.instrId),liveStudioParams(voice.instrId));}
+    if(synth.active()){synth.set_fm_voice(liveStudioFmVoice(voice.instrId));synth.set_extra(liveStudioExt(voice.instrId));synth.set_lyric(liveStudioLyric(voice.instrId));synth.update(liveStudioCode(voice.instrId),liveStudioParams(voice.instrId),studioSynthParams[voice.instrId].glide);}
     const bool generated = synth.active();
     const int granularIndex=int(&voice-voices);
     const bool granular=configureGranularVoice(granularIndex,b.sampleRate);
@@ -2192,6 +2192,13 @@ void AudioEngine::processLiveBlock(float* output, int numFrames, int channelCoun
         }
     }
 
+    // After a late block the device has just run dry: ramp this one in from silence so it does not click.
+    if (softCutPending.exchange(false, std::memory_order_relaxed)) softCutPos = 0;
+    for (int i = 0; softCutPos < kSoftCutFrames && i < numFrames; ++i, ++softCutPos) {
+        const float g = float(softCutPos + 1) / float(kSoftCutFrames);
+        for (int ch = 0; ch < channelCount; ++ch) output[i * channelCount + ch] *= g;
+    }
+
     recordBlockTiming(blockStart, numFrames, sampleRate);
 }
 
@@ -2208,7 +2215,10 @@ void AudioEngine::recordBlockTiming(std::chrono::steady_clock::time_point start,
     timingBusyNs += ns;
     timingFrames += numFrames;
     timingWorst   = std::max(timingWorst, blockLoad);
-    if (blockLoad >= 1000) timingLateBlocks.fetch_add(1, std::memory_order_relaxed);
+    if (blockLoad >= 1000) {
+        timingLateBlocks.fetch_add(1, std::memory_order_relaxed);
+        noteLateBlock();
+    }
     if (timingFrames < (int64_t)sampleRate) return;
 
     timingPubFrames.store(numFrames, std::memory_order_relaxed);

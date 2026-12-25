@@ -477,7 +477,7 @@ bool SongcoreHost::load_sample(int id, const std::string& path) {
 
 bool SongcoreHost::update_studio_synth(int id,const std::string& uri,const studio::SynthParams& params,
                                       const std::optional<std::array<uint8_t,128>>* fmVoice,
-                                      const std::string* lyric,const std::vector<uint8_t>* ext) {
+                                      const std::string* lyric,const std::vector<uint8_t>* ext,bool glide) {
     if(!engine_||id<0||id>=static_cast<int>(project_.instruments.size()))return false;
     Instrument& ins=project_.instruments[id];
     const int code=studio::uri_code(uri.c_str());
@@ -496,7 +496,7 @@ bool SongcoreHost::update_studio_synth(int id,const std::string& uri,const studi
     if(ext)engine_->setStudioSynthExt(ins.sampleId,ext->empty()?nullptr:ext->data());
     if(fmVoice)engine_->setStudioFmVoice(ins.sampleId,*fmVoice?(*fmVoice)->data():nullptr);
     if(lyric)engine_->setStudioLyricText(ins.sampleId,*lyric);
-    if(!engine_->setLiveStudioSynth(ins.sampleId,code,params)){
+    if(!engine_->setLiveStudioSynth(ins.sampleId,code,params,glide)){
         if(fmVoice)engine_->setStudioFmVoice(ins.sampleId,previousVoice?previousVoice->data():nullptr);
         if(lyric)engine_->setStudioLyricText(ins.sampleId,previousLyric);
         if(ext)engine_->setStudioSynthExt(ins.sampleId,previousExt.empty()?nullptr:previousExt.data());

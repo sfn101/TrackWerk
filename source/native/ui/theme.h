@@ -85,6 +85,8 @@ struct Theme {
     StepGridStyle phraseGrid = StepGridStyle::GRID;
     int sceneChrome = 0;
     int fontOverride = -1;
+    // The new look's 13 colours (ui/look_dx.h LOOK_COLORS); [0] = 0 in an earlier theme.
+    Argb dxColors[13] = {};
 };
 
 // Append only: the integer is persisted by .ptt files and settings.json.

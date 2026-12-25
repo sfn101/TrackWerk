@@ -25,6 +25,11 @@ PocketTracker stands on a lot of excellent open-source work. Thank you to everyo
 | [stb_truetype](https://github.com/nothings/stb) | Public domain (MIT) | Rasterizing the touch skin's button-label glyphs |
 | [Liberation Sans](https://github.com/liberationfonts/liberation-fonts) | SIL OFL 1.1 | The letters and arrows on the touch control layout |
 | [QuinqueFive](https://ggbot.itch.io/quinquefive-font) by GGBotNet | SIL OFL 1.1 | The 5×5 pixel font the interface is drawn in, adapted from it |
+| [Atkinson Hyperlegible](https://github.com/googlefonts/atkinson-hyperlegible) | SIL OFL 1.1 | A theme typeface, by the Braille Institute |
+| [Inter](https://github.com/rsms/inter) | SIL OFL 1.1 | A theme typeface |
+| [IBM Plex Mono](https://github.com/IBM/plex) | SIL OFL 1.1 | A theme typeface |
+| [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | SIL OFL 1.1 | A theme typeface |
+| [B612 Mono](https://github.com/polarsys/b612) | SIL OFL 1.1 | A theme typeface, made for cockpit screens |
 | [nlohmann/json](https://github.com/nlohmann/json) | MIT | Parsing `.twx` / `.pti` project + instrument JSON |
 | [SDL2](https://www.libsdl.org/) | zlib | Window, renderer, audio device, controller and keyboard input on every platform |
 | [AndroidX Core-KTX](https://developer.android.com/jetpack/androidx/releases/core) | Apache 2.0 | Window-insets handling in the Android launcher activity |

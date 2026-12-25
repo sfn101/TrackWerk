@@ -1,10 +1,13 @@
 #include "audio-engine.h"
 #include "songcore/host.h"
 #include "songcore/project_io.h"
+#include "ui/theme_dx.h"
+#include "ui/style.h"
 #include "ui/help_text.h"
 #include "ui/helpers.h"
 #include "ui/input_dispatcher.h"
 #include "ui/layout.h"
+#include "ui/look_dx.h"
 #include "ui/settings_store.h"
 #include "ui/std_filesystem.h"
 #include "ui/theme_io.h"
@@ -26,7 +29,7 @@ constexpr std::array styles = {
 void check_persistence(StdFileSystem& files) {
     Theme theme;
     SettingsValues settings;
-    const auto legacy = R"({"appTheme":{"name":"OLD","surfaceStyle":3},"visualizer":2,"abxy":2})";
+    const auto legacy = R"({"appTheme":{"name":"OLD","surfaceStyle":3},"visualizer":2,"abxy":2,"look":6})";
     assert(files.write_file(files.settings_path(), legacy));
     assert(load_settings(files, settings, theme));
     assert(theme.name == "OLD" && theme.surfaceStyle == 3 && settings.abxyIndex == 2);
@@ -64,13 +67,17 @@ void check_controls(StdFileSystem& files) {
     songcore::SongcoreHost host(engine.get(), 48000);
     assert(host.push_project(songcore::serialize_project(songcore::make_default_project())));
     const std::string unchanged = songcore::serialize_project(host.project());
-    AppState state;
+    AppState state; state.settings.look = LOOK_OLD;
     state.project = &host.edit_project();
     state.currentScreen = ScreenType::SETTINGS;
     state.settingsCursorRow = static_cast<int>(SettingsRow::THEME);
     state.settingsCursorColumn = 1;
     InputDispatcher input(state, host, files);
 
+    // The earlier themes: the last row of the picker, where it opens under one of them.
+    state.settings.look = LOOK_OLD;
+    input.on_button_a();
+    assert(state.themePicker.isOpen);
     input.on_button_a();
     assert(state.themeEditor.isOpen && state.themeEditor.cursorRow == THEME_ROW_THEME);
     input.on_dpad_down();
@@ -130,7 +137,7 @@ void check_controls(StdFileSystem& files) {
     }
 }
 
-constexpr int row_top(int row) { return EDITOR_Y + 2 * ROW_HEIGHT + 14 + row * ROW_HEIGHT; }
+constexpr int row_top(int row) { return EDITOR_Y + ROW_HEIGHT + style::BODY_TOP + row * ROW_HEIGHT; }
 
 Argb pixel(const Canvas& canvas, int x, int y) { return canvas.pixels()[y * DESIGN_W + x]; }
 
@@ -146,9 +153,10 @@ void check_rendering() {
     auto project = songcore::make_default_project();
     project.phrases[0].steps[5].note = songcore::Note::C4();
     project.chains[0].phraseRefs[5] = 0;
-    AppState state;
+    AppState state; state.settings.look = LOOK_OLD;
     state.project = &project;
     state.theme = theme_classic();
+    state.settings.look = LOOK_OLD;   // the grids belong to the earlier themes
     state.cursorColumn = 1;
     state.cursorRow = 5;
     state.isPlaying = true;

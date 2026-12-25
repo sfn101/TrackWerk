@@ -1,6 +1,7 @@
 #include "ui/modules/fx_helper_overlay.h"
 
 #include "ui/helpers.h"
+#include "ui/style.h"
 
 namespace pt::ui {
 
@@ -8,7 +9,7 @@ namespace {
 
 // Fixed geometry: the canvas is always the design size (canvas.h).
 constexpr int BOX_W = 580;
-// 4 description rows + 8 + header + 8 + the group stack, 8 px above and below. ⚠️ Derived from the
+// The title + 8 + 4 description rows + 8 + the group stack, 8 px above and below. ⚠️ Derived from the
 // groups this build shows (fx_helper.h).
 constexpr int CONTENT_PAD = 8;
 constexpr int content_h(int gridRows) {
@@ -16,7 +17,7 @@ constexpr int content_h(int gridRows) {
 }
 constexpr int box_h(int gridRows) { return content_h(gridRows) + 2 * CONTENT_PAD; }
 constexpr int BOX_X   = (DESIGN_W_4_3 - BOX_W) / 2;
-constexpr int INNER_X = BOX_X + 10;
+constexpr int INNER_X = BOX_X + 1 + SIDE_SPACER;
 constexpr int CELL_W  = 80;
 
 // The layout's height against the screen it must fit on.
@@ -42,31 +43,24 @@ void draw_fx_helper(Canvas& c, const FxHelperState& s, const Theme& t) {
     const int BOX_Y     = (DESIGN_H - box_h(s.layout.total_rows())) / 2;
 
     draw_modal_backdrop(c);
-    draw_modal_box(c, BOX_X, BOX_Y, BOX_W, BOX_H, t);
+    style::dialog(c, BOX_X, BOX_Y, BOX_W, BOX_H, fx_helper_title(s), t);
 
     const int CONTENT_Y = BOX_Y + CONTENT_PAD;
 
     // ── The effect's documentation: up to four lines ──────────────────────────────────────────────
     const std::vector<std::string>& desc = fx_description_lines(s);
-    int textY = CONTENT_Y;
+    int textY = CONTENT_Y + ROW_HEIGHT + 8;
     for (int i = 0; i < 4; ++i) {
         if (i >= static_cast<int>(desc.size())) break;  // a short entry stops
-        c.draw_text(desc[static_cast<size_t>(i)], INNER_X, textY + TEXT_PADDING, t.textValue,
+        c.draw_text(style::caps(desc[static_cast<size_t>(i)]), INNER_X, textY + TEXT_PADDING, t.textValue,
                     CHAR_SPACING, FONT_SCALE);
         textY += ROW_HEIGHT;
     }
 
-    // ── "EFFECT", or what the cell's own value does, centred ────────────────────────────────────────
-    // At a fixed offset, so the grid never moves between effects.
-    const int headerY = CONTENT_Y + 4 * ROW_HEIGHT + 8;
-    std::string header = s.selected_effect_code() == s.cellCode ? fx_value_words(s.cellCode, s.cellValue) : "";
-    if (header.empty()) header = "EFFECT";
-    const int headerX = BOX_X + (BOX_W - run_advance(static_cast<int>(header.size()))) / 2;
-    c.draw_text(header, headerX, headerY + TEXT_PADDING, t.textTitle, CHAR_SPACING, FONT_SCALE);
-
     // ── The groups — a heading each, and six columns of cells under the open one ─────────────────
     // Each heading lands where the group above ended; the box fits the tallest group.
-    const int gridY = headerY + ROW_HEIGHT + 8;
+    // At a fixed offset, so the grid never moves between effects.
+    const int gridY = CONTENT_Y + 5 * ROW_HEIGHT + 16;
     const int gridX = BOX_X + (BOX_W - FX_GRID_COLS * CELL_W) / 2;
 
     int row = 0;

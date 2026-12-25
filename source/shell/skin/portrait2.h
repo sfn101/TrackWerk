@@ -17,6 +17,7 @@
 
 #include <SDL.h>
 
+#include "skin/button_glyphs.h"
 #include "skin/skin.h"   // SkinArt, stored by value
 #include "ui/touch_layout.h"
 
@@ -74,9 +75,13 @@ public:
         themeInk_ = textValueArgb;
     }
 
+    // The new look: flat keys in the palette's colours in place of the skin's pictures, laid out as a
+    // chromeless skin is. False: the skin.
+    void set_flat(bool on, const KeyColors& keys) { flat_ = on; keys_ = keys; }
+
     // What the whole output is cleared to: the casing (seen beside a narrower skin), or the theme
     // background for a chromeless skin, where it is the keys' own ground.
-    uint32_t casing_argb() const { return chromeless() ? themeBg_ : casing_; }
+    uint32_t casing_argb() const { return flat_ ? 0xFF000000u | keys_.ground : chromeless() ? themeBg_ : casing_; }
 
     // After the clear, before the frame: the four bands and the inner bezel, filled with
     // `innerBezelArgb` (the theme background) so frame and gap read as one surface. A missing piece
@@ -94,10 +99,10 @@ public:
 
 private:
     // ⚠️ Derived from the art, not stored: it decides the bare layout, the ground and the tint together.
-    bool chromeless() const { return art_ != SkinArt::Chrome; }
+    bool chromeless() const { return flat_ || art_ != SkinArt::Chrome; }
 
     // A button's art and label colour: the live theme, or the chrome skin's own constant.
-    uint32_t ink_rgb() const { return (chromeless() ? themeInk_ : labelRgb_) & 0x00FFFFFFu; }
+    uint32_t ink_rgb() const { return (flat_ ? keys_.ink : chromeless() ? themeInk_ : labelRgb_) & 0x00FFFFFFu; }
 
     uint32_t casing_   = 0xFF56606C;
     uint32_t labelRgb_ = 0xFFFFFF;
@@ -107,6 +112,9 @@ private:
     // Used only by a chromeless skin; white on black until the first `set_theme`.
     uint32_t themeBg_  = 0xFF000000;
     uint32_t themeInk_ = 0xFFFFFFFF;
+
+    bool      flat_ = false;
+    KeyColors keys_{};
 
     bool active_ = false;
     int  outW_   = 0;

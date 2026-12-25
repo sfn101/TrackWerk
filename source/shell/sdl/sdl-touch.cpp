@@ -15,9 +15,6 @@ namespace {
 // Narrower bars are not finger-sized.
 constexpr int MIN_PANEL_PX = 150;
 
-constexpr uint32_t BTN_NORMAL  = 0x3D5A80;
-constexpr uint32_t BTN_PRESSED = 0x98C1D9;
-constexpr uint32_t PANEL_BG    = 0x1A1A1A;
 
 void fill(SDL_Renderer* r, const SDL_Rect& rc, uint32_t rgb, Uint8 alpha = 255) {
     SDL_SetRenderDrawBlendMode(r, alpha == 255 ? SDL_BLENDMODE_NONE : SDL_BLENDMODE_BLEND);
@@ -148,8 +145,8 @@ void SdlTouch::draw(SDL_Renderer* r, const SdlInput& input) const {
     if (!active_ || portrait_) return;   // the portrait cluster is PortraitSkin's
 
     if (!overlay_) {   // overlaid, the picture shows between the buttons
-        fill(r, leftBox_, PANEL_BG);
-        fill(r, rightBox_, PANEL_BG);
+        fill(r, leftBox_, colors_.ground);
+        fill(r, rightBox_, colors_.ground);
     }
 
     auto draw_box = [&](const tl::BoxRects& box, int ox, int oy) {
@@ -157,8 +154,8 @@ void SdlTouch::draw(SDL_Renderer* r, const SdlInput& input) const {
             const tl::ButtonRect& br = box.r[i];
             const SDL_Rect        rc{br.x + ox, br.y + oy, br.w, br.h};
             const bool held = input.is_held(br.button);
-            fill(r, rc, held ? BTN_PRESSED : BTN_NORMAL, overlay_ && !held ? OVERLAY_ALPHA : 255);
-            ptshell::draw_label(r, br.button, rc);
+            fill(r, rc, held ? colors_.held : colors_.key, overlay_ && !held ? OVERLAY_ALPHA : 255);
+            ptshell::draw_label(r, br.button, rc, held ? colors_.heldInk : colors_.ink);
         }
     };
     draw_box(left_, leftBox_.x, leftBox_.y);

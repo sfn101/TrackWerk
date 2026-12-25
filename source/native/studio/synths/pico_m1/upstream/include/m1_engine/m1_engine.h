@@ -37,6 +37,9 @@ enum : int {
 
 constexpr uint32_t kSampleRate = 31250;   // 32 MHz / 1024
 
+// TrackWerk: more Split / DrumSound flags: the addresses are in RomTables::cardPcm; no sound at all.
+enum : uint8_t { kCard = 4, kSilent = 8 };
+
 struct Split {              // one keyboard zone of a multisound (Rev 19: 10-byte record)
     uint32_t start, loop, end;   // absolute word addresses into the PCM
     int16_t  tune128;            // sample record +0, added to the root (1/128 semitone)
@@ -94,6 +97,8 @@ struct RomTables {
     const uint8_t*    kits;           // 4 x 210
     const uint8_t*    global;         // 21: scale type (5), pure key (6), user scale (7..18)
     const int8_t*     scale;          // 12, DS:0848: pure major, 1/128 semitone
+    const int16_t*    cardPcm = nullptr;   // TrackWerk: the sound card in the slot, or none
+    int               nMs = 100;           // TrackWerk: the 100 internal multisounds, then the card's
 };
 
 // Segment envelope (analysis 6.2, corrected by the driver trace in
@@ -182,6 +187,7 @@ private:
         uint8_t  timbre = 8, osc = 0, note = 0, vel = 0;
         int      nE = 0;                  // zone/pitch note after octave, transpose, interval
         const int16_t* base = nullptr;    // PCM at sample start
+        const int16_t* pcm = nullptr;     // TrackWerk: the memory it is in: the internal PCM or the card's
         // 20.12 offset from the sample start. Signed: DWGS waves loop back to
         // before their start address. The longest M1 sample is 56 K words.
         int32_t  pos = 0;

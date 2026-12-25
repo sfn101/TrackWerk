@@ -41,9 +41,10 @@ public:
     Voice() { for (int& v : last_) v = -1; }
     void start(float hz) override {
         if (!rom_ && (rom_ = tables()) != nullptr) {
+            bank_ = bank(0);
+            rom_ = &bank_->rom;
             eng_.init(*rom_, fxMem_);
             eng_.setVoiceLimit(4);   // a Double program takes two per note, twice while a slide changes key
-            bank_ = bank(0);   // tables() is bank A's
         }
         key_ = key_for(hz);
         strike_ = true;
@@ -113,13 +114,18 @@ private:
         const int ma = static_cast<int>(std::lround((a - .5f) * 198.f)), mb = static_cast<int>(std::lround((b - .5f) * 198.f));
         bool changed = ma != last_[kCount] || mb != last_[kCount + 1];
         for (int i = 0; i < kCount; ++i) changed = changed || controls[i] != last_[i];
-        if (!changed) return;
-        const int prog = controls[kProgram] * 100 / 256;
-        // A bank that isn't loaded (a song from another set of dumps) plays bank A. A new bank re-inits the engine
-        // (its drum kits and scale come with it) and, like a new program, starts with the next note.
-        const Bank* bk = bank(controls[kBank] * kMaxBanks / 256);
-        if (!bk) bk = bank(0);
+        // A bank that isn't loaded (a song from another set of dumps) plays bank A. A held note keeps the bank it
+        // started with, even when that bank's sound card has just loaded.
+        const Bank* bk = bank_;
+        if (strike_ || controls[kBank] != last_[kBank]) {
+            bk = bank(controls[kBank] * kMaxBanks / 256);
+            if (!bk) bk = bank(0);
+        }
         const bool newBank = bk != bank_;
+        if (!changed && !newBank) return;
+        const int prog = controls[kProgram] * 100 / 256;
+        // A new bank re-inits the engine (its drum kits and scale come with it) and, like a new program, starts with
+        // the next note.
         if (newBank) {
             bank_ = bk;
             eng_.init(bk->rom, fxMem_);

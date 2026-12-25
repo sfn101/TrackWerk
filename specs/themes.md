@@ -13,6 +13,10 @@ and materials go. Six new themes replace them, each a complete look on every scr
 
 ## Rules for every theme
 
+**Nothing keeps the old style (the user's decision, 2026-12-24).** The chosen theme and its palette draw the whole app: every
+screen, Studio tab, pop-up, picker, message and picture. It must feel like one program. A theme is finished only when
+every row of "Everything the theme draws" is ticked for it, and the redesign is released only when all six are.
+
 1. **Same controls, same order, same words in all six.** Only the drawing changes.
 2. **A track has the same colour on every screen.** Colour is never the only clue: a number, name or position says the
    same. No bright green and no grey as a coding colour. An effect command never uses another track's colour.
@@ -160,7 +164,7 @@ One sentence: **the D-pad moves, A changes, B switches the thing you are in, R t
 
 - A palette brings its font; the font can then be changed alone.
 - Today's 17 stay. New smooth ones, SIL Open Font License, the licence checked for each file: Atkinson Hyperlegible, Inter,
-  IBM Plex Mono, JetBrains Mono, B612 Mono *(default)*. Liberation Sans is already in the app.
+  IBM Plex Mono (shown as COLUMN MONO: its licence reserves the name), JetBrains Mono, B612 Mono *(default)*. Liberation Sans is already in the app.
 - Stored as ready-made letters, as `font_ui.h` is, so nothing draws from a font file while running. Sizes 12 and 18, and
   24, 27 and 36 for X1.5 and X2, because stretching looks rough.
 - Notes and hex always sit in fixed cells, so a proportional font never shifts a column.
@@ -172,13 +176,73 @@ One sentence: **the D-pad moves, A changes, B switches the thing you are in, R t
 - Only on the bare ground, never under a panel, cell, button, window or POCKET's screen. The ground colour moved 7.5%
   towards the text (9.5% on light palettes) *(default)*. It never moves, and is drawn once and kept.
 
+## Everything the theme draws
+
+Taken from the code (`screen.h`, `layout.cpp`, `studio_view.cpp`, `modules/`), 2026-12-24. **New** = has its new
+drawing in LINE on a branch; **old** = still to do. A new screen or pop-up is added here in the branch that adds it.
+
+| Group | New in LINE | Still old |
+|---|---|---|
+| Tracker screens | SONG, CHAIN, PHRASE, INSTRUMENT (every type), TABLE, MIXER, GROOVE, SCALE, CHORD, MODS, INST POOL, EFFECTS (master, reverb, delay), EQ editor, PERFORM, VISUALIZER | - |
+| Strip and frame | sidebar, page map, status messages, key bar, selection and clipboard marks, the top strip's views | - |
+| Settings and files | THEME, COLOURS, SETTINGS, PROJECT, file lists, MIDI, MIDI MAP, audio drivers, EXTRA SYNTHS, TRASH | - |
+| Studio | synth page simple and advanced, sound browser (with the FM library), FX, MASTER, PUNCH, RECORD, DRUMLAB (and its step detail), SOURCES (files, timeline, history, collections), HARMONY, granular, SHOW, Studio settings, send editor, preset lists, sections, model and engine lists, Studio help | - |
+| Sampler | slice, edit, fx, file, stretch editor, long sample (range), live resample mark | - |
+| Dialogs | confirm, keyboard, render, loading strip, help panel, effect helper, instrument picker, map picker, the full help | - |
+| Playing and watching | the idle demo, first-beat guide, start-up picture | - |
+| Pictures | filter, envelope, wave, drive and LFO shapes on the synth page, XY pad, FM routing, the frog, granular grains, the Studio's meters | - |
+| Around the screen | the on-screen buttons and frame on phones | - |
+
+- **The bottom line** of a tracker screen holds the message of the moment, else a held chord's notes, else the screen's keys
+  as words (`R+RIGHT CHAIN`), as many as fit; the marks and the clipboard stand at its right end *(default)*.
+- **Synth pictures keep their subject** (the frog stays a frog) and take the theme's line, font and palette *(default)*.
+- **On-screen phone buttons** take the theme's colours; their shapes and places stay *(default)*.
+  They are flat, on the theme's ground; SKIN (NORM, DARK, TRNS) works only in the CLASSIC look *(default)*.
+- **Start-up and idle** share one picture: eight lanes of blocks in the track colours. The idle words move to
+  another place every 12 seconds *(default)*.
+- **Not the theme's own:** the CLASSIC look keeps its scene picker and its Studio colour settings; they are not
+  reachable in a new theme.
+- **The Synth Lab** is a separate program for making synths and is not covered *(default)*.
+
 ## The theme picker
 
 - SETTINGS > THEME opens one full screen: six pictures, 3 x 2, each the theme's real SONG screen in small.
 - The D-pad moves over them and the app takes the look at once, so the screen is the preview.
 - Rows below, LEFT/RIGHT: PALETTE, FONT, SIZE, SIDEBAR (LEFT / RIGHT), BACKGROUND, REVERSE COLOURS (POCKET only), COLOURS (the
   one-by-one list with RANDOM, SAVE and LOAD).
-- A keeps it, B goes back to what it was *(default)*.
+- A keeps it, B goes back to everything as it was when the picker opened *(default)*.
+- UP from the pictures goes to the last row, DOWN to the first *(default)*.
+- A last row, EARLIER THEMES, opens the look and the editor from before, until step 4 *(default)*. The picker opens on it
+  when an earlier look is in use.
+- Choosing a palette drops the font and the colours changed in this theme *(default)*. There are 35 palettes, not the
+  picture's 58.
+- `.ptt` files keep the 13 colours beside the earlier ones; an earlier file's colours go to the nearest of the 13 *(default)*.
+- SIZE comes with step 3. REVERSE COLOURS comes with POCKET's own drawing: a row that changes nothing is not shown *(default)*.
+- The sampler keeps its rows of up to six cells, where the picture has four across, so no function moves *(default)*.
+- The sound browser keeps its one row of kinds (MODEL, FAV, RECENT, ALL, then the types), drawn as the picture's left column;
+  the picture's second row (Factory, Yours, Stars) is not there: only factory sounds are listed *(default)*.
+
+## Synth icons (asked 2026-12-25)
+
+The synth picker shows the icon of the synth under the cursor. The drawings are the showroom's own (165, one per model
+and engine), as vectors.
+
+- **Where:** a panel on the right of the synth list and of the engine list: icon in a frame, then name, what it is
+  (wrapped), presets or number of engines, CPU note. The list keeps the rest of the width. DESKTOP shows the panel as a
+  second window named Icon. The panel never covers the list, and no name is cut in either.
+- **Families** *(default)*: a multi-engine synth (PLAITS, BRAIDS, RINGS...) shows one family icon in the synth list, its
+  home engine's. Inside its engine list every engine shows its own icon and its own one-line description.
+- **Colours:** never the drawing's own. Each of its colours takes the nearest track colour of the palette by hue, pushed
+  toward the text colour until it stands out from the panel (contrast 3 or more); the near-black lines take the panel's
+  ground. POCKET draws in one ink and a lighter ink. Changing the theme or palette recolours it at once.
+- **Size:** drawn from the curves at the size needed (X1, X1.5, X2), smooth edges, never a scaled bitmap. The filled shape
+  is kept until the synth, size or palette changes, so moving the cursor stays instant on the handhelds.
+- **Data:** a tool turns the SVGs into one compact table in the repo (points on a 256 grid, about 0.75 MB); the app reads
+  no SVG. The table is keyed by model number, so a synth moved to the Lab's extras and back keeps its icon.
+- **A synth with no drawing** gets a new one in the same style. Until then the panel shows the name and text, no empty frame.
+- **Help:** one line in the synth list's SELECT help and in the manual's synth section.
+- **Test:** every model in the lists has an icon that fills without gaps at the three sizes; nothing overlaps or is cut in
+  any theme written so far.
 
 ## How it is built *(default)*
 
@@ -192,6 +256,12 @@ One sentence: **the D-pad moves, A changes, B switches the thing you are in, R t
 - **Platforms:** all. No theme may cost more per frame than today's heaviest scene; patterns and TRANSIT's lines are
   redrawn only when they change.
 
+- **Studio in LINE, as built:** every section is drawn by `studio_pages_dx.*` and the `screens_dx_*` files beside it.
+  The Studio settings' COLORS, SURFACE and TYPEFACE act on the CLASSIC look only, and the scene picker opens only
+  there *(default)*. MASTER shows the true order: HP, SAT, COMP, WIDTH, OUT, PEAK, then the MIXER's EQ, OTT, LIMIT. A
+  synth without its own subject (the frog has one) shows its curves, no animated scene *(default)*. No MODS / RACK, COST or CPU: the app has no such figures yet. XY PAD is a tab beside FILTER and AMP.
+  Operators, routing lines and engines come from each synth's own part list; a synth without one shows its groups.
+
 ## Order
 
 1. Shared parts and LINE on every screen, sidebar side, palettes, picker, scrolling. Fonts at the same time, apart.
@@ -199,6 +269,11 @@ One sentence: **the D-pad moves, A changes, B switches the thing you are in, R t
 3. SIZE. 4. The old themes, materials and picker go. 5. Help, manual, hand test.
 
 ## Tests
+
+**Nothing old left:** every row of "Everything the theme draws", in every theme, is drawn twice with two palettes that share no
+colour. A pixel that is the same in both was not coloured by the theme: the check fails and names the screen. The same
+run fails when a screen reaches the old drawing code (old fonts, boxes, scenes). After step 4 that code is gone, so
+nothing can fall back to it.
 
 `ptui-style-check`: every screen x 6 themes x both sidebar sides x square and wide x three sizes. Each text inside its box and
 4 px (times the size) from the next; shapes inside their place; scroll tabs clear of values; contrast; a track's colour the

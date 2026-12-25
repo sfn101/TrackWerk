@@ -1,0 +1,165 @@
+#pragma once
+
+// The six themes' shared parts (specs/themes.md, "How it is built"). A screen (ui/screens_dx.cpp) says
+// WHAT it shows through these calls; a theme (ui/themes/theme_<name>.cpp) says HOW it looks. One source
+// file per theme: LINE is complete, the others derive from it and override what they draw differently.
+//
+// To write a theme: edit only ui/themes/theme_<name>.cpp. Derive from LineTheme, override the parts
+// that differ (every part has the LINE look as default), register nothing: ui/themes/theme_registry.cpp
+// already lists the six.
+
+#include <string>
+
+#include "ui/canvas.h"
+#include "ui/palettes_dx.h"
+
+namespace pt::ui {
+
+enum class ThemeKind { LINE = 0, TILES, FIELD, POCKET, DESKTOP, TRANSIT };
+inline constexpr int THEME_COUNT = 6;
+inline constexpr int LOOK_OLD = 6;   // settings.look: the earlier themes (ui/theme.h), kept for now
+
+using Rect = Canvas::Rect;
+
+// Everything a part needs to know about how the screen looks right now.
+struct DxLook {
+    ThemeKind  kind = ThemeKind::LINE;
+    PaletteDx  pal = kPalettesDx[0];
+    bool       sideLeft = false;
+    bool       wide = false;     // the 16:9 canvas
+    int        reverse = 0;      // POCKET's REVERSE COLOURS
+    int        pattern = 0;      // the bare ground's faint pattern (ui/pattern_dx.h), 0 = none
+    int        size = 1;         // SIZE X1; X1.5/X2 are a later stage: every length goes through px()
+    bool       small = false;    // a page of many settings: every value the size of its label
+    int        px(int n) const { return n * size; }
+    // A track's colour (tracks 9-16 repeat the 8) and the same colour readable as text on the ground.
+    Argb       track(int t) const { return pal.track[((t % 8) + 8) % 8]; }
+    Argb       track_text(int t) const;
+    // Names and empty marks on the bare ground (a panel palette like LAGOON has a ground its panel inks do not read on).
+    Argb       label_ink() const;
+    Argb       empty_ink() const;
+    // Text on a filled colour (a cursor block, a tile): dark or light ink, whichever reads better (one place for all themes).
+    Argb       ink_on(Argb fill) const;
+};
+
+// What the sidebar lists.
+struct SidebarInfo {
+    int         tempo = 120;
+    bool        playing = false;
+    int         tracks = 8;
+    std::string note[16];          // the note each track is playing ("" = silent)
+    bool        audible[16] = {};
+    int         currentTrack = -1;
+    int         screen = 0;        // which nav letter is lit: 0 S, 1 C, 2 P, 3 I, 4 M, -1 none
+    std::string page;              // "2 / 8", for a screen with several pages
+    std::string subtitle;          // small, after the title: SONG's song name, the Studio's synth
+};
+
+// How a cell is drawn.
+// SOFT: a value that repeats the row above, or one shown for reading only.
+enum class CellState { NORMAL, EMPTY, CURSOR, SELECTED, PLAYING, DIM, SOFT };
+
+struct ChannelStrip {
+    std::string name, value, note;   // note: a few small words under the value, empty when there is nothing to say
+    float fader = 0.f;               // both 0 to 1 on one scale
+    float level[2] = {0.f, 0.f};     // left and right, the sound as it is
+    bool audible = true, cursor = false;
+    int track = -1;                  // -1: the whole mix
+};
+
+// A part of a synth (an operator, a layer) in the row of part names. `ink` is the part's own colour.
+struct DxPart { std::string name; bool on = true; unsigned feeds = 0; Argb ink = 0; };   // feeds: bit n = it modulates part n
+// A curve: points 0..1 from the left foot; `stops` are the settings it is made of.
+struct DxPlot { std::string name; std::vector<std::pair<float, float>> line, stops; bool middle = false; };
+// A filled block, in fractions of its rect from the top left. QUIET: a mark or a rest; LIT: the one under the cursor or sounding.
+enum class BlockTone { QUIET, NORMAL, LIT };
+struct DxBlock { float x = 0.f, y = 0.f, w = 0.f, h = 0.f; BlockTone tone = BlockTone::NORMAL; };
+// One key of a piano keyboard that starts on a C. on: part of the scale or chord; dot: a note one could add; lit: sounding now.
+struct DxPianoKey { bool on = false, root = false, dot = false, lit = false, cursor = false; };
+
+class ThemeParts {
+public:
+    virtual ~ThemeParts() = default;
+    virtual const char* name() const = 0;
+    virtual bool default_side_left() const { return false; }
+
+    // The ground, the title (top line: name, track number + colour, play mark, tempo) and the sidebar
+    // with the page letters. Returns the rectangle left for the screen.
+    virtual Rect frame(Canvas& c, const DxLook& l, const std::string& title, int titleTrack,
+                       const SidebarInfo& side) const = 0;
+    // A full-width screen without sidebar (Studio, sampler, sound browser): the ground and the top line.
+    virtual Rect frame_full(Canvas& c, const DxLook& l, const std::string& title, int titleTrack,
+                            const SidebarInfo& side) const = 0;
+
+    // Text. `size` is 12 (small), 18 (values), 26 (titles) or 48 (a big macro); the returned width is the text's.
+    virtual int  text(Canvas& c, const DxLook& l, const std::string& s, int x, int y, Argb ink, int size = 18) const = 0;
+    virtual int  text_width(const DxLook& l, const std::string& s, int size = 18) const = 0;
+    // A header over a column `w` wide; `track` >= 0 draws a track number in its colour with the underline.
+    virtual void column_head(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int track,
+                             bool current) const = 0;
+    // One value of a grid: the cursor is a filled block in the track's colour (`track` < 0: label colour).
+    virtual void cell(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int h, CellState st,
+                      int track) const = 0;
+    // An effect of a phrase or table step: its name and its value, each with its own state (the cursor is on one of them).
+    virtual void effect(Canvas& c, const DxLook& l, const std::string& name, const std::string& value, int x, int y, int w,
+                        int h, CellState nameState, CellState valueState, int track) const = 0;
+    // A signed amount (semitones) as a bar from the axis `x`, between `x - left` and `x + right`, with its number.
+    virtual void signed_bar(Canvas& c, const DxLook& l, int value, int x, int y, int h, int left, int right, int track) const = 0;
+    // The row's own number in a column `w` wide (every 4th is lit). `quiet`: beside notes, one step dimmer.
+    virtual void row_label(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, bool beat, bool cursorRow,
+                           bool playing = false, bool quiet = false) const = 0;
+    // The panel that shows, for reading only, what the cursor points at; `x` is its first column.
+    virtual void side_view(Canvas& c, const DxLook& l, const std::string& title, int x, int y, int w, int h) const = 0;
+    // The thin value line under a number (volume, transpose, an amount); fraction 0..1.
+    virtual void value_bar(Canvas& c, const DxLook& l, int x, int y, int w, float fraction, int track) const = 0;
+    // A named setting: label left, value right, an optional bar under it.
+    virtual void control(Canvas& c, const DxLook& l, const std::string& label, const std::string& value, int x, int y,
+                         int w, float bar, bool cursor, int track) const = 0;
+    // One MIXER track (or the whole mix): fader, level, value.
+    virtual void channel_strip(Canvas& c, const DxLook& l, const ChannelStrip& s, int x, int y, int w, int h) const = 0;
+    // A setting that opens something when pressed (LOAD, STUDIO), `h` high.
+    virtual void button(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int h, bool cursor, int track) const = 0;
+    // A heading rule: "SHAPE ----------", in the track's colour.
+    virtual void section(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int track = 0) const = 0;
+    // "more this way": `9 >`, `0A v`; dir is one of '<', '>', '^', 'v'. Drawn at its own x, y.
+    virtual void scroll_tab(Canvas& c, const DxLook& l, const std::string& s, char dir, int x, int y) const = 0;
+    // A box for a picture (scope, chain under the cursor, meter).
+    virtual void picture_box(Canvas& c, const DxLook& l, int x, int y, int w, int h, const std::string& title) const = 0;
+    // A meter 0..1 (vertical when h > w).
+    virtual void meter(Canvas& c, const DxLook& l, int x, int y, int w, int h, float v, int track) const = 0;
+    // The names of pages, side by side over a rule; with more than fit, those around the current one.
+    virtual void tabs(Canvas& c, const DxLook& l, const std::vector<std::string>& names, int current, int x, int y, int w,
+                      bool cursor, int track) const = 0;
+    // The page that comes next, at the end of a heading: its right edge is `right`. Returns its left edge.
+    virtual int  next_tab(Canvas& c, const DxLook& l, const std::string& s, int right, int y, int track) const = 0;
+    // A name with its value beside it (MODEL OB POLY).
+    virtual void field(Canvas& c, const DxLook& l, const std::string& label, const std::string& value, int x, int y, int w,
+                       int h, bool cursor, int track) const = 0;
+    // A big knob, and a small one; `on` 0 or 1 makes the small one a switch.
+    virtual void macro(Canvas& c, const DxLook& l, const std::string& label, const std::string& value, const Rect& r,
+                       float level, bool cursor, int track) const = 0;
+    virtual void knob(Canvas& c, const DxLook& l, const std::string& label, const std::string& value, const Rect& r,
+                      float level, int on, bool cursor, int track) const = 0;
+    virtual void plot(Canvas& c, const DxLook& l, const DxPlot& p, const Rect& r, int track) const = 0;
+    // The names of a synth's parts, in their colours, with a line from each to those it modulates.
+    virtual void part_row(Canvas& c, const DxLook& l, const std::vector<DxPart>& parts, int current, const Rect& r, bool cursor) const = 0;
+    // A dialog's card and a key-hint line ("R Tab  B Back").
+    virtual void dialog(Canvas& c, const DxLook& l, const Rect& r, const std::string& title) const = 0;
+    virtual void key_hints(Canvas& c, const DxLook& l, const std::string& hints, int x, int y) const = 0;
+    // Filled blocks (a groove's steps, a reverb's tail, a spectrum), and a piano keyboard.
+    virtual void blocks(Canvas& c, const DxLook& l, const std::vector<DxBlock>& b, const Rect& r, int track) const = 0;
+    virtual void keyboard(Canvas& c, const DxLook& l, const std::vector<DxPianoKey>& keys, const Rect& r, int track) const = 0;
+    // The width `frame` keeps for the sidebar.
+    virtual int  sidebar_width(const DxLook& l) const { return l.px(95); }
+};
+
+// The registry (ui/themes/theme_registry.cpp).
+const ThemeParts& theme_parts(ThemeKind kind);
+const char*       theme_name(ThemeKind kind);
+
+// Palettes. palette_count()/palette_at() list every palette a picker offers; dx/theme-fonts adds more.
+int              palette_count();
+const PaletteDx& palette_at(int index);
+inline int       default_palette_index(ThemeKind k) { return static_cast<int>(k); }
+
+}  // namespace pt::ui

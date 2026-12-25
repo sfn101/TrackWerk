@@ -2,6 +2,7 @@
 // (taken from the top strip), so nothing of a screen is hidden under it, in 4:3 and 16:9. Portable, no assert:
 // CI runs it on Linux and Windows. Usage: ptkey-bar-check
 #include "songcore/project_io.h"
+#include "ui/theme_dx.h"
 #include "ui/key_bar.h"
 #include "ui/layout.h"
 #include "ui/theme.h"
@@ -32,7 +33,7 @@ int main() {
     for (bool wide : {false, true}) {
         set_design_width(wide);
         auto project = songcore::make_default_project();
-        AppState s;
+        AppState s; s.settings.look = LOOK_OLD;
         s.project = &project;
         s.theme = theme_classic();
         TrackerLayout layout;
@@ -40,6 +41,7 @@ int main() {
         auto off = std::make_unique<Canvas>();
         for (ScreenType screen : screens) {
             s.currentScreen = screen;
+            s.statusMessage = "SAVED";   // else SELECT HELP shows only without the bar
             s.settings.keyBar = false;
             layout.draw(*off, s);
             s.settings.keyBar = true;

@@ -4,13 +4,14 @@
 #include <cstdio>
 
 #include "ui/helpers.h"
+#include "ui/style.h"
 
 namespace pt::ui {
 
 namespace {
 
 constexpr int NAME_X  = 10;    // the label column
-constexpr int VALUE_X = 156;   // the value column
+constexpr int VALUE_X = 163;   // the value column
 
 // The value column starts where "PROG CHG" ends, to leave room for long OS port names; a longer
 // name is cut from the end — the distinguishing word is usually first.
@@ -33,10 +34,9 @@ std::string device_text(const std::vector<std::string>& names, int index, const 
     const int         devices = count > MIDI_FIRST_PORT ? count - MIDI_FIRST_PORT : 0;
     const std::string ports   = devices > 0 ? dec2(devices) + " PORTS" : "NO PORTS";
     if (idx == 0) return "OFF  " + ports;
-    if (idx == 1) return Canvas::clip_text(open_name.empty() ? "AUTO  " + ports : "AUTO " + open_name,
-                                           VALUE_MAX_CHARS);
+    if (idx == 1) return open_name.empty() ? "AUTO  " + ports : "AUTO " + open_name;
 
-    return Canvas::clip_text(names[static_cast<size_t>(idx)], VALUE_MAX_CHARS);
+    return names[static_cast<size_t>(idx)];
 }
 
 // The CTL CH cycle: ALL, then the sixteen channels. ⚠️ ALL is 16 on disk but 0 in the cycle.
@@ -84,53 +84,69 @@ std::string audio_load_text(const AudioLoad& a) {
 
 }  // namespace
 
+MidiRowText midi_row_text(MidiRow row, const MidiState& s) {
+    switch (row) {
+        // The port count rides inside the OFF text, where it is wanted.
+        case MidiRow::OUTPUT:   return {"OUTPUT", device_text(s.deviceNames,   s.deviceIndex,   s.outOpenName)};
+        case MidiRow::INPUT:    return {"INPUT",  device_text(s.inDeviceNames, s.inDeviceIndex, s.inOpenName)};
+        case MidiRow::OFFSET:   return {"OFFSET", offset_text(midi_offset_in_force(s.settings, s.autoOffsetMs), s.settings.midiOffsetAuto)};
+        // The value says what the switch does ("ON  24 PPQN").
+        case MidiRow::SYNC:     return {"SYNC OUT", s.settings.midiSyncOut ? "ON  24 PPQN" : "OFF"};
+        case MidiRow::SYNC_IN:  return {"SYNC IN",  sync_in_text(s.settings.midiSyncIn, s.clockBpm)};
+        // CTL CH says where arriving knobs are when they miss it: a state the user cannot leave alone.
+        case MidiRow::CTL_CH:   return {"CTL CH",   ctl_ch_text(s)};
+        case MidiRow::PROG_CHG: return {"PROG CHG", s.project.midiSendProgramChange ? "ON" : "OFF"};
+        case MidiRow::KEYS:     return {"KEYS",     keys_text(s.settings.midiInVoices)};
+        case MidiRow::VELOCITY: return {"VELOCITY", s.settings.midiVelocity ? "ON" : "OFF"};
+        // The action rows read what A does; MAPPING carries the count.
+        case MidiRow::MAPPING: {
+            const int n = static_cast<int>(s.project.midiMappings.size());
+            return {"MAPPING", n > 0 ? "A: " + dec2(n) + " MAPPED" : "A: NONE YET"};
+        }
+        case MidiRow::PANIC:    return {"PANIC", "A: ALL NOTES OFF"};
+        case MidiRow::TEST:     return {"TEST",  "A: C-4 CH " + dec2(clamp(s.settings.midiTestChannel, 0, 15) + 1)};
+    }
+    return {"", ""};
+}
+
+std::string midi_row_hint(const MidiState& s) {
+    // Debug: the device buffer's length and the callback's average and worst share of it over the
+    // last second. At 100 % the device runs dry.
+    if (s.caps.debug) return audio_load_text(s.audioLoad);
+    const std::string ch = dec2(clamp(s.settings.midiTestChannel, 0, 15) + 1);
+    switch (static_cast<MidiRow>(s.cursorRow)) {
+        case MidiRow::OUTPUT: return "Pick the device. Handhelds need USB host mode.";
+        case MidiRow::TEST:   return "Receiver on CH " + ch + ". In a song: TYPE EXTERNAL.";
+        case MidiRow::PANIC:  return "Sends all notes off on every channel, for a note that sticks.";
+        default:              return "";
+    }
+}
+
 // ─── Draw ────────────────────────────────────────────────────────────────────────────────────────
 
 void MidiModule::draw(Canvas& c, int x, int y, const MidiState& s) const {
     const Theme& t = s.theme;
 
     c.surface_rect(x, y, WIDTH, HEIGHT, t.background);
-    c.panel_rect(x, y, WIDTH, ROW_HEIGHT + 3, t.rowEvery4th,
-                 with_alpha(t.textParam, .18f), 4);
+    style::title_ground(c, x, y, WIDTH, t);
 
     const int labelX = x + NAME_X;
     const int valueX = x + VALUE_X;
 
     c.draw_text("MIDI", labelX, y + TEXT_PADDING, t.textTitle, CHAR_SPACING, FONT_SCALE);
 
-    const int firstRowY = y + TEXT_PADDING + ROW_HEIGHT + 14;
+    const int firstRowY = y + style::BODY_TOP;
     const auto rowY = [&](MidiRow row) { return firstRowY + midi_row_offset_y(row, ROW_HEIGHT); };
 
     const auto on_row = [&](MidiRow row) { return s.cursorRow == static_cast<int>(row); };
 
-    const auto row_of = [&](MidiRow row, const char* name, const std::string& value) {
-        c.draw_text(name, labelX, rowY(row) + TEXT_PADDING,
+    for (int i = 0; i < MIDI_ROW_COUNT; ++i) {
+        const MidiRow     row  = static_cast<MidiRow>(i);
+        const MidiRowText text = midi_row_text(row, s);
+        c.draw_text(text.label, labelX, rowY(row) + TEXT_PADDING,
                     on_row(row) ? cursor_mark_ink(t) : t.textParam, CHAR_SPACING, FONT_SCALE);
-        draw_cursor_cell(c, value, valueX, rowY(row) + TEXT_PADDING, on_row(row), t.textValue, t);
-    };
-
-    // ── OUTPUT and INPUT: the port count rides inside the OFF text, where it is wanted ───────────
-    row_of(MidiRow::OUTPUT, "OUTPUT", device_text(s.deviceNames,   s.deviceIndex,   s.outOpenName));
-    row_of(MidiRow::INPUT,  "INPUT",  device_text(s.inDeviceNames, s.inDeviceIndex, s.inOpenName));
-
-    row_of(MidiRow::OFFSET,   "OFFSET",   offset_text(midi_offset_in_force(s.settings, s.autoOffsetMs),
-                                                      s.settings.midiOffsetAuto));
-    // The value says what the switch does ("ON  24 PPQN").
-    row_of(MidiRow::SYNC,     "SYNC OUT", s.settings.midiSyncOut ? "ON  24 PPQN" : "OFF");
-    row_of(MidiRow::SYNC_IN,  "SYNC IN",  sync_in_text(s.settings.midiSyncIn, s.clockBpm));
-    // CTL CH says where arriving knobs are when they miss it: a state the user cannot leave alone.
-    row_of(MidiRow::CTL_CH,   "CTL CH", ctl_ch_text(s));
-    row_of(MidiRow::PROG_CHG, "PROG CHG", s.project.midiSendProgramChange ? "ON" : "OFF");
-    row_of(MidiRow::KEYS,     "KEYS",     keys_text(s.settings.midiInVoices));
-    row_of(MidiRow::VELOCITY, "VELOCITY", s.settings.midiVelocity ? "ON" : "OFF");
-
-    // The action rows read what A does; MAPPING carries the count.
-    {
-        const int n = static_cast<int>(s.project.midiMappings.size());
-        row_of(MidiRow::MAPPING, "MAPPING", n > 0 ? "A: " + dec2(n) + " MAPPED" : "A: NONE YET");
+        draw_cursor_cell(c, Canvas::clip_text(text.value, VALUE_MAX_CHARS), valueX, rowY(row) + TEXT_PADDING, on_row(row), t.textValue, t);
     }
-    row_of(MidiRow::PANIC, "PANIC", "A: ALL NOTES OFF");
-    row_of(MidiRow::TEST,  "TEST",  "A: C-4 CH " + dec2(clamp(s.settings.midiTestChannel, 0, 15) + 1));
 
     // ── Status: PANIC and TEST succeed silently, so the press says it happened (or NO PORT) ──────
     if (!s.statusText.empty()) {
@@ -139,35 +155,13 @@ void MidiModule::draw(Canvas& c, int x, int y, const MidiState& s) const {
                     FONT_SCALE);
     }
 
-    // Debug: the device buffer's length and the callback's average and worst share of it over the
-    // last second. At 100 % the device runs dry.
     // ── A connection check: on OUTPUT, PANIC and TEST one line says what the receiver needs ───────
-    if (!s.caps.debug) {
-        const std::string ch = dec2(clamp(s.settings.midiTestChannel, 0, 15) + 1);
-        std::string hint;
-        switch (static_cast<MidiRow>(s.cursorRow)) {
-            case MidiRow::OUTPUT:
-                hint = "Pick the device. A handheld needs USB host mode (an OTG adapter).";
-                break;
-            case MidiRow::TEST:
-                hint = "Receiver must listen on CH " + ch + ". In a song: TYPE EXTERNAL, CHAN " + ch + ".";
-                break;
-            case MidiRow::PANIC:
-                hint = "Sends all notes off on every channel, for a note that sticks.";
-                break;
-            default:
-                break;
-        }
-        if (!hint.empty()) {
-            const int hintY = firstRowY + midi_row_offset_y(MidiRow::TEST, ROW_HEIGHT) + ROW_HEIGHT * 3;
-            c.draw_label(Canvas::clip_label(hint, WIDTH - 2 * NAME_X, 12), labelX, hintY + 2, t.textParam, 12);
-        }
-    }
-    if (s.caps.debug) {
-        const int lineY = firstRowY + midi_row_offset_y(MidiRow::TEST, ROW_HEIGHT) + ROW_HEIGHT * 3;
-        c.draw_text(audio_load_text(s.audioLoad), labelX, lineY + TEXT_PADDING, t.textParam,
-                    CHAR_SPACING, FONT_SCALE);
-    }
+    const std::string hint = midi_row_hint(s);
+    const int hintY = firstRowY + midi_row_offset_y(MidiRow::TEST, ROW_HEIGHT) + ROW_HEIGHT * 3;
+    if (s.caps.debug)
+        c.draw_text(hint, labelX, hintY + TEXT_PADDING, t.textParam, CHAR_SPACING, FONT_SCALE);
+    else if (!hint.empty())
+        style::small(c, Canvas::clip_label(style::caps(hint), WIDTH - 2 * NAME_X, style::SMALL), labelX, hintY + 2, t.textParam);
 }
 
 // ─── Cursor ──────────────────────────────────────────────────────────────────────────────────────

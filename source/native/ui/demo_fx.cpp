@@ -206,7 +206,7 @@ void draw_show(Canvas& c, const AppState& s, ShowPeaks* peaks) {
         }
         if (height > 0) c.fill_rect(x + 1, bottom - height - 2, columnW - 2, 2, t.textValue);
         // The peak cap: it holds the loudest moment 450 ms, then falls about a column a second.
-        if (peaks && ms != 0 && s.settings.sceneMotion) {
+        if (peaks && ms != 0 && s.settings.motion) {
             float& peak = peaks->peak[track];
             const float now = muted ? 0.f : level[track];
             if (now >= peak) { peak = now; peaks->held[track] = ms; }
@@ -237,7 +237,7 @@ void draw_show(Canvas& c, const AppState& s, ShowPeaks* peaks) {
     const char* hint = s.isPlaying ? "START: STOP    B: BACK" : "START: PLAY    B: BACK";
     c.draw_label(hint, (DESIGN_W - Canvas::label_width(hint, 12)) / 2, 458, t.textParam, 12);
     // A flash on the one of every bar while playing.
-    if (s.isPlaying && s.settings.sceneMotion) {
+    if (s.isPlaying && s.settings.motion) {
         const uint64_t barMs = 240000ull / static_cast<uint64_t>(std::max(1, bpm));
         const uint64_t into = ms % barMs;
         if (into < 90) c.fill_rect(0, 0, DESIGN_W, DESIGN_H, with_alpha(t.textValue, .10f * (1.f - into / 90.f)));

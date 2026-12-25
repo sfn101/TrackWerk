@@ -1,5 +1,8 @@
 # 16 tracks and five FX columns
 
+**2026-12-24:** [themes.md](themes.md) wins over this spec on how it looks: SONG and MIXER scroll one track at a time instead of
+turning pages, and PHRASE shows FX1-FX5 at once on 4:3 (LINE shows three and scrolls).
+
 Written 2026-12-20 from the roadmap item (agreed 2026-11-18, redesigned 2026-11-19). Decisions made here by the spec
 writer, open to the user's review.
 
@@ -30,18 +33,19 @@ There is no device setting: the song decides. 8-track songs stay exactly as toda
   - 16 → 8 asks once, only if something would go: `SONG MAY NOT SOUND THE SAME. YOU WILL LOSE:` and only the lines
     that apply: `TRACKS 9-16`, `FX4-5`, `INSTRUMENTS ABOVE 7F`, `TABLES ABOVE 7F`. A converts, B changes nothing.
     Banks are kept (an 8-track song holds them).
-- Paging: moving the cursor past the last track of a page turns to the next page; no new combo.
+- Scrolling: moving the cursor past the last track in view brings in the next one (themes.md, "Scrolling"); no new combo.
 
 ## Screens
 
-- **SONG, MIXER** and any screen whose tracks don't fit show 8 tracks a page. A small arrow at the left or right edge
-  says there is a page that way. The side panel's map shows `1-8` or `9-16` under its SONG cell.
-- **Wide mode:** SONG shows all 16 at 854 px if the column pitch fits (checked in the build; else pages, as 4:3).
+- **SONG, MIXER** and any screen whose tracks don't fit show 8 at a time and scroll one track at a time
+  (themes.md, "Scrolling"). The side panel's map shows the tracks in view under its SONG cell: `1-8`, `2-9` ... `9-16`.
+- **Wide mode:** SONG shows all 16 at 854 px if the column pitch fits (checked in the build; else it scrolls, as 4:3).
   MIXER uses the space wide mode left for it: tracks 9-16 under 1-8 (`wide-mode.md`).
 - **8-track songs in wide mode** keep tracks 9-16 hidden, not greyed, so the 8-track look doesn't change pixel by
   pixel (the wide-mode goldens stay).
 - **PHRASE in 16-track songs:** FX4 and FX5. Wide mode shows all five. On 4:3 FX1-3 stay where they are, and
-  moving the cursor right past FX3 turns to a second column page with FX4-5, with the paging arrow.
+  moving the cursor right past the last effect in view scrolls by one effect. With
+  the new themes (themes.md) all five fit on one 4:3 page; scrolling is only for a theme, font or size where they do not.
 - Instruments and tables above `7F` are reached as today (two hex digits, `00`-`FF`).
 - **PERFORM** CPU tiles: 16 per song; the tile kinds stay.
 
@@ -82,8 +86,8 @@ or empty tracks 9-16 cost nothing (no voice). The song hand-off is today's.
 
 ## Help
 
-- SELECT help for NEW's TRACKS box, PROJECT > TRACKS, the paging arrows on SONG and MIXER, PHRASE's FX4-5 page.
-- Manual: a "16 tracks" section (the `.twx` file, converting, paging, weak devices).
+- SELECT help for NEW's TRACKS box, PROJECT > TRACKS, the scroll tabs on SONG, MIXER and PHRASE.
+- Manual: a "16 tracks" section (the `.twx` file, converting, scrolling, weak devices).
 
 ## Tests
 

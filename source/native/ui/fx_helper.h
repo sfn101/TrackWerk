@@ -450,6 +450,12 @@ inline std::string fx_value_words(int code, int value) {
     }
 }
 
+// The list's heading: what the cell's own value does, while the cursor is on its command.
+inline std::string fx_helper_title(const FxHelperState& s) {
+    const std::string words = s.selected_effect_code() == s.cellCode ? fx_value_words(s.cellCode, s.cellValue) : "";
+    return words.empty() ? "EFFECT" : words;
+}
+
 // The highlighted effect's lines (a cell holds a code, so through `effect_type_index`).
 inline const std::vector<std::string>& fx_description_lines(const FxHelperState& s) {
     static const std::vector<std::string> kNone{"---", "No effect"};

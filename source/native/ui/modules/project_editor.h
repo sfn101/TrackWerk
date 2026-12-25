@@ -51,11 +51,11 @@ public:
     static constexpr int HEIGHT = 392;
 
     // The value column, from the module's left edge.
-    static constexpr int VALUE_X = 210;
+    static constexpr int VALUE_X = 180;   // column 10: TRANSPOSE has 9 letters
 
     // NAME's characters on screen at once; a longer name ends in "…". ⚠️ Held to the editor clip by
     // static_asserts in layout.h — move `VALUE_X` instead.
-    static constexpr int NAME_VISIBLE_CHARS = 17;
+    static constexpr int NAME_VISIBLE_CHARS = 18;
 
     void draw(Canvas& c, int x, int y, const ProjectState& s) const;
 

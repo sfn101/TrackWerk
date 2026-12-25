@@ -38,6 +38,11 @@ struct MixerInputResult {
     bool modified = false;
 };
 
+// Levels and settings in words, shared with the new look (screens_dx_mixer.cpp).
+std::string mixer_peak_db(float level);
+std::string mixer_headroom(float peak);
+std::string mixer_fader_db(int value);
+
 class MixerModule {
 public:
     static constexpr int WIDTH  = 620;

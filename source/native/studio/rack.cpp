@@ -19,7 +19,7 @@ const char* effect_name(int id){static const char* names[]={"BYPASS","R MODAL","
 int effect_count(){return 20;}
 int effect_preset_count(){return effect_count()*8+catalog::effectCount;}
 const char* effect_preset_category(int id){return id>=160?catalog::effects[std::clamp(id-160,0,catalog::effectCount-1)].category:effect_name(std::clamp(id,0,159)/8);}
-const char* effect_preset_description(int id){return id>=160?catalog::effects[std::clamp(id-160,0,catalog::effectCount-1)].description:"Original factory variation. Apply with A; FX and mastering remain independent.";}
+const char* effect_preset_description(int id){return id>=160?catalog::effects[std::clamp(id-160,0,catalog::effectCount-1)].description:"One of eight settings of this module.";}
 std::string effect_preset_name(int id){static const char* names[]={"LIGHT","BALANCED","DEEP","FULL","OPEN","MUTED","FRAGMENTS","DRIFT"};id=std::clamp(id,0,effect_preset_count()-1);if(id>=160)return std::string(catalog::effects[id-160].category)+" / "+catalog::effects[id-160].name;return std::string(effect_name(id/8))+" / "+names[id%8];}
 std::array<int,COUNT> effect_preset(int id){
  id=std::clamp(id,0,effect_preset_count()-1);if(id>=160)return catalog::effects[id-160].values;int fx=id/8,v=id%8;
@@ -31,7 +31,7 @@ std::array<int,COUNT> effect_preset(int id){
 }
 int master_preset_count(){return 32+catalog::masterCount;}
 const char* master_preset_category(int id){return id>=32?catalog::masters[std::clamp(id-32,0,catalog::masterCount-1)].category:"Original Masters";}
-const char* master_preset_description(int id){return id>=32?catalog::masters[std::clamp(id-32,0,catalog::masterCount-1)].description:"Original master preset. Compare at matched level and adjust for your mix.";}
+const char* master_preset_description(int id){return id>=32?catalog::masters[std::clamp(id-32,0,catalog::masterCount-1)].description:"A starting point: compare at the same level.";}
 const char* master_preset_name(int id){if(id>=32)return catalog::masters[std::clamp(id-32,0,catalog::masterCount-1)].name;static const char* n[]={"CLEAN","WARM GLUE","BOOM BAP","WARM DRIVE","DEEP HOUSE","DRUM BUS","AMBIENT WIDE","SUB CONTROL","WIDE CLEAN","PUNCHY MIX","SOFT SAT","MONO CHECK","NARROW WARM","LOUD PREVIEW","GENTLE LIMIT","HARD CRUSH","TAPE ROUND","VOCAL GLUE","BREAKBEAT","DUB LOW","CINEMA WIDE","PERCUSSION","ACOUSTIC SOFT","FM POLISH","DARK AMBIENT","ELECTRO BUS","LOFI MONO","AIRY SPACE","GENTLE PUMP","BASS FOCUS","TRANSIENT KEEP","PARALLEL COLOR"};return n[std::clamp(id,0,31)];}
 std::array<int,COUNT> master_preset(int id){if(id>=32)return catalog::masters[std::clamp(id-32,0,catalog::masterCount-1)].values;auto p=defaults;p[ENABLE]=1;p[THRESHOLD]=210;p[RATIO]=20;p[ATTACK]=80;p[RELEASE]=100;
  switch(id){case 0:p=defaults;break;case 1:p[DRIVE]=35;break;case 2:p[DRIVE]=65;p[THRESHOLD]=180;p[RATIO]=45;p[WIDTH]=110;break;case 3:p[DRIVE]=95;p[HIGH_PASS]=12;break;case 4:p[THRESHOLD]=160;p[RATIO]=45;p[ATTACK]=120;break;case 5:p[THRESHOLD]=140;p[RATIO]=90;p[ATTACK]=100;break;case 6:p[WIDTH]=180;p[THRESHOLD]=240;break;case 7:p[HIGH_PASS]=25;p[WIDTH]=100;break;case 8:p[HIGH_PASS]=15;p[WIDTH]=150;break;case 9:p[THRESHOLD]=155;p[RATIO]=65;p[ATTACK]=150;break;case 10:p[DRIVE]=125;break;case 11:p[WIDTH]=0;break;case 12:p[DRIVE]=30;p[WIDTH]=85;break;case 13:p[DRIVE]=45;p[OUTPUT]=155;p[THRESHOLD]=190;p[RATIO]=60;break;case 14:p[CEILING]=235;p[THRESHOLD]=245;break;case 15:p[THRESHOLD]=100;p[RATIO]=190;p[ATTACK]=10;p[OUTPUT]=150;break;

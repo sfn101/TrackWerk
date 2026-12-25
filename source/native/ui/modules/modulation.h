@@ -47,6 +47,9 @@ const std::vector<std::string>& mod_row_labels(songcore::ModType type);
 // The value a row displays. `slot_index` is only for "→M3 AMT": a slot modulating the next slot.
 std::string mod_row_value(const songcore::ModSlot& slot, int row_index, int slot_index);
 
+// What the slot does over time, 0..1 from the left: an envelope, or two cycles of the LFO's shape.
+std::vector<float> mod_shape_points(const songcore::ModSlot& slot);
+
 struct ModulationState {
     const songcore::Instrument& instrument;
     int   cursorRow  = 0;   // within the active slot

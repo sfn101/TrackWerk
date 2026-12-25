@@ -37,8 +37,10 @@
 #include "ui/modules/sample_editor.h"
 #include "ui/modules/settings_editor.h"
 #include "ui/modules/song_editor.h"
+#include "ui/modules/strip_views.h"
 #include "ui/modules/table_editor.h"
 #include "ui/modules/theme_editor.h"
+#include "ui/screens_dx.h"
 
 namespace pt::ui {
 
@@ -101,6 +103,7 @@ private:
     mutable uint64_t railStart_[8] = {}, railUntil_ = 0;
     uint64_t flashStart_ = 0, flashUntil_ = 0;
     // The status line's entrance (draw_status_line): which message, since when.
+    bool stripDrawn_ = false;   // the new look's title line held the strip in the last frame
     mutable std::string statusShown_;
     mutable uint64_t statusStart_ = 0, statusUntil_ = 0;
 
@@ -109,16 +112,17 @@ private:
     void draw_frame(Canvas& c, const AppState& state);
 
     void draw_full_screen(Canvas& c, const AppState& s);   // the browser or the sample editor
-    void draw_scope_strip(Canvas& c, const AppState& s, int y, int h);
-    void draw_visualizer_screen(Canvas& c, const AppState& s, int x, int y, int width);
+    void draw_scope_strip(Canvas& c, const AppState& s, const StripFrame& f, const Theme& t);
+    StatusMotion status_motion(const AppState& s) const;
+    void draw_visualizer_screen(Canvas& c, const AppState& s, const Canvas::Rect& r, const Theme& t);
     static OscilloscopeState scope_state(const AppState& s);
     void draw_editor(Canvas& c, const AppState& s, int x, int y, int width);        // or the EQ / theme editor in its place
     void draw_overlays(Canvas& c, const AppState& s);
     void draw_placeholder(Canvas& c, int x, int y, ScreenType screen, const Theme& t) const;
     void draw_track_rail(Canvas& c, const AppState& s, int x, int y, bool left) const;
-    void draw_status_line(Canvas& c, const AppState& s, int scopeY) const;
-    bool draw_chord_hint(Canvas& c, const AppState& s, int scopeY) const;
-    void draw_selection_clipboard(Canvas& c, const AppState& s, int scopeY) const;
+    void draw_status_line(Canvas& c, const AppState& s, int x, int y, int w) const;
+    bool draw_chord_hint(Canvas& c, const AppState& s, int x, int y, int w) const;
+    int draw_selection_clipboard(Canvas& c, const AppState& s, int right, int y) const;
 
     OscilloscopeModule    oscilloscope_;
     OscilloscopeModule    visualizer_;   // VI's own: the bars and peak dots keep per-place state

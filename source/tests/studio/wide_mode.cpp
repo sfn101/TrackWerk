@@ -8,6 +8,8 @@
 #include "songcore/project_io.h"
 #include "songcore/project_ops.h"
 #include "studio/synth.h"
+#include "ui/theme_dx.h"
+#include "ui/style.h"
 #include "ui/layout.h"
 #include "ui/modules/oscilloscope.h"
 #include "ui/modules/settings_editor.h"
@@ -115,6 +117,7 @@ int main(int argc, char** argv) {
     project.phrases[0].steps[5].note = songcore::Note::C4();
     project.phrases[1].steps[5].note = songcore::Note{2, 4};   // D-4
     AppState state;
+    state.settings.look = LOOK_OLD;   // this file checks the earlier looks; ui_style.cpp the new ones
     state.project = &project;
     state.theme = theme_classic();
     state.currentScreen = ScreenType::PHRASE;
@@ -132,7 +135,7 @@ int main(int argc, char** argv) {
 
     // The side view's first column is track 2: D-4 on step 5, `---` on step 6.
     const int side = SIDE_SPACER + (EDITOR_CLIP_RIGHT - SIDE_SPACER) + 6;
-    const int row5 = 82 + ROW_HEIGHT + 14 + ROW_HEIGHT + 5 * ROW_HEIGHT;   // EDITOR_Y-based, as the editor
+    const int row5 = 82 + style::BODY_TOP + ROW_HEIGHT + 5 * ROW_HEIGHT;   // EDITOR_Y-based, as the editor
     check(differing(*canvas, side, row5, row5 + ROW_HEIGHT, 28, ROW_HEIGHT) > 0,
           "PHRASE side view: track 2's D-4 on step 5 differs from the --- under it");
     check(differing(*canvas, side, row5 + ROW_HEIGHT, row5 + 2 * ROW_HEIGHT, 28, ROW_HEIGHT) == 0,
@@ -160,7 +163,7 @@ int main(int argc, char** argv) {
     state.theme = theme_classic();
 
     // SONG's peek: the chain under the cursor (track 1, row 0 = chain 00: phrase 00, then --).
-    const int peekPh = side + 34, peekRow0 = 82 + ROW_HEIGHT + 14 + ROW_HEIGHT;
+    const int peekPh = side + 34, peekRow0 = 82 + style::BODY_TOP + ROW_HEIGHT;
     state.currentScreen = ScreenType::SONG;
     state.cursorRow = 0;
     state.cursorColumn = 1;
@@ -254,9 +257,9 @@ int main(int argc, char** argv) {
         };
         struct Ref { ScreenType screen; uint64_t hash; };
         const Ref refs[] = {
-            {ScreenType::SONG, 0xa6f2014e3c0e4bfcull}, {ScreenType::PHRASE, 0x002a18fe93e76d97ull},
-            {ScreenType::INSTRUMENT, 0xc8cd9eccdc3f09d1ull}, {ScreenType::MIXER, 0xb1480c67873c3d11ull},
-            {ScreenType::SETTINGS, 0x7035264bba6665ddull},
+            {ScreenType::SONG, 0xb7518d7b94c33abbull}, {ScreenType::PHRASE, 0x2e8bbb40d10c153aull},
+            {ScreenType::INSTRUMENT, 0xe660adf8bc5b6200ull}, {ScreenType::MIXER, 0x6e371d427f368f34ull},
+            {ScreenType::SETTINGS, 0xd5e9df2a01dbcabeull},
         };
         for (const Ref& r : refs) {
             state.currentScreen = r.screen;
@@ -278,7 +281,7 @@ int main(int argc, char** argv) {
         write_bmp(*canvas, dir / "audio-drivers-wide.bmp");
         const auto at = [&](int x, int y) { return canvas->pixels()[static_cast<size_t>(y) * DESIGN_W + x]; };
         const int boxL = (DESIGN_W - 620) / 2, boxR = boxL + 619;
-        check(at(boxL, 240) == state.theme.textTitle && at(boxR, 240) == state.theme.textTitle,
+        check(at(boxL, 240) == state.theme.rowCursor && at(boxR, 240) == state.theme.rowCursor,
               "16:9: the AUDIO DRIVERS box sits in the middle");
         state.audioDrivers.isOpen = false;
 
@@ -295,6 +298,7 @@ int main(int argc, char** argv) {
         songcore::SongcoreHost host{engine.get(), 48000};
         check(host.push_project(songcore::serialize_project(songcore::make_default_project())), "a Studio project loads");
         AppState st;
+        st.settings.look = LOOK_OLD;
         st.project = &host.edit_project();
         st.theme = theme_classic();
         st.studioOpen = true;
@@ -326,7 +330,7 @@ int main(int argc, char** argv) {
             if (p.keyboard) {   // a dialog: it dims the whole canvas, and its frame sits in the middle
                 int l = -1, r = -1;
                 for (int x = 0; x < DESIGN_W; ++x)
-                    if (at(x, 240) == st.theme.textTitle) { if (l < 0) l = x; r = x; }
+                    if (at(x, 240) == st.theme.rowCursor) { if (l < 0) l = x; r = x; }
                 check(l > 0 && std::abs((l + r) - (DESIGN_W - 1)) <= 1, "16:9: the lyric keyboard sits in the middle");
                 continue;
             }
@@ -394,10 +398,12 @@ int main(int argc, char** argv) {
     state.scenePicker = -1;
 
     // The start-up splash and VI, to look at.
+    state.settings.motion = MOTION_SHOW;   // the intro; CALM shows the mark
     state.splashProgress = .5f;
     layout.draw(*canvas, state);
     write_bmp(*canvas, dir / "splash-wide.bmp");
     state.splashProgress = -1;
+    state.settings.motion = MOTION_CALM;
     // VI (roadmap 3), the full width beside the rail; these three lines go if VI does.
     state.currentScreen = ScreenType::VISUALIZER;
     layout.draw(*canvas, state);

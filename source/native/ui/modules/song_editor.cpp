@@ -1,6 +1,7 @@
 #include "ui/modules/song_editor.h"
 
 #include "ui/helpers.h"
+#include "ui/style.h"
 
 namespace pt::ui {
 
@@ -17,8 +18,7 @@ void SongEditorModule::draw(Canvas& c, int x, int y, const SongEditorState& s) c
     const Theme& t = s.theme;
 
     c.surface_rect(x, y, WIDTH, HEIGHT, t.background);
-    c.panel_rect(x, y, WIDTH, ROW_HEIGHT + 3, t.rowEvery4th,
-                 with_alpha(t.textParam, .18f), 4);
+    style::title_ground(c, x, y, WIDTH, t);
 
     // 56 px per track: a marker column ahead of each cell. The step gutter takes the same pitch.
     constexpr int TRACK_PITCH = 30 + 26;
@@ -34,18 +34,17 @@ void SongEditorModule::draw(Canvas& c, int x, int y, const SongEditorState& s) c
                 x + 10, rowY, t.textTitle, CHAR_SPACING, FONT_SCALE);
 
     // `cursorTrack` is 1-based, so it is the header's column index.
-    rowY = y + ROW_HEIGHT + 14 + TEXT_PADDING;
+    rowY = y + style::BODY_TOP;
     for (int trackId = 0; trackId < 8; ++trackId) {
-        c.draw_text(std::to_string(trackId + 1), trackColumns[trackId], rowY,
-                    header_color(s.cursorTrack, trackId + 1, trackId + 1, t), CHAR_SPACING,
-                    FONT_SCALE);
+        style::label(c, std::to_string(trackId + 1), trackColumns[trackId], rowY,
+                     header_color(s.cursorTrack, trackId + 1, trackId + 1, t));
     }
 
     for (int rowIndex = 0; rowIndex < VISIBLE_ROWS; ++rowIndex) {
         draw_row(c, x, y, rowIndex, s.scrollPosition + rowIndex, s, stepX, trackColumns);
     }
     // The rows scroll smoothly between two positions (shell/app.cpp).
-    c.mark_scroll(1, x, y + ROW_HEIGHT + 14 + ROW_HEIGHT, WIDTH, VISIBLE_ROWS * ROW_HEIGHT,
+    c.mark_scroll(1, x, y + style::BODY_TOP + ROW_HEIGHT, WIDTH, VISIBLE_ROWS * ROW_HEIGHT,
                   s.scrollPosition * ROW_HEIGHT);
 }
 
@@ -54,7 +53,7 @@ void SongEditorModule::draw_row(Canvas& c, int x, int y, int row_index, int abso
                                 const int* trackColumns) const {
     const Theme& t = s.theme;
 
-    const int dataRowY = y + ROW_HEIGHT + 14 + ROW_HEIGHT + (row_index * ROW_HEIGHT);
+    const int dataRowY = y + style::BODY_TOP + ROW_HEIGHT + (row_index * ROW_HEIGHT);
 
     c.fill_rect(x, dataRowY, WIDTH, ROW_HEIGHT, row_bg_color(absolute_row, t));
 

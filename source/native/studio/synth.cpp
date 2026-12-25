@@ -910,6 +910,28 @@ struct Synth::State {
  NativeClock clock{24,0}; int size=24; bool strike=false; int triggerBlocks=0;
  bool released=false,releaseEdge=false;   // the note-off came (Synth::release); this block is its first
  SynthParams params=default_synth_params();
+ // Live glide (specs/soft-cut-and-smoothing.md): `params` is what plays; `want` is what the host last asked for.
+ // They differ only while a UI move glides. All audio thread, no allocation.
+ SynthParams want=default_synth_params();
+ SynthParams gFrom{},gTo{};bool gSlot[kSynthParams]{};float mNow[3]{},mFrom[3]{},mTo[3]{};bool mGlide=false;
+ int gElapsed=0,gTotal=0;bool primed=false;   // gTotal>0: a glide is running; primed: update() has run since start()
+ // A new glide restarts the 10 ms clock; the ones already running continue from where they are.
+ void rebase(){
+  for(int i=0;i<kSynthParams;++i)if(gSlot[i])gFrom[i]=params[i];
+  if(mGlide)for(int k=0;k<3;++k)mFrom[k]=mNow[k];
+  gElapsed=0;
+ }
+ void glideStep(){
+  if(gTotal<=0)return;
+  const float f=std::min(1.f,float(gElapsed)/float(gTotal));
+  for(int i=0;i<kSynthParams;++i)if(gSlot[i]){
+   const int v=f>=1.f?want[i]:gFrom[i]+int(std::lround((gTo[i]-gFrom[i])*f));
+   if(v!=params[i]){params[i]=v;heard=false;}
+   if(f>=1.f)gSlot[i]=false;
+  }
+  for(int k=0;k<3;++k)mNow[k]=mFrom[k]+(mTo[k]-mFrom[k])*f;
+  if(f>=1.f){gTotal=0;gElapsed=0;mGlide=false;}
+ }
  float lastOutput=0,transitionFrom=0,tone=0,braidsHeld=0,lastRight=0,transitionFromR=0;bool stereo=false;
  braids::VcoJitterSource braidsJitter; braids::SignatureWaveshaper braidsSignature; braids::Envelope braidsEnv;
  int transitionRemaining=0;float braidsHold=0;
@@ -947,7 +969,8 @@ struct Synth::State {
   const int model=model_id(code),var=code&(1<<30)?0:preset_variation(code);
   const int macroVar=var<variation_count()?var:0;   // a folder synth's later sounds: its own macros, set below
   float a=macroA[macroVar],b=macroB[macroVar],c=macroC[macroVar];
-  if(code&kCustomFlag){a=custom_macro(code,0)/127.f;b=custom_macro(code,1)/127.f;c=custom_macro(code,2)/127.f;}
+  if(code&kCustomFlag){a=custom_macro(code,0)/127.f;b=custom_macro(code,1)/127.f;c=custom_macro(code,2)/127.f;
+   if(mGlide){a=mNow[0]/127.f;b=mNow[1]/127.f;c=mNow[2]/127.f;}}
   else if(const auto* preset=named_preset(model,var)){const auto& m=preset->macros;a=m[0]/255.f;b=m[1]/255.f;c=m[2]/255.f;}
   if(hz!=noteHz){noteHz=hz;heard=false;noteValue=69.f+12.f*std::log2(std::max(8.f,hz)/440.f);}
   const float note=noteValue;
@@ -1226,14 +1249,48 @@ struct Synth::State {
 Synth::Synth():s_(new State){}
 Synth::~Synth()=default;
 void Synth::reset(){s_->~State();new(s_.get()) State;code_=-1;}
-void Synth::start(int code){code_=valid_code(code)?code:-1;s_->clock.restart(s_->size);std::fill(std::begin(s_->out),std::end(s_->out),0.f);std::fill(std::begin(s_->outR),std::end(s_->outR),0.f);s_->lastRight=0;s_->strike=true;s_->triggerBlocks=7;s_->transitionRemaining=0;s_->lastOutput=0;s_->silentSamples=0;s_->heard=false;s_->limEnv=0;s_->limHold=0;s_->released=s_->releaseEdge=false;s_->plaitsDcX=s_->plaitsDcY=s_->braidsDcX=s_->braidsDcY=0.f;s_->dcAge=0;s_->params=default_synth_params();s_->velocity=1.f;}
-void Synth::update(int code,const SynthParams& params){
+void Synth::start(int code){code_=valid_code(code)?code:-1;s_->clock.restart(s_->size);std::fill(std::begin(s_->out),std::end(s_->out),0.f);std::fill(std::begin(s_->outR),std::end(s_->outR),0.f);s_->lastRight=0;s_->strike=true;s_->triggerBlocks=7;s_->transitionRemaining=0;s_->lastOutput=0;s_->silentSamples=0;s_->heard=false;s_->limEnv=0;s_->limHold=0;s_->released=s_->releaseEdge=false;s_->plaitsDcX=s_->plaitsDcY=s_->braidsDcX=s_->braidsDcY=0.f;s_->dcAge=0;s_->params=default_synth_params();s_->want=s_->params;s_->gTotal=0;s_->gElapsed=0;s_->mGlide=false;s_->primed=false;std::fill(std::begin(s_->gSlot),std::end(s_->gSlot),false);s_->velocity=1.f;}
+// A control that moves smoothly (a plain knob): lists, switches and notched dials step or rebuild, so they jump.
+static bool glidable_slot(int model,int slot,int& def){
+ const int n=synth_control_count(model);
+ for(int c=0;c<n;++c){const SynthControl k=synth_control(model,c);if(k.slot==slot){def=k.def;return synth_control_kind(model,c)==ControlKind::CONTINUOUS;}}
+ return false;
+}
+void Synth::update(int code,const SynthParams& params,bool glide){
  if(!valid_code(code))return;
  if(code!=code_){
-  if(code_<0||model_id(code)!=model_id(code_)){const float previous=s_->lastOutput,previousR=s_->lastRight;start(code);s_->transitionFrom=previous;s_->transitionFromR=previousR;s_->transitionRemaining=96;}
-  else{code_=code;s_->heard=false;}
+  if(code_<0||model_id(code)!=model_id(code_)){const float previous=s_->lastOutput,previousR=s_->lastRight;start(code);s_->transitionFrom=previous;s_->transitionFromR=previousR;s_->transitionRemaining=96;glide=false;}
+  else{
+   // Same model, macros moved by a live knob: they glide, unless the engine quantises that macro itself.
+   const int model=model_id(code);
+   if(glide&&s_->primed&&(code&kCustomFlag)&&(code_&kCustomFlag)){
+    int values[kMaxChoices];bool any=false;s_->rebase();
+    for(int k=0;k<3;++k){
+     const float now=s_->mGlide?s_->mNow[k]:float(custom_macro(code_,k)),to=float(custom_macro(code,k));
+     const bool move=to!=now&&synth_macro_choices(model,k,values)==0;
+     s_->mFrom[k]=s_->mNow[k]=now;s_->mTo[k]=to;any|=move;
+     if(!move)s_->mFrom[k]=s_->mNow[k]=to;
+    }
+    if(any){s_->mGlide=true;s_->gTotal=std::max(1,int(s_->lastRate*.01f));}
+    else s_->mGlide=false;
+   }else s_->mGlide=false;
+   code_=code;s_->heard=false;
+  }
  }
- for(int i=0;i<kSynthParams;++i){const int v=std::clamp(params[i],-1,255);if(v!=s_->params[i]){s_->params[i]=v;s_->heard=false;}}
+ const bool may=glide&&s_->primed;
+ const int model=code_>=0?model_id(code_):-1;
+ for(int i=0;i<kSynthParams;++i){
+  const int v=std::clamp(params[i],-1,255);
+  if(v==s_->want[i])continue;
+  s_->want[i]=v;s_->heard=false;
+  int def=0;
+  if(may&&glidable_slot(model,i,def)){
+   s_->rebase();
+   const int now=s_->params[i]<0?def:s_->params[i],to=v<0?def:v;
+   s_->gFrom[i]=now;s_->gTo[i]=to;s_->gSlot[i]=true;s_->gTotal=std::max(1,int(s_->lastRate*.01f));
+  }else{s_->params[i]=v;s_->gSlot[i]=false;}
+ }
+ s_->primed=true;
 }
 std::array<int,2> fm_preset_voice(int variation){
  return variation>=0&&variation<16?kFmSysexVoices[variation]:std::array<int,2>{{0,0}};
@@ -1438,7 +1495,7 @@ float Synth::next(float hz,float sampleRate){
   const Trim* t=raw_?nullptr:output_trim(model);s_->trim=t?std::pow(10.f,t->db/20.f):1.f;s_->limit=t!=nullptr;s_->limRelease=std::exp(-1.f/(.06f*sampleRate));s_->limHoldFrames=static_cast<int>(.02f*sampleRate);
  }
  if(s_->stereo)return next_stereo(hz);
- const float value=s_->clock.next(s_->out,s_->size,s_->advance,[&]{s_->fill(code_,hz);});
+ const float value=s_->clock.next(s_->out,s_->size,s_->advance,[&]{s_->glideStep();s_->fill(code_,hz);});
  float output=finite(value)?value*s_->trim:0.f;
  if(s_->limit){
   const float a=std::fabs(output);
@@ -1447,14 +1504,14 @@ float Synth::next(float hz,float sampleRate){
  }
  output=std::clamp(output,-2.f,2.f);
  if(s_->transitionRemaining>0){const float mix=(97-s_->transitionRemaining)/96.f;output=s_->transitionFrom*(1-mix)+output*mix;--s_->transitionRemaining;}
- s_->silentSamples=std::fabs(output)<1e-4f?std::min(s_->silentSamples+1,1<<24):0;s_->heard|=s_->silentSamples==0&&s_->transitionRemaining==0;s_->lastRate=sampleRate;
+ s_->silentSamples=std::fabs(output)<1e-4f?std::min(s_->silentSamples+1,1<<24):0;s_->heard|=s_->silentSamples==0&&s_->transitionRemaining==0;s_->lastRate=sampleRate;if(s_->gTotal>0)++s_->gElapsed;
  s_->lastOutput=output;s_->lastRight=output;return output;
 }
 // next() for a stereo folder synth: the same trim, limiter (one gain on both sides, from the louder), clamp and
 // model-change crossfade, on both channels.
 float Synth::next_stereo(float hz){
  float r=0;
- const float value=s_->clock.next2(s_->out,s_->outR,r,s_->size,s_->advance,[&]{s_->fill(code_,hz);});
+ const float value=s_->clock.next2(s_->out,s_->outR,r,s_->size,s_->advance,[&]{s_->glideStep();s_->fill(code_,hz);});
  float output=finite(value)?value*s_->trim:0.f,right=finite(r)?r*s_->trim:0.f;
  if(s_->limit){
   const float a=std::max(std::fabs(output),std::fabs(right));
@@ -1464,9 +1521,13 @@ float Synth::next_stereo(float hz){
  output=std::clamp(output,-2.f,2.f);right=std::clamp(right,-2.f,2.f);
  if(s_->transitionRemaining>0){const float mix=(97-s_->transitionRemaining)/96.f;output=s_->transitionFrom*(1-mix)+output*mix;right=s_->transitionFromR*(1-mix)+right*mix;--s_->transitionRemaining;}
  s_->silentSamples=std::max(std::fabs(output),std::fabs(right))<1e-4f?std::min(s_->silentSamples+1,1<<24):0;s_->heard|=s_->silentSamples==0&&s_->transitionRemaining==0;
+ if(s_->gTotal>0)++s_->gElapsed;
  s_->lastOutput=output;s_->lastRight=right;return output;
 }
 float Synth::right() const{return s_->lastRight;}
+bool Synth::gliding() const{return s_->gTotal>0;}
+int Synth::played_param(int slot) const{return slot>=0&&slot<kSynthParams?s_->params[slot]:0;}
+float Synth::played_macro(int index) const{return index<0||index>2?0.f:s_->mGlide?s_->mNow[index]:float(custom_macro(code_,index));}
 bool Synth::stereo() const{
  if(code_<0)return false;
  const int model=model_id(code_);

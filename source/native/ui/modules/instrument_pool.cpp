@@ -1,6 +1,7 @@
 #include "ui/modules/instrument_pool.h"
 
 #include "ui/helpers.h"
+#include "ui/style.h"
 
 namespace pt::ui {
 
@@ -28,8 +29,7 @@ void InstrumentPoolModule::draw(Canvas& c, int x, int y, const InstrumentPoolSta
     const int    count = static_cast<int>(pool.size());
 
     c.surface_rect(x, y, WIDTH, HEIGHT, t.background);
-    c.panel_rect(x, y, WIDTH, ROW_HEIGHT + 3, t.rowEvery4th,
-                 with_alpha(t.textParam, .18f), 4);
+    style::title_ground(c, x, y, WIDTH, t);
 
     c.draw_text("INST.POOL", x + ID_X, y + TEXT_PADDING, t.textTitle, CHAR_SPACING, FONT_SCALE);
 
@@ -41,20 +41,20 @@ void InstrumentPoolModule::draw(Canvas& c, int x, int y, const InstrumentPoolSta
     }
 
     // The headers say which column: the cursor is one cell, and four columns look alike.
-    const int  headerY = y + ROW_HEIGHT + 14;
+    const int  headerY = y + style::BODY_TOP;
     const auto head    = [&](int col) { return header_color(s.cursorColumn, col, col, t); };
-    c.draw_text("# ",   x + ID_X,   headerY, t.textParam, CHAR_SPACING, FONT_SCALE);
-    c.draw_text("NAME", x + NAME_X, headerY, head(0), CHAR_SPACING, FONT_SCALE);
-    c.draw_text("V",    x + VOL_X,  headerY, head(1), CHAR_SPACING, FONT_SCALE);
-    c.draw_text("RV",   x + REV_X,  headerY, head(2), CHAR_SPACING, FONT_SCALE);
-    c.draw_text("DE",   x + DEL_X,  headerY, head(3), CHAR_SPACING, FONT_SCALE);
-    c.draw_text("EQ",   x + EQ_X,   headerY, head(4), CHAR_SPACING, FONT_SCALE);
+    style::label(c, "# ",   x + ID_X,   headerY, t.textParam);
+    style::label(c, "NAME", x + NAME_X, headerY, head(0));
+    style::label(c, "V",    x + VOL_X,  headerY, head(1));
+    style::label(c, "RV",   x + REV_X,  headerY, head(2));
+    style::label(c, "DE",   x + DEL_X,  headerY, head(3));
+    style::label(c, "EQ",   x + EQ_X,   headerY, head(4));
 
     // The selected row is kept centred; no scroll state.
     const int maxScroll = (count - VISIBLE_ROWS) < 0 ? 0 : (count - VISIBLE_ROWS);
     const int scroll    = clamp(s.selectedInstrument - VISIBLE_ROWS / 2, 0, maxScroll);
 
-    const int dataTop = y + ROW_HEIGHT + 14 + ROW_HEIGHT;
+    const int dataTop = y + style::BODY_TOP + ROW_HEIGHT;
     for (int i = 0; i < VISIBLE_ROWS; ++i) {
         const int slot = scroll + i;
         if (slot >= count) break;

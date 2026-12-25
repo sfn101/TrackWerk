@@ -11,24 +11,32 @@ values jumping, not CPU).
 
 ## 1. Soft cut on a late block
 
-- **When:** the backend reports a dropout (the device played silence because the block came late:
-  `BlockTiming::lateBlocks` rose).
+- **When:** a block ran late (`BlockTiming::lateBlocks` rose). *(default, corrected 2026-12-25)* No backend has a
+  dropout count of its own: `lateBlocks` is measured inside `processLiveBlock` (block time over block length), and
+  every backend (Oboe, SDL, ALSA, WinMM, ASIO) calls that one function. So the engine detects it and no backend
+  work is needed. `AudioEngine::noteLateBlock()` exists for a backend that learns of a dropout some other way.
 - **What:** the next block fades in over 64 samples (about 1.3 ms at 48 kHz) from silence instead of jumping
   straight to full level. The block before cannot be faded (it was never played), so the fade-in is the whole cure.
 - Applied to the output only, after the limiter, so no effect state changes. Renders never have late blocks, so
   renders and exports are unchanged bit for bit.
-- Live only, every platform where the backend can tell (Oboe: `getXRunCount`; SDL and ALSA: the existing
-  overrun count; WinMM/ASIO: the callback's own late check).
+- Live only, in `processLiveBlock` (renders go through `renderOffline`, never there), so every platform has it.
 
 ## 2. Smooth XY pad and macro moves
 
 - Today `studio_synth_xy_move` (`ui/studio_synth.cpp`) steps macro A/B by 4 per press and publishes at once; the
-  synth jumps to the new value on the next block.
+  synth jumps to the new value on the next block. The macros ride in the instrument's custom code, the knobs in the
+  48 parameter slots; both arrive in `Synth::update(code, params)` once per mixed piece, from one seqlock row.
 - **Change:** each synth macro and knob set live from the UI (Studio pages, XY pad, MIDI knobs, the live stick
   later) glides to its new value over 10 ms, per block, inside the voice. Values from the song (phrase commands,
   MODs) already have their own smoothing or are meant to step; they are not touched.
-- **Where:** one small glide per macro in the shared synth wrapper (`studio/synth.cpp`), linear across the block,
-  only while a glide is running (a flag), so a still knob costs nothing.
+- **Where:** in `studio::Synth` (`studio/synth.cpp`), for all models at once. *(default, corrected)* The UI marks the
+  published row `glide` (`update_studio_synth(..., glide)`, set by the XY pad, XY touch and the knob/macro steps in
+  `studio_synth.cpp`); `Synth::update(code, params, glide)` then ramps the changed slots and macros linearly over
+  10 ms (stepped once per native block, so no larger step than the ramp allows), only while a glide is running.
+  A voice's first update after `start()` never glides; a song, preset or MOD publish clears the flag.
+- **Only plain knobs glide:** a slot glides when its control is CONTINUOUS (`synth_control_kind`) and a macro when
+  the engine does not quantise it (`synth_macro_choices` is 0). Lists, switches, notched dials, FM bank/voice and
+  other discrete controls jump, even on a live move.
 - **Sound:** a song played back without touching anything is bit-identical (no glide runs). Live moves sound
   smoother.
 - Controls that rebuild something when they move (a Rings or Elements model, a DX voice) are not glided: they jump,
@@ -68,8 +76,9 @@ and behaves as today.
 
 - Golden song checks and output hashes unchanged (no live moves in a render).
 - A host check feeds a fake dropout and checks the 64-sample fade-in.
-- A Lab check moves macro A by 4 every block on P VIRTUAL ANALOG: the largest step between consecutive samples
-  falls below today's.
+- *(default)* No Lab check: `tests/studio/soft_cut.cpp` (`ptsoft-cut-check`) moves a macro and a knob of P VIRTUAL
+  ANALOG live and checks the played value reaches the target exactly, in steps within the ramp, in about 10 ms,
+  idle when still, jumping without the live flag, and that a list control jumps beside a gliding knob.
 
 ## Out of scope
 

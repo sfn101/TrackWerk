@@ -4,6 +4,7 @@
 
 #include "songcore/render.h"
 #include "ui/helpers.h"
+#include "ui/style.h"
 
 namespace pt::ui {
 
@@ -20,7 +21,7 @@ constexpr int BOX_H     = 2 * CONTENT_PAD + ROW_HEIGHT + TITLE_GAP + ROWS * ROW_
 constexpr int BOX_X     = (DESIGN_W_4_3 - BOX_W) / 2;
 constexpr int BOX_Y     = (DESIGN_H - BOX_H) / 2;
 
-constexpr int PAD_X   = 14;
+constexpr int PAD_X   = 1 + SIDE_SPACER;
 constexpr int LABEL_X = BOX_X + PAD_X;
 // "SONG START", the longest label, plus a space.
 constexpr int VALUE_X = LABEL_X + 11 * CHAR_W;
@@ -51,13 +52,7 @@ void draw_render_dialog(Canvas& c, const RenderDialogState& s, const songcore::P
     // Modal: not clipped by the screen beneath.
     c.reset_clip();
     draw_modal_backdrop(c);
-    draw_modal_box(c, BOX_X, BOX_Y, BOX_W, BOX_H, t);
-
-    const std::string title = (s.output == RenderDialogState::Output::STEMS) ? "RENDER STEMS"
-                                                                             : "RENDER MIX";
-    const int titleW = Canvas::text_width(title, CHAR_SPACING, FONT_SCALE);
-    c.draw_text(title, BOX_X + (BOX_W - titleW) / 2, BOX_Y + CONTENT_PAD + TEXT_PADDING, t.textTitle,
-                CHAR_SPACING, FONT_SCALE);
+    style::dialog(c, BOX_X, BOX_Y, BOX_W, BOX_H, (s.output == RenderDialogState::Output::STEMS) ? "RENDER STEMS" : "RENDER MIX", t);
 
     const auto label = [&](RenderRow row, const char* text) {
         c.draw_text(text, LABEL_X, row_y(static_cast<int>(row)) + TEXT_PADDING,

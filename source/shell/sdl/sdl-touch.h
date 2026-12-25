@@ -10,6 +10,7 @@
 #include <SDL.h>
 
 #include "skin/button_feedback.h"
+#include "skin/button_glyphs.h"
 
 #include "ui/buttons.h"
 #include "ui/touch_layout.h"
@@ -40,6 +41,7 @@ public:
     // Wide mode: the two boxes are drawn over the picture's edges, translucent, solid while pressed,
     // since a 16:9 picture leaves no bars beside it (specs/wide-mode.md).
     void set_overlay(bool on) { overlay_ = on; }
+    void set_colors(const ptshell::KeyColors& c) { colors_ = c; }
 
     // Recompute the boxes; every frame before the event poll, so a finger hits the current layout.
     void layout(const SDL_Rect& frame, int outW, int outH);
@@ -75,6 +77,7 @@ private:
     SDL_Rect frame_{0, 0, 0, 0};   // the centred 640x480 frame in window pixels, from the last layout()
     bool active_  = false;
     bool overlay_ = false;
+    ptshell::KeyColors colors_{0x1A1A1A, 0x3D5A80, 0x98C1D9, 0xFFFFFF, 0xFFFFFF};
     bool trace_   = false;
 
     int      outW_ = 0, outH_ = 0;

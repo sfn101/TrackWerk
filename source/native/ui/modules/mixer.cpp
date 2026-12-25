@@ -6,6 +6,7 @@
 
 #include "ui/helpers.h"
 #include "ui/mixer_cell_layout.h"
+#include "ui/style.h"
 
 namespace pt::ui {
 
@@ -15,13 +16,13 @@ namespace {
 constexpr int METER_SPACING  = 53;
 constexpr int FIRST_METER_X  = 10;
 
-constexpr int TRACK_METER_TOP = 24;
-constexpr int TRACK_METER_H   = 143;
+constexpr int TRACK_METER_TOP = style::BODY_TOP + 3;
+constexpr int TRACK_METER_H   = 140;
 // A band at the head of every meter column for its track number: the meters start below it, so
 // no level, up to the +6 dB top of the scale, ever runs under the number.
 constexpr int NUMBER_BAND     = 12;
 
-constexpr int MASTER_METER_H  = 200;   // taller than a track's; same top
+constexpr int MASTER_METER_H  = 203;   // taller than a track's; same top
 
 // The padding between a meter's outline and the text beside it; every bordering row is placed by
 // the two helpers below.
@@ -32,19 +33,14 @@ constexpr int text_y_under(int meter_top, int meter_h) {
     return meter_top + meter_h + 1 + METER_TEXT_GAP + TEXT_PADDING;
 }
 
-// Baseline for a row above a meter.
-constexpr int text_y_above(int meter_top) {
-    return meter_top - 1 - METER_TEXT_GAP - ROW_HEIGHT + TEXT_PADDING;
-}
-
 constexpr int TRACK_VOL_Y = text_y_under(TRACK_METER_TOP, TRACK_METER_H);
 constexpr int TRACK_DB_Y  = TRACK_VOL_Y + ROW_HEIGHT - 3;
 
 // The send returns: headers above the meters, wet values below.
 constexpr int SEND_METER_TOP = 234;
-constexpr int SEND_METER_H   = 112;
-constexpr int SEND_HEADER_Y  = text_y_above(SEND_METER_TOP);                 // 212
-constexpr int SEND_VALUE_Y   = text_y_under(SEND_METER_TOP, SEND_METER_H);   // 353
+constexpr int SEND_METER_H   = 122;
+constexpr int SEND_HEADER_ROW = SEND_METER_TOP - ROW_HEIGHT;
+constexpr int SEND_VALUE_Y   = text_y_under(SEND_METER_TOP, SEND_METER_H);
 
 // The outline grows out sideways but in at top and bottom, where the text rows sit close.
 constexpr int METER_BORDER = 2;
@@ -58,13 +54,13 @@ constexpr int BAR_SEP = METER_BORDER;
 constexpr int MASTER_X = FIRST_METER_X + 8 * METER_SPACING;   // 434
 
 // The master strip's four value rows, under its taller meter.
-constexpr int MROW0_Y = text_y_under(TRACK_METER_TOP, MASTER_METER_H);  // 231
-constexpr int MROW1_Y = MROW0_Y + ROW_HEIGHT;                           // 252
-constexpr int MROW2_Y = MROW1_Y + ROW_HEIGHT;                           // 273
-constexpr int MROW3_Y = MROW2_Y + ROW_HEIGHT;                           // 294
+constexpr int MROW0_Y = text_y_under(TRACK_METER_TOP, MASTER_METER_H);
+constexpr int MROW1_Y = MROW0_Y + ROW_HEIGHT;
+constexpr int MROW2_Y = MROW1_Y + ROW_HEIGHT;
+constexpr int MROW3_Y = MROW2_Y + ROW_HEIGHT;
 
-constexpr int MSTR_LABEL_X = MASTER_X - 65;   // 369
-constexpr int MSTR_VALUE_X = MASTER_X + 5;    // 439
+constexpr int MSTR_LABEL_X = style::col_x(0, 21);
+constexpr int MSTR_VALUE_X = style::col_x(0, 25);
 
 // LED segments, chunkier than the visualizer's so they do not read as a solid bar.
 constexpr int SEG_H    = 4;
@@ -113,22 +109,30 @@ std::string peak_db(float level) {
 
 std::string fader_db(int value) {
     const float gain = songcore::hex_to_float(value);
-    return gain > 0.0f ? peak_db(gain) + " dB" : "OFF";
+    return gain > 0.0f ? peak_db(gain) + " DB" : "OFF";
 }
 
+// A number of dB, or a word where there is none.
 std::string limiter_headroom(float peak) {
     if (!(peak > 0.0f)) return "PLAY TO MEASURE";
     if (peak > 1.0f) return "ABOVE FULL SCALE";
     if (peak == 1.0f) return "AT FULL SCALE";
-    if (peak < 0.001f) return "> 60 dB HEADROOM";
+    if (peak < 0.001f) return "> 60";
     const float reserve = -20.0f * std::log10(peak);
-    if (reserve < 0.1f) return "< 0.1 dB HEADROOM";
+    if (reserve < 0.1f) return "< 0.1";
     char value[24];
-    std::snprintf(value, sizeof(value), "%.1f dB HEADROOM", static_cast<double>(reserve));
+    std::snprintf(value, sizeof(value), "%.1f", static_cast<double>(reserve));
     return value;
 }
 
 }  // namespace
+
+std::string mixer_peak_db(float level) { return peak_db(level); }
+std::string mixer_headroom(float peak) { return limiter_headroom(peak); }
+std::string mixer_fader_db(int value) {
+    const float gain = songcore::hex_to_float(value);
+    return gain > 0.0f ? peak_db(gain) : "OFF";
+}
 
 // ─── Draw ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -143,8 +147,7 @@ void MixerModule::draw(Canvas& c, int x, int y, const MixerState& s) {
     const MixerCell cur = mixer_cell_at(s.mixerMasterRow, s.cursorColumn);
 
     c.surface_rect(x, y, WIDTH, HEIGHT, t.background);
-    c.panel_rect(x, y, WIDTH, ROW_HEIGHT + 3, t.rowEvery4th,
-                 with_alpha(t.textParam, .18f), 4);
+    style::title_ground(c, x, y, WIDTH, t);
     c.draw_text("MIXER", x + 10, y + TEXT_PADDING, t.textTitle, CHAR_SPACING, FONT_SCALE);
 
     // ── The eight track meters, with their volumes underneath ────────────────────────────────────
@@ -168,8 +171,8 @@ void MixerModule::draw(Canvas& c, int x, int y, const MixerState& s) {
             const int inY = y + TRACK_METER_TOP + NUMBER_BAND + METER_INSET;
             const int inH = TRACK_METER_H - NUMBER_BAND - 2 * METER_INSET;
             const std::string number = std::to_string(i + 1);
-            c.draw_label(number, mX + (pairW - Canvas::label_width(number, 11)) / 2, y + TRACK_METER_TOP,
-                         isSel ? t.rowCursor : t.textParam, 11);
+            style::small(c, number, mX + (pairW - style::small_w(number)) / 2, y + TRACK_METER_TOP - 3,
+                         isSel ? t.rowCursor : t.textParam);
             // The fader line eases to a new volume; the number below shows it at once.
             const float gain = songcore::hex_to_float(c.tween(0x3000000u + static_cast<uint32_t>(i), volume));
             if (gain > 0.0f) {
@@ -180,8 +183,8 @@ void MixerModule::draw(Canvas& c, int x, int y, const MixerState& s) {
         }
         draw_cursor_cell(c, hex2(volume), mX + 5, y + TRACK_VOL_Y, isSel, faderInk, t);
         const auto gain = fader_db(volume);
-        c.draw_label(gain, mX + (BAR_W * 2 + BAR_SEP - Canvas::label_width(gain, 11)) / 2,
-                     y + TRACK_DB_Y, isSel ? faderInk : t.textParam, 11);
+        style::small(c, gain, mX + (BAR_W * 2 + BAR_SEP - style::small_w(gain)) / 2, y + TRACK_DB_Y,
+                     isSel ? faderInk : t.textParam);
     }
 
     // ── The master meter ─────────────────────────────────────────────────────────────────────────
@@ -211,18 +214,8 @@ void MixerModule::draw(Canvas& c, int x, int y, const MixerState& s) {
     const int delCX = x + FIRST_METER_X + METER_SPACING + (BAR_W + BAR_SEP + BAR_W) / 2;
 
     // The headers are these cells' labels, above rather than beside.
-    // A Scene's wide face runs the two headers together: there they take the narrower label face.
-    if (t.sceneChrome > 0) {
-        c.draw_label("REV", revCX - Canvas::label_width("REV", 12) / 2, y + SEND_HEADER_Y,
-                     revSendSel ? cursor_mark_ink(t) : t.textParam, 12);
-        c.draw_label("DEL", delCX - Canvas::label_width("DEL", 12) / 2, y + SEND_HEADER_Y,
-                     delSendSel ? cursor_mark_ink(t) : t.textParam, 12);
-    } else {
-        c.draw_text("REV", revCX - (3 * CHAR_W) / 2, y + SEND_HEADER_Y,
-                    revSendSel ? cursor_mark_ink(t) : t.textParam, CHAR_SPACING, FONT_SCALE);
-        c.draw_text("DEL", delCX - (3 * CHAR_W) / 2, y + SEND_HEADER_Y,
-                    delSendSel ? cursor_mark_ink(t) : t.textParam, CHAR_SPACING, FONT_SCALE);
-    }
+    style::label(c, "REV", revCX - style::label_w("REV") / 2, y + SEND_HEADER_ROW, revSendSel ? cursor_mark_ink(t) : t.textParam);
+    style::label(c, "DEL", delCX - style::label_w("DEL") / 2, y + SEND_HEADER_ROW, delSendSel ? cursor_mark_ink(t) : t.textParam);
 
     draw_cursor_cell(c, hex2(p.reverbWet), revCX - (2 * CHAR_W) / 2, y + SEND_VALUE_Y, revSendSel,
                      revAudible ? t.textValue : t.textEmpty, t);
@@ -255,41 +248,35 @@ void MixerModule::draw(Canvas& c, int x, int y, const MixerState& s) {
 
     master_row(depthLabel, MROW2_Y, hex2(depthValue), depthSel);
     master_row("LIM",      MROW3_Y, hex2(p.limiterPreGain), limSel);
-    c.draw_label("MIX " + fader_db(p.masterVolume), x + MSTR_LABEL_X, y + MROW3_Y + ROW_HEIGHT,
-                 mixSel ? t.textValue : t.textParam, 12);
+    style::small(c, "MIX " + fader_db(p.masterVolume), x + MSTR_LABEL_X, y + MROW3_Y + ROW_HEIGHT,
+                 mixSel ? t.textValue : t.textParam);
 
-    const int peakX = x + FIRST_METER_X + 2 * METER_SPACING;
-    const int peakY = y + SEND_METER_TOP;
+    // The highest the output and the limiter's input have been since the last CLEAR.
+    const int peakX = style::col_x(x, 7), peakValueX = style::col_x(x, 13), peakRight = style::col_x(x, 20);
+    int       peakY = y + SEND_METER_TOP;
     const float heldL = peak_at(s.masterMaximum, 0);
     const float heldR = peak_at(s.masterMaximum, 1);
-    const bool overL = heldL > 1.0f;
-    const bool overR = heldR > 1.0f;
-    const bool fullL = heldL >= 1.0f;
-    const bool fullR = heldR >= 1.0f;
-    c.panel_rect(peakX, peakY, 220, 132, t.rowEvery4th,
-                 with_alpha(mixSel ? t.rowCursor : t.textParam, .45f), 5);
-    c.draw_label("OUTPUT MAX", peakX + 13, peakY + 8, t.textTitle, 14);
-    const std::string outputStatus = overL || overR ? "OVER" : fullL || fullR ? "FULL SCALE" : "dBFS";
-    c.draw_label(outputStatus, peakX + 207 - Canvas::label_width(outputStatus, 12),
-                 peakY + 8, fullL || fullR ? t.meterHigh : t.textParam, 12);
-    const auto rule = with_alpha(t.textParam, .26f);
-    c.fill_rect(peakX + 13, peakY + 31, 194, 1, rule);
-    c.fill_rect(peakX + 110, peakY + 40, 1, 38, rule);
-    c.draw_label("L", peakX + 13, peakY + 40, t.textParam, 12);
-    c.draw_label(peak_db(heldL), peakX + 13, peakY + 56, fullL ? t.meterHigh : t.textValue, 18);
-    c.draw_label("R", peakX + 125, peakY + 40, t.textParam, 12);
-    c.draw_label(peak_db(heldR), peakX + 125, peakY + 56, fullR ? t.meterHigh : t.textValue, 18);
-    c.fill_rect(peakX + 13, peakY + 77, 194, 1, rule);
     const float limiterPeak = s.limiterInputMaximum;
-    const bool fullInput = limiterPeak >= 1.0f;
-    c.draw_label("LIMITER IN MAX", peakX + 13, peakY + 82, t.textTitle, 11);
-    c.draw_label(peak_db(limiterPeak) + " dBFS", peakX + 13, peakY + 96,
-                 fullInput ? t.meterHigh : t.textValue, 12);
-    const auto headroom = limiter_headroom(limiterPeak);
-    c.draw_label(headroom, peakX + 207 - Canvas::label_width(headroom, 10), peakY + 97,
-                 fullInput ? t.meterHigh : t.textParam, 10);
-    c.draw_label(mixSel ? "A: CLEAR   L+A: TRIM TRACKS" : "MIX + A: CLEAR", peakX + 13, peakY + 114,
-                 mixSel ? t.textTitle : t.textParam, 11);
+    const bool  full = heldL >= 1.0f || heldR >= 1.0f;
+    const std::string status = heldL > 1.0f || heldR > 1.0f ? "OVER" : full ? "FULL SCALE" : "DBFS";
+    const int statusX = peakRight - style::small_w(status);
+    style::section(c, peakX, peakY, statusX - 6, "OUTPUT MAX", t);
+    style::small(c, status, statusX, peakY + TEXT_PADDING + 2, full ? t.meterHigh : t.textParam);
+    const auto peak_row = [&](const char* name, const std::string& v, const char* unit, bool hot) {
+        peakY += ROW_HEIGHT;
+        style::label(c, name, peakX, peakY, t.textParam);
+        const Argb ink = hot ? t.meterHigh : t.textValue;
+        // A word instead of a number: too long for the VALUE size.
+        if (v.size() > 5) { style::small(c, v, peakValueX, peakY + TEXT_PADDING + 2, ink); return; }
+        style::value(c, v, peakValueX, peakY, ink);
+        if (v != "--") style::small(c, unit, peakValueX + static_cast<int>(v.size()) * CHAR_W, peakY + TEXT_PADDING + 4, t.textParam);
+    };
+    peak_row("L", peak_db(heldL), "DBFS", heldL >= 1.0f);
+    peak_row("R", peak_db(heldR), "DBFS", heldR >= 1.0f);
+    peak_row("LIMITER", peak_db(limiterPeak), "DBFS", limiterPeak >= 1.0f);
+    peak_row("HEADROOM", limiter_headroom(limiterPeak), "DB", limiterPeak >= 1.0f);
+    style::small(c, mixSel ? "A: CLEAR   L+A: TRIM TRACKS" : "MIX + A: CLEAR", peakX, peakY + ROW_HEIGHT + TEXT_PADDING + 2,
+                 mixSel ? t.textTitle : t.textParam);
 }
 
 void MixerModule::draw_stereo_meter(Canvas& c, int x, int y, int h, float level_l, float level_r,
@@ -365,7 +352,7 @@ void MixerModule::draw_peak_marker(Canvas& c, int x, int y, int h, int peak_idx,
     const int peakTop = y + h - peakDy - SEG_H;
     if (peakTop < y) return;   // full scale would draw above the meter
 
-    c.fill_rect(x, peakTop, BAR_W, SEG_H, segment_color(peakDy, h, t));
+    c.fill_rect(x, peakTop, BAR_W, SEG_H, t.textValue);
 }
 
 // ─── Cursor ──────────────────────────────────────────────────────────────────────────────────────

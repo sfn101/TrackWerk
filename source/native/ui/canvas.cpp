@@ -4,6 +4,7 @@
 #endif
 #include "font_hd.h"
 #include "font_ui.h"
+#include "font_dx.h"
 #include "demo_font_style.h"
 #include "demo_fonts.h"
 #include "scene_presets.h"
@@ -185,7 +186,29 @@ struct LabelFont {
 // Three sizes: 14 px (up to 14), 21 px (15–25) and the title size, 28 px (26 and up) — the 14-px
 // atlas drawn at twice the size, pixel for pixel, so the pixel typefaces stay crisp.
 inline constexpr int kTitleLabelSize = 26;
+// A theme font of font_dx.h (1..5; 0 = the usual labels). Its 4-bit atlases are unpacked to bytes once, on
+// first use (UI thread only), so draw_label's loops read them like the font_ui.h ones.
+int g_dxFont = 0;
+
+LabelFont dx_label_font(int size) {
+    static std::vector<uint8_t> cache[detail::kDxFontCount][4];
+    const int slot = size >= kTitleLabelSize ? 3 : size >= 15 ? 1 : 0;   // the 27, 18 and 12 sizes
+    const detail::DxFontSize& f = detail::kDxFonts[g_dxFont].sizes[slot];
+    const int fallback = slot == 3 ? 4 : slot ? 3 : 2;
+    auto& bytes = cache[g_dxFont][slot];
+    if (f.bits == 8) return LabelFont{f.glyphs, f.pixels, f.height, fallback};
+    if (bytes.empty()) {
+        uint32_t end = 0;   // the atlas ends after the last glyph's last pixel
+        for (int i = 0; i < 192; ++i)
+            end = std::max<uint32_t>(end, f.glyphs[i].offset + static_cast<uint32_t>(f.glyphs[i].width) * static_cast<uint32_t>(f.height));
+        bytes.resize(end + 1);
+        for (uint32_t i = 0; i < end; ++i) bytes[i] = f.alpha(i);
+    }
+    return LabelFont{f.glyphs, bytes.data(), f.height, fallback};
+}
+
 LabelFont label_font(int size) {
+    if (g_dxFont > 0) return dx_label_font(size);
     if (size >= kTitleLabelSize)
         return LabelFont{detail::uiFont12Glyphs, detail::uiFont12Pixels, detail::uiFont12Height * 2, 4, 2};
     return size >= 15 ? LabelFont{detail::uiFont18Glyphs, detail::uiFont18Pixels, detail::uiFont18Height, 3}
@@ -209,20 +232,6 @@ void Canvas::clear(Argb color) {
     std::fill(px_.begin(), px_.end(), color);
 }
 
-void Canvas::afterglow(const uint32_t* previous, int keep) {
-    if (!previous || keep <= 0) return;
-    keep = std::min(keep, 255);
-    const uint32_t fresh = static_cast<uint32_t>(256 - keep), old = static_cast<uint32_t>(keep);
-    for (size_t i = 0; i < px_.size(); ++i) {
-        const uint32_t a = px_[i], b = previous[i];
-        if (a == b) continue;
-        // Red+blue and green in two lanes: two multiplies per pixel.
-        const uint32_t rb = (((a & 0xff00ffu) * fresh + (b & 0xff00ffu) * old) >> 8) & 0xff00ffu;
-        const uint32_t g = (((a & 0x00ff00u) * fresh + (b & 0x00ff00u) * old) >> 8) & 0x00ff00u;
-        px_[i] = 0xff000000u | rb | g;
-    }
-}
-
 void Canvas::transition(const uint32_t* previous, Transition kind, float progress, Argb edge, Rect area) {
     if (!previous || progress >= 1.f) return;
     progress = std::max(progress, 0.f);
@@ -233,50 +242,7 @@ void Canvas::transition(const uint32_t* previous, Transition kind, float progres
     if (W <= 0 || H <= 0) return;
     const auto old = [&](int y) { return previous + static_cast<size_t>(y) * DESIGN_W; };
     const auto row = [&](int y) { return px_.data() + static_cast<size_t>(y) * DESIGN_W; };
-    const auto keep = [&](int y, int from, int to) {   // old pixels [from, to) of row y
-        if (to > from) std::copy(old(y) + from, old(y) + to, row(y) + from);
-    };
     switch (kind) {
-        case Transition::BLINDS: {
-            const int shown = static_cast<int>(progress * 4.f);
-            for (int y = Y; y < Y + H; ++y)
-                if ((y - Y) % 4 >= shown) keep(y, X, X + W);
-            return;
-        }
-        case Transition::DISSOLVE:   // 8 × 8 cells in a fixed scrambled order
-            for (int by = 0; by * 8 < H; ++by)
-                for (int bx = 0; bx * 8 < W; ++bx) {
-                    uint32_t h = static_cast<uint32_t>(bx * 73856093) ^ static_cast<uint32_t>(by * 19349663);
-                    h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15;
-                    if (float(h & 1023u) / 1024.f < progress) continue;
-                    for (int y = Y + by * 8; y < std::min(Y + H, Y + by * 8 + 8); ++y)
-                        keep(y, X + bx * 8, std::min(X + W, X + bx * 8 + 8));
-                }
-            return;
-        case Transition::WIPE_DOWN: {
-            const int line = Y + static_cast<int>(progress * H);
-            for (int y = line; y < Y + H; ++y) keep(y, X, X + W);
-            if (edge >> 24) fill_rect(X, std::max(Y, line - 2), W, 2, edge);
-            return;
-        }
-        case Transition::WIPE_UP: {
-            const int line = Y + H - static_cast<int>(progress * H);
-            for (int y = Y; y < line; ++y) keep(y, X, X + W);
-            if (edge >> 24) fill_rect(X, std::min(Y + H - 2, line), W, 2, edge);
-            return;
-        }
-        case Transition::WIPE_RIGHT: {
-            const int column = X + static_cast<int>(progress * W);
-            for (int y = Y; y < Y + H; ++y) keep(y, column, X + W);
-            if (edge >> 24) fill_rect(std::max(X, column - 2), Y, 2, H, edge);
-            return;
-        }
-        case Transition::WIPE_LEFT: {
-            const int column = X + W - static_cast<int>(progress * W);
-            for (int y = Y; y < Y + H; ++y) keep(y, X, column);
-            if (edge >> 24) fill_rect(std::min(X + W - 2, column), Y, 2, H, edge);
-            return;
-        }
         case Transition::PUSH_RIGHT: case Transition::PUSH_LEFT: case Transition::PUSH_DOWN: case Transition::PUSH_UP: {
             // Ease-out: most of the way in the first frames, then it settles.
             const float e = 1.f - (1.f - progress) * (1.f - progress);
@@ -310,45 +276,6 @@ void Canvas::transition(const uint32_t* previous, Transition kind, float progres
                 }
                 const int seam = Y + (down ? off : H - off);
                 if ((edge >> 24) && off > 0) fill_rect(X, std::clamp(seam - 1, Y, Y + H - 2), W, 2, edge);
-            }
-            return;
-        }
-        case Transition::IRIS: {     // an ellipse opening from the centre, row by row
-            // Exactly the per-pixel rule (revealed where dx² + dy² <= r², ring where it also exceeds
-            // (r − .02)²): a square root per row finds each boundary, and the same float test settles
-            // the one or two pixels at it.
-            const float r = progress * 1.15f, inner = r - .02f;
-            const float rr = r * r, ii = inner * inner;
-            const int cx = X + W / 2, cy = Y + H / 2;
-            for (int y = Y; y < Y + H; ++y) {
-                const float dy = (y - cy) / float(H / 2);
-                const auto d = [&](int x) {
-                    const float dx = (x - cx) / float(W / 2);
-                    return dx * dx + dy * dy;
-                };
-                // [lo, hi) where d(x) <= limit, an interval around the centre (empty: lo == hi).
-                const auto span = [&](float limit, int& lo, int& hi) {
-                    if (!(d(cx) <= limit)) { lo = hi = cx; return; }
-                    const float q = limit - dy * dy;
-                    const int s = q > 0 ? static_cast<int>(std::sqrt(q) * (W / 2)) : 0;
-                    hi = std::min(X + W, cx + s + 1);
-                    while (hi < X + W && d(hi) <= limit) ++hi;
-                    while (hi > cx + 1 && !(d(hi - 1) <= limit)) --hi;
-                    lo = std::max(X, cx - s);
-                    while (lo > X && d(lo - 1) <= limit) --lo;
-                    while (lo < cx && !(d(lo) <= limit)) ++lo;
-                };
-                int left, right;
-                span(rr, left, right);
-                keep(y, X, left);
-                keep(y, right, X + W);
-                if (!(edge >> 24) || left == right) continue;
-                int inLeft, inRight;
-                span(ii, inLeft, inRight);
-                if (inLeft == inRight) inLeft = inRight = right;   // no inner part: all ring
-                auto* rowPx = row(y);
-                for (int x = left; x < std::max(left, std::min(inLeft, right)); ++x) rowPx[x] = blend(rowPx[x], edge);
-                for (int x = std::max(inRight, left); x < right; ++x) rowPx[x] = blend(rowPx[x], edge);
             }
             return;
         }
@@ -421,16 +348,6 @@ void Canvas::slide(const uint32_t* previous, Rect view, int distance, int remain
     }
 }
 
-void Canvas::blinds(const uint32_t* previous, int shown) {
-    if (!previous || shown >= 4) return;
-    shown = std::max(shown, 0);
-    for (int y = 0; y < DESIGN_H; ++y) {
-        if (y % 4 < shown) continue;
-        std::copy(previous + static_cast<size_t>(y) * DESIGN_W, previous + static_cast<size_t>(y + 1) * DESIGN_W,
-                  px_.begin() + static_cast<std::ptrdiff_t>(y) * DESIGN_W);
-    }
-}
-
 void Canvas::set_clip(int x, int y, int w, int h) {
     x += ox_;
     clipX_ = std::max(0, x);
@@ -478,10 +395,25 @@ void Canvas::set_appearance(const Theme& theme, int userFont) {
     sceneInk_ = theme.textTitle;
 }
 
-void Canvas::set_font_style(int style) { fontStyle_=valid_demo_font_style(style); }
+void Canvas::set_palette_font(int font) {
+    g_dxFont = font > 16 && font - 16 < detail::kDxFontCount ? font - 16 : 0;
+    fontStyle_ = g_dxFont ? 0 : valid_demo_font_style(font);
+}
+void Canvas::set_font_style(int style) { g_dxFont = 0; fontStyle_=valid_demo_font_style(style); }
+
+void Canvas::copy_pixels(const uint32_t* src, int x, int y, int w, int h) {
+    const Absolute at(*this, x);
+    const int x0 = std::max(x, clipX_), x1 = std::min(x + w, clipX_ + clipW_);
+    if (x0 >= x1) return;
+    for (int py = std::max(y, clipY_); py < std::min(y + h, clipY_ + clipH_); ++py) {
+        const uint32_t* row = src + static_cast<size_t>(py - y) * w;
+        std::copy(row + (x0 - x), row + (x1 - x), px_.data() + static_cast<size_t>(py) * DESIGN_W + x0);
+    }
+}
 
 void Canvas::surface_rect(int x, int y, int w, int h, Argb base) {
     if (w <= 0 || h <= 0) return;
+    oldBoxes_++;
     const Absolute at(*this, x);
     const int x0 = std::max(x, clipX_), y0 = std::max(y, clipY_);
     const int x1 = std::min(x + w, clipX_ + clipW_), y1 = std::min(y + h, clipY_ + clipH_);
@@ -532,6 +464,7 @@ void Canvas::surface_rect(int x, int y, int w, int h, Argb base) {
 
 void Canvas::scene_edge(int x, int y, int w, int h, Argb color) {
     if (!sceneChrome_ || w < 12 || h < 8) return;
+    oldBoxes_++;
     const Absolute at(*this, x);
     const int index = sceneChrome_ - 1;
     const int variant = scene_look(index).variant;
@@ -596,6 +529,7 @@ void Canvas::scene_edge(int x, int y, int w, int h, Argb color) {
 
 void Canvas::panel_rect(int x, int y, int w, int h, Argb base, Argb border, int radius) {
     if (w <= 0 || h <= 0) return;
+    oldBoxes_++;
     const Absolute at(*this, x);
     if (sceneChrome_ && w >= 24 && h >= 14) {
         fill_rect(x, y, w, h, base);
@@ -740,6 +674,8 @@ void blend_bit_row(uint32_t* dest, const uint8_t* bits, uint32_t first, int coun
 void Canvas::draw_text(const std::string& text, int x, int y, Argb color, int spacing,
                        int font_scale) {
     const Absolute at(*this, x);
+    if (textLog_) textLog_->push_back({text, {x, y, text_width(text, spacing, font_scale), 5 * font_scale},
+                                       {clipX_, clipY_, clipW_, clipH_}, font_scale, color, false, themed_});
     int cx = x;
     for (size_t i = 0; i < text.size();) {
         const auto cp=next_codepoint(text,i);
@@ -777,6 +713,8 @@ void Canvas::draw_label(const std::string& text, int x, int y, Argb color, int s
     if (size <= 0 || clipW_ <= 0 || clipH_ <= 0 || (color >> 24) == 0) return;
     const Absolute at(*this, x);
     auto font = label_font(size);
+    if (textLog_) textLog_->push_back({text, {x, y, label_width(text, size), font.height},
+                                       {clipX_, clipY_, clipW_, clipH_}, size, color, true, themed_});
     const detail::DemoAlpha custom=fontStyle_?detail::demo_label_pixels(fontStyle_,size):detail::DemoAlpha{};
     if (static_cast<int64_t>(y) + font.height <= clipY_ || y >= clipY_ + clipH_) return;
     const int top = static_cast<int>(std::max<int64_t>(0, static_cast<int64_t>(clipY_) - y));
@@ -898,6 +836,19 @@ std::string Canvas::clip_text(const std::string& text, int max_glyphs) {
         if (++n > max_glyphs) return text.substr(0, cut) + "\xE2\x80\xA6";
     }
     return text;
+}
+
+std::string Canvas::marquee(const std::string& text, int cells) {
+    const int over = glyph_count(text) - cells;
+    if (over <= 0 || clockMs_ == 0 || !motion_) return clip_text(text, cells);
+    constexpr int STEP_MS = 250, REST = 4;   // steps it rests at each end
+    tweenUntil_ = std::max(tweenUntil_, clockMs_ + STEP_MS);   // keeps the frames coming
+    const int step = static_cast<int>(clockMs_ / STEP_MS % static_cast<uint64_t>(over + 2 * REST));
+    size_t from = 0;
+    for (int skip = std::clamp(step - REST, 0, over); skip > 0; --skip) next_codepoint(text, from);
+    size_t to = from;
+    for (int n = 0; n < cells; ++n) next_codepoint(text, to);
+    return text.substr(from, to - from);
 }
 
 std::string Canvas::clip_text_head(const std::string& text, int max_glyphs) {

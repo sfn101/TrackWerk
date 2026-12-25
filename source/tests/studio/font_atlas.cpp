@@ -23,7 +23,7 @@ static const uint64_t kGolden[17] = {
     0x3ef5a417f8e8ae09ull,
     0xafbbe69493601c5cull,
     0xd9f74cfb1dd17674ull,
-    0xbaabc527a75cb420ull,
+    0x2d1bfe2e2f54bb0cull,
     0x3d898e2bfee5d2f3ull,
     0xa4145ff422dacde6ull,
     0x09a9b7a6467dd0f5ull,

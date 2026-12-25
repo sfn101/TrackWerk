@@ -67,6 +67,10 @@ struct MidiMapState {
     Theme theme = theme_classic();
 };
 
+std::string midi_map_scope_text(songcore::MapScope s, int index);
+// Why the cursor's row is dimmed, or that there is nothing yet ("" = nothing to say).
+std::string midi_map_note(const MidiMapState& s);
+
 struct MidiMapInputResult {
     bool modified   = false;   // the mappings are the song's
     bool rowDeleted = false;   // the cursor may be past the end

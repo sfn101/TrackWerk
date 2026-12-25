@@ -8,6 +8,7 @@
 #include "audio-engine.h"
 #include "songcore/host.h"
 #include "songcore/project_io.h"
+#include "ui/theme_dx.h"
 #include "ui/button_mapper.h"
 #include "ui/first_beat.h"
 #include "ui/input_dispatcher.h"
@@ -47,6 +48,7 @@ struct Rig {
     ButtonMods held;
     explicit Rig(const std::filesystem::path& dir) : fs((dir / "data").string()), dispatch(state, host, fs) {
         host.new_project();
+        state.settings.look = LOOK_OLD;
         state.project = &host.edit_project();
         state.currentScreen = ScreenType::SONG;
     }
@@ -103,13 +105,13 @@ int main(int argc, char** argv) {
         assert(!first_beat_invite(r.state));
         const Canvas done = draw(r.state);
         int differ = 0;
-        for (int i = 0; i < DESIGN_W * 80; ++i) differ += shown.pixels()[i] != done.pixels()[i];
-        assert(differ > 200);   // the line in the scope strip
+        for (int i = 0; i < DESIGN_W * DESIGN_H; ++i) differ += shown.pixels()[i] != done.pixels()[i];
+        assert(differ > 200);   // the status line
         r.state.settings.firstBeatDone = false;
         r.state.settings.helpMode = static_cast<int>(HelpMode::OFF);
         const Canvas off = draw(r.state);
         int offDiff = 0;
-        for (int i = 0; i < DESIGN_W * 80; ++i) offDiff += off.pixels()[i] != shown.pixels()[i];
+        for (int i = 0; i < DESIGN_W * DESIGN_H; ++i) offDiff += off.pixels()[i] != shown.pixels()[i];
         assert(offDiff > 200);   // no SELECT HELP, no invitation
         r.state.settings.helpMode = static_cast<int>(HelpMode::SHORT);
     }

@@ -14,12 +14,14 @@
 #include "ui/app_state.h"
 #include "ui/effects_row_layout.h"
 #include "ui/instrument_row_layout.h"
+#include "ui/mixer_cell_layout.h"
 #include "ui/modules/groove_editor.h"
 #include "ui/modules/midi_map_editor.h"
 #include "ui/modules/chord_editor.h"
 #include "ui/modules/scale_editor.h"
 #include "ui/settings_row_layout.h"
 #include "ui/song_pointer.h"
+#include "ui/theme_dx.h"
 
 namespace pt::ui {
 
@@ -139,7 +141,25 @@ inline void sample_editor_step_row(AppState& s, int delta) { SampleEditorModule:
 // Within the row on screen; it stops at the row's ends.
 inline void sample_editor_step_col(AppState& s, int delta) { SampleEditorModule::step_col(s.sampleEditor, delta); }
 
+// The new look's three-column page; false under the earlier themes, which walk the rows as they draw them.
+inline bool instrument_step_grid(AppState& s, int dRow, int dCol) {
+    if (s.settings.look == LOOK_OLD) return false;
+    const InstrumentCursor c = instrument_grid_step(instrument_type_of(s), {s.instrumentCursorRow, s.instrumentCursorColumn}, dRow, dCol);
+    s.instrumentCursorRow    = c.row;
+    s.instrumentCursorColumn = c.column;
+    return true;
+}
+
+inline bool mixer_step_grid(AppState& s, int dRow, int dCol) {
+    if (s.settings.look == LOOK_OLD) return false;
+    const MixerCursor c = mixer_grid_step({s.mixerMasterRow, s.mixerCursorColumn}, dRow, dCol);
+    s.mixerMasterRow    = c.row;
+    s.mixerCursorColumn = c.column;
+    return true;
+}
+
 inline void instrument_step_row(AppState& s, int delta) {
+    if (instrument_step_grid(s, delta, 0)) return;
     const songcore::InstrumentType ty = instrument_type_of(s);
     const int oldRow = s.instrumentCursorRow;
     s.instrumentCursorRow    = instrument_row_step(ty, oldRow, delta);
@@ -224,6 +244,7 @@ inline void move_cursor_up(AppState& s) {
             break;
 
         case ScreenType::MIXER:
+            if (detail::mixer_step_grid(s, -1, 0)) break;
             // Out of a send, UP lands on the first track.
             if (s.mixerMasterRow == 1 && (s.mixerCursorColumn == 0 || s.mixerCursorColumn == 1)) {
                 s.mixerMasterRow    = 0;
@@ -325,6 +346,7 @@ inline void move_cursor_down(AppState& s) {
             break;
 
         case ScreenType::MIXER:
+            if (detail::mixer_step_grid(s, +1, 0)) break;
             if (s.mixerMasterRow == 0 && s.mixerCursorColumn < 8) {
                 s.mixerMasterRow    = 1;   // any track meter → the REV send
                 s.mixerCursorColumn = 0;
@@ -421,6 +443,7 @@ inline void move_cursor_left(AppState& s) {
             return;
 
         case ScreenType::INSTRUMENT: {
+            if (detail::instrument_step_grid(s, 0, -1)) return;
             const int minColumn = detail::instrument_left_column(
                 detail::instrument_type_of(s), s.instrumentCursorRow, s.instrumentCursorColumn);
             if (s.instrumentCursorColumn > minColumn) s.instrumentCursorColumn = minColumn;
@@ -436,6 +459,7 @@ inline void move_cursor_left(AppState& s) {
             return;
 
         case ScreenType::MIXER:
+            if (detail::mixer_step_grid(s, 0, -1)) return;
             if (s.mixerMasterRow == 0) {
                 s.mixerCursorColumn = (s.mixerCursorColumn > 0) ? s.mixerCursorColumn - 1 : 8;
             } else if (s.mixerMasterRow == 1 && s.mixerCursorColumn == 1) {
@@ -506,6 +530,7 @@ inline void move_cursor_right(AppState& s) {
             return;
 
         case ScreenType::INSTRUMENT: {
+            if (detail::instrument_step_grid(s, 0, +1)) return;
             const int maxColumn = detail::instrument_right_column(
                 detail::instrument_type_of(s), s.instrumentCursorRow, s.instrumentCursorColumn);
             if (s.instrumentCursorColumn < maxColumn) s.instrumentCursorColumn = maxColumn;
@@ -521,6 +546,7 @@ inline void move_cursor_right(AppState& s) {
             return;
 
         case ScreenType::MIXER:
+            if (detail::mixer_step_grid(s, 0, +1)) return;
             if (s.mixerMasterRow == 0) {
                 s.mixerCursorColumn = (s.mixerCursorColumn < 8) ? s.mixerCursorColumn + 1 : 0;
             } else if (s.mixerMasterRow == 1 && s.mixerCursorColumn == 0) {

@@ -2,6 +2,7 @@
 
 #include "songcore/scales.h"
 #include "ui/helpers.h"
+#include "ui/style.h"
 
 namespace pt::ui {
 
@@ -32,8 +33,7 @@ void ScaleModule::draw(Canvas& c, int x, int y, const ScaleState& s) const {
     const songcore::Scale& scale = s.scale;
 
     c.surface_rect(x, y, WIDTH, HEIGHT, t.background);
-    c.panel_rect(x, y, WIDTH, ROW_HEIGHT + 3, t.rowEvery4th,
-                 with_alpha(t.textParam, .18f), 4);
+    style::title_ground(c, x, y, WIDTH, t);
 
     const int labelX = x + 10;
     const int noteX  = x + 10 + 40;
@@ -49,7 +49,7 @@ void ScaleModule::draw(Canvas& c, int x, int y, const ScaleState& s) const {
     c.draw_text("LEN:" + lenText, x + WIDTH - 130, headerY, t.textParam, CHAR_SPACING, FONT_SCALE);
 
     // ── Row 0: NAME / SAVE / LOAD ────────────────────────────────────────────────────────────────
-    const int  nameY    = y + ROW_HEIGHT + 14 + TEXT_PADDING;
+    const int  nameY    = y + style::BODY_TOP + TEXT_PADDING;
     const bool onName   = (s.cursorRow == SCALE_NAME_ROW);
 
     // ⚠️ The name shown is not always the stored one: an unnamed slot is named by its intervals.
@@ -86,8 +86,8 @@ void ScaleModule::draw(Canvas& c, int x, int y, const ScaleState& s) const {
     draw_cursor_cell(c, keyName, valueX, keyY, keyCursor, t.textValue, t);
 
     // ── Column header ────────────────────────────────────────────────────────────────────────────
-    const int columnHeaderY = keyY + ROW_HEIGHT + 14;
-    c.draw_text("EN", valueX, columnHeaderY, cursor_mark_ink(t), CHAR_SPACING, FONT_SCALE);
+    const int columnHeaderY = keyY + ROW_HEIGHT;
+    style::label(c, "EN", valueX, columnHeaderY - TEXT_PADDING, cursor_mark_ink(t));
 
     // ── The twelve degrees ───────────────────────────────────────────────────────────────────────
     const int dataStartY = columnHeaderY + ROW_HEIGHT;
@@ -151,9 +151,9 @@ void ScaleModule::draw(Canvas& c, int x, int y, const ScaleState& s) const {
             c.fill_rect(kx, kbY, kBlackW, kBlackH, fill);
             mark(pc, kx, kbY, kBlackW, kBlackH, t.background);
         }
-        c.draw_label(std::string("ROOT ") + pitch_class_name(root) + "  /  " +
-                         std::to_string(songcore::scale_degree_count(scale)) + " NOTES",
-                     kbX, kbY + kWhiteH + 8, t.textParam, 11);
+        style::small(c, std::string("ROOT ") + pitch_class_name(root) + "  /  " +
+                            std::to_string(songcore::scale_degree_count(scale)) + " NOTES",
+                     kbX, kbY + kWhiteH + 8, t.textParam);
     }
 }
 

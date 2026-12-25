@@ -395,8 +395,9 @@ std::string synth_control_help(int model, int slot) {
     if (const FolderSynthInfo* f = folder_synth(model); f && f->rom) {   // PICO D5, PICO M1: the user's banks
         if (name == "Bank")
             return "Which bank of sounds: A is the factory dump (PND50-00.syx, M1preld.syx), then B, C... each SysEx dump "
-                   "LOAD ROMS added, in the order they came. Banks are only ever added. A song asking for a bank that isn't "
-                   "loaded plays bank A.";
+                   "or D-50 card image LOAD ROMS added, in the order they came. Banks are only ever added. A song asking for a bank that isn't "
+                   "loaded plays bank A. PICO M1 also reads the M1's cards: a program card (MPC) is a bank, and its sound card "
+                   "(MSC) plays with it. (no card) means the bank uses card sounds and that card isn't loaded.";
         if (name == "Patch" || name == "Program")
             return "Picks a sound of the bank, by its number and its name as on the hardware's display (11 Fantasia, 00 Universe).";
     }

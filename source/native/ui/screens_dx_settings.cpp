@@ -299,11 +299,11 @@ void draw_files_dx(Canvas& c, const AppState& s) {
         Argb ink = file ? d.ink() : l.track_text(0), quiet = l.label_ink();
         if (video) ink = quiet;   // shown, but not loadable
         if (index == f.cursor) {
-            c.fill_rect(x, y, w, H - 1, accent);
+            d.p.box(c, l, x, y, w, H - 1, accent);
             c.mark_focus(x, y, w, H - 1);
             ink = quiet = l.ink_on(accent);
         } else if (f.is_selected(index)) {
-            c.fill_rect(x, y, w, H - 1, l.pal.panel);
+            d.p.box(c, l, x, y, w, H - 1, l.pal.panel);
             c.fill_rect(x, y, 4, H - 1, l.track(0));
             ink = l.pal.text, quiet = l.pal.label;
         }
@@ -448,7 +448,7 @@ void card_list(const Dx& d, const Rect& r, int first, int rows, int total, int c
     for (int i = first; i < std::min(total, first + rows); ++i) {
         const int y = r.y + (i - first) * CARD_ROW;
         const bool on = i == cursor;
-        if (on) d.c.fill_rect(r.x - 6, y, r.w + 12, CARD_ROW - 2, d.l.track(0));
+        if (on) d.p.box(d.c, d.l, r.x - 6, y, r.w + 12, CARD_ROW - 2, d.l.track(0));
         const Argb ink = on ? d.l.ink_on(d.l.track(0)) : d.l.pal.text;
         draw(i, y, ink, on ? ink : d.l.pal.label);
     }
@@ -556,26 +556,28 @@ bool draw_lists_dx(Canvas& c, const AppState& s) {
 // the marks and the clipboard at its right end.
 void draw_status_dx(Canvas& c, const AppState& s, const std::string& chord, const StatusMotion& motion) {
     const Dx d = dx_begin(c, s);
-    const int y = 466, w = DESIGN_W - 48 - d.p.sidebar_width(d.l) + 5;
+    const bool desk = d.p.own_parts();   // DESKTOP: on the desk, under the window
+    const Argb ground = desk ? d.l.desk : d.l.pal.ground, strong = desk ? 0xFFF6F1EA : d.ink(), quiet = desk ? strong : d.l.label_ink();
+    const int y = desk ? 470 : 466, w = DESIGN_W - 48 - d.p.sidebar_width(d.l) + 5;
     const int x = d.l.sideLeft ? DESIGN_W - 24 - w : 24;
     int right = x + w;
     for (const std::string& info : {s.clipboard ? s.clipboard->info() : std::string(), s.selection.info()}) {
         if (info.empty()) continue;
         right -= d.width(info);
-        d.text(info, right, y, d.ink());
+        d.text(info, right, y, strong);
         right -= 16;
     }
     const int room = right - x;
     const auto say = [&](const std::string& t, Argb ink) { d.text(dx_fit(d, t, room), x, y, ink); };
-    if (!chord.empty()) return say(chord, d.ink());
+    if (!chord.empty()) return say(chord, strong);
     if (!s.statusMessage.empty()) {
         // A long message takes up to three lines, over the foot of the screen: cut, it would say nothing.
         std::vector<std::string> lines = dx_wrap(d.p, d.l, s.statusMessage, room);
         for (size_t i = 3; i < lines.size(); ++i) lines[2] += " " + lines[i];
         lines.resize(std::min<size_t>(3, lines.size()));
-        const Argb ink = s.statusSuccess ? d.ink() : red_on(d.l.pal.ground);
+        const Argb ink = s.statusSuccess ? strong : red_on(ground);
         const int top = y - 16 * (int(lines.size()) - 1);
-        if (lines.size() > 1) c.fill_rect(x - 6, top - 18, w + 6, DESIGN_H - top + 18, d.l.pal.ground);
+        if (lines.size() > 1) c.fill_rect(x - 6, top - 18, w + 6, DESIGN_H - top + 18, ground);
         int wide = 0;
         for (size_t i = 0; i < lines.size(); ++i) {
             lines[i] = dx_fit(d, lines[i], room);
@@ -586,7 +588,7 @@ void draw_status_dx(Canvas& c, const AppState& s, const std::string& chord, cons
         return;
     }
     if (s.settings.helpMode != static_cast<int>(HelpMode::OFF) && first_beat_invite(s))
-        return say("NEW HERE?  SELECT, THEN START: FIRST BEAT", d.ink());
+        return say("NEW HERE?  SELECT, THEN START: FIRST BEAT", strong);
     const bool bar = key_bar_shown(s);
     if (!bar && s.settings.helpMode == static_cast<int>(HelpMode::OFF)) return;
     std::string line, help = "SELECT HELP";
@@ -596,7 +598,7 @@ void draw_status_dx(Canvas& c, const AppState& s, const std::string& chord, cons
         const std::string more = line + dx_keys(items[i].keys) + " " + items[i].does + "   ";
         if (d.width(more + help) <= room) line = more;
     }
-    say(line + help, d.l.label_ink());
+    say(line + help, quiet);
 }
 
 // A slow load, across the top of any screen: what is opened, how far, and the way out (never cut).

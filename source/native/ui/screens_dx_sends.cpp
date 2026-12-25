@@ -67,7 +67,7 @@ bool draw_send_editor_dx(Canvas& c, const AppState& s) {
     const Dx d = dx_begin(c, s);
     const Rect r = dx_card(d, d.l.px(540), 58 + d.l.px(10 + lines * 30), NAMES[int(section)]);
     DxLook l = d.l;
-    l.pal.ground = l.pal.panel;   // the controls sit on the card: LAGOON's card is light on a dark ground
+    if (!d.p.own_parts()) l.pal.ground = l.pal.panel;   // the controls sit on the card: LAGOON's card is light on a dark ground
     const int gap = d.l.px(16), half = (r.w - gap) / 2;
     int y = r.y + d.l.px(6);
     for (const auto& line : EFFECTS_DISPLAY_LINES) {
@@ -114,7 +114,7 @@ void draw_show_dx(Canvas& c, const AppState& s, ShowPeaks* peaks) {
             for (int i = 0; i < WAVEFORM_SIZE; i += 2) sum += double(wave[i]) * wave[i];
             level = std::min(1.f, float(std::sqrt(sum / (WAVEFORM_SIZE / 2))) * 3.5f);
         }
-        c.fill_rect(x, top, w, tall, l.pal.panel);
+        d.p.box(c, l, x, top, w, tall, l.pal.panel);
         const int h = int(level * float(tall));
         c.fill_rect(x, bottom - h, w, h, l.track(track));
         if (peaks && ms != 0) {   // held 450 ms, then falling about a column a second

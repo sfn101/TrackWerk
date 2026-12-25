@@ -1,3 +1,4 @@
+#include "ui/parts_dx.h"
 #include "ui/screens_dx_parts.h"
 
 #include <algorithm>
@@ -192,7 +193,7 @@ bool draw_studio_dx(Canvas& c, const AppState& s) {
     // Settings of a part are in the part's colour.
     const bool ofPart = advanced && at.tab == sheet.partTab && at.part < int(sheet.parts.size());
     DxLook inPart = l;
-    if (ofPart) inPart.pal.track[0] = part_ink(at.part, int(sheet.parts.size()));
+    if (ofPart) inPart.pal.track[0] = part_ink(l, at.part, int(sheet.parts.size()));
 
     const int extra = studio_synth_page_count(s) - 5;
     for (size_t i = 0; i < at.spots.size(); ++i) {
@@ -217,7 +218,7 @@ bool draw_studio_dx(Canvas& c, const AppState& s) {
             if (spot.row == kStudioPartsRow && advanced) {
                 std::vector<DxPart> parts;
                 for (size_t n = 0; n < sheet.parts.size(); ++n)
-                    parts.push_back({sheet.parts[n].name, sheet.parts[n].on, sheet.parts[n].feeds, part_ink(int(n), int(sheet.parts.size()))});
+                    parts.push_back({sheet.parts[n].name, sheet.parts[n].on, sheet.parts[n].feeds, part_ink(l, int(n), int(sheet.parts.size()))});
                 p.part_row(c, l, parts, at.part, at.parts, here);
             } else if (spot.row == kStudioPartsRow) p.tabs(c, l, {"Filter", "Amp", "XY pad"}, at.low, r.x, r.y, r.w, here, tint);
             else if (advanced) p.tabs(c, l, sheet.tabs, at.tab, r.x, r.y, r.w, here, tint);
@@ -278,11 +279,9 @@ bool draw_studio_dx(Canvas& c, const AppState& s) {
     const int y = l.px(460), room = DESIGN_W - l.px(48);
     if (line.empty()) p.key_hints(c, l, !advanced ? "R PAGE  B STUDIO TAB  L HEAR" : ofPart ? "R TAB  B PART  L HEAR  B BACK" : "R TAB  L HEAR  B BACK", l.px(24), y);
     else {
-        if (p.text_width(l, line, 12) > room) {
-            while (!line.empty() && p.text_width(l, line + "...", 12) > room) line.pop_back();
-            line += "...";
-        }
-        p.text(c, l, line, l.px(24), y, ground_ink(l.pal), 12);
+        const auto lines = dx_wrap(p, l, line, room);   // at most two in what the Studio says
+        for (size_t i = 0; i < lines.size() && i < 2; ++i)
+            p.text(c, l, lines[i], l.px(24), y + (lines.size() > 1 ? l.px(int(i) * 12 - 3) : 0), ground_ink(l.pal), 12);
     }
     return true;
 }

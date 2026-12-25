@@ -550,6 +550,8 @@ void TrackerLayout::draw_visualizer_screen(Canvas& c, const AppState& s, const C
     const int x = r.x, y = r.y, w = r.w;
     OscilloscopeState scope = scope_state(s);
     scope.theme = t;
+    const DxLook look = make_look(s.settings);
+    if (s.settings.look != LOOK_OLD) scope.look = &look;
     visualizer_.draw_sized(c, x, y, w, r.h, scope);
     if (s.vizNameUntilMs <= s.animationMs) return;
     const float a = std::min(1.f, float(s.vizNameUntilMs - s.animationMs) / float(style::FADE_MS));   // fades at the end

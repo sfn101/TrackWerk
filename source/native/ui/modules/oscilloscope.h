@@ -9,6 +9,7 @@
 
 #include "ui/canvas.h"
 #include "ui/theme.h"
+#include "ui/theme_dx.h"
 
 namespace pt::ui {
 
@@ -33,6 +34,7 @@ struct OscilloscopeState {
     const float* spectrum = nullptr;
 
     Theme theme = theme_classic();
+    const DxLook* look = nullptr;   // the new look's: its letters number the lanes
 
     // Scene animations (ui/scene_animation.h): only while the sequencer plays.
     bool     playing     = false;
@@ -88,7 +90,7 @@ private:
     void draw_demo(Canvas& c, int x, int y, const OscilloscopeState& s);
     void draw_flat(Canvas& c, int x, int y, const Theme& t) const;
     void draw_graticule(Canvas& c, int x, int y, const Theme& t) const;
-    void draw_octa(Canvas& c, int x, int y, const float* tracks, int mask, const Theme& t) const;
+    void draw_octa(Canvas& c, int x, int y, const float* tracks, int mask, const Theme& t, const DxLook* look) const;
     void draw_bar_amps(Canvas& c, int x, int y, const float* amps, const Theme& t, bool peak_mode);
 
     // One waveform as pixel dots, one fill per column; SCOPE and each OCTA lane share it.

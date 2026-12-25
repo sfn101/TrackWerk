@@ -199,7 +199,7 @@ StudioLayout studio_layout(const AppState& s) {
         at += width + px(12);
     };
     foot(StudioSpotKind::FIELD, 0, px(92));
-    if (studio::multi_engine_of(s.studioModel)) foot(StudioSpotKind::FIELD, kStudioEngineRow, px(270));
+    if (studio::multi_engine_of(s.studioModel)) foot(StudioSpotKind::FIELD, kStudioEngineRow, px(298));
     foot(StudioSpotKind::BUTTON, apply, px(96));
     foot(StudioSpotKind::BUTTON, apply, px(70), true);
     return out;

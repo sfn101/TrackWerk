@@ -17,10 +17,9 @@ std::string caps(std::string s) {
     return s;
 }
 
-Argb part_ink(int part, int count) {
-    static const Argb kInk[] = {0xFF8FD3B6, 0xFF8DB7E8, 0xFFF0D27A, 0xFFEFA0B4, 0xFFB9A2E6, 0xFFF2B183};
+Argb part_ink(const DxLook& l, int part, int count) {
     static const int  kFew[] = {0, 1, 3, 5};
-    return kInk[count <= 4 ? kFew[part & 3] : part % 6];
+    return l.pal.track[count <= 4 ? kFew[part & 3] : part % 6];
 }
 
 StudioPage::StudioPage(Canvas& canvas, const AppState& state, const std::string& title, const std::string& subtitle,

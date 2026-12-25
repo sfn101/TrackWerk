@@ -37,12 +37,13 @@ std::vector<HelpLine> help_lines(const ThemeParts& p, const DxLook& l, const Hel
         for (const std::string& one : dx_wrap(p, l, dx_keys(text), room)) out.push_back({one, ink});
     };
     const auto blank = [&] { if (!out.empty() && !out.back().text.empty()) out.push_back({}); };
+    const Argb head = contrast_ratio(l.track_text(0), l.pal.panel) >= 4.5f ? l.track_text(0) : l.pal.text;
     const auto keys = [&](const HelpEntry& of) {
         for (const char* key : of.keys) {
             if (!key || !*key) continue;
             const bool heading = help_key_is_heading(key);
             if (heading) blank();
-            add(key, heading ? l.track_text(0) : l.pal.text);
+            add(key, heading ? head : l.pal.text);
         }
     };
     const char* about = e.line1 + help_title_length(e.line1);
@@ -60,7 +61,7 @@ std::vector<HelpLine> help_lines(const ThemeParts& p, const DxLook& l, const Hel
     keys(e);
     if (more) {
         blank();
-        prose(moreTitle, l.track_text(0));
+        prose(moreTitle, head);
         keys(*more);
     }
     while (!out.empty() && out.back().text.empty()) out.pop_back();

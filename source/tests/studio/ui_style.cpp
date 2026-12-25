@@ -729,8 +729,13 @@ int main(int argc, char** argv) {
                     const auto fill = [&](AppState& s, songcore::Project& project, int pal) {
                     s.project = &project;
                     s.settings.look = 0;
-                    s.settings.lookPalette[0] = pal;
+                    s.settings.lookPalette[0] = std::max(0, pal);
+                    // -1: the check's own palette, whose dark tracks also turn the ink of a cursor block light.
+                    static const Argb kOther[LOOK_COLORS] = {0xFFF2E6D0, 0xFFE2D2B4, 0xFF201008, 0xFF4A3020, 0xFF8A7058, 0xFF8A1C3C, 0xFF1C4A1C, 0xFF402080,
+                                                             0xFF6A3A00, 0xFF005060, 0xFF701070, 0xFF303090, 0xFF5A1010};
+                    if (pal < 0) std::copy(kOther, kOther + LOOK_COLORS, s.settings.lookColors[0]);
                     s.settings.lookSide[0] = side;
+                    s.theme = theme_from_look(make_look(s.settings), s.theme.visualizerType);
                     s.waveform = wave.data();
                     s.settings.keyBar = true;
                     s.settings.firstBeatDone = true;
@@ -785,7 +790,7 @@ int main(int argc, char** argv) {
                     if (pal == 0) {
                         auto project2 = song;
                         AppState s2;
-                        fill(s2, project2, 4);
+                        fill(s2, project2, -1);
                         auto other = std::make_unique<Canvas>();
                         TrackerLayout().draw(*other, s2);
                         check_themed(*canvas, *other, log, "LINE " + shot.name + (wide ? " (wide)" : ""));

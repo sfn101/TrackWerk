@@ -194,8 +194,10 @@ void frog_stage(Canvas& c,const AppState& s,int x,int y,int w,int h){
  const float mouth=std::clamp(s.studioHarmonics,0,255)/255.f,second=std::clamp(s.studioTimbre,0,255)/255.f,third=std::clamp(s.studioMorph,0,255)/255.f;
  const Argb line=t.rowCursor,dim=with_alpha(t.rowCursor,.42f);
  Argb green=0xFF67E58Cu,orange=0xFFFF9B5Eu,pink=0xFFFF7FC6u,gold=0xFFFFE27Au,water=0xFF58B8E8u;
- if(s.settings.look!=LOOK_OLD){   // the palette's own colours: the frog green stays the first track's
-  const PaletteDx pal=make_look(s.settings).pal;
+ const bool dx=s.settings.look!=LOOK_OLD;
+ const DxLook look=make_look(s.settings);
+ if(dx){   // the palette's own colours: the frog green stays the first track's
+  const PaletteDx& pal=look.pal;
   green=pal.track[0];water=pal.track[1];gold=pal.track[2];pink=pal.track[3];orange=pal.track[5];
  }
  // The level of the sound, smoothed (rises quickly, falls slowly); a rising edge is a new note.
@@ -211,7 +213,13 @@ void frog_stage(Canvas& c,const AppState& s,int x,int y,int w,int h){
  }else{level=.4f;hopStart=-10.f;}
  const float hopU=(T-hopStart)/.5f;
  const float hop=hopU>=0.f&&hopU<1.f?std::sin(hopU*3.14159f):0.f;   // 0..1..0 over half a second
- c.panel_rect(x,y,w,h,mix(t.rowEvery4th,t.background,.55f),with_alpha(t.rowCursor,.55f),5);
+ if(dx)c.stroke_rect(x,y,w,h,look.empty_ink());
+ else c.panel_rect(x,y,w,h,mix(t.rowEvery4th,t.background,.55f),with_alpha(t.rowCursor,.55f),5);
+ // The new look writes its numbers in the theme's own letters, without the lines the pond runs through.
+ const auto say=[&](const std::string& words,int right,int top,Argb ink){
+  const ThemeParts& p=theme_parts(look.kind);
+  p.text(c,look,words,right-p.text_width(look,words,12),top,ink,12);
+ };
  const int wy=y+h-17;   // the water line
  const auto ellipse=[&](float cx,float cy,float rx,float ry,Argb col,float from=0.f,float to=6.2831853f){
   const int n=26;float px=cx+rx*std::cos(from),py=cy+ry*std::sin(from);
@@ -350,6 +358,12 @@ void frog_stage(Canvas& c,const AppState& s,int x,int y,int w,int h){
  const float jaw=.8f+.5f*mouth;
  const int f1=int(std::lround(700.f*jaw*throat)),f2=int(std::lround(1300.f*throat)),f3=int(std::lround(2500.f*throat));
  char text[40];
+ if(dx){
+  const int formants[]={f1,f2,f3};
+  for(int i=0,at=x+8;i<3;++i)at+=theme_parts(look.kind).text(c,look,"F"+std::to_string(i+1)+" "+std::to_string(formants[i]),at,y+6,look.label_ink(),12)+11;
+  std::snprintf(text,sizeof(text),"JAW %.1f",.2f+open*.12f);say(text,x+w-8,y+28,look.label_ink());
+  std::snprintf(text,sizeof(text),"LIPS %.1f",.3f+mouth*1.1f);say(text,x+w-8,y+44,look.label_ink());
+ }else{
  std::snprintf(text,sizeof(text),"F1 %d",f1);label(c,text,x+8,y+5,orange,56,11);
  std::snprintf(text,sizeof(text),"F2 %d",f2);label(c,text,x+68,y+5,orange,56,11);
  std::snprintf(text,sizeof(text),"F3 %d",f3);label(c,text,x+128,y+5,orange,56,11);
@@ -358,6 +372,7 @@ void frog_stage(Canvas& c,const AppState& s,int x,int y,int w,int h){
  std::snprintf(text,sizeof(text),"JAW %.1f cm",.2f+open*.12f);label(c,text,x+w-84,y+22,orange,80,11);
  std::snprintf(text,sizeof(text),"LIPS %.1f cm",.3f+mouth*1.1f);label(c,text,x+w-84,y+36,pink,80,11);
  if(!sing){std::snprintf(text,sizeof(text),"TONGUE %.1f",std::clamp(flick>0.f?flick:open/(14.f*S),0.f,1.f));label(c,text,x+w-84,y+50,t.textParam,80,11);}   // FROGGY shows the karaoke here
+ }
  if(sing){
   // Karaoke: the word being sung in gold with one dot per syllable (the sung one filled), the next word beneath it.
   const std::string defaultText="ribbit ribbit quack la la";
@@ -373,17 +388,19 @@ void frog_stage(Canvas& c,const AppState& s,int x,int y,int w,int h){
   if(wordCount>0){
    const auto wordText=[&](int i){return text.substr(size_t(spans[i].start),size_t(spans[i].length));};
    const bool active=sung>=0;
-   label(c,wordText(current),x+w-84,y+h-40,active?gold:with_alpha(gold,.5f),80,14);
+   if(dx)say(wordText(current),x+w-8,y+h-44,look.pal.text==ground_ink(look.pal)||active?ground_ink(look.pal):look.label_ink());
+   else label(c,wordText(current),x+w-84,y+h-40,active?gold:with_alpha(gold,.5f),80,14);
    for(int k=0;k<spans[current].syllables&&k<8;++k){
     const bool on=active&&sung==spans[current].firstSyllable+k;
     c.fill_rect(x+w-84+k*8,y+h-22,on?6:4,on?6:4,on?gold:with_alpha(gold,.4f));
    }
-   if(wordCount>1)label(c,wordText((current+1)%wordCount),x+w-84,y+h-14,with_alpha(t.textParam,.8f),80,10);
+   if(wordCount>1&&!dx)label(c,wordText((current+1)%wordCount),x+w-84,y+h-14,with_alpha(t.textParam,.8f),80,10);
   }
  }else{
-  std::snprintf(text,sizeof(text),"CROAK %.1f/s",.5f*std::exp2(5.f*mouth));label(c,text,x+w-84,y+h-26,gold,80,11);
+  std::snprintf(text,sizeof(text),"CROAK %.1f/s",.5f*std::exp2(5.f*mouth));
+  if(dx)say(std::string(text+6),x+w-8,y+h-34,look.label_ink());else label(c,text,x+w-84,y+h-26,gold,80,11);
  }
- label(c,"HOLD L + D-PAD",x+8,y+h-14,with_alpha(t.textParam,.8f),110,10);
+ if(!dx)label(c,"HOLD L + D-PAD",x+8,y+h-14,with_alpha(t.textParam,.8f),110,10);
 }
 // `live`: the AppState for diagrams that draw the sound's own settings and move (DUB SIREN); null elsewhere.
 void synth_diagram(Canvas& c,int model,int x,int y,Argb color,const AppState* live=nullptr){

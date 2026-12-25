@@ -63,6 +63,10 @@ DxLook make_look(const SettingsValues& v) {
         l.desk = l.pal.ground, l.pal.ground = l.pal.panel;
         l.pal.panel = mix_rgb(l.pal.panel, 0xFFFFFFFF, 25);
     }
+    if (l.kind == ThemeKind::TILES && ground_ink(l.pal) != l.pal.text) {   // LAGOON: one ink for the ground and the blocks, so the blocks are of the ground
+        const Argb ink = l.pal.panel, ground = l.pal.ground;
+        l.pal.text = ink, l.pal.label = mixc(ink, ground, .12f), l.pal.empty = mixc(ink, ground, .45f), l.pal.panel = mixc(ground, 0xFF000000, .3f);
+    }
     return l;
 }
 

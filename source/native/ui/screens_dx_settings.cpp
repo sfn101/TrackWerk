@@ -556,7 +556,7 @@ bool draw_lists_dx(Canvas& c, const AppState& s) {
 // the marks and the clipboard at its right end.
 void draw_status_dx(Canvas& c, const AppState& s, const std::string& chord, const StatusMotion& motion) {
     const Dx d = dx_begin(c, s);
-    const bool desk = d.p.own_parts();   // DESKTOP: on the desk, under the window
+    const bool desk = d.l.desk != 0;   // DESKTOP: on the desk, under the window
     const Argb ground = desk ? d.l.desk : d.l.pal.ground, strong = desk ? 0xFFF6F1EA : d.ink(), quiet = desk ? strong : d.l.label_ink();
     const int y = desk ? 470 : 466, w = DESIGN_W - 48 - d.p.sidebar_width(d.l) + 5;
     const int x = d.l.sideLeft ? DESIGN_W - 24 - w : 24;

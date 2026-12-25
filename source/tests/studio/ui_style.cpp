@@ -23,6 +23,7 @@
 #include <functional>
 #include <set>
 #include <algorithm>
+#include <array>
 #include <map>
 #include <memory>
 #include <random>
@@ -607,10 +608,10 @@ std::vector<Shot> dx_shots() {
     return all;
 }
 
-std::string look_name(int look) { return look ? "DESKTOP" : "LINE"; }
+std::string look_name(int look) { return std::array{"LINE", "TILES", "FIELD", "POCKET", "DESKTOP", "TRANSIT"}[size_t(look)]; }
 
 int main(int argc, char** argv) {
-    if (argc < 2) { std::puts("usage: ptui-style-check <demo song> [picture folder] [only the screens starting with this,or this] [only this look: 0 LINE, 4 DESKTOP]"); return 2; }
+    if (argc < 2) { std::puts("usage: ptui-style-check <demo song> [picture folder] [only the screens starting with this,or this] [only this look: 0 LINE, 1 TILES, 4 DESKTOP]"); return 2; }
     const std::string only = argc > 3 ? "," + std::string(argv[3]) + "," : "";   // while working on a screen
     const auto wanted = [&](const std::string& name) {
         for (size_t i = 0; i + 1 < only.size(); i = only.find(',', i + 1))
@@ -741,7 +742,7 @@ int main(int argc, char** argv) {
     for (const int look : looks)
     for (bool wide : {false, true}) {
         set_design_width(wide);
-        const std::string themeName = kind == 0 ? "LINE " : "TILES ";
+        const std::string themeName = std::string(look_name(look)) + " ";
         for (int side : {1, 2})
             for (int pal = 0; pal < palette_count(); ++pal)
                 for (const Shot& shot : dx_shots()) {

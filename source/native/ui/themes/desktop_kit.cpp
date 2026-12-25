@@ -135,6 +135,7 @@ void Desk::t(const std::string& s, int x, int y, Argb k, int size) const {
     c.set_themed(false);
 }
 void Desk::m(const std::string& s, int x, int y, Argb k) const {
+    if (!s.empty() && s.back() == '%') { t(s, x, y, k, 18); return; }
     c.set_themed(true);
     c.draw_label_cells(s, x, y, k, 18, 12);
     c.set_themed(false);
@@ -156,9 +157,10 @@ std::string Desk::nice(const std::string& s) {
     for (size_t i = 1; i < s.size(); ++i) if (low(s[i]) && std::isalpha(static_cast<unsigned char>(s[i - 1]))) return s;   // already written as it should be
     static const char* const kKept[] = {"FX", "EQ", "OTT", "BPM", "CC", "LFO", "FM", "AM", "PM", "PWM", "ADSR", "AHD", "VCA", "VCF", "VCO", "DCO",
         "HP", "LP", "BP", "HPF", "LPF", "MIDI", "OK", "PCM", "CPU", "USB", "BBD", "WAV", "XY", "PW", "DJ", "OP",
-        "CV", "ID", "SD", "TV", "L+R", "S/H", "A/B", "ASIO", "WASAPI", "CD", "LR", "NRPN", "PC"};
+        "CV", "ID", "SD", "TV", "L+R", "S/H", "A/B", "ASIO", "WASAPI", "CD", "LR", "L/R", "NRPN", "PC"};
     static const std::pair<const char*, const char*> kUnits[] = {{"HZ", "Hz"}, {"KHZ", "kHz"}, {"MS", "ms"}, {"DB", "dB"}, {"DBFS", "dBFS"}};
-    std::string out, word;
+    if (s.size() == 2 && s.find_first_not_of("ABCDEF") == std::string::npos) return s;   // a hex value
+    std::string out, word, before;
     bool first = true, after = false;   // after a number: S is seconds
     const auto flush = [&] {
         if (word.empty()) return;
@@ -167,9 +169,11 @@ std::string Desk::nice(const std::string& s) {
         const auto* unit = std::find_if(std::begin(kUnits), std::end(kUnits), [&](const auto& u) { return word == u.first; });
         if (unit != std::end(kUnits)) word = unit->second;
         else if (word == "S" && after) word = "s";
-        else if (!keep) for (size_t i = first ? 1 : 0; i < word.size(); ++i) if (word[i] >= 'A' && word[i] <= 'Z') word[i] = static_cast<char>(word[i] + 32);
+        else if (word == "A" && (before == "to" || before == "with" || before == "ticks" || before == "Ticks")) word = "a";   // the article, not the key
+        else if (!keep) for (size_t i = first || word[1] == '/' ? 1 : 0; i < word.size(); ++i) if (word[i] >= 'A' && word[i] <= 'Z') word[i] = static_cast<char>(word[i] + 32);
         after = std::isdigit(static_cast<unsigned char>(word.back()));
         out += word;
+        before = word;
         word.clear();
         first = false;
     };

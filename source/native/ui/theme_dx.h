@@ -209,6 +209,8 @@ public:
     virtual void box(Canvas& c, const DxLook&, int x, int y, int w, int h, Argb fill) const { c.fill_rect(x, y, w, h, fill); }
     // The sampler's layout; and the look its wave is drawn in (after drawing the box behind it).
     virtual SamplerBox sampler_box(const DxLook&) const { return {24, DESIGN_W - 48, 88, 116, 136, 154, 299, 316, 26}; }
+    virtual Argb cursor_fill(const DxLook& l, int track) const { return l.track(track); }   // the block under the cursor
+    virtual int        wave_bars() const { return 0; }   // the sampler's wave as separate bars, this far apart; 0 = one shape
     virtual DxLook     wave_look(Canvas&, const DxLook& l, const Rect&) const { return l; }
     // The Studio's synth page: moves the pieces of the shared layout; draws the frame around them.
     virtual void studio_arrange(StudioLayout&, bool /*advanced*/) const {}

@@ -262,7 +262,7 @@ void draw_pool(Canvas& c, const AppState& s, const DxLook& l, const ThemeParts& 
         if (on) {   // the block hugs the name
             p.cell(c, l, "", nx - pg.px(4), y, p.text_width(l, fit, size) + pg.px(8), cellH, CellState::CURSOR, pg.track);
         }
-        p.text(c, l, fit, nx, y + pg.px(size == 18 ? 3 : 5), on ? l.ink_on(l.track(pg.track)) : quiet ? l.empty_ink() : pg.d.ink(), size);
+        p.text(c, l, fit, nx, y + pg.px(size == 18 ? 3 : 5), on ? l.ink_on(p.cursor_fill(l, pg.track)) : quiet ? l.empty_ink() : pg.d.ink(), size);
         if (l.wide && !free) p.text(c, l, songcore::instrument_type_name(ins.instrumentType), typeX, y + pg.px(5), l.label_ink(), 12);
         const int v[4] = {ins.volume, ins.reverbSend, ins.delaySend, ins.eqSlot};
         for (int k = 0; k < 4; ++k) {

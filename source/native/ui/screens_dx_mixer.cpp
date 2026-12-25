@@ -15,10 +15,8 @@ float dx_meter_scale(float gain) {
     return (std::clamp(20.f * std::log10(std::max(gain, .00001f)), -42.f, 6.f) + 42.f) / 48.f;
 }
 
-namespace {
-
 // The name of the first sound the track plays from the row it is on, "" when it plays none.
-std::string track_sound(const AppState& s, int t) {
+std::string dx_track_sound(const AppState& s, int t) {
     const songcore::Project& p = *s.project;
     const auto& rows = p.tracks[static_cast<size_t>(t)].chainRefs;
     for (size_t row = size_t(std::max(0, s.isPlaying ? s.playheads[t].songRow : pointer_song_row(s))); row < rows.size(); ++row) {
@@ -32,8 +30,6 @@ std::string track_sound(const AppState& s, int t) {
     }
     return "";
 }
-
-}  // namespace
 
 void draw_mixer_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeParts& p) {
     if (p.page(c, l, s, DxPage::MIXER)) return;
@@ -54,7 +50,7 @@ void draw_mixer_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemePar
         ChannelStrip st;
         st.name = name;
         st.value = hex2(volume);
-        st.who = index < 0 ? "MIX" : cursor ? track_sound(s, index) : "";
+        st.who = index < 0 ? "MIX" : cursor ? dx_track_sound(s, index) : "";
         st.note = cursor || index < 0 ? mixer_fader_db(volume) : "";
         const float gain = songcore::hex_to_float(volume);
         st.fader = gain > 0.f ? dx_meter_scale(gain) : 0.f;

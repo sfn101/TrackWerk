@@ -44,7 +44,7 @@ struct Desk {
 
     // Text. y = the top of the letters' box, as the drawings count it.
     static int lw(const std::string& s, int size = 12) { return Canvas::label_width(s, size); }
-    static int vw(const std::string& s) { return 12 * Canvas::glyph_count(s); }
+    static int vw(const std::string& s) { return !s.empty() && s.back() == '%' ? lw(s, 18) : 12 * Canvas::glyph_count(s); }   // a % is wider than one place
     void t(const std::string& s, int x, int y, Argb k, int size = 12) const;
     void tc(const std::string& s, int x, int w, int y, Argb k, int size = 12) const { t(s, x + (w - lw(s, size)) / 2, y, k, size); }
     void tr(const std::string& s, int right, int y, Argb k, int size = 12) const { t(s, right - lw(s, size), y, k, size); }

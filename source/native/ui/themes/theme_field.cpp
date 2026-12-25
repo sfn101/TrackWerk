@@ -15,7 +15,6 @@ Argb mix(Argb a, Argb b, float t) {
     const auto ch = [&](int sh) { return unsigned(float(a >> sh & 0xFF) * (1.f - t) + float(b >> sh & 0xFF) * t + .5f) & 0xFF; };
     return 0xFF000000u | ch(16) << 16 | ch(8) << 8 | ch(0);
 }
-const char* kNav = "SCPIM";
 std::string upper(std::string s) {
     for (char& ch : s) if (ch >= 'a' && ch <= 'z') ch = static_cast<char>(ch - 32);
     return s;
@@ -109,21 +108,34 @@ public:
             const std::string n = side.note[t].empty() ? "-" : side.note[t];
             text(c, l, n, px0 + sw - l.px(8) - text_width(l, n, 12), y + l.px(3), fg, 12);
         }
-        for (int i = 0; i < 5; ++i) {
-            const int x = px0 + l.px(8) + i * l.px(23), y = l.px(408);
-            const bool lit = i == side.screen;
-            if (lit) c.fill_rect(x, y, l.px(21), l.px(24), ink);
-            const std::string k(1, kNav[i]);
-            text(c, l, k, x + (l.px(21) - text_width(l, k, 12)) / 2, y + l.px(5), lit ? tr : ink, 12);
-        }
-        if (!side.page.empty()) text(c, l, side.page, px0 + m, l.px(436), ink, 12);
-        const std::string bpm = std::to_string(side.tempo) + " BPM";
-        text(c, l, bpm, px0 + m, l.px(456), ink, 12);
-        if (side.playing)   // two bars: a triangle would look like a button
-            for (int i = 0; i < 2; ++i) c.fill_rect(px0 + m + text_width(l, bpm, 12) + l.px(8) + i * l.px(6), l.px(457), l.px(4), l.px(11), ink);
+        // the screen map replaces the S C P I M letters; with 16 tracks the list runs to y 400, so the page chip and BPM line give way
+        page_map(c, l, side, {px0 + l.px(2), l.px(404), sw - l.px(4), l.px(70)});
         Rect r{l.sideLeft ? sw + l.px(12) : l.px(24), l.px(54), DESIGN_W - sw - l.px(36), l.px(408)};
         c.mark_strip({r.x, l.px(8), r.w, l.px(33)});
         return r;
+    }
+
+    // the map in the panel's own colours: ink on the track colour, the lit screen as an ink block
+    void page_map(Canvas& c, const DxLook& l, const SidebarInfo& side, const Rect& r) const override {
+        const ScreenMap& m = side.map;
+        const int cur = std::clamp(side.currentTrack < 0 ? 0 : side.currentTrack, 0, 15);
+        const Argb tr = l.track(cur), ink = l.ink_on(tr);
+        const int edge = l.px(6), cw = (r.w - 2 * edge) / ScreenMap::COLS, ch = r.h / ScreenMap::ROWS;
+        for (int row = 0; row < ScreenMap::ROWS; ++row)
+            for (int col = 0; col < ScreenMap::COLS; ++col) {
+                const std::string& s = m.label[row][col];
+                if (s.empty()) continue;
+                const bool lit = row == m.litRow && col == m.litCol;
+                const int w = text_width(l, s, 12), x = r.x + edge + col * cw + (cw - w) / 2 + (row != ScreenMap::MAIN && s.size() == 1 ? l.px(4) : 0);
+                if (lit) c.fill_rect(x - l.px(2), r.y + row * ch, w + l.px(4), ch, ink);
+                text(c, l, s, x, r.y + row * ch + (ch - text_h(l, 12)) / 2, lit ? tr : ink, 12);
+            }
+        const int mid = r.y + ScreenMap::MAIN * ch + ch / 2, a = l.px(4);
+        for (int o = 0; o < 2; ++o) {
+            const int lx = r.x + o, rx = r.x + r.w - 1 - o;
+            if (m.left)  { c.line(lx + a, mid - a, lx, mid, ink); c.line(lx, mid, lx + a, mid + a, ink); }
+            if (m.right) { c.line(rx - a, mid - a, rx, mid, ink); c.line(rx, mid, rx - a, mid + a, ink); }
+        }
     }
 
     Rect frame_full(Canvas& c, const DxLook& l, const std::string& title, int titleTrack, const SidebarInfo& side) const override {
@@ -167,7 +179,7 @@ public:
     void cell(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int h, CellState st, int track) const override {
         const Argb tr = track >= 0 ? l.track(track) : l.label_ink();
         if (st == CellState::NORMAL || st == CellState::SOFT || st == CellState::PLAYING || st == CellState::SELECTED)
-            c.fill_rect(x, y - 1, w, h + 2, low(l, tr, st == CellState::SELECTED ? .6f : .74f));
+            c.fill_rect(x, y - 1, w, h + 2, low(l, tr, st == CellState::SELECTED ? .68f : .8f));
         if (st == CellState::PLAYING) c.fill_rect(x, y - 1, w, l.px(3), tr);
         if (st == CellState::CURSOR) {
             c.fill_rect(x, y - 1, w, h + 2, tr);
@@ -187,7 +199,7 @@ public:
         int room = w - 2 * pad;
         const int vw = std::min(text_width(l, upper(value), 12), room / 2 + l.px(8));
         const std::string v = fit(*this, l, upper(value), vw, 12);
-        text(c, l, fit(*this, l, label, room - text_width(l, v, 12) - l.px(8), 12), x + pad, ty, cursor ? ink : l.label_ink(), 12);
+        text(c, l, fit(*this, l, label, room - text_width(l, v, 12) - l.px(8), 12), x + pad, ty, ink, 12);
         text(c, l, v, x + w - pad - text_width(l, v, 12), ty, ink, 12);
     }
 

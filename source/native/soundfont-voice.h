@@ -58,7 +58,9 @@ struct SoundfontVoice : public IAudioVoice {
     int   tableId          = -1;
     TableLane lanes[TABLE_LANES];   // one per FX column
     float tableTranspose   = 0.0f;  // for the debug log
-    float tableVolume      = 1.0f;  // for the debug log
+    float tableVolume      = 1.0f;
+    float volSlide         = 0.0f;  // a table's VSL per tic
+    float volSlideBy       = 0.0f;  // and how far it has moved tableVolume
     // Picked up through INS rows; every table pitch/volume write adds/multiplies it.
     float carrySemitones   = 0.0f;
     float carryVolume      = 1.0f;
@@ -228,6 +230,7 @@ struct SoundfontVoice : public IAudioVoice {
         tableId          = tblId;
         tableTranspose   = 0.0f;
         tableVolume      = 1.0f;
+        volSlide = volSlideBy = 0.0f;
         carrySemitones   = 0.0f;
         carryVolume      = 1.0f;
         volGlide         = Ramp{};

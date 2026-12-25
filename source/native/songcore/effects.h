@@ -171,6 +171,38 @@ constexpr int FX_PRB      = 0x40;
 // ⚠️ 0x41 and 0x42 are kept free for PocketTracker's TMB and CLR.
 constexpr int FX_LEG      = 0x43;
 
+// TPO xx: the tempo of every track from this row on, in BPM (values under 20 play as 20); 00 goes back
+// to the song's TEMPO. Read with GRV, before the row is timed, so CHA and RND do not act on it.
+constexpr int FX_TPO      = 0x83;
+
+// The row, column and song commands (phrase_commands.h, scheduler.cpp). Phrase only. Signed: 80 = zero.
+constexpr int FX_RNN      = 0xA1;  // RNN  xy: a random note within y of the row's; x 0 any, 1 scale, 2 octaves
+constexpr int FX_RNS      = 0xA2;  // RNS  xy: a random slice, x to y
+constexpr int FX_EUC      = 0xA3;  // EUC  xy: x hits spread over y+1 rows, looping; 00 ends it
+constexpr int FX_REP      = 0xA4;  // REP  the command at left again on the rows below, its value moved by xx
+constexpr int FX_RTO      = 0xA5;  // RTO  where the REP on this row stops
+constexpr int FX_SPD      = 0xA6;  // SPD  this track's speed: 01 half, 02 normal, 04 double
+constexpr int FX_GGR      = 0xA7;  // GGR  GRV on every track
+constexpr int FX_SNG      = 0xA8;  // SNG  at the end of this phrase the song moves signed rows past the next one
+constexpr int FX_VSL      = 0xA0;  // VSL  the volume slides by a signed step every tic; 80 stops it
+// The note commands: the engine's own work on the sounding voice (note_command in engine-voice-ops.h).
+// Each one's CC id is its code.
+constexpr int FX_EAT      = 0xAC;  // EAT-ERL  the volume envelope's attack, decay, sustain, release
+constexpr int FX_EDC      = 0xAD;
+constexpr int FX_ESU      = 0xAE;
+constexpr int FX_ERL      = 0xAF;
+constexpr int FX_MRT      = 0xB0;  // MRT  restart the MODs in a bit mask
+constexpr int FX_MKL      = 0xB1;  // MKL  hold the MODs in a bit mask at zero until the next note
+constexpr int FX_SEN      = 0xB2;  // SEN  the sample's end
+constexpr int FX_SLP      = 0xB3;  // SLP  loop: 00 the instrument's, 01 one-shot, 02 loop, 03 ping-pong
+constexpr int FX_M1A      = 0xB8;  // M1A-M8A  a signed offset on that MOD's AMT
+constexpr int FX_M8A      = 0xBF;
+constexpr int NOTE_CMD_FIRST = FX_EAT;
+constexpr int NOTE_CMD_COUNT = FX_M8A - FX_EAT + 1;
+inline constexpr bool is_note_cmd(int code) {
+    return (code >= FX_EAT && code <= FX_SLP) || (code >= FX_M1A && code <= FX_M8A);
+}
+
 inline constexpr bool prb_always(int value) { return (value & 0xFF) == 0x00 || (value & 0xFF) == 0xFF; }
 inline constexpr uint32_t prb_hash(uint32_t salt, int pass) {
     uint32_t x = salt * 0x9E3779B1u + static_cast<uint32_t>(pass) * 0x85EBCA6Bu + 0x27D4EB2Fu;
@@ -227,7 +259,14 @@ inline std::string effect_name(int code) {
         case FX_FIN: return "FIN"; case FX_TSX: return "TSX"; case FX_LPO: return "LPO";
         case FX_INS: return "INS"; case FX_TIM: return "TIM"; case FX_NTH: return "NTH"; case FX_PRB: return "PRB";
         case FX_CHD: return "CHD"; case FX_CH2: return "CH2"; case FX_CH3: return "CH3"; case FX_CH4: return "CH4";
-        case FX_LEG: return "LEG";
+        case FX_LEG: return "LEG"; case FX_TPO: return "TPO";
+        case FX_RNN: return "RNN"; case FX_RNS: return "RNS"; case FX_EUC: return "EUC"; case FX_REP: return "REP";
+        case FX_RTO: return "RTO"; case FX_SPD: return "SPD"; case FX_GGR: return "GGR"; case FX_SNG: return "SNG";
+        case FX_VSL: return "VSL";
+        case FX_EAT: return "EAT"; case FX_EDC: return "EDC"; case FX_ESU: return "ESU"; case FX_ERL: return "ERL";
+        case FX_MRT: return "MRT"; case FX_MKL: return "MKL"; case FX_SEN: return "SEN"; case FX_SLP: return "SLP";
+        case 0xB8: return "M1A"; case 0xB9: return "M2A"; case 0xBA: return "M3A"; case 0xBB: return "M4A";
+        case 0xBC: return "M5A"; case 0xBD: return "M6A"; case 0xBE: return "M7A"; case 0xBF: return "M8A";
         case FX_VTR: return "VTR"; case FX_VMV: return "VMV";
         case FX_SCA: return "SCA"; case FX_SCG: return "SCG";
         case FX_AUS: return "AUS"; case FX_AUF: return "AUF";
@@ -243,7 +282,7 @@ inline constexpr int effect_value_max(int effect_type) {
     if (studio::granular::step::isFx(effect_type))
         return studio::granular::step::command(effect_type).maxByte;
     if (effect_type == FX_SCA || effect_type == FX_SCG) return 0xBF;
-    return (effect_type == FX_TBL || effect_type == FX_GRV ||
+    return (effect_type == FX_TBL || effect_type == FX_GRV || effect_type == FX_GGR ||
             effect_type == FX_EQN || effect_type == FX_EQM ||
             effect_type == FX_MPG || effect_type == FX_INS) ? 127 : 255;
 }
@@ -280,6 +319,10 @@ inline constexpr int EFFECT_TYPES[] = {
     FX_PRB,
     FX_CH2, FX_CH3, FX_CH4,
     FX_LEG,
+    FX_TPO,
+    FX_RNN, FX_RNS, FX_EUC, FX_REP, FX_RTO, FX_SPD, FX_GGR, FX_SNG,
+    FX_VSL, FX_EAT, FX_EDC, FX_ESU, FX_ERL, FX_MRT, FX_MKL, FX_SEN, FX_SLP,
+    FX_M1A, 0xB9, 0xBA, 0xBB, 0xBC, 0xBD, 0xBE, FX_M8A,
     FX_LPO,
     // The MIDI commands — must stay the LAST six (asserted below)
     FX_MPG, FX_MPB, FX_CCA, FX_CCB, FX_CCC, FX_CCD,
@@ -394,6 +437,9 @@ struct ResolvedStepParams {
     std::optional<int> loopSlideValue;    // LPO — already decoded to signed sixteenths of a loop
     std::optional<int> chordValue;        // CHD — the authored byte (chords.h)
     std::optional<int> legatoTicks;       // LEG — how long the slide takes, 0 = at once
+    std::optional<int> volSlide;          // VSL — already signed, 0 = stop
+    uint32_t noteCmds = 0;                // EAT-ERL, MRT, MKL, SEN, SLP, M1A-M8A: a bit per code from
+    uint8_t  noteCmd[NOTE_CMD_COUNT] = {};   // NOTE_CMD_FIRST, and its byte
     std::optional<int> eqnSlot;
     std::optional<int> eqmSlot;
     // SCA / SCG: the authored byte, split where it is applied so the key clamp lives in one place.
@@ -494,7 +540,13 @@ inline ResolvedStepParams resolve_step_params(const PhraseStep& step,
                 p.ccSlotValue[fx_cc_slot(type)] = value;
                 break;
             // ARP / CHA / RND / RNL / TIC and unknown codes: nothing to resolve.
-            default: studio::granular::step::append(p.granular, type, value); break;
+            case FX_VSL:    p.volSlide = value - 0x80; break;
+            default:
+                if (is_note_cmd(type)) {
+                    p.noteCmds |= 1u << (type - NOTE_CMD_FIRST);
+                    p.noteCmd[type - NOTE_CMD_FIRST] = static_cast<uint8_t>(value);
+                } else studio::granular::step::append(p.granular, type, value);
+                break;
         }
     }
     return p;

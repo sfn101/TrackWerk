@@ -226,6 +226,7 @@ enum ParamUpdateAction {
     PARAM_UPDATE_WHEEL,           // the track's voices, fading ones too: midiWheel = value   [MIDI in]
     PARAM_UPDATE_STUDIO_VOICE,    // targeted live synth gain/pan/tuning/envelope edit
     PARAM_UPDATE_GRANULAR_STEP,   // ordered Gxx FX-only row
+    PARAM_UPDATE_TEMPO,           // global: the tempo = value; `sourceId` counts them            [TPO]
     PARAM_UPDATE_GRANULAR_RESET,  // a LIVE boundary or switch to an external instrument
 };
 

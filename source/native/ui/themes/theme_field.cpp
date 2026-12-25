@@ -69,7 +69,7 @@ public:
         return Canvas::label_width(s, label_size(size));
     }
     int text(Canvas& c, const DxLook& l, const std::string& s, int x, int y, Argb ink, int size) const override {
-        if (size >= 40) { c.set_font_style(7); c.draw_text(s, x, y, ink, 9, 9); c.set_font_style(0); return text_width(l, s, size); }
+        if (size >= 40) { c.set_themed(true); c.set_font_style(7); c.draw_text(s, x, y, ink, 9, 9); c.set_font_style(0); c.set_themed(false); return text_width(l, s, size); }
         if (l.pal.font == FONT_DEFAULT) c.set_font_style(0);
         c.set_themed(true);
         const int ls = label_size(size), oy = size < 15 ? 2 : 3;
@@ -87,37 +87,43 @@ public:
         if (l.pal.font == FONT_DEFAULT) c.set_font_style(0);
         draw_ground(c, l);
         const int sw = sidebar_width(l), px0 = l.sideLeft ? 0 : DESIGN_W - sw, m = l.px(10);
-        // A screen of one track (phrase, instrument...) is that track's colour; the others are the panel's.
-        const bool tracked = titleTrack >= 0;
-        const int cur = std::max(0, tracked ? titleTrack : side.currentTrack);
-        const Argb tr = l.track(cur), bg = tracked ? tr : l.pal.panel, ink = tracked ? l.ink_on(tr) : l.pal.text, faint = mix(ink, bg, .35f);
-        c.fill_rect(px0, 0, sw, l.px(480), bg);
-        const std::string big = tracked ? std::to_string(titleTrack + 1) : title.substr(0, 1);
-        if (!big.empty()) text(c, l, big, px0 + m, l.px(8), ink, 48);
-        if (!side.page.empty()) text(c, l, side.page, px0 + sw - m - text_width(l, side.page, 12), l.px(14), faint, 12);
-        text(c, l, fit(*this, l, title, sw - 2 * m, 12), px0 + m, l.px(46), ink, 12);
-        if (!side.subtitle.empty()) text(c, l, fit(*this, l, upper(side.subtitle), sw - 2 * m, 12), px0 + m, l.px(60), faint, 12);
+        // The panel is always the colour of the track the cursor is on.
+        const int cur = std::clamp(titleTrack >= 0 ? titleTrack : side.currentTrack, 0, 15);
+        const Argb tr = l.track(cur), ink = l.ink_on(tr);
+        c.fill_rect(px0, 0, sw, l.px(480), tr);
+        const std::string num = std::to_string(cur + 1);
+        text(c, l, num, px0 + l.px(12), l.px(14), ink, 48);
+        // "Phrase 1A" is two lines: the word, then what it is on.
+        std::string a = title, b;
+        const size_t sp = a.find(' ');
+        if (sp != std::string::npos) { b = a.substr(sp + 1); a.resize(sp); }
+        for (size_t i = 1; i < a.size(); ++i) if (a[i] >= 'A' && a[i] <= 'Z') a[i] = char(a[i] + 32);
+        const bool small = text_width(l, a, 18) > l.px(60);
+        const int tx = px0 + l.px(small ? 62 : 64);
+        text(c, l, a, tx, l.px(small ? 22 : 18), ink, small ? 12 : 18);
+        if (!b.empty()) text(c, l, b, tx, l.px(40), ink, 18);
         for (int t = 0; t < side.tracks; ++t) {
-            const int y = l.px(80) + t * l.px(19), ty = y + (l.px(18) - text_h(l, 12)) / 2;
-            const bool here = tracked && t == side.currentTrack;
-            if (here) c.fill_rect(px0, y, sw, l.px(18), ink);
-            else if (!tracked) c.fill_rect(l.sideLeft ? px0 : px0 + sw - l.px(4), y + l.px(2), l.px(4), l.px(14), l.track(t));
-            const Argb fg = here ? bg : side.audible[t] ? ink : faint;
-            text(c, l, std::to_string(t + 1), px0 + m + l.px(4), ty, fg, 12);
-            const std::string n = side.note[t].empty() ? "---" : side.note[t];
-            text(c, l, n, px0 + sw - m - l.px(4) - text_width(l, n, 12), ty, side.note[t].empty() && !here ? faint : fg, 12);
+            const int y = l.px(80) + t * l.px(20);
+            const bool here = t == cur;
+            if (here) c.fill_rect(px0, y - l.px(1), sw, l.px(20), ink);
+            const Argb fg = here ? tr : side.audible[t] ? ink : mix(ink, tr, .5f);
+            text(c, l, std::to_string(t + 1), px0 + m, y + l.px(3), fg, 12);
+            const std::string n = side.note[t].empty() ? "-" : side.note[t];
+            text(c, l, n, px0 + sw - l.px(8) - text_width(l, n, 12), y + l.px(3), fg, 12);
         }
         for (int i = 0; i < 5; ++i) {
             const int x = px0 + l.px(8) + i * l.px(23), y = l.px(408);
             const bool lit = i == side.screen;
             if (lit) c.fill_rect(x, y, l.px(21), l.px(24), ink);
-            text(c, l, std::string(1, kNav[i]), x + (l.px(21) - text_width(l, "S", 12)) / 2, y + (l.px(24) - text_h(l, 12)) / 2, lit ? bg : ink, 12);
+            const std::string k(1, kNav[i]);
+            text(c, l, k, x + (l.px(21) - text_width(l, k, 12)) / 2, y + l.px(5), lit ? tr : ink, 12);
         }
-        const int by = l.px(446);
-        text(c, l, std::to_string(side.tempo) + " BPM", px0 + m, by, ink, 12);
+        if (!side.page.empty()) text(c, l, side.page, px0 + m, l.px(436), ink, 12);
+        const std::string bpm = std::to_string(side.tempo) + " BPM";
+        text(c, l, bpm, px0 + m, l.px(456), ink, 12);
         if (side.playing)   // two bars: a triangle would look like a button
-            for (int i = 0; i < 2; ++i) c.fill_rect(px0 + sw - m - l.px(11) + i * l.px(6), by, l.px(4), l.px(11), ink);
-        Rect r{l.sideLeft ? sw + l.px(14) : l.px(24), l.px(54), DESIGN_W - sw - l.px(38), l.px(408)};
+            for (int i = 0; i < 2; ++i) c.fill_rect(px0 + m + text_width(l, bpm, 12) + l.px(8) + i * l.px(6), l.px(457), l.px(4), l.px(11), ink);
+        Rect r{l.sideLeft ? sw + l.px(12) : l.px(24), l.px(54), DESIGN_W - sw - l.px(36), l.px(408)};
         c.mark_strip({r.x, l.px(8), r.w, l.px(33)});
         return r;
     }

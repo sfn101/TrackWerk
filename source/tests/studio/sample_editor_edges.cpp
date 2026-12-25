@@ -12,6 +12,7 @@
 #include "ui/layout.h"
 #include "ui/scene_presets.h"
 #include "ui/std_filesystem.h"
+#include "ui/theme_dx.h"
 
 #include <algorithm>
 #include <cassert>
@@ -158,6 +159,7 @@ void slice_tags(const std::filesystem::path& root) {
     using pt::ui::SampleEditorModule;
     Sample s(root, false);
     auto& editor = s.state.sampleEditor;
+    s.state.settings.look = pt::ui::LOOK_OLD;   // the tags belong to the old editor; ptui-style-check covers the new one
     s.state.theme = pt::ui::scene_preset(24, pt::ui::VisualizerType::SCOPE);
     pt::ui::TrackerLayout layout;
     auto draw = [&](int method, int divisions) {

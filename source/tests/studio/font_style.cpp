@@ -2,6 +2,7 @@
 #include "songcore/host.h"
 #include "songcore/project_io.h"
 #include "ui/canvas.h"
+#include "ui/theme_dx.h"
 #include "ui/demo_font_style.h"
 #include "ui/demo_fonts.h"
 #include "ui/settings_store.h"
@@ -116,7 +117,7 @@ void canvas_checks(){
 }
 void settings_checks(StdFileSystem& fs){
     auto saved_json=[&](){std::string blob;assert(fs.read_file(fs.settings_path(),blob));return songcore::json::parse(blob);};
-    SettingsValues original;original.abxyIndex=2;original.portraitSkin="keep-owner-skin";original.overlayName="keep-overlay";
+    SettingsValues original;original.look=LOOK_OLD;original.abxyIndex=2;original.portraitSkin="keep-owner-skin";original.overlayName="keep-overlay";
     original.overlayStrength=77;original.buttonSoundEnabled=false;original.buttonVibroEnabled=false;
     original.rememberFolder=false;original.lastSampleFolder="pt://owner/Samples/Jazz 音";original.lastSampleSelection=original.lastSampleFolder+"/Keep.wav";
     original.lastSampleCursor=22;original.lastSampleScroll=16;original.lastSampleSort=3;
@@ -141,7 +142,7 @@ void settings_checks(StdFileSystem& fs){
 void studio_checks(StdFileSystem& fs){
     auto engine=std::make_unique<AudioEngine>();engine->setDeviceSampleRate(48000);
     songcore::SongcoreHost host(engine.get(),48000);assert(host.push_project(songcore::serialize_project(songcore::make_default_project())));
-    AppState s;s.project=&host.edit_project();s.studioOpen=true;s.studioTab=6;s.studioRow=2;s.settings.abxyIndex=2;
+    AppState s;s.settings.look=LOOK_OLD;s.project=&host.edit_project();s.studioOpen=true;s.studioTab=6;s.studioRow=2;s.settings.abxyIndex=2;
     s.settings.lastSampleFolder="/keep/Samples";s.settings.lastSampleSelection="/keep/Samples/Keep.wav";s.settings.rememberFolder=false;
     s.studioModel=11;s.studioVariation=4;s.studioHarmonics=73;s.studioTimbre=159;s.studioMorph=111;
     engine->setMasterVolume(.63f);

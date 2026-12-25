@@ -47,6 +47,10 @@ public:
     void key_hints(Canvas& c, const DxLook& l, const std::string& hints, int x, int y) const override;
     void blocks(Canvas& c, const DxLook& l, const std::vector<DxBlock>& b, const Rect& r, int track) const override;
     void keyboard(Canvas& c, const DxLook& l, const std::vector<DxPianoKey>& keys, const Rect& r, int track) const override;
+    void studio_layout(const DxLook& l, StudioLayout& at) const override;
+    void pad(Canvas& c, const DxLook& l, const Rect& r, int x, int y, int track) const override;
+    void foot_at(const DxLook& l, int& x, int& y) const override;
+    bool scope(Canvas& c, const DxLook& l, const Rect& at, const float* wave, int count, Argb ink) const override;
     void page_map(Canvas& c, const DxLook& l, const SidebarInfo& side, const Rect& r) const override;
     void block(Canvas& c, const DxLook& l, const Rect& r, Argb fill) const override;
     void outline(Canvas& c, const DxLook& l, const Rect& r, Argb line) const override;

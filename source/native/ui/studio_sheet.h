@@ -39,6 +39,8 @@ struct StudioLayout {
     Rect head{}, plot{}, parts{};   // the simple view's heading line; the curves; the part names with their links
     int  top = 0, low = 0;          // simple: the page of big knobs, and the lower tab
     int  tab = 0, part = 0;         // advanced
+    Rect out{};                     // a theme's own place for the output bar; none: after the last spot
+    int  plotGap = 0;               // between two curves; 0: the usual
 };
 // The synth's and the sound's names as the page shows them.
 std::string  studio_model_text(const AppState& s);

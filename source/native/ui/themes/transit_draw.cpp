@@ -17,13 +17,23 @@ std::string sentence(const std::string& s) {
         }
         static const char* const keep[] = {"LFO", "FM", "EQ", "DB", "XY", "AM", "PM", "FX", "OTT", "DUST", "MIDI", "USB",
                                            "ASIO", "CPU", "BPM", "CC", "SF2", "WAV", "LP", "HP", "BP", "DX", "ADSR", "AHD",
-                                           "ID", "OK", "VA", "PW", "SELECT", "START", "A", "B", "L", "R", "X", "Y"};
+                                           "ID", "OK", "VA", "PW", "A", "B", "L", "R", "X", "Y"};
         const std::string word = s.substr(i, e - i);
         bool same = digit || lower;
         for (const char* k : keep) same |= word == k;
         if (!same) for (size_t j = i + (first ? 1 : 0); j < e; ++j) if (out[j] >= 'A' && out[j] <= 'Z') out[j] = static_cast<char>(out[j] + 32);
         first = false;
         i = e;
+    }
+    return out;
+}
+
+std::string title_case(const std::string& s) {
+    std::string out = s;
+    bool start = true;
+    for (char& ch : out) {
+        if (!start && ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch + 32);
+        start = ch == ' ' || ch == '-' || (ch >= '0' && ch <= '9');
     }
     return out;
 }

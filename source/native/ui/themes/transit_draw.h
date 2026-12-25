@@ -30,6 +30,7 @@ inline Argb mix(Argb a, Argb b, float f) {
 // "PITCH ENV" -> "Pitch env": the shared screens write in capitals, a transit map does not. Names of up to
 // three letters and words with a digit (LFO, OSC1, EQ, C-4) stay as they are.
 std::string sentence(const std::string& s);
+std::string title_case(const std::string& s);   // GLASS LEAD -> Glass Lead
 
 struct Pen {
     Canvas& c;

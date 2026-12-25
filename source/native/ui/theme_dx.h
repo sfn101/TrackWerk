@@ -90,6 +90,8 @@ struct DxBlock { float x = 0.f, y = 0.f, w = 0.f, h = 0.f; BlockTone tone = Bloc
 // One key of a piano keyboard that starts on a C. on: part of the scale or chord; dot: a note one could add; lit: sounding now.
 struct DxPianoKey { bool on = false, root = false, dot = false, lit = false, cursor = false; };
 
+struct StudioLayout;   // studio_sheet.h
+
 class ThemeParts {
 public:
     virtual ~ThemeParts() = default;
@@ -171,6 +173,16 @@ public:
     virtual void outline(Canvas& c, const DxLook&, const Rect& r, Argb line) const { c.stroke_rect(r.x, r.y, r.w, r.h, line); }
     virtual Argb cursor_fill(const DxLook&, Argb fill) const { return fill; }   // the block under the cursor
     virtual int  page_tabs(Canvas&, const DxLook&, const std::vector<std::string>&, int, int, int, int, Argb) const { return 0; }
+
+    // The Studio's synth page: moves what the shared layout put on it to the theme's own places.
+    virtual void studio_layout(const DxLook&, StudioLayout&) const {}
+    // The XY pad: the finger's place at `x`, `y`, 8 px inside `r`.
+    virtual void pad(Canvas& c, const DxLook& l, const Rect& r, int x, int y, int track) const;
+
+    // Where the line of keys at the foot of a screen starts.
+    virtual void foot_at(const DxLook&, int& /*x*/, int& /*y*/) const {}
+    // The wave in the title line, the theme's own way; false: the shared scope draws it.
+    virtual bool scope(Canvas&, const DxLook&, const Rect&, const float*, int, Argb) const { return false; }
 
     // The width `frame` keeps for the sidebar.
     virtual int  sidebar_width(const DxLook& l) const { return l.px(95); }

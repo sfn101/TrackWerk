@@ -46,7 +46,7 @@ void ref(const Pen& p, int x, int y, int w, int v, Mark m, int track, bool fresh
     if (v >= 0 && !plain && m == Mark::NONE) p.rr(x, y, w, H, 10, mix(p.tk(track), p.bg, fresh ? .62f : .8f));
     const Argb k = marked(p, m, x, y, w, H, track, v < 0 ? p.dim : p.ink);
     if (v < 0) none(p, x, y, w, k);
-    else p.m(hex2(v), x + (w - 24) / 2, y + (H - 18) / 2, k);
+    else p.m(hex2(v), x + (w - 24) / 2 + (plain ? 4 : 0), y + (H - 18) / 2, k);   // the song's numbers stand off their line
 }
 
 void row_number(const Pen& p, const std::string& s, int x, int w, int r, bool playing) {
@@ -61,7 +61,7 @@ int frame(const Pen& p, const AppState& s, const std::string& title, int track, 
     si.subtitle = sub;
     draw_ground(p.c, p.l);
     int x = 16;
-    if (track >= 0) { p.disc(26, 24, 12, num(track + 1), p.tk(track), 18); x = 46; }
+    if (track >= 0) { p.disc(26, 24, 12, num(track + 1), p.tk(track), 12); x = 46; }
     const std::string name = p.fit(title, 230, 18);
     x += p.t(name, x, 16, p.ink, 18) + 14;
     if (!sub.empty()) x += p.t(p.fit(sub, DESIGN_W - 250 - x), x, 21, p.soft) + 10;
@@ -90,8 +90,9 @@ Fx effect_of(const songcore::PhraseStep& st, int f) {
 // The phrase's melody as a line of the map: a stop a note, 45-degree bends. `dots`: small solid stops (CHAIN).
 void melody(const Pen& p, const songcore::Phrase* ph, double x0, double dx, Argb k, int cursor, bool dots) {
     if (!ph) return;
+    const auto high = [](const songcore::Note& n) { return n.octave * 12 + n.pitch; };
     int lo = 999, hi = -1;
-    for (const auto& st : ph->steps) if (st.note.pitch >= 0) lo = std::min(lo, st.note.pitch), hi = std::max(hi, st.note.pitch);
+    for (const auto& st : ph->steps) if (st.note.pitch >= 0) lo = std::min(lo, high(st.note)), hi = std::max(hi, high(st.note));
     if (hi < 0) return;
     const double per = 24. / std::max(12, hi - lo);
     struct Stop { double x, y; bool on, cur; };
@@ -102,7 +103,7 @@ void melody(const Pen& p, const songcore::Phrase* ph, double x0, double dx, Argb
         const songcore::PhraseStep* st = step_of(ph, i);
         if (!st || st->note.pitch == -1) continue;
         const bool on = st->note.pitch >= 0;
-        const double x = x0 + i * dx, y = on ? std::round(36. - (st->note.pitch - lo) * per) : lx < 0 ? 36. : ly;
+        const double x = x0 + i * dx, y = on ? std::round(36. - (high(st->note) - lo) * per) : lx < 0 ? 36. : ly;
         if (lx >= 0) {
             const double h = std::min(std::abs(y - ly) / 2, (x - lx) / 2), m = (x + lx) / 2;
             line.push_back({m - h, ly});
@@ -162,7 +163,7 @@ void draw_song(const Page& g) {
     const bool wide = p.wide();
     // Wide holds sixteen columns; the song has eight, and the chain under the cursor fills the other half.
     const int first = std::clamp(s.songScrollPosition, 0, SONG_ROWS - ROWS), n = wide ? 16 : 8;
-    const int x0 = X + 24 + (wide ? 12 : 8), right = g.R - (wide ? 0 : 12), hy = 50;
+    const int x0 = X + 24 + (wide ? 8 : 12), right = g.R - (wide ? 0 : 12), hy = 50;
     const double cw = double(right - x0 - (wide ? 8 : 0)) / n;
     const int w = wide ? static_cast<int>(cw) - 7 : 36;
     const auto at = [&](int t, int row) {
@@ -400,7 +401,8 @@ void draw_mixer(const Page& g, MixerCell cur, int column) {
         const int ty = fb + 6;
         if (cursor) p.rr(cx - 18, ty + 15, 36, 20, 10, p.ink), p.c.mark_focus(cx - 18, ty + 15, 36, 20);
         p.m(hex2(volume), cx - 12, ty + 16, cursor ? p.bg : p.ink);
-        p.tc(p.fit(sentence(mixer_fader_db(volume)), w + 8), x - 4, w + 8, ty + 37, p.soft);
+        if (t < 0) p.tc("Mix", x - 4, w + 8, ty, p.soft);
+        p.tc(volume == 255 ? "0 dB" : p.fit(sentence(mixer_fader_db(volume)), w + 8), x - 4, w + 8, ty + 37, p.soft);
     };
     for (int t = 0; t < 8; ++t)
         strip(t, x0 + t * cw, cw - 6, project.tracks[static_cast<size_t>(t)].volume, s.trackPeaks + t * 2,
@@ -455,7 +457,8 @@ bool draw_page(Canvas& c, const AppState& s, const DxLook& l, int which) {
             draw_phrase(g);
             break;
         case 3:
-            frame(p, s, "Instrument " + hex2(s.project->instruments[static_cast<size_t>(s.currentInstrument)].id), shown, "", 3, true);
+            frame(p, s, "Instrument " + hex2(s.project->instruments[static_cast<size_t>(s.currentInstrument)].id), shown,
+                  title_case(s.project->instruments[static_cast<size_t>(s.currentInstrument)].name), 3, true);
             draw_instrument(g);
             break;
         case 4: {

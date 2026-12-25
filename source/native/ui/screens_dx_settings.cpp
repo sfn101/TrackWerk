@@ -556,8 +556,9 @@ bool draw_lists_dx(Canvas& c, const AppState& s) {
 // the marks and the clipboard at its right end.
 void draw_status_dx(Canvas& c, const AppState& s, const std::string& chord, const StatusMotion& motion) {
     const Dx d = dx_begin(c, s);
-    const int y = 466, w = DESIGN_W - 48 - d.p.sidebar_width(d.l) + 5;
-    const int x = d.l.sideLeft ? DESIGN_W - 24 - w : 24;
+    const int w = DESIGN_W - 48 - d.p.sidebar_width(d.l) + 5;
+    int y = 466, x = d.l.sideLeft ? DESIGN_W - 24 - w : 24;
+    d.p.foot_at(d.l, x, y);
     int right = x + w;
     for (const std::string& info : {s.clipboard ? s.clipboard->info() : std::string(), s.selection.info()}) {
         if (info.empty()) continue;

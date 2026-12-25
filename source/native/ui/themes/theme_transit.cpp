@@ -2,6 +2,7 @@
 
 #include "ui/themes/theme_transit.h"
 
+#include "ui/modules/oscilloscope.h"
 #include "ui/parts_dx.h"
 
 namespace pt::ui {
@@ -132,9 +133,9 @@ void side_list(const Pen& p, const SidebarInfo& side) {
         p.tc(num(t + 1), 1, 23, y - 6, Pen::on(p.tk(t)));
         p.tr(side.note[t].empty() ? "-" : side.note[t], 101, y - 6, p.soft);
     }
-    if (!side.page.empty()) p.t(side.page, 3, 312, p.ink);
-    p.t(num(side.tempo) + " BPM", 6, 330, p.ink, 18);
-    theme().page_map(p.c, p.l, side, {0, 362, 103, 100});
+    if (!side.page.empty()) p.t(side.page, 3, 418, p.ink);
+    p.t(num(side.tempo) + " BPM", 6, 436, p.ink, 18);
+    theme().page_map(p.c, p.l, side, {0, 308, 103, 100});
 }
 
 }  // namespace transit
@@ -145,7 +146,7 @@ using namespace transit;
 static int title_of(const Pen& p, const std::string& title, int track, const std::string& subtitle, int right) {
     draw_ground(p.c, p.l);
     int x = 16;
-    if (track >= 0) { p.disc(26, 24, 12, num(track + 1), p.tk(track), 18); x = 46; }
+    if (track >= 0) { p.disc(26, 24, 12, num(track + 1), p.tk(track), 12); x = 46; }
     const std::string name = p.fit(sentence(title), right - x, 18);
     p.t(name, x, 16, p.ink, 18);
     x += p.tw(name, 18) + 14;
@@ -175,6 +176,18 @@ Rect TransitTheme::frame_full(Canvas& c, const DxLook& l, const std::string& tit
     if (side.playing) p.tri(bx - 18, 20, p.ink);
     if (pw) p.tr(side.page, bx - 34, 21, p.soft);
     return {24, 54, DESIGN_W - 48, 408};
+}
+
+void TransitTheme::foot_at(const DxLook& l, int& x, int& y) const { x = origin(l) + 16; y += 1; }
+
+bool TransitTheme::scope(Canvas& c, const DxLook& l, const Rect& at, const float* wave, int count, Argb ink) const {
+    std::vector<Pt> line;
+    for (int x = 0; x <= at.w; x += 3) {   // the middle half of the buffer, the zoom of the shared scope
+        const float v = wave ? wave[count / 4 + static_cast<int>(static_cast<int64_t>(x) * (count / 2 - 1) / at.w)] : 0.f;
+        line.push_back({double(at.x + x), at.y + at.h / 2 + .85 * std::tanh(v * OscilloscopeModule::WAVEFORM_GAIN) * (at.h / 2 - 3)});
+    }
+    Pen(c, l).track(line, 2, ink);
+    return true;
 }
 
 void TransitTheme::page_map(Canvas& c, const DxLook& l, const SidebarInfo& side, const Rect& r) const {
@@ -212,6 +225,7 @@ int TransitTheme::text_width(const DxLook& l, const std::string& s, int size) co
 }
 
 void TransitTheme::key_hints(Canvas& c, const DxLook& l, const std::string& hints, int x, int y) const {
+    if (y >= l.px(460)) x -= 8, y += 2;   // the last line stands at the drawings' edge
     text(c, l, hints, x, y, l.label_ink(), 12);
 }
 

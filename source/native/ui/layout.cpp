@@ -362,7 +362,9 @@ void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
             t.vizWave = look.track(std::max(0, pointer_track(s)));
             t.rowCursor = t.textTitle;
             if (s.currentScreen == ScreenType::VISUALIZER) draw_visualizer_screen(c, s, at, t);
-            else draw_scope_strip(c, s, {at.x, at.y, at.w, at.h, true}, t);
+            else if (s.theme.visualizerType != VisualizerType::SCOPE || phrase_overview_visible(s) ||
+                     !theme_parts(look.kind).scope(c, look, at, s.waveform, WAVEFORM_SIZE, t.vizWave))
+                draw_scope_strip(c, s, {at.x, at.y, at.w, at.h, true}, t);
             stripDrawn_ = true;
         }
         std::string head, notes;

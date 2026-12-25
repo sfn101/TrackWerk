@@ -133,6 +133,7 @@ std::string studio_preset_text(const AppState& s) {
 StudioLayout studio_layout(const AppState& s) {
     StudioLayout out;
     const DxLook l = make_look(s.settings);
+    const ThemeParts& theme = theme_parts(l.kind);
     const auto px = [&](int n) { return l.px(n); };
     const int x = px(24), w = DESIGN_W - px(48), extra = extra_pages(s), apply = studio_synth_apply_row(s);
     const auto spot = [&](StudioSpotKind kind, int page, int row, Rect r, int setting = -1, bool compare = false) {
@@ -174,6 +175,7 @@ StudioLayout studio_layout(const AppState& s) {
             const int col = dense ? i / rows : i % cols, row = dense ? i % rows : i / cols;
             spot(dense ? StudioSpotKind::CONTROL : StudioSpotKind::KNOB, it.page, it.row, {x + col * cw, top + row * pitch, cw - gap, pitch - px(dense ? 0 : 6)}, here[size_t(i)]);
         }
+        theme.studio_layout(l, out);
         return out;
     }
     out.top = std::clamp(s.studioPlace.top, 0, extra);
@@ -202,6 +204,7 @@ StudioLayout studio_layout(const AppState& s) {
     if (studio::multi_engine_of(s.studioModel)) foot(StudioSpotKind::FIELD, kStudioEngineRow, px(298));
     foot(StudioSpotKind::BUTTON, apply, px(96));
     foot(StudioSpotKind::BUTTON, apply, px(70), true);
+    theme.studio_layout(l, out);
     return out;
 }
 

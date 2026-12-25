@@ -220,7 +220,7 @@ void OscilloscopeModule::draw_octa(Canvas& c, int x, int y, const float* tracks,
                                    const Theme& t, const DxLook* look) const {
     // The strip puts lanes side by side; a tall area (VI) stacks them as rows, each as wide as the
     // area, so a lane keeps the strip's wide-and-short shape instead of a narrow column.
-    const bool rows = !strip();
+    const bool rows = h_ > HEIGHT;   // the new look's strip is lower than HEIGHT
     const auto lane_rect = [&](int idx, int count, int& lx, int& ly, int& lw, int& lh) {
         const int along = rows ? h_ : w_;
         const int size  = (along - OCTA_TRACK_GAP * (count - 1)) / count;
@@ -237,7 +237,7 @@ void OscilloscopeModule::draw_octa(Canvas& c, int x, int y, const float* tracks,
             lane_rect(lane, 8, lx, ly, lw, lh);
             c.fill_rect(lx, ly, lw, lh, t.vizBackground);
             c.fill_rect(lx + 4, ly + lh / 2, lw - 8, 1, with_alpha(t.vizCenterLine, .6f));
-            if (lh < 16) continue;   // the strip's stacked lanes are lower than a number
+            if (lh < 16 || h_ < HEIGHT) continue;   // no room for a number that can be read
             const std::string number = std::to_string(lane + 1);
             if (look) {
                 const ThemeParts& p = theme_parts(look->kind);

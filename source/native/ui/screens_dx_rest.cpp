@@ -117,7 +117,7 @@ void draw_perform_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeP
     const std::string load = "CPU " + tenths(state.meanLoad) + "%   PEAK " + tenths(state.worstLoad) + "%";
     d.text(load, r.x + r.w - d.width(load), 25, perform_load_level(state.worstLoad) ? red : l.label_ink());
 
-    const int gap = 10, w = (r.w - 3 * gap) / 4, h = 96;
+    const int gap = 10, w = (r.w - 3 * gap) / 4, h = 112;
     for (int i = 0; i < songcore::PERFORM_SLOTS; ++i) {
         using Type = songcore::PerformSlot::Type;
         const auto& slot = song.perform[size_t(i)];
@@ -128,8 +128,13 @@ void draw_perform_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeP
         c.fill_rect(x, y, w, h, fill);
         if (here) c.mark_focus(x, y, w, h);
         d.text(std::to_string(i + 1), ix, y + 10, soft);
-        dx_label(d, perform_slot_title(song, i), ix + 16, y + 10, iw - 16, 10, slot.type == Type::EMPTY ? soft : ink);
-        dx_label(d, perform_slot_detail(song, state.filter, i), ix, y + 34, iw, 10, off && !here ? red_on(l.pal.panel) : soft);
+        // The name and what it is set to take two lines each when they are long.
+        const auto lines = [&](const std::string& t, int lx, int ly, int lw, Argb color) {
+            const auto part = dx_wrap(p, l, t, lw);
+            for (size_t k = 0; k < std::min<size_t>(2, part.size()); ++k) d.text(dx_fit(d, k ? part[k] + (part.size() > 2 ? ".." : "") : part[k], lw), lx, ly + int(k) * 14, color);
+        };
+        lines(perform_slot_title(song, i), ix + 16, y + 10, iw - 16, slot.type == Type::EMPTY ? soft : ink);
+        lines(perform_slot_detail(song, state.filter, i), ix, y + 46, iw + 6, off && !here ? red_on(l.pal.panel) : soft);
         const int by = y + h - 26, raw = perform_slot_value(song, state.filter, i);
         const Argb bar = here ? ink : l.track(0);
         const int value = raw >= 0 ? c.tween(0x5000000u + uint32_t(i), raw) : raw;
@@ -154,7 +159,7 @@ void draw_perform_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeP
     }
 
     // How much of one core each track's sound costs.
-    const int y = r.y + 2 * (h + gap) + 14, top = y + 28, tall = 88, step = r.w / 10;
+    const int y = r.y + 2 * (h + gap) + 14, top = y + 24, tall = 64, step = r.w / 10;
     const int64_t drops = state.lateAtOpen >= 0 ? state.lateBlocks - state.lateAtOpen : 0;
     d.text("CPU PER TRACK, % OF ONE CORE", r.x, y, l.label_ink());
     const std::string lost = drops > 0 ? "DROPOUTS " + std::to_string(drops) : "NO DROPOUTS";
@@ -165,7 +170,7 @@ void draw_perform_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeP
         const int high = std::min(tall, cost * tall / 333);   // full: a third of the core
         c.fill_rect(x, top, w, tall, l.pal.panel);
         c.fill_rect(x, top + tall - high, w, high, cost >= 250 ? red_on(l.pal.panel) : lane < 8 ? l.track(lane) : l.pal.label);
-        dx_label(d, tenths(cost), x, top + tall + 8, w, 10, l.label_ink(), 1);
+        dx_label(d, cost >= 100 ? std::to_string((cost + 5) / 10) : tenths(cost), x, top + tall + 8, w, 10, l.label_ink(), 1);
         const bool muted = lane < 8 && lane < int(song.tracks.size()) && song.tracks[size_t(lane)].mute;
         dx_label(d, names[lane], x, top + tall + 26, w, 10, muted ? l.empty_ink() : lane < 8 ? l.track_text(lane) : d.ink(), 1);
     }
@@ -182,7 +187,8 @@ void draw_sample_range_dx(Canvas& c, const AppState& s) {
     char facts[120];
     std::snprintf(facts, sizeof facts, "%.1f MB   %d HZ   %d-BIT %s   %s", double(v.source.dataBytes) / (1024. * 1024.), v.source.rate,
                   v.source.bits, v.source.isFloat ? "FLOAT" : v.source.channels == 2 ? "STEREO" : "MONO", time(v.source.totalFrames).c_str());
-    d.text(dx_fit(d, v.title, r.w, 18), r.x, r.y, d.ink(), 18);
+    const int big = d.width(v.title, 18) <= r.w ? 18 : 12;
+    d.text(dx_fit(d, v.title, r.w, big), r.x, r.y, d.ink(), big);
     d.text(facts, r.x, r.y + 24, l.label_ink());
 
     if (v.help) {
@@ -259,8 +265,8 @@ void draw_first_beat_dx(Canvas& c, const AppState& s) {
     c.reset_clip();
     c.fill_rect(x - 6, y - 6, w + 12, h + 12, l.pal.ground);
     c.fill_rect(x, y, w, h, l.pal.panel);
-    const int after = x + in + d.p.text(c, l, "FIRST BEAT", x + in, y + 12, l.pal.text) + 16;
-    dx_label(d, dx_keys(text.title), after, y + 12, x + w - in - after, 10, l.pal.label);
+    const int after = x + in + d.p.text(c, l, "FIRST BEAT", x + in, y + 10, l.pal.text, 12) + 16;
+    dx_label(d, dx_keys(text.title), after, y + 10, x + w - in - after, 10, l.pal.label);
     for (int i = 0; i < FIRST_BEAT_STEPS; ++i)   // one piece a step, the done ones lit
         c.fill_rect(x + in + i * (w - 2 * in) / FIRST_BEAT_STEPS, y + 28, (w - 2 * in) / FIRST_BEAT_STEPS - 2, 3,
                     i < int(s.firstBeat.step) ? l.track(0) : l.pal.ground);

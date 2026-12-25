@@ -37,7 +37,10 @@ void hints(const Dx& d, std::string text, int x, int y, int w, Argb ink, int lin
             if (cut == std::string::npos) break;
             line.erase(cut);
         }
-        d.text(dx_fit(d, line, w), x, y + i * 16, ink);
+        // The last line drops the hints that have no room: half a hint says nothing.
+        std::string shown = line;
+        for (size_t cut; d.width(shown) > w && (cut = shown.rfind("   ")) != std::string::npos;) shown.erase(cut);
+        d.text(dx_fit(d, shown, w), x, y + i * 16, ink);
         text.erase(0, std::min(text.size(), line.size() + 3));
     }
 }
@@ -48,11 +51,13 @@ int button(const Dx& d, const std::string& s, int x, int y, bool cursor) {
     return x + w + 8;
 }
 
-// A message on at most two lines from y down; one line stands on `one`.
+// A message on at most three lines, the second at y + 16; one line stands on `one`.
 void message(const Dx& d, const std::string& s, int x, int y, int one, int w, Argb ink) {
     std::vector<std::string> lines = dx_wrap(d.p, d.l, s, w);
-    for (size_t i = 2; i < lines.size(); ++i) lines[1] += " " + lines[i];
-    for (size_t i = 0; i < std::min<size_t>(2, lines.size()); ++i) d.text(dx_fit(d, lines[i], w), x, (lines.size() == 1 ? one : y) + int(i) * 16, ink);
+    for (size_t i = 3; i < lines.size(); ++i) lines[2] += " " + lines[i];
+    lines.resize(std::min<size_t>(3, lines.size()));
+    if (lines.size() == 3) y -= 16, d.c.fill_rect(x - 6, y - 6, w + 12, 16, d.l.pal.ground);
+    for (size_t i = 0; i < lines.size(); ++i) d.text(dx_fit(d, lines[i], w), x, (lines.size() == 1 ? one : y) + int(i) * 16, ink);
 }
 
 // The message of the moment, else what the buttons do here.
@@ -564,16 +569,17 @@ void draw_status_dx(Canvas& c, const AppState& s, const std::string& chord, cons
     const auto say = [&](const std::string& t, Argb ink) { d.text(dx_fit(d, t, room), x, y, ink); };
     if (!chord.empty()) return say(chord, d.ink());
     if (!s.statusMessage.empty()) {
-        // A long message takes a second line, over the foot of the screen: cut, it would say nothing.
+        // A long message takes up to three lines, over the foot of the screen: cut, it would say nothing.
         std::vector<std::string> lines = dx_wrap(d.p, d.l, s.statusMessage, room);
-        for (size_t i = 2; i < lines.size(); ++i) lines[1] += " " + lines[i];
-        lines.resize(std::min<size_t>(2, lines.size()));
+        for (size_t i = 3; i < lines.size(); ++i) lines[2] += " " + lines[i];
+        lines.resize(std::min<size_t>(3, lines.size()));
         const Argb ink = s.statusSuccess ? d.ink() : red_on(d.l.pal.ground);
-        if (lines.size() == 2) c.fill_rect(x - 6, 444, w + 6, DESIGN_H - 444, d.l.pal.ground);
+        const int top = y - 16 * (int(lines.size()) - 1);
+        if (lines.size() > 1) c.fill_rect(x - 6, top - 18, w + 6, DESIGN_H - top + 18, d.l.pal.ground);
         int wide = 0;
         for (size_t i = 0; i < lines.size(); ++i) {
             lines[i] = dx_fit(d, lines[i], room);
-            d.text(lines[i], x + motion.dx, lines.size() == 1 ? y : 450 + int(i) * 16, with_alpha(ink, .25f + .75f * motion.in));
+            d.text(lines[i], x + motion.dx, top + int(i) * 16, with_alpha(ink, .25f + .75f * motion.in));
             wide = std::max(wide, d.width(lines[i]));
         }
         if (motion.line > 0.f) c.fill_rect(x, 478, int(float(wide) * motion.in), 1, with_alpha(ink, .7f * motion.line));

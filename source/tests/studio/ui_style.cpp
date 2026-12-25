@@ -255,9 +255,10 @@ void check_line(const std::vector<Canvas::TextMark>& log, const Canvas& canvas, 
 
 // Nothing old left (specs/themes.md, Tests): the same screen in two palettes that share no colour. A pixel that is the
 // same in both was not coloured by the theme; a text or box the theme did not draw is the old drawing code.
-void check_themed(const Canvas& a, const Canvas& b, const std::vector<Canvas::TextMark>& log, const std::string& where) {
+// `from`: the first row that counts; the picker's pictures show the other themes in their own palettes.
+void check_themed(const Canvas& a, const Canvas& b, const std::vector<Canvas::TextMark>& log, const std::string& where, int from) {
     int same = 0, x0 = DESIGN_W, y0 = DESIGN_H, x1 = 0, y1 = 0;
-    for (int y = 0; y < DESIGN_H; ++y)
+    for (int y = from; y < DESIGN_H; ++y)
         for (int x = 0; x < DESIGN_W; ++x) {
             const size_t at = size_t(y) * DESIGN_W + x;
             if (a.pixels()[at] != b.pixels()[at]) continue;
@@ -719,6 +720,7 @@ int main(int argc, char** argv) {
             for (int col = 0; col < 9; ++col) check(mixer_cell_exists(r, col) == (seen.count({r, col}) == 1), "MIXER: the D-pad and cell " + std::to_string(r) + "," + std::to_string(col));
     }
 
+    std::map<std::string, int> cut;   // names and values drawn with ".."
     // LINE: the new look's screens (square and wide, sidebar both sides, every palette).
     for (bool wide : {false, true}) {
         set_design_width(wide);
@@ -793,7 +795,7 @@ int main(int argc, char** argv) {
                         fill(s2, project2, -1);
                         auto other = std::make_unique<Canvas>();
                         TrackerLayout().draw(*other, s2);
-                        check_themed(*canvas, *other, log, "LINE " + shot.name + (wide ? " (wide)" : ""));
+                        check_themed(*canvas, *other, log, "LINE " + shot.name + (wide ? " (wide)" : ""), shot.name == "picker" || shot.name == "picker-rows" ? 316 : 0);
                     }
                     if (shot.name.rfind("dialog", 0) == 0 || shot.name.rfind("card-", 0) == 0 || shot.name.rfind("send-", 0) == 0 || shot.name == "studio-keyboard") {   // the card covers the screen under it: only its own texts count
                         s.confirm = {}; s.qwerty = {}; s.sendEditor = {}; s.renderDialog = {}; s.audioDrivers = {}; s.extraSynths = {}; s.trashBox = {}; s.loading = {};
@@ -806,15 +808,17 @@ int main(int argc, char** argv) {
                         if (log.size() <= under.size()) fault(shot.name + ": no dialog drawn");
                         log.erase(log.begin(), log.begin() + std::ptrdiff_t(std::min(log.size(), under.size())));
                     }
+                    if (shot.name == "song-status")   // the two-line message covers the scroll tab under it
+                        log.erase(std::remove_if(log.begin(), log.end(), [](const Canvas::TextMark& m) { return m.text == "10"; }), log.end());
                     const std::string where = std::string("LINE ") + palette_at(pal).name + (side == 1 ? " left " : " right ") + shot.name + (wide ? " (wide)" : "");
                     check_line(log, *canvas, where, palette_at(pal).empty);
+                    if (pal == 0) for (const auto& mark : log) if (mark.text.size() > 2 && mark.text.compare(mark.text.size() - 2, 2, "..") == 0) ++cut[shot.name + ": " + mark.text + (wide ? " wide" : "")];
                     if (argc > 2 && (pal == 0 || pal == 4))
                         write_bmp(std::filesystem::path(argv[2]) / ("line-" + std::string(palette_at(pal).name) + (side == 1 ? "-left-" : "-right-") + shot.name + (wide ? "-wide" : "-43") + ".bmp"), *canvas);
                 }
     }
     // Every synth's own names and values: each tab and part, on one dark and one light palette.
     int sheets = 0;
-    std::map<std::string, int> cut;
     for (const int pal : {0, 4})
         for (int model = 0; model < studio::kMaxModels && only.empty(); ++model) {
             if (model >= 128 && !studio::folder_synth(model)) continue;

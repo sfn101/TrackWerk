@@ -92,8 +92,8 @@ Rect LineTheme::frame(Canvas& c, const DxLook& l, const std::string& title, int 
     const int tx = l.sideLeft ? nx : nx + l.px(28);                      // tempo and tracks
     Rect r{l.sideLeft ? nx + sw + l.px(13) : l.px(MARGIN), l.px(54), DESIGN_W - sw - l.px(43), l.px(462 - 54)};
     // What the title and a short subtitle leave of their line is the top strip's (ui/layout.cpp).
-    const int free = title_line(c, l, title, titleTrack, side.subtitle, r.x, r.x + r.w * 11 / 20);
-    c.mark_strip({free, l.px(8), r.x + r.w - free, l.px(38)});
+    const int free = title_line(c, l, title, titleTrack, side.subtitle, r.x, r.x + r.w * 13 / 20);
+    c.mark_strip({free, l.px(8), r.x + r.w - free, l.px(33)});
 
     text(c, l, std::to_string(side.tempo), tx, l.px(20), ground_ink(l.pal), 18);
     text(c, l, "BPM", tx, l.px(42), l.label_ink(), 12);
@@ -187,7 +187,10 @@ void LineTheme::control(Canvas& c, const DxLook& l, const std::string& label, co
                         float bar, bool cursor, int track) const {
     // Numbers and short words are large, long words small: they would run into the label.
     const int h = l.px(25), tr = std::max(0, track), pad = l.px(4);
-    const int lw = text(c, l, fit(*this, l, label, w - std::min(l.px(90), text_width(l, value, 12) + l.px(10)), 12), x, y + (h - text_h(l, 12)) / 2, cursor ? ground_ink(l.pal) : l.label_ink(), 12);
+    // A name that does not fit takes the room of the value's unit.
+    int kept = std::min(l.px(90), text_width(l, value, 12) + l.px(10));
+    if (text_width(l, label, 12) > w - kept) kept = std::min(kept, text_width(l, value.substr(0, value.find(' ')), 12) + l.px(10));
+    const int lw = text(c, l, fit(*this, l, label, w - kept, 12), x, y + (h - text_h(l, 12)) / 2, cursor ? ground_ink(l.pal) : l.label_ink(), 12);
     if (bar >= 0.f) value_bar(c, l, x, y + h - 1, w - l.px(56), bar, track);
     if (value.empty()) return;
     const int room = w - (lw ? lw + l.px(10) : 0);

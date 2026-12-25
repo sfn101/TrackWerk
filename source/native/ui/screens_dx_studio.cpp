@@ -186,8 +186,8 @@ bool draw_studio_dx(Canvas& c, const AppState& s) {
     const std::string model = studio_model_text(s), preset = studio_preset_text(s);
     SidebarInfo info = sidebar_info(s, -1);
     info.subtitle = model;
-    if (advanced && at.tab == sheet.partTab && at.part < int(sheet.parts.size())) info.subtitle += "  " + sheet.parts[size_t(at.part)].name;
-    if (advanced) info.page = std::to_string(at.tab + 1) + " / " + std::to_string(sheet.tabs.size());
+    if (advanced && at.tab == sheet.partTab && at.part < int(sheet.parts.size())) info.subtitle += (!model.empty() && model.back() == '+' ? " " : "  ") + sheet.parts[size_t(at.part)].name;
+    if (advanced) info.page = std::to_string(at.tab + 1) + "/" + std::to_string(sheet.tabs.size());
     p.frame_full(c, l, "STUDIO " + hex2(s.currentInstrument), s.settings.navSongRelative ? track : -1, info);
 
     // Settings of a part are in the part's colour.

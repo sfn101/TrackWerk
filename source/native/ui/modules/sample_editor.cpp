@@ -175,7 +175,9 @@ void SampleEditorModule::snap_cursor(SampleEditorState& s) {
     int r = 0, c = 0;
     if (find_cell(rows, s.cursorRow, s.cursorCol, r, c)) return;
     // A cell this page lost (slicing turned OFF, RECORD moved): the first cell under the strip.
-    const auto& first = rows.size() > 1 ? rows[1] : rows[0];
+    // HITS sits in the line under the wave, so SLICE's first cell is one row further down.
+    const bool hits = s.page == PAGE_SLICE && rows.size() > 2 && find_cell(rows, 10, 3, r, c) && r == 1;
+    const auto& first = rows[hits ? 2 : rows.size() > 1 ? 1 : 0];
     put(s, first[static_cast<size_t>(nearest_selectable(first, 0))]);
 }
 

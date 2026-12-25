@@ -20,6 +20,7 @@ Where the engine identifies files by content (a checksum), their names don't mat
 | `IC30.bin` (an `IC20` or `IC26` dump is the same) | 64 KB | VDF coefficient ROM |
 | OS, two halves: `IC32` (even bytes) and `IC23` (odd bytes) | not given | OS Rev 19 tested; found by content; the Plus+1 OS is refused |
 | `*.syx`, an ALL DATA dump (normally `M1preld.syx`) | — | Factory programs, combis and drum kits |
+| More `*.syx`: ALL DATA (function `50`) or ALL PROGRAM (function `4C`, 100 programs) | — | Extra banks; an ALL PROGRAM dump uses bank A's drum kits |
 
 No checksums are documented.
 

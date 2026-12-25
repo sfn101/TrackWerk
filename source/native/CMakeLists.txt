@@ -1166,6 +1166,10 @@ target_compile_definitions(ptchord-editor-check PRIVATE PT_TREE="${CMAKE_CURRENT
  add_executable(ptd50-cards-check ../tests/studio/d50_cards.cpp)
  target_link_libraries(ptd50-cards-check PRIVATE pt-mutable)
  target_include_directories(ptd50-cards-check PRIVATE studio studio/synths/pico_d5/upstream/include)
+ # PICO M1's sound and program cards, on invented ROMs and cards (specs/m1-cards.md).
+ add_executable(ptm1-cards-check ../tests/studio/m1_cards.cpp)
+ target_link_libraries(ptm1-cards-check PRIVATE pt-mutable)
+ target_include_directories(ptm1-cards-check PRIVATE studio/synths/pico_m1/upstream/include)
  add_executable(ptshortcut-fixes-check ../tests/studio/shortcut_fixes.cpp)
  target_link_libraries(ptshortcut-fixes-check PRIVATE pt-ui)
  # The bundled demo songs and samples (ui/bundled_content.h), read from the tree's content/.

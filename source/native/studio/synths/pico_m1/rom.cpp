@@ -1,6 +1,7 @@
 // PICO M1's ROM loader: a C++ port of upstream's tools/m1_extract/m1_rom.py and the voice half of
 // m1_make_blob.py (MIT, Michi71), reading the user's own Korg M1 files at run time instead of at build time.
 // The effect tables are not read: TrackWerk's synths are dry. Every offset into the OS is range-checked.
+#include "card.h"
 #include "rom.h"
 
 #include <array>
@@ -40,13 +41,30 @@ struct Set {
 std::atomic<const m1::RomTables*> gTables{nullptr};
 std::mutex gLoad;
 
-// A bank's own bytes, behind what the voices see. Append-only: gBanks[i] is written once, under gLoad, before
-// gBankCount publishes it (release).
+const m1::RomTables* gBase = nullptr;    // the ROM's own tables: no bank, no card (under gLoad)
+
+// A sound card and the ROM's tables with that card's sounds after the internal ones. Never changed or freed.
+struct LoadedCard {
+    std::string name;
+    uint32_t crc;
+    Card card;
+    std::vector<m1::Multisound> ms;
+    std::vector<m1::Split> splits;
+    std::vector<m1::DrumSound> drums;
+    m1::RomTables rom;
+};
+constexpr size_t kMaxCards = 16;
+std::vector<std::unique_ptr<const LoadedCard>> gCards;   // in the order they arrived (under gLoad)
+
+// A bank's own bytes, behind what the voices see. Banks are append-only, under gLoad: gBankCount publishes a new one
+// (release); a bank whose sound card arrives later is replaced by a copy, and the old copy is never freed.
 struct BankData : Bank {
     uint8_t global[21], kits[4 * 210], combis[100 * 124], programs[100 * 143];
     uint32_t crc;
+    std::string stem;                    // its file's name
+    const LoadedCard* card = nullptr;
 };
-const BankData* gBanks[kMaxBanks] = {};
+std::atomic<const BankData*> gBanks[kMaxBanks] = {};
 std::atomic<int> gBankCount{0};
 
 uint32_t crc32(const std::vector<uint8_t>& d) {
@@ -144,12 +162,27 @@ void load_os(Set& s, const std::string& dir, studio::RomReport& rep) {
 
 std::vector<uint8_t> unpack7(const uint8_t* b, size_t n) {
     std::vector<uint8_t> out;
-    for (size_t i = 0; i + 8 <= n; i += 8)
-        for (int j = 0; j < 7; ++j) out.push_back(static_cast<uint8_t>(b[i + 1 + j] | ((b[i] >> j) & 1) << 7));
+    for (size_t i = 0; i < n; i += 8)   // the last group may be short
+        for (size_t j = 0; j < 7 && i + 1 + j < n; ++j) out.push_back(static_cast<uint8_t>(b[i + 1 + j] | ((b[i] >> j) & 1) << 7));
     return out;
 }
 
 // The unpacked ALL DATA of a Korg M1 dump (global, kits, combis, then the 100 programs at 13261), or empty.
+// An ALL PROGRAM dump (function 4C): the 100 programs in all_data()'s layout, with no kits or global. Empty when it isn't one.
+std::vector<uint8_t> all_programs(const std::vector<uint8_t>& d) {
+    if (d.size() < 7 || !(d[0] == 0xF0 && d[1] == 0x42 && (d[2] & 0xF0) == 0x30 && d[3] == 0x19 && d[4] == 0x4C)) return {};
+    const auto end = std::find(d.begin() + 6, d.end(), uint8_t(0xF7));
+    if (end == d.end()) return {};
+    const std::vector<uint8_t> p = unpack7(d.data() + 6, static_cast<size_t>(end - d.begin()) - 6);
+    if (p.size() < 143 * 100) return {};
+    for (int i = 0; i < 100; ++i)
+        for (int k = 0; k < 10; ++k)
+            if (p[143 * i + k] > 127) return {};
+    std::vector<uint8_t> u(13261 + 143 * 100, 0);
+    std::memcpy(&u[13261], p.data(), 143 * 100);
+    return u;
+}
+
 std::vector<uint8_t> all_data(const std::vector<uint8_t>& d) {
     if (d.size() < 9 || !(d[0] == 0xF0 && d[1] == 0x42 && (d[2] & 0xF0) == 0x30 && d[3] == 0x19 && d[4] == 0x50)) return {};
     size_t end = 8;
@@ -163,23 +196,151 @@ std::vector<uint8_t> all_data(const std::vector<uint8_t>& d) {
     return u;
 }
 
-// The ALL DATA dumps in `dir`, factory M1preld.syx first, then in the order they arrived (file time), so a song's
-// bank letter stays the same; those already loaded (same bytes) left out.
-struct Dump { std::string name; uint32_t crc; std::vector<uint8_t> data; };
-std::vector<Dump> dumps(const std::string& dir, std::string& refused, bool& any) {
-    std::vector<std::filesystem::path> syx;
-    for (const auto& p : studio::rom::files(dir))
-        if (studio::rom::lower(p.extension().u8string()) == ".syx") syx.push_back(p);
+// What kind of card dump the file is, by its first bytes.
+CardKind peek_card(const std::filesystem::path& p) {
+    char b[6] = {};
+    std::ifstream f(p, std::ios::binary);
+    f.read(b, sizeof b);
+    return card_kind(reinterpret_cast<const uint8_t*>(b), static_cast<size_t>(f.gcount()));
+}
+
+// Oldest first (file time), so a song's bank letter and a bank's sound card stay the same as files are added.
+void by_age(std::vector<std::filesystem::path>& v) {
     auto when = [](const std::filesystem::path& p) {
         std::error_code ec;
         return std::filesystem::last_write_time(p, ec);
     };
-    std::sort(syx.begin(), syx.end(), [&](const auto& x, const auto& y) {
-        const bool fx = studio::rom::lower(x.filename().u8string()) == "m1preld.syx";
-        const bool fy = studio::rom::lower(y.filename().u8string()) == "m1preld.syx";
-        if (fx != fy) return fx;
+    std::sort(v.begin(), v.end(), [&](const auto& x, const auto& y) {
         const auto tx = when(x), ty = when(y);
         return tx != ty ? tx < ty : x < y;
+    });
+}
+
+// Loads the sound cards in `dir` that are not loaded yet. The report's line on them, or "" when there are none.
+std::string load_cards(const std::string& dir) {
+    std::vector<std::filesystem::path> found;
+    for (const auto& p : studio::rom::files(dir))
+        if (peek_card(p) == CardKind::Sound) found.push_back(p);
+    by_age(found);
+    std::string refused, full;
+    for (const auto& p : found) {
+        const std::string file = p.filename().u8string();
+        std::vector<uint8_t> d;
+        if (!studio::rom::read(p, d, 6, 1 << 21)) { refused += " " + file + " (over 2 MB)"; continue; }
+        auto c = std::make_unique<LoadedCard>();
+        c->crc = crc32(d);
+        bool loaded = false;
+        for (const auto& o : gCards) loaded = loaded || o->crc == c->crc;
+        if (loaded) continue;
+        if (gCards.size() >= kMaxCards) { full += " " + file; continue; }
+        std::string why;
+        if (!read_sound_card(d, c->card, why)) { refused += " " + file + " (" + why + ")"; continue; }
+        c->name = p.stem().u8string();
+        const m1::Multisound& last = gBase->ms[kMsCount - 1];
+        const int splits = last.first + last.count;
+        c->ms.assign(gBase->ms, gBase->ms + kMsCount);
+        for (m1::Multisound m : c->card.ms) {
+            m.first = static_cast<uint16_t>(m.first + splits);
+            c->ms.push_back(m);
+        }
+        c->splits.assign(gBase->splits, gBase->splits + splits);
+        c->splits.insert(c->splits.end(), c->card.splits.begin(), c->card.splits.end());
+        c->drums.assign(gBase->drums, gBase->drums + kCardDrum);
+        c->drums.insert(c->drums.end(), c->card.drums.begin(), c->card.drums.end());
+        c->rom = *gBase;
+        c->rom.ms = c->ms.data();
+        c->rom.nMs = static_cast<int>(c->ms.size());
+        c->rom.splits = c->splits.data();
+        c->rom.drums = c->drums.data();
+        c->rom.nDrums = static_cast<int>(c->drums.size()) - 1;
+        c->rom.cardPcm = c->card.pcm.data();
+        gCards.push_back(std::move(c));
+    }
+    std::string s;
+    for (const auto& c : gCards) {
+        s += (s.empty() ? "Sound cards: " : ", ") + c->name + " (" + std::to_string(c->card.ms.size()) + " multisounds, " +
+             std::to_string(c->card.drumCount) + " drums";
+        if (c->card.bad) s += ", " + std::to_string(c->card.bad) + " damaged and silent";
+        s += ")";
+    }
+    if (!refused.empty()) s += (s.empty() ? "Sound cards: " : "; ") + ("not read:" + refused);
+    if (!full.empty()) s += "; no room past " + std::to_string(kMaxCards) + " cards:" + full;
+    return s;
+}
+
+// The number of a Korg card name ("MSC-03", "mpc 3", "MCR03"), or -1.
+int card_number(const std::string& name) {
+    const std::string n = studio::rom::lower(name);
+    for (const char* tag : {"msc", "mpc", "mcr"}) {
+        size_t i = n.find(tag);
+        if (i == std::string::npos) continue;
+        for (i += 3; i < n.size() && (n[i] == ' ' || n[i] == '-' || n[i] == '_'); ++i) {}
+        int v = -1;
+        for (int k = 0; k < 4 && i < n.size() && n[i] >= '0' && n[i] <= '9'; ++k, ++i) v = (v < 0 ? 0 : v * 10) + (n[i] - '0');
+        if (v >= 0) return v;
+    }
+    return -1;
+}
+
+// The sound card a bank plays with, as its owner would pick one for the slot: the one of the same name, else of the
+// same Korg number (MPC-03 with MSC-03), else the oldest loaded whose number doesn't say it belongs to another.
+const LoadedCard* card_for(const std::string& stem) {
+    for (const auto& c : gCards) if (studio::rom::lower(c->name) == studio::rom::lower(stem)) return c.get();
+    const int n = card_number(stem);
+    if (n >= 0) for (const auto& c : gCards) if (card_number(c->name) == n) return c.get();
+    for (const auto& c : gCards) if (n < 0 || card_number(c->name) < 0) return c.get();
+    return nullptr;
+}
+
+// Whether program `p` plays sounds of a sound card, and whether `r` lacks one of them.
+void card_use(const uint8_t* p, const m1::RomTables& r, bool& uses, bool& lacks) {
+    auto see = [&](bool card, bool there) { uses = uses || card; lacks = lacks || (card && !there); };
+    if (p[10] == 2) {
+        for (int i = 0; i < 30; ++i) {
+            const int n = r.kits[210 * (p[12] & 3) + 7 * i];
+            see(n >= kCardDrum, n <= r.nDrums && !(r.drums[n].flags & m1::kSilent));
+        }
+        return;
+    }
+    see(p[12] >= kCardMs, p[12] < r.nMs && r.ms[p[12]].count > 0);
+    if (p[10] == 1) see(p[14] >= kCardMs, p[14] < r.nMs && r.ms[p[14]].count > 0);
+}
+
+// Points the bank at its own bytes and its sound card's tables, and names it and its programs.
+void finish_bank(BankData& b, int index, const LoadedCard* card) {
+    b.card = card;
+    b.rom = card ? card->rom : *gBase;
+    b.rom.programs = b.programs;
+    b.rom.combis = b.combis;
+    b.rom.kits = b.kits;
+    b.rom.global = b.global;
+    bool any = false;
+    for (int i = 0; i < 100; ++i) {
+        char name[11] = {};
+        for (int k = 0; k < 10; ++k) {
+            const uint8_t ch = b.programs[143 * i + k];
+            name[k] = ch >= 32 && ch < 127 ? static_cast<char>(ch) : ' ';
+        }
+        for (int k = 9; k >= 0 && name[k] == ' '; --k) name[k] = 0;
+        bool uses = false, lacks = false;
+        card_use(b.programs + 143 * i, b.rom, uses, lacks);
+        any = any || uses;
+        std::snprintf(b.names[i], sizeof b.names[i], "%02d %s%s", i, name, lacks ? " (no card)" : "");
+    }
+    const std::string with = !any ? "" : card ? " + " + card->name : " (no card)";
+    std::snprintf(b.label, sizeof b.label, "%c %s%s", 'A' + index, b.stem.c_str(), with.c_str());
+}
+
+// The ALL DATA dumps and program cards in `dir`, factory M1preld.syx first, then in the order they arrived (file time), so a song's
+// bank letter stays the same; those already loaded (same bytes) left out.
+struct Dump { std::string name; uint32_t crc; std::vector<uint8_t> data; bool programsOnly; };
+std::vector<Dump> dumps(const std::string& dir, std::string& refused, bool& any) {
+    std::vector<std::filesystem::path> syx;
+    for (const auto& p : studio::rom::files(dir))
+        if (studio::rom::lower(p.extension().u8string()) == ".syx" || peek_card(p) == CardKind::Program) syx.push_back(p);
+    by_age(syx);
+    std::stable_partition(syx.begin(), syx.end(), [](const auto& p) {
+        return studio::rom::lower(p.filename().u8string()) == "m1preld.syx";
     });
     std::vector<Dump> out;
     const int have = gBankCount.load(std::memory_order_relaxed);
@@ -188,49 +349,57 @@ std::vector<Dump> dumps(const std::string& dir, std::string& refused, bool& any)
         if (!studio::rom::read(p, d, 9, 1 << 20)) { refused += " " + p.filename().u8string(); continue; }
         const uint32_t c = crc32(d);
         bool loaded = false, twice = false;
-        for (int k = 0; k < have; ++k) loaded = loaded || gBanks[k]->crc == c;
+        for (int k = 0; k < have; ++k) loaded = loaded || gBanks[k].load(std::memory_order_relaxed)->crc == c;
         for (const Dump& o : out) twice = twice || o.crc == c;
         any = any || loaded;
         if (loaded || twice) continue;
-        std::vector<uint8_t> u = all_data(d);
+        std::vector<uint8_t> u = card_kind(d.data(), d.size()) == CardKind::Program ? read_program_card(d) : all_data(d);
+        const bool programsOnly = u.empty();
+        if (programsOnly) u = all_programs(d);
         if (u.empty()) { refused += " " + p.filename().u8string(); continue; }
-        any = true;
-        out.push_back({p.stem().u8string(), c, std::move(u)});
+        any = any || !programsOnly;   // the set needs one dump with drum kits
+        out.push_back({p.stem().u8string(), c, std::move(u), programsOnly});
     }
     return out;
 }
 
-// Publishes the dumps as banks after those there, each over `base` (the ROM tables). Returns the banks' list.
-std::string add_banks(const m1::RomTables& base, std::vector<Dump>& ds, std::string& full) {
+// Publishes the dumps as banks after those there, and again any bank whose sound card changed. Returns the banks' list.
+std::string add_banks(std::vector<Dump>& ds, std::string& full) {
     int count = gBankCount.load(std::memory_order_relaxed);
+    for (int k = 0; k < count; ++k) {
+        const BankData* old = gBanks[k].load(std::memory_order_relaxed);
+        const LoadedCard* card = card_for(old->stem);
+        if (card == old->card) continue;
+        auto b = std::make_unique<BankData>(*old);
+        finish_bank(*b, k, card);
+        gBanks[k].store(b.release(), std::memory_order_release);
+    }
     for (Dump& d : ds) {
         if (count >= kMaxBanks) { full += " " + d.name; continue; }
         auto b = std::make_unique<BankData>();
         b->crc = d.crc;
         std::memcpy(b->global, d.data.data(), 21);
         std::memcpy(b->kits, d.data.data() + 21, sizeof b->kits);
+        if (d.programsOnly) {   // it plays with the kits and global the synth already has, as on the M1: bank A's
+            const BankData* a = gBanks[0].load(std::memory_order_relaxed);
+            const auto full0 = std::find_if(ds.begin(), ds.end(), [](const Dump& o) { return !o.programsOnly; });
+            if (a) {
+                std::memcpy(b->global, a->global, sizeof b->global);
+                std::memcpy(b->kits, a->kits, sizeof b->kits);
+            } else if (full0 != ds.end()) {
+                std::memcpy(b->global, full0->data.data(), 21);
+                std::memcpy(b->kits, full0->data.data() + 21, sizeof b->kits);
+            }
+        }
         std::memcpy(b->combis, d.data.data() + 861, sizeof b->combis);
         std::memcpy(b->programs, d.data.data() + 13261, sizeof b->programs);
-        for (int i = 0; i < 100; ++i) {   // bytes 0-9 of each program: its name, ASCII (0 and other controls: a space)
-            char name[11] = {};
-            for (int k = 0; k < 10; ++k) {
-                const uint8_t ch = b->programs[143 * i + k];
-                name[k] = ch >= 32 && ch < 127 ? static_cast<char>(ch) : ' ';
-            }
-            for (int k = 9; k >= 0 && name[k] == ' '; --k) name[k] = 0;
-            std::snprintf(b->names[i], sizeof b->names[i], "%02d %s", i, name);
-        }
-        std::snprintf(b->label, sizeof b->label, "%c %s", 'A' + count, d.name.c_str());
-        b->rom = base;
-        b->rom.programs = b->programs;
-        b->rom.combis = b->combis;
-        b->rom.kits = b->kits;
-        b->rom.global = b->global;
-        gBanks[count] = b.release();
+        b->stem = d.name;
+        finish_bank(*b, count, card_for(d.name));
+        gBanks[count].store(b.release(), std::memory_order_relaxed);
         gBankCount.store(++count, std::memory_order_release);
     }
     std::string list;
-    for (int k = 0; k < count; ++k) list += std::string(k ? ", " : " (") + gBanks[k]->label + (k + 1 == count ? ")" : "");
+    for (int k = 0; k < count; ++k) list += std::string(k ? ", " : " (") + gBanks[k].load(std::memory_order_relaxed)->label + (k + 1 == count ? ")" : "");
     return std::to_string(count) + (count == 1 ? " bank" : " banks") + list;
 }
 
@@ -324,7 +493,7 @@ bool load(const std::string& dir, studio::RomReport& rep) {
     std::lock_guard<std::mutex> lock(gLoad);
     rep = {};
     for (const char* n : {"IC36.bin", "IC37.bin", "IC38.bin", "IC39.bin", "IC40.bin", "IC41.bin", "IC42.bin", "IC43.bin",
-                          "IC30.bin (or IC20 / IC26)", "OS Rev 19: two 64 KB halves (IC32 + IC23)", "ALL DATA dump (*.syx)"})
+                          "IC30.bin (or IC20 / IC26)", "OS Rev 19: two 64 KB halves (IC32 + IC23)", "ALL DATA dump (*.syx) or program card"})
         rep.files.push_back({n, false});
     auto s = std::make_unique<Set>();
     load_pcm(*s, dir, rep);
@@ -334,11 +503,13 @@ bool load(const std::string& dir, studio::RomReport& rep) {
     bool any = false;
     std::vector<Dump> ds = dumps(dir, refused, any);
     rep.files[10].found = any;
-    if (const m1::RomTables* t = gTables.load(std::memory_order_acquire)) {   // playing already: only new banks
+    if (gTables.load(std::memory_order_acquire)) {   // playing already: only new banks
         if (rep.error.empty()) rep.error = studio::rom::missing(rep);
-        rep.files[10].name += ": " + add_banks(*t, ds, full);
-        if (!refused.empty()) rep.files[10].name += "; not M1 ALL DATA dumps:" + refused;
+        const std::string cards = load_cards(dir);
+        rep.files[10].name += ": " + add_banks(ds, full);
+        if (!refused.empty()) rep.files[10].name += "; not M1 ALL DATA dumps or program cards:" + refused;
         if (!full.empty()) rep.files[10].name += "; no room past bank P:" + full;
+        if (!cards.empty()) rep.files.push_back({cards, true});
         return true;
     }
     if (rep.error.empty()) rep.error = studio::rom::missing(rep);
@@ -373,12 +544,15 @@ bool load(const std::string& dir, studio::RomReport& rep) {
     t.scale = s->scale;
     s->os.clear();
     s->os.shrink_to_fit();
-    rep.files[10].name += ": " + add_banks(t, ds, full);
-    if (!refused.empty()) rep.files[10].name += "; not M1 ALL DATA dumps:" + refused;
+    gBase = &t;
+    const std::string cards = load_cards(dir);
+    rep.files[10].name += ": " + add_banks(ds, full);
+    if (!refused.empty()) rep.files[10].name += "; not M1 ALL DATA dumps or program cards:" + refused;
     if (!full.empty()) rep.files[10].name += "; no room past bank P:" + full;
-    // shortcut: a loaded set and its banks live until the Lab quits (voices may hold them); never unloaded.
+    if (!cards.empty()) rep.files.push_back({cards, true});   // optional: never "missing"
+    // shortcut: a loaded set, its banks and its sound cards live until the Lab quits (voices may hold them); never unloaded.
     s.release();
-    gTables.store(&gBanks[0]->rom, std::memory_order_release);   // after bank A: a voice always finds one
+    gTables.store(&gBanks[0].load(std::memory_order_relaxed)->rom, std::memory_order_release);   // after bank A: a voice always finds one
     return true;
 }
 
@@ -441,12 +615,20 @@ double bench() {
 }
 
 // LOAD ROMS: the files the loaders above would use, by the same rules (names and sizes for the PCM and coefficient
-// chips, content for the OS halves and the preload dump).
+// chips, content for the OS halves, the dumps and the cards).
 void recognise(const std::vector<studio::RomCandidate>& files, std::vector<char>& keep) {
     std::vector<size_t> halves;
     for (size_t i = 0; i < files.size(); ++i) {
         const std::string n = studio::rom::lower(files[i].name);
         const size_t sz = files[i].data.size();
+        const CardKind card = card_kind(files[i].data.data(), sz);
+        if (card != CardKind::None) {   // whatever its name
+            Card c;
+            std::string why;
+            if (card == CardKind::Sound ? read_sound_card(files[i].data, c, why) : !read_program_card(files[i].data).empty())
+                keep[i] = 1;
+            continue;
+        }
         const bool bin = n.size() > 4 && n.compare(n.size() - 4, 4, ".bin") == 0;
         if (bin && sz == 0x80000) {
             for (int k = 36; k <= 43; ++k) if (n == "ic" + std::to_string(k) + ".bin") keep[i] = 1;
@@ -454,7 +636,7 @@ void recognise(const std::vector<studio::RomCandidate>& files, std::vector<char>
             if (n == "ic30.bin" || n == "ic26.bin" || n == "ic20.bin") { if (coef_ok(files[i].data)) keep[i] = 1; }
             else halves.push_back(i);
         } else if (n.size() > 4 && n.compare(n.size() - 4, 4, ".syx") == 0 && sz >= 9 && sz <= (1u << 20)) {
-            if (!all_data(files[i].data).empty()) keep[i] = 1;
+            if (!all_data(files[i].data).empty() || !all_programs(files[i].data).empty()) keep[i] = 1;
         }
     }
     std::vector<uint8_t> img;
@@ -467,7 +649,7 @@ void recognise(const std::vector<studio::RomCandidate>& files, std::vector<char>
 
 const m1::RomTables* tables() { return gTables.load(std::memory_order_acquire); }
 int bank_count() { return gBankCount.load(std::memory_order_acquire); }
-const Bank* bank(int i) { return i >= 0 && i < bank_count() ? gBanks[i] : nullptr; }
+const Bank* bank(int i) { return i >= 0 && i < bank_count() ? gBanks[i].load(std::memory_order_acquire) : nullptr; }
 const studio::RomSpec kRom = {"M1", &load, &ready, &bench, &recognise};
 
 }  // namespace tw_synth_pico_m1

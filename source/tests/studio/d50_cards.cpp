@@ -180,6 +180,28 @@ int main(int argc, char** argv) {
         kRom.load(argv[1], rep);
         ok(bank_count() == n, "the same card again adds nothing");
         fs::remove(dir / "made-up copy.bin");
+        Bytes one = {0xF0, 0x41, 0, 0x14, 0x12, 0, 0, 0};   // one patch, as the D-50 sends its edit buffer
+        one.insert(one.end(), card.begin() + 0x40, card.begin() + 0x40 + 448);
+        int sum = 0;
+        for (size_t i = 5; i < one.size(); ++i) sum += one[i];
+        one.push_back(static_cast<uint8_t>((128 - sum % 128) % 128));
+        one.push_back(0xF7);
+        write(dir / "one.syx", one);
+        kRom.load(argv[1], rep);
+        ok(bank_count() == n + 1 && bank(n)->patches.size() == 1, "a single-patch dump is a bank of one");
+        const size_t head = one.size();
+        one.insert(one.end(), one.begin(), one.begin() + static_cast<std::ptrdiff_t>(head));
+        one[head + 20] ^= 1;
+        write(dir / "one.syx", one);
+        kRom.load(argv[1], rep);
+        ok(bank_count() == n + 1, "a dump that lost a patch to a wrong checksum is refused");
+        one.resize(head);
+        one[8 + 384 + 30] += 40;   // reverb type past 31, checksum put right
+        one[head - 2] = static_cast<uint8_t>((one[head - 2] + 128 - 40) % 128);
+        write(dir / "one.syx", one);
+        kRom.load(argv[1], rep);
+        ok(bank_count() == n + 2 && bank(n + 1)->patches[0].reverb.type == 31, "a value out of range is clamped");
+        fs::remove(dir / "one.syx");
         fs::remove(dir / "cut.bin");
         fs::remove(dir / "made-up.bin");
         // Bank A's patches with bank A's own reverb types, as a card would hold them: the two reverbs side by side.

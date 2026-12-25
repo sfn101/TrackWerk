@@ -807,6 +807,7 @@ int main(int argc, char** argv) {
                                                              0xFF6A3A00, 0xFF005060, 0xFF701070, 0xFF303090, 0xFF5A1010};
                     if (pal < 0) std::copy(kOther, kOther + LOOK_COLORS, s.settings.lookColors[look]);
                     s.settings.lookSide[look] = side;
+                    s.settings.lookReverse = look == 3 && side == 1;   // POCKET with the sidebar left: REVERSE COLOURS as well
                     s.theme = theme_from_look(make_look(s.settings), s.theme.visualizerType);
                     s.waveform = wave.data();
                     s.settings.keyBar = true;

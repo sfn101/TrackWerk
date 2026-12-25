@@ -169,6 +169,7 @@ DxLook PocketTheme::body_look(const DxLook& l) const {
         b.pal.label = PocketPen::mix(base, glow, .72f);
         b.pal.panel = PocketPen::mix(base, glow, .16f);
         b.pal.empty = PocketPen::mix(base, glow, .35f);
+        for (float t = .76f; t < 1.f && contrast_ratio(b.pal.label, b.pal.panel) < 3.2f; t += .04f) b.pal.label = PocketPen::mix(base, glow, t);
         return b;
     }
     const Argb away = contrast_ratio(base, 0xFFFFFFFFu) > 4.5f ? 0xFFFFFFFFu : 0xFF10131Au;

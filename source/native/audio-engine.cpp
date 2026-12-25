@@ -750,6 +750,10 @@ void AudioEngine::scheduleMasterVolume(int64_t targetFrame, float volume) {
     paramUpdateQueue.schedule({ targetFrame, -1, 0, volume, PARAM_UPDATE_MASTER_VOL, 0.0f });
 }
 
+void AudioEngine::scheduleTempo(int64_t targetFrame, int bpm) {
+    paramUpdateQueue.schedule({ targetFrame, -1, ++tempoScheduled, static_cast<float>(bpm), PARAM_UPDATE_TEMPO, 0.0f });
+}
+
 void AudioEngine::scheduleDelayTime(int64_t targetFrame, float time) {
     paramUpdateQueue.schedule({ targetFrame, -1, 0, time, PARAM_UPDATE_DELAY_TIME, 0.0f });
 }
@@ -891,7 +895,9 @@ void AudioEngine::initVoiceModSlots(IAudioVoice& voice, int sampleId, int64_t cu
         VoiceModSlot& dst = voice.voiceMods[m];
         dst.type = src.type;
         dst.dest = src.dest;
-        dst.amount = src.amount;
+        dst.amount = dst.baseAmount = src.amount;
+        dst.held = false;
+        dst.age = 0;
         dst.attackSamples = src.attackSamples;
         dst.holdSamples = src.holdSamples;
         dst.decaySamples = src.decaySamples;
@@ -1018,6 +1024,7 @@ void AudioEngine::applyBusSettings() {
     if (due(BUS_REVERB_CHAR))   reverbSend.setCharacter(s.reverbPre, s.reverbWidth, s.reverbMod);
     if (due(BUS_REVERB_INEQ))   applyEqPresetToModule(reverbSend.inputEq, s.reverbInputEq);
     if (due(BUS_DELAY_TIME)) {
+        delayHeldByCommand = false;
         if (s.delaySync) delaySend.setTimeSync(s.delayTime, s.delayBpm);
         else             delaySend.setTimeFree(s.delayTime);
     }

@@ -328,6 +328,7 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
                               sampleRate, note.startPointOverride, note.endPointOverride,
                               note.tableId, effectiveTicRates, note.noteOctave, note.notePitch, startRows);
             studioVoices[v].start(liveStudioCode(note.sampleId));
+            if (studioVoices[v].active()) voices[v].ownLoopMode = -1;
             studioVoices[v].set_note_index(lyricNotes[note.sampleId&255]++);
             // note.volume is the velocity curve, (v/127)^2. A synth that sets its level from velocity itself (as the
             // hardware it copies) gets the velocity, and the voice's level drops that curve so it isn't applied twice.
@@ -770,7 +771,11 @@ void AudioEngine::applyParamUpdate(const ScheduledParamUpdate& upd, BlockMix& b)
                 }
                 break;
             }
-            forEachTrackVoice(upd.trackId, [&](auto& v) { applyVoiceCc(v, upd.sourceId, upd.value, sampleRate); });
+            const float perTic = songcore::frames_per_tic_f(currentTempo.load(std::memory_order_relaxed), (int)sampleRate);
+            forEachTrackVoice(upd.trackId, [&](auto& v) {
+                if (!voiceNoteCommand(v, upd.sourceId, filterByteOf(upd.value), perTic, sampleRate))
+                    applyVoiceCc(v, upd.sourceId, upd.value, sampleRate);
+            });
             break;
         }
         case PARAM_UPDATE_REVERSE: {              // BCK — playback direction (sampler only)
@@ -838,8 +843,18 @@ void AudioEngine::applyParamUpdate(const ScheduledParamUpdate& upd, BlockMix& b)
             masterVolSongMove = true;
             break;
         }
+        case PARAM_UPDATE_TEMPO: {                // TPO (global)
+            // One taken back is still queued behind the one that replaced it: only a newer one counts.
+            if (upd.sourceId <= tempoApplied) break;
+            tempoApplied = upd.sourceId;
+            setTempo(static_cast<int>(upd.value));
+            if (busLive.delaySync && !delayHeldByCommand)
+                delaySend.setTimeSync(busLive.delayTime, upd.value);
+            break;
+        }
         case PARAM_UPDATE_DELAY_TIME: {           // TIM — the delay's echo time (global)
             delaySend.setTimeFree(filterByteOf(upd.value));
+            delayHeldByCommand = true;
             break;
         }
         // An instrument was edited: every voice sounding on it re-reads what a trigger copied.
@@ -876,7 +891,7 @@ void AudioEngine::applyParamUpdate(const ScheduledParamUpdate& upd, BlockMix& b)
                     const int previous=duration(dst.attackSamples,dst.holdSamples,dst.decaySamples,dst.releaseSamples);
                     const int next=duration(source.attackSamples,source.holdSamples,source.decaySamples,source.releaseSamples);
                     if(same&&previous>0&&next>0)dst.stageCounter=static_cast<int>(std::min(2147483647.,double(dst.stageCounter)*next/previous));
-                    dst.type=source.type;dst.dest=source.dest;dst.amount=source.amount;dst.effectiveAmt=source.amount;
+                    dst.type=source.type;dst.dest=source.dest;dst.amount=dst.baseAmount=source.amount;dst.effectiveAmt=source.amount;
                     dst.attackSamples=source.attackSamples;dst.holdSamples=source.holdSamples;dst.decaySamples=source.decaySamples;
                     dst.sustainLevel=source.sustainLevel;dst.releaseSamples=source.releaseSamples;
                     dst.lfoHz=source.lfoHz;dst.oscShape=source.oscShape;dst.lfoTrigMode=source.lfoTrigMode;

@@ -241,6 +241,7 @@ class InputDispatcher {
     GestureResult help_layer(Gesture) { return GestureResult::TAKEN; }
     // START: play/stop; what it plays depends on the screen.
     void on_start();
+    void say_tempo_from_song(int row);
 
     // LIVE on SONG: L+START queues the cursor row as one scene, R+START silences the cursor's channel.
     // Below SONG, R+START plays the song from the row you came through; L+START does nothing.

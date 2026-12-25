@@ -215,6 +215,10 @@ With the side panel on the left, the navigation map is at the top and the rest f
 **Navigation map** — a miniature 5×5 grid showing your position in the screen layout. Only the main row
 and your current column are drawn; on arrival the screen's full name shows for a moment.
 
+In the new look the map sits at the foot of the side panel: **S C P I T** in one line, with the two screens above
+and the two below the one you are in. The line under a name says where you are. A small arrow at an end of the
+line means a screen is hidden that way (VISUALIZER, left of SONG): go there and the line slides along.
+
 **Status line** — brief messages (e.g., `SAVED`, `RESAMPLED TO INST 0C`) that auto-dismiss after a few seconds.
 
 ### How screens are laid out
@@ -778,7 +782,7 @@ cursor or edit something else.
 
 Each FX slot has two parts: **type** (3-letter code) and **value** (2-digit hex). Use A+LEFT/RIGHT on the type to step through the available effects one at a time, or A+UP/DOWN to open the effect picker. A on an empty type inserts the effect you entered last, with its value. Effects are listed in §23.
 
-The picker groups the commands by what they act on — **SEQUENCE**, **INSTRUMENT**, **GLOBAL** and **MIDI** — and keeps one group open at a time. A closed group shows `→` after its name, the open one `↓`. Move past the last row of a group and the next one opens; every group starts with `---`, which clears the slot. Keep holding A while you look — the description above the grid follows the cursor — and release A on the command you want.
+The picker groups the commands by what they act on — **SEQUENCE**, **INSTRUMENT**, **NOTE + MODS**, **GLOBAL** and **MIDI** — and keeps one group open at a time. A closed group shows `→` after its name, the open one `↓`. Move past the last row of a group and the next one opens; every group starts with `---`, which clears the slot. Keep holding A while you look — the description above the grid follows the cursor — and release A on the command you want.
 
 > [!WARNING]
 > Some effects (**ARP**, **RPT**, **PBN**, **PVB**, **PVX**) **persist across steps that have no note** — they keep running on empty rows. They are cancelled by: a new note on the same track, any effect in the same FX column, setting the effect to `00`, or **KIL**.
@@ -1898,7 +1902,7 @@ Navigate here: **R+UP** from SONG or CHAIN.
 | Parameter | Description |
 |---|---|
 | NAME | Project name. A opens the keyboard overlay to type it. |
-| TEMPO | BPM. |
+| TEMPO | BPM. TPO in a phrase changes the tempo while playing; this row keeps the song's own. |
 | TEMPO — TAP | Press RIGHT from the tempo value to reach **TAP**, then press A in time with the tempo you want and the number follows your taps. The first tap starts the count and each one after it refines the reading, so tap at least twice. Leave it alone for three seconds and the next press starts a fresh count. |
 | TRANSPOSE | Global semitone offset applied to all tracks. |
 | LIMITER | The master limiter that keeps the mix from clipping, chosen per song with A+LEFT/RIGHT. **CLEAN** looks 1.5 ms ahead, so loud bass and kicks stay clean; it moves both sides together, so the stereo image never shifts, and below its ceiling (−0.3 dB) it changes nothing. **CLASSIC** is the original limiter: it turns the mix down a little and adds a slight warm colour. New songs start on CLEAN; songs made before this setting existed open on CLASSIC and sound exactly as before. CLEAN's 1.5 ms is included in SETTINGS > LATENCY and in MIDI OFFSET AUTO, and exported files are lined up so they carry no extra delay. A CLEAN song can't be opened by older TrackWerk versions (they show `UPDATE TO OPEN`); switch it to CLASSIC to share it with them. |
@@ -2810,6 +2814,172 @@ A `TIM` under `AUS`/`AUF` is a long tape swoop; a single `TIM` is a shorter one.
 
 It also works on a **table** row, where it fires once per tick — that is where the fastest and finest
 bends are written.
+
+---
+
+### TPO `XX` — Song Tempo
+
+Sets the tempo of the whole song from this row on: `XX` is the BPM in hex, so `TPO 5A` is 90 and `TPO 78`
+is 120. `TPO 00` goes back to the song's own TEMPO. The slowest is 20 BPM (`14`), the fastest 255 (`FF`).
+
+- Every track follows, until the next `TPO`, or until playback stops. Two on the same row: the
+  highest-numbered track's plays.
+- While one is in force the right bar shows its tempo with a `~` in front. The PROJECT screen's TEMPO row
+  is never changed.
+- Two `TPO` with `AUS`/`AUF` slow down or speed up in between, one tempo per row.
+- Everything on the tempo follows: grooves, repeats, tables, tempo-synced delay and MIDI clock out. Exports, stems and
+  the MIDI file play the same tempos.
+- Playing from the middle of the song starts at the song's TEMPO, not at an earlier `TPO` (the status
+  line says `TEMPO FROM SONG ROW`).
+- When SYNC IN follows another device's clock, that clock leads and `TPO` waits.
+- It works in a phrase, and does nothing in a table. `CHA` and `RND` do not act on it; `NTH` and `PRB` do.
+
+---
+
+### RNN `XY` — Random Note
+
+Plays a random note up to `Y` away from the row's own note, drawn again on every pass of the phrase.
+
+- `X` = `0`: any semitone. `RNN 05` is up to 5 semitones either way
+- `X` = `1`: only notes of the track's scale. `RNN 1C` is anywhere within an octave, in the scale
+- `X` = `2`: octaves only, `Y` counting octaves. `RNN 21` is the note, an octave under or an octave over
+
+As with `PRB`, an export plays the same notes every time. It acts before `CHA` and `RND`, and does
+nothing on a row without a note.
+
+---
+
+### RNS `XY` — Random Slice
+
+Plays a random slice from `X` to `Y` of a sliced sample: `RNS 03` is slice 0, 1, 2 or 3. Drawn on every
+pass, and used in place of an `SLI` on the same row. It reaches slices `0` to `F`.
+
+---
+
+### EUC `XY` — Euclidean Roll
+
+Spreads `X` hits as evenly as they go over `Y`+1 rows and plays the last note on each, round and round.
+
+```
+    00    C-2 00  EUC 37   ← 3 hits in 8 rows: 0, 3, 6, then 8, 11, 14 …
+```
+
+`EUC 37` is the tresillo, `EUC 57` the cinquillo, `EUC 3F` three over a whole phrase. It goes on into the
+next phrase, until a new note, an OFF, a `KIL` or `EUC 00`. While a `RPT` or an `ARP` is running, that one
+plays and the hits stay silent.
+
+---
+
+### REP `XX` — Repeat Down the Column · RTO `XX` — Where It Stops
+
+`REP` takes the command to its left and repeats it on every empty row below in `REP`'s own column, moving its
+value each time by `XX`: `81` adds 1, `90` adds 10, `7F` takes 1 away, `80` repeats it unchanged. It ends at
+the next command in that column, or at the end of the phrase.
+
+`RTO` on the same row is the value it stops at and holds. Without one it holds at `00` or at the command's
+highest value.
+
+```
+    00    C-4 00  PAN 40  REP 90  RTO 80   ← pan 40
+    01    C-4 00  ---                      ← pan 50
+    02    C-4 00  ---                      ← pan 60 … held at 80 from row 04
+```
+
+`REP` in FX1 has nothing to its left and does nothing. `NTH`, `PRB`, `AUS`, `AUF` and `REP` itself are not
+repeated.
+
+---
+
+### SPD `XX` — Track Speed
+
+This track runs at another speed: `01` half, `02` normal, `04` double. It stays until the next `SPD` or
+until playback stops. The other tracks and the tempo do not change. Any other value is read as the nearest.
+
+---
+
+### GGR `XX` — Groove, Every Track
+
+`GRV` for all tracks at once: every track uses groove `XX` from this row on. A `GRV` on the same row
+wins for its own track.
+
+---
+
+### SNG `XX` — Song Jump
+
+When this phrase ends, the song goes somewhere other than the next row: `81` skips one row, `82` two, `7F`
+plays this row again, `7E` goes back one row. `80` is the next row, as without it. Past either end of the
+song it stops at the first or last row.
+
+- All tracks jump together, at the end of the phrase that holds the `SNG`; longer phrases are cut there.
+- A blank song row goes on to the next one with something in it.
+- With `NTH` or `PRB` on its row it jumps on some passes only: `SNG 7E` with `NTH 12` plays two rows twice.
+- It works in SONG playback and in exports, not in PHRASE, CHAIN or LIVE. An export ends at a jump that
+  would go round for ever.
+
+`REP`, `SPD`, `SNG` and the other commands from `RNN` down to here work in a phrase and do nothing in a table.
+The exported MIDI file has none of them.
+
+---
+
+### VSL `XX` — Volume Slide
+
+Moves the note's volume a little on every tick: `81` to `FF` up, `7F` down to `00` down. `VSL 7C` takes 4
+away each tick, so a full note is silent after 64 ticks, a little over five rows. It goes on through the
+rows below until a new note, a `VOL`, or `VSL 80`, and stops by itself at silence and at full.
+
+In a table it moves the table's own volume, until `VSL 80` or the table's next `VOL`.
+
+---
+
+### EAT · EDC · ESU · ERL `XX` — Envelope of This Note
+
+The attack, decay, sustain and release of the instrument's volume envelope (the MOD whose DEST is VOL), for
+this note only. Attack, decay and release are in ticks, sustain is a level, as on the MODS screen.
+
+- `EAT 18` fades this note in over two rows; `ERL 30` with an `OFF` lets it ring for four
+- An instrument with no volume MOD gets an ADSR for this note, in a free MOD. With all four MODs in use
+  nothing happens
+- AHD and DRUM MODs have no sustain or release, so `ESU` and `ERL` do nothing on them
+
+---
+
+### MRT `XX` — Restart MODs · MKL `XX` — Hold MODs
+
+`MRT` starts the chosen MODs again without a new note. `MKL` holds them at zero until the next note or an
+`MRT`. Add up the MODs you want: MOD 1 is `01`, MOD 2 `02`, MOD 3 `04`, MOD 4 `08`, all four `0F`.
+
+`MKL` on a volume envelope with AMT `FF` silences the note. `MRT` leaves an envelope alone once the note is
+releasing.
+
+---
+
+### SEN `XX` — Sample End · SLP `XX` — Loop Mode
+
+For this note only, on sample instruments:
+
+- `SEN` moves the end of the sample, as the instrument's END does: `SEN 80` plays the first half
+- `SLP 00` is the instrument's own loop mode, `01` one-shot, `02` loop, `03` ping-pong
+
+---
+
+### M1A – M4A `XX` — MOD Amount
+
+Adds to the AMT of MOD 1 to 4 for this note: `90` is 16 more, `70` is 16 less, `80` is the MOD's own AMT.
+`M5A` to `M8A` are kept for MODs 5 to 8, which don't exist yet; they do nothing.
+
+`VSL` and the commands from `EAT` to here work in a phrase and in a table, and stay with the note through
+`RPT`, `ARP` and `EUC`.
+
+---
+
+### Not Added, Use This Instead
+
+Two commands other trackers have:
+
+| Theirs | Here |
+|---|---|
+| Note off after some ticks (NOF) | An `OFF` note, with `LAT XX` on the same row to delay it by ticks |
+| Sample speed (SSP) | `PIT` and `FIN`: on a sample, speed is pitch. Half speed is `PIT F4`, double is `PIT 0C` |
 
 ---
 
@@ -3978,6 +4148,23 @@ Open with **A** on an EQ cell.
 | TIM | Delay Time | `XX` | The delay's echo time (00–FF = 0–2 s), from any track; the repeats bend in pitch as it moves. Replaces the DELAY screen's time, **persists**, restored on stop |
 | AUS | Automation Start | `XX` = curve | Fades the automatable effect to its LEFT (00=ease-in 80=linear FF=ease-out) |
 | AUF | Automation Finish | `XX` | Destination value; a later step, may be a later phrase of the same chain |
+| TPO | Tempo | `XX` | The song's tempo from this row, for every track. Phrase only |
+| RNN | Random Note | `XY` | A random note within `Y` of this one (X: 0=semitones 1=in scale 2=octaves). Phrase only |
+| RNS | Random Slice | `XY` | A random slice from `X` to `Y`. Phrase only |
+| EUC | Euclidean Roll | `XY` | `X` hits spread over `Y`+1 rows, until a new note, OFF, KIL or `EUC 00`. Phrase only |
+| REP | Repeat Previous | `XX` signed | Repeats the FX on its left on the rows below, changed by `XX` each row (80=same). Phrase only |
+| RTO | Repeat Limit | `XX` | The value REP stops at. Phrase only |
+| SPD | Track Speed | `0X` | 01=half 02=normal 04=double, **persists**, resets on stop. Phrase only |
+| GGR | Groove, Every Track | `XX` | GRV for all tracks. Phrase only |
+| SNG | Song Jump | `XX` signed | At the phrase's end the song skips or goes back rows (80=next row). SONG and exports only |
+| VSL | Volume Slide | `XX` signed | Volume change per tick (80=stop), until a new note or VOL |
+| EAT, EDC, ERL | Attack, Decay, Release | `XX` ticks | The volume envelope's, for this note |
+| ESU | Sustain | `XX` | The volume envelope's level, for this note |
+| MRT | Restart MODs | mask | MOD 1=01 2=02 3=04 4=08, added up |
+| MKL | Hold MODs | mask | The same MODs at zero until the next note or MRT |
+| SEN | Sample End | `XX` | This note's sample end (80=half) |
+| SLP | Loop Mode | `0X` | This note's: 00=instrument 01=one-shot 02=loop 03=ping-pong |
+| M1A–M4A | MOD Amount | `XX` signed | Added to that MOD's AMT for this note (80=no change); M5A–M8A do nothing yet |
 | CUT | Filter Cutoff | `XX` | This note's filter cutoff (20 Hz–20 kHz, log). Needs a FILTER TYPE on the instrument |
 | RES | Filter Resonance | `XX` | This note's filter resonance. Needs a FILTER TYPE on the instrument |
 | LPF | Low-Pass On | `XX` | Switches a low-pass on for this note at cutoff `XX` |

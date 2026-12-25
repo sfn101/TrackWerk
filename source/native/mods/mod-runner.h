@@ -49,6 +49,7 @@ inline void runModMatrix(IAudioVoice& voice, int numFrames, float sr) {
 
     for (int m = 0; m < 4; m++) {
         VoiceModSlot& mod = voice.voiceMods[m];
+        if (mod.age < (1 << 30)) mod.age += numFrames;
         if (mod.type == 0 || mod.stage == 0) continue;
 
         float rMult = fmaxf(0.01f, mod.effectiveRateMult);
@@ -63,7 +64,8 @@ inline void runModMatrix(IAudioVoice& voice, int numFrames, float sr) {
             mod.envValue = mod.amount;   // SCALAR: a constant
         }
 
-        voice.modSourceValues[sourceOf(mod, m)] = mod.envValue;
+        // Its level only: a held envelope still reaches its end, so the note does too.
+        voice.modSourceValues[sourceOf(mod, m)] = mod.held ? (mod.envValue = 0.0f) : mod.envValue;
     }
 
     // Up to 4 slot routes, rebuilt every block (mod-to-mod moves the amounts), plus 4 fixed ones.

@@ -18,7 +18,7 @@ namespace pt::ui {
 namespace {
 
 using M = SampleEditorModule;
-constexpr int CELL_H = 26, CELLS_TOP = 316, HINT_Y = 449;
+constexpr int CELL_H = 26;
 
 // The wave's place on screen and the frames it shows.
 struct Wave {
@@ -91,16 +91,21 @@ void draw_wave(const Dx& d, const SampleEditorState& s, const Wave& v, Argb colo
         if (none) dx_label(d, "CHOOSE LOAD ON THE FILE PAGE", v.x, mid + 6, v.w, 20, d.l.label_ink(), 1);
     }
     const Argb quiet = premium::mix(colour, ground, .35f), bright = contrast_ratio(colour, premium::mix(colour, ground, .8f)) >= 2.f ? colour : ink;
-    const float scale = v.h / 2.f * static_cast<float>(1 << std::clamp(s.waveformGain, 0, 3));
-    for (int i = 0, last = mid; i < bins; ++i) {
+    const float scale = (v.h / 2.f - 6) * static_cast<float>(1 << std::clamp(s.waveformGain, 0, 3));
+    const bool close = v.len <= bins;   // closer than a frame a pixel: a joined line, else thin bars
+    for (int px = 0, last = mid; bins > 0 && px < v.w; px += close ? 1 : 2) {
+        const int from = px * bins / v.w, to = std::clamp((px + 2) * bins / v.w, from + 1, bins);
+        float low = 1.f, high = -1.f;
+        for (int i = from; i < (close ? from + 1 : to); ++i) {
+            low = std::min(low, s.waveformData[static_cast<size_t>(i) * 2]);
+            high = std::max(high, s.waveformData[static_cast<size_t>(i) * 2 + 1]);
+        }
         const auto y_of = [&](float value) { return std::clamp(mid - static_cast<int>(value * scale), v.y, v.y + v.h); };
-        const int x = v.x + i * v.w / bins, w = std::max(1, v.x + (i + 1) * v.w / bins - x);
-        const int top = y_of(s.waveformData[static_cast<size_t>(i) * 2 + 1]), bottom = y_of(s.waveformData[static_cast<size_t>(i) * 2]);
-        const int64_t frame = v.start + i * v.len / bins;
+        const int top = y_of(high), bottom = y_of(low);
+        const int64_t frame = v.start + from * v.len / bins;
         const bool in = std::any_of(lit.begin(), lit.end(), [&](const auto& r) { return frame >= r.first && frame < r.second; });
-        c.fill_rect(x, top, w, std::max(1, bottom - top), in ? bright : quiet);
-        // Closer than a frame a pixel: join the steps.
-        if (v.len <= bins && i > 0) c.fill_rect(x, std::min(last, top), 1, std::abs(last - top) + 1, in ? bright : quiet);
+        c.fill_rect(v.x + px, top, 1, std::max(1, bottom - top), in ? bright : quiet);
+        if (close && px > 0) c.fill_rect(v.x + px, std::min(last, top), 1, std::abs(last - top) + 1, in ? bright : quiet);
         last = top;
     }
     if (s.totalFrames <= 0) return;
@@ -189,6 +194,8 @@ void draw_row(const Dx& d, const SampleEditorState& s, const std::vector<M::Cell
     std::vector<int> need;
     for (const auto& cell : cells) {
         texts.push_back(M::cell_text(cell, s));
+        if (d.l.kind == ThemeKind::LINE && cell.row == 12 && cell.col == 1) texts.back().label = "REMOVE";      // its wide letters
+        if (d.l.kind == ThemeKind::LINE && cell.row == 11 && cell.col == 2) texts.back().label = "CLEAR ALL";
         const auto& t = texts.back();
         const bool number = !t.button && t.value.size() <= 4;
         need.push_back(t.button ? d.width(t.label) + 8 : d.width(t.label) + 14 + d.width(t.value, number ? 18 : 12));
@@ -206,8 +213,8 @@ void draw_row(const Dx& d, const SampleEditorState& s, const std::vector<M::Cell
         const int cw = n == 1 && !t.button && !four ? w : equal ? (w + gap) / columns - gap : std::min(need[static_cast<size_t>(i)] + spare, x + w - cx);
         const bool on = cell.row >= 0 && s.cursorRow == cell.row && s.cursorCol == cell.col;
         if (on) d.c.mark_focus(cx, y, cw, CELL_H - 4);
-        if (t.button) dx_button(d, t.label, cx, y + 1, cw, CELL_H - 5, on, d.l.track(track));
-        else d.p.control(d.c, d.l, t.label, t.value, cx, y - 1, cw - 4, bar_of(s, cell), on, track);
+        if (t.button) dx_button(d, t.label, cx, y, cw, CELL_H - 4, on, d.l.track(track));
+        else d.p.control(d.c, d.l, t.label, t.value, cx, y - 1, cw, bar_of(s, cell), on, track);
         cx += cw + gap;
     }
 }
@@ -268,14 +275,17 @@ void draw_sampler_dx(Canvas& c, const AppState& app) {
     const DxLook& l = d.l;
     const int track = app.project ? std::clamp(pointer_track(app), 0, 7) : 0;
     const std::string name = (s.sampleName.empty() ? "UNTITLED" : s.sampleName) + (s.isModified ? " *" : "");
-    const Rect r = d.p.frame_full(c, l, "SAMPLER", track, top_line(app, dx_subtitle(d, app, "SAMPLER", track, std::to_string(s.page + 1) + "/4  " + name)));
+    const Rect r = d.p.frame_full(c, l, "SAMPLER", track, top_line(app, dx_subtitle(d, app, "SAMPLER", track, name)));
     const Argb colour = l.track(track);
-    dx_tabs(d, {"SLICE", "EDIT", "FX", "FILE"}, s.page, r.x, r.y, r.w, colour);
+    d.p.tabs(c, l, {"SLICE", "EDIT", "FX", "FILE"}, s.page, r.x, r.y + 3, r.w, false, track);
 
     const auto rows = M::page_rows(s, s.page);
-    if (!s.picking) draw_row(d, s, rows[0], r.x, r.y + 24, r.w, false, track);
-    const int numbersY = r.y + 52, waveY = numbersY + 20;
-    const Wave v{r.x, waveY, r.w, CELLS_TOP - 26 - waveY, s.view_start(), std::max<int64_t>(s.view_end() - s.view_start(), 1)};
+    // The first rows are not in the grid under the wave: the tools above it, and HITS in the line below it.
+    const size_t grid = rows.size() > 1 && rows[1][0].row == 10 && rows[1][0].col == 3 ? 2 : 1;
+    const int cellsTop = std::min(354, 458 - static_cast<int>(rows.size() - grid) * CELL_H);
+    if (!s.picking) draw_row(d, s, rows[0], r.x, r.y + 28, r.w, false, track);
+    const int numbersY = r.y + 54, waveY = numbersY + 20;
+    const Wave v{r.x, waveY, r.w, cellsTop - 26 - waveY, s.view_start(), std::max<int64_t>(s.view_end() - s.view_start(), 1)};
     draw_numbers(d, s, v, numbersY, colour);
     draw_wave(d, s, v, colour);
     // Zoomed in: which part of the file this is.
@@ -286,8 +296,8 @@ void draw_sampler_dx(Canvas& c, const AppState& app) {
         c.fill_rect(r.x + std::min(static_cast<int>(v.start * r.w / s.totalFrames), r.w - w), v.y + v.h + 2, w, 3, d.ink());
     }
 
-    // Under the wave: the message of the moment, else the sound's own numbers and the step A+D-PAD moves by.
-    const int infoY = CELLS_TOP - 17;
+    // Under the wave: the message of the moment, else the sound's own numbers, the hits, and the step A+D-PAD moves by.
+    const int infoY = cellsTop - 20;
     const std::string message = M::wave_message(s);
     if (!message.empty()) {
         dx_label(d, message, r.x, infoY - 5, r.w, 20, d.ink());
@@ -296,24 +306,37 @@ void draw_sampler_dx(Canvas& c, const AppState& app) {
         const double ms = s.sampleRate > 0 ? 1000.0 * double(s.fine_step()) / s.sampleRate : 0.0;
         if (ms < 1.0) std::snprintf(step, sizeof(step), "STEP %d FR", static_cast<int>(s.fine_step()));
         else std::snprintf(step, sizeof(step), "STEP %.1f MS", ms);
-        const int right = d.width(step);
-        dx_label(d, zoomed ? M::time_text(v.start, s.sampleRate) + " TO " + M::time_text(v.start + v.len, s.sampleRate)
-                           : std::string(s.hasStereoData ? "STEREO" : "MONO") + ", " + M::time_text(s.totalFrames, s.sampleRate) + ", " +
-                                 std::to_string(s.sampleRate) + " HZ, " + s.bpm_display(),
-                 r.x, infoY - 5, r.w - right - 16, 20, l.label_ink());
-        d.text(step, r.x + r.w - right, infoY, l.label_ink());
+        std::string right = step;
+        bool on = false;
+        if (grid == 2) {
+            on = s.cursorRow == 10 && s.cursorCol == 3;
+            const int marks = s.marker_count();
+            right = s.sliceCount > 0 ? "KEEP " + hex2(s.sliceCount) + " HITS" : on || !marks ? "KEEP ALL HITS"
+                    : std::to_string(marks) + (s.sliceMethod == M::SLICE_MANUAL ? " MARKS" : marks == 1 ? " HIT FOUND" : " HITS FOUND");
+        }
+        const int rw = d.width(right), rx = r.x + r.w - rw - (on ? 5 : 0);
+        if (on) {
+            c.fill_rect(rx - 5, infoY - 4, rw + 10, 20, colour);
+            c.mark_focus(rx - 5, infoY - 4, rw + 10, 20);
+        }
+        d.text(right, rx, infoY, on ? l.ink_on(colour) : l.label_ink());
+        const bool start = grid == 2 && s.cursorRow == 11 && s.cursorCol == 1;
+        dx_label(d, start ? step
+                    : zoomed ? M::time_text(v.start, s.sampleRate) + " TO " + M::time_text(v.start + v.len, s.sampleRate)
+                             : std::string(s.hasStereoData ? "STEREO" : "MONO") + ", " + M::time_text(s.totalFrames, s.sampleRate) + ", " +
+                                   std::to_string(s.sampleRate) + " HZ, " + s.bpm_display(),
+                 r.x, infoY - 5, r.w - rw - 21, 20, l.label_ink());
     }
 
-    const auto row_y = [](int k) { return CELLS_TOP + k * CELL_H; };
+    const auto row_y = [&](int k) { return cellsTop + k * CELL_H; };
     if (s.picking) {
-        const char* const lines[] = {"PICKING SLICES", "A PICKS, A ON A PICK: DONE", "B UNPICKS, HOLD B: CLEAR ALL", "START PLAYS THE SLICE"};
+        const char* const lines[] = {"PICKING SLICES", "A PICKS, A ON A PICK: DONE", "B UNPICKS, HOLD B: CLEAR ALL", "START PLAYS THE SLICE   R+LEFT/RIGHT LEAVE"};
         for (int i = 0; i < 4; ++i) dx_label(d, lines[i], r.x, row_y(i), r.w, CELL_H, i == 0 ? d.ink() : l.label_ink());
-        dx_label(d, "D-PAD MOVE   R+LEFT/RIGHT LEAVE", r.x, HINT_Y - 5, r.w, 20, l.label_ink());
         return;
     }
-    for (size_t k = 1; k < rows.size(); ++k) {
-        const int y = row_y(static_cast<int>(k) - 1);
-        if (k == 1 && s.page == M::PAGE_SLICE && reviewing(s)) {
+    for (size_t k = grid; k < rows.size(); ++k) {
+        const int y = row_y(static_cast<int>(k - grid));
+        if (k == grid && s.page == M::PAGE_SLICE && reviewing(s)) {
             const bool chop = s.chopReview.open();
             const int at = chop ? s.chopReview.selected : s.hitReview.auditionSlice;
             const size_t of = chop ? s.chopReview.slices.size() : s.hitReview.hits.size() + 1;
@@ -326,15 +349,6 @@ void draw_sampler_dx(Canvas& c, const AppState& app) {
     }
     if (s.page == M::PAGE_SLICE && s.sliceMethod == M::SLICE_OFF && !reviewing(s))
         dx_label(d, "SLICING OFF: SET A MODE, ADD A MARK OR FIND HITS", r.x, row_y(2), r.w, CELL_H, l.label_ink());
-
-    if (app.settings.helpMode != static_cast<int>(HelpMode::OFF)) {
-        static const char* const page[] = {"", "SEL+UP UNDO", "START PLAYS WITH THE EFFECT", "B BACK"};
-        std::string hint = "R+LEFT/RIGHT PAGE   ";
-        if (s.page == M::PAGE_SLICE) hint += "START PLAYS   SELECT HELP";
-        else if (s.page == M::PAGE_EDIT) hint += s.picks.empty() ? "EDITS THE SELECTION" : "EDITS EACH PICKED SLICE";
-        else hint += page[std::clamp(s.page, 0, 3)];
-        dx_label(d, hint, r.x, HINT_Y - 5, r.w, 20, l.label_ink());
-    }
 
     if (s.levelEdit.open()) draw_level(d, s.levelEdit, track);
     if (s.showConfirmClose) dx_question(d, "ARE YOU SURE?", {"A  YES", "B  NO"}, -1);

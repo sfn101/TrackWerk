@@ -108,8 +108,8 @@ void draw_instrument_dx(Canvas& c, const AppState& s, const DxLook& l, const The
             const char* chord = ins.sampleFilePath && std::string(g.section) == "SAMPLE"
                                     ? synth_chord_note(studio::uri_code(ins.sampleFilePath->c_str()), ins.studioSynthParams) : nullptr;
             const int cw = chord ? p.text_width(l, chord, 12) + l.px(16) : 0;   // it ends the header's line
-            p.section(c, l, g.section, r.x, y + l.px(7), right - r.x - cw, track);
-            if (chord) p.text(c, l, chord, right - cw + l.px(8), y + l.px(7), l.label_ink(), 12);
+            p.section(c, l, g.section, r.x, y + l.px(9), right - r.x - cw, track);
+            if (chord) p.text(c, l, chord, right - cw + l.px(8), y + l.px(9), l.label_ink(), 12);
             continue;
         }
         for (int i = 0; i < 3; ++i) {

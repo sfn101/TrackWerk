@@ -924,6 +924,18 @@ if(PT_STUDIO_CHECK)
  add_executable(ptmidi-export-check ../tests/studio/midi_export.cpp)
  target_link_libraries(ptmidi-export-check PRIVATE songcore)
  target_compile_options(ptmidi-export-check PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+ # TPO: tempo from a phrase cell, in playback, stems, MIDI export and saved songs.
+ add_executable(pttempo-command-check ../tests/studio/tempo_command.cpp)
+ target_link_libraries(pttempo-command-check PRIVATE songcore)
+ target_compile_options(pttempo-command-check PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+ # The commands of songcore/phrase_commands.h and the per-note ones that go with them.
+ add_executable(ptphrase-commands-check ../tests/studio/phrase_commands.cpp)
+ target_link_libraries(ptphrase-commands-check PRIVATE songcore)
+ target_compile_options(ptphrase-commands-check PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+ # The commands that act on the sounding note, measured through the engine: VSL, EAT-ERL, MRT, MKL, SEN, SLP, M1A-M8A.
+ add_executable(ptnote-commands-check ../tests/studio/note_commands.cpp)
+ target_link_libraries(ptnote-commands-check PRIVATE pt-ui)
+ target_compile_definitions(ptnote-commands-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
  # PRB: a phrase row that plays with a chance (songcore/effects.h), the same draw on every play-through.
  add_executable(ptstep-probability-check ../tests/studio/step_probability.cpp)
  target_link_libraries(ptstep-probability-check PRIVATE songcore)

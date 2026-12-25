@@ -362,7 +362,7 @@ int AudioEngine::processTableTick(V& voice, int from, int maxFrames, float sampl
     }
 
     // A pan or volume glide keeps the pieces short.
-    if ((voice.panGlide.moving() || voice.volGlide.moving()) && frames > PAN_GLIDE_STEP) frames = PAN_GLIDE_STEP;
+    if ((voice.panGlide.moving() || voice.volGlide.moving() || voice.volSlide != 0.0f) && frames > PAN_GLIDE_STEP) frames = PAN_GLIDE_STEP;
 
     // Each lane's progress through its row at the segment's END — the ramp's target. 0 when held.
     double rowFraction[TABLE_LANES] = {0.0, 0.0, 0.0};
@@ -372,6 +372,12 @@ int AudioEngine::processTableTick(V& voice, int from, int maxFrames, float sampl
         if (!L.active || perRow <= 0.0) continue;
         L.frameAccum += frames;
         rowFraction[lane] = std::max(0.0, std::min(1.0, L.frameAccum / perRow));
+    }
+
+    // VSL, by the tics this segment takes; the mix ramps across it.
+    if (voice.volSlide != 0.0f) {
+        voice.volSlideBy += static_cast<float>(voice.volSlide * frames / framesPerTableRow(1, tempo, sampleRate));
+        voiceSetTableVol(voice);
     }
 
     // ⚠️ Against `lastProcessed`, not the lane's row: the cursor already points at the NEXT row, and
@@ -406,7 +412,7 @@ bool AudioEngine::processTableRow(V& voice, const TableRow (&rows)[16], const Ta
             voice.tableVolume = row.volume / 255.0f;
         }
         if (voice.tableVolume != wasVolume) voiceGlideVol(voice);
-        voice.modSourceValues[MOD_SRC_TABLE_VOL] = voice.tableVolume * voice.carryVolume;
+        voiceSetTableVol(voice);
     }
 
     bool hopExecuted = false;
@@ -469,7 +475,8 @@ bool AudioEngine::processTableRow(V& voice, const TableRow (&rows)[16], const Ta
             case FX_VOLUME:
                 if (voice.tableVolume != fxValue / 255.0f) voiceGlideVol(voice);
                 voice.tableVolume = fxValue / 255.0f;
-                voice.modSourceValues[MOD_SRC_TABLE_VOL] = voice.tableVolume * voice.carryVolume;
+                voice.volSlide = voice.volSlideBy = 0.0f;
+                voiceSetTableVol(voice);
                 break;
 
             case FX_TIC:
@@ -547,7 +554,14 @@ bool AudioEngine::processTableRow(V& voice, const TableRow (&rows)[16], const Ta
 // (applyTableCarry). Unknown codes do nothing.
 template <typename V>
 void AudioEngine::applyTableWrite(V& voice, uint8_t fxType, uint8_t fxValue, float sampleRate) {
+    if (voiceNoteCommand(voice, fxType, fxValue,
+                         songcore::frames_per_tic_f(currentTempo.load(std::memory_order_relaxed), (int)sampleRate), sampleRate))
+        return;
     switch (fxType) {
+        case FX_VSL:
+            voice.volSlide = (fxValue - 0x80) / 255.0f;
+            break;
+
         case FX_OFFSET:
             tableOffset(voice, fxValue);
             break;
@@ -661,7 +675,8 @@ void AudioEngine::applyTableRamps(V& voice, const TableRow* rows,
             case FX_VOLUME:
                 if (voice.tableVolume != static_cast<float>(value) / 255.0f) voiceGlideVol(voice);
                 voice.tableVolume = value / 255.0f;
-                voice.modSourceValues[MOD_SRC_TABLE_VOL] = voice.tableVolume * voice.carryVolume;
+                voice.volSlide = voice.volSlideBy = 0.0f;
+                voiceSetTableVol(voice);
                 break;
             case FX_CUT: voiceSetFilterCut(voice, value, sampleRate); break;
             case FX_RES: voiceSetFilterRes(voice, value, sampleRate); break;

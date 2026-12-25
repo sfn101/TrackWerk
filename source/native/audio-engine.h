@@ -500,6 +500,7 @@ public:
     void scheduleMasterEqBands(int64_t targetFrame, const EqBandsHex& bands);
     void scheduleTrackVolume(int64_t targetFrame, int trackId, float volume);          // VTR xx
     void scheduleMasterVolume(int64_t targetFrame, float volume);                      // VMV xx
+    void scheduleTempo(int64_t targetFrame, int bpm);   // TPO: the tables, synced movement and delay
     void scheduleDelayTime(int64_t targetFrame, float time);                           // TIM xx
 
     // Make notes already sounding on an instrument hear its edited parameters — a trigger copies the
@@ -1253,6 +1254,9 @@ private:
     float performPosition = 0.f, performS1[2] = {}, performS2[2] = {};
     void applyPerformFilter(float* output, int numFrames, int channelCount, float sampleRate);
     std::atomic<int> currentTempo{120};
+    int  tempoScheduled = 0;       // scheduleTempo's count
+    int  tempoApplied = 0;         // the last one applied (audio thread)
+    bool delayHeldByCommand = false;   // a TIM set the echo time since the bus settings did (audio thread)
     std::atomic<LiveInputSource*> liveInput{nullptr};
     songcore::DeviceClock deviceClock_;   // fed by every live callback
     LiveClock liveClock_;   // audio thread only: the callback the sub-blocks belong to

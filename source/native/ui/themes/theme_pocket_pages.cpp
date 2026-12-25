@@ -334,13 +334,18 @@ void PocketTheme::instrument(Canvas& c, const AppState& s, const DxLook& l) cons
     is.sfPresetIndex = s.sfPresetIndex;
 
     const int R = DESIGN_W - 122, gx = X + 2, gr = l.wide ? R - 226 : R, top = 72, bot = 404, rows = instrument_grid_rows(type);
-    const double step = (bot - top) / double(std::max(14, rows));
+    int heads = 0;
+    for (int row = 0; row < rows; ++row) heads += instrument_grid_row(type, row).section != nullptr;
+    const bool tight = rows > 14;   // the headings give up height, not the values
+    const double step = tight ? (bot - top - heads * 18) / double(rows - heads) : (bot - top) / 14.;
+    double at_y = top;
     const int cw = (gr - gx + 8) / 3, w = cw - 8, h = int(step) - 4;
     std::string what, big;
     for (int row = 0; row < rows; ++row) {
         const InstrumentGridRow& g = instrument_grid_row(type, row);
-        const int y = top + int(row * step);
-        if (g.section) { d.head(say(g.section), gx, y + 6, gr); continue; }
+        const int y = int(at_y);
+        at_y += tight && g.section ? 18 : step;
+        if (g.section) { d.head(say(g.section), gx, y + (tight ? 2 : 6), gr); continue; }
         for (int i = 0; i < 3; ++i) {
             const InstrumentCell cell = g.cells[i];
             const int x = gx + i * cw;

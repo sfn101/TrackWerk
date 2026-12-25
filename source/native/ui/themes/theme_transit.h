@@ -13,7 +13,9 @@ class TransitTheme final : public LineTheme {
 public:
     const char* name() const override { return "TRANSIT"; }
     bool default_side_left() const override { return false; }
-    bool screen(Canvas& c, const AppState& s, const DxLook& l, int which) const override;
+    bool page(Canvas& c, const DxLook& l, const AppState& s, DxPage which) const override;
+    bool own_parts() const override { return true; }
+    Rect status_rect(const DxLook& l) const override;
 
     Rect frame(Canvas& c, const DxLook& l, const std::string& title, int titleTrack, const SidebarInfo& side) const override;
     Rect frame_full(Canvas& c, const DxLook& l, const std::string& title, int titleTrack, const SidebarInfo& side) const override;
@@ -48,14 +50,16 @@ public:
     void key_hints(Canvas& c, const DxLook& l, const std::string& hints, int x, int y) const override;
     void blocks(Canvas& c, const DxLook& l, const std::vector<DxBlock>& b, const Rect& r, int track) const override;
     void keyboard(Canvas& c, const DxLook& l, const std::vector<DxPianoKey>& keys, const Rect& r, int track) const override;
-    void studio_layout(const DxLook& l, StudioLayout& at) const override;
+    void studio_arrange(StudioLayout& at, bool advanced) const override;
     void pad(Canvas& c, const DxLook& l, const Rect& r, int x, int y, int track) const override;
-    void foot_at(const DxLook& l, int& x, int& y) const override;
     bool scope(Canvas& c, const DxLook& l, const Rect& at, const float* wave, int count, Argb ink) const override;
     void page_map(Canvas& c, const DxLook& l, const SidebarInfo& side, const Rect& r) const override;
-    void block(Canvas& c, const DxLook& l, const Rect& r, Argb fill) const override;
+    void box(Canvas& c, const DxLook& l, int x, int y, int w, int h, Argb fill) const override;
     void outline(Canvas& c, const DxLook& l, const Rect& r, Argb line) const override;
-    Argb cursor_fill(const DxLook& l, Argb fill) const override;
+    Argb bar_fill(const DxLook& l, Argb) const override { return ground_ink(l.pal); }
+    Argb cursor_fill(const DxLook& l, int) const override { return ground_ink(l.pal); }
+    bool cursor_trail(Canvas& c, const DxLook& l, int x, int y, int w, int h, float fade) const override;
+    bool edit_flash(Canvas& c, const DxLook& l, int x, int y, int w, int h, float a) const override;
     int  page_tabs(Canvas& c, const DxLook& l, const std::vector<std::string>& names, int open, int x, int y, int w, Argb mark) const override;
 };
 

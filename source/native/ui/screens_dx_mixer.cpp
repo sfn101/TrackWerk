@@ -10,17 +10,13 @@
 
 namespace pt::ui {
 
-namespace {
-
 // Faders and meters share one scale, -42 to +6 dB, so a setting and its level read against each other.
-float scale_of_gain(float gain) {
+float dx_meter_scale(float gain) {
     return (std::clamp(20.f * std::log10(std::max(gain, .00001f)), -42.f, 6.f) + 42.f) / 48.f;
 }
 
-}  // namespace
-
 // The name of the first sound the track plays from the row it is on, "" when it plays none.
-std::string track_sound(const AppState& s, int t) {
+std::string dx_track_sound(const AppState& s, int t) {
     const songcore::Project& p = *s.project;
     const auto& rows = p.tracks[static_cast<size_t>(t)].chainRefs;
     for (size_t row = size_t(std::max(0, s.isPlaying ? s.playheads[t].songRow : pointer_song_row(s))); row < rows.size(); ++row) {
@@ -35,10 +31,8 @@ std::string track_sound(const AppState& s, int t) {
     return "";
 }
 
-float mixer_scale_dx(float gain) { return scale_of_gain(gain); }
-
 void draw_mixer_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeParts& p) {
-    if (p.screen(c, s, l, 4)) return;
+    if (p.page(c, l, s, DxPage::MIXER)) return;
     constexpr int TRACKS = 8;
     const songcore::Project& project = *s.project;
     const int row = s.mixerMasterRow, column = s.mixerCursorColumn;
@@ -56,11 +50,11 @@ void draw_mixer_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemePar
         ChannelStrip st;
         st.name = name;
         st.value = hex2(volume);
-        st.who = index < 0 ? "MIX" : cursor ? track_sound(s, index) : "";
+        st.who = index < 0 ? "MIX" : cursor ? dx_track_sound(s, index) : "";
         st.note = cursor || index < 0 ? mixer_fader_db(volume) : "";
         const float gain = songcore::hex_to_float(volume);
-        st.fader = gain > 0.f ? scale_of_gain(gain) : 0.f;
-        for (int k = 0; k < 2; ++k) st.level[k] = audible && peaks && peaks[k] > 0.f ? scale_of_gain(peaks[k]) : 0.f;
+        st.fader = gain > 0.f ? dx_meter_scale(gain) : 0.f;
+        for (int k = 0; k < 2; ++k) st.level[k] = audible && peaks && peaks[k] > 0.f ? dx_meter_scale(peaks[k]) : 0.f;
         st.audible = audible;
         st.cursor = cursor;
         st.track = index;
@@ -73,7 +67,7 @@ void draw_mixer_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemePar
 
     int y = top + l.px(312);
     p.section(c, l, "MASTER", r.x, y, right - r.x, tint);
-    y += l.px(22);
+    y += l.px(17);
     const int pw = (right - r.x + l.px(8)) / 3, w = pw - l.px(16);
     const auto cell = [&](int at, const char* label, const std::string& value, float bar, bool cursor) {
         p.control(c, l, label, value, r.x + at % 3 * pw, y + at / 3 * l.px(25), w, bar, cursor, tint);

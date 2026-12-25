@@ -22,15 +22,16 @@ SidebarInfo sidebar_info(const AppState& s, int screen);
 
 // How a grid cell is drawn: under the cursor, selected, playing, empty or plain.
 CellState dx_cell_state(const AppState& s, int row, int col, bool cursor, bool empty, bool playing);
+bool blank_phrase(const songcore::Project& p, int id);   // no notes or effects in it
+bool blank_chain(const songcore::Project& p, int id);    // no phrases in it
 
-// INSTRUMENT's words and bars, for a theme that lays the page out itself: `button` is null for a value, `bar`
-// negative where a bar says nothing.
-struct InstrumentCellText { std::string label; const char* button; float bar; };
-InstrumentCellText instrument_cell_dx(InstrumentCell cell, int ccSlot, const songcore::Instrument& ins);
-std::string track_sound(const AppState& s, int track);   // the sound the track plays from the row it is on
-bool blank_phrase(const songcore::Project& p, int id);   // nothing in it yet
-bool blank_chain(const songcore::Project& p, int id);
-float mixer_scale_dx(float gain);   // -42 to +6 dB as 0..1
+
+// Also for a theme that lays these pages out itself.
+std::string dx_instrument_label(InstrumentCell cell, int ccSlot);
+const char* dx_instrument_button(InstrumentCell cell);                                                  // null for a value
+float dx_instrument_fraction(InstrumentCell cell, int ccSlot, const songcore::Instrument& ins);         // negative: no bar
+std::string dx_track_sound(const AppState& s, int track);   // the first sound the track plays from the row it is on, or ""
+float dx_meter_scale(float gain);                                                                       // -42 to +6 dB as 0..1
 
 // The sampler's facts, for a theme that lays the page out itself (screens_dx_sampler.cpp).
 struct Dx;

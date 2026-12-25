@@ -81,6 +81,14 @@ class MacroOscillator {
     digital_oscillator_.Strike();
   }
   
+  // TrackWerk: whether RenderTriple's two intervals make one note a chord: either is a semitone or more
+  static bool TripleIsChord(int16_t parameter_1, int16_t parameter_2);
+  // TrackWerk: a chord command plays (count > 0): WAVE PARAPHONIC takes its notes, the TRIPLEs drop their intervals
+  inline void use_notes(const float* ratios, int count) {
+    chord_ = count > 0;
+    digital_oscillator_.use_notes(ratios, count);
+  }
+
   void Render(const uint8_t* sync_buffer, int16_t* buffer, size_t size);
   
  private:
@@ -96,6 +104,7 @@ class MacroOscillator {
   void RenderTriple(const uint8_t*, int16_t*, size_t);
   void ConfigureTriple(AnalogOscillatorShape shape);
 
+  bool chord_;  // TrackWerk: use_notes()
   int16_t parameter_[2];
   int16_t previous_parameter_[2];
   int16_t pitch_;

@@ -303,6 +303,8 @@ public:
         blockHz_ = kUnset;
     }
 
+    // G CHORD SWARM: a chord command's notes (ratios to the note, at most 4) in place of its own four; 0: its own.
+    void set_chord(const float* ratios, int count) { chordCount_ = count; for (int i = 0; i < count; ++i) chord_[i] = ratios[i]; }
     void set_gravity_scale(int scale) { gravity_.set_scale(scale); }
     // The note's velocity, 0..1, before start(): S KARPLUS NYLON plucks harder (brighter, more nail) with it.
     void set_velocity(float v) { velocity_ = v; }
@@ -363,6 +365,8 @@ public:
     }
 
 private:
+    float chord_[4] = {};
+    int chordCount_ = 0;
     float noise() {
         random_ ^= random_ << 13; random_ ^= random_ >> 17; random_ ^= random_ << 5;
         return float(random_ >> 8) / 8388608.f - 1.f;
@@ -379,7 +383,7 @@ private:
         float ratio = 1.f;
         const int sequence = grainIndex_ & 3;
         if (mode_ == 1) ratio = sequence == 0 ? 4.f : sequence == 2 ? 2.f : 1.f;
-        if (mode_ == 3) { constexpr float chord[] = {1.f, 1.259921f, 1.498307f, 2.f}; ratio = chord[sequence]; }
+        if (mode_ == 3) { constexpr float chord[] = {1.f, 1.259921f, 1.498307f, 2.f}; ratio = chordCount_ > 0 ? chord_[(grainIndex_ - 1) % chordCount_] : chord[sequence]; }
         if (mode_ == 4) { ratio = std::min(2.f + 14.f * a, 20000.f / hz); length = std::clamp((1.f + 7.f * b) * sampleRate / hz, 16.f, 4800.f); }
         if (mode_ == 5) ratio = std::exp2(noise() * (spread_<0?c*.65f:spread_*1.5f));
         if (mode_ == 6) ratio = 1.f + (1.f + 7.f * a) * float(sequence);

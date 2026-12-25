@@ -506,7 +506,7 @@ bool AudioEngine::processTableRow(V& voice, const TableRow (&rows)[16], const Ta
                     const double perTic = framesPerTableRow(1, currentTempo.load(std::memory_order_relaxed), sampleRate);
                     for (int k = 0; k < n; ++k) wait[k] = static_cast<int>(order[k] * (arc & 0x0F) * perTic);
                 }
-                if (tableChord(voice, semis, n, wait) && strum) ++tableStrumPass[t];
+                if (startChord(voice, semis, n, wait) && strum) ++tableStrumPass[t];
                 break;
             }
 
@@ -796,6 +796,7 @@ void AudioEngine::publishVoiceView() {
         d.loopEnd   = src.actualLoopEnd;
         d.sampleGen = src.sampleGen;
         d.synthCode=studioVoices[i].code();
+        d.chordCut  = src.chordCut;
         d.position  = src.position;
         lanesOf(src.lanes, d.lanes);
         if (src.isActive) for (int m = 0; m < 4; m++) v.samplerMods[i][m] = modProgress(src.voiceMods[m]);

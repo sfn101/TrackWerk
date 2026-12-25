@@ -4,9 +4,9 @@
 namespace pt::ui {
 
 // Simple20 and Advanced20 of the drawings: 16 px from the edges, the page from y 52 to 450.
-void TransitTheme::studio_layout(const DxLook&, StudioLayout& at) const {
+void TransitTheme::studio_arrange(StudioLayout& at, bool advanced) const {
     const int X = 16, W = DESIGN_W - 32;
-    const bool simple = at.sheet.tabs.empty();
+    const bool simple = !advanced;
     const int top = simple ? 88 : 52, a = W * 33 / 100, e = W * 23 / 100;
     int n = 0;
     bool dense = false;

@@ -4,6 +4,7 @@
 
 #include "ui/helpers.h"
 #include "ui/instrument_row_layout.h"
+#include "ui/studio.h"
 #include "ui/style.h"
 #include "studio/synth.h"
 
@@ -242,9 +243,14 @@ void InstrumentEditorModule::draw(Canvas& c, int x, int y, const InstrumentEdito
                 pair(1, x + TRIPLE_N2, x + TRIPLE_V2);
                 pair(2, x + TRIPLE_N3, x + TRIPLE_V3);
                 break;
-            case InstrumentRowKind::SPACER:
-                style::section(c, nameX, rowY, x + WIDTH - SIDE_SPACER, r.section, t);
+            case InstrumentRowKind::SPACER: {
+                const auto& path = s.instrument.sampleFilePath;
+                const char* chord = path && std::string(r.section) == "SAMPLE" ? synth_chord_note(studio::uri_code(path->c_str()), s.instrument.studioSynthParams) : nullptr;
+                const int right = x + WIDTH - SIDE_SPACER, chordX = chord ? right - 8 - style::small_w(chord) : right;
+                style::section(c, nameX, rowY, chord ? chordX - 8 : right, r.section, t);
+                if (chord) style::small(c, chord, chordX, rowY + 5, t.textParam);
                 break;
+            }
         }
     }
 

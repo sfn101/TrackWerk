@@ -58,6 +58,21 @@ class ChordBank {
   
   int ComputeChordInversion(
       float inversion, float* ratios, float* amplitudes);
+
+  // TrackWerk: a chord command's notes (specs/chords-on-synths.md), ratios to
+  // the played note, ascending, played instead of the chord table. count 0: the table.
+  inline void use_notes(const float* ratios, int count) {
+    own_count_ = count < 0 ? 0 : (count > kChordNumNotes ? kChordNumNotes : count);
+    for (int i = 0; i < kChordNumNotes; ++i) {
+      own_[i] = i < own_count_ ? ratios[i] : 1.0f;
+    }
+  }
+  inline bool own_notes() const { return own_count_ > 0; }
+  // One note's gain: the table's four at 0.25, the same power whatever the count.
+  inline float note_gain(int note) const {
+    static const float kGain[kChordNumNotes] = { 0.5f, 0.353553f, 0.288675f, 0.25f };
+    return !own_count_ ? 0.25f : (note < own_count_ ? kGain[own_count_ - 1] : 0.0f);
+  }
   
   inline void Sort() {
     for (int i = 0; i < kChordNumNotes; ++i) {
@@ -83,14 +98,17 @@ class ChordBank {
   }
 
   inline float ratio(int note) const {
+    if (own_count_) return own_[note];
     return ratios_[chord_index() * kChordNumNotes + note];
   }
 
   inline float sorted_ratio(int note) const {
+    if (own_count_) return own_[note];
     return sorted_ratios_[note];
   }
   
   inline int num_notes() const {
+    if (own_count_) return own_count_;
     return note_count_[chord_index()];
   }
 
@@ -100,6 +118,8 @@ class ChordBank {
   float* ratios_;
   float* sorted_ratios_;
   int* note_count_;
+  float own_[kChordNumNotes] = {};  // TrackWerk: use_notes()
+  int own_count_ = 0;
   
   static const float chords_[kChordNumChords][kChordNumNotes];
   

@@ -27,7 +27,10 @@ GestureResult InputDispatcher::theme_picker_layer(Gesture g) {
         }
         return GestureResult::TAKEN;
     }
-    if (up) e.row = (e.row + up + PICK_ROWS) % PICK_ROWS;
+    if (up) {
+        e.row = (e.row + up + PICK_ROWS) % PICK_ROWS;
+        if (e.row == PICK_REVERSE && !make_look(s_.settings).lit) e.row += up;   // POCKET's own row
+    }
     else if (side) theme_picker_step(s_, side);
     else if (g == Gesture::B) { theme_picker_undo(s_); close_theme_editor(); }
     else if (g == Gesture::A) {

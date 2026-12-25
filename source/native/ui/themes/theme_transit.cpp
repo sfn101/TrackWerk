@@ -2,6 +2,7 @@
 
 #include "ui/themes/theme_transit.h"
 
+#include "ui/helpers.h"
 #include "ui/modules/oscilloscope.h"
 #include "ui/parts_dx.h"
 
@@ -23,11 +24,11 @@ bool big(const std::string& s) { return s.size() <= 3; }
 void pill(const Pen& p, const Pill& k, int x, int y, int w, int h) {
     const Argb line = p.tk(std::max(0, k.track)), ink = k.cursor ? p.bg : p.panInk;
     p.rr(x, y, w, h, h / 2, k.cursor ? p.ink : p.pan);
-    if (k.cursor) p.c.mark_focus(x, y, w, h);
+    if (k.cursor) p.c.mark_cursor(x, y, w, h);
     const bool bar = k.bar >= 0.f;
     const int up = bar && k.lift ? 2 : 0;
     if (bar) {
-        const int a = x + 12, b = x + w - 42, m = a + static_cast<int>(static_cast<float>(b - a) * std::min(k.bar, 1.f));
+        const int a = x + 12, b = x + w - 42, m = a + static_cast<int>(static_cast<float>(b - a) * p.ease(x, y, std::min(k.bar, 1.f)));
         p.r(a, y + h - 4, b - a, 1, k.cursor ? p.soft : p.dim);
         p.r(a, y + h - 5, m - a, 3, line);
     }
@@ -41,7 +42,7 @@ void pill(const Pen& p, const Pill& k, int x, int y, int w, int h) {
 
 void pill_button(const Pen& p, const std::string& s, int x, int y, int w, int h, bool cursor, bool more) {
     const Argb ink = cursor ? p.bg : p.ink;
-    if (cursor) p.rr(x, y, w, h, h / 2, p.ink), p.c.mark_focus(x, y, w, h);
+    if (cursor) p.rr(x, y, w, h, h / 2, p.ink), p.c.mark_cursor(x, y, w, h);
     else p.ol(x, y, w, h, h / 2, p.soft, p.bg);
     const std::string v = p.fit(s, w - 10 - (more ? 14 : 0));
     p.tc(v, x, w - (more ? 14 : 0), y + (h - 12) / 2, ink);
@@ -72,14 +73,14 @@ static Pt on_arc(double cx, double cy, double R, double f) {
 
 void knob_big(const Pen& p, const std::string& label, const std::string& value, const Rect& r, float f, bool cursor, Argb k) {
     const int R0 = std::min(46, (r.h - 24) / 2), cx = r.x + r.w / 2, cy = r.y + R0 + 1;
-    f = std::clamp(f, 0.f, 1.f);
+    f = p.ease(cx, cy, std::clamp(f, 0.f, 1.f));
     p.arc(cx, cy, R0 - 4, 4, 1, p.dim);
     if (f > 0.f) p.arc(cx, cy, R0 - 4, 7, f, k);
     const Pt at = on_arc(cx, cy, R0 - 4, f);
     p.stop(at.x, at.y, 7, cursor ? p.ink : k, 3.5, cursor ? k : p.bg);
     const bool large = big(value);
     const int vw = large ? Pen::mw(value) : p.tw(p.fit(value, r.w)), bw = std::max(34, vw + 10);
-    if (cursor) p.rr(cx - bw / 2, cy - 11, bw, 22, 10, p.ink), p.c.mark_focus(cx - bw / 2, cy - 11, bw, 22);
+    if (cursor) p.rr(cx - bw / 2, cy - 11, bw, 22, 10, p.ink), p.c.mark_cursor(cx - bw / 2, cy - 11, bw, 22);
     if (large) p.m(value, cx - vw / 2, cy - 9, cursor ? p.bg : p.ink);
     else p.t(p.fit(value, r.w), cx - vw / 2, cy - 6, cursor ? p.bg : p.ink);
     p.tc(p.fit(label, r.w + 8), r.x, r.w, r.y + r.h - 15, p.ink);
@@ -87,7 +88,7 @@ void knob_big(const Pen& p, const std::string& label, const std::string& value, 
 
 void knob_small(const Pen& p, const std::string& label, const std::string& value, const Rect& r, float f, bool cursor, Argb k) {
     const int R0 = std::min(20, r.h / 2 - 3), cx = r.x + R0 + 4, cy = r.y + R0 + 1, lx = cx + R0 + 12, room = r.x + r.w - lx + 6;
-    f = std::clamp(f, 0.f, 1.f);
+    f = p.ease(cx, cy, std::clamp(f, 0.f, 1.f));
     p.arc(cx, cy, R0 - 4, 3, 1, p.dim);
     if (f > 0.f) p.arc(cx, cy, R0 - 4, 5, f, k);
     const Pt at = on_arc(cx, cy, R0 - 4, f);
@@ -98,7 +99,7 @@ void knob_small(const Pen& p, const std::string& label, const std::string& value
     const bool large = big(value);
     const std::string v = large ? value : p.fit(value, room);
     const int vw = large ? Pen::mw(v) : p.tw(v), vy = cy - 3 + up;
-    if (cursor) p.rr(lx - 6, vy, vw + 12, 21, 10, p.ink), p.c.mark_focus(lx - 6, vy, vw + 12, 21);
+    if (cursor) p.rr(lx - 6, vy, vw + 12, 21, 10, p.ink), p.c.mark_cursor(lx - 6, vy, vw + 12, 21);
     if (large) p.m(v, lx, vy + 2, cursor ? p.bg : p.ink);
     else p.t(v, lx, vy + 5, cursor ? p.bg : p.ink);
 }
@@ -111,7 +112,7 @@ void toggle(const Pen& p, const std::string& label, bool on, const Rect& r, bool
     const int up = name.size() > 1 ? 6 : 0;
     for (size_t i = 0; i < name.size(); ++i) p.t(name[i], r.x + 56, cy - 13 - up + static_cast<int>(i) * 12, p.ink);
     const std::string v = on ? "On" : "Off";
-    if (cursor) p.rr(r.x + 48, cy + up, p.tw(v) + 16, 17, 8, p.ink), p.c.mark_focus(r.x + 48, cy + up, p.tw(v) + 16, 17);
+    if (cursor) p.rr(r.x + 48, cy + up, p.tw(v) + 16, 17, 8, p.ink), p.c.mark_cursor(r.x + 48, cy + up, p.tw(v) + 16, 17);
     p.t(v, r.x + 56, cy + 2 + up, cursor ? p.bg : p.soft);
 }
 
@@ -133,7 +134,7 @@ void side_list(const Pen& p, const SidebarInfo& side) {
         p.tc(num(t + 1), 1, 23, y - 6, Pen::on(p.tk(t)));
         const std::string note = side.note[t].empty() ? "-" : side.note[t];
         p.tr(note, 101, y - 6, p.soft);
-        p.t(p.fit(side.sound[t], 70 - p.tw(note)), 27, y - 6, plays ? p.ink : p.soft);
+        p.t(p.fit(side.name[t], 70 - p.tw(note)), 27, y - 6, plays ? p.ink : p.soft);
     }
     if (!side.page.empty()) p.t(side.page, 3, 418, p.ink);
     p.t(num(side.tempo) + " BPM", 6, 436, p.ink, 18);
@@ -177,10 +178,11 @@ Rect TransitTheme::frame_full(Canvas& c, const DxLook& l, const std::string& tit
     p.t(bpm, bx, 16, p.ink, 18);
     if (side.playing) p.tri(bx - 18, 20, p.ink);
     if (pw) p.tr(side.page, bx - 34, 21, p.soft);
+    if (!side.hints.empty()) foot(p, p.fit(sentence(side.hints), DESIGN_W - 32));
     return {24, 54, DESIGN_W - 48, 408};
 }
 
-void TransitTheme::foot_at(const DxLook& l, int& x, int& y) const { x = origin(l) + 16; y += 1; }
+Rect TransitTheme::status_rect(const DxLook& l) const { return {origin(l) + 16, 465, DESIGN_W - 138, 10}; }
 
 bool TransitTheme::scope(Canvas& c, const DxLook& l, const Rect& at, const float* wave, int count, Argb ink) const {
     std::vector<Pt> line;
@@ -436,7 +438,7 @@ void TransitTheme::tabs(Canvas& c, const DxLook& l, const std::vector<std::strin
         const bool here = i == current;
         p.stop(cx, ly, here ? 7 : 5, here ? p.ink : i < current ? k : p.dim, here ? 3.5 : 2.5, here ? k : p.bg);
         const int tw = p.tw(s[size_t(i)]);
-        if (here && cursor) p.rr(cx - tw / 2 - 7, y + 15, tw + 14, 16, 8, p.ink), c.mark_focus(cx - tw / 2 - 7, y + 15, tw + 14, 16);
+        if (here && cursor) p.rr(cx - tw / 2 - 7, y + 15, tw + 14, 16, 8, p.ink), c.mark_cursor(cx - tw / 2 - 7, y + 15, tw + 14, 16);
         p.t(s[size_t(i)], cx - tw / 2, y + 17, here ? (cursor ? p.bg : p.ink) : p.soft);
     }
 }
@@ -496,9 +498,19 @@ void TransitTheme::dialog(Canvas& c, const DxLook& l, const Rect& r, const std::
     if (end < r.x + r.w - 20) p.track({{double(end), r.y + 20.}, {r.x + r.w - 20., r.y + 20.}}, 3, k);
 }
 
-void TransitTheme::block(Canvas& c, const DxLook& l, const Rect& r, Argb fill) const {
-    if (r.w < 8 || r.h < 8) { c.fill_rect(r.x, r.y, r.w, r.h, fill); return; }
-    Pen(c, l).rr(r.x, r.y, r.w, r.h, std::min({r.h / 2, r.w / 2, 11}), fill);
+void TransitTheme::box(Canvas& c, const DxLook& l, int x, int y, int w, int h, Argb fill) const {
+    if (w < 8 || h < 8) { c.fill_rect(x, y, w, h, fill); return; }
+    Pen(c, l).rr(x, y, w, h, std::min({h / 2, w / 2, 11}), fill);
+}
+
+// The cursor travels as a pill that thins out on arrival; an edited value lights up in its pill.
+bool TransitTheme::cursor_trail(Canvas& c, const DxLook& l, int x, int y, int w, int h, float fade) const {
+    Pen(c, l).rr(x, y, w, h, std::min(h / 2, 11), with_alpha(ground_ink(l.pal), .4f * fade));
+    return true;
+}
+bool TransitTheme::edit_flash(Canvas& c, const DxLook& l, int x, int y, int w, int h, float a) const {
+    Pen(c, l).rr(x, y, w, h, std::min(h / 2, 11), with_alpha(l.pal.ground, a));
+    return true;
 }
 
 void TransitTheme::outline(Canvas& c, const DxLook& l, const Rect& r, Argb line) const {
@@ -519,8 +531,6 @@ void TransitTheme::outline(Canvas& c, const DxLook& l, const Rect& r, Argb line)
     }
 }
 
-Argb TransitTheme::cursor_fill(const DxLook& l, Argb) const { return ground_ink(l.pal); }
-
 // ---- the Studio's strips and parts
 void TransitTheme::channel_strip(Canvas& c, const DxLook& l, const ChannelStrip& s, int x, int y, int w, int h) const {
     const Pen p(c, l);
@@ -537,7 +547,7 @@ void TransitTheme::channel_strip(Canvas& c, const DxLook& l, const ChannelStrip&
         if (n > 4) p.track({{cx + 8. + 7 * k, double(fb - n)}, {cx + 8. + 7 * k, fb - 3.}}, 4, mix(q, p.bg, .35f));
     }
     const int vw = Pen::mw(s.value);
-    if (s.cursor) p.rr(cx - vw / 2 - 6, fb + 5, vw + 12, 20, 10, p.ink), c.mark_focus(cx - vw / 2 - 6, fb + 5, vw + 12, 20);
+    if (s.cursor) p.rr(cx - vw / 2 - 6, fb + 5, vw + 12, 20, 10, p.ink), c.mark_cursor(cx - vw / 2 - 6, fb + 5, vw + 12, 20);
     p.m(s.value, cx - vw / 2, fb + 6, s.cursor ? p.bg : s.audible ? p.ink : p.soft);
     if (!s.note.empty()) p.tc(p.fit(sentence(s.note), w + 6), x, w, fb + 27, p.soft);
 }
@@ -561,7 +571,7 @@ void TransitTheme::part_row(Canvas& c, const DxLook& l, const std::vector<DxPart
         const std::string name = p.fit(part.on ? part.name : part.name + " off", each - 10);
         if (i == current) p.rr(x, y, each, h, h / 2, k);
         else { p.rr(x, y, each, h, h / 2, k); p.rr(x + 2, y + 2, each - 4, h - 4, h / 2 - 2, p.bg); }
-        if (i == current && cursor) { outline(c, l, {x - 3, y - 3, each + 6, h + 6}, p.ink); c.mark_focus(x, y, each, h); }
+        if (i == current && cursor) { outline(c, l, {x - 3, y - 3, each + 6, h + 6}, p.ink); c.mark_cursor(x, y, each, h); }
         p.tc(name, x, each, y + 6, i == current ? Pen::on(k) : part.on ? p.ink : p.soft);
     }
 }

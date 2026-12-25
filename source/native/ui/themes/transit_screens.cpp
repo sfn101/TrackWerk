@@ -35,7 +35,7 @@ Argb marked(const Pen& p, Mark m, int x, int y, int w, int h, int track, Argb pl
     if (m == Mark::NONE) return plain;
     const Argb fill = m == Mark::CURSOR ? p.ink : mix(p.tk(track), p.bg, .45f);
     p.rr(x, y, w, h, 10, fill);
-    if (m == Mark::CURSOR) p.c.mark_focus(x, y, w, h);
+    if (m == Mark::CURSOR) p.c.mark_cursor(x, y, w, h);
     return m == Mark::CURSOR ? p.bg : p.ink;
 }
 
@@ -104,7 +104,7 @@ void melody(const Pen& p, const songcore::Phrase* ph, double x0, double dx, Argb
         const songcore::PhraseStep* st = step_of(ph, i);
         if (!st || st->note.pitch == -1) continue;
         const bool on = st->note.pitch >= 0;
-        const double x = x0 + i * dx, y = on ? std::round(36. - (high(st->note) - lo) * per) : lx < 0 ? 36. : ly;
+        const double x = x0 + i * dx, y = p.c.tween(0xF3000000u | static_cast<uint32_t>(i), static_cast<int>(on ? std::round(36. - (high(st->note) - lo) * per) : lx < 0 ? 36. : ly));   // an edited note's stop travels to its place
         if (lx >= 0) {
             const double h = std::min(std::abs(y - ly) / 2, (x - lx) / 2), m = (x + lx) / 2;
             line.push_back({m - h, ly});
@@ -134,6 +134,8 @@ void chain_rows(const Page& g, const songcore::Chain& ch, int x, bool own) {
     int last = -1;
     for (int r = 0; r < ROWS; ++r) if (songcore::chain_phrase_ref(ch, r) >= 0) last = r;
     if (last > 0) p.track({{x + 32., Y + 10.}, {x + 32., Y + 10. + last * PY}}, 4, g.line);
+    if (s.isPlaying) for (const TrackPlayhead& h : s.playheads)
+        if (h.chainId == ch.id && h.chainRow >= 0 && h.chainRow <= last) { p.train(x + 32, Y + 10 + h.chainRow * PY); break; }
     int before = -1;
     for (int r = 0; r < ROWS; ++r) {
         const int y = Y + r * PY, v = songcore::chain_phrase_ref(ch, r), t = transpose_of(ch, r);
@@ -181,6 +183,7 @@ void draw_song(const Page& g) {
         for (int i = 0; i + 1 < ROWS; ++i)
             if (at(t, first + i) >= 0 && at(t, first + i + 1) >= 0)
                 p.track({{double(bx), Y + i * PY + 10.}, {double(bx), Y + i * PY + 34.}}, 4, k);
+        if (const int i = s.playheads[t].songRow - first; s.isPlaying && i >= 0 && i < ROWS && at(t, first + i) >= 0) p.train(bx, Y + 10 + i * PY);
         for (int i = 0; i < ROWS; ++i) {
             const int row = first + i, y = Y + i * PY, v = at(t, row);
             const Mark m = mark_of(s, row, t + 1);
@@ -256,6 +259,8 @@ void draw_phrase(const Page& g) {
     for (int f = 0; f < FX; ++f) p.t("FX" + num(f + 1), f0 + f * pi, 54, p.soft);
     for (int r = 4; r < ROWS; r += 4) p.r(16, 82 + r * 24 - 12, right - 16, 1, p.dim);
     p.track({{34, 82}, {34, 442}}, 4, g.line);
+    if (s.isPlaying) for (const TrackPlayhead& h : s.playheads)
+        if (h.phraseId == ph.id && h.step >= 0 && h.step < ROWS) { p.train(34, 82 + h.step * 24); break; }
     for (int r = 0; r < ROWS; ++r) {
         const songcore::PhraseStep* st = step_of(&ph, r);
         if (!st) break;
@@ -362,13 +367,13 @@ void draw_instrument(const Page& g) {
             }
             const InstrumentCursor at = instrument_grid_cursor(type, cell, q.ccSlot);
             const bool cursor = at.row == s.instrumentCursorRow && at.column == s.instrumentCursorColumn;
-            const InstrumentCellText t = instrument_cell_dx(cell, q.ccSlot, ins);
+            const struct { std::string label; const char* button; float bar; } t{dx_instrument_label(cell, q.ccSlot), dx_instrument_button(cell), dx_instrument_fraction(cell, q.ccSlot, ins)};
             if (t.button) { pill_button(p, sentence(t.button), x, y, w, h, cursor); continue; }
             const std::string value = cell == Cell::EQ ? (ins.eqSlot < 0 ? "--" : hex2(ins.eqSlot)) : instrument_cell_text(cell, q.ccSlot, is);
             if (cell == Cell::NAME || cell == Cell::PATCH) {   // over two columns, in big letters
                 const int full = 2 * cw - 8, room = full - 88;
                 p.rr(x, y, full, h, h / 2, cursor ? p.ink : p.pan);
-                if (cursor) p.c.mark_focus(x, y, full, h);
+                if (cursor) p.c.mark_cursor(x, y, full, h);
                 p.t(sentence(t.label), x + 10, y + (h - 12) / 2, cursor ? mix(p.bg, p.ink, .2f) : p.panSoft);
                 p.t(cursor ? p.fit(p.c.marquee(value, room / 11), room, 18) : p.fit(value, room, 18), x + 76, y + (h - 18) / 2, cursor ? p.bg : p.panInk, 18);
                 continue;
@@ -396,13 +401,13 @@ void draw_mixer(const Page& g, MixerCell cur, int column) {
         p.track({{double(xl), yh}, {double(xl), fb - 4.}}, 6, q);
         p.stop(xl, yh, 9, cursor ? p.ink : q, 5, cursor ? q : p.bg);
         for (int k = 0; k < 2; ++k) {
-            const int lm = audible && peaks && peaks[k] > 0.f ? static_cast<int>(static_cast<float>(fh) * mixer_scale_dx(peaks[k])) : 0;
+            const int lm = audible && peaks && peaks[k] > 0.f ? static_cast<int>(static_cast<float>(fh) * dx_meter_scale(peaks[k])) : 0;
             if (lm > 4) p.track({{cx + 8. + 7 * k, double(fb - lm)}, {cx + 8. + 7 * k, fb - 3.}}, 4, mix(q, p.bg, .35f));
         }
         const int ty = fb + 6;
-        if (cursor) p.rr(cx - 18, ty + 15, 36, 20, 10, p.ink), p.c.mark_focus(cx - 18, ty + 15, 36, 20);
+        if (cursor) p.rr(cx - 18, ty + 15, 36, 20, 10, p.ink), p.c.mark_cursor(cx - 18, ty + 15, 36, 20);
         p.m(hex2(volume), cx - 12, ty + 16, cursor ? p.bg : p.ink);
-        p.tc(t < 0 ? "Mix" : p.fit(track_sound(s, t), w + 8), x - 4, w + 8, ty, p.soft);
+        p.tc(t < 0 ? "Mix" : p.fit(dx_track_sound(s, t), w + 8), x - 4, w + 8, ty, p.soft);
         p.tc(volume == 255 ? "0 dB" : p.fit(sentence(mixer_fader_db(volume)), w + 8), x - 4, w + 8, ty + 37, p.soft);
     };
     for (int t = 0; t < 8; ++t)
@@ -437,8 +442,6 @@ void draw_mixer(const Page& g, MixerCell cur, int column) {
 
 bool draw_page(Canvas& c, const AppState& s, const DxLook& l, int which) {
     if (!s.project) return false;
-    if (which == 5) return draw_sampler(c, s, l);
-    if (which == 6) return draw_sounds(c, s, l);
     const Pen p(c, l);
     const Canvas::OriginScope here(c, origin(l));
     const int pointer = std::clamp(pointer_track(s), 0, 7);
@@ -478,6 +481,10 @@ bool draw_page(Canvas& c, const AppState& s, const DxLook& l, int which) {
 
 }  // namespace transit
 
-bool TransitTheme::screen(Canvas& c, const AppState& s, const DxLook& l, int which) const { return transit::draw_page(c, s, l, which); }
+bool TransitTheme::page(Canvas& c, const DxLook& l, const AppState& s, DxPage which) const {
+    if (which == DxPage::SAMPLER) return transit::draw_sampler(c, s, l);
+    if (which == DxPage::SOUNDS) return transit::draw_sounds(c, s, l);
+    return which <= DxPage::MIXER && transit::draw_page(c, s, l, static_cast<int>(which));
+}
 
 }  // namespace pt::ui

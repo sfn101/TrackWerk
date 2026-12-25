@@ -67,6 +67,9 @@ public:
     // The note's velocity, 0..1 (1: full, as a note without a V column), right before start(). A synth whose
     // info says ownsVelocity shapes its level and tone from it; the others may ignore it.
     virtual void set_velocity(float velocity) { (void)velocity; }
+    // A chord command's notes, ratios to `hz`, lowest first (at most 4; the first is 1), before start() and every
+    // render(); 0: a plain note. Only a synth whose info has playsChord ever gets a count above 0.
+    virtual void set_chord(const float* ratios, int count) { (void)ratios; (void)count; }
 };
 
 struct FolderSynthInfo {
@@ -101,6 +104,11 @@ struct FolderSynthInfo {
     // Optional: a data file the user makes from their own files is absent (every note is silent): the line
     // the Studio shows, or nullptr. ROM synths use `rom` instead.
     const char* (*missing)() = nullptr;
+    // One note at a time by nature (a 303, a Minimoog): a chord command plays its root only.
+    bool        monophonic = false;
+    // Optional: with these control values (as choiceName gets them, defaults filled in) one voice plays a chord
+    // command's notes itself, through FolderVoice::set_chord. Otherwise each note gets a voice.
+    bool        (*playsChord)(const int* controls) = nullptr;
 };
 
 // A bank of N sounds, the favourites first and the rest in the bank's own order: a synth ships every one.

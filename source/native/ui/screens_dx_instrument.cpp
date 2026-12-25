@@ -7,15 +7,14 @@
 #include "ui/modules/instrument_editor.h"
 #include "ui/modules/modulation.h"
 #include "ui/song_pointer.h"
+#include "ui/studio.h"
 
 namespace pt::ui {
-
-namespace {
 
 using Cell = InstrumentCell;
 
 // The page has room for the whole word where the earlier look's rows did not.
-std::string label_of(Cell cell, int ccSlot) {
+std::string dx_instrument_label(Cell cell, int ccSlot) {
     switch (cell) {
         case Cell::TYPE:         return "TYPE";
         case Cell::VOL:          return "VOLUME";
@@ -32,7 +31,7 @@ std::string label_of(Cell cell, int ccSlot) {
 }
 
 // The words of the cells that open something; null for a value.
-const char* button_of(Cell cell) {
+const char* dx_instrument_button(Cell cell) {
     switch (cell) {
         case Cell::SOURCE_LOAD: case Cell::PRESET_LOAD: return "LOAD";
         case Cell::SOURCE_EDIT: return "EDIT";
@@ -44,7 +43,7 @@ const char* button_of(Cell cell) {
 }
 
 // How far along its range a value is; negative where a bar says nothing.
-float fraction_of(Cell cell, int ccSlot, const songcore::Instrument& ins) {
+float dx_instrument_fraction(Cell cell, int ccSlot, const songcore::Instrument& ins) {
     switch (cell) {
         case Cell::VOL:        return float(ins.volume) / 255.f;
         case Cell::PAN:        return float(ins.pan) / 255.f;
@@ -65,6 +64,8 @@ float fraction_of(Cell cell, int ccSlot, const songcore::Instrument& ins) {
         default:               return -1.f;
     }
 }
+
+namespace {
 
 // The instrument's mods beside its settings, for reading only.
 void draw_mods(Canvas& c, const DxLook& l, const ThemeParts& p, const songcore::Instrument& ins, int x, int y, int right, int track) {
@@ -88,12 +89,8 @@ void draw_mods(Canvas& c, const DxLook& l, const ThemeParts& p, const songcore::
 
 }  // namespace
 
-InstrumentCellText instrument_cell_dx(InstrumentCell cell, int ccSlot, const songcore::Instrument& ins) {
-    return {label_of(cell, ccSlot), button_of(cell), fraction_of(cell, ccSlot, ins)};
-}
-
 void draw_instrument_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeParts& p) {
-    if (p.screen(c, s, l, 3)) return;
+    if (p.page(c, l, s, DxPage::INSTRUMENT)) return;
     const songcore::Instrument& ins = s.project->instruments[static_cast<size_t>(s.currentInstrument)];
     const songcore::InstrumentType type = ins.instrumentType;
     const int track = std::max(0, pointer_track(s));
@@ -108,7 +105,14 @@ void draw_instrument_dx(Canvas& c, const AppState& s, const DxLook& l, const The
     for (int row = 0; row < instrument_grid_rows(type); ++row) {
         const InstrumentGridRow& g = instrument_grid_row(type, row);
         const int y = r.y + l.px(2) + row * l.px(29);
-        if (g.section) { p.section(c, l, g.section, r.x, y + l.px(9), right - r.x, track); continue; }
+        if (g.section) {
+            const char* chord = ins.sampleFilePath && std::string(g.section) == "SAMPLE"
+                                    ? synth_chord_note(studio::uri_code(ins.sampleFilePath->c_str()), ins.studioSynthParams) : nullptr;
+            const int cw = chord ? p.text_width(l, chord, 12) + l.px(16) : 0;   // it ends the header's line
+            p.section(c, l, g.section, r.x, y + l.px(9), right - r.x - cw, track);
+            if (chord) p.text(c, l, chord, right - cw + l.px(8), y + l.px(9), l.label_ink(), 12);
+            continue;
+        }
         for (int i = 0; i < 3; ++i) {
             const Cell cell = g.cells[i];
             const int x = r.x + i * cw;
@@ -118,16 +122,16 @@ void draw_instrument_dx(Canvas& c, const AppState& s, const DxLook& l, const The
             }
             const InstrumentCursor at = instrument_grid_cursor(type, cell, g.ccSlot);
             const bool cursor = at.row == s.instrumentCursorRow && at.column == s.instrumentCursorColumn;
-            if (const char* word = button_of(cell)) { p.button(c, l, word, x, y, w, h, cursor, track); continue; }
+            if (const char* word = dx_instrument_button(cell)) { p.button(c, l, word, x, y, w, h, cursor, track); continue; }
             std::string value = cell == Cell::EQ ? (ins.eqSlot < 0 ? "--" : hex2(ins.eqSlot)) : instrument_cell_text(cell, g.ccSlot, is);
             if (cell == Cell::NAME || cell == Cell::PATCH) {   // the rest of the row, from the second column
-                p.control(c, l, label_of(cell, g.ccSlot), "", x, y, w, -1.f, false, track);
+                p.control(c, l, dx_instrument_label(cell, g.ccSlot), "", x, y, w, -1.f, false, track);
                 const int cells = (right - x - cw - l.px(4)) / l.px(17);
                 value = cursor ? c.marquee(value, cells) : Canvas::clip_text(value, cells);
                 p.cell(c, l, value, x + cw, y + l.px(3), p.text_width(l, value, 18) + l.px(8), l.px(19), cursor ? CellState::CURSOR : CellState::NORMAL, track);
                 continue;
             }
-            p.control(c, l, label_of(cell, g.ccSlot), value, x, y, w, fraction_of(cell, g.ccSlot, ins), cursor, track);
+            p.control(c, l, dx_instrument_label(cell, g.ccSlot), value, x, y, w, dx_instrument_fraction(cell, g.ccSlot, ins), cursor, track);
         }
     }
     if (l.wide) draw_mods(c, l, p, ins, right + l.px(16), r.y + l.px(2), r.x + r.w - l.px(10), track);

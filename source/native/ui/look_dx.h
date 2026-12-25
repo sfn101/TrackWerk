@@ -11,6 +11,8 @@ namespace pt::ui {
 
 // The look the settings describe. `wide` follows the canvas.
 DxLook make_look(const SettingsValues& v);
+// The track whose colour lights the screen (POCKET); the layout sets it before each frame (UI thread only).
+void   set_look_track(int track);
 DxLook default_look();
 // The earlier modules' colours for a palette.
 Theme  theme_from_look(const DxLook& l, VisualizerType viz);

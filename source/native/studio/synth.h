@@ -152,6 +152,13 @@ struct SynthVisual {
  int voice=-1; int64_t frame=0;   // set by the engine when it publishes: the voice slot, the frame
 };
 
+// How a chord command (CHD) plays on a synth (specs/chords-on-synths.md): the engine plays the notes itself, each
+// note gets a voice, or only the root sounds (a synth with one voice by nature). No allocation: any thread.
+enum class ChordWay { Engine, Voices, Mono };
+ChordWay synth_chord_way(int code,const SynthParams& params);
+// With these settings one plain note already sounds as several; a chord command replaces them.
+bool synth_own_chord(int code,const SynthParams& params);
+
 class Synth {
 public:
  Synth(); ~Synth();
@@ -190,6 +197,12 @@ public:
  private:
   Synth& synth_;
  };
+ // A chord command's notes, ratios to next()'s hz, lowest first, the first 1 (at most 4): a ChordWay::Engine synth
+ // plays exactly these in place of its own chord, a B TRIPLE drops its intervals, the rest ignore them. 0: a plain
+ // note. After start() (which clears it) and update(). Audio thread; copies.
+ void set_chord(const float* ratios,int count);
+ // Starts another note of `root`'s chord: the same code, velocity and note index, a voice of its own.
+ void start_like(const Synth& root);
  int code() const { return code_; }
  // For the glide check: whether a 10 ms glide is running, and the value being played now (a slot, a custom macro 0..127).
  bool gliding() const;

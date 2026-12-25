@@ -191,11 +191,17 @@ bool draw_studio_dx(Canvas& c, const AppState& s) {
     SidebarInfo info = sidebar_info(s, -1);
     info.subtitle = model;
     if (advanced && at.tab == sheet.partTab && at.part < int(sheet.parts.size())) info.subtitle += (!model.empty() && model.back() == '+' ? " " : "  ") + sheet.parts[size_t(at.part)].name;
-    if (advanced) info.page = std::to_string(at.tab + 1) + "/" + std::to_string(sheet.tabs.size());
-    p.frame_full(c, l, "STUDIO " + hex2(s.currentInstrument), s.settings.navSongRelative ? track : -1, info);
+    if (advanced) info.page = std::to_string(at.tab + 1) + " / " + std::to_string(sheet.tabs.size());
+    const bool ofPart = advanced && at.tab == sheet.partTab && at.part < int(sheet.parts.size());
+    // What the Studio has to say, or the keys.
+    const char* missing = studio::folder_missing(s.studioModel);   // a data or ROM synth without its file
+    const std::string line = !s.studioMessage.empty() ? s.studioMessage : missing ? missing : "";
+    const std::string keys = !advanced ? "R PAGE  B STUDIO TAB  L HEAR" : ofPart ? "R TAB  B PART  L HEAR  B BACK" : "R TAB  L HEAR  B BACK";
+    const char* chord = synth_chord_note(studio_synth_code(s), s.studioDraft.studioSynthParams);
+    info.hints = !line.empty() ? line : chord && p.own_parts() ? std::string(chord) + "  " + keys : keys;
+    p.studio_frame(c, l, "STUDIO " + hex2(s.currentInstrument), s.settings.navSongRelative ? track : -1, info, at, advanced);
 
     // Settings of a part are in the part's colour.
-    const bool ofPart = advanced && at.tab == sheet.partTab && at.part < int(sheet.parts.size());
     DxLook inPart = l;
     if (ofPart) inPart.pal.track[0] = part_ink(l, at.part, int(sheet.parts.size()));
 
@@ -247,13 +253,13 @@ bool draw_studio_dx(Canvas& c, const AppState& s) {
     Rect pad;
     if (studio_pad_rect(s, pad)) draw_pad(c, s, l, pad, tint);
     else if (!advanced) {
-        DxPlot plot = at.low == 0 ? instrument_filter(s) : instrument_envelope(s);
-        if (at.out.w) plot.name.clear();   // the tab above it says the name
-        p.plot(c, l, plot, at.plot, tint);
+        DxPlot shape = at.low == 0 ? instrument_filter(s) : instrument_envelope(s);
+        shape.name.clear();   // the tab above says it
+        p.plot(c, l, shape, at.plot, tint);
     }
     else if (at.plot.h > 0) {
         const auto plots = plots_of(s, at);
-        const int gap = at.plotGap ? at.plotGap : l.px(20), n = int(plots.size()), w = (at.plot.w + gap) / n - gap;
+        const int gap = at.plotGap ? at.plotGap : l.lit ? 10 : l.px(20), n = int(plots.size()), w = (at.plot.w + gap) / n - gap;
         for (int i = 0; i < n; ++i) p.plot(c, ofPart ? inPart : l, plots[size_t(i)], {at.plot.x + i * (w + gap), at.plot.y, w, at.plot.h}, ofPart ? 0 : tint);
     }
 
@@ -274,18 +280,22 @@ bool draw_studio_dx(Canvas& c, const AppState& s) {
         const int right = extra > 0 ? p.next_tab(c, l, name((at.top + 1) % (extra + 1)), h.x + h.w, h.y, tint) - l.px(12) : h.x + h.w;
         p.section(c, l, name(at.top), h.x, h.y + l.px(5), right - h.x, tint);
         const Rect& last = at.spots.back().r;
-        const int x = at.out.w ? at.out.x : last.x + last.w + l.px(16), end = at.out.w ? at.out.x + at.out.w : DESIGN_W - l.px(24), y = last.y + l.px(6);
+        const int x = at.out.w ? at.out.x : last.x + last.w + l.px(16), end = at.out.w ? at.out.x + at.out.w : DESIGN_W - (l.lit ? 18 : l.px(24)), y = last.y + l.px(6);
         if (end - x > l.px(70)) {
             const int bar = x + p.text(c, l, "Out", x, y, l.label_ink(), 12) + l.px(10);
-            p.value_bar(c, l, bar, y + l.px(4), end - bar, std::clamp(std::max(s.masterPeaks[0], s.masterPeaks[1]), 0.f, 1.f), tint);
+            const float peak = std::clamp(std::max(s.masterPeaks[0], s.masterPeaks[1]), 0.f, 1.f);
+            if (p.own_parts()) p.meter(c, l, bar, y + 1, end - bar, 10, peak, tint);
+            else p.value_bar(c, l, bar, y + l.px(4), end - bar, peak, tint);
         }
     }
 
-    // One line at the foot: what the Studio has to say, or the keys.
-    const char* missing = studio::folder_missing(s.studioModel);   // a data or ROM synth without its file
-    std::string line = !s.studioMessage.empty() ? s.studioMessage : missing ? missing : "";
+    if (p.own_parts()) return true;
+    // Under the macros, or over the foot line: no line of either page has the room beside its own words.
+    if (chord) p.text(c, l, chord, l.px(24), l.px(advanced ? 445 : 252), l.label_ink(), 12);
+
+    // One line at the foot.
     const int y = l.px(460), room = DESIGN_W - l.px(48);
-    if (line.empty()) p.key_hints(c, l, !advanced ? "R PAGE  B STUDIO TAB  L HEAR" : ofPart ? "R TAB  B PART  L HEAR  B BACK" : "R TAB  L HEAR  B BACK", l.px(24), y);
+    if (line.empty()) p.key_hints(c, l, keys, l.px(24), y);
     else {
         const auto lines = dx_wrap(p, l, line, room);   // at most two in what the Studio says
         for (size_t i = 0; i < lines.size() && i < 2; ++i)

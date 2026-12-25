@@ -272,7 +272,7 @@ bool draw_sounds(Canvas& c, const AppState& s, const DxLook& l) {
         const int y = ly + (i - first) * RH;
         const bool on = i == row;
         const Argb q = on ? p.bg : p.ink, q2 = on ? mix(q, p.ink, .25f) : p.soft;
-        if (on) p.rr(lx, y, rw, H, H / 2, p.ink), c.mark_focus(lx, y, rw, H), current = name;
+        if (on) p.rr(lx, y, rw, H, H / 2, p.ink), c.mark_cursor(lx, y, rw, H), current = name;
         if (star) p.star(lx + 15, y + H / 2, 6.5, k);
         const int end = note.empty() ? R - 10 : R - 18 - p.tw(note);
         p.t(p.fit(name, synthX - 8 - nameX), nameX, y + ty, q);

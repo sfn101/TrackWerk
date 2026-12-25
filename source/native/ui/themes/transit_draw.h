@@ -78,6 +78,16 @@ struct Pen {
         rr(x, y, w, h, q, line);
         rr(x + 1, y + 1, w - 2, h - 2, std::max(0, q - 1), in);
     }
+    // ---- motion (Canvas::tween: 120 ms, still without a clock or with Motion OFF)
+    // A control's stop travels along its line to a new value. `f` 0..1.
+    float ease(int x, int y, float f) const {
+        return static_cast<float>(c.tween(0xF1000000u | static_cast<uint32_t>(x & 0xFFF) << 12 | static_cast<uint32_t>(y & 0xFFF), static_cast<int>(f * 1000.f + .5f))) / 1000.f;
+    }
+    // The playing row's train: the line lights up behind it from the last stop to this one. Drawn under the stops.
+    void train(int x, int y) const {
+        const int at = c.tween(0xF2000000u | static_cast<uint32_t>(x & 0xFFF), y, true);
+        if (at < y) track({{double(x), double(at)}, {double(x), double(y)}}, 6, ink);
+    }
     void tri(int x, int y, Argb k) const { for (int j = 0; j < 9; ++j) r(x + j, y + j / 2, 1, 9 - j / 2 * 2, k); }
     void chev(int x, int y, int right, Argb k) const {
         for (int j = 0; j < 5; ++j) for (int s = -1; s < 2; s += 2) r(right ? x + j : x + 4 - j, y + s * (4 - j), 2, 2, k);

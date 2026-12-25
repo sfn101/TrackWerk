@@ -189,6 +189,11 @@ void InputDispatcher::confirm_accept() {
             }
             break;
 
+        case ConfirmDialogState::Kind::NEED_POLY:
+            s_.settings.voiceMode = 1;
+            set_status(s_, "VOICE MODE: POLY", true);
+            break;
+
         case ConfirmDialogState::Kind::NONE:
             break;
     }
@@ -207,6 +212,11 @@ void InputDispatcher::confirm_cancel() {
             set_status(s_.fileBrowser, "LOAD FAILED: FILE DAMAGED", false);
         else
             start_new_project();
+        return;
+    }
+
+    if (kind == ConfirmDialogState::Kind::NEED_POLY) {
+        set_fx_at_cursor(argv >> 16, argv & 0xFFFF);
         return;
     }
 

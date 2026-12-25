@@ -111,21 +111,24 @@ void draw_perform_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeP
     const Dx d{c, l, p};
     const songcore::Project& song = *s.project;
     const PerformState& state = s.perform;
-    const Rect r = p.frame(c, l, "PERFORM", -1, sidebar_info(s, -1));
+    const SidebarInfo side = sidebar_info(s, -1);
+    const Rect r = p.frame(c, l, "PERFORM", -1, side);
     c.mark_strip({});
     const Argb red = red_on(l.pal.ground);
     const std::string load = "CPU " + tenths(state.meanLoad) + "%   PEAK " + tenths(state.worstLoad) + "%";
-    d.text(load, r.x + r.w - d.width(load), 25, perform_load_level(state.worstLoad) ? red : l.label_ink());
+    const bool desk = l.kind == ThemeKind::DESKTOP;   // in the title bar, left of the window's buttons
+    const Argb bar = l.track(std::max(0, side.currentTrack));
+    d.text(load, r.x + r.w - (desk ? 44 : 0) - d.width(load), desk ? 16 : l.lit ? 312 : 25, perform_load_level(state.worstLoad) ? (desk ? red_on(bar) : red) : desk ? l.ink_on(bar) : l.label_ink());
 
-    const int gap = 10, w = (r.w - 3 * gap) / 4, h = 112;
+    const int gap = 10, w = (r.w - (desk ? 8 : 0) - 3 * gap) / 4, h = 112;
     for (int i = 0; i < songcore::PERFORM_SLOTS; ++i) {
         using Type = songcore::PerformSlot::Type;
         const auto& slot = song.perform[size_t(i)];
         const int x = r.x + (i % 4) * (w + gap), y = r.y + (i / 4) * (h + gap), ix = x + 10, iw = w - 20;
         const bool here = i == state.cursor, off = slot.type == Type::MUTE && perform_group_muted(song, i);
-        const Argb fill = here ? p.cursor_fill(l, l.track(0)) : l.pal.panel, ink = here ? l.ink_on(fill) : l.pal.text;
+        const Argb fill = here ? p.bar_fill(l, l.track(0)) : l.pal.panel, ink = here ? l.ink_on(fill) : l.pal.text;
         const Argb soft = here ? ink : l.pal.label, bare = here ? with_alpha(ink, .25f) : l.pal.ground;
-        p.block(c, l, {x, y, w, h}, fill);
+        p.box(c, l, x, y, w, h, fill);
         if (here) c.mark_focus(x, y, w, h);
         d.text(std::to_string(i + 1), ix, y + 10, soft);
         // The name and what it is set to take two lines each when they are long.
@@ -161,14 +164,17 @@ void draw_perform_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeP
     // How much of one core each track's sound costs.
     const int y = r.y + 2 * (h + gap) + 14, top = y + 24, tall = 64, step = r.w / 10;
     const int64_t drops = state.lateAtOpen >= 0 ? state.lateBlocks - state.lateAtOpen : 0;
-    d.text("CPU PER TRACK, % OF ONE CORE", r.x, y, l.label_ink());
+    const std::string cut = perform_chord_note(state);
+    const int cutX = r.x + d.text(cut.empty() ? "CPU PER TRACK, % OF ONE CORE" : "CPU %", r.x, y, l.label_ink()) + 16;
     const std::string lost = drops > 0 ? "DROPOUTS " + std::to_string(drops) : "NO DROPOUTS";
-    d.text(lost, r.x + r.w - d.width(lost), y, drops > 0 ? red : l.label_ink());
+    const int lostX = r.x + r.w - d.width(lost);
+    d.text(lost, lostX, y, drops > 0 ? red : l.label_ink());
+    if (!cut.empty()) d.text(dx_fit(d, cut, lostX - 12 - cutX), cutX, y, d.ink());
     for (int lane = 0; lane < 10; ++lane) {
         static constexpr const char* names[10] = {"1", "2", "3", "4", "5", "6", "7", "8", "PRV", "MIX"};
         const int x = r.x + lane * step, w = step - 10, cost = state.laneLoad[lane];
         const int high = std::min(tall, cost * tall / 333);   // full: a third of the core
-        c.fill_rect(x, top, w, tall, l.pal.panel);
+        p.box(c, l, x, top, w, tall, l.pal.panel);
         c.fill_rect(x, top + tall - high, w, high, cost >= 250 ? red_on(l.pal.panel) : lane < 8 ? l.track(lane) : l.pal.label);
         dx_label(d, cost >= 100 ? std::to_string((cost + 5) / 10) : tenths(cost), x, top + tall + 8, w, 10, l.label_ink(), 1);
         const bool muted = lane < 8 && lane < int(song.tracks.size()) && song.tracks[size_t(lane)].mute;
@@ -203,7 +209,7 @@ void draw_sample_range_dx(Canvas& c, const AppState& s) {
             for (const std::string& one : dx_wrap(d.p, l, text, r.w)) d.text(one, r.x, y, d.ink()), y += 18;
             y += 10;
         }
-        d.text("B/SELECT BACK", r.x, 466, l.label_ink());
+        d.text("B/SELECT BACK", r.x, l.kind == ThemeKind::DESKTOP ? 454 : 466, l.label_ink());
         return;
     }
 
@@ -215,7 +221,7 @@ void draw_sample_range_dx(Canvas& c, const AppState& s) {
     d.text(v.source.playing ? "PLAYING" : "PAUSED", r.x, r.y + 50, l.label_ink());
     const std::string now = time(v.source.positionFrame);
     d.text(now, r.x + r.w - d.width(now), r.y + 50, d.ink());
-    c.fill_rect(r.x, bar, r.w, 22, l.pal.panel);
+    d.p.box(c, l, r.x, bar, r.w, 22, l.pal.panel);
     c.fill_rect(at(v.inFrame), bar, std::max(2, at(v.outFrame) - at(v.inFrame)), 22, l.track(0));
     c.fill_rect(at(v.source.positionFrame), bar - 4, 2, 30, d.ink());
 
@@ -226,8 +232,8 @@ void draw_sample_range_dx(Canvas& c, const AppState& s) {
     int y = bar + 40;
     for (int i = 0; i < 7; ++i, y += 28) {
         const bool here = v.row == i;
-        const Argb fill = d.p.cursor_fill(l, l.track(0)), on = l.ink_on(fill);
-        if (here) d.p.block(c, l, {r.x, y, r.w, 24}, fill), c.mark_focus(r.x, y, r.w, 24);
+        const Argb fill = d.p.bar_fill(l, l.track(0)), on = l.ink_on(fill);
+        if (here) d.p.box(c, l, r.x, y, r.w, 24, fill), c.mark_focus(r.x, y, r.w, 24);
         dx_label(d, rows[i].first, r.x + 10, y, 180, 24, here ? on : l.label_ink());
         dx_label(d, rows[i].second, r.x + 210, y, r.w - 220, 24, here ? on : d.ink());
     }
@@ -238,7 +244,7 @@ void draw_sample_range_dx(Canvas& c, const AppState& s) {
         d.text(one, r.x, y, v.source.error.empty() ? d.ink() : red_on(l.pal.ground));
         y += 16;
     }
-    d.text("START PLAY   A MARK/CHOOSE   SELECT GUIDE   B BACK", r.x, 466, l.label_ink());
+    d.text("START PLAY   A MARK/CHOOSE   SELECT GUIDE   B BACK", r.x, l.kind == ThemeKind::DESKTOP ? 454 : 466, l.label_ink());
 }
 
 // ─── First Beat ──────────────────────────────────────────────────────────────────────────────────
@@ -269,13 +275,16 @@ void draw_first_beat_dx(Canvas& c, const AppState& s) {
     const int y = under ? 6 : low;
     c.reset_clip();
     const int top = under ? y - 6 : cover;
-    c.fill_rect(x - 6, top, w + 12, y + h + 6 - top, l.pal.ground);
-    c.fill_rect(x, y, w, h, l.pal.panel);
-    const int after = x + in + d.p.text(c, l, "FIRST BEAT", x + in, y + 10, l.pal.text, 12) + 16;
-    dx_label(d, dx_keys(text.title), after, y + 10, x + w - in - after, 10, l.pal.label);
+    if (l.kind == ThemeKind::DESKTOP || l.lit) d.p.dialog(c, l, {x, y, w, h}, "First beat: " + dx_keys(text.title));   // one more window
+    else {
+        c.fill_rect(x - 6, top, w + 12, y + h + 6 - top, l.pal.ground);
+        d.p.box(c, l, x, y, w, h, l.pal.panel);
+        const int after = x + in + d.p.text(c, l, "FIRST BEAT", x + in, y + 10, l.pal.text, 12) + 16;
+        dx_label(d, dx_keys(text.title), after, y + 10, x + w - in - after, 10, l.pal.label);
+    }
     for (int i = 0; i < FIRST_BEAT_STEPS; ++i)   // one piece a step, the done ones lit
-        c.fill_rect(x + in + i * (w - 2 * in) / FIRST_BEAT_STEPS, y + 28, (w - 2 * in) / FIRST_BEAT_STEPS - 2, 3,
-                    i < int(s.firstBeat.step) ? l.track(0) : l.pal.ground);
+        c.fill_rect(x + in + i * (w - 2 * in) / FIRST_BEAT_STEPS, y + (l.lit ? 35 : 28), (w - 2 * in) / FIRST_BEAT_STEPS - 2, 3,
+                    i < int(s.firstBeat.step) ? l.track(0) : l.lit ? l.pal.empty : l.pal.ground);
     int ty = y + 40;
     for (const Line& one : lines) d.text(one.text, x + in, ty, one.ink), ty += 16;
 }
@@ -292,7 +301,10 @@ static void lanes(const Dx& d, int top, int h, uint64_t ms, float shown) {
             const uint32_t roll = (uint32_t(n) * 2654435761u ^ uint32_t(t + 1) * 40503u * 977u) >> 13 & 15u;
             if (roll > 6) continue;
             const int x = int(int64_t(i) * cell - slid % cell), w = std::min(x + int(cell * (1 + roll % 3)) - 6, right) - std::max(x, 0);
-            if (w > 0) d.c.fill_rect(std::max(x, 0), top + t * pitch, w, pitch - 6, roll % 2 ? d.l.track(t) : d.l.pal.panel);
+            if (w <= 0) continue;
+            const Argb fill = roll % 2 ? d.l.track(t) : d.l.pal.panel;
+            if (d.l.kind == ThemeKind::TRANSIT) d.p.box(d.c, d.l, std::max(x, 0), top + t * pitch, w, pitch - 6, fill);   // pieces of line, round at both ends
+            else d.c.fill_rect(std::max(x, 0), top + t * pitch, w, pitch - 6, fill);
         }
     }
 }
@@ -302,7 +314,8 @@ void draw_splash_dx(Canvas& c, const AppState& s) {
     const bool still = s.settings.motion != MOTION_SHOW;
     const float p = still || !std::isfinite(s.splashProgress) ? 1.f : std::clamp(s.splashProgress, 0.f, 1.f);
     c.reset_clip();
-    c.fill_rect(0, 0, DESIGN_W, DESIGN_H, d.l.pal.ground);
+    const Rect in = d.p.backdrop(c, d.l);
+    const Canvas::ClipScope clip(c, in.x, in.y, in.w, in.h);
     const auto middle = [&](const std::string& t, int y, Argb ink, int size) { d.text(t, (DESIGN_W - d.width(t, size)) / 2, y, ink, size); };
     brand::mark(c, (DESIGN_W - 96) / 2, 84, 96, d.ink(), d.l.track_text(0));
     middle("TRACKWERK DX", 206, d.ink(), 48);
@@ -314,7 +327,8 @@ void draw_splash_dx(Canvas& c, const AppState& s) {
 void draw_attract_dx(Canvas& c, const AppState& s, uint64_t ms) {
     const Dx d = dx_begin(c, s);
     c.reset_clip();
-    c.fill_rect(0, 0, DESIGN_W, DESIGN_H, d.l.pal.ground);
+    const Rect in = d.p.backdrop(c, d.l);
+    const Canvas::ClipScope clip(c, in.x, in.y, in.w, in.h);
     // The words move to another place every 12 s, so nothing burns into the screen.
     const int part = int(ms / 12000 % 3), y = part == 0 ? 40 : part == 1 ? 330 : 185;
     lanes(d, part == 0 ? 190 : 24, part == 2 ? 144 : 272, ms, 1.f);

@@ -307,6 +307,7 @@ const studio::FolderSynthInfo& info() {
         "OPEN303", {"Cutoff", "Resonance", "Accent"}, 3, kControls, kCount, kShown, kPresetTable, kPresets,
         true, sizeof(Voice), alignof(Voice),
         [](void* memory) -> studio::FolderVoice* { return new (memory) Voice; },
+        {0, 0, 0}, false, false, nullptr, false, false, -1, nullptr, nullptr, true,   // monophonic
     };
     return i;
 }

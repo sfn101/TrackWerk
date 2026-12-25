@@ -35,7 +35,7 @@ struct Thumb {
 
 bool same_look(const LookValues& a, const LookValues& b, int k) {
     return a.lookPalette[k] == b.lookPalette[k] && a.lookSide[k] == b.lookSide[k] && a.lookFont[k] == b.lookFont[k] &&
-           a.lookPattern[k] == b.lookPattern[k] && std::equal(a.lookColors[k], a.lookColors[k] + LOOK_COLORS, b.lookColors[k]);
+           a.lookPattern[k] == b.lookPattern[k] && a.lookReverse == b.lookReverse && std::equal(a.lookColors[k], a.lookColors[k] + LOOK_COLORS, b.lookColors[k]);
 }
 
 void draw_thumb(Canvas& c, const AppState& s, ThemeKind kind, int x, int y, int w, int h) {
@@ -71,13 +71,14 @@ void draw_thumb(Canvas& c, const AppState& s, ThemeKind kind, int x, int y, int 
 void draw_cards(const Dx& d, const AppState& s, const Rect& r) {
     Canvas& c = d.c;
     const DxLook& l = d.l;
-    constexpr int GAP = 8, H = 129, NAME = 24;
+    const bool desk = l.kind == ThemeKind::DESKTOP;   // its window begins lower
+    const int GAP = 8, H = desk ? 121 : l.lit ? 105 : 129, NAME = 24;
     const int w = (r.w - 2 * GAP) / 3;
     for (int k = 0; k < THEME_COUNT; ++k) {
-        const int x = r.x + k % 3 * (w + GAP), y = r.y - 6 + k / 3 * (H + GAP);
+        const int x = r.x + k % 3 * (w + GAP), y = r.y - (desk ? 1 : l.lit ? 0 : 6) + k / 3 * (H + GAP);
         const bool on = s.settings.look == k;
         const Argb fill = on ? ground_ink(l.pal) : l.pal.panel, ink = on ? l.pal.ground : l.pal.text;
-        d.p.block(c, l, {x, y, w, H}, fill);
+        d.p.box(c, l, x, y, w, H, fill);
         draw_thumb(c, s, static_cast<ThemeKind>(k), x + 4, y + 4, w - 8, H - 4 - NAME);
         const int nw = d.text(theme_name(static_cast<ThemeKind>(k)), x + 8, y + H - NAME + 5, ink, 18);
         const std::string mark = nw + d.width("IN USE") + 24 <= w ? "IN USE" : "ON";   // wide letters: the short word
@@ -90,26 +91,29 @@ void draw_rows(const Dx& d, const AppState& s, const Rect& r) {
     const DxLook& l = d.l;
     const int k = static_cast<int>(l.kind);
     const bool own = s.settings.lookColors[k][0] != 0, ownFont = s.settings.lookFont[k] >= 0;
-    const struct { const char* label; std::string value, note; } rows[PICK_ROWS - 1] = {
+    const struct { const char* label; std::string value, note; } rows[] = {
         {"PALETTE", l.pal.name, own ? "" : std::to_string(s.settings.lookPalette[k] + 1) + " OF " + std::to_string(palette_count())},
         {"FONT", picker_font_name(l), ownFont ? "" : "FROM THE PALETTE"},
         {"SIDEBAR", l.sideLeft ? "LEFT" : "RIGHT", ""},
         {"BACKGROUND", pattern_name(l.pattern), l.pattern ? "" : "OR 8 FAINT PATTERNS"},
+        {"REVERSE COLOURS", l.reverse ? "ON" : "OFF", ""},
         {"COLOURS", "EDIT ONE BY ONE", "RANDOM, SAVE, LOAD"},
         {"EARLIER", s.settings.look == LOOK_OLD ? "IN USE" : "OPEN", "THE LOOKS BEFORE"},
     };
     const int valueX = r.x + 8 + r.w * 22 / 100, noteX = r.x + 8 + r.w * 58 / 100;
+    int y = r.y + (l.kind == ThemeKind::DESKTOP ? 256 : l.lit ? 228 : 270) - 21;
     for (int i = 0; i < PICK_ROWS - 1; ++i) {
-        const int y = r.y + 270 + i * 21;
+        if (i + 1 == PICK_REVERSE && !l.lit) continue;
+        y += 21;
         const bool cur = s.themePicker.row == i + 1;
         const Argb fill = cur ? ground_ink(l.pal) : l.pal.panel, ink = cur ? l.pal.ground : l.pal.text;
-        d.p.block(d.c, l, {r.x, y, r.w, 19}, fill);
+        d.p.box(d.c, l, r.x, y, r.w, 19, fill);
         const int right = i == 0 ? r.x + r.w - 142 : r.x + r.w - 8;   // the swatches
         dx_label(d, rows[i].label, r.x + 8, y, valueX - r.x - 12, 19, cur ? ink : l.pal.label);
         const std::string value = dx_fit(d, rows[i].value, right - valueX);
         d.text(value, valueX, y + 5, ink);
         if (i == 0) {   // the eight track colours, right-aligned
-            for (int t = 0; t < 8; ++t) d.c.fill_rect(r.x + r.w - 6 - (8 - t) * 16, y + 3, 14, 13, l.track(t));
+            for (int t = 0; t < 8; ++t) d.c.fill_rect(r.x + r.w - 6 - (8 - t) * 16, y + 3, 14, 13, l.chosen.track[t]);
         }
         const int x = std::max(noteX, valueX + d.width(value) + 12);
         if (x + d.width(rows[i].note) <= right) d.text(rows[i].note, x, y + 5, cur ? ink : l.pal.label);
@@ -124,7 +128,7 @@ void draw_colors(const Dx& d, const AppState& s, const Rect& r) {
     const DxLook& l = d.l;
     const ThemePickerState& e = s.themePicker;
     Argb v[LOOK_COLORS];
-    colors_of_palette(l.pal, v);
+    colors_of_palette(l.written(), v);
     const Argb mark = ground_ink(l.pal);
     for (int i = 0; i < LOOK_COLORS; ++i) {
         const int y = r.y + i * 25;
@@ -136,16 +140,17 @@ void draw_colors(const Dx& d, const AppState& s, const Rect& r) {
             const bool on = cur && e.colorColumn == ch;
             const std::string hex = hex2(static_cast<int>(v[i] >> (16 - 8 * ch) & 0xFF));
             const int x = r.x + 164 + ch * 44;
-            if (on) d.p.block(c, l, {x - 4, y, d.width(hex, 18) + 8, 21}, mark);
+            if (on && l.kind == ThemeKind::TRANSIT) d.p.box(c, l, x - 4, y, d.width(hex, 18) + 8, 21, mark);
+            else if (on) c.fill_rect(x - 4, y, d.width(hex, 18) + 8, 21, mark);
             d.text(hex, x, y + 3, on ? l.pal.ground : mark, 18);
         }
     }
     const int px = r.x + 312, pw = r.x + r.w - px;
     draw_thumb(c, s, l.kind, px, r.y, pw, std::min(pw * DESIGN_H / DESIGN_W, 260));
     const int below = r.y + std::min(pw * DESIGN_H / DESIGN_W, 260) + 10;
-    if (contrast_ratio(l.pal.text, l.pal.ground) < 4.5f || contrast_ratio(l.pal.text, l.pal.panel) < 4.5f)
+    if (contrast_ratio(l.chosen.text, l.chosen.ground) < 4.5f || contrast_ratio(l.chosen.text, l.chosen.panel) < 4.5f)
         d.text("TEXT IS HARD TO READ", px, below, mark);
-    else if (contrast_ratio(l.pal.label, l.pal.panel) < 3.f)
+    else if (contrast_ratio(l.chosen.label, l.chosen.panel) < 3.f)
         d.text("LABELS: HARD TO READ", px, below, mark);
     int x = r.x;
     const char* names[3] = {"RANDOM", "SAVE", "LOAD"};
@@ -208,6 +213,8 @@ void theme_picker_step(AppState& s, int by) {
         v.lookSide[k] = make_look(s.settings).sideLeft ? 2 : 1;
     } else if (row == PICK_PATTERN) {
         v.lookPattern[k] = wrap(v.lookPattern[k] + by, PATTERN_COUNT);
+    } else if (row == PICK_REVERSE) {
+        v.lookReverse = !v.lookReverse;
     } else {
         return;
     }
@@ -219,7 +226,7 @@ void theme_picker_color(AppState& s, int by) {
     if (e.colorRow >= LOOK_COLORS) return;
     const DxLook l = make_look(s.settings);
     Argb(&v)[LOOK_COLORS] = s.settings.lookColors[static_cast<int>(l.kind)];
-    colors_of_palette(l.pal, v);
+    colors_of_palette(l.written(), v);
     const int sh = 16 - 8 * e.colorColumn;
     const int ch = std::clamp(static_cast<int>(v[e.colorRow] >> sh & 0xFF) + by, 0, 255);
     v[e.colorRow] = (v[e.colorRow] & ~(Argb{0xFF} << sh)) | static_cast<Argb>(ch) << sh;
@@ -236,7 +243,7 @@ void theme_picker_random(AppState& s) {
 
 void theme_picker_use_theme(AppState& s, const Theme& loaded) {
     const DxLook l = make_look(s.settings);
-    colors_of_theme(loaded, l.pal, s.settings.lookColors[static_cast<int>(l.kind)]);
+    colors_of_theme(loaded, l.written(), s.settings.lookColors[static_cast<int>(l.kind)]);
     apply_look(s, static_cast<int>(l.kind));
 }
 

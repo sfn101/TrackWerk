@@ -630,6 +630,12 @@ bool studio_synth_live(const AppState& s){
   ins.sampleFilePath&&*ins.sampleFilePath==s.studioBoundUri;
 }
 int studio_synth_page_count(const AppState& s){return sample_granular_studio(s)?sample_granular_page_count():1+extra_pages(s)+4;}
+int studio_synth_code(const AppState& s){return studio::uri_code(patch_uri(s).c_str());}
+const char* synth_chord_note(int code,const studio::SynthParams& params){
+ if(code<0)return nullptr;
+ return studio::synth_chord_way(code,params)==studio::ChordWay::Mono?"CHORDS: ROOT ONLY":
+        studio::synth_own_chord(code,params)?"ONE NOTE = CHORD. CHD REPLACES IT":nullptr;
+}
 std::string studio_synth_page_name(const AppState& s,int page){
  if(page<0)page=s.studioSynthPage;
  if(sample_granular_studio(s))return sample_granular_page_name(s);

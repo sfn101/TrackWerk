@@ -6,6 +6,7 @@
 #include "ui/helpers.h"
 #include "ui/look_dx.h"
 #include "ui/navigation.h"
+#include "ui/parts_dx.h"
 #include "ui/screens_dx_parts.h"
 #include "ui/song_pointer.h"
 
@@ -40,6 +41,22 @@ ScreenMap screen_map(const AppState& s) {
 
 }  // namespace
 
+SidebarInfo sidebar_info(const AppState& s, int screen) {
+    SidebarInfo si;
+    si.tempo = s.project->tempo;
+    si.playing = s.isPlaying;
+    si.tracks = 8;
+    for (int t = 0; t < 8; ++t) {
+        si.note[t] = s.isPlaying && s.trackNotes[t].pitch >= 0 ? songcore::note_name(s.trackNotes[t]) : "";
+        si.audible[t] = songcore::track_audible(*s.project, t);
+    }
+    si.currentTrack = std::clamp(pointer_track(s), -1, 7);
+    si.screen = screen;
+    dx_live(s, si);
+    si.map = screen_map(s);
+    return si;
+}
+
 // Nothing in it yet: a chain without phrases, a phrase without notes or effects.
 bool blank_phrase(const songcore::Project& p, int id) {
     if (id < 0 || id >= static_cast<int>(p.phrases.size())) return true;
@@ -51,22 +68,6 @@ bool blank_chain(const songcore::Project& p, int id) {
     if (id < 0 || id >= static_cast<int>(p.chains.size())) return true;
     for (int i = 0; i < 16; ++i) if (songcore::chain_phrase_ref(p.chains[static_cast<size_t>(id)], i) >= 0) return false;
     return true;
-}
-
-SidebarInfo sidebar_info(const AppState& s, int screen) {
-    SidebarInfo si;
-    si.tempo = s.project->tempo;
-    si.playing = s.isPlaying;
-    si.tracks = 8;
-    for (int t = 0; t < 8; ++t) {
-        si.note[t] = s.isPlaying && s.trackNotes[t].pitch >= 0 ? songcore::note_name(s.trackNotes[t]) : "";
-        si.audible[t] = songcore::track_audible(*s.project, t);
-        si.sound[t] = track_sound(s, t);
-    }
-    si.currentTrack = std::clamp(pointer_track(s), -1, 7);
-    si.screen = screen;
-    si.map = screen_map(s);
-    return si;
 }
 
 CellState dx_cell_state(const AppState& s, int row, int col, bool cursor, bool empty, bool playing) {
@@ -237,7 +238,7 @@ void draw_song_dx(Canvas& c, const AppState& s, const DxLook& l) {
     if (!s.project) return;
     c.set_palette_font(l.pal.font);
     const ThemeParts& p = theme_parts(l.kind);
-    if (p.screen(c, s, l, 0)) return;
+    if (p.page(c, l, s, DxPage::SONG)) return;
     SidebarInfo si = sidebar_info(s, 0);
     si.subtitle = s.project->name;
     const Rect r = p.frame(c, l, "SONG", -1, si);
@@ -264,8 +265,8 @@ bool draw_screen_dx(Canvas& c, const AppState& s) {
     }
     if (sc != ScreenType::SONG && sc != ScreenType::CHAIN && sc != ScreenType::PHRASE) return false;
     const int screen = sc == ScreenType::SONG ? 0 : sc == ScreenType::CHAIN ? 1 : 2;
-    if (p.screen(c, s, l, screen)) return true;
     const char* name = sc == ScreenType::SONG ? "SONG" : sc == ScreenType::CHAIN ? "CHAIN" : "PHRASE";
+    if (p.page(c, l, s, sc == ScreenType::SONG ? DxPage::SONG : sc == ScreenType::CHAIN ? DxPage::CHAIN : DxPage::PHRASE)) return true;
     const int id = sc == ScreenType::CHAIN ? s.currentChain : sc == ScreenType::PHRASE ? s.currentPhrase : -1;
     const int track = s.settings.navSongRelative || sc == ScreenType::SONG ? pointer_track(s) : -1;
     SidebarInfo si = sidebar_info(s, screen);

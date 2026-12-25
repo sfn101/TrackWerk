@@ -108,6 +108,13 @@ int ChordBank::ComputeChordInversion(
     float inversion,
     float* ratios,
     float* amplitudes) {
+  if (own_count_) {  // TrackWerk: the written notes as they are, no inversion
+    for (int i = 0; i < kChordNumVoices; ++i) {
+      ratios[i] = i < kChordNumNotes ? own_[i] : 1.0f;
+      amplitudes[i] = i < kChordNumNotes ? note_gain(i) : 0.0f;
+    }
+    return 1;
+  }
   const float* base_ratio = this->ratios();
   inversion = inversion * float(kChordNumNotes * kChordNumVoices);
 

@@ -124,7 +124,7 @@ void master_page(const StudioPage& v) {
         v.p.control(v.c, l, caps(studio_label(s, i + 1)), caps(studio_value(s, i + 1)), i < 5 ? v.x : right, y + i % 5 * l.px(30), w,
                     i ? m[size_t(kKeys[i])] / 255.f : -1.f, s.studioRow == i + 1, v.tint);
     v.p.plot(v.c, l, dynamics_plot(m), {v.x, y + l.px(160), w, l.px(446) - y - l.px(160)}, v.tint);
-    preset_files(v, right, y + l.px(160), w, 11);
+    preset_files(v, right, y + l.px(l.lit ? 154 : 160), w, 11);
     v.foot(s.studioMessage, kEditKeys);
 }
 
@@ -140,8 +140,8 @@ void punch_page(const StudioPage& v) {
     for (int i = 0; i < studio::kPunchPads; ++i) {
         const int id = studio::punch_id(bank, i), x = v.x + (i % 4) * (w + gap), y = l.px(130) + (i / 4) * (h + gap);
         const bool here = i == held, on = here && s.studioAUsed;
-        const Argb fill = on ? v.p.cursor_fill(l, l.track(v.tint)) : l.pal.panel, ink = on ? l.ink_on(fill) : l.pal.text;
-        v.p.block(v.c, l, {x, y, w, h}, fill);
+        const Argb fill = on ? v.p.bar_fill(l, l.track(v.tint)) : l.pal.panel, ink = on ? l.ink_on(fill) : l.pal.text;
+        v.p.box(v.c, l, x, y, w, h, fill);
         if (here) for (int k = 0; k < l.px(3); ++k) v.p.outline(v.c, l, {x + k, y + k, w - 2 * k, h - 2 * k}, l.track(v.tint));
         v.lines(studio::punch_name(id), x + l.px(10), y + l.px(11), w - l.px(20), 2, ink);
         brand::punch_gesture(v.c, bank, id, x + l.px(10), y + l.px(46), w - l.px(20), l.px(50), on, ink);

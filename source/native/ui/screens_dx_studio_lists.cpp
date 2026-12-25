@@ -125,7 +125,7 @@ void draw_studio_help_dx(Canvas& c, const AppState& s) {
                        quick ? "" : std::to_string(topic + 1) + " / " + std::to_string(STUDIO_HELP_TOPICS), false);
     const DxLook& l = v.l;
     const auto content = quick ? studio_help_quick_content(s) : studio_help_content(s, topic, page);
-    if (!quick) v.p.tabs(c, l, {"WORKFLOW", "CONTROLS", "NOW"}, page, v.x, l.px(62), v.w, true, v.tint);
+    if (!quick) v.p.tabs(c, l, {"WORKFLOW", "CONTROLS", "NOW"}, page, v.x, l.px(l.lit ? 70 : 62), v.w, true, v.tint);
     int y = l.px(quick ? 70 : 102);
     v.p.text(c, l, v.cut(caps(content.title), v.w, 18), v.x, y, v.ink(), 18);
     y += l.px(32);

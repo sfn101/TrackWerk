@@ -22,6 +22,8 @@ struct PocketPen {
         : c(canvas), look(l), bg(l.pal.ground), ink(l.pal.text), soft(l.pal.label), dim(l.pal.empty), pan(l.pal.panel), font(l.pal.font) {}
 
     static Argb mix(Argb a, Argb b, float f);
+    // The screen with some ink in it, less where the two are close (CORAL), so text on it still reads.
+    Argb tint(float f) const { return mix(bg, ink, contrast_ratio(bg, ink) < 5.5f ? f * .4f : f); }
     void r(int x, int y, int w, int h, Argb k) const { if (w > 0 && h > 0) c.fill_rect(x, y, w, h, k); }
     // Texts: smooth (12 or 18), one character each 12 px (v, a value), or big blocks (g).
     void l(const std::string& s, int x, int y, Argb k, int size = 12) const;

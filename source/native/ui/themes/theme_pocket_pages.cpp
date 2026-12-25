@@ -39,7 +39,7 @@ int transpose_at(const songcore::Chain& ch, int i) {
 void ref(const PocketPen& d, int x, int y, int w, const std::string& s, CellState st, bool pad) {
     const bool cur = st == CellState::CURSOR;
     if (cur) d.cursor(x, y, w, ROW_H + 1, 4);
-    else if (st == CellState::SELECTED) d.rr(x, y, w, ROW_H, 4, PocketPen::mix(d.bg, d.ink, .3f));
+    else if (st == CellState::SELECTED) d.rr(x, y, w, ROW_H, 4, d.tint(.3f));
     if (s.empty()) { cur ? d.r(x + w / 2 - 4, y + ROW_H / 2 - 1, 8, 2, d.bg) : d.none(x, w, y, ROW_H); return; }
     if (st == CellState::HOLLOW) { d.rr(x, y, w, ROW_H, 4, d.dim); d.rr(x + 1, y + 1, w - 2, ROW_H - 2, 3, d.bg); pad = false; }
     else if (pad && !cur && st != CellState::SELECTED) d.rr(x, y, w, ROW_H, 4, PocketPen::mix(d.bg, d.ink, .16f));
@@ -206,7 +206,7 @@ void PocketTheme::chain(Canvas& c, const AppState& s, const DxLook& l) const {
         ref(d, cx, y, cw, id < 0 ? "" : hex2(id), cs, true);
         const CellState st = dx_cell_state(s, i, 2, i == row && s.cursorColumn == 2, id < 0, playing);
         if (st == CellState::CURSOR) d.cursor(tx - 5, y, 34, ROW_H + 1, 4);
-        else if (st == CellState::SELECTED) d.rr(tx - 5, y, 34, ROW_H, 4, PocketPen::mix(d.bg, d.ink, .3f));
+        else if (st == CellState::SELECTED) d.rr(tx - 5, y, 34, ROW_H, 4, d.tint(.3f));
         if (id < 0) { st == CellState::CURSOR ? d.r(tx + 8, y + 8, 8, 2, d.bg) : d.none(tx, 24, y, ROW_H); continue; }
         d.v(hex2(t & 0xFF), tx, y, ROW_H, st == CellState::CURSOR ? d.bg : t ? d.ink : d.soft);
         if (!t) { d.r(ax - 3, y + ROW_H / 2 - 1, 7, 3, d.soft); continue; }
@@ -269,7 +269,7 @@ void PocketTheme::phrase(Canvas& c, const AppState& s, const DxLook& l) const {
         const auto block = [&](int column, int x, int w, bool empty) {
             const CellState cs = dx_cell_state(s, i, column, i == row && col == column, empty, false);
             if (cs == CellState::CURSOR) d.cursor(x, y - 1, w, 20, 4);
-            else if (cs == CellState::SELECTED) d.rr(x, y - 1, w, 20, 4, PocketPen::mix(d.bg, d.ink, .3f));
+            else if (cs == CellState::SELECTED) d.rr(x, y - 1, w, 20, 4, d.tint(.3f));
             return cs == CellState::CURSOR;
         };
         const bool n = block(1, nx - 6, 48, !note), v = block(2, vx - 5, 34, !note), in = block(3, ix - 5, 34, !note);
@@ -313,7 +313,7 @@ void PocketTheme::phrase(Canvas& c, const AppState& s, const DxLook& l) const {
         const songcore::Phrase* p = id >= 0 && id < static_cast<int>(s.project->phrases.size()) ? &s.project->phrases[static_cast<size_t>(id)] : nullptr;
         for (int i = 0; i < 16; ++i) {
             const int y = 84 + i * 20;
-            if (p && p->steps[static_cast<size_t>(i)].note.pitch != -1) d.lc(songcore::note_name(p->steps[static_cast<size_t>(i)].note), x, 28, y + 3, PocketPen::mix(d.bg, d.ink, .75f));
+            if (p && p->steps[static_cast<size_t>(i)].note.pitch != -1) d.lc(songcore::note_name(p->steps[static_cast<size_t>(i)].note), x, 28, y + 3, d.soft);
             else d.r(x + 10, y + 8, 8, 2, d.dim);
         }
     }
@@ -511,7 +511,7 @@ bool PocketTheme::sounds(Canvas& c, const AppState& s, const DxLook& l) const {
         const int y = ly + (i - first) * RH, ty = y + (H - 12) / 2;
         const bool on = i == row;
         if (on) d.cursor(lx, y, rw, H, 5), current = say(name);
-        const Argb k = on ? d.bg : d.ink, q = on ? PocketPen::mix(d.bg, d.ink, .25f) : d.soft;
+        const Argb k = on ? d.bg : d.ink, q = on ? d.tint(.25f) : d.soft;
         if (starred) star(lx + 15, y + H / 2, 6.5, k);
         const int end = R - 10 - (note.empty() ? 0 : PocketPen::lw(note) + 8);
         d.l(d.fit(say(name), typeX - 8 - nameX), nameX, ty, k);
@@ -613,7 +613,7 @@ bool PocketTheme::synths(Canvas& c, const AppState& s, const DxLook& l) const {
         const bool on = i == cur;
         if (on) d.cursor(lx, ry, lw, H, 5);
         const std::string note = id == active ? "in use" : eng ? studio::synth_group_name(studio::synth_group(id)) : "";
-        d.lr(note, lx + lw - 10, ry + 3, on ? PocketPen::mix(d.bg, d.ink, .25f) : d.soft);
+        d.lr(note, lx + lw - 10, ry + 3, on ? d.tint(.25f) : d.soft);
         d.l(d.fit(name(id), lw - 28 - (note.empty() ? 0 : PocketPen::lw(note))), lx + 10, ry + 3, on ? d.bg : d.ink);
     }
     const int fy = y + ROWS * RH + 2, below = n - first - ROWS;

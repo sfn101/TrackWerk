@@ -366,7 +366,8 @@ void draw_files_dx(Canvas& c, const AppState& s) {
     } else {
         hint = "A OPEN   B BACK   R+LEFT UP   R+UP/DOWN SORT   SEL+A RENAME   SEL+B DELETE   SEL+R NEW";
     }
-    hints(d, hint, r.x, footY, r.w, ink, 2);
+    const bool one = l.lit && d.width(hint) <= r.w;   // on one line it stands clear of the lit screen
+    hints(d, hint, r.x, one ? bottom_y(l) : footY, r.w, ink, 2);
 }
 
 // ─── The dialogs ─────────────────────────────────────────────────────────────────────────────────

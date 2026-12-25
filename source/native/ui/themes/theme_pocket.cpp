@@ -143,7 +143,7 @@ void PocketTheme::light(DxLook& l, int track) const {
     const Argb glow = l.chosen.track[track & 7];
     // The dark is the track's own colour nearly black; a palette whose tracks are dark gets a light one.
     Argb dark = PocketPen::mix(glow, 0xFF10131Au, .9f);
-    if (contrast_ratio(glow, dark) < 4.5f) dark = PocketPen::mix(glow, 0xFFFFFFFFu, .9f);
+    if (contrast_ratio(glow, dark) < 4.5f) dark = PocketPen::mix(glow, 0xFFFFFFFFu, .97f);
     const Argb bg = l.reverse ? dark : glow, ink = l.reverse ? glow : dark;
     l.lit = true;
     l.body = ink;
@@ -408,8 +408,9 @@ void PocketTheme::cell(Canvas& c, const DxLook& l, const std::string& s, int x, 
     const PocketPen d(c, l);
     const bool cur = st == CellState::CURSOR, dashes = s.find_first_not_of('-') == std::string::npos;
     if (cur) d.cursor(x, y, w, h + 1, 4), show(c, l, head_.column, s);
-    if (st == CellState::SELECTED) d.rr(x, y, w, h + 1, 4, PocketPen::mix(d.bg, d.ink, .3f));
+    if (st == CellState::SELECTED) d.rr(x, y, w, h + 1, 4, d.tint(.3f));
     if (st == CellState::PLAYING) d.r(x, y + h - 2, w, 3, d.ink);
+    if (s.empty()) return;   // only the block under a text of its own
     if (dashes) { d.r(x + w / 2 - 4, y + h / 2 - 1, 8, 2, cur ? d.bg : st == CellState::SELECTED ? d.ink : d.dim); return; }
     const Argb k = cur ? d.bg : st == CellState::EMPTY || st == CellState::DIM ? d.dim : st == CellState::SOFT ? d.soft : d.ink;
     if (in_cells(s) && PocketPen::vw(s) <= w) d.v(s, x + (w - PocketPen::vw(s)) / 2, y, h, k);
@@ -420,7 +421,7 @@ void PocketTheme::cell(Canvas& c, const DxLook& l, const std::string& s, int x, 
 void PocketTheme::effect(Canvas& c, const DxLook& l, const std::string& name, const std::string& value, int x, int y, int, int h,
                          CellState nameState, CellState valueState, int) const {
     const PocketPen d(c, l);
-    const Argb marked = PocketPen::mix(d.bg, d.ink, .3f);
+    const Argb marked = d.tint(.3f);
     if (nameState == CellState::CURSOR) d.cursor(x - 4, y, 38, h + 1, 4), show(c, l, head_.column, name);
     if (nameState == CellState::SELECTED) d.rr(x - 4, y, 38, h + 1, 4, marked);
     if (valueState == CellState::CURSOR) d.cursor(x + 35, y, 34, h + 1, 4), show(c, l, name.find_first_not_of('-') == std::string::npos ? head_.column : name, value);
@@ -453,9 +454,11 @@ void PocketTheme::value_bar(Canvas& c, const DxLook& l, int x, int y, int w, flo
 
 // ── Settings ─────────────────────────────────────────────────────────────────────────────────────
 
-void PocketTheme::control(Canvas& c, const DxLook& l, const std::string& label, const std::string& value, int x, int y, int w,
+void PocketTheme::control(Canvas& c, const DxLook& l, const std::string& label, const std::string& given, int x, int y, int w,
                           float bar, bool cursor, int) const {
     const PocketPen d(c, l);
+    std::string value = given;   // "50%": in cells and big blocks a space is as wide as a digit
+    if (value.size() > 2 && value.compare(value.size() - 2, 2, " %") == 0) value.erase(value.size() - 2, 1);
     const std::string name = say(label);
     const bool word = !in_cells(value);
     if (cursor) show(c, l, name, value);

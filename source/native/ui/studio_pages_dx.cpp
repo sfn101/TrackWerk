@@ -40,7 +40,7 @@ StudioPage::StudioPage(Canvas& canvas, const AppState& state, const std::string&
         if (tab.id == s.studioTab) current = int(names.size());
         names.push_back(tab.label);
     }
-    p.tabs(c, l, names, current, x, l.px(58), w, false, tint);
+    p.tabs(c, l, names, current, x, l.px(l.lit ? 66 : 58), w, false, tint);
 }
 
 Argb StudioPage::ink() const { return ground_ink(l.pal); }

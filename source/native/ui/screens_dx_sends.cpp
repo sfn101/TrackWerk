@@ -100,7 +100,7 @@ void draw_show_dx(Canvas& c, const AppState& s, ShowPeaks* peaks) {
 
     // The song's name across the page, as large as the letters go.
     const std::string name = p && !p->name.empty() ? p->name : "UNTITLED";
-    d.p.text(c, l, dx_fit(d, name, DESIGN_W - l.px(48), 28), l.px(24), l.px(l.kind == ThemeKind::DESKTOP ? 72 : 64), d.ink(), 28);
+    d.p.text(c, l, dx_fit(d, name, DESIGN_W - l.px(48), 28), l.px(24), l.px(l.kind == ThemeKind::DESKTOP || l.lit ? 72 : 64), d.ink(), 28);
 
     // One column a track, in the track's colour: its level now, and the loudest moment as a line above it.
     const int top = l.px(116), bottom = l.px(380), left = l.px(24), gap = l.px(10), w = (DESIGN_W - 2 * left - 7 * gap) / 8, tall = bottom - top;

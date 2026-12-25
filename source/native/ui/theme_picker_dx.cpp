@@ -72,10 +72,10 @@ void draw_cards(const Dx& d, const AppState& s, const Rect& r) {
     Canvas& c = d.c;
     const DxLook& l = d.l;
     const bool desk = l.kind == ThemeKind::DESKTOP;   // its window begins lower
-    const int GAP = 8, H = desk ? 121 : l.lit ? 108 : 129, NAME = 24;
+    const int GAP = 8, H = desk ? 121 : l.lit ? 105 : 129, NAME = 24;
     const int w = (r.w - 2 * GAP) / 3;
     for (int k = 0; k < THEME_COUNT; ++k) {
-        const int x = r.x + k % 3 * (w + GAP), y = r.y - (desk ? 1 : 6) + k / 3 * (H + GAP);
+        const int x = r.x + k % 3 * (w + GAP), y = r.y - (desk ? 1 : l.lit ? 0 : 6) + k / 3 * (H + GAP);
         const bool on = s.settings.look == k;
         const Argb fill = on ? ground_ink(l.pal) : l.pal.panel, ink = on ? l.pal.ground : l.pal.text;
         d.p.box(c, l, x, y, w, H, fill);

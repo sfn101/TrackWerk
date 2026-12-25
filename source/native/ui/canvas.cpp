@@ -709,6 +709,20 @@ void Canvas::draw_text(const std::string& text, int x, int y, Argb color, int sp
     }
 }
 
+void Canvas::draw_label_cells(const std::string& text, int x, int y, Argb color, int size, int cell) {
+    std::vector<TextMark>* const log = textLog_;
+    if (log && size > 0 && clipW_ > 0 && clipH_ > 0)
+        log->push_back({text, {x + ox_, y, glyph_count(text) * cell, label_font(size).height}, {clipX_, clipY_, clipW_, clipH_}, size, color, true, themed_});
+    textLog_ = nullptr;   // one text, not one per character
+    for (size_t i = 0; i < text.size(); x += cell) {
+        const size_t from = i;
+        next_codepoint(text, i);
+        const std::string ch = text.substr(from, i - from);
+        draw_label(ch, x + (cell - label_width(ch, size)) / 2, y, color, size);
+    }
+    textLog_ = log;
+}
+
 void Canvas::draw_label(const std::string& text, int x, int y, Argb color, int size) {
     if (size <= 0 || clipW_ <= 0 || clipH_ <= 0 || (color >> 24) == 0) return;
     const Absolute at(*this, x);

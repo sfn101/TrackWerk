@@ -183,7 +183,7 @@ void presets(const StudioPage& v) {
         const int index = sample_granular_picker_index(s, i), x = v.x + i % columns * wide, y = l.px(126 + (i / columns - first) * 40);
         const bool here = !pick.banksFocused && i == pick.item;
         const Argb bar = l.track(v.tint);
-        if (here) { v.c.fill_rect(x, y, wide - l.px(6), l.px(36), bar); v.c.mark_focus(x, y, wide - l.px(6), l.px(36)); }
+        if (here) { v.p.cursor_block(v.c, l, x, y, wide - l.px(6), l.px(36), bar); v.c.mark_focus(x, y, wide - l.px(6), l.px(36)); }
         else if (!g.custom && g.factoryPreset == index) v.c.fill_rect(x, y, l.px(3), l.px(36), bar);
         v.lines(sample_granular_factory_preset(index).name, x + l.px(8), y + l.px(5), wide - l.px(18), 2, here ? l.ink_on(bar) : v.ink());
     }

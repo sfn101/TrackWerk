@@ -6,6 +6,7 @@
 #include "ui/helpers.h"
 #include "ui/look_dx.h"
 #include "ui/navigation.h"
+#include "ui/parts_dx.h"
 #include "ui/screens_dx_parts.h"
 #include "ui/song_pointer.h"
 
@@ -51,6 +52,7 @@ SidebarInfo sidebar_info(const AppState& s, int screen) {
     }
     si.currentTrack = std::clamp(pointer_track(s), -1, 7);
     si.screen = screen;
+    dx_live(s, si);
     si.map = screen_map(s);
     return si;
 }
@@ -218,6 +220,7 @@ void draw_song_dx(Canvas& c, const AppState& s, const DxLook& l) {
     if (!s.project) return;
     c.set_palette_font(l.pal.font);
     const ThemeParts& p = theme_parts(l.kind);
+    if (p.screen(c, s, l, ScreenType::SONG)) return;
     SidebarInfo si = sidebar_info(s, 0);
     si.subtitle = s.project->name;
     const Rect r = p.frame(c, l, "SONG", -1, si);
@@ -232,6 +235,7 @@ bool draw_screen_dx(Canvas& c, const AppState& s) {
     c.set_palette_font(l.pal.font);
     const ThemeParts& p = theme_parts(l.kind);
     if (draw_editor_dx(c, s, l, p)) return true;   // first: the EQ opens over any screen
+    if (p.screen(c, s, l, sc)) return true;
     if (sc == ScreenType::INSTRUMENT) return draw_instrument_dx(c, s, l, p), true;
     if (sc == ScreenType::TABLE) return draw_table_dx(c, s, l, p), true;
     if (sc == ScreenType::MIXER) return draw_mixer_dx(c, s, l, p), true;

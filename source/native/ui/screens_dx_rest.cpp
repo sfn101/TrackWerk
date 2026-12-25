@@ -125,7 +125,7 @@ void draw_perform_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeP
         const bool here = i == state.cursor, off = slot.type == Type::MUTE && perform_group_muted(song, i);
         const Argb fill = here ? l.track(0) : l.pal.panel, ink = here ? l.ink_on(fill) : l.pal.text;
         const Argb soft = here ? ink : l.pal.label, bare = here ? with_alpha(ink, .25f) : l.pal.ground;
-        c.fill_rect(x, y, w, h, fill);
+        d.p.cursor_block(c, l, x, y, w, h, fill);
         if (here) c.mark_focus(x, y, w, h);
         d.text(std::to_string(i + 1), ix, y + 10, soft);
         // The name and what it is set to take two lines each when they are long.
@@ -226,7 +226,7 @@ void draw_sample_range_dx(Canvas& c, const AppState& s) {
     int y = bar + 40;
     for (int i = 0; i < 7; ++i, y += 28) {
         const bool here = v.row == i;
-        if (here) c.fill_rect(r.x, y, r.w, 24, l.track(0)), c.mark_focus(r.x, y, r.w, 24);
+        if (here) d.p.cursor_block(c, l, r.x, y, r.w, 24, l.track(0)), c.mark_focus(r.x, y, r.w, 24);
         dx_label(d, rows[i].first, r.x + 10, y, 180, 24, here ? l.ink_on(l.track(0)) : l.label_ink());
         dx_label(d, rows[i].second, r.x + 210, y, r.w - 220, 24, here ? l.ink_on(l.track(0)) : d.ink());
     }

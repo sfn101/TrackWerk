@@ -416,6 +416,7 @@ enum class HelpTopic {
     PICK_FONT,
     PICK_SIDE,
     PICK_PATTERN,
+    PICK_REVERSE,
     PICK_COLORS,
     PICK_EARLIER,
     PICK_COLOR,
@@ -3600,6 +3601,11 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "a cell, it never moves, and it",
       "costs nothing while you play."},
      {"←/→ picks the pattern", "A keeps, B undoes"}},
+    /* PICK_REVERSE */
+    {"REVERSE COLOURS: POCKET only", "ON draws the screen dark, with", "letters in the track colour.",
+     {"The case, the sidebar and the",
+      "step lamps turn light."},
+     {"←/→ turns it on or off", "A keeps, B undoes"}},
     /* PICK_COLORS */
     {"COLOURS: change them one by one", "The 13 theme colours, a random", "set, and theme files.",
      {"Background, panel, text, label,",

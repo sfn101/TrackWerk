@@ -19,6 +19,7 @@ namespace {
 
 using M = SampleEditorModule;
 constexpr int CELL_H = 26, CELLS_TOP = 316, HINT_Y = 449;
+constexpr int POCKET_CELL_H = 21, POCKET_CELLS_TOP = 293, POCKET_HINT_Y = 460;   // the lit screen ends at 398
 
 // The wave's place on screen and the frames it shows.
 struct Wave {
@@ -81,8 +82,8 @@ void draw_wave(const Dx& d, const SampleEditorState& s, const Wave& v, Argb colo
     const auto lit = lit_spans(s);
     int xa = 0, xb = 0;
     for (const auto& [a, b] : lit)
-        if (v.span(a, b, xa, xb)) c.fill_rect(xa, v.y, xb - xa, v.h, premium::mix(colour, ground, .8f));
-    c.fill_rect(v.x, mid, v.w, 1, d.l.empty_ink());
+        if (v.span(a, b, xa, xb)) c.fill_rect(xa, v.y, xb - xa, v.h, d.l.lit ? ink : premium::mix(colour, ground, .8f));
+    if (!d.l.lit) c.fill_rect(v.x, mid, v.w, 1, d.l.empty_ink());
 
     const int bins = static_cast<int>(s.waveformData.size() / 2);
     if (bins == 0) {
@@ -92,7 +93,22 @@ void draw_wave(const Dx& d, const SampleEditorState& s, const Wave& v, Argb colo
     }
     const Argb quiet = premium::mix(colour, ground, .35f), bright = contrast_ratio(colour, premium::mix(colour, ground, .8f)) >= 2.f ? colour : ink;
     const float scale = v.h / 2.f * static_cast<float>(1 << std::clamp(s.waveformGain, 0, 3));
-    for (int i = 0, last = mid; i < bins; ++i) {
+    if (d.l.lit) {   // a dot matrix, 7 px a dot, like every curve of this theme
+        const int cy = v.y + v.h / 2;
+        for (int x = 0; bins > 0 && x + 5 <= v.w; x += 7) {
+            const int a = x * bins / v.w, b = std::max(a + 1, std::min(bins, (x + 7) * bins / v.w));
+            float peak = 0.f;
+            for (int i = a; i < b; ++i) peak = std::max({peak, std::abs(s.waveformData[size_t(i) * 2]), std::abs(s.waveformData[size_t(i) * 2 + 1])});
+            const int h = std::max(1, static_cast<int>(std::min(1.f, peak * static_cast<float>(1 << std::clamp(s.waveformGain, 0, 3))) * static_cast<float>(v.h / 2 - 6)));
+            const int64_t frame = v.start + int64_t(a) * v.len / bins;
+            const bool in = std::any_of(lit.begin(), lit.end(), [&](const auto& r) { return frame >= r.first && frame < r.second; });
+            const Argb on = in ? ground : ink, off = in ? premium::mix(ground, ink, .75f) : premium::mix(ground, ink, .1f);
+            for (int j = 0; (j + 1) * 7 <= v.h / 2; ++j) {
+                c.fill_rect(v.x + x, cy + 1 + j * 7, 5, 5, j * 7 < h ? on : off);
+                c.fill_rect(v.x + x, cy - 6 - j * 7, 5, 5, j * 7 < h ? on : off);
+            }
+        }
+    } else for (int i = 0, last = mid; i < bins; ++i) {
         const auto y_of = [&](float value) { return std::clamp(mid - static_cast<int>(value * scale), v.y, v.y + v.h); };
         const int x = v.x + i * v.w / bins, w = std::max(1, v.x + (i + 1) * v.w / bins - x);
         const int top = y_of(s.waveformData[static_cast<size_t>(i) * 2 + 1]), bottom = y_of(s.waveformData[static_cast<size_t>(i) * 2]);
@@ -157,7 +173,7 @@ void draw_numbers(const Dx& d, const SampleEditorState& s, const Wave& v, int y,
     if (on >= 0 && on < n && span(on, onA, onB)) {
         onB = std::max(onB, onA + d.width(hex2(on)) + 6);
         if (onB > v.x + v.w) onA -= onB - v.x - v.w, onB = v.x + v.w;
-        d.c.fill_rect(onA, y, onB - onA, 17, colour);
+        d.p.cursor_block(d.c, d.l, onA, y, onB - onA, 17, colour);
         dx_label(d, hex2(on), onA, y, onB - onA, 17, d.l.ink_on(colour), 1);
     }
     for (int k = 0; k < n; ++k) {
@@ -184,6 +200,7 @@ float bar_of(const SampleEditorState& s, const M::Cell& cell) {
 
 // One row of cells: on the page's four columns when they hold it, else in equal parts, else each as wide as its text.
 void draw_row(const Dx& d, const SampleEditorState& s, const std::vector<M::Cell>& cells, int x, int y, int w, bool four, int track) {
+    const int cellH = d.l.lit ? POCKET_CELL_H : CELL_H;
     const int n = static_cast<int>(cells.size());
     std::vector<M::CellText> texts;
     std::vector<int> need;
@@ -193,7 +210,7 @@ void draw_row(const Dx& d, const SampleEditorState& s, const std::vector<M::Cell
         const bool number = !t.button && t.value.size() <= 4;
         need.push_back(t.button ? d.width(t.label) + 8 : d.width(t.label) + 14 + d.width(t.value, number ? 18 : 12));
     }
-    int gap = 13, sum = 0, widest = 0;
+    int gap = d.l.lit ? 8 : 13, sum = 0, widest = 0;
     for (const int k : need) sum += k, widest = std::max(widest, k);
     const int columns = four && n <= 4 ? 4 : n;
     const bool equal = widest <= (w + gap) / columns - gap;
@@ -205,9 +222,9 @@ void draw_row(const Dx& d, const SampleEditorState& s, const std::vector<M::Cell
         const auto& cell = cells[static_cast<size_t>(i)];
         const int cw = n == 1 && !t.button && !four ? w : equal ? (w + gap) / columns - gap : std::min(need[static_cast<size_t>(i)] + spare, x + w - cx);
         const bool on = cell.row >= 0 && s.cursorRow == cell.row && s.cursorCol == cell.col;
-        if (on) d.c.mark_focus(cx, y, cw, CELL_H - 4);
-        if (t.button) dx_button(d, t.label, cx, y + 1, cw, CELL_H - 5, on, d.l.track(track));
-        else d.p.control(d.c, d.l, t.label, t.value, cx, y - 1, cw - 4, bar_of(s, cell), on, track);
+        if (on) d.c.mark_focus(cx, y, cw, cellH - 4);
+        if (t.button) dx_button(d, t.label, cx, y + (d.l.lit ? 0 : 1), cw, cellH - (d.l.lit ? 3 : 5), on, d.l.track(track));
+        else d.p.control(d.c, d.l, t.label, t.value, cx, y - 1, d.l.lit ? cw : cw - 4, bar_of(s, cell), on, track);
         cx += cw + gap;
     }
 }
@@ -272,10 +289,11 @@ void draw_sampler_dx(Canvas& c, const AppState& app) {
     const Argb colour = l.track(track);
     dx_tabs(d, {"SLICE", "EDIT", "FX", "FILE"}, s.page, r.x, r.y, r.w, colour);
 
+    const int cellH = l.lit ? POCKET_CELL_H : CELL_H, cellsTop = l.lit ? POCKET_CELLS_TOP : CELLS_TOP, hintY = l.lit ? POCKET_HINT_Y + 5 : HINT_Y;
     const auto rows = M::page_rows(s, s.page);
-    if (!s.picking) draw_row(d, s, rows[0], r.x, r.y + 24, r.w, false, track);
-    const int numbersY = r.y + 52, waveY = numbersY + 20;
-    const Wave v{r.x, waveY, r.w, CELLS_TOP - 26 - waveY, s.view_start(), std::max<int64_t>(s.view_end() - s.view_start(), 1)};
+    if (!s.picking) draw_row(d, s, rows[0], r.x, r.y + (l.lit ? 28 : 24), r.w, false, track);
+    const int numbersY = r.y + (l.lit ? 53 : 52), waveY = numbersY + 20;
+    const Wave v{r.x, waveY, r.w, cellsTop - 26 - waveY, s.view_start(), std::max<int64_t>(s.view_end() - s.view_start(), 1)};
     draw_numbers(d, s, v, numbersY, colour);
     draw_wave(d, s, v, colour);
     // Zoomed in: which part of the file this is.
@@ -287,7 +305,7 @@ void draw_sampler_dx(Canvas& c, const AppState& app) {
     }
 
     // Under the wave: the message of the moment, else the sound's own numbers and the step A+D-PAD moves by.
-    const int infoY = CELLS_TOP - 17;
+    const int infoY = cellsTop - 17;
     const std::string message = M::wave_message(s);
     if (!message.empty()) {
         dx_label(d, message, r.x, infoY - 5, r.w, 20, d.ink());
@@ -304,11 +322,11 @@ void draw_sampler_dx(Canvas& c, const AppState& app) {
         d.text(step, r.x + r.w - right, infoY, l.label_ink());
     }
 
-    const auto row_y = [](int k) { return CELLS_TOP + k * CELL_H; };
+    const auto row_y = [&](int k) { return cellsTop + k * cellH; };
     if (s.picking) {
         const char* const lines[] = {"PICKING SLICES", "A PICKS, A ON A PICK: DONE", "B UNPICKS, HOLD B: CLEAR ALL", "START PLAYS THE SLICE"};
-        for (int i = 0; i < 4; ++i) dx_label(d, lines[i], r.x, row_y(i), r.w, CELL_H, i == 0 ? d.ink() : l.label_ink());
-        dx_label(d, "D-PAD MOVE   R+LEFT/RIGHT LEAVE", r.x, HINT_Y - 5, r.w, 20, l.label_ink());
+        for (int i = 0; i < 4; ++i) dx_label(d, lines[i], r.x, row_y(i), r.w, cellH, i == 0 ? d.ink() : l.label_ink());
+        dx_label(d, "D-PAD MOVE   R+LEFT/RIGHT LEAVE", r.x, hintY - 5, r.w, 20, l.label_ink());
         return;
     }
     for (size_t k = 1; k < rows.size(); ++k) {
@@ -317,15 +335,15 @@ void draw_sampler_dx(Canvas& c, const AppState& app) {
             const bool chop = s.chopReview.open();
             const int at = chop ? s.chopReview.selected : s.hitReview.auditionSlice;
             const size_t of = chop ? s.chopReview.slices.size() : s.hitReview.hits.size() + 1;
-            dx_label(d, "PREVIEW " + std::to_string(at + 1) + " OF " + std::to_string(of), r.x, y, 200, CELL_H, d.ink());
-            dx_label(d, "LEFT/RIGHT SLICE   START PLAY", r.x + 210, y, r.w - 210, CELL_H, l.label_ink(), 2);
+            dx_label(d, "PREVIEW " + std::to_string(at + 1) + " OF " + std::to_string(of), r.x, y, 200, cellH, d.ink());
+            dx_label(d, "LEFT/RIGHT SLICE   START PLAY", r.x + 210, y, r.w - 210, cellH, l.label_ink(), 2);
             continue;
         }
         const bool whole = rows[k].size() == 1 && (rows[k][0].row == 18 || rows[k][0].row == -1);   // a name, a list of picks
         draw_row(d, s, rows[k], r.x, y, r.w, !whole, track);
     }
     if (s.page == M::PAGE_SLICE && s.sliceMethod == M::SLICE_OFF && !reviewing(s))
-        dx_label(d, "SLICING OFF: SET A MODE, ADD A MARK OR FIND HITS", r.x, row_y(2), r.w, CELL_H, l.label_ink());
+        dx_label(d, "SLICING OFF: SET A MODE, ADD A MARK OR FIND HITS", r.x, row_y(2), r.w, cellH, l.label_ink());
 
     if (app.settings.helpMode != static_cast<int>(HelpMode::OFF)) {
         static const char* const page[] = {"", "SEL+UP UNDO", "START PLAYS WITH THE EFFECT", "B BACK"};
@@ -333,7 +351,7 @@ void draw_sampler_dx(Canvas& c, const AppState& app) {
         if (s.page == M::PAGE_SLICE) hint += "START PLAYS   SELECT HELP";
         else if (s.page == M::PAGE_EDIT) hint += s.picks.empty() ? "EDITS THE SELECTION" : "EDITS EACH PICKED SLICE";
         else hint += page[std::clamp(s.page, 0, 3)];
-        dx_label(d, hint, r.x, HINT_Y - 5, r.w, 20, l.label_ink());
+        dx_label(d, hint, r.x, hintY - 5, r.w, 20, l.label_ink());
     }
 
     if (s.levelEdit.open()) draw_level(d, s.levelEdit, track);

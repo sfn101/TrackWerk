@@ -299,7 +299,7 @@ void draw_files_dx(Canvas& c, const AppState& s) {
         Argb ink = file ? d.ink() : l.track_text(0), quiet = l.label_ink();
         if (video) ink = quiet;   // shown, but not loadable
         if (index == f.cursor) {
-            c.fill_rect(x, y, w, H - 1, accent);
+            d.p.cursor_block(c, l, x, y, w, H - 1, accent);
             c.mark_focus(x, y, w, H - 1);
             ink = quiet = l.ink_on(accent);
         } else if (f.is_selected(index)) {
@@ -555,9 +555,10 @@ bool draw_lists_dx(Canvas& c, const AppState& s) {
 // The line under a tracker screen: the message of the moment, a held chord's notes, else the screen's keys;
 // the marks and the clipboard at its right end.
 void draw_status_dx(Canvas& c, const AppState& s, const std::string& chord, const StatusMotion& motion) {
-    const Dx d = dx_begin(c, s);
-    const int y = 466, w = DESIGN_W - 48 - d.p.sidebar_width(d.l) + 5;
-    const int x = d.l.sideLeft ? DESIGN_W - 24 - w : 24;
+    Dx d = dx_begin(c, s);
+    const Rect at = d.p.status_rect(d.l);
+    d.l = d.p.body_look(d.l);
+    const int x = at.x, y = at.y, w = at.w;
     int right = x + w;
     for (const std::string& info : {s.clipboard ? s.clipboard->info() : std::string(), s.selection.info()}) {
         if (info.empty()) continue;

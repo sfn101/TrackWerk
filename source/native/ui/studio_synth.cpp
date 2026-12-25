@@ -629,6 +629,7 @@ bool studio_synth_live(const AppState& s){
   ins.sampleFilePath&&*ins.sampleFilePath==s.studioBoundUri;
 }
 int studio_synth_page_count(const AppState& s){return sample_granular_studio(s)?sample_granular_page_count():1+extra_pages(s)+4;}
+int studio_synth_code(const AppState& s){return studio::uri_code(patch_uri(s).c_str());}
 std::string studio_synth_page_name(const AppState& s){
  if(sample_granular_studio(s))return sample_granular_page_name(s);
  // The frog models name their pages by what is on them, not by the engine's anatomy.

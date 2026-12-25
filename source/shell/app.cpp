@@ -1519,6 +1519,7 @@ void FrameLoop::draw_frame(Uint64 now) {
     // when the song asks for more than this device plays live.
     host.set_new_song_interp(state.settings.interpDefault);
     engineRef.setInterpLimit(state.settings.interpLimit);
+    engineRef.setVoiceMode(state.settings.voiceMode);
     {
         static bool wasLimited = false;
         const bool limited = engineRef.interpLimited();

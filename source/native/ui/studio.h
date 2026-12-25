@@ -25,6 +25,7 @@ void open_studio_synth(AppState&,const songcore::Instrument&);
 bool studio_synth_live(const AppState&);
 int studio_synth_page_count(const AppState&);
 std::string studio_synth_page_name(const AppState&);
+int studio_synth_code(const AppState&);   // the code of the patch in the draft
 int studio_synth_control_count(const AppState&);
 int studio_synth_apply_row(const AppState&);
 std::string studio_synth_control_label(const AppState&,int index);

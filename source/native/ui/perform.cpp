@@ -19,7 +19,8 @@ namespace {
 using songcore::PerformSlot;
 using Type = PerformSlot::Type;
 
-// The synth code an instrument plays, or −1 when it is not a Studio synth.
+}  // namespace
+
 int synth_code(const songcore::Project& p, int instrument) {
     if (instrument < 0 || instrument >= int(p.instruments.size())) return -1;
     const auto& ins = p.instruments[size_t(instrument)];
@@ -27,6 +28,7 @@ int synth_code(const songcore::Project& p, int instrument) {
     return studio::uri_code(ins.sampleFilePath->c_str());
 }
 
+namespace {
 std::array<int, 3> macros_of(int code) {
     if (code & studio::kCustomFlag)
         return {studio::custom_macro(code, 0) * 2, studio::custom_macro(code, 1) * 2, studio::custom_macro(code, 2) * 2};
@@ -317,6 +319,10 @@ void draw_perform(Canvas& c, int x, int y, const AppState& s) {
     const int cpuH = 380 - (cpuY - y) - 30;
     c.panel_rect(x, cpuY, width, cpuH, recess(t.background,t.rowEvery4th, .8f), with_alpha(t.textParam, .18f), 5);
     c.draw_label("CPU PER TRACK  (share of one core)", x + 10, cpuY + 6, t.rowCursor, 12);
+    if (state.chordCut) {
+        const std::string text = "CHORDS: ROOT " + track_list(state.chordCut);
+        c.draw_label(text, x + width - 120 - Canvas::label_width(text, 12), cpuY + 6, t.textTitle, 12);
+    }
     const int64_t drops = state.lateAtOpen >= 0 ? state.lateBlocks - state.lateAtOpen : 0;
     if (drops > 0) {
         const std::string text = "DROPOUTS " + std::to_string(drops);

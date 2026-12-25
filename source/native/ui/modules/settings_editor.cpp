@@ -133,6 +133,7 @@ void SettingsModule::draw(Canvas& c, int x, int y, const SettingsState& s) const
 
     param_row(SettingsRow::INTERP_DEF, "INTERP DEF", interp_name(v.interpDefault));
     param_row(SettingsRow::INTERP_LIM, "INTERP MAX", interp_name(v.interpLimit));
+    param_row(SettingsRow::VOICE_MODE, "VOICE MODE", v.voiceMode ? "POLY" : "MONO");
 
     dual_row(SettingsRow::BTN_SOUND, "BTN SOUND", on_off(v.buttonSoundEnabled),
              "VOL", hex2(v.buttonSoundVolume));
@@ -265,6 +266,7 @@ CursorContext SettingsModule::cursor_context(const SettingsState& s) const {
         case SettingsRow::HELP:       return cc::enum_cycle(v.helpMode, 3);
         case SettingsRow::INTERP_DEF: return cc::enum_cycle(v.interpDefault, INTERP_MODE_COUNT);
         case SettingsRow::INTERP_LIM: return cc::enum_cycle(v.interpLimit, INTERP_MODE_COUNT);
+        case SettingsRow::VOICE_MODE: return cc::enum_cycle(v.voiceMode, 2);
         case SettingsRow::KEY_BAR:    return cc::toggle_binary(v.keyBar);
 
         // A opens the theme editor.
@@ -349,6 +351,7 @@ SettingsInputResult SettingsModule::handle_input(SettingsValues& v, Theme& theme
         case SettingsRow::HELP: v.helpMode = clamp(value, 0, 2); break;
         case SettingsRow::INTERP_DEF: v.interpDefault = clamp(value, 0, INTERP_MODE_COUNT - 1); break;
         case SettingsRow::INTERP_LIM: v.interpLimit   = clamp(value, 0, INTERP_MODE_COUNT - 1); break;
+        case SettingsRow::VOICE_MODE: v.voiceMode     = clamp(value, 0, 1); break;
 
         // A-only rows: the dispatcher's.
         case SettingsRow::APPEARANCE:

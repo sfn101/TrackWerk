@@ -58,6 +58,7 @@ std::string confirm_dialog_title(ConfirmDialogState::Kind kind, int arg) {
                 case QwertyContext::DELAY_SAVE:      return "DELAY EXISTS - OVERWRITE?";
                 default:                             return "SONG EXISTS - OVERWRITE?";
             }
+        case ConfirmDialogState::Kind::NEED_POLY:      return "NEEDS POLY VOICES. SWITCH?";
         case ConfirmDialogState::Kind::REPAIR_SONG:    return "FILE DAMAGED - REPAIR?";
         case ConfirmDialogState::Kind::NONE:        break;
     }

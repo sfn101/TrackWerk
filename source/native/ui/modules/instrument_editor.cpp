@@ -250,7 +250,10 @@ void InstrumentEditorModule::draw_cell(Canvas& c, int label_x, int value_x, int 
         c.panel_rect(label_x - 3, text_y - 3, WIDTH - 16, 20, t.rowEvery4th,
                      is_cursor ? t.rowCursor : with_alpha(t.textParam, .25f), 3);
         draw_cursor_cell(c, record?"RECORD >":"STUDIO >", label_x + 3, text_y, is_cursor, t.textValue, t);
-        c.draw_label(record?"Mic / USB audio / iPhone":"Synth / FX / Master", value_x, text_y + 2, t.textParam);
+        const auto& path = s.instrument.sampleFilePath;
+        const int code = path ? studio::uri_code(path->c_str()) : -1;
+        const bool mono = code >= 0 && studio::synth_chord_way(code, s.instrument.studioSynthParams) == studio::ChordWay::Mono;
+        c.draw_label(record?"Mic / USB audio / iPhone":mono?"CHORDS: ROOT ONLY":"Synth / FX / Master", value_x, text_y + 2, t.textParam);
         if(!record)c.draw_label("R + Select", value_x + 190, text_y + 2, t.rowCursor);
         return;
     }

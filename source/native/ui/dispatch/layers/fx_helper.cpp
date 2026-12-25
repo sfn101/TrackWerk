@@ -2,6 +2,8 @@
 // writes the highlighted effect. ⚠️ The cursor underneath still names the cell the commit writes.
 
 #include "ui/dispatch/dispatch_common.h"
+#include "ui/perform.h"   // synth_code
+#include "studio/synth.h"
 
 namespace pt::ui {
 
@@ -75,12 +77,43 @@ void InputDispatcher::apply_fx_type_change(int effect_code) {
     const bool granular = studio::granular::step::isFx(effect_code);
     if (granular && s_.currentScreen != ScreenType::PHRASE) return;
     const int slot = fx_slot_at_cursor();
+    int oldType = 0, oldValue = 0;
     with_fx_row(s_, host_.edit_project(), [&](auto& r) {
+        oldType = fx_type_of(r, slot);
+        oldValue = fx_value_of(r, slot);
         fx_type_of(r, slot) = effect_code;
         if (granular) fx_value_of(r, slot) = std::clamp(fx_value_of(r, slot), 0, songcore::effect_value_max(effect_code));
     });
     mark_modified(/*table_touched=*/s_.currentScreen == ScreenType::TABLE);
     remember_fx_at_cursor();
+    ask_poly_for_chord(oldType, oldValue);
+}
+
+void InputDispatcher::set_fx_at_cursor(int type, int value) {
+    const int slot = fx_slot_at_cursor();
+    if (slot < 0) return;
+    with_fx_row(s_, host_.edit_project(), [&](auto& r) {
+        fx_type_of(r, slot) = type;
+        fx_value_of(r, slot) = value;
+    });
+    mark_modified(/*table_touched=*/s_.currentScreen == ScreenType::TABLE);
+}
+
+void InputDispatcher::ask_poly_for_chord(int oldType, int oldValue) {
+    if (s_.settings.voiceMode || songcore::is_chord_fx(oldType) || !songcore::is_chord_fx(current_fx_type_code())) return;
+    const songcore::Project& p = *s_.project;
+    const auto needs_poly = [&](int instrument) {
+        const int code = synth_code(p, instrument);
+        return code >= 0 && studio::synth_chord_way(code, p.instruments[static_cast<size_t>(instrument)].studioSynthParams) ==
+                                studio::ChordWay::Voices;
+    };
+    bool ask = false;
+    if (s_.currentScreen == ScreenType::PHRASE)
+        ask = needs_poly(p.phrases[static_cast<size_t>(s_.currentPhrase)].steps[static_cast<size_t>(s_.cursorRow)].instrument);
+    else   // a table: any instrument that plays it
+        for (int i = 0; i < static_cast<int>(p.instruments.size()) && !ask; ++i)
+            ask = p.instruments[static_cast<size_t>(i)].tableId == s_.currentTable && needs_poly(i);
+    if (ask) s_.confirm.open(ConfirmDialogState::Kind::NEED_POLY, oldType << 16 | oldValue);
 }
 
 // ─── A on an empty command cell ──────────────────────────────────────────────────────────────────
@@ -112,12 +145,10 @@ bool InputDispatcher::fx_insert_last(bool peek) {
     if (studio::granular::step::isFx(s_.lastEditedFxType) && s_.currentScreen != ScreenType::PHRASE) return false;
     if (peek) return true;
 
-    const int slot = fx_slot_at_cursor();
-    with_fx_row(s_, host_.edit_project(), [&](auto& r) {
-        fx_type_of(r, slot)  = s_.lastEditedFxType;
-        fx_value_of(r, slot) = s_.lastEditedFxValue;
-    });
-    mark_modified(/*table_touched=*/s_.currentScreen == ScreenType::TABLE);
+    int oldValue = 0;
+    with_fx_row(s_, *s_.project, [&](const auto& r) { oldValue = fx_value_of(r, fx_slot_at_cursor()); });
+    set_fx_at_cursor(s_.lastEditedFxType, s_.lastEditedFxValue);
+    ask_poly_for_chord(songcore::FX_NONE, oldValue);
     return true;
 }
 

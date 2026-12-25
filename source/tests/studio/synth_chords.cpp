@@ -6,6 +6,9 @@
 #include "songcore/host.h"
 #include "studio/folder_synth.h"
 #include "studio/synth_groups.h"
+#include "ui/button_mapper.h"
+#include "ui/input_dispatcher.h"
+#include "ui/std_filesystem.h"
 
 #include <algorithm>
 #include <array>
@@ -14,6 +17,7 @@
 #include <complex>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <vector>
@@ -235,6 +239,49 @@ void voices(const char* name, bool triple = false) {
     std::snprintf(text, sizeof text, "%s: POLY is the four notes at half gain each (off by %.4f)", name, worst(sum, poly));
     check(worst(sum, poly) < .02 && !cut, text);
 }
+// A chord command put in on PHRASE (`table`: on a table) with instrument 0 playing `model`; does it ask for POLY?
+// The box is answered with `yes`; the row must end as that answer says.
+void asks(const char* model, bool wanted, bool yes, bool table = false) {
+    using namespace pt::ui;
+    auto engine = std::make_unique<AudioEngine>();
+    songcore::SongcoreHost host{engine.get(), 48000};
+    AppState s;
+    StdFileSystem fs(std::filesystem::temp_directory_path().string());   // nothing is saved here
+    InputDispatcher dispatch(s, host, fs);
+    host.new_project();
+    auto& p = host.edit_project();
+    s.project = &p;
+    p.instruments[0].instrumentType = songcore::InstrumentType::SAMPLER;
+    p.instruments[0].sampleFilePath = uri(preset_code(model_named(model), 0));
+    p.instruments[0].tableId = 0;
+    s.currentScreen = table ? ScreenType::TABLE : ScreenType::PHRASE;
+    s.cursorColumn = 4;
+    s.tableCursorColumn = 3;
+    auto& step = p.phrases[0].steps[0];
+    auto& row = p.tables[0].rows[0];
+    step.instrument = 0;
+    int& type = table ? row.fx1Type : step.fx1Type;
+    int& value = table ? row.fx1Value : step.fx1Value;
+    type = songcore::FX_NONE;
+    value = 0x12;
+    s.lastEditedFxType = songcore::FX_CHD;
+    s.lastEditedFxValue = 0x34;
+    MapperState mapper;
+    uint64_t now = 1000;
+    const auto tap = [&](Button b) {
+        for (const auto a : {ButtonAction::PRESSED, ButtonAction::RELEASED}) {
+            dispatch.set_now(static_cast<long long>(now += 400));
+            handle_button(ButtonEvent{b, a, ButtonMods{}}, dispatch, mapper, now);
+        }
+    };
+    tap(Button::A);
+    const bool asked = s.confirm.kind == ConfirmDialogState::Kind::NEED_POLY;
+    if (asked) tap(yes ? Button::A : Button::B);
+    const bool kept = type == songcore::FX_CHD && value == 0x34, back = type == songcore::FX_NONE && value == 0x12;
+    check(asked == wanted && (!asked || yes ? kept : back) && s.settings.voiceMode == int(asked && yes) && !s.confirm.is_open(),
+          std::string(model) + (table ? " on a table" : "") + (wanted ? yes ? ": CHD asks for POLY, YES keeps it" : ": CHD asks for POLY, NO puts the row back"
+                                                                      : ": CHD goes in without a question"));
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -269,5 +316,10 @@ int main(int argc, char** argv) {
                              "P VIRTUAL ANALOG", "R MODAL", "E MALLET PLATE", "JUNO-60"})
         voices(name);
     check(synth_chord_way(preset_code(model_named("ACID BOX"), 0), default_synth_params()) == ChordWay::Mono, "ACID BOX stays mono");
+    asks("DCO POLY", true, true);
+    asks("DCO POLY", true, false);
+    asks("DCO POLY", true, false, true);
+    asks("P CHORD", false, true);
+    asks("ACID BOX", false, true);
     return failures != 0;
 }

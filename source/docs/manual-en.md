@@ -215,6 +215,10 @@ With the side panel on the left, the navigation map is at the top and the rest f
 **Navigation map** — a miniature 5×5 grid showing your position in the screen layout. Only the main row
 and your current column are drawn; on arrival the screen's full name shows for a moment.
 
+In the new look the map sits at the foot of the side panel: **S C P I T** in one line, with the two screens above
+and the two below the one you are in. The line under a name says where you are. A small arrow at an end of the
+line means a screen is hidden that way (VISUALIZER, left of SONG): go there and the line slides along.
+
 **Status line** — brief messages (e.g., `SAVED`, `RESAMPLED TO INST 0C`) that auto-dismiss after a few seconds.
 
 ### How screens are laid out

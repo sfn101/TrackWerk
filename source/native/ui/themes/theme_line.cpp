@@ -15,7 +15,6 @@ Argb mix(Argb a, Argb b, float t) {
     const auto ch = [&](int sh) { return unsigned(float(a >> sh & 0xFF) * (1.f - t) + float(b >> sh & 0xFF) * t + .5f) & 0xFF; };
     return 0xFF000000u | ch(16) << 16 | ch(8) << 8 | ch(0);
 }
-const char* kNav = "SCPIM";
 
 // LINE writes in wide pixel letters of one width (CLEAR MONO); a palette with a smooth font of its own keeps that one.
 constexpr int LINE_FONT = 7;
@@ -104,12 +103,7 @@ Rect LineTheme::frame(Canvas& c, const DxLook& l, const std::string& title, int 
         if (side.note[t].empty()) text(c, l, "---", noteX, y, l.empty_ink(), 12);
         else text(c, l, side.note[t], noteX, y, ground_ink(l.pal), 12);
     }
-    for (int i = 0; i < 5; ++i) {
-        const bool lit = i == side.screen;
-        const int x = tx + i * l.px(15);   // in line with the tempo and the tracks, clear of the content
-        text(c, l, std::string(1, kNav[i]), x, l.px(436), lit ? ground_ink(l.pal) : l.empty_ink(), 12);
-        if (lit) c.fill_rect(x, l.px(449), l.px(10), l.px(3), l.track(std::max(0, side.currentTrack)));
-    }
+    page_map(c, l, side, {nx - l.px(2), l.px(362), sw + l.px(8), l.px(100)});
     return r;
 }
 

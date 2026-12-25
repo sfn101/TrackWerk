@@ -5,10 +5,40 @@
 
 #include "ui/helpers.h"
 #include "ui/look_dx.h"
+#include "ui/navigation.h"
 #include "ui/screens_dx_parts.h"
 #include "ui/song_pointer.h"
 
 namespace pt::ui {
+
+namespace {
+
+ScreenMap screen_map(const AppState& s) {
+    static_assert(ScreenMap::ROWS == NAV_ROWS && ScreenMap::COLS == NAV_COLUMNS && ScreenMap::MAIN == NAV_MAIN_ROW);
+    ScreenMap m;
+    // VISUALIZER is one column left of the grid: there the row slides by one (V S C P I).
+    const bool vis = s.currentScreen == ScreenType::VISUALIZER;
+    const int first = vis ? -1 : 0;
+    for (int i = 0; i < NAV_COLUMNS; ++i)
+        m.label[NAV_MAIN_ROW][i] = screen_map_label(first + i < 0 ? ScreenType::VISUALIZER : *SCREEN_GRID[NAV_MAIN_ROW][first + i], true);
+    m.left = first > -1;
+    m.right = first < 0;
+    if (vis) { m.litRow = NAV_MAIN_ROW; m.litCol = 0; return m; }
+    // A screen of several columns (PROJECT, MIXER...) and a pop-up stand in the column they were entered from.
+    const int own = screen_column(s.currentScreen), from = own < 0 ? s.previousColumn : own;
+    const int col = from < 0 || from >= NAV_COLUMNS ? 2 : from;
+    for (int row = 0; row < NAV_ROWS; ++row) {
+        if (row != NAV_MAIN_ROW) m.label[row][col] = screen_map_label(*SCREEN_GRID[row][col], false);
+        if (*SCREEN_GRID[row][col] == s.currentScreen) { m.litRow = row; m.litCol = col; }
+    }
+    // The pool has its INSTRUMENT beside it.
+    const bool poolIns = s.currentScreen == ScreenType::INSTRUMENT && s.instrumentFromPool;
+    if (poolIns || s.currentScreen == ScreenType::INST_POOL) m.label[0][4] = screen_map_label(ScreenType::INSTRUMENT, true);
+    if (poolIns) { m.litRow = 0; m.litCol = 4; }
+    return m;
+}
+
+}  // namespace
 
 SidebarInfo sidebar_info(const AppState& s, int screen) {
     SidebarInfo si;
@@ -21,6 +51,7 @@ SidebarInfo sidebar_info(const AppState& s, int screen) {
     }
     si.currentTrack = std::clamp(pointer_track(s), -1, 7);
     si.screen = screen;
+    si.map = screen_map(s);
     return si;
 }
 

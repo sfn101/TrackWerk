@@ -276,7 +276,7 @@ bool draw_studio_dx(Canvas& c, const AppState& s) {
     // One line at the foot: what the Studio has to say, or the keys.
     const char* missing = studio::folder_missing(s.studioModel);   // a data or ROM synth without its file
     std::string line = !s.studioMessage.empty() ? s.studioMessage : missing ? missing : "";
-    const int y = l.px(460), footX = l.lit ? 18 : l.px(24), room = DESIGN_W - 2 * footX;
+    const int y = l.px(l.lit ? 462 : 460), footX = l.lit ? 18 : l.px(24), room = DESIGN_W - 2 * footX;
     const DxLook foot = p.body_look(l);
     if (line.empty()) p.key_hints(c, l, !advanced ? "R PAGE  B STUDIO TAB  L HEAR" : ofPart ? "R TAB  B PART  L HEAR  B BACK" : "R TAB  L HEAR  B BACK", footX, y);
     else {

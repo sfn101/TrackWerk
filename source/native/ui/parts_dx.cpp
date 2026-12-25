@@ -99,12 +99,14 @@ std::vector<std::string> dx_wrap(const ThemeParts& p, const DxLook& l, const std
 }
 
 void dx_button(const Dx& d, const std::string& s, int x, int y, int w, int h, bool cursor, Argb fill) {
+    if (d.l.lit) return d.p.button(d.c, d.l, s, x, y, w, h, cursor, 0);
     if (cursor) d.p.cursor_block(d.c, d.l, x, y, w, h, fill), d.c.mark_focus(x, y, w, h);
     else d.c.stroke_rect(x, y, w, h, d.l.label_ink());
     dx_label(d, s, x + 4, y, w - 8, h, cursor ? d.l.ink_on(fill) : d.ink(), 1);
 }
 
 int dx_tabs(const Dx& d, const std::vector<std::string>& names, int open, int x, int y, int w, Argb mark) {
+    if (d.l.lit) return d.p.tabs(d.c, d.l, names, open, x, y, w, false, 0), 24;
     int tx = x + 12;
     for (size_t i = 0; i < names.size(); ++i) {
         const bool on = static_cast<int>(i) == open;

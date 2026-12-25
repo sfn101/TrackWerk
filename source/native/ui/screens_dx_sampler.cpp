@@ -19,7 +19,7 @@ namespace {
 
 using M = SampleEditorModule;
 constexpr int CELL_H = 26, CELLS_TOP = 316, HINT_Y = 449;
-constexpr int POCKET_CELL_H = 21, POCKET_CELLS_TOP = 293, POCKET_HINT_Y = 460;   // the lit screen ends at 398
+constexpr int POCKET_CELL_H = 21, POCKET_CELLS_TOP = 293, POCKET_HINT_Y = 457;   // the lit screen ends at 398
 
 // The wave's place on screen and the frames it shows.
 struct Wave {
@@ -315,7 +315,10 @@ void draw_sampler_dx(Canvas& c, const AppState& app) {
         if (ms < 1.0) std::snprintf(step, sizeof(step), "STEP %d FR", static_cast<int>(s.fine_step()));
         else std::snprintf(step, sizeof(step), "STEP %.1f MS", ms);
         const int right = d.width(step);
-        dx_label(d, zoomed ? M::time_text(v.start, s.sampleRate) + " TO " + M::time_text(v.start + v.len, s.sampleRate)
+        if (l.lit && !zoomed)
+            dx_label(d, name + (s.hasStereoData ? ", stereo, " : ", mono, ") + M::time_text(s.totalFrames, s.sampleRate) + ", " + std::to_string(s.sampleRate) + " Hz",
+                     r.x, infoY - 5, r.w - right - 16, 20, l.label_ink());
+        else dx_label(d, zoomed ? M::time_text(v.start, s.sampleRate) + " TO " + M::time_text(v.start + v.len, s.sampleRate)
                            : std::string(s.hasStereoData ? "STEREO" : "MONO") + ", " + M::time_text(s.totalFrames, s.sampleRate) + ", " +
                                  std::to_string(s.sampleRate) + " HZ, " + s.bpm_display(),
                  r.x, infoY - 5, r.w - right - 16, 20, l.label_ink());

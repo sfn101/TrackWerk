@@ -22,6 +22,8 @@ SidebarInfo sidebar_info(const AppState& s, int screen);
 
 // How a grid cell is drawn: under the cursor, selected, playing, empty or plain.
 CellState dx_cell_state(const AppState& s, int row, int col, bool cursor, bool empty, bool playing);
+bool blank_phrase(const songcore::Project& p, int id);   // no notes or effects in it
+bool blank_chain(const songcore::Project& p, int id);    // no phrases in it
 
 // An INSTRUMENT cell: its label, the word of one that opens something (null: a value), how full its bar is (< 0: none).
 std::string dx_instrument_label(InstrumentCell cell, int ccSlot);

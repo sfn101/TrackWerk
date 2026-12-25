@@ -162,7 +162,7 @@ static StudioLayout pocket_layout(const AppState& s) {
             if (on_page(sheet, sheet.settings[i], out.tab, out.part)) here.push_back(int(i));
         const int n = int(here.size());
         const bool dense = n > (y > 132 ? 12 : 16);
-        const int cols = dense ? (n > 36 ? 4 : 3) : 4, rows = std::max(1, (n + cols - 1) / cols), gap = 10;
+        const int cols = dense ? (n > 36 ? 4 : 3) : 4, rows = std::max(dense ? 1 : 3, (n + cols - 1) / cols), gap = 10;   // the first row of knobs stands where the drawing has it
         const int pitch = dense ? std::min(24, (BOT + 4 - y) / rows) : std::min(56, (BOT - y - (rows < 4 ? 92 : 0)) / rows);
         const int plot = BOT - y - rows * pitch - 10;
         int top = y;

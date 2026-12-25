@@ -37,7 +37,8 @@ void ref(const PocketPen& d, int x, int y, int w, const std::string& s, CellStat
     if (cur) d.cursor(x, y, w, ROW_H + 1, 4);
     else if (st == CellState::SELECTED) d.rr(x, y, w, ROW_H, 4, PocketPen::mix(d.bg, d.ink, .3f));
     if (s.empty()) { cur ? d.r(x + w / 2 - 4, y + ROW_H / 2 - 1, 8, 2, d.bg) : d.none(x, w, y, ROW_H); return; }
-    if (pad && !cur && st != CellState::SELECTED) d.rr(x, y, w, ROW_H, 4, PocketPen::mix(d.bg, d.ink, .16f));
+    if (st == CellState::HOLLOW) { d.rr(x, y, w, ROW_H, 4, d.dim); d.rr(x + 1, y + 1, w - 2, ROW_H - 2, 3, d.bg); pad = false; }
+    else if (pad && !cur && st != CellState::SELECTED) d.rr(x, y, w, ROW_H, 4, PocketPen::mix(d.bg, d.ink, .16f));
     d.v(s, x + (w - PocketPen::vw(s)) / 2, y, ROW_H, cur ? d.bg : pad || st == CellState::SELECTED ? d.ink : d.soft);
 }
 
@@ -132,7 +133,8 @@ void PocketTheme::song(Canvas& c, const AppState& s, const DxLook& l) const {
         for (int t = 0; t < 8; ++t) {
             const int id = id_at(row, t), x = x0 + int(t * cw);
             const bool plays = s.isPlaying && s.playheads[t].songRow == row && id >= 0;
-            const CellState st = dx_cell_state(s, row, t + 1, row == s.cursorRow && t == here, id < 0, plays);
+            CellState st = dx_cell_state(s, row, t + 1, row == s.cursorRow && t == here, id < 0, false);
+            if (st == CellState::NORMAL && blank_chain(*s.project, id)) st = CellState::HOLLOW;
             ref(d, x, y, w, id < 0 ? "" : hex2(id), st, i == 0 || id_at(row - 1, t) != id);
             if (!plays) continue;
             d.r(x, y + ROW_H - 2, w, 3, d.ink);
@@ -191,7 +193,9 @@ void PocketTheme::chain(Canvas& c, const AppState& s, const DxLook& l) const {
         if (s.isPlaying) for (const auto& ph : s.playheads) playing |= ph.chainId == ch.id && ph.chainRow == i;
         number(d, hex1(i), 20, i, y, playing);
         if (s.cursorColumn == 0 && i == row) c.mark_focus(X, y, 20, ROW_H);
-        ref(d, cx, y, cw, id < 0 ? "" : hex2(id), dx_cell_state(s, i, 1, i == row && s.cursorColumn == 1, id < 0, playing), true);
+        CellState cs = dx_cell_state(s, i, 1, i == row && s.cursorColumn == 1, id < 0, false);
+        if (cs == CellState::NORMAL && blank_phrase(*s.project, id)) cs = CellState::HOLLOW;
+        ref(d, cx, y, cw, id < 0 ? "" : hex2(id), cs, true);
         const CellState st = dx_cell_state(s, i, 2, i == row && s.cursorColumn == 2, id < 0, playing);
         if (st == CellState::CURSOR) d.cursor(tx - 5, y, 34, ROW_H + 1, 4);
         else if (st == CellState::SELECTED) d.rr(tx - 5, y, 34, ROW_H, 4, PocketPen::mix(d.bg, d.ink, .3f));
@@ -236,7 +240,7 @@ void PocketTheme::phrase(Canvas& c, const AppState& s, const DxLook& l) const {
     else if (col % 2 == 0) show(c, l, "FX" + std::to_string(f_ + 1) + at, fx.first ? songcore::effect_name(fx.first) : "--");
     else show(c, l, (fx.first ? std::string(songcore::effect_name(fx.first)) : "FX" + std::to_string(f_ + 1)) + at, fx.first ? hex2(fx.second) : "--");
 
-    const int nx = 52, vx = 102, ix = 136, f0 = 174, pi = 118;   // three effects share the room of the drawing's five
+    const int nx = 52, vx = 102, ix = 136, f0 = 174, pi = 69;   // as drawn: the last two of its five effects stay empty
     d.l("Note", nx, 69, d.soft);
     d.l("Vol", vx, 69, d.soft);
     d.l("Inst", ix, 69, d.soft);
@@ -246,9 +250,6 @@ void PocketTheme::phrase(Canvas& c, const AppState& s, const DxLook& l) const {
         const songcore::PhraseStep& st = phr.steps[static_cast<size_t>(i)];
         const bool note = st.note.pitch != -1;
         if (i % 4 == 0) d.r(16, y - 1, 502, 20, d.pan);
-        bool playing = false;
-        if (s.isPlaying) for (const auto& h : s.playheads) playing |= h.phraseId == phr.id && h.step == i;
-        if (playing) d.r(16, y - 1, 3, 20, d.ink);
         d.lc(hex1(i), 18, 22, y + 3, i % 4 ? d.soft : d.ink);
         if (col == 0 && i == row) c.mark_focus(18, y, 22, 18);
         // One cell: its block when it is under the cursor or marked, then the ink to write in.
@@ -271,14 +272,14 @@ void PocketTheme::phrase(Canvas& c, const AppState& s, const DxLook& l) const {
         for (int f = 0; f < 3; ++f) {
             const int x = f0 + f * pi;
             const auto e = fx_of(st, f);
-            const bool name = block(4 + 2 * f, x - 4, 36, !e.first), value = block(5 + 2 * f, x + 33, 34, !e.first);
+            const bool name = block(4 + 2 * f, x - 4, 36, !e.first), value = block(5 + 2 * f, x + 31, 32, !e.first);
             if (!e.first) {
                 d.r(x + 8, y + 8, 8, 2, name ? d.bg : d.dim);
-                if (value) d.r(x + 46, y + 8, 8, 2, d.bg);
+                if (value) d.r(x + 42, y + 8, 8, 2, d.bg);
                 continue;
             }
             d.l(songcore::effect_name(e.first), x, y + 3, name ? d.bg : d.ink);
-            d.m(hex2(e.second), x + 38, y, value ? d.bg : d.ink);
+            d.m(hex2(e.second), x + 34, y, value ? d.bg : d.ink);
         }
     }
     if (!l.wide) return;
@@ -389,9 +390,9 @@ void PocketTheme::mixer(Canvas& c, const AppState& s, const DxLook& l) const {
         Canvas::OriginScope back(c, c.origin_x() - shift(l));
         shell(c, l, "MIXER", side, false, false, cur == MixerCell::MASTER_VOL ? "A clear  L+A trim" : "");
     }
-    // The strips keep the drawing's width in the room of the eight tracks there are.
+    // 34: the drawing's tab for tracks 9 to 16 stays empty.
     const int R = DESIGN_W - 122, y = 72, bot = 404, bh = 94, mw = 48, gap = 6, fh = bot - y - 22 - 54 - bh - 4;
-    const int cw = (R - X - mw - 6) / 8, foot = y + 22 + fh, n = fh / 8;
+    const int cw = (R - X - mw - 34 - 6) / 8, foot = y + 22 + fh, n = fh / 8;
     const Argb off = PocketPen::mix(d.bg, d.ink, .14f);
     const auto strip = [&](const std::string& no, const std::string& name, int x, int w, int volume, const float* peaks, bool audible, bool cursor) {
         const float gain = songcore::hex_to_float(volume), fader = gain > 0.f ? scale_of_gain(gain) : 0.f;
@@ -513,12 +514,19 @@ bool PocketTheme::sounds(Canvas& c, const AppState& s, const DxLook& l) const {
         d.lc(a, lx, rw, ly + 90, d.ink);
         d.lc(b, lx, rw, ly + 112, d.soft);
     }
-    if (count) show(c, l, current, presets ? hex2(row & 0xFF) : std::string());
+    if (count) show(c, l, current, (row < 9 ? "0" : "") + std::to_string(row + 1));
 
     int y = ly + ROWS * RH + 4;
     d.l(count ? std::to_string(first + 1) + "-" + std::to_string(last) + " of " + std::to_string(count) : "0 sounds", nameX, y + 3, d.soft);
     int right = R;
-    if (last < count) right = next_tab(c, l, std::to_string(last + 1), right, y - 1, 0) - 8;
+    if (last < count) {
+        const std::string next = std::to_string(last + 1);
+        right -= 54;
+        d.rr(right, y, 54, 18, 6, d.ink);
+        d.l(next, right + 12, y + 3, d.bg);
+        d.down(right + 17 + PocketPen::lw(next), y + 6, 'v', d.bg);
+        right -= 8;
+    }
     if (first > 0) scroll_tab(c, l, std::to_string(first), '^', right - PocketPen::lw(std::to_string(first)) - 28, y - 1);
     y += 26;
 

@@ -286,6 +286,9 @@ void PocketTheme::show(Canvas& c, const DxLook& l, const std::string& what, cons
     if (n > 0 && n <= 3) {
         d.g(value, 28, 24, d.bg, 7);
         bx = 44 + Canvas::text_width(value, 7, 7);
+    } else if (n == 4) {
+        d.g(value, 28, 29, d.bg, 5);
+        bx = 44 + Canvas::text_width(value, 5, 5);
     } else if (n > 0) {   // a word: as large as it can stand beside the title
         const std::string word = d.fit(value, room / 2, 18);
         d.l(word, 28, 32, d.bg, 18);
@@ -479,7 +482,7 @@ void PocketTheme::scroll_tab(Canvas& c, const DxLook& l, const std::string& s, c
 
 int PocketTheme::next_tab(Canvas& c, const DxLook& l, const std::string& s, int right, int y, int) const {
     const int w = PocketPen::lw(say(s)) + 28;
-    scroll_tab(c, l, say(s), 'v', right - w, y);
+    scroll_tab(c, l, say(s), '>', right - w, y);
     return right - w;
 }
 
@@ -556,12 +559,12 @@ void PocketTheme::macro(Canvas& c, const DxLook& l, const std::string& label, co
     if (cursor) d.cursor(r.x, r.y - 4, r.w, r.h + 4, 8), show(c, l, say(label), value);
     ring(d, cx, cy, radius, true, level, cursor);
     const Argb k = cursor ? d.bg : d.ink;
-    if (in_cells(value)) d.v(value, cx - PocketPen::vw(value) / 2, cy - 9, 18, k);
+    if (Canvas::glyph_count(value) <= 2) d.v(value, cx - PocketPen::vw(value) / 2, cy - 9, 18, k);
     else {
         const auto v = lines_of(d, say(value), 2 * radius - 22);
         for (size_t i = 0; i < v.size(); ++i) d.lc(v[i], cx - 40, 80, cy - 6 + int(i) * 13 - int(v.size() - 1) * 6, k);
     }
-    d.lc(d.fit(say(label), r.w - 6), r.x, r.w, r.y + r.h - 15, cursor ? d.bg : d.soft);
+    d.lc(d.fit(say(label), r.w - 6), r.x, r.w, r.y + r.h - 15, k);
 }
 
 void PocketTheme::knob(Canvas& c, const DxLook& l, const std::string& label, const std::string& value, const Rect& r, float level, int on, bool cursor, int) const {
@@ -585,9 +588,9 @@ void PocketTheme::knob(Canvas& c, const DxLook& l, const std::string& label, con
     const int room = r.x + r.w - 6 - tx;
     const auto name = lines_of(d, say(label), room);
     const int up = name.size() > 1 ? 5 : 0;
-    for (size_t i = 0; i < name.size(); ++i) d.l(name[i], tx, cy - (on >= 0 ? 13 : 16) - up + int(i) * 12, on >= 0 ? k : q);
+    for (size_t i = 0; i < name.size(); ++i) d.l(name[i], tx, cy - (on >= 0 ? 13 : 16) - up + int(i) * 12, k);
     const int vy = cy + (on >= 0 ? 2 : -1) + (up ? 7 : 0);
-    if (on < 0 && in_cells(value)) d.v(value, tx, vy, 18, k);
+    if (on < 0 && Canvas::glyph_count(value) <= 4) d.v(value, tx, vy, 18, k);
     else d.l(d.fit(say(value), room), tx, vy + (on < 0 ? 1 : 0), on >= 0 ? q : k);
 }
 
@@ -660,7 +663,13 @@ void PocketTheme::dialog(Canvas& c, const DxLook& l, const Rect& r, const std::s
     d.l(d.fit(title, r.w - 32, 18), r.x + 16, r.y + 10, d.bg, 18);
 }
 
-void PocketTheme::key_hints(Canvas& c, const DxLook& l, const std::string& hints, int x, int y) const { text(c, l, hints, x, y, l.pal.label, 12); }
+void PocketTheme::key_hints(Canvas& c, const DxLook& l, const std::string& hints, int x, int y) const {
+    int wide = 0, n = 0;   // 15 px between two keys, as drawn, where there is room
+    const auto each = [&](const auto& f) { for (size_t a = 0; a < hints.size();) { size_t b = hints.find("  ", a); if (b == std::string::npos) b = hints.size(); f(hints.substr(a, b - a)); a = std::min(hints.size(), hints.find_first_not_of(' ', b)); } };
+    each([&](const std::string& s) { wide += text_width(l, s, 12) + 15, ++n; });
+    if (n < 2 || x + wide - 15 > DESIGN_W - 18) { text(c, l, hints, x, y, l.pal.label, 12); return; }
+    each([&](const std::string& s) { x += text(c, l, s, x, y, l.pal.label, 12) + 15; });
+}
 
 void PocketTheme::picture_box(Canvas& c, const DxLook& l, int x, int y, int w, int h, const std::string& title) const {
     const PocketPen d(c, l);

@@ -57,18 +57,6 @@ SidebarInfo sidebar_info(const AppState& s, int screen) {
     return si;
 }
 
-CellState dx_cell_state(const AppState& s, int row, int col, bool cursor, bool empty, bool playing) {
-    if (cursor) return CellState::CURSOR;
-    if (s.selection_mode() && s.is_cell_selected(row, col)) return CellState::SELECTED;
-    if (playing) return CellState::PLAYING;
-    return empty ? CellState::EMPTY : CellState::NORMAL;
-}
-
-namespace {
-
-constexpr int FX = 3;   // effects of a phrase step
-constexpr int ROWS = 16, SONG_ROWS = 256;   // SONG_ROWS: hex2 row numbers, as the old SONG editor *(default)*
-
 // Nothing in it yet: a chain without phrases, a phrase without notes or effects.
 bool blank_phrase(const songcore::Project& p, int id) {
     if (id < 0 || id >= static_cast<int>(p.phrases.size())) return true;
@@ -81,6 +69,18 @@ bool blank_chain(const songcore::Project& p, int id) {
     for (int i = 0; i < 16; ++i) if (songcore::chain_phrase_ref(p.chains[static_cast<size_t>(id)], i) >= 0) return false;
     return true;
 }
+
+CellState dx_cell_state(const AppState& s, int row, int col, bool cursor, bool empty, bool playing) {
+    if (cursor) return CellState::CURSOR;
+    if (s.selection_mode() && s.is_cell_selected(row, col)) return CellState::SELECTED;
+    if (playing) return CellState::PLAYING;
+    return empty ? CellState::EMPTY : CellState::NORMAL;
+}
+
+namespace {
+
+constexpr int FX = 3;   // effects of a phrase step
+constexpr int ROWS = 16, SONG_ROWS = 256;   // SONG_ROWS: hex2 row numbers, as the old SONG editor *(default)*
 
 int transpose_of(const songcore::Chain& ch, int i) {
     return i < static_cast<int>(ch.transposeValues.size()) ? static_cast<int8_t>(ch.transposeValues[static_cast<size_t>(i)]) : 0;

@@ -76,6 +76,31 @@ public:
         text(c, l, t, x + (w - text_width(l, t, size)) / 2, y + (h - th(l, size)) / 2, ink, size);
     }
 
+    // The screen map as tiles: the main row is a row of panel tiles, the open screen light; the rows above and below are plain labels.
+    void page_map(Canvas& c, const DxLook& l, const SidebarInfo& side, const Rect& r) const override {
+        const ScreenMap& m = side.map;
+        const int edge = l.px(6), cw = (r.w - 2 * edge) / ScreenMap::COLS, ch = r.h / ScreenMap::ROWS;
+        for (int row = 0; row < ScreenMap::ROWS; ++row)
+            for (int col = 0; col < ScreenMap::COLS; ++col) {
+                const std::string& s = m.label[row][col];
+                if (s.empty()) continue;
+                const bool lit = row == m.litRow && col == m.litCol, main = row == ScreenMap::MAIN;
+                const int w = Canvas::label_width(s, 12), cx = r.x + edge + col * cw;
+                if (main) {
+                    const Argb fill = lit ? l.pal.text : l.pal.panel;
+                    tile(c, cx, r.y + row * ch - l.px(1), cw - l.px(3), l.px(18), fill);
+                    lab(c, s, cx + (cw - l.px(3) - w) / 2, r.y + row * ch + l.px(2), lit ? l.ink_on(fill) : l.pal.label, 12);
+                } else
+                    lab(c, s, cx + (cw - w) / 2 + (s.size() == 1 ? l.px(4) : 0), r.y + row * ch + l.px(2), lit ? l.pal.text : l.pal.label, 12);
+            }
+        const int mid = r.y + ScreenMap::MAIN * ch + l.px(4), a = l.px(4);
+        for (int o = 0; o < 2; ++o) {
+            const int lx = r.x + o, rx = r.x + r.w - 1 - o;
+            if (m.left)  { c.line(lx + a, mid - a, lx, mid, l.pal.label); c.line(lx, mid, lx + a, mid + a, l.pal.label); }
+            if (m.right) { c.line(rx - a, mid - a, rx, mid, l.pal.label); c.line(rx, mid, rx - a, mid + a, l.pal.label); }
+        }
+    }
+
     Rect frame(Canvas& c, const DxLook& l, const std::string& title, int titleTrack, const SidebarInfo& side) const override {
         const int sw = sidebar_width(l);
         const int nx = l.sideLeft ? l.px(2) : DESIGN_W - l.px(2) - sw;
@@ -127,7 +152,7 @@ public:
     void column_head(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int track, bool current) const override {
         if (track < 0) {   // "Note", not "NOTE"; a digit keeps its form
             std::string t = s;
-            for (size_t i = 1; i < t.size(); ++i) if (t[i - 1] != ' ' && t[i] >= 'A' && t[i] <= 'Z' && t[0] > '@') t[i] = char(t[i] + 32);
+            for (size_t i = 1; i < t.size(); ++i) if (t[i - 1] != ' ' && t[i] >= 'A' && t[i] <= 'Z' && s.find_first_of("0123456789") == std::string::npos) t[i] = char(t[i] + 32);
             lab(c, t, x, y, current ? l.pal.text : l.pal.label, 12);
             return;
         }

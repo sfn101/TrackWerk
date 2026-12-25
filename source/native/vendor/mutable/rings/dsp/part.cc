@@ -427,7 +427,8 @@ void Part::RenderStringVoice(
     float damping = patch.damping;
     float position = patch.position;
     float glide = 1.0f;
-    float string_index = static_cast<float>(string) / static_cast<float>(num_strings);
+    // TrackWerk: a chord command's notes all ring as long as the first
+    float string_index = string < own ? 0.0f : static_cast<float>(string) / static_cast<float>(num_strings);
     const float* input = resonator_input_;
     
     if (model_ == RESONATOR_MODEL_STRING_AND_REVERB) {
@@ -455,7 +456,7 @@ void Part::RenderStringVoice(
     s.set_damping(damping + string_index * (0.95f - damping));
     s.Process(input, out_buffer_, aux_buffer_, size);
     
-    if (string == 0) {
+    if (string == max(own, int32_t(1)) - 1) {  // TrackWerk: was string 0, the only plucked one
       // Was 0.1f, Ben Wilson -> 0.2f
       float gain = 0.2f / static_cast<float>(num_strings);
       for (size_t i = 0; i < size; ++i) {

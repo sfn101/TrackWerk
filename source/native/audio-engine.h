@@ -461,6 +461,13 @@ public:
 
     int getVoiceTableId(int trackId);
 
+    // The note sounding there is a synth whose chord VOICE MODE: MONO cut down to its root.
+    bool chordCutOnTrack(int trackId) {
+        const VoiceView& v = voiceView();
+        const int live = v.trackVoice(trackId, /*fadingOne=*/false);
+        return live >= 0 && v.sampler[live].chordCut;
+    }
+
     // Where this track stands in one named table; false if not in it. Also answers for a table a hit
     // only passed through, which has no voice of its own.
     bool getTableRowsFor(int trackId, int tableId, int out[TABLE_LANES]);

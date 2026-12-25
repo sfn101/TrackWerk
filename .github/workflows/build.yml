@@ -123,6 +123,8 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           build/windows/native/Release/ptchord-editor-check.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          build/windows/native/Release/ptsynth-chords-check.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           build/windows/native/Release/ptstrip-views-check.exe "$env:RUNNER_TEMP/ptstrip-views-check"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           build/windows/native/Release/ptdx7-check.exe

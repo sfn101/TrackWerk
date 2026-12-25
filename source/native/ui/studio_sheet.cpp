@@ -130,84 +130,8 @@ std::string studio_preset_text(const AppState& s) {
     return s.studioSynthCustom ? "Custom" : studio_synth_preset_label(s.studioModel, s.studioVariation);
 }
 
-// POCKET's page: the lit screen runs from y 72 to 398, its parts closer together (specs/themes.md).
-static StudioLayout pocket_layout(const AppState& s) {
+static StudioLayout shared_layout(const AppState& s, const DxLook& l) {
     StudioLayout out;
-    constexpr int X = 18, TH = 22, BOT = 398;
-    const int w = DESIGN_W - 2 * X, extra = extra_pages(s), apply = studio_synth_apply_row(s);
-    const auto spot = [&](StudioSpotKind kind, int page, int row, Rect r, int setting = -1, bool compare = false) {
-        out.spots.push_back({kind, page, row, compare, r, setting});
-    };
-    const auto fields = [&](int y) {
-        const int a = w * 33 / 100, e = w * 23 / 100;
-        spot(StudioSpotKind::FIELD, -1, 1, {X, y, a - 8, TH});
-        spot(StudioSpotKind::FIELD, -1, 2, {X + a, y, w - a - e - 8, TH});
-        spot(StudioSpotKind::BUTTON, -1, kStudioAdvancedRow, {X + w - e, y, e, TH});
-    };
-    if (s.studioPlace.advanced) {
-        out.sheet = studio_sheet(s);
-        const StudioSheet& sheet = out.sheet;
-        out.tab = std::clamp(s.studioPlace.tab, 0, int(sheet.tabs.size()) - 1);
-        out.part = std::clamp(s.studioPlace.part, 0, std::max(0, int(sheet.parts.size()) - 1));
-        fields(72);
-        spot(StudioSpotKind::TABS, -1, kStudioTabsRow, {X, 102, w, TH});
-        int y = 132;
-        if (out.tab == sheet.partTab) {
-            out.parts = {X, 128, w, 42};
-            spot(StudioSpotKind::TABS, -1, kStudioPartsRow, {X, 150, w, 20});
-            y = 176;
-        }
-        std::vector<int> here;
-        for (size_t i = 0; i < sheet.settings.size(); ++i)
-            if (on_page(sheet, sheet.settings[i], out.tab, out.part)) here.push_back(int(i));
-        const int n = int(here.size());
-        const bool dense = n > (y > 132 ? 12 : 16);
-        const int cols = dense ? (n > 36 ? 4 : 3) : 4, rows = std::max(dense ? 1 : 3, (n + cols - 1) / cols), gap = 10;   // the first row of knobs stands where the drawing has it
-        const int pitch = y > 132 ? (dense ? ((BOT - y - 62) / rows >= 20 ? std::min(25, (BOT - y - 62) / rows) : std::min(24, (BOT + 4 - y) / rows)) : std::min(54, (BOT - y - 72) / rows)) :
-                          dense ? std::min(24, (BOT + 4 - y) / rows) : std::min(56, (BOT - y - (rows < 4 ? 92 : 0)) / rows);
-        const int plot = BOT - y - rows * pitch - 10;
-        int top = y;
-        if (plot >= 44) out.plot = {X, y, w, plot}, top = y + plot + 12;
-        const int cw = (w - (cols - 1) * gap) / cols;
-        for (int i = 0; i < n; ++i) {
-            const auto& it = sheet.settings[size_t(here[size_t(i)])];
-            const int col = dense ? i / rows : i % cols, row = dense ? i % rows : i / cols;
-            spot(dense ? StudioSpotKind::CONTROL : StudioSpotKind::KNOB, it.page, it.row, {X + col * (cw + gap), top + row * pitch, cw, dense ? pitch : pitch - 5}, here[size_t(i)]);
-        }
-        return out;
-    }
-    out.top = std::clamp(s.studioPlace.top, 0, extra);
-    out.low = std::clamp(s.studioPlace.low, 0, 2);
-    spot(StudioSpotKind::TABS, -1, kStudioTabsRow, {X, 72, w, TH});
-    fields(100);
-    out.head = {X, 130, w, 20};
-    const int big = studio_synth_control_count(s, out.top), cw = (w - 24) / 3;
-    for (int i = 0; i < big; ++i) spot(StudioSpotKind::MACRO, out.top, 3 + i, {X + i * (cw + 12), 154, cw, 79});
-    spot(StudioSpotKind::TABS, -1, kStudioPartsRow, {X, 241, w, TH});
-    const int col = w * 29 / 100;
-    const auto list = [&](int page, int column) {
-        for (int i = 0; i < studio_synth_control_count(s, page); ++i)
-            spot(StudioSpotKind::CONTROL, page, 3 + i, {X + column * col, 268 + i * 21, col - 8, 21});
-    };
-    out.plot = {X + 2 * col + 4, 269, w - 2 * col - 4, 100};
-    if (out.low == 1) { list(extra + 2, 0); list(extra + 3, 1); }
-    else { list(extra + (out.low == 0 ? 1 : 4), 0); out.plot.x -= col; out.plot.w += col; }
-    int at = X;
-    const auto foot = [&](StudioSpotKind kind, int row, int width, bool compare = false) {
-        spot(kind, -1, row, {at, 376, width, 20}, -1, compare);
-        at += width + 8;
-    };
-    foot(StudioSpotKind::FIELD, 0, 66);
-    if (studio::multi_engine_of(s.studioModel)) foot(StudioSpotKind::FIELD, kStudioEngineRow, 230);
-    foot(StudioSpotKind::BUTTON, apply, 74);
-    foot(StudioSpotKind::BUTTON, apply, 60, true);
-    return out;
-}
-
-StudioLayout studio_layout(const AppState& s) {
-    StudioLayout out;
-    const DxLook l = make_look(s.settings);
-    if (l.lit) return pocket_layout(s);
     const auto px = [&](int n) { return l.px(n); };
     const int x = px(24), w = DESIGN_W - px(48), extra = extra_pages(s), apply = studio_synth_apply_row(s);
     const auto spot = [&](StudioSpotKind kind, int page, int row, Rect r, int setting = -1, bool compare = false) {
@@ -278,6 +202,13 @@ StudioLayout studio_layout(const AppState& s) {
     if (studio::multi_engine_of(s.studioModel)) foot(StudioSpotKind::FIELD, kStudioEngineRow, px(298));
     foot(StudioSpotKind::BUTTON, apply, px(96));
     foot(StudioSpotKind::BUTTON, apply, px(70), true);
+    return out;
+}
+
+StudioLayout studio_layout(const AppState& s) {
+    const DxLook l = make_look(s.settings);
+    StudioLayout out = shared_layout(s, l);
+    theme_parts(l.kind).studio_arrange(out, s.studioPlace.advanced);
     return out;
 }
 

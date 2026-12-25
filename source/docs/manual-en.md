@@ -993,7 +993,7 @@ opens on the page you used last.
 
 | Page | What is on it |
 |---|---|
-| SLICE | SLICE, START, LENGTH of the slice you are on · ADD MARK, REMOVE MARK, CLEAR MARKS, AUDITION · SLICE PITCH, SLICE PAN · MODE, SENS, TYPE, HITS (or MODE, PARTS) · FIND HITS, TO PHRASE, TO INST, CHOP TO FILES. With MODE OFF only MODE, ADD MARK and FIND HITS show. |
+| SLICE | HITS, under the wave · SLICE, START, LENGTH, PITCH of the slice you are on · MODE, TYPE, SENS, PAN (or MODE, PARTS, PAN / MODE, TEMPO, GRID, PAN) · FIND HITS, ADD MARK, REMOVE MARK, CLEAR MARKS · AUDITION, TO PHRASE, TO INST, CHOP TO FILES. With MODE OFF only MODE, ADD MARK and FIND HITS show. |
 | EDIT | START, END, LENGTH of the selection (or the picked slices) · PICK SLICES, CLEAR PICKS, SEL SLICE, SEL ALL · CROP, CUT, COPY, PASTE, DEL · (and XFADE on the last row) · NORM, GAIN dB, FADE IN, FADE OUT, REVERSE, SILENCE · DUPL, DC FIX, INVERT, DECLICK, TO INST · SEL SLICE, SEL ALL |
 | FX | EFFECT, AMOUNT, RATE · PITCH, FIT TO · APPLY |
 | FILE | NAME · SOURCE, BIT · LOAD, SAVE, OVERWRITE, RECORD |
@@ -1008,7 +1008,7 @@ row. The line at the foot of the screen says what the page's buttons act on.
 Zoomed in, the strip of the whole sample above the wave dims what is out of view and frames the part
 you see with a white box.
 
-**SLICE PITCH** and **SLICE PAN** (SLICE page) belong to the slice you are on and to every note that plays it,
+**SLICE PITCH** and **SLICE PAN** (PITCH and PAN on the SLICE page) belong to the slice you are on and to every note that plays it,
 in any phrase: PITCH from −24 to +24 semitones, PAN from 00 (left) to FF (right), `--` meaning the instrument's
 PAN. A PIT on a step adds to SLICE PITCH; a PAN on a step wins over SLICE PAN. The audio is not changed: they
 are saved with the song. On the SLICE page **START** plays the slice you are on as a phrase will: at its
@@ -1175,7 +1175,7 @@ MODE, on the SLICE page, sets how the slice marks are made:
 | BEAT | A mark every beat (1/4), half beat (1/8) or quarter beat (1/16) at **TEMPO**, from the start: for loops. TEMPO starts as a guess, drawn `~120`: a BPM in the file name ("Amen 136bpm"), else the length in whole bars of 4/4 nearest 120 BPM, else the song's TEMPO. Set it and the marks follow; A+B goes back to the guess. |
 | MANUAL | Place the marks yourself. Opens on the sample's existing markers, or empty if it has none. No SENS/BY parameter. |
 
-Beside MODE, three cells set how hits are found, for TRANSIENT and for **FIND HITS**:
+SENS and TYPE beside MODE, and HITS under the wave, set how hits are found, for TRANSIENT and for **FIND HITS**:
 
 | Cell | What it does |
 |---|---|
@@ -1592,7 +1592,7 @@ START PLAYS: C-4 F-4 G-4 A#4
 | NAME | A+LEFT/RIGHT steps through the 31 built-in chords and loads the one you land on. **A** opens the keyboard to type your own name, up to 12 letters; the CHD hint shows it. Changing a note afterwards puts a `*` before the name. **SAVE** and **LOAD** write and read chord files. |
 | NOTE 1–4 | Each note as a distance above the played note in semitones, with its name beside it (`+3 b3`, `+7 5`, `+14 9`). **A+UP/DOWN** moves a semitone, **A+LEFT/RIGHT** an octave, from `+1` to `+36` (three octaves). A note the chord already has is skipped. NOTE 1 is the root and is always `+0`. **A+B** clears a note to `--`; the notes below it move up. **A** on a `--` row brings a note back. |
 | VOICING | How **START** lays the chord out when you listen to it here: the same 16 layouts as CHD's `Y`. Nothing is saved; in a song, CHD's `Y` picks the layout. |
-| SOUND | What **START** plays the chord on. `PIANO`, `E.PIANO`, `PAD`, `STRINGS` (a string section), `VIOLIN`, `BOWED` (a bowed psaltery), `ORGAN`, `HARP` and `VIBES` are built-in sounds with four voices, so you hear all four notes whatever instruments the song has. `INST` plays it on the current instrument, as CHD does in the song: a Studio synth plays only the root there. **B+UP/DOWN** changes the sound from any row, even while the chord rings. Nothing is saved. |
+| SOUND | What **START** plays the chord on. `PIANO`, `E.PIANO`, `PAD`, `STRINGS` (a string section), `VIOLIN`, `BOWED` (a bowed psaltery), `ORGAN`, `HARP` and `VIBES` are built-in sounds with four voices, so you hear all four notes whatever instruments the song has. `INST` plays it on the current instrument, as CHD does in the song: with VOICE MODE `MONO`, a synth without a chord engine plays only the root. **B+UP/DOWN** changes the sound from any row, even while the chord rings. Nothing is saved. |
 | KEYS | Three octaves of keys from the root. The chord's notes are lit, the notes of the song's scale `00` have a dot, the root has a line. **LEFT/RIGHT** moves along the keys and **A** adds the key to the chord or takes it away (four notes at most; the root stays). The line under the keys says what A will do. |
 
 **START** plays the chord at C-4 on the SOUND row's sound, and **START** again stops it. While it rings, every edit is
@@ -2013,6 +2013,7 @@ All value rows are edited with **A + D-pad**. A single **A** press is reserved f
 | LATENCY | read only | The delay from a key press to the sound, at best, in milliseconds: the audio buffer the output plays through, plus 1.5 ms on a song with LIMITER CLEAN. It reads `>= 10.7 MS` when the system tells only the app's own buffer (the real delay is then a little longer), and `-` before the output has opened. The buffer size is the main lever: smaller is faster but may crackle; on Windows an ASIO driver is fastest. The cursor can stop on it for its **SELECT** help; nothing changes it here. |
 | INTERP DEF | NONE / LINEAR / CUBIC / SINC 8 / SINC 8 LP | The sample quality a **new** song starts with: its PROJECT > INTERP (see §19). CUBIC from the factory. It never changes a song you open or have saved; each song keeps its own. |
 | INTERP MAX | NONE … SINC 8 LP | The best sample quality this device plays live. A song asking for more plays at this mode, keeps its own setting, and the status line says `INTERP LIMITED TO <mode>`. Higher modes cost more CPU: lower this if the audio crackles. Exports, stems and resample always use the song's own mode, so a file sounds the same from any device. SINC 8 LP (every mode) from the factory, CUBIC on the handhelds. |
+| VOICE MODE | MONO / POLY | `MONO` (the factory setting) plays one note at a time per track, as on the M8. `POLY` lets a [chord command](#chd-xy--chord) on a synth play every note of the chord, each on a voice of its own. Every extra note costs as much CPU as one more track with that synth. Typing a chord command on such a synth in MONO asks to switch: **A** switches, **B** puts the old command back. Samples and synths with a chord engine play whole chords in both. Exports always use POLY, so a file has the full chords on any device. |
 | BTN SOUND | ON / OFF (+ VOL) | Play a click sound on button press. The **VOL** sub-column to its right sets click volume (`00`–`FF`). |
 | BTN VIBRO | ON / OFF (+ POW) | Haptic feedback on button press (where supported). The **POW** sub-column to its right sets vibration intensity (`00`–`FF`). |
 | METRONOME | ON / OFF (+ VOL) | A click on every beat — one per four phrase steps — for as long as the song is playing, with an accent on the first beat of each bar. The **VOL** sub-column sets how loud it is (`00`–`FF`). You hear it while you work; it is never written into an exported WAV. |
@@ -2425,6 +2426,15 @@ Edit a chord on the CHORD screen and every CHD with that `X` plays the new notes
     0C    C-4 00  CHD 00  ARC 02      ← C major strummed low to high, 2 ticks apart
 ```
 
+- **On a synth** the chord plays too, exactly as designed on the CHORD screen, and it **replaces the synth's own chord**:
+  P CHORD, P STRING MACHINE, P CHIPTUNE, B WAVE PARAPHONIC, G CHORD SWARM, SID CHIP's arpeggio, the five E chord synths,
+  R SYMPATHETIC, R QUANT STRINGS and the JUNO-60 with its arpeggiator on play your notes instead of theirs, on their
+  one engine. The B TRIPLE synths drop their intervals. A plain note gets the synth's own chord back. The Studio shows
+  `ONE NOTE = CHORD. CHD REPLACES IT` on such a synth.
+- **Every other synth** plays one voice per chord note and needs SETTINGS > AUDIO > **VOICE MODE** `POLY`. In `MONO` it plays
+  the root only, and PERFORM shows `CHORDS: ROOT` with the track numbers. At most 24 extra notes ring at once (8 on
+  Android); past that the chord loses its upper notes, never the root. ARC does not strum synths with a chord engine.
+- **Mono synths** (ACID BOX, MD MINI and OPEN303) always play the root only; their pages say `CHORDS: ROOT ONLY`.
 - A chord is about as loud as a single note.
 - On a track with a scale, each note of the chord moves into the scale, so a major chord may come out
   minor; notes that land together play once.
@@ -4116,7 +4126,7 @@ Open with **A** on an EQ cell.
 |---|---|---|---|
 | ARP | Arpeggio | `XY` = intervals | Persists — cancel with `ARP 00` |
 | ARC | Arpeggio Config | `XY` | High nibble=mode (0=UP 1=DN 2=PP 3=RND), low=speed |
-| CHD | Chord | `XY` | X = one of the 16 chords of bank 1 (CHORD screen), Y = inversion and layout. This row's note only. ARC right of it strums it. In a table: columns at TIC 00, FC, FE |
+| CHD | Chord | `XY` | X = one of the 16 chords of bank 1 (CHORD screen), Y = inversion and layout. This row's note only. ARC right of it strums it. In a table: columns at TIC 00, FC, FE. On a synth it replaces the synth's own chord; most synths need VOICE MODE POLY |
 | CH2, CH3, CH4 | Chord from bank 2, 3, 4 | `XY` | As CHD, from chord bank 2, 3 or 4 |
 | CHA | Chance | `XY` | X = chance of the nearest filled FX to its left (or the note), Y = to its right (0=never F=always) |
 | NTH | Nth Pass | `XY` | The row plays on pass X of every Y passes of its phrase (Y=0: on pass X only). Phrase only |

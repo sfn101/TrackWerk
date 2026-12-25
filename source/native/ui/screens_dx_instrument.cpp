@@ -7,6 +7,7 @@
 #include "ui/modules/instrument_editor.h"
 #include "ui/modules/modulation.h"
 #include "ui/song_pointer.h"
+#include "ui/studio.h"
 
 namespace pt::ui {
 
@@ -64,8 +65,10 @@ float dx_instrument_fraction(Cell cell, int ccSlot, const songcore::Instrument& 
     }
 }
 
+namespace {
+
 // The instrument's mods beside its settings, for reading only.
-static void draw_mods(Canvas& c, const DxLook& l, const ThemeParts& p, const songcore::Instrument& ins, int x, int y, int right, int track) {
+void draw_mods(Canvas& c, const DxLook& l, const ThemeParts& p, const songcore::Instrument& ins, int x, int y, int right, int track) {
     c.fill_rect(x, y, 1, l.px(400), l.empty_ink());
     x += l.px(12);
     p.text(c, l, "MODS", x, y, ground_ink(l.pal), 12);
@@ -84,7 +87,10 @@ static void draw_mods(Canvas& c, const DxLook& l, const ThemeParts& p, const son
     }
 }
 
+}  // namespace
+
 void draw_instrument_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeParts& p) {
+    if (p.page(c, l, s, DxPage::INSTRUMENT)) return;
     const songcore::Instrument& ins = s.project->instruments[static_cast<size_t>(s.currentInstrument)];
     const songcore::InstrumentType type = ins.instrumentType;
     const int track = std::max(0, pointer_track(s));
@@ -99,7 +105,14 @@ void draw_instrument_dx(Canvas& c, const AppState& s, const DxLook& l, const The
     for (int row = 0; row < instrument_grid_rows(type); ++row) {
         const InstrumentGridRow& g = instrument_grid_row(type, row);
         const int y = r.y + l.px(2) + row * l.px(29);
-        if (g.section) { p.section(c, l, g.section, r.x, y + l.px(9), right - r.x, track); continue; }
+        if (g.section) {
+            const char* chord = ins.sampleFilePath && std::string(g.section) == "SAMPLE"
+                                    ? synth_chord_note(studio::uri_code(ins.sampleFilePath->c_str()), ins.studioSynthParams) : nullptr;
+            const int cw = chord ? p.text_width(l, chord, 12) + l.px(16) : 0;   // it ends the header's line
+            p.section(c, l, g.section, r.x, y + l.px(9), right - r.x - cw, track);
+            if (chord) p.text(c, l, chord, right - cw + l.px(8), y + l.px(9), l.label_ink(), 12);
+            continue;
+        }
         for (int i = 0; i < 3; ++i) {
             const Cell cell = g.cells[i];
             const int x = r.x + i * cw;

@@ -39,8 +39,15 @@ struct PerformState {
     int64_t lateBlocks = 0;    // since launch
     int64_t lateAtOpen = -1;   // lateBlocks when PERFORM was last opened; −1 = not yet read
     int filter = 128;
+    int chordCut = 0;          // tracks whose synth chord VOICE MODE: MONO cut to its root, bit 0 = track 1
     long long polledMs = 0;
 };
+
+// "CHORDS: ROOT 1-2": the tracks whose chord VOICE MODE: MONO cut, or "".
+std::string perform_chord_note(const PerformState&);
+
+// The synth code an instrument plays, or −1 when it is not a Studio synth.
+int synth_code(const songcore::Project& p, int instrument);
 
 enum class PerformAction {
     TAP, VALUE_UP, VALUE_DOWN, VALUE_LEFT, VALUE_RIGHT,

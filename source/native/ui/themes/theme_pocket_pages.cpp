@@ -22,6 +22,7 @@
 #include "ui/screens_dx_parts.h"
 #include "ui/song_pointer.h"
 #include "ui/studio.h"
+#include "ui/studio_sheet.h"
 #include "ui/studio_synth_picker.h"
 #include "ui/themes/theme_pocket.h"
 
@@ -45,8 +46,8 @@ void ref(const PocketPen& d, int x, int y, int w, const std::string& s, CellStat
     d.v(s, x + (w - PocketPen::vw(s)) / 2, y, ROW_H, cur ? d.bg : pad || st == CellState::SELECTED ? d.ink : d.soft);
 }
 
-void number(const PocketPen& d, const std::string& s, int w, int row, int y, bool playing) {
-    if (playing) d.r(X, y + 1, w, ROW_H - 2, d.ink);
+void number(const PocketPen& d, const std::string& s, int w, int row, int y, bool playing, bool lead = true) {
+    if (playing) d.playing(X, y + 1, w, ROW_H - 2, lead);
     d.lc(s, X, w, y + (ROW_H - 12) / 2, playing ? d.bg : row % 4 ? d.soft : d.ink);
 }
 
@@ -88,15 +89,17 @@ void phrase_panel(const PocketPen& d, const AppState& s, int phrase, int px, int
 float scale_of_gain(float g) { return (std::clamp(20.f * std::log10(std::max(g, .00001f)), -42.f, 6.f) + 42.f) / 48.f; }
 }  // namespace
 
-bool PocketTheme::screen(Canvas& c, const AppState& s, const DxLook& l, ScreenType which) const {
+bool PocketTheme::page(Canvas& c, const DxLook& l, const AppState& s, DxPage which) const {
+    if (which == DxPage::SOUNDS) return sounds(c, s, l);
+    if (which == DxPage::SYNTHS) return synths(c, s, l);
     if (!s.project) return false;
     Canvas::OriginScope at(c, c.origin_x() + shift(l));
     switch (which) {
-        case ScreenType::SONG:       song(c, s, l); break;
-        case ScreenType::CHAIN:      chain(c, s, l); break;
-        case ScreenType::PHRASE:     phrase(c, s, l); break;
-        case ScreenType::INSTRUMENT: instrument(c, s, l); break;
-        case ScreenType::MIXER:      mixer(c, s, l); break;
+        case DxPage::SONG:       song(c, s, l); break;
+        case DxPage::CHAIN:      chain(c, s, l); break;
+        case DxPage::PHRASE:     phrase(c, s, l); break;
+        case DxPage::INSTRUMENT: instrument(c, s, l); break;
+        case DxPage::MIXER:      mixer(c, s, l); break;
         default: return false;
     }
     return true;
@@ -188,11 +191,13 @@ void PocketTheme::chain(Canvas& c, const AppState& s, const DxLook& l) const {
     d.lc("Phrase", cx, cw, hy, d.soft);
     d.l("Tsp", tx + 2, hy, d.soft);
     d.r(ax, 86, 1, 15 * 20 + 18, d.dim);
+    bool led = false;
     for (int i = 0; i < 16; ++i) {
         const int y = 86 + i * 20, id = songcore::chain_phrase_ref(ch, i), t = transpose_at(ch, i);
         bool playing = false;
         if (s.isPlaying) for (const auto& ph : s.playheads) playing |= ph.chainId == ch.id && ph.chainRow == i;
-        number(d, hex1(i), 20, i, y, playing);
+        number(d, hex1(i), 20, i, y, playing, !led);   // tracks may play this chain at different rows; one leaves a ghost
+        led |= playing;
         if (s.cursorColumn == 0 && i == row) c.mark_focus(X, y, 20, ROW_H);
         CellState cs = dx_cell_state(s, i, 1, i == row && s.cursorColumn == 1, id < 0, false);
         if (cs == CellState::NORMAL && blank_phrase(*s.project, id)) cs = CellState::HOLLOW;
@@ -246,12 +251,17 @@ void PocketTheme::phrase(Canvas& c, const AppState& s, const DxLook& l) const {
     d.l("Vol", vx, 69, d.soft);
     d.l("Inst", ix, 69, d.soft);
     for (int f = 0; f < 3; ++f) d.l("FX" + std::to_string(f + 1), f0 + f * pi, 69, d.soft);
+    bool led = false;
     for (int i = 0; i < 16; ++i) {
         const int y = 84 + i * 20;
         const songcore::PhraseStep& st = phr.steps[static_cast<size_t>(i)];
         const bool note = st.note.pitch != -1;
         if (i % 4 == 0) d.r(16, y - 1, 502, 20, d.pan);
-        d.lc(hex1(i), 18, 22, y + 3, i % 4 ? d.soft : d.ink);
+        bool playing = false;   // the row that plays, as in CHAIN *(default)*
+        if (s.isPlaying) for (const auto& ph : s.playheads) playing |= ph.phraseId == s.currentPhrase && ph.step == i;
+        if (playing) d.playing(18, y, 22, 18, !led);
+        led |= playing;
+        d.lc(hex1(i), 18, 22, y + 3, playing ? d.bg : i % 4 ? d.soft : d.ink);
         if (col == 0 && i == row) c.mark_focus(18, y, 22, 18);
         // One cell: its block when it is under the cursor or marked, then the ink to write in.
         const auto block = [&](int column, int x, int w, bool empty) {
@@ -651,6 +661,67 @@ bool PocketTheme::synths(Canvas& c, const AppState& s, const DxLook& l) const {
                              : id == kSampleGranularModel ? "A open editor     B back" : "A presets     B back     Hold L listen";
     b.l(b.fit(foot, right - X), 18, 460, s.studioMessage.empty() ? b.soft : b.ink);
     return true;
+}
+
+// ── The Studio's synth page: the shared pieces (studio_sheet.cpp) where the drawing has them ────
+
+void PocketTheme::studio_arrange(StudioLayout& at, bool advanced) const {
+    constexpr int TH = 22, BOT = 398;
+    const int W = DESIGN_W - 2 * X, a = W * 33 / 100, e = W * 23 / 100;
+    const auto tabs = [&](int row, Rect r) { for (StudioSpot& p : at.spots) if (p.kind == StudioSpotKind::TABS && p.row == row) p.r = r; };
+    int fx = X;
+    for (StudioSpot& p : at.spots) {
+        if (p.page >= 0 || p.kind == StudioSpotKind::TABS) continue;
+        const int y = advanced ? 72 : 100;
+        if (p.row == 1) p.r = {X, y, a - 8, TH};
+        else if (p.row == 2) p.r = {X + a, y, W - a - e - 8, TH};
+        else if (p.row == kStudioAdvancedRow) p.r = {X + W - e, y, e, TH};
+        else {   // the row at the foot: slot, engine, apply, compare
+            p.r = {fx, 376, p.compare ? 60 : p.row == 0 ? 66 : p.row == kStudioEngineRow ? 230 : 74, 20};
+            fx += p.r.w + 8;
+        }
+    }
+
+    if (advanced) {
+        tabs(kStudioTabsRow, {X, 102, W, TH});
+        int y = 132;
+        if (at.parts.w > 0) {
+            at.parts = {X, 128, W, 42};
+            tabs(kStudioPartsRow, {X, 150, W, 20});
+            y = 176;
+        }
+        std::vector<StudioSpot*> own;
+        for (StudioSpot& p : at.spots) if (p.page >= 0) own.push_back(&p);
+        const int n = static_cast<int>(own.size());
+        const bool part = y > 132, dense = n > (part ? 12 : 16);
+        constexpr int GAP = 10;
+        const int cols = dense ? (n > 36 ? 4 : 3) : 4, rows = std::max(dense ? 1 : 3, (n + cols - 1) / cols), room = BOT - y;
+        const int pitch = part ? dense ? (room - 62) / rows >= 20 ? std::min(25, (room - 62) / rows) : std::min(24, (room + 4) / rows) : std::min(54, (room - 72) / rows)
+                               : dense ? std::min(24, (room + 4) / rows) : std::min(56, (room - (rows < 4 ? 92 : 0)) / rows);
+        const int plot = room - rows * pitch - 10, w = (W - (cols - 1) * GAP) / cols;
+        at.plot = plot >= 44 ? Rect{X, y, W, plot} : Rect{};
+        if (plot >= 44) y += plot + 12;
+        for (int i = 0; i < n; ++i) {   // lists read down the columns, knobs along the rows
+            const int col = dense ? i / rows : i % cols, row = dense ? i % rows : i / cols;
+            own[size_t(i)]->kind = dense ? StudioSpotKind::CONTROL : StudioSpotKind::KNOB;
+            own[size_t(i)]->r = {X + col * (w + GAP), y + row * pitch, w, pitch - (dense ? 0 : 5)};
+        }
+        return;
+    }
+
+    tabs(kStudioTabsRow, {X, 72, W, TH});
+    at.head = {X, 130, W, 20};
+    tabs(kStudioPartsRow, {X, 241, W, TH});
+    const int cw = (W - 24) / 3, col = W * 29 / 100;
+    int macro = 0, page = -1, column = 0, line = 0;
+    for (StudioSpot& p : at.spots) {
+        if (p.kind == StudioSpotKind::MACRO) p.r = {X + macro++ * (cw + 12), 154, cw, 79};
+        if (p.kind != StudioSpotKind::CONTROL) continue;
+        if (page >= 0 && p.page != page) column = 1, line = 0;   // the second page fills the second column
+        page = p.page;
+        p.r = {X + column * col, 268 + line++ * 21, (at.low == 1 ? col : 2 * col) - 8, 21};
+    }
+    at.plot = {X + 2 * col + 4, 269, W - 2 * col - 4, 100};
 }
 
 }  // namespace pt::ui

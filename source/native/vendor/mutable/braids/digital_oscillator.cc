@@ -1763,6 +1763,27 @@ void DigitalOscillator::RenderWaveParaphonic(
     strike_ = false;
   }
   
+  if (own_count_) {  // TrackWerk: the written notes, at the power of the table's four
+    static const int32_t kGain[4] = { 128, 91, 74, 64 };
+    const uint8_t* wave_1 = wt_waves + mini_wave_line[parameter_[0] >> 10] * 129;
+    const uint8_t* wave_2 = wt_waves + mini_wave_line[(parameter_[0] >> 10) + 1] * 129;
+    const uint16_t wave_xfade = parameter_[0] << 6;
+    uint32_t increment[4];
+    for (int n = 0; n < own_count_; ++n) {
+      const float f = static_cast<float>(phase_increment_) * own_[n];
+      increment[n] = static_cast<uint32_t>(f < 2147483520.0f ? f : 2147483520.0f);
+    }
+    while (size--) {
+      int32_t sample = 0;
+      for (int n = 0; n < own_count_; ++n) {
+        state_.saw.phase[n] += increment[n];
+        sample += Crossfade(wave_1, wave_2, state_.saw.phase[n] >> 1, wave_xfade);
+      }
+      *buffer++ = sample * kGain[own_count_ - 1] >> 8;
+    }
+    return;
+  }
+
   // Do not use an array here to allow these to be kept in arbitrary registers.
   uint32_t phase_0, phase_1, phase_2, phase_3;
   uint32_t phase_increment[3];

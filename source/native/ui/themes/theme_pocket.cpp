@@ -116,7 +116,7 @@ void PocketPen::cell(int x, int y, int w, int h, const std::string& label, const
     const Argb a = cur ? bg : soft, b = cur ? bg : ink;
     const bool bar = level >= 0.f;
     if (bar) {
-        const int n = (w - 40) / 8, f8 = int(std::min(level, 1.f) * 255.f + .5f);
+        const int n = (w - 40) / 8, f8 = c.tween(0xE1000000u | uint32_t(x) << 12 | uint32_t(y), int(std::min(level, 1.f) * 255.f + .5f));
         for (int z = 0; z < n; ++z) r(x + z * 8, y + h - 4, 6, 3, z < (f8 * n + 127) / 255 ? b : mix(bg, ink, cur ? .7f : .16f));
     }
     const int room = value.empty() ? w - 4 : right - (word ? lw(value) : vw(value)) - 2 - x - 6;
@@ -245,6 +245,15 @@ void PocketTheme::shell(Canvas& c, const DxLook& l, const std::string& title, co
     c.mark_strip({0, 0, 0, 0});   // the screen's top line holds the value, not the scope
     if (full) {
         if (!side.page.empty()) b.lr(side.page, w - 18, 460, b.ink);
+        const int room = w - 36 - (side.page.empty() ? 0 : PocketPen::lw(side.page) + 12);
+        std::string one = say(side.hints), two;
+        if (!tall && PocketPen::lw(one) > room) {   // long keys: two lines
+            size_t cut = one.size();
+            while (cut && PocketPen::lw(one.substr(0, cut)) > room) cut = cut ? one.rfind(' ', cut - 1) : 0, cut = cut == std::string::npos ? 0 : cut;
+            if (cut) two = one.substr(one.find_first_not_of(' ', cut)), one.resize(cut);
+        }
+        if (!one.empty()) b.l(b.fit(one, room), 18, two.empty() ? 460 : 451, b.soft);
+        if (!two.empty()) b.l(b.fit(two, room), 18, 465, b.soft);
         return;
     }
     const int sx = l.sideLeft ? 2 : w - 106, rows = std::min(side.tracks, 16);
@@ -354,8 +363,33 @@ int PocketTheme::text_width(const DxLook&, const std::string& s, int size) const
     return in_cells(s) ? PocketPen::vw(s) : PocketPen::lw(s, 18);
 }
 
-void PocketTheme::cursor_block(Canvas& c, const DxLook& l, int x, int y, int w, int h, Argb fill) const {
+void PocketTheme::box(Canvas& c, const DxLook& l, int x, int y, int w, int h, Argb fill) const {
     PocketPen(c, l).rr(x, y, w, h, std::min(5, h / 3), fill);
+}
+
+// The start-up and idle pictures: the lit screen alone in its case.
+Rect PocketTheme::backdrop(Canvas& c, const DxLook& l) const {
+    const PocketPen d(c, l);
+    head_.live = false;
+    d.r(0, 0, DESIGN_W, DESIGN_H, l.body);
+    d.rr(8, 8, DESIGN_W - 16, DESIGN_H - 16, 9, d.bg);
+    return {12, 12, DESIGN_W - 24, DESIGN_H - 24};
+}
+
+// ── Motion ───────────────────────────────────────────────────────────────────────────────────────
+// An LCD is slow to clear: the dark block leaves a fading ghost on its way, for the cursor and the playing row;
+// a value fills its segments one after the other (ring, value_bar, cell).
+
+bool PocketTheme::cursor_trail(Canvas& c, const DxLook& l, int x, int y, int w, int h, float fade) const {
+    PocketPen(c, l).rr(x, y, w, h, std::min(5, h / 3), with_alpha(l.pal.text, .45f * fade));
+    return true;
+}
+
+void PocketPen::playing(int x, int y, int w, int h, bool lead) const {
+    r(x, y, w, h, ink);
+    if (!lead) return;
+    const int at = c.tween(0xE0000000u | uint32_t(x), y, true);
+    if (at < y) r(x, at, w, std::min(h, y - at), with_alpha(ink, .35f));
 }
 
 void PocketTheme::column_head(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int track, bool current) const {
@@ -405,13 +439,13 @@ void PocketTheme::side_view(Canvas& c, const DxLook& l, const std::string&, int 
 
 void PocketTheme::row_label(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, bool beat, bool, bool playing, bool) const {
     const PocketPen d(c, l);
-    if (playing) d.r(x, y + 1, w, 16, d.ink);
+    if (playing) d.playing(x, y + 1, w, 16, true);
     d.lc(s, x, w, y + 3, playing ? d.bg : beat ? d.ink : d.soft);
 }
 
 void PocketTheme::value_bar(Canvas& c, const DxLook& l, int x, int y, int w, float fraction, int) const {
     const PocketPen d(c, l);
-    const int n = w / 8, on = int(std::clamp(fraction, 0.f, 1.f) * float(n) + .5f);
+    const int n = w / 8, on = c.tween(0xE1000000u | uint32_t(x) << 12 | uint32_t(y), int(std::clamp(fraction, 0.f, 1.f) * float(n) + .5f));
     for (int z = 0; z < n; ++z) d.r(x + z * 8, y - 1, 6, 3, z < on ? d.ink : PocketPen::mix(d.bg, d.ink, .16f));
 }
 
@@ -528,7 +562,7 @@ void PocketTheme::tabs(Canvas& c, const DxLook& l, const std::vector<std::string
 namespace {
 // The ring of segments round a value.
 void ring(const PocketPen& d, int cx, int cy, int radius, bool big, float level, bool cur) {
-    const int n = big ? 15 : 11, lit = int(std::clamp(level, 0.f, 1.f) * float(n) + .5f);
+    const int n = big ? 15 : 11, lit = d.c.tween(0xE2000000u | uint32_t(cx) << 12 | uint32_t(cy), int(std::clamp(level, 0.f, 1.f) * float(n) + .5f));
     for (int i = 0; i < n; ++i) {
         const double a = (135. + 270. * i / (n - 1)) * 3.14159265358979 / 180., s = std::sin(a), k = std::cos(a);
         const double out = radius - 1.5, in = radius - (big ? 10 : 5);

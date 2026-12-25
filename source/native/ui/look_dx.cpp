@@ -63,6 +63,14 @@ DxLook make_look(const SettingsValues& v) {
     l.wide = DESIGN_W > DESIGN_W_4_3;
     l.reverse = v.lookReverse;
     l.size = std::clamp(v.lookSize, 1, 2);
+    if (l.kind == ThemeKind::DESKTOP) {   // text stands on windows, boxes in a window are a little lighter (darker on a dark one)
+        l.desk = l.pal.ground, l.pal.ground = l.pal.panel;
+        l.pal.panel = contrast_ratio(0xFFFFFFFFu, l.pal.panel) > 4.5f ? mix_rgb(l.pal.panel, 0xFF000000, 30) : mix_rgb(l.pal.panel, 0xFFFFFFFF, 25);
+    }
+    if (l.kind == ThemeKind::TILES && ground_ink(l.pal) != l.pal.text) {   // LAGOON: one ink for the ground and the blocks, so the blocks are of the ground
+        const Argb ink = l.pal.panel, ground = l.pal.ground;
+        l.pal.text = ink, l.pal.label = mixc(ink, ground, .12f), l.pal.empty = mixc(ink, ground, .45f), l.pal.panel = mixc(ground, 0xFF000000, .3f);
+    }
     l.chosen = l.pal;
     theme_parts(l.kind).light(l, g_track);
     return l;

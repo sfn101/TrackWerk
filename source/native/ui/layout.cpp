@@ -168,6 +168,10 @@ void TrackerLayout::apply_glide(Canvas& c, const AppState& s) {
     if (same(r, glideTarget_)) return;
     const Argb ink = s.theme.rowCursor;
     const float fade = 1.f - e * .7f;
+    if (s.settings.look != LOOK_OLD) {
+        const DxLook l = make_look(s.settings);
+        if (theme_parts(l.kind).cursor_trail(c, l, r.x, r.y, r.w, r.h, fade)) return;
+    }
     c.fill_rect(r.x, r.y, r.w, r.h, with_alpha(ink, .30f * fade));
     c.fill_rect(r.x, r.y, r.w, 1, with_alpha(ink, .85f * fade));
     c.fill_rect(r.x, r.y + r.h - 1, r.w, 1, with_alpha(ink, .85f * fade));
@@ -357,7 +361,10 @@ void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
     if (drawn) {
         // The strip stands in the title line, in the colour of the track the screen belongs to.
         const Rect at = c.strip_mark();
-        if (at.w >= 96 && !s.eq.isOpen) {
+        // At rest the title line is empty; it holds the strip while something sounds.
+        const bool sounds = s.isPlaying || s.previewLaneActive || s.currentScreen == ScreenType::VISUALIZER ||
+                            (s.waveform && std::any_of(s.waveform, s.waveform + WAVEFORM_SIZE, [](float v) { return std::fabs(v) > .0005f; }));
+        if (at.w >= 96 && !s.eq.isOpen && sounds) {
             const DxLook look = make_look(s.settings);
             DxLook worn = look;
             worn.lit = false;   // the colours the screen wears, not the palette's

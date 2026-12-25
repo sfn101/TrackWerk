@@ -226,8 +226,10 @@ void LineTheme::channel_strip(Canvas& c, const DxLook& l, const ChannelStrip& s,
     }
     const int vw = text_width(l, s.value, 18), vx = x + (w - vw) / 2, vy = bottom + l.px(21);
     if (!s.who.empty()) {
-        const std::string who = fit(*this, l, upper(s.who), w + l.px(8), 12);
-        text(c, l, who, x + (w - text_width(l, who, 12)) / 2, bottom + l.px(6), l.label_ink(), 12);
+        // Only the cursor's strip has a name, so it may stand over its neighbours; the outer two keep inside the page.
+        const std::string who = fit(*this, l, upper(s.who), w * 5 / 2, 12);
+        const int ww = text_width(l, who, 12), mid = x + (w - ww) / 2;
+        text(c, l, who, s.track == 0 ? std::max(x, mid) : s.track == 7 ? std::min(x + w - ww, mid) : mid, bottom + l.px(6), l.label_ink(), 12);
     }
     if (s.cursor) c.fill_rect(vx - l.px(6), vy, vw + l.px(12), vh, tr);
     text(c, l, s.value, vx, vy + (vh - text_h(l, 18)) / 2, s.cursor ? l.ink_on(tr) : s.audible ? ink : l.label_ink(), 18);
@@ -332,7 +334,7 @@ static std::vector<std::string> two_lines(const LineTheme& p, const DxLook& l, c
 void LineTheme::macro(Canvas& c, const DxLook& l, const std::string& label, const std::string& value, const Rect& r, float level, bool cursor, int track) const {
     const Argb tr = l.track(std::max(0, track));
     const int pad = l.px(4), vy = r.y + l.px(26);
-    const auto name = two_lines(*this, l, label, r.w + l.px(8));
+    const auto name = two_lines(*this, l, label, r.w + l.px(16));
     for (size_t i = 0; i < name.size(); ++i) text(c, l, name[i], r.x, r.y + int(i) * l.px(12), l.label_ink(), 12);
     int size = 48;
     if (text_width(l, value, size) > r.w - 2 * pad) size = 18;
@@ -354,7 +356,7 @@ void LineTheme::knob(Canvas& c, const DxLook& l, const std::string& label, const
     if (cursor) c.fill_rect(r.x - l.px(4), r.y - l.px(3), r.w + l.px(4), r.h - l.px(4), mix(tr, l.pal.ground, .78f));
     // A long name takes two lines and moves its value down; the columns stand 20 apart.
     const int step = l.px(12);
-    const auto name = two_lines(*this, l, label, r.w + l.px(8));
+    const auto name = two_lines(*this, l, label, r.w + l.px(16));
     for (size_t i = 0; i < name.size(); ++i) text(c, l, name[i], r.x, r.y + int(i) * step, cursor ? ink : l.label_ink(), 12);
     // A short value is large with its line beside it; a long one has the line under it.
     const int vy = r.y + l.px(name.size() > 1 ? 27 : 17), pad = l.px(4), side = l.px(on >= 0 || text_width(l, value, 18) <= l.px(50) ? 58 : 72);
@@ -381,34 +383,45 @@ void LineTheme::knob(Canvas& c, const DxLook& l, const std::string& label, const
 
 void LineTheme::plot(Canvas& c, const DxLook& l, const DxPlot& p, const Rect& r, int track) const {
     if (!p.name.empty()) text(c, l, p.name, r.x, r.y, l.label_ink(), 12);
-    const int top = r.y + (p.name.empty() ? l.px(4) : l.px(20)), h = r.y + r.h - l.px(3) - top, w = r.w - 1;
+    const int top = r.y + (p.name.empty() ? 0 : l.px(20)), h = r.y + r.h - l.px(3) - top, w = r.w - 1;
     c.fill_rect(r.x, p.middle ? top + h / 2 : top + h, r.w, 1, l.empty_ink());
     const auto px = [&](const std::pair<float, float>& at) { return r.x + int(std::clamp(at.first, 0.f, 1.f) * float(w) + .5f); };
     const auto py = [&](const std::pair<float, float>& at) { return top + h - int(std::clamp(at.second, 0.f, 1.f) * float(h) + .5f); };
     for (size_t i = 1; i < p.line.size(); ++i)
-        for (int o = 0; o < l.px(2); ++o) c.line(px(p.line[i - 1]), py(p.line[i - 1]) - o, px(p.line[i]), py(p.line[i]) - o, l.track(track));
+        for (int o = 0; o < l.px(2); ++o) {   // as thick when steep as when flat
+            const int x0 = px(p.line[i - 1]), y0 = py(p.line[i - 1]), x1 = px(p.line[i]), y1 = py(p.line[i]);
+            const bool steep = std::abs(y1 - y0) > std::abs(x1 - x0);
+            c.line(x0 + (steep ? o : 0), y0 - (steep ? 0 : o), x1 + (steep ? o : 0), y1 - (steep ? 0 : o), l.track(track));
+        }
     for (const auto& at : p.stops) c.fill_rect(px(at) - l.px(2), py(at) - l.px(3), l.px(5), l.px(5), ground_ink(l.pal));
 }
 
 void LineTheme::part_row(Canvas& c, const DxLook& l, const std::vector<DxPart>& parts, int current, const Rect& r, bool cursor) const {
-    const int n = std::max(1, int(parts.size())), gap = l.px(10), each = std::min(l.px(150), (r.w + gap) / n - gap), h = l.px(24), y = r.y + r.h - h;
+    const int n = std::max(1, int(parts.size())), gap = l.px(10), full = (r.w + gap) / n - gap, each = n < 4 ? std::min(l.px(150), full) : full;
+    const int h = l.px(24), y = r.y + r.h - h, thick = l.px(2);
     const auto middle = [&](int i) { return r.x + i * (each + gap) + each / 2; };
     for (int i = 0; i < int(parts.size()); ++i) {
         const DxPart& part = parts[size_t(i)];
         for (int to = 0; to < int(parts.size()); ++to) {   // up from the part, along its own lane, down onto the other
-            if (to == i || !(part.feeds >> to & 1u)) continue;
-            const int lane = y - l.px(20) + (i % 4) * l.px(4), x0 = middle(i) - l.px(4), x1 = middle(to) + l.px(4);
-            c.fill_rect(x0, lane, 1, y - lane, part.ink);
-            c.fill_rect(std::min(x0, x1), lane, std::abs(x1 - x0) + 1, 1, part.ink);
-            c.fill_rect(x1, lane, 1, y - lane, part.ink);
-            for (int k = 0; k < l.px(4); ++k) c.fill_rect(x1 - k, y - l.px(1) - k, 2 * k + 1, 1, part.ink);
+            if (!(part.feeds >> to & 1u)) continue;
+            // Neighbours share one height; a longer way passes above them. A part that feeds itself loops on its free side.
+            const bool self = to == i, left = self ? (part.feeds & ((1u << i) - 1u)) == 0 && part.feeds >> i > 1u : to < i;
+            const int side = left ? -1 : 1, lane = y - l.px(15) - l.px(3) * std::clamp(std::abs(to - i) - 1, 0, 2);
+            const int x0 = middle(i) + side * l.px(self ? 4 : 10), x1 = self ? x0 + side * l.px(18) : middle(to) - side * l.px(10);
+            c.fill_rect(x0, lane, thick, y - l.px(2) - lane, part.ink);
+            c.fill_rect(std::min(x0, x1), lane, std::abs(x1 - x0) + thick, thick, part.ink);
+            c.fill_rect(x1, lane, thick, y - l.px(3) - lane, part.ink);
+            for (int k = 0; k <= l.px(4); ++k) {   // an open head
+                c.fill_rect(x1 - k, y - l.px(4) - k, thick, thick, part.ink);
+                c.fill_rect(x1 + k, y - l.px(4) - k, thick, thick, part.ink);
+            }
         }
         const int x = r.x + i * (each + gap);
         std::string name = part.on ? part.name : part.name + " off";
         if (name.rfind("Op ", 0) == 0) name.erase(2, 1);   // OP1
         const bool chosen = i == current;
         if (chosen) c.fill_rect(x, y, each, h, part.ink);
-        else c.stroke_rect(x, y, each, h, part.ink);
+        else for (int o = 0; o < thick; ++o) c.stroke_rect(x + o, y + o, each - 2 * o, h - 2 * o, part.ink);
         if (chosen && cursor) c.stroke_rect(x - l.px(3), y - l.px(3), each + l.px(6), h + l.px(6), ground_ink(l.pal));
         text(c, l, name, x + (each - text_width(l, name, 12)) / 2, y + (h - text_h(l, 12)) / 2,
              chosen ? l.ink_on(part.ink) : part.on ? ground_ink(l.pal) : l.label_ink(), 12);

@@ -90,7 +90,7 @@ void wave(const StudioPage& v, int y) {
     }
 
     const int low = top + h + l.px(6);
-    v.c.fill_rect(v.x, low, v.w, l.px(8), l.pal.panel);
+    v.p.box(v.c, l, v.x, low, v.w, l.px(8), l.pal.panel);
     v.c.fill_rect(all.at(view.first), low, std::max(l.px(2), all.at(view.end) - all.at(view.first)), l.px(8), l.empty_ink());
     if (sounding) for (const auto& at : snap.grains)
         if (shown(at)) v.c.fill_rect(all.at(at.sourceFrame) - l.px(1), low + l.px(2), l.px(3), l.px(4), grain_ink(at));
@@ -183,7 +183,7 @@ void presets(const StudioPage& v) {
         const int index = sample_granular_picker_index(s, i), x = v.x + i % columns * wide, y = l.px(126 + (i / columns - first) * 40);
         const bool here = !pick.banksFocused && i == pick.item;
         const Argb bar = l.track(v.tint);
-        if (here) { v.p.cursor_block(v.c, l, x, y, wide - l.px(6), l.px(36), bar); v.c.mark_focus(x, y, wide - l.px(6), l.px(36)); }
+        if (here) { v.p.box(v.c, l, x, y, wide - l.px(6), l.px(36), bar); v.c.mark_focus(x, y, wide - l.px(6), l.px(36)); }
         else if (!g.custom && g.factoryPreset == index) v.c.fill_rect(x, y, l.px(3), l.px(36), bar);
         v.lines(sample_granular_factory_preset(index).name, x + l.px(8), y + l.px(5), wide - l.px(18), 2, here ? l.ink_on(bar) : v.ink());
     }

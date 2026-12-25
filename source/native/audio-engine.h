@@ -55,6 +55,9 @@ public:
     studio::Rack studioRack;
     std::atomic<int> studioCodes[256];
     studio::Synth studioVoices[MAX_VOICES];
+    // SETTINGS > VOICE MODE: 0 MONO, 1 POLY (a chord command gets a synth voice per note). A render is always POLY.
+    // Control threads: the first POLY makes the voices, kept from then on.
+    void setVoiceMode(int mode);
     // The Studio voices' live pictures (studio::SynthVisual), published after each piece a voice renders, only
     // while a screen showing them sets studioVisualTap. readStudioVisual is the UI's side (never waits).
     SeqPublisher<studio::SynthVisual> studioVisual[MAX_VOICES];
@@ -462,6 +465,13 @@ public:
 
     int getVoiceTableId(int trackId);
 
+    // The note sounding there is a synth whose chord VOICE MODE: MONO cut down to its root.
+    bool chordCutOnTrack(int trackId) {
+        const VoiceView& v = voiceView();
+        const int live = v.trackVoice(trackId, /*fadingOne=*/false);
+        return live >= 0 && v.sampler[live].chordCut;
+    }
+
     // Where this track stands in one named table; false if not in it. Also answers for a table a hit
     // only passed through, which has no voice of its own.
     bool getTableRowsFor(int trackId, int tableId, int out[TABLE_LANES]);
@@ -650,6 +660,15 @@ public:
     void triggerSoundfontNote(const ScheduledNote& note, int frame, int64_t currentFrame, float sampleRate);
     void triggerSamplerNote(const ScheduledNote& note, int frame, int64_t currentFrame, float sampleRate);
     bool legatoSamplerNote(const ScheduledNote& note);
+    // A chord command's notes onto a voice just triggered (setChord's arguments): on a synth, the way it plays them.
+    bool startChord(Voice& voice, const int* semis, int count, const int* wait);
+    bool startChord(SoundfontVoice& voice, const int* semis, int count, const int* wait);
+    // The synth of chord note k (above the lowest) of a SynthChord::Voices voice.
+    studio::Synth& chordSynth(const Voice& voice, int k) {
+        return chordSynths.load(std::memory_order_acquire)[(&voice - voices) * Voice::CHORD_EXTRA + k];
+    }
+    // The note-off, for a synth that ends its own notes.
+    void releaseSynth(int v);
 
     // What one processAudioBlock call's stages share, built per block. Each ramp is a (start, end)
     // pair interpolated per sample across the block.
@@ -907,6 +926,7 @@ private:
         struct Sampler {
             bool     active = false, fading = false;
             int      trackId = -1, instrId = -1, tableId = -1, note = -1, loopStart = 0, loopEnd = 0,synthCode=-1;
+            bool     chordCut = false;   // Voice::chordCut
             uint32_t sampleGen = 0;
             double   position  = 0.0;
             int      lanes[TABLE_LANES] = {-1, -1, -1};
@@ -1205,6 +1225,18 @@ private:
     // differ. A torn read is just other entropy.
     uint32_t noteSeedEntropy = 0x9E3779B9u;
     std::atomic<bool> isOfflineRendering{false};
+    // Every voice's three chord synths. Made once off the audio thread, never freed while the engine lives.
+    void makeChordSynths();
+    std::unique_ptr<studio::Synth[]> chordSynthPool;
+    std::once_flag chordSynthsMade;
+    std::atomic<studio::Synth*> chordSynths{nullptr};
+    std::atomic<int> voiceMode{0};
+    // The most chord notes past the root that may sound at once, all tracks together.
+#ifdef __ANDROID__
+    static constexpr int MAX_CHORD_SYNTHS = 8;
+#else
+    static constexpr int MAX_CHORD_SYNTHS = 24;
+#endif
 
     // getBlockTiming's second: summed on the audio thread, published once a second of audio is in.
     void recordBlockTiming(std::chrono::steady_clock::time_point start, int numFrames, float sampleRate);

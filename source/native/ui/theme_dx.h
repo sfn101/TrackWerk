@@ -21,7 +21,7 @@ inline constexpr int LOOK_OLD = 6;   // settings.look: the earlier themes (ui/th
 
 using Rect = Canvas::Rect;
 struct AppState;
-enum class ScreenType;
+struct StudioLayout;   // ui/studio_sheet.h
 
 // Everything a part needs to know about how the screen looks right now.
 struct DxLook {
@@ -33,10 +33,17 @@ struct DxLook {
     bool       wide = false;     // the 16:9 canvas
     int        reverse = 0;      // POCKET's REVERSE COLOURS
     int        pattern = 0;      // the bare ground's faint pattern (ui/pattern_dx.h), 0 = none
+    Argb       desk = 0;         // DESKTOP: the ground behind its windows; pal.ground is the window there
     int        size = 1;         // SIZE X1; X1.5/X2 are a later stage: every length goes through px()
     int        tint = 0;         // the track whose colour the screen wears
     bool       small = false;    // a page of many settings: every value the size of its label
     int        px(int n) const { return n * size; }
+    // The palette as it is written down: the colour editor and theme files work on this one.
+    PaletteDx  written() const {
+        PaletteDx p = lit ? chosen : pal;
+        if (desk) p.panel = pal.ground, p.ground = desk;
+        return p;
+    }
     // A track's colour (tracks 9-16 repeat the 8) and the same colour readable as text on the ground.
     Argb       track(int t) const { return pal.track[((t % 8) + 8) % 8]; }
     Argb       track_text(int t) const;
@@ -75,6 +82,7 @@ struct SidebarInfo {
     int         screen = 0;        // which nav letter is lit: 0 S, 1 C, 2 P, 3 I, 4 M, -1 none
     std::string page;              // "2 / 8", for a screen with several pages
     std::string subtitle;          // small, after the title: SONG's song name, the Studio's synth
+    std::string hints;             // the keys of this page, for a theme with own_parts()
 };
 
 // How a cell is drawn.
@@ -100,6 +108,14 @@ struct DxBlock { float x = 0.f, y = 0.f, w = 0.f, h = 0.f; BlockTone tone = Bloc
 // One key of a piano keyboard that starts on a C. on: part of the scale or chord; dot: a note one could add; lit: sounding now.
 struct DxPianoKey { bool on = false, root = false, dot = false, lit = false, cursor = false; };
 
+// The screens a theme may lay out itself.
+enum class DxPage { SONG, CHAIN, PHRASE, INSTRUMENT, MIXER, STUDIO, SAMPLER, SOUNDS, SYNTHS };
+
+// Where the sampler's pieces stand on its full-width page.
+struct SamplerBox {
+    int x, w, strip, numbers, wave, waveH, info, cells, cellH;
+};
+
 class ThemeParts {
 public:
     virtual ~ThemeParts() = default;
@@ -114,12 +130,6 @@ public:
         const int w = DESIGN_W - 48 - sidebar_width(l) + 5;
         return {l.sideLeft ? DESIGN_W - 24 - w : 24, 466, w, 10};
     }
-    // A theme with a layout of its own for a screen draws all of it here; false: the shared layout.
-    virtual bool screen(Canvas&, const AppState&, const DxLook&, ScreenType) const { return false; }
-    virtual bool sounds(Canvas&, const AppState&, const DxLook&) const { return false; }   // the sound browser, the same way
-    virtual bool synths(Canvas&, const AppState&, const DxLook&) const { return false; }   // the synth and engine lists, the same way
-    // The block under a cursor, for the pieces of parts_dx.
-    virtual void cursor_block(Canvas& c, const DxLook&, int x, int y, int w, int h, Argb fill) const { c.fill_rect(x, y, w, h, fill); }
 
     // The ground, the title (top line: name, track number + colour, play mark, tempo) and the sidebar
     // with the page letters. Returns the rectangle left for the screen.
@@ -203,7 +213,30 @@ public:
                 at(194, 290), l.px(l.wide ? 144 : 86), l.px(76), 0};
     }
     // The width `frame` keeps for the sidebar.
+    // A whole screen in the theme's own layout; false = the shared layout is used.
+    virtual bool page(Canvas&, const DxLook&, const AppState&, DxPage) const { return false; }
     virtual int  sidebar_width(const DxLook& l) const { return l.px(95); }
+    // true: the small shared pieces (parts_dx.h: keys, tabs, values) go through this theme's own button and tabs,
+    // and its full-width frame shows the key hints (SidebarInfo::hints), so no page writes them at its foot.
+    virtual bool own_parts() const { return false; }
+    // The cursor on its way to its new cell (layout.cpp, apply_glide): where it is now, `fade` 1 to 0.3. false = the shared bar.
+    virtual bool cursor_trail(Canvas&, const DxLook&, int, int, int, int, float) const { return false; }
+    // Under the start-up and idle pictures; what they draw is clipped to the rect it gives back.
+    virtual Rect backdrop(Canvas& c, const DxLook& l) const { c.fill_rect(0, 0, DESIGN_W, DESIGN_H, l.pal.ground); return {0, 0, DESIGN_W, DESIGN_H}; }
+    // A filled box on a shared page: a cell, a track's bar, a card in the list.
+    virtual void box(Canvas& c, const DxLook&, int x, int y, int w, int h, Argb fill) const { c.fill_rect(x, y, w, h, fill); }
+    // The sampler's layout; and the look its wave is drawn in (after drawing the box behind it).
+    virtual SamplerBox sampler_box(const Rect& f, int rows) const {   // f: inside the frame; rows: cells under the wave
+        const int cells = std::min(354, 458 - rows * 26), wave = f.y + 74;
+        return {f.x, f.w, f.y + 28, f.y + 54, wave, cells - 26 - wave, cells - 20, cells, 26};
+    }
+    virtual Argb cursor_fill(const DxLook& l, int track) const { return l.track(track); }   // the block under the cursor
+    virtual int        wave_bars() const { return 0; }   // the sampler's wave as separate bars, this far apart; 0 = one shape
+    virtual DxLook     wave_look(Canvas&, const DxLook& l, const Rect&) const { return l; }
+    // The Studio's synth page: moves the pieces of the shared layout; draws the frame around them.
+    virtual void studio_arrange(StudioLayout&, bool /*advanced*/) const {}
+    virtual void studio_frame(Canvas& c, const DxLook& l, const std::string& title, int track, const SidebarInfo& side,
+                              const StudioLayout&, bool /*advanced*/) const { frame_full(c, l, title, track, side); }
     // The screen map (side.map) in `r`, at the foot of the sidebar (ui/themes/theme_registry.cpp).
     virtual void page_map(Canvas& c, const DxLook& l, const SidebarInfo& side, const Rect& r) const;
 };

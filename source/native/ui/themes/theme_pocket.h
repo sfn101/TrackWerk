@@ -3,7 +3,7 @@
 // POCKET, the groovebox (specs/themes.md): a screen lit in the current track's colour, everything on it in
 // one dark ink, the value under the cursor large at the top, sixteen step lamps under it. The look's `pal`
 // holds the screen's inks (light); body_look gives those of the dark case round it.
-// theme_pocket.cpp: the pieces; theme_pocket_pages.cpp: SONG, CHAIN, PHRASE, INSTRUMENT and MIXER.
+// theme_pocket.cpp: the pieces; theme_pocket_pages.cpp: SONG, CHAIN, PHRASE, INSTRUMENT, MIXER, SOUNDS, SYNTHS and the Studio.
 
 #include <cmath>
 
@@ -41,6 +41,7 @@ struct PocketPen {
     void track(const std::vector<std::pair<double, double>>& points, double w, Argb k) const;
     void chev(int x, int y, bool right, Argb k) const;                           // an open chevron, 6 x 10
     void down(int x, int y, char dir, Argb k) const;                             // up or down, 10 x 6
+    void playing(int x, int y, int w, int h, bool lead) const;                   // the playing row's number block
     void none(int x, int w, int y, int h) const { r(x + w / 2 - 4, y + h / 2 - 1, 8, 2, dim); }
     void cursor(int x, int y, int w, int h, int q) const { rr(x, y, w, h, q, ink); c.mark_focus(x, y, w, h); }
     // A setting: label, value, and a row of segments for `level` (< 0: none).
@@ -56,10 +57,15 @@ public:
     void   light(DxLook& l, int track) const override;
     DxLook body_look(const DxLook& l) const override;
     Rect   status_rect(const DxLook& l) const override;
-    bool   screen(Canvas& c, const AppState& s, const DxLook& l, ScreenType which) const override;
-    bool   sounds(Canvas& c, const AppState& s, const DxLook& l) const override;
-    bool   synths(Canvas& c, const AppState& s, const DxLook& l) const override;
-    void   cursor_block(Canvas& c, const DxLook& l, int x, int y, int w, int h, Argb fill) const override;
+    bool   page(Canvas& c, const DxLook& l, const AppState& s, DxPage which) const override;
+    bool   own_parts() const override { return true; }
+    bool   cursor_trail(Canvas& c, const DxLook& l, int x, int y, int w, int h, float fade) const override;
+    Rect   backdrop(Canvas& c, const DxLook& l) const override;
+    void   box(Canvas& c, const DxLook& l, int x, int y, int w, int h, Argb fill) const override;
+    SamplerBox sampler_box(const Rect&, int) const override { return {18, DESIGN_W - 36, 100, 125, 145, 122, 276, 293, 21}; }
+    Argb   cursor_fill(const DxLook& l, int) const override { return l.pal.text; }
+    int    wave_bars() const override { return 7; }
+    void   studio_arrange(StudioLayout& at, bool advanced) const override;
     int    sidebar_width(const DxLook&) const override { return 104; }
     void   page_map(Canvas& c, const DxLook& l, const SidebarInfo& side, const Rect& r) const override;
 
@@ -111,6 +117,8 @@ private:
     void phrase(Canvas& c, const AppState& s, const DxLook& l) const;
     void instrument(Canvas& c, const AppState& s, const DxLook& l) const;
     void mixer(Canvas& c, const AppState& s, const DxLook& l) const;
+    bool sounds(Canvas& c, const AppState& s, const DxLook& l) const;
+    bool synths(Canvas& c, const AppState& s, const DxLook& l) const;
 
     // The block at the top is drawn again as soon as a piece says it is under the cursor, so it needs what
     // the frame wrote there. Drawing happens on one thread.

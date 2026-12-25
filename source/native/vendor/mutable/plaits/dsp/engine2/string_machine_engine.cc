@@ -109,7 +109,7 @@ void StringMachineEngine::Render(
     divide_down_voice_[note].Render(
         note_f0,
         harmonics,
-        0.25f * divide_down_gain,
+        chords_.note_gain(note) * divide_down_gain,
         note & 1 ? aux : out,
         size);
   }

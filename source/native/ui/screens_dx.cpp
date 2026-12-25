@@ -238,7 +238,7 @@ void draw_song_dx(Canvas& c, const AppState& s, const DxLook& l) {
     if (!s.project) return;
     c.set_palette_font(l.pal.font);
     const ThemeParts& p = theme_parts(l.kind);
-    if (p.screen(c, s, l, ScreenType::SONG)) return;
+    if (p.page(c, l, s, DxPage::SONG)) return;
     SidebarInfo si = sidebar_info(s, 0);
     si.subtitle = s.project->name;
     const Rect r = p.frame(c, l, "SONG", -1, si);
@@ -255,7 +255,6 @@ bool draw_screen_dx(Canvas& c, const AppState& s) {
     c.set_palette_font(l.pal.font);
     const ThemeParts& p = theme_parts(l.kind);
     if (draw_editor_dx(c, s, l, p)) return true;   // first: the EQ opens over any screen
-    if (p.screen(c, s, l, sc)) return true;
     if (sc == ScreenType::INSTRUMENT) return draw_instrument_dx(c, s, l, p), true;
     if (sc == ScreenType::TABLE) return draw_table_dx(c, s, l, p), true;
     if (sc == ScreenType::MIXER) return draw_mixer_dx(c, s, l, p), true;
@@ -267,6 +266,7 @@ bool draw_screen_dx(Canvas& c, const AppState& s) {
     if (sc != ScreenType::SONG && sc != ScreenType::CHAIN && sc != ScreenType::PHRASE) return false;
     const int screen = sc == ScreenType::SONG ? 0 : sc == ScreenType::CHAIN ? 1 : 2;
     const char* name = sc == ScreenType::SONG ? "SONG" : sc == ScreenType::CHAIN ? "CHAIN" : "PHRASE";
+    if (p.page(c, l, s, sc == ScreenType::SONG ? DxPage::SONG : sc == ScreenType::CHAIN ? DxPage::CHAIN : DxPage::PHRASE)) return true;
     const int id = sc == ScreenType::CHAIN ? s.currentChain : sc == ScreenType::PHRASE ? s.currentPhrase : -1;
     const int track = s.settings.navSongRelative || sc == ScreenType::SONG ? pointer_track(s) : -1;
     SidebarInfo si = sidebar_info(s, screen);

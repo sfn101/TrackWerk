@@ -111,13 +111,13 @@ std::vector<std::vector<SampleEditorModule::Cell>> SampleEditorModule::page_rows
                 rows.push_back({{12, 0}, {12, FIND_HITS_COL}});
                 break;
             }
-            rows.push_back({{11, 0}, {11, 1}, {-1, SHOW_SLICE_LENGTH}});              // SLICE  MARK  LENGTH
-            rows.push_back({{12, 0}, {12, 1}, {11, 2}, {11, AUDITION_COL}});          // ADD  REMOVE  CLEAR  AUDITION
-            rows.push_back({{11, SLICE_PITCH_COL}, {11, SLICE_PAN_COL}});             // SLICE PITCH  SLICE PAN
-            if (s.sliceMethod == SLICE_DIVIDE) rows.push_back({{10, 0}, {10, 1}});    // MODE  PARTS
-            else if (s.sliceMethod == SLICE_BEAT) rows.push_back({{10, 0}, {10, 1}, {10, 2}});   // MODE  TEMPO  GRID
-            else rows.push_back({{10, 0}, {10, 1}, {10, 2}, {10, 3}});                // MODE  SENS  TYPE  HITS
-            rows.push_back({{12, FIND_HITS_COL}, {11, 3}, {12, TO_INST_COL}, {19, 3}});   // FIND HITS  TO PHRASE  TO INST  CHOP
+            if (s.sliceMethod == SLICE_TRANSIENT || s.sliceMethod == SLICE_MANUAL) rows.push_back({{10, 3}});   // HITS, in the line under the wave
+            rows.push_back({{11, 0}, {11, 1}, {-1, SHOW_SLICE_LENGTH}, {11, SLICE_PITCH_COL}});       // SLICE  START  LENGTH  PITCH
+            if (s.sliceMethod == SLICE_DIVIDE) rows.push_back({{10, 0}, {10, 1}, {11, SLICE_PAN_COL}});   // MODE  PARTS  PAN
+            else if (s.sliceMethod == SLICE_BEAT) rows.push_back({{10, 0}, {10, 1}, {10, 2}, {11, SLICE_PAN_COL}});   // MODE  TEMPO  GRID  PAN
+            else rows.push_back({{10, 0}, {10, 2}, {10, 1}, {11, SLICE_PAN_COL}});                    // MODE  TYPE  SENS  PAN
+            rows.push_back({{12, FIND_HITS_COL}, {12, 0}, {12, 1}, {11, 2}});                         // FIND HITS  ADD  REMOVE  CLEAR
+            rows.push_back({{11, AUDITION_COL}, {11, 3}, {12, TO_INST_COL}, {19, 3}});                // AUDITION  TO PHRASE  TO INST  CHOP
             break;
         case PAGE_EDIT:
             if (s.picks.empty()) rows.push_back({{8, 0}, {8, 1}, {-1, SHOW_SELECTION_LENGTH}});   // START  END  LENGTH
@@ -175,7 +175,9 @@ void SampleEditorModule::snap_cursor(SampleEditorState& s) {
     int r = 0, c = 0;
     if (find_cell(rows, s.cursorRow, s.cursorCol, r, c)) return;
     // A cell this page lost (slicing turned OFF, RECORD moved): the first cell under the strip.
-    const auto& first = rows.size() > 1 ? rows[1] : rows[0];
+    // HITS sits in the line under the wave, so SLICE's first cell is one row further down.
+    const bool hits = s.page == PAGE_SLICE && rows.size() > 2 && find_cell(rows, 10, 3, r, c) && r == 1;
+    const auto& first = rows[hits ? 2 : rows.size() > 1 ? 1 : 0];
     put(s, first[static_cast<size_t>(nearest_selectable(first, 0))]);
 }
 
@@ -692,10 +694,10 @@ SampleEditorModule::CellText SampleEditorModule::cell_text(const Cell& cell, con
                 field("AUDITION", s.sliceAudition ? "ON" : "OFF");
             } else if (cell.col == SLICE_PITCH_COL) {
                 const int pitch = s.slice_setting(s.sliceIndex).pitch;
-                field("SLICE PITCH", (pitch >= 0 ? "+" : "") + std::to_string(pitch));
+                field("PITCH", (pitch >= 0 ? "+" : "") + std::to_string(pitch));
             } else if (cell.col == SLICE_PAN_COL) {
                 const int pan = s.slice_setting(s.sliceIndex).pan;
-                field("SLICE PAN", pan < 0 ? "--" : hex2(pan));
+                field("PAN", pan < 0 ? "--" : hex2(pan));
             } else button(cell.col == 2 ? "CLEAR MARKS" : "TO PHRASE");
             return out;
         case 12: {

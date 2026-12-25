@@ -35,7 +35,7 @@ struct Thumb {
 
 bool same_look(const LookValues& a, const LookValues& b, int k) {
     return a.lookPalette[k] == b.lookPalette[k] && a.lookSide[k] == b.lookSide[k] && a.lookFont[k] == b.lookFont[k] &&
-           a.lookPattern[k] == b.lookPattern[k] && std::equal(a.lookColors[k], a.lookColors[k] + LOOK_COLORS, b.lookColors[k]);
+           a.lookPattern[k] == b.lookPattern[k] && a.lookReverse == b.lookReverse && std::equal(a.lookColors[k], a.lookColors[k] + LOOK_COLORS, b.lookColors[k]);
 }
 
 void draw_thumb(Canvas& c, const AppState& s, ThemeKind kind, int x, int y, int w, int h) {
@@ -71,13 +71,14 @@ void draw_thumb(Canvas& c, const AppState& s, ThemeKind kind, int x, int y, int 
 void draw_cards(const Dx& d, const AppState& s, const Rect& r) {
     Canvas& c = d.c;
     const DxLook& l = d.l;
-    const int GAP = 8, H = l.lit ? 108 : 129, NAME = 24;   // POCKET has one more row below
+    const bool desk = l.kind == ThemeKind::DESKTOP;   // its window begins lower
+    const int GAP = 8, H = desk ? 121 : l.lit ? 108 : 129, NAME = 24;
     const int w = (r.w - 2 * GAP) / 3;
     for (int k = 0; k < THEME_COUNT; ++k) {
-        const int x = r.x + k % 3 * (w + GAP), y = r.y - 6 + k / 3 * (H + GAP);
+        const int x = r.x + k % 3 * (w + GAP), y = r.y - (desk ? 1 : 6) + k / 3 * (H + GAP);
         const bool on = s.settings.look == k;
         const Argb fill = on ? ground_ink(l.pal) : l.pal.panel, ink = on ? l.pal.ground : l.pal.text;
-        c.fill_rect(x, y, w, H, fill);
+        d.p.box(c, l, x, y, w, H, fill);
         draw_thumb(c, s, static_cast<ThemeKind>(k), x + 4, y + 4, w - 8, H - 4 - NAME);
         const int nw = d.text(theme_name(static_cast<ThemeKind>(k)), x + 8, y + H - NAME + 5, ink, 18);
         const std::string mark = nw + d.width("IN USE") + 24 <= w ? "IN USE" : "ON";   // wide letters: the short word
@@ -100,13 +101,13 @@ void draw_rows(const Dx& d, const AppState& s, const Rect& r) {
         {"EARLIER", s.settings.look == LOOK_OLD ? "IN USE" : "OPEN", "THE LOOKS BEFORE"},
     };
     const int valueX = r.x + 8 + r.w * 22 / 100, noteX = r.x + 8 + r.w * 58 / 100;
-    int y = r.y + (l.lit ? 228 : 270) - 21;
+    int y = r.y + (l.kind == ThemeKind::DESKTOP ? 256 : l.lit ? 228 : 270) - 21;
     for (int i = 0; i < PICK_ROWS - 1; ++i) {
         if (i + 1 == PICK_REVERSE && !l.lit) continue;
         y += 21;
         const bool cur = s.themePicker.row == i + 1;
         const Argb fill = cur ? ground_ink(l.pal) : l.pal.panel, ink = cur ? l.pal.ground : l.pal.text;
-        d.c.fill_rect(r.x, y, r.w, 19, fill);
+        d.p.box(d.c, l, r.x, y, r.w, 19, fill);
         const int right = i == 0 ? r.x + r.w - 142 : r.x + r.w - 8;   // the swatches
         dx_label(d, rows[i].label, r.x + 8, y, valueX - r.x - 12, 19, cur ? ink : l.pal.label);
         const std::string value = dx_fit(d, rows[i].value, right - valueX);
@@ -127,7 +128,7 @@ void draw_colors(const Dx& d, const AppState& s, const Rect& r) {
     const DxLook& l = d.l;
     const ThemePickerState& e = s.themePicker;
     Argb v[LOOK_COLORS];
-    colors_of_palette(l.chosen, v);
+    colors_of_palette(l.written(), v);
     const Argb mark = ground_ink(l.pal);
     for (int i = 0; i < LOOK_COLORS; ++i) {
         const int y = r.y + i * 25;
@@ -224,7 +225,7 @@ void theme_picker_color(AppState& s, int by) {
     if (e.colorRow >= LOOK_COLORS) return;
     const DxLook l = make_look(s.settings);
     Argb(&v)[LOOK_COLORS] = s.settings.lookColors[static_cast<int>(l.kind)];
-    colors_of_palette(l.chosen, v);
+    colors_of_palette(l.written(), v);
     const int sh = 16 - 8 * e.colorColumn;
     const int ch = std::clamp(static_cast<int>(v[e.colorRow] >> sh & 0xFF) + by, 0, 255);
     v[e.colorRow] = (v[e.colorRow] & ~(Argb{0xFF} << sh)) | static_cast<Argb>(ch) << sh;
@@ -241,7 +242,7 @@ void theme_picker_random(AppState& s) {
 
 void theme_picker_use_theme(AppState& s, const Theme& loaded) {
     const DxLook l = make_look(s.settings);
-    colors_of_theme(loaded, l.chosen, s.settings.lookColors[static_cast<int>(l.kind)]);
+    colors_of_theme(loaded, l.written(), s.settings.lookColors[static_cast<int>(l.kind)]);
     apply_look(s, static_cast<int>(l.kind));
 }
 

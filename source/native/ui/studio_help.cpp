@@ -145,7 +145,7 @@ std::string control_hint(std::string name,int model=-1) {
     if(name=="vibrato rate")return "Vibrato rate sets the speed of the sway. Each singer drifts a little around it.";
     // SID CHIP.
     if(name=="colour")return "Colour: pulse width on pulse waves, the partner pitch on Sync and Ring, bit grit otherwise.";
-    if(name=="arp")return "Arp plays a chord as a fast tracker arpeggio: octave, fifth, major, minor and more.";
+    if(name=="arp")return "Arp plays a chord as a fast tracker arpeggio: octave, fifth, major, minor and more. A chord command replaces it.";
     if(name=="wave")return "Wave picks the chip waveform. The combined waves are thinner and buzzier.";
     if(name=="chip")return "Chip: the 6581 is darker and saturates, the 8580 is clean with a wider filter.";
     if(name=="filter")return "Filter picks low pass, band pass or high pass, or leaves the voice unfiltered.";

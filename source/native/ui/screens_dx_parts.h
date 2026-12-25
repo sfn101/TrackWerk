@@ -25,10 +25,13 @@ CellState dx_cell_state(const AppState& s, int row, int col, bool cursor, bool e
 bool blank_phrase(const songcore::Project& p, int id);   // no notes or effects in it
 bool blank_chain(const songcore::Project& p, int id);    // no phrases in it
 
-// An INSTRUMENT cell: its label, the word of one that opens something (null: a value), how full its bar is (< 0: none).
+
+// Also for a theme that lays these pages out itself.
 std::string dx_instrument_label(InstrumentCell cell, int ccSlot);
-const char* dx_instrument_button(InstrumentCell cell);
-float       dx_instrument_fraction(InstrumentCell cell, int ccSlot, const songcore::Instrument& ins);
+const char* dx_instrument_button(InstrumentCell cell);                                                  // null for a value
+float dx_instrument_fraction(InstrumentCell cell, int ccSlot, const songcore::Instrument& ins);         // negative: no bar
+std::string dx_track_sound(const AppState& s, int track);   // the first sound the track plays from the row it is on, or ""
+float dx_meter_scale(float gain);                                                                       // -42 to +6 dB as 0..1
 
 void draw_perform_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeParts& p);
 void draw_table_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeParts& p);

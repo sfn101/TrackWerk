@@ -56,7 +56,7 @@ void draw_fx_helper(Canvas& c, const FxHelperState& s, const Theme& t) {
         textY += ROW_HEIGHT;
     }
 
-    // ── "EFFECT", or what the cell's own value does, centred ────────────────────────────────────────────────────────────────────────
+    // ── "EFFECT", or what the cell's own value does, centred ────────────────────────────────────────
     // At a fixed offset, so the grid never moves between effects.
     const int headerY = CONTENT_Y + 4 * ROW_HEIGHT + 8;
     std::string header = s.selected_effect_code() == s.cellCode ? fx_value_words(s.cellCode, s.cellValue) : "";

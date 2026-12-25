@@ -1,7 +1,10 @@
 // The commands that act on the sounding note (specs/new-phrase-commands.md): VSL, EAT EDC ESU ERL, MRT, MKL,
 // SEN, SLP and M1A-M8A, each rendered through the engine and its level measured tic by tic.
+// And TPO, on the synced delay and the MIDI clock.
 #include "audio-engine.h"
 #include "songcore/host.h"
+#include "songcore/midi_out.h"
+#include "ui/fx_helper.h"
 
 #include <cmath>
 #include <cstdio>
@@ -185,6 +188,69 @@ void everywhere() {
     const auto eat = play([](Project& p) { put(p, 0, songcore::FX_EAT, 24); }, 1, 250, true);
     check(tone[0] > 0.01f && eat[0] > 0 && eat[0] < tone[0] * 0.1f, "EAT on a soundfont");
 }
+
+// TPO (specs/tempo-command.md) reaches the synced delay and the MIDI clock.
+struct Clock : IMidiOut {
+    int ticks = 0;
+    int device_count() override { return 1; }
+    std::string device_name(int) override { return "TEST"; }
+    bool open(int) override { return true; }
+    void close() override {}
+    bool is_open() const override { return true; }
+    void send(const uint8_t* data, int len) override { if (len > 0 && data[0] == 0xF8) ++ticks; }
+};
+void tempo() {
+    const auto echo = [](int bpm) {   // a six-tic note, its echo a beat later
+        return play([=](Project& p) {
+            p.delaySync = true; p.delayTime = 2; p.instruments[0].delaySend = 0xFF; p.delayFeedback = 0;
+            put(p, 0, songcore::FX_SEN, 0x08);
+            if (bpm) put(p, 0, songcore::FX_TPO, bpm, 2);
+        }, 5);
+    };
+    const auto song = echo(0), fast = echo(240);
+    check(song[26] < 0.001f && song[50] > 0.01f, "the echo is a beat at the song's tempo");
+    check(fast[20] < 0.001f && fast[26] > 0.01f && fast[50] < 0.001f, "the echo is a beat at TPO's tempo");
+
+    auto engine = std::make_unique<AudioEngine>();
+    SongcoreHost host{engine.get(), kRate};
+    Clock clock;
+    host.set_midi_out(&clock);
+    host.set_midi_sync_out(true);
+    host.new_project();
+    Project& p = host.edit_project();
+    p.tempo = 120; p.tracks[0].chainRefs = {0}; p.chains[0].phraseRefs[0] = 0;
+    put(p, 8, songcore::FX_TPO, 240);
+    host.push_params();
+    host.play_song(0);
+    clock.ticks = 0;
+    std::vector<float> buf(200);
+    int half = 0;
+    for (int frame = 0; frame < 72000; frame += 100) {
+        if (frame == 48000) half = clock.ticks;
+        host.poll();
+        engine->renderOffline(100, buf.data(), kRate);
+    }
+    // Six ticks a row: eight rows at 120, eight at 240.
+    if (std::abs(half - 48) > 1 || std::abs(clock.ticks - 96) > 1) { std::printf("FAIL MIDI clock: %d ticks at row 8, %d at row 16\n", half, clock.ticks); ++bad; }
+    host.set_midi_out(nullptr);
+}
+
+// What the helper says about the cell's own value.
+void words() {
+    const auto is = [](int code, int value, const std::string& want) {
+        const auto got = pt::ui::fx_value_words(code, value);
+        check(got == want, "the helper says " + got + ", not " + want);
+    };
+    is(songcore::FX_VSL, 0x7C, "VSL 7C: -4 PER TICK");   is(songcore::FX_VSL, 0x80, "VSL 80: STOP");
+    is(songcore::FX_EAT, 0x18, "EAT 18: 24 TICKS");      is(songcore::FX_ESU, 0xFF, "ESU FF: LEVEL 100%");
+    is(songcore::FX_MRT, 0x05, "MRT 05: RESTART MOD 1 3"); is(songcore::FX_MKL, 0x10, "MKL 10: MOD 5-8: NOT YET");
+    is(songcore::FX_SLP, 0x03, "SLP 03: PING-PONG");     is(songcore::FX_M1A, 0x90, "M1A 90: MOD 1 AMT +16");
+    is(songcore::FX_EUC, 0x37, "EUC 37: 3 HITS IN 8 ROWS"); is(songcore::FX_SNG, 0x7E, "SNG 7E: BACK 1");
+    is(songcore::FX_VOLUME, 0x40, "");
+    // The overlay's header is one line.
+    for (int code = songcore::FX_VSL; code <= songcore::FX_M8A; ++code)
+        for (int v = 0; v < 256; ++v) check(pt::ui::fx_value_words(code, v).size() <= 32, "the helper's words fit");
+}
 }  // namespace
 
 int main() {
@@ -196,6 +262,8 @@ int main() {
     mods();
     sample_window();
     everywhere();
+    words();
+    tempo();
     if (!bad) std::printf("note commands ok\n");
     return bad ? 1 : 0;
 }

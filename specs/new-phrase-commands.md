@@ -91,6 +91,9 @@ FX helper says `MOD 5-8: NOT YET`.
 - **The FX list** has one new heading for them, NOTE + MODS. The helper shows a value in words when the cursor is on the
   cell's own command.
 
+- **SELECT help** keeps its one entry for every FX cell, as for the older commands; it points at the command list, whose
+  description and value words are each command's own help.
+
 ## Controls
 
 None new. Every command is picked from PHRASE's and TABLE's command list (A+UP/DOWN on an FX type), edited with

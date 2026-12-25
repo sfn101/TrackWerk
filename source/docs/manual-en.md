@@ -4044,6 +4044,23 @@ Open with **A** on an EQ cell.
 | TIM | Delay Time | `XX` | The delay's echo time (00–FF = 0–2 s), from any track; the repeats bend in pitch as it moves. Replaces the DELAY screen's time, **persists**, restored on stop |
 | AUS | Automation Start | `XX` = curve | Fades the automatable effect to its LEFT (00=ease-in 80=linear FF=ease-out) |
 | AUF | Automation Finish | `XX` | Destination value; a later step, may be a later phrase of the same chain |
+| TPO | Tempo | `XX` | The song's tempo from this row, for every track. Phrase only |
+| RNN | Random Note | `XY` | A random note within `Y` of this one (X: 0=semitones 1=in scale 2=octaves). Phrase only |
+| RNS | Random Slice | `XY` | A random slice from `X` to `Y`. Phrase only |
+| EUC | Euclidean Roll | `XY` | `X` hits spread over `Y`+1 rows, until a new note, OFF, KIL or `EUC 00`. Phrase only |
+| REP | Repeat Previous | `XX` signed | Repeats the FX on its left on the rows below, changed by `XX` each row (80=same). Phrase only |
+| RTO | Repeat Limit | `XX` | The value REP stops at. Phrase only |
+| SPD | Track Speed | `0X` | 01=half 02=normal 04=double, **persists**, resets on stop. Phrase only |
+| GGR | Groove, Every Track | `XX` | GRV for all tracks. Phrase only |
+| SNG | Song Jump | `XX` signed | At the phrase's end the song skips or goes back rows (80=next row). SONG and exports only |
+| VSL | Volume Slide | `XX` signed | Volume change per tick (80=stop), until a new note or VOL |
+| EAT, EDC, ERL | Attack, Decay, Release | `XX` ticks | The volume envelope's, for this note |
+| ESU | Sustain | `XX` | The volume envelope's level, for this note |
+| MRT | Restart MODs | mask | MOD 1=01 2=02 3=04 4=08, added up |
+| MKL | Hold MODs | mask | The same MODs at zero until the next note or MRT |
+| SEN | Sample End | `XX` | This note's sample end (80=half) |
+| SLP | Loop Mode | `0X` | This note's: 00=instrument 01=one-shot 02=loop 03=ping-pong |
+| M1A–M4A | MOD Amount | `XX` signed | Added to that MOD's AMT for this note (80=no change); M5A–M8A do nothing yet |
 | CUT | Filter Cutoff | `XX` | This note's filter cutoff (20 Hz–20 kHz, log). Needs a FILTER TYPE on the instrument |
 | RES | Filter Resonance | `XX` | This note's filter resonance. Needs a FILTER TYPE on the instrument |
 | LPF | Low-Pass On | `XX` | Switches a low-pass on for this note at cutoff `XX` |

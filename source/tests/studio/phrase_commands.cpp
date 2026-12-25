@@ -313,7 +313,7 @@ void volume_slide() {
     Capture d; render(q, d);
     std::vector<std::pair<int, int64_t>> seen;
     for (const auto& e : d.events) if (e.type == EV_CC && is_note_cmd(e.cc.param)) seen.push_back({e.cc.param, e.frame});
-    assert((seen == std::vector<std::pair<int, int64_t>>{{FX_ESU, 1}, {0xB9, 3 * ROW + 1}}) || (seen.size() == 2 && seen[1].second == 3 * ROW));
+    assert((seen == std::vector<std::pair<int, int64_t>>{{FX_ESU, 1}, {0xB9, 3 * ROW}}));
 }
 
 void save_load() {

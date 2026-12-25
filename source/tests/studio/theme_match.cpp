@@ -110,7 +110,8 @@ struct Shot { const char* name; ScreenType screen; std::function<void(AppState&)
 }  // namespace
 
 int main(int argc, char** argv) {
-    if (argc < 2) return std::puts("usage: pttheme-match <picture folder>"), 1;
+    if (argc < 2) return std::puts("usage: pttheme-match <picture folder> [theme number, 4 = DESKTOP]"), 1;
+    const int look = argc > 2 ? std::clamp(std::atoi(argv[2]), 0, 5) : kLook;
     static const Argb drawn[LOOK_COLORS] = {0xFF2C6E72, 0xFFF3EBDC, 0xFF20292B, 0xFF59605C, 0xFFAFA796, 0xFF7CCBB4, 0xFF8DB3EE,
                                             0xFFEDC962, 0xFFEF94AC, 0xFFBAA5EB, 0xFFF2A372, 0xFF7FC5DD, 0xFFB4CB70};
     const auto studio = [](AppState& s, bool advanced) {
@@ -169,8 +170,8 @@ int main(int argc, char** argv) {
             auto project = std::make_unique<sc::Project>(song());
             auto s = std::make_unique<AppState>();
             s->project = project.get();
-            s->settings.look = kLook;
-            std::copy(drawn, drawn + LOOK_COLORS, s->settings.lookColors[kLook]);
+            s->settings.look = look;
+            if (look == kLook) std::copy(drawn, drawn + LOOK_COLORS, s->settings.lookColors[look]);
             s->theme = theme_from_look(make_look(s->settings), s->theme.visualizerType);
             s->settings.keyBar = true; s->settings.firstBeatDone = true; s->settings.motion = MOTION_OFF;
             s->waveform = wave.data();

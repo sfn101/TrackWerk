@@ -214,6 +214,8 @@ public:
         const int cells = std::min(354, 458 - rows * 26), wave = f.y + 74;
         return {f.x, f.w, f.y + 28, f.y + 54, wave, cells - 26 - wave, cells - 20, cells, 26};
     }
+    virtual Argb cursor_fill(const DxLook& l, int track) const { return l.track(track); }   // the block under the cursor
+    virtual int        wave_bars() const { return 0; }   // the sampler's wave as separate bars, this far apart; 0 = one shape
     virtual DxLook     wave_look(Canvas&, const DxLook& l, const Rect&) const { return l; }
     // The Studio's synth page: moves the pieces of the shared layout; draws the frame around them.
     virtual void studio_arrange(StudioLayout&, bool /*advanced*/) const {}

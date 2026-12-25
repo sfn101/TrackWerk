@@ -150,6 +150,7 @@ void Desk::v(const std::string& s, int x, int y, int h, Argb k) const {
     m(s, x, y + (h - 18) / 2, k);
 }
 void Desk::m(const std::string& s, int x, int y, Argb k) const {
+    if (!s.empty() && s.back() == '%') { t(s, x, y, k, 18); return; }
     c.set_themed(true);
     c.draw_label_cells(s, x, y, k, 18, 12);
     c.set_themed(false);
@@ -171,7 +172,7 @@ std::string Desk::nice(const std::string& s) {
     for (size_t i = 1; i < s.size(); ++i) if (low(s[i]) && std::isalpha(static_cast<unsigned char>(s[i - 1]))) return s;   // already written as it should be
     static const char* const kKept[] = {"FX", "EQ", "OTT", "BPM", "CC", "LFO", "FM", "AM", "PM", "PWM", "ADSR", "AHD", "VCA", "VCF", "VCO", "DCO",
         "HP", "LP", "BP", "HPF", "LPF", "MIDI", "OK", "PCM", "CPU", "USB", "BBD", "WAV", "XY", "PW", "DJ", "OP",
-        "CV", "ID", "SD", "TV", "L+R", "S/H", "A/B", "KB", "MB", "GB", "RAM", "HDMI", "CHD", "ASIO", "WASAPI", "CD", "LR", "NRPN", "PC"};
+        "CV", "ID", "SD", "TV", "L+R", "S/H", "A/B", "KB", "MB", "GB", "RAM", "HDMI", "CHD", "ASIO", "WASAPI", "CD", "LR", "L/R", "NRPN", "PC"};
     static const std::pair<const char*, const char*> kUnits[] = {{"HZ", "Hz"}, {"KHZ", "kHz"}, {"MS", "ms"}, {"DB", "dB"}, {"DBFS", "dBFS"}};
     static const char* const kBeforeA[] = {"TICKS", "WITH", "IN", "OF", "FOR", "TO", "HOLDS", "IS", "AS", "ON", "AT", "FROM", "AND", "OR"};   // "ticks a beat": the word, not the key
     if (s.size() == 2 && s.find_first_not_of("0123456789ABCDEF") == std::string::npos) return s;   // a hex value
@@ -186,7 +187,7 @@ std::string Desk::nice(const std::string& s) {
         if (unit != std::end(kUnits)) word = unit->second;
         else if (word == "S" && after) word = "s";
         else if (word == "A" && std::find(std::begin(kBeforeA), std::end(kBeforeA), last) != std::end(kBeforeA)) word = "a";
-        else if (!keep) for (size_t i = first ? 1 : 0; i < word.size(); ++i) if (word[i] >= 'A' && word[i] <= 'Z') word[i] = static_cast<char>(word[i] + 32);
+        else if (!keep) for (size_t i = first || word[1] == '/' ? 1 : 0; i < word.size(); ++i) if (word[i] >= 'A' && word[i] <= 'Z') word[i] = static_cast<char>(word[i] + 32);
         after = std::isdigit(static_cast<unsigned char>(word.back()));
         out += word;
         word.clear();

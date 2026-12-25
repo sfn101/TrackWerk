@@ -980,7 +980,7 @@ opens on the page you used last.
 
 | Page | What is on it |
 |---|---|
-| SLICE | SLICE, START, LENGTH of the slice you are on · ADD MARK, REMOVE MARK, CLEAR MARKS, AUDITION · SLICE PITCH, SLICE PAN · MODE, SENS, TYPE, HITS (or MODE, PARTS) · FIND HITS, TO PHRASE, TO INST, CHOP TO FILES. With MODE OFF only MODE, ADD MARK and FIND HITS show. |
+| SLICE | HITS, under the wave · SLICE, START, LENGTH, PITCH of the slice you are on · MODE, TYPE, SENS, PAN (or MODE, PARTS, PAN / MODE, TEMPO, GRID, PAN) · FIND HITS, ADD MARK, REMOVE MARK, CLEAR MARKS · AUDITION, TO PHRASE, TO INST, CHOP TO FILES. With MODE OFF only MODE, ADD MARK and FIND HITS show. |
 | EDIT | START, END, LENGTH of the selection (or the picked slices) · PICK SLICES, CLEAR PICKS, SEL SLICE, SEL ALL · CROP, CUT, COPY, PASTE, DEL · (and XFADE on the last row) · NORM, GAIN dB, FADE IN, FADE OUT, REVERSE, SILENCE · DUPL, DC FIX, INVERT, DECLICK, TO INST · SEL SLICE, SEL ALL |
 | FX | EFFECT, AMOUNT, RATE · PITCH, FIT TO · APPLY |
 | FILE | NAME · SOURCE, BIT · LOAD, SAVE, OVERWRITE, RECORD |
@@ -995,7 +995,7 @@ row. The line at the foot of the screen says what the page's buttons act on.
 Zoomed in, the strip of the whole sample above the wave dims what is out of view and frames the part
 you see with a white box.
 
-**SLICE PITCH** and **SLICE PAN** (SLICE page) belong to the slice you are on and to every note that plays it,
+**SLICE PITCH** and **SLICE PAN** (PITCH and PAN on the SLICE page) belong to the slice you are on and to every note that plays it,
 in any phrase: PITCH from −24 to +24 semitones, PAN from 00 (left) to FF (right), `--` meaning the instrument's
 PAN. A PIT on a step adds to SLICE PITCH; a PAN on a step wins over SLICE PAN. The audio is not changed: they
 are saved with the song. On the SLICE page **START** plays the slice you are on as a phrase will: at its
@@ -1162,7 +1162,7 @@ MODE, on the SLICE page, sets how the slice marks are made:
 | BEAT | A mark every beat (1/4), half beat (1/8) or quarter beat (1/16) at **TEMPO**, from the start: for loops. TEMPO starts as a guess, drawn `~120`: a BPM in the file name ("Amen 136bpm"), else the length in whole bars of 4/4 nearest 120 BPM, else the song's TEMPO. Set it and the marks follow; A+B goes back to the guess. |
 | MANUAL | Place the marks yourself. Opens on the sample's existing markers, or empty if it has none. No SENS/BY parameter. |
 
-Beside MODE, three cells set how hits are found, for TRANSIENT and for **FIND HITS**:
+SENS and TYPE beside MODE, and HITS under the wave, set how hits are found, for TRANSIENT and for **FIND HITS**:
 
 | Cell | What it does |
 |---|---|

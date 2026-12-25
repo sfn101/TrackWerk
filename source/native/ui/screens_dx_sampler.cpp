@@ -81,10 +81,10 @@ void draw_wave(const Dx& d, const SampleEditorState& s, const Wave& v, Argb colo
     const auto lit = lit_spans(s);
     int xa = 0, xb = 0;
     for (const auto& [a, b] : lit)
-        if (v.span(a, b, xa, xb)) c.fill_rect(xa, v.y, xb - xa, v.h, d.l.desk ? premium::mix(d.l.desk, 0xFF000000, .15f) : premium::mix(colour, ground, .8f));
+        if (v.span(a, b, xa, xb)) c.fill_rect(xa, v.y, xb - xa, v.h, d.l.desk ? premium::mix(d.l.desk, 0xFF000000, .15f) : d.p.wave_bars() ? premium::mix(ink, ground, .75f) : premium::mix(colour, ground, .8f));
     c.fill_rect(v.x, mid, v.w, 1, d.l.empty_ink());
 
-    const int bins = static_cast<int>(s.waveformData.size() / 2);
+    const int bins = static_cast<int>(s.waveformData.size() / 2), bars = d.p.wave_bars();
     if (bins == 0) {
         const bool none = s.totalFrames <= 0;
         dx_label(d, none ? "NO SAMPLE LOADED" : "WAVEFORM LOADING", v.x, mid - 30, v.w, 24, ink, 1, 18);
@@ -92,8 +92,17 @@ void draw_wave(const Dx& d, const SampleEditorState& s, const Wave& v, Argb colo
     }
     const Argb quiet = premium::mix(colour, ground, d.l.desk ? .3f : .35f), bright = contrast_ratio(colour, premium::mix(colour, ground, .8f)) >= 2.f ? colour : ink;
     const float scale = (v.h / 2.f - 6) * static_cast<float>(1 << std::clamp(s.waveformGain, 0, 3));
+    for (int x = v.x; bars && bins && x < v.x + v.w; x += bars) {   // the loudest and the lowest of what each bar stands for
+        const int from = std::min(bins - 1, (x - v.x) * bins / v.w), to = std::max(from + 1, std::min(bins, (x - v.x + bars) * bins / v.w));
+        float low = 1.f, high = -1.f;
+        for (int i = from; i < to; ++i) low = std::min(low, s.waveformData[size_t(i) * 2]), high = std::max(high, s.waveformData[size_t(i) * 2 + 1]);
+        const int top = std::clamp(mid - int(high * scale), v.y, v.y + v.h - 2), bottom = std::clamp(mid - int(low * scale), top + 2, v.y + v.h);
+        const int64_t frame = v.start + from * v.len / bins;
+        const bool in = std::any_of(lit.begin(), lit.end(), [&](const auto& r) { return frame >= r.first && frame < r.second; });
+        c.fill_rect(x, top, std::min(bars - 1, v.x + v.w - x), bottom - top, in ? bright : quiet);
+    }
     const bool close = v.len <= bins;   // closer than a frame a pixel: a joined line, else thin bars
-    for (int px = 0, last = mid; bins > 0 && px < v.w; px += close ? 1 : 2) {
+    for (int px = 0, last = mid; !bars && bins > 0 && px < v.w; px += close ? 1 : 2) {
         const int from = px * bins / v.w, to = std::clamp((px + 2) * bins / v.w, from + 1, bins);
         float low = 1.f, high = -1.f;
         for (int i = from; i < (close ? from + 1 : to); ++i) {

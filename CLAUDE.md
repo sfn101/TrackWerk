@@ -64,6 +64,10 @@ Use the `win-build-loop` skill for the build → fix → run loop.
 
 **For now (the user's decision, 2026-12-23) there is no `grill-me`:** Claude writes a missing spec itself from the agreed notes, memory and the code, marks the choices it made *(default)*, and builds from it. Code follows the ponytail rules (the smallest complete change). A spec holds the goal, the controls and screens, file-format and platform effects, and what's out of scope. Then build from that spec. Bug fixes from `AUDIT.md` skip this step.
 
+## Building an approved drawing
+
+The user's rule (2026-12-25). Approved screens were drawn by code in `specs/themes/sketch/*.cpp`, on the app's own canvas. To build one, **open that code first and move it into the app**, replacing the sample data with live data, cursor and scrolling. Never recreate a screen by comparing screenshots or measuring pixels. Keep app code that already works and take from the sketch only what is missing or wrong. One render at the end, to catch overlaps, cut text and old-look leftovers; then the user reviews. New drawings are made the same way, and their code is saved there.
+
 ## Help and info text
 
 Every new feature ships with its help in the same branch: its SELECT help entry in `native/ui/help_text.h` (or `fx_helper.h` for an effect command, `studio_help.cpp` for Studio), its info text in any box it adds, and its section in `source/docs/manual-en.md`. A change that alters existing behaviour corrects the help that describes it. Each spec has a **Help** section listing the entries it adds or changes; a feature isn't Done until they are written.

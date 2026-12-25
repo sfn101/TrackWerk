@@ -545,7 +545,7 @@ void desktop_studio_arrange(StudioLayout& at, bool advanced) {
         const int n = static_cast<int>(own.size());
         if (n <= 12) {   // knobs, and the curves in what is left
             constexpr int G = 10;
-            const int kh = std::min(56, (BOT - y - 74) / 3), rows = std::max(1, (n + 3) / 4), ph = std::min(BOT - y - rows * kh - 10, 200), w = (W0 - 3 * G) / 4;
+            const int kh = std::min(56, (BOT - y - 74) / 3), rows = std::max(1, (n + 3) / 4), ph = std::min(BOT - y - rows * kh - 10, 160), w = (W0 - 3 * G) / 4;
             at.plot = {X, y, W0, ph};
             y += ph + 12;
             for (int i = 0; i < n; ++i) own[size_t(i)]->r = {X + i % 4 * (w + G) + 4, y + i / 4 * kh + 2, w - 8, kh - 5};

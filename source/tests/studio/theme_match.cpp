@@ -126,7 +126,7 @@ int main(int argc, char** argv) {
         {"song", ScreenType::SONG, [](AppState& s) { s.cursorRow = 4; s.cursorColumn = 3; }},
         {"chain", ScreenType::CHAIN, [](AppState& s) { s.cursorRow = 4; s.cursorColumn = 1; }},
         {"phrase", ScreenType::PHRASE, [](AppState& s) {
-            s.cursorRow = 4; s.cursorColumn = 1;
+            s.cursorRow = 4; s.cursorColumn = 1; s.songCursorRow = 4; s.chainCursorRow = 2;
             for (int t = 0; t < 8; ++t) s.project->tracks[size_t(t)].chainRefs[4] = 32 + t;
         }},
         {"instrument", ScreenType::INSTRUMENT, [](AppState& s) { const auto at = instrument_grid_cursor(s.project->instruments[size_t(s.currentInstrument)].instrumentType, InstrumentCell::FREQ, -1); s.instrumentCursorRow = at.row; s.instrumentCursorColumn = at.column; }},

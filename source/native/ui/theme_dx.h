@@ -42,8 +42,19 @@ struct DxLook {
     Argb       ink_on(Argb fill) const;
 };
 
+// The screens around this one as the sidebar shows them: the main row (S C P I T) in one line, and the
+// current column's screens, two above and two below. left/right: more of the main row is hidden that way.
+struct ScreenMap {
+    static constexpr int ROWS = 5, COLS = 5, MAIN = 2;
+    std::string label[ROWS][COLS];      // "" = nothing there
+    int  litRow = -1, litCol = -1;      // where you are; -1 on a pop-up page
+    bool left = false, right = false;
+};
+
 // What the sidebar lists.
 struct SidebarInfo {
+    ScreenMap   map;
+
     int         tempo = 120;
     bool        playing = false;
     int         tracks = 8;
@@ -151,6 +162,8 @@ public:
     virtual void keyboard(Canvas& c, const DxLook& l, const std::vector<DxPianoKey>& keys, const Rect& r, int track) const = 0;
     // The width `frame` keeps for the sidebar.
     virtual int  sidebar_width(const DxLook& l) const { return l.px(95); }
+    // The screen map (side.map) in `r`, at the foot of the sidebar (ui/themes/theme_registry.cpp).
+    virtual void page_map(Canvas& c, const DxLook& l, const SidebarInfo& side, const Rect& r) const;
 };
 
 // The registry (ui/themes/theme_registry.cpp).

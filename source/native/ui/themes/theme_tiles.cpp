@@ -1,18 +1,362 @@
-// TILES (specs/themes.md). Not written yet: it draws as LINE. To write it, give Tiles Theme its own
-// overrides (any ThemeParts call, see ui/theme_dx.h) and its own side; edit nothing but this file.
+#include <algorithm>
+#include <cstdlib>
 
+#include "ui/helpers.h"
+#include "ui/look_dx.h"
+#include "ui/parts_dx.h"
 #include "ui/themes/theme_line.h"
 
+// TILES (specs/themes.md): everything is a flat block. A filled cell is a block in its track's colour, an empty
+// one a dark panel block, the cursor a light block. Level meters, plots and strips are rows of small blocks.
+// Derived from LINE: what is not overridden here (row numbers, small headings, key hints, scroll tabs, the keyboard) is LINE's.
 namespace pt::ui {
-
 namespace {
+
+Argb mix(Argb a, Argb b, float t) {
+    const auto ch = [&](int sh) { return unsigned(float(a >> sh & 0xFF) * (1.f - t) + float(b >> sh & 0xFF) * t + .5f) & 0xFF; };
+    return 0xFF000000u | ch(16) << 16 | ch(8) << 8 | ch(0);
+}
+void tile(Canvas& c, int x, int y, int w, int h, Argb fill) { if (w > 0 && h > 0) c.fill_rect(x, y, w, h, fill); }
+// Text heights as LINE has them: a small text is 10 px of ink, the others 15.
+int th(const DxLook& l, int size) { return 5 * l.size * (size >= 40 ? 6 : size >= 15 ? 3 : 2); }
+bool is_num(const std::string& s) { return !s.empty() && (s[0] == '+' || s[0] == '-' || (s[0] >= '0' && s[0] <= '9')); }
+
+void chevron(Canvas& c, char dir, int x, int y, Argb ink) {   // 9 x 9, open
+    for (int o = 0; o < 2; ++o) {
+        if (dir == '>') { c.line(x + 2 + o, y, x + 6 + o, y + 4, ink); c.line(x + 6 + o, y + 4, x + 2 + o, y + 8, ink); }
+        if (dir == '<') { c.line(x + 6 + o, y, x + 2 + o, y + 4, ink); c.line(x + 2 + o, y + 4, x + 6 + o, y + 8, ink); }
+    }
+}
+
 class TilesTheme : public LineTheme {
 public:
     const char* name() const override { return "TILES"; }
     bool default_side_left() const override { return false; }
+
+    // `s` in `w`: a number first loses its unit, then the end goes and ".." says so.
+    std::string fit(const DxLook& l, std::string s, int w, int size) const {
+        if (text_width(l, s, size) <= w) return s;
+        if (const size_t unit = s.rfind(' '); unit != std::string::npos && is_num(s) && s.find_first_of("0123456789", unit) == std::string::npos) {
+            s.erase(unit);
+            if (text_width(l, s, size) <= w) return s;
+        }
+        while (!s.empty() && text_width(l, s + "..", size) > w) s.pop_back();
+        return s + "..";
+    }
+    // Text in the middle of a tile.
+    void centred(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int h, Argb ink, int size) const {
+        const std::string t = fit(l, s, w - l.px(4), size);
+        text(c, l, t, x + (w - text_width(l, t, size)) / 2, y + (h - th(l, size)) / 2, ink, size);
+    }
+
+    Rect frame(Canvas& c, const DxLook& l, const std::string& title, int titleTrack, const SidebarInfo& side) const override {
+        const int sw = sidebar_width(l);
+        const int nx = l.sideLeft ? l.px(6) : DESIGN_W - l.px(11) - sw;
+        Rect r{l.sideLeft ? nx + sw + l.px(13) : l.px(24), l.px(54), DESIGN_W - sw - l.px(43), l.px(462 - 54)};
+        const int free = title_line(c, l, title, titleTrack, side.subtitle, r.x, r.x + r.w * 13 / 20);
+        c.mark_strip({free, l.px(8), r.x + r.w - free, l.px(33)});
+        // A tile per track: in its colour while it plays, dark while it is silent.
+        const int h = l.px(21), pitch = l.px(23), pad = l.px(6);
+        for (int t = 0; t < side.tracks; ++t) {
+            const int y = r.y + t * pitch;
+            const bool on = !side.note[t].empty();
+            const Argb fill = on ? l.track(t) : l.pal.panel;
+            const Argb ink = on ? l.ink_on(fill) : side.audible[t] ? l.pal.text : l.pal.empty;
+            tile(c, nx, y, sw, h, fill);
+            text(c, l, std::to_string(t + 1), nx + pad, y + (h - th(l, 12)) / 2, ink, 12);
+            const std::string n = on ? side.note[t] : "-";
+            text(c, l, n, nx + sw - pad - text_width(l, n, 12), y + (h - th(l, 12)) / 2, ink, 12);
+        }
+        // The pages, the open one light; the tempo under them.
+        const int nw = sw / 5, ny = l.px(430);
+        for (int i = 0; i < 5; ++i) {
+            const bool lit = i == side.screen;
+            const Argb fill = lit ? l.pal.text : l.pal.panel;
+            tile(c, nx + i * nw, ny, nw - l.px(3), l.px(24), fill);
+            centred(c, l, std::string(1, "SCPIM"[i]), nx + i * nw, ny, nw - l.px(3), l.px(24), lit ? l.ink_on(fill) : l.pal.label, 12);
+        }
+        const int bw = text(c, l, std::to_string(side.tempo), nx, l.px(458), ground_ink(l.pal), 18);
+        text(c, l, "BPM", nx + bw + l.px(6), l.px(461), l.pal.label, 12);
+        return r;
+    }
+
+    Rect frame_full(Canvas& c, const DxLook& l, const std::string& title, int titleTrack, const SidebarInfo& side) const override {
+        const int x = l.px(24), right = DESIGN_W - x;
+        const std::string bpm = std::to_string(side.tempo);
+        const int bx = right - text_width(l, "BPM", 12), tx = bx - l.px(8) - text_width(l, bpm, 18);
+        title_line(c, l, title, titleTrack, side.subtitle, x, tx - l.px(48) - (side.page.empty() ? 0 : text_width(l, side.page, 12) + l.px(10)));
+        tile(c, tx - l.px(6), l.px(14), right - tx + l.px(12), l.px(30), l.pal.panel);
+        text(c, l, "BPM", bx, l.px(25), l.pal.label, 12);
+        text(c, l, bpm, tx, l.px(20), l.pal.text, 18);
+        if (!side.page.empty()) text(c, l, side.page, tx - l.px(38) - text_width(l, side.page, 12), l.px(25), l.pal.label, 12);
+        if (side.playing)   // two blocks, as a level meter has them: a triangle would look like a button
+            for (int i = 0; i < 2; ++i)
+                tile(c, tx - l.px(24) + i * l.px(6), l.px(i ? 20 : 25), l.px(4), l.px(i ? 14 : 9), side.currentTrack >= 0 ? l.track(side.currentTrack) : ground_ink(l.pal));
+        return {x, l.px(54), right - x, l.px(462 - 54)};
+    }
+
+    void column_head(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int track, bool current) const override {
+        if (track < 0) { LineTheme::column_head(c, l, s, x, y, w, track, current); return; }
+        const Argb fill = l.track(track);
+        tile(c, x, y - l.px(4), w, l.px(21), fill);
+        centred(c, l, s, x, y - l.px(4), w, l.px(21), l.ink_on(fill), 18);
+    }
+
+    void cell(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int h, CellState st, int track) const override {
+        level_cell(c, l, s, x, y, w, h, st, track, -1.f);
+    }
+
+    void level_cell(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int h, CellState st, int track, float level) const override {
+        const Argb tr = track >= 0 ? l.track(track) : l.pal.label, panel = l.pal.panel;
+        Argb fill = panel, ink = l.pal.text;
+        switch (st) {
+            case CellState::CURSOR: fill = l.pal.text; ink = l.ink_on(fill); break;
+            case CellState::SELECTED: fill = mix(panel, l.pal.text, .4f); ink = l.ink_on(fill); break;
+            case CellState::PLAYING: case CellState::NORMAL: fill = tr; ink = l.ink_on(fill); break;
+            case CellState::EMPTY: case CellState::DIM: ink = l.pal.empty; break;
+            case CellState::SOFT: ink = l.pal.text; break;
+        }
+        const bool filled = level >= 0.f && (st == CellState::NORMAL || st == CellState::SOFT || st == CellState::PLAYING);
+        if (filled) fill = panel, ink = l.pal.text;   // a volume: dark tile, the loud part lit
+        tile(c, x, y, w, h, fill);
+        if (level >= 0.f && st != CellState::CURSOR && st != CellState::EMPTY && st != CellState::DIM)   // a volume: the tile fills as far as it is loud
+            {
+                Argb bar = mix(tr, panel, .55f);
+                for (float t = .55f; t < 1.f && contrast_ratio(ink, bar) < 4.5f; t += .05f) bar = mix(tr, panel, t);
+                tile(c, x, y, int(float(w) * std::clamp(level, 0.f, 1.f)), h, bar);
+            }
+        if (st == CellState::PLAYING) for (int o = 0; o < l.px(2); ++o) c.stroke_rect(x + o, y + o, w - 2 * o, h - 2 * o, l.pal.text);
+        centred(c, l, s, x, y, w, h, ink, 18);
+    }
+
+    void effect(Canvas& c, const DxLook& l, const std::string& name, const std::string& value, int x, int y, int w, int h,
+                CellState ns, CellState vs, int track) const override {
+        (void)track;
+        const int ox = x - l.px(4), ow = w + l.px(8), nw = l.px(38);   // the block, and the name's own block at its left
+        tile(c, ox, y, ow, h, l.pal.panel);
+        const bool none = ns == CellState::EMPTY || vs == CellState::EMPTY;
+        if (!none || ns == CellState::CURSOR) {
+            const Argb fill = ns == CellState::CURSOR ? l.pal.text : ns == CellState::SELECTED ? mix(l.pal.panel, l.pal.text, .4f) : l.track(5);
+            tile(c, ox, y, nw, h, fill);
+            centred(c, l, name, ox, y, nw, h, l.ink_on(fill), 12);
+        }
+        const int vx = ox + nw;
+        if (vs == CellState::CURSOR || vs == CellState::SELECTED) tile(c, vx, y, ow - nw, h, vs == CellState::CURSOR ? l.pal.text : mix(l.pal.panel, l.pal.text, .4f));
+        if (!none || vs == CellState::CURSOR)
+            centred(c, l, none ? "--" : value, vx, y, ow - nw, h,
+                    vs == CellState::CURSOR || vs == CellState::SELECTED ? l.ink_on(vs == CellState::CURSOR ? l.pal.text : mix(l.pal.panel, l.pal.text, .4f))
+                    : vs == CellState::SOFT ? l.pal.label : l.pal.text, 18);
+    }
+
+    void signed_bar(Canvas& c, const DxLook& l, int v, int x, int y, int h, int left, int right, int track) const override {
+        const int mid = y + h / 2, pitch = l.px(6);
+        if (!v) { tile(c, x - l.px(3), mid - l.px(1), l.px(7), l.px(3), l.label_ink()); return; }
+        const std::string n = (v > 0 ? "+" : "") + std::to_string(v);
+        const int nw = text_width(l, n, 12), gap = l.px(5);
+        const int len = std::min(std::abs(v) * l.px(3), v > 0 ? right - nw - 2 * gap : left - gap);
+        const int blocks = std::max(1, (len + pitch - 1) / pitch);
+        for (int i = 0; i < blocks; ++i) {   // blocks, 5 wide in a pitch of 6
+            const int bx = v > 0 ? x + 1 + i * pitch : x - (i + 1) * pitch + l.px(1);
+            tile(c, bx, mid - l.px(4), l.px(5), l.px(8), l.track(std::max(0, track)));
+        }
+        const int end = blocks * pitch;
+        const int nx = v > 0 ? x + 1 + end + gap : end + nw + 2 * gap <= left ? x - end - gap - nw : x + gap + 1;
+        text(c, l, n, nx, mid - l.px(5), l.label_ink(), 12);
+    }
+
+    void value_bar(Canvas& c, const DxLook& l, int x, int y, int w, float f, int track) const override {
+        f = std::clamp(f, 0.f, 1.f);
+        const int pitch = l.px(6), n = std::max(1, (w + l.px(1)) / pitch), on = int(f * float(n) + .5f);
+        for (int i = 0; i < n; ++i)
+            tile(c, x + i * pitch, y, std::min(l.px(5), x + w - (x + i * pitch)), 3, i < on ? (track >= 0 ? l.track(track) : l.pal.label) : l.pal.panel);
+    }
+
+    void control(Canvas& c, const DxLook& l, const std::string& label, const std::string& value, int x, int y, int w,
+                 float bar, bool cursor, int track) const override {
+        const int h = l.px(23), tr = std::max(0, track), pad = l.px(6);
+        const Argb base = cursor ? l.pal.text : l.pal.panel, ink = cursor ? l.ink_on(base) : l.pal.text, quiet = cursor ? ink : l.pal.label;
+        tile(c, x, y, w, h, base);
+        if (bar >= 0.f) tile(c, x, y, int(float(w) * std::clamp(bar, 0.f, 1.f)), h, cursor ? l.track(tr) : mix(l.track(tr), l.pal.panel, .8f));
+        int kept = std::min(l.px(90), text_width(l, value, 12) + l.px(10));
+        if (text_width(l, label, 12) > w - 2 * pad - kept) kept = std::min(kept, text_width(l, value.substr(0, value.find(' ')), 12) + l.px(10));
+        const int lw = text(c, l, fit(l, label, w - 2 * pad - kept, 12), x + pad, y + (h - th(l, 12)) / 2, quiet, 12);
+        if (value.empty()) return;
+        const int room = w - 2 * pad - (lw ? lw + l.px(10) : 0);
+        const int size = !l.small && value.size() <= 4 && text_width(l, value, 18) <= room ? 18 : 12;
+        const std::string v = fit(l, upper_of(value), room, size);
+        text(c, l, v, x + w - pad - text_width(l, v, size), y + (h - th(l, size)) / 2, ink, size);
+    }
+
+    void channel_strip(Canvas& c, const DxLook& l, const ChannelStrip& s, int x, int y, int w, int h) const override {
+        const bool mixer = s.track < 0;
+        const Argb tr = mixer ? l.pal.label : l.track(s.track), quiet = l.pal.empty;
+        tile(c, x, y, w, h, l.pal.panel);
+        tile(c, x, y, w, l.px(19), mixer ? l.pal.panel : tr);
+        centred(c, l, s.name, x, y, w, l.px(19), mixer ? l.pal.text : l.ink_on(tr), mixer ? 12 : 18);
+        const int top = y + l.px(26), bottom = y + h - l.px(40), run = bottom - top, cx = x + w / 2 - l.px(9), pitch = l.px(6);
+        const int at = top + run - int(float(run) * s.fader);
+        for (int by = bottom - l.px(5); by >= top; by -= pitch)   // the fader's channel: blocks up to the cap
+            tile(c, cx, by, l.px(3), l.px(5), by >= at ? (s.audible ? tr : quiet) : l.pal.ground);
+        tile(c, cx - l.px(7), at - l.px(2), l.px(17), l.px(5), s.audible ? l.pal.text : l.pal.label);
+        for (int k = 0; k < 2; ++k) {
+            const int n = int(float(run) * std::clamp(s.level[k], 0.f, 1.f));
+            for (int by = bottom - l.px(5); by >= bottom - n; by -= pitch) tile(c, cx + l.px(13 + 7 * k), by, l.px(5), l.px(5), mix(tr, l.pal.panel, .25f));
+        }
+        const int vh = l.px(19), vy = bottom + l.px(6);
+        const Argb fill = s.cursor ? l.pal.text : l.pal.ground;
+        tile(c, x + l.px(3), vy, w - l.px(6), vh, fill);
+        centred(c, l, s.value, x + l.px(3), vy, w - l.px(6), vh, s.cursor ? l.ink_on(fill) : s.audible ? l.pal.text : l.pal.label, 18);
+        if (!s.note.empty()) centred(c, l, s.note, x, vy + l.px(21), w, l.px(14), l.pal.label, 12);
+    }
+
+    void button(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int h, bool cursor, int track) const override {
+        const Argb fill = cursor ? l.track(std::max(0, track)) : l.pal.panel;
+        tile(c, x, y, w, h, fill);
+        centred(c, l, s, x, y, w, h, cursor ? l.ink_on(fill) : l.pal.text, 12);
+    }
+
+    void section(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int track) const override {
+        const int tw = text(c, l, s, x, y, l.track_text(std::max(0, track)), 12) + l.px(10);
+        tile(c, x + tw, y + l.px(4), std::max(0, w - tw), l.px(3), l.track(std::max(0, track)));
+    }
+
+    void meter(Canvas& c, const DxLook& l, int x, int y, int w, int h, float v, int track) const override {
+        v = std::clamp(v, 0.f, 1.f);
+        const Argb on = track >= 0 ? l.track(track) : l.pal.label;
+        const int pitch = l.px(6), blk = l.px(5);
+        if (h > w) {
+            const int n = h / pitch, lit = int(v * float(n) + .5f);
+            for (int i = 0; i < n; ++i) tile(c, x, y + h - (i + 1) * pitch + (pitch - blk), w, blk, i < lit ? on : l.pal.panel);
+        } else {
+            const int n = w / pitch, lit = int(v * float(n) + .5f);
+            for (int i = 0; i < n; ++i) tile(c, x + i * pitch, y, blk, h, i < lit ? on : l.pal.panel);
+        }
+    }
+
+    void tabs(Canvas& c, const DxLook& l, const std::vector<std::string>& names, int current, int x, int y, int w, bool cursor, int track) const override {
+        const Argb tr = l.track(std::max(0, track));
+        const int more = l.px(16), n = int(names.size()), pad = l.px(8), gap = l.px(4), h = l.px(20);
+        const auto width = [&](int i) { return text_width(l, names[size_t(i)], 12) + 2 * pad; };
+        int total = 0, first = 0;
+        for (int i = 0; i < n; ++i) total += width(i) + (i ? gap : 0);
+        if (total > w) {
+            const auto upto = [&](int from) {
+                int sum = 0;
+                for (int i = from; i <= std::min(current + 1, n - 1); ++i) sum += width(i) + gap;
+                return sum;
+            };
+            while (first < current && upto(first) > w - 2 * more) ++first;
+        }
+        if (first > 0) { chevron(c, '<', x, y + l.px(5), l.label_ink()); x += more; w -= more; }
+        const int right = x + w;
+        for (int i = first; i < n; ++i) {
+            const int tw = width(i);
+            if (x + tw > right - (i + 1 < n ? more : 0)) { chevron(c, '>', right - l.px(9), y + l.px(5), l.label_ink()); break; }
+            const bool on = i == current;
+            const Argb fill = on ? (cursor ? l.pal.text : tr) : l.pal.panel;
+            tile(c, x, y, tw, h, fill);
+            centred(c, l, names[size_t(i)], x, y, tw, h, on ? l.ink_on(fill) : l.pal.label, 12);
+            x += tw + gap;
+        }
+    }
+
+    void field(Canvas& c, const DxLook& l, const std::string& label, const std::string& value, int x, int y, int w, int h, bool cursor, int track) const override {
+        (void)track;
+        const Argb fill = cursor ? l.pal.text : l.pal.panel, ink = l.ink_on(fill);
+        const int pad = l.px(6);
+        tile(c, x, y, w, h, fill);
+        const int ty = y + (h - th(l, 12)) / 2;
+        const bool named = text_width(l, label, 12) + l.px(12) + text_width(l, upper_of(value), 12) <= w - 2 * pad;
+        const int vx = x + pad + (named ? text(c, l, label, x + pad, ty, cursor ? ink : l.pal.label, 12) + l.px(12) : 0);
+        text(c, l, fit(l, upper_of(value), x + w - pad - vx, 12), vx, ty, cursor ? ink : l.pal.text, 12);
+    }
+
+    void macro(Canvas& c, const DxLook& l, const std::string& label, const std::string& value, const Rect& r, float level, bool cursor, int track) const override {
+        tile(c, r.x - l.px(6), r.y - l.px(4), r.w + l.px(12), r.h + l.px(8), l.pal.panel);
+        DxLook on = l;
+        on.pal.ground = l.pal.panel;   // LINE's drawing reads its inks off the ground: here that is the tile
+        LineTheme::macro(c, on, label, value, r, level, cursor, track);
+    }
+
+    void knob(Canvas& c, const DxLook& l, const std::string& label, const std::string& value, const Rect& r, float level, int on, bool cursor, int track) const override {
+        tile(c, r.x - l.px(6), r.y - l.px(4), r.w + l.px(20), r.h, l.pal.panel);
+        DxLook look = l;
+        look.pal.ground = l.pal.panel;   // as in macro()
+        LineTheme::knob(c, look, label, value, r, level, on, cursor, track);
+    }
+
+    void plot(Canvas& c, const DxLook& l, const DxPlot& p, const Rect& r, int track) const override {
+        tile(c, r.x, r.y, r.w, r.h, l.pal.panel);
+        if (!p.name.empty()) text(c, l, p.name, r.x + l.px(6), r.y + l.px(4), l.pal.label, 12);
+        const int top = r.y + (p.name.empty() ? l.px(6) : l.px(22)), h = r.y + r.h - l.px(6) - top, pitch = l.px(6), n = std::max(1, (r.w - l.px(10)) / pitch);
+        const int base = p.middle ? top + h / 2 : top + h;
+        const auto value_at = [&](float fx) {   // the polyline's height at fx (0..1)
+            if (p.line.empty()) return p.middle ? .5f : 0.f;
+            if (fx <= p.line.front().first) return p.line.front().second;
+            for (size_t i = 1; i < p.line.size(); ++i)
+                if (fx <= p.line[i].first) {
+                    const float dx = p.line[i].first - p.line[i - 1].first;
+                    return dx <= 0.f ? p.line[i].second : p.line[i - 1].second + (p.line[i].second - p.line[i - 1].second) * (fx - p.line[i - 1].first) / dx;
+                }
+            return p.line.back().second;
+        };
+        for (int i = 0; i < n; ++i) {   // columns, 5 wide in a pitch of 6
+            const float v = std::clamp(value_at(n > 1 ? float(i) / float(n - 1) : 0.f), 0.f, 1.f);
+            const int ty = top + h - int(v * float(h) + .5f), cx = r.x + l.px(5) + i * pitch;
+            tile(c, cx, std::min(ty, base), l.px(5), std::max(l.px(2), std::abs(base - ty)), l.track(track));
+        }
+        for (const auto& at : p.stops) {
+            const int sx = r.x + l.px(5) + int(std::clamp(at.first, 0.f, 1.f) * float(n * pitch)), sy = top + h - int(std::clamp(at.second, 0.f, 1.f) * float(h) + .5f);
+            tile(c, sx - l.px(2), sy - l.px(3), l.px(5), l.px(5), l.pal.text);
+        }
+    }
+
+    void part_row(Canvas& c, const DxLook& l, const std::vector<DxPart>& parts, int current, const Rect& r, bool cursor) const override {
+        const int n = std::max(1, int(parts.size())), gap = l.px(10), each = std::min(l.px(150), (r.w + gap) / n - gap), h = l.px(24), y = r.y + r.h - h;
+        const auto middle = [&](int i) { return r.x + i * (each + gap) + each / 2; };
+        for (int i = 0; i < int(parts.size()); ++i) {
+            const DxPart& part = parts[size_t(i)];
+            for (int to = 0; to < int(parts.size()); ++to) {   // up from the part, along its own lane, down onto the other
+                if (to == i || !(part.feeds >> to & 1u)) continue;
+                const int lane = y - l.px(20) + (i % 4) * l.px(4), x0 = middle(i) - l.px(4), x1 = middle(to) + l.px(4);
+                tile(c, x0, lane, 2, y - lane, part.ink);
+                tile(c, std::min(x0, x1), lane, std::abs(x1 - x0) + 2, 2, part.ink);
+                tile(c, x1, lane, 2, y - lane, part.ink);
+            }
+            const int x = r.x + i * (each + gap);
+            std::string name = part.on ? part.name : part.name + " off";
+            if (name.rfind("Op ", 0) == 0) name.erase(2, 1);   // OP1
+            const bool chosen = i == current;
+            const Argb fill = chosen ? part.ink : l.pal.panel;
+            tile(c, x, y, each, h, fill);
+            if (!chosen) tile(c, x, y + h - l.px(3), each, l.px(3), part.on ? part.ink : l.pal.empty);
+            if (chosen && cursor) for (int o = 0; o < l.px(2); ++o) c.stroke_rect(x - l.px(3) - o, y - l.px(3) - o, each + 2 * (l.px(3) + o), h + 2 * (l.px(3) + o), l.pal.text);
+            centred(c, l, name, x, y, each, h, chosen ? l.ink_on(fill) : part.on ? l.pal.text : l.pal.label, 12);
+        }
+    }
+
+    void dialog(Canvas& c, const DxLook& l, const Rect& r, const std::string& title) const override {
+        tile(c, r.x, r.y, r.w, r.h, l.pal.panel);
+        text(c, l, title, r.x + l.px(16), r.y + l.px(12), l.pal.text, 18);
+        tile(c, r.x + l.px(16), r.y + l.px(34), r.w - l.px(32), l.px(3), l.pal.empty);
+    }
+
+    void blocks(Canvas& c, const DxLook& l, const std::vector<DxBlock>& b, const Rect& r, int track) const override {
+        for (const DxBlock& k : b) {
+            const int x0 = r.x + int(std::clamp(k.x, 0.f, 1.f) * float(r.w)), x1 = r.x + int(std::clamp(k.x + k.w, 0.f, 1.f) * float(r.w));
+            const int y0 = r.y + int(std::clamp(k.y, 0.f, 1.f) * float(r.h)), y1 = r.y + int(std::clamp(k.y + k.h, 0.f, 1.f) * float(r.h));
+            tile(c, x0, y0, std::max(1, x1 - x0 - 1), std::max(1, y1 - y0 - 1),
+                 k.tone == BlockTone::QUIET ? l.pal.panel : k.tone == BlockTone::LIT ? l.pal.text : l.track(std::max(0, track)));
+        }
+    }
+
+private:
+    static std::string upper_of(std::string s) {
+        for (char& ch : s) if (ch >= 'a' && ch <= 'z') ch = static_cast<char>(ch - 32);
+        return s;
+    }
 };
+
 }  // namespace
-
 const ThemeParts& theme_tiles() { static const TilesTheme t; return t; }
-
 }  // namespace pt::ui

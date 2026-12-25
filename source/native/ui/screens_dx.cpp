@@ -135,7 +135,7 @@ void draw_chain(DxScreen& x) {
         x.p.row_label(x.c, l, hex1(i), px, y, l.px(15), i % 4 == 0, false, false, true);
         x.p.cell(x.c, l, on ? songcore::note_name(st->note) : "--", c0, y, l.px(on ? 49 : 32), x.cellH, on ? CellState::NORMAL : CellState::EMPTY, track);
         if (on) {
-            x.p.cell(x.c, l, hex2(st->volume), c1, y, l.px(32), x.cellH, CellState::SOFT, track);
+            x.p.level_cell(x.c, l, hex2(st->volume), c1, y, l.px(32), x.cellH, CellState::SOFT, track, float(st->volume) / 127.f);
             x.p.cell(x.c, l, hex2(st->instrument), c2, y, l.px(32), x.cellH, CellState::SOFT, track);
         }
         if (l.wide && st) for (int f = 0; f < FX; ++f)
@@ -170,7 +170,8 @@ void draw_phrase(DxScreen& x) {
         };
         x.p.row_label(x.c, l, hex1(i), x.r.x - l.px(3), y, l.px(21), i % 4 == 0, i == s.cursorRow, playing, true);
         x.p.cell(x.c, l, on ? songcore::note_name(st.note) : "---", nx - l.px(4), y, l.px(57), x.cellH, state(1, !on, false), track);
-        x.p.cell(x.c, l, on ? hex2(st.volume) : "--", vx - l.px(4), y, l.px(40), x.cellH, state(2, !on, st.volume == lastVol), track);
+        x.p.level_cell(x.c, l, on ? hex2(st.volume) : "--", vx - l.px(4), y, l.px(40), x.cellH, state(2, !on, st.volume == lastVol), track,
+                       float(st.volume) / 127.f);
         x.p.cell(x.c, l, on ? hex2(st.instrument) : "--", ix - l.px(4), y, l.px(40), x.cellH, state(3, !on, st.instrument == lastInst), track);
         if (on) { lastVol = st.volume; lastInst = st.instrument; }
         for (int f = 0; f < FX; ++f) {

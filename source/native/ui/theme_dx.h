@@ -100,6 +100,9 @@ public:
     // One value of a grid: the cursor is a filled block in the track's colour (`track` < 0: label colour).
     virtual void cell(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int h, CellState st,
                       int track) const = 0;
+    // A cell that also shows a level (a step's volume, 0..1): a theme may fill part of it; the default is a plain cell.
+    virtual void level_cell(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int h, CellState st,
+                            int track, float level) const { (void)level; cell(c, l, s, x, y, w, h, st, track); }
     // An effect of a phrase or table step: its name and its value, each with its own state (the cursor is on one of them).
     virtual void effect(Canvas& c, const DxLook& l, const std::string& name, const std::string& value, int x, int y, int w,
                         int h, CellState nameState, CellState valueState, int track) const = 0;

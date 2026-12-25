@@ -322,15 +322,17 @@ void AudioEngine::setStudioSynthParams(int id,const studio::SynthParams& params)
     if(id<0||id>=256)return;
     auto& staged=studioSynthParams.edit(id);   // keeps its code: these parameters join that model
     for(int i=0;i<studio::kSynthParams;++i)staged.params[i]=std::clamp(params[i],-1,255);
+    staged.glide=false;
     studioSynthParams.publish(id);
 }
-bool AudioEngine::setLiveStudioSynth(int id,int code,const studio::SynthParams& params) {
+bool AudioEngine::setLiveStudioSynth(int id,int code,const studio::SynthParams& params,bool glide) {
     if(id<0||id>=256||!studio::valid_code(code))return false;
     int previous=studioCodes[id].load(std::memory_order_acquire);
     if(previous<0)return false;   // not a synth slot (any more)
     auto& staged=studioSynthParams.edit(id);
     for(int i=0;i<studio::kSynthParams;++i)staged.params[i]=std::clamp(params[i],-1,255);
     staged.code=code;
+    staged.glide=glide;
     staged.gen=sampleGen[id].load(std::memory_order_acquire);
     studioSynthParams.publish(id);
     while(previous>=0)if(studioCodes[id].compare_exchange_weak(previous,code,std::memory_order_release,std::memory_order_acquire))return true;

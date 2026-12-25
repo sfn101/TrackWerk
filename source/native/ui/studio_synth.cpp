@@ -121,14 +121,14 @@ void fm_step(AppState& s,FileSystem* fs,int param,int direction,bool coarse){
 std::string percent(int v){return std::to_string(static_cast<int>(std::lround(v*100./255)))+" %";}
 // LD, K35 and NT follow the original four; their knob sits at the top.
 int filter_index(const songcore::Instrument& ins){return ins.filterType=="lp"?1:ins.filterType=="hp"?2:ins.filterType=="bp"?3:ins.filterType=="ld"?4:ins.filterType=="k35"?5:ins.filterType=="nt"?6:0;}
-bool publish(AppState& s,songcore::SongcoreHost& host,AudioEngine& engine,bool common,const songcore::Instrument* oldDraft=nullptr){
+bool publish(AppState& s,songcore::SongcoreHost& host,AudioEngine& engine,bool common,const songcore::Instrument* oldDraft=nullptr,bool glide=false){
  if(studio_synth_live(s)){
   const auto before=host.project().instruments[s.currentInstrument];
   const int oldCode=studio::uri_code(before.sampleFilePath->c_str());
   const auto oldAutoName=(oldCode&studio::kCustomFlag)?std::string(studio::model_name(studio::preset_model(oldCode)))+" / CUSTOM":studio::preset_name(oldCode);
   const bool autoName=before.name==oldAutoName||songcore::instrument_has_default_name(before);
   const auto uri=patch_uri(s);
-  if(!host.update_studio_synth(s.currentInstrument,uri,s.studioDraft.studioSynthParams,&s.studioDraft.fmVoice,&s.studioDraft.lyric)){
+  if(!host.update_studio_synth(s.currentInstrument,uri,s.studioDraft.studioSynthParams,&s.studioDraft.fmVoice,&s.studioDraft.lyric,nullptr,glide)){
    s.studioLiveBound=false;s.studioBoundUri.clear();
    s.studioMessage="Synth source unavailable. Apply the draft to reload the slot.";return false;
   }
@@ -722,7 +722,7 @@ void studio_synth_xy_move(AppState& s,songcore::SongcoreHost& host,AudioEngine& 
  constexpr int step=4;
  const int dx=button==Button::DPAD_RIGHT?1:button==Button::DPAD_LEFT?-1:0,dy=button==Button::DPAD_UP?1:button==Button::DPAD_DOWN?-1:0;
  s.studioHarmonics=std::clamp(s.studioHarmonics+dx*step,0,255);s.studioTimbre=std::clamp(s.studioTimbre+dy*step,0,255);
- s.studioSynthCustom=true;publish(s,host,engine,false);
+ s.studioSynthCustom=true;publish(s,host,engine,false,nullptr,true);
 }
 // Where the pad is drawn (studio_view.cpp keeps the same numbers): the plain pad, or the frog stage beside three cards
 // on the first page, or wide beside two on the last.
@@ -753,7 +753,7 @@ bool studio_touch_canvas(AppState& s,songcore::SongcoreHost& host,AudioEngine& e
  const int nx=std::clamp(int(std::lround(gx*255.f)),0,255),ny=std::clamp(int(std::lround(gy*255.f)),0,255);
  if(nx==s.studioHarmonics&&ny==s.studioTimbre)return true;
  studio_synth_sync_target(s);s.studioConfirm=false;
- s.studioHarmonics=nx;s.studioTimbre=ny;s.studioSynthCustom=true;publish(s,host,engine,false);
+ s.studioHarmonics=nx;s.studioTimbre=ny;s.studioSynthCustom=true;publish(s,host,engine,false,nullptr,true);
  return true;
 }
 void studio_synth_navigate(AppState& s,Button button){
@@ -852,12 +852,12 @@ void studio_synth_edit(AppState& s,songcore::SongcoreHost& host,AudioEngine& eng
   k2.maxLength=studio::sing::kMaxTextChars;k2.textCursor=k2.letter_count();
   k2.fieldLabel="LYRICS:";k2.context=QwertyContext::LYRIC_EDIT;k2.insertBefore=s.settings.insertBefore;
   s.studioMessage="Type the words. Each note sings the next syllable.";return;}
- else if(k==1){const int x=extra_index(s,i);p.studioSynthParams[x]=studio::synth_param_adjust(s.studioModel,x,p.studioSynthParams[x],direction,coarse);publish(s,host,engine,false);return;}
+ else if(k==1){const int x=extra_index(s,i);p.studioSynthParams[x]=studio::synth_param_adjust(s.studioModel,x,p.studioSynthParams[x],direction,coarse);publish(s,host,engine,false,nullptr,true);return;}
  else if(k==2){if(i==0){const char* n[]={"off","lp","hp","bp","ld","k35","nt"};p.filterType=n[std::clamp(filter_index(p)+direction,0,6)];if(p.filterType!="off"&&!p.filterCut)p.filterCut=255;}else{int* v[]={&p.filterCut,&p.filterRes,&p.drive};value=v[i-1];}}
  else if(k==3){int* v[]={&p.volume,&p.pan,&p.detune};value=v[i];}
  else if(k==5){int* v[]={&s.studioHarmonics,&s.studioTimbre};value=v[i];s.studioSynthCustom=true;}
  else{auto* m=edit_envelope(p);if(!m){s.studioMessage="All modulation slots are used - free one in MODS for ADSR";return;}int* v[]={&m->attack,&m->decay,&m->sustain,&m->release};value=v[i];}
- if(value)*value=std::clamp(*value+direction*(coarse?16:1),0,255);publish(s,host,engine,k>=2&&k!=5,&previousDraft);
+ if(value)*value=std::clamp(*value+direction*(coarse?16:1),0,255);publish(s,host,engine,k>=2&&k!=5,&previousDraft,true);
 }
 
 void studio_synth_reset(AppState& s,songcore::SongcoreHost& host,AudioEngine& engine){

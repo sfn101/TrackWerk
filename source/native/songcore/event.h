@@ -183,7 +183,15 @@ struct NoteOnPayload {
     studio::granular::step::Delta granular; // applied after resolving the actual instrument, before first grain
     uint8_t  legato;      // leg       0 | 1; the trace prints legatoTicks, and only when legato
     uint8_t  legatoTicks; //           the slide's length, tics; 0 = at once
+    int16_t  tune[12];    // tune      the scale's cents by sounding pitch class, C first; printed only when
+                          //           any is non-zero. Slices and TRANSPOSE-off instruments get none.
 };
+
+// The MIDI note that sounds, before the instrument's own transpose.
+inline int sounding_note(const NoteOnPayload& n) { return n.note + n.pit + n.arp; }
+
+// The cents the scale gives a sounding MIDI note.
+inline int note_tune_cents(const NoteOnPayload& n, int midi) { return n.tune[((midi % 12) + 12) % 12]; }
 
 // The note's velocity, 0..1. ⚠️ Every consumer reads it here, or a note and its retriggers differ.
 inline float note_velocity_unit(const NoteOnPayload& n) {

@@ -134,15 +134,20 @@ void draw_scale(Canvas& c, const AppState& s, const DxLook& l, const ThemeParts&
     // The twelve notes from the root, on the left.
     const int rowH = pg.px(28), cellH = pg.px(19), y0 = r.y + pg.px(28), cx = r.x + pg.px(54);
     p.column_head(c, l, "NOTE", r.x, r.y, 0, -1, false);
-    p.column_head(c, l, "USE", cx + pg.px(13), r.y, 0, -1, s.scaleCursorRow >= 2);
+    p.column_head(c, l, "USE", cx + pg.px(13), r.y, 0, -1, s.scaleCursorRow >= 2 && s.scaleCursorColumn == 0);
+    const int tx = cx + pg.px(56);
+    p.column_head(c, l, "TUNE", tx + pg.px(8), r.y, 0, -1, s.scaleCursorRow >= 2 && s.scaleCursorColumn == SCALE_DEGREE_COL_TUNE);
     for (int i = 0; i < 12; ++i) {
         const int y = y0 + i * rowH, pc = songcore::scale_mod12(key + i);
         const bool in = sc.enabled[static_cast<size_t>(i)], cursor = s.scaleCursorRow == i + 2;
         p.row_label(c, l, pitch_class_name(pc), r.x - pg.px(4), y, pg.px(46), i == 0, cursor, sounding >> pc & 1u, false);
-        p.cell(c, l, in ? "ON" : "--", cx, y, pg.px(52), cellH, cursor ? CellState::CURSOR : in ? CellState::NORMAL : CellState::EMPTY, pg.track);
+        p.cell(c, l, in ? "ON" : "--", cx, y, pg.px(52), cellH, cursor && s.scaleCursorColumn == 0 ? CellState::CURSOR : in ? CellState::NORMAL : CellState::EMPTY, pg.track);
+        const int cents = sc.offset[static_cast<size_t>(i)];
+        p.cell(c, l, scale_tune_text(cents), tx, y, pg.px(52), cellH,
+               cursor && s.scaleCursorColumn == SCALE_DEGREE_COL_TUNE ? CellState::CURSOR : cents ? CellState::NORMAL : CellState::EMPTY, pg.track);
     }
 
-    const int x = cx + pg.px(l.wide ? 104 : 82), w = pg.right() - x, count = songcore::scale_degree_count(sc);
+    const int x = cx + pg.px(l.wide ? 156 : 126), w = pg.right() - x, count = songcore::scale_degree_count(sc);
     int y = r.y;
     const bool onName = s.scaleCursorRow == 0;
     pg.control("NAME", marked(songcore::scale_display_name(sc), songcore::scale_differs_from_its_name(sc)), x, y, w, onName && s.scaleCursorColumn == 0);

@@ -401,8 +401,8 @@ bool AudioEngine::processTableRow(V& voice, const TableRow (&rows)[16], const Ta
     if (lane == 0 && !steers && applyNV) {
         // Pitch reaches the voice through TABLE_PITCH → modDestValues[PARAM_PITCH].
         int semitones = transposeToSemitones(row.transpose);
-        voice.tableTranspose = (float)semitones;  // kept for debug log
-        voice.modSourceValues[MOD_SRC_TABLE_PITCH] = (float)semitones + voice.carrySemitones;
+        voice.tableTranspose = (float)semitones;
+        voice.retune();
 
         // The mix reads modDestValues[PARAM_VOL], not tableVolume.
         const float wasVolume = voice.tableVolume;
@@ -495,7 +495,7 @@ bool AudioEngine::processTableRow(V& voice, const TableRow (&rows)[16], const Ta
                 int semis[songcore::CHORD_MAX_NOTES] = {}, wait[songcore::CHORD_MAX_NOTES] = {};
                 const int ref = (fxType == FX_CH2 ? 0x100 : fxType == FX_CH3 ? 0x200 : fxType == FX_CH4 ? 0x300 : 0) |
                                 (fxValue & 0xFF);
-                const int n = songcore::chord_notes(chordShapeFor(ref), ref, 0, nullptr, 0, semis);
+                const int n = songcore::chord_notes(chordShapeFor(ref), ref, semis);
                 const int arc = strumForChord(rows, voice.lanes, lane);
                 const int t = voice.getTrackId();
                 const bool strum = arc > 0 && (arc & 0x0F) > 0 && n > 1 && t >= 0 && t < SF_VOICE_COUNT;
@@ -620,7 +620,7 @@ template <typename V>
 void AudioEngine::applyTableCarry(V& voice, const TableCarry& carry, float sampleRate) {
     voice.carrySemitones = carry.semitones;
     voice.carryVolume    = carry.volume;
-    voice.modSourceValues[MOD_SRC_TABLE_PITCH] = carry.semitones;
+    voice.retune();
     voice.modSourceValues[MOD_SRC_TABLE_VOL]   = carry.volume;
     for (int i = 0; i < carry.fxCount; ++i)
         applyTableWrite(voice, carry.fxType[i], carry.fxValue[i], sampleRate);

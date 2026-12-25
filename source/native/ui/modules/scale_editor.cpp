@@ -1,5 +1,7 @@
 #include "ui/modules/scale_editor.h"
 
+#include <climits>
+
 #include "songcore/scales.h"
 #include "ui/helpers.h"
 #include "ui/style.h"
@@ -38,6 +40,7 @@ void ScaleModule::draw(Canvas& c, int x, int y, const ScaleState& s) const {
     const int labelX = x + 10;
     const int noteX  = x + 10 + 40;
     const int valueX = x + 10 + 40 + 60;
+    const int tuneX  = x + 158;
 
     // ── Header ───────────────────────────────────────────────────────────────────────────────────
     const int headerY = y + TEXT_PADDING;
@@ -88,6 +91,7 @@ void ScaleModule::draw(Canvas& c, int x, int y, const ScaleState& s) const {
     // ── Column header ────────────────────────────────────────────────────────────────────────────
     const int columnHeaderY = keyY + ROW_HEIGHT;
     style::label(c, "EN", valueX, columnHeaderY - TEXT_PADDING, cursor_mark_ink(t));
+    style::label(c, "TUNE", tuneX, columnHeaderY - TEXT_PADDING, cursor_mark_ink(t));
 
     // ── The twelve degrees ───────────────────────────────────────────────────────────────────────
     const int dataStartY = columnHeaderY + ROW_HEIGHT;
@@ -111,15 +115,19 @@ void ScaleModule::draw(Canvas& c, int x, int y, const ScaleState& s) const {
         c.draw_text(pitch_class_name(degree_pitch_class(s.key, degree)), noteX, rowY,
                     isOn ? t.textValue : t.textEmpty, CHAR_SPACING, FONT_SCALE);
 
-        draw_cell(c, isOn ? "ON" : "--", valueX, rowY, isCursor, /*is_selected=*/false,
+        const bool onTune = s.cursorColumn == SCALE_DEGREE_COL_TUNE;
+        draw_cell(c, isOn ? "ON" : "--", valueX, rowY, isCursor && !onTune, /*is_selected=*/false,
                   /*is_empty=*/!isOn, t.textValue, t);
+        const int cents = scale.offset[static_cast<size_t>(degree)];
+        draw_cell(c, scale_tune_text(cents), tuneX, rowY, isCursor && onTune, /*is_selected=*/false,
+                  /*is_empty=*/cents == 0, t.textValue, t);
     }
 
     // ── One octave of keys, C to B: the scale's notes filled, the key's root marked, sounding notes
     //    in the playhead colour, the cursor's degree outlined. The shape reads at a glance. ─────────
     {
         constexpr int kWhiteW = 34, kWhiteH = 96, kBlackW = 20, kBlackH = 58;
-        const int kbX = x + 228, kbY = columnHeaderY;
+        const int kbX = x + 256, kbY = columnHeaderY;
         const int whitePc[7] = {0, 2, 4, 5, 7, 9, 11};
         const int blackPc[5] = {1, 3, 6, 8, 10}, blackAfter[5] = {0, 1, 3, 4, 5};
         const int cursorDegree = s.cursorRow > SCALE_KEY_ROW ? s.cursorRow - SCALE_KEY_ROW - 1 : -1;
@@ -174,6 +182,13 @@ CursorContext ScaleModule::cursor_context(const ScaleState& s) const {
     const int degree = scale_row_degree(s.cursorRow);
     if (degree < 0) return cc::none();
 
+    if (s.cursorColumn == SCALE_DEGREE_COL_TUNE) {
+        CursorContext c = cc::hex_byte(s.scale.offset[static_cast<size_t>(degree)], -songcore::SCALE_TUNE_MAX,
+                                       songcore::SCALE_TUNE_MAX, /*empty_value=*/INT_MIN, false, false, false, 0);
+        c.largeStep = 10;
+        return c;
+    }
+
     // ⚠️ The root and the last degree on are read-only: the cell refuses by not lighting, not by
     // swallowing a press.
     const bool isOn = s.scale.enabled[static_cast<size_t>(degree)] != 0;
@@ -197,7 +212,8 @@ ScaleInputResult ScaleModule::handle_input(songcore::Scale& scale, int key, int 
         // ⚠️ Compared first: landing back on the same shape must not bump the dirty counter.
         songcore::Scale after = scale;
         songcore::scale_apply_bank(after, index);
-        r.modified = (after.name != scale.name || after.enabled != scale.enabled);
+        r.modified = (after.name != scale.name || after.enabled != scale.enabled ||
+                      after.offset != scale.offset);
         scale      = after;
         return r;
     }
@@ -210,6 +226,13 @@ ScaleInputResult ScaleModule::handle_input(songcore::Scale& scale, int key, int 
     }
 
     const int degree = scale_row_degree(cursor_row);
+    if (degree >= 0 && cursor_column == SCALE_DEGREE_COL_TUNE) {
+        int&      cents = scale.offset[static_cast<size_t>(degree)];
+        const int want  = clamp(action.value, -songcore::SCALE_TUNE_MAX, songcore::SCALE_TUNE_MAX);
+        r.modified      = cents != want;
+        cents           = want;
+        return r;
+    }
     if (degree <= 0) return r;  // no row, or the root
 
     const int want = action.value != 0 ? 1 : 0;

@@ -196,6 +196,7 @@ struct TrackState {
     bool  pitchBendActive = false;
     bool  vibratoActive = false;
     int   lastNoteMidi = -1;
+    int   lastNoteCents = 0;   // …and the scale's tuning of it, so PSL starts where that note was
 
     int   lastTableOverride = -1;
     int   lastTableStartRow = -1;
@@ -747,10 +748,11 @@ class Sequencer {
     // Left alone: a chromatic scale, TRANSP. off, a note selecting a slice, a pitch outside 0..127
     // before or after (skipped, not clamped).
     void apply_track_scale(NoteArgs& a) const;
-    // The scale `apply_track_scale` would pull this note onto, or null where it leaves it alone.
+    // The scale's cents onto the note (NoteArgs::tune), and into a PSL that starts from the last note.
+    void apply_tuning(NoteArgs& a, TrackState& ts) const;
+    // The scale that holds and tunes this note, or null: TRANSP. off, a note selecting a slice.
     const Scale* scale_for_note(const NoteArgs& a) const;
-    // CHD: the chord's notes from where the note sounds, each pulled onto the track's scale on its
-    // own; two that land on one pitch are one note.
+    // CHD: the chord's notes from where the note sounds, exactly as the chord was designed.
     void apply_chord(NoteArgs& a) const;
     // ARC on a chord's row: the order its notes come in. RND draws; PP alternates per strummed chord.
     void apply_strum(NoteArgs& a, TrackState& ts);

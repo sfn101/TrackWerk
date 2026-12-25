@@ -420,6 +420,8 @@ enum class HelpTopic {
     PICK_COLORS,
     PICK_EARLIER,
     PICK_COLOR,
+    SCALE_TUNE,
+    INST_MIDI_CHORD,
 
     COUNT
 };
@@ -750,7 +752,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "other note moves to the nearest",
       "one that is on. The SCA and SCG",
       "commands choose a scale for a",
-      "track."},
+      "track. TUNE shifts a note."},
      {"MOVE:",
       "←/→ on NAME: name, SAVE, LOAD",
       "B+←/→ scale by 1",
@@ -762,6 +764,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "A+D-PAD on NAME: built-in scale",
       "A+D-PAD on KEY changes the key",
       "A+D-PAD on a note: on or off",
+      "→ on a note: its TUNE in cents",
       "A+B on NAME: back to CHROMATIC",
       "A on SAVE or LOAD presses it",
       "",
@@ -1686,12 +1689,13 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
 
     // ── SCALE ────────────────────────────────────────────────────────────────────────────────────
     /* SCALE_NAME */
-    {"NAME: which scale this is", "A+D-PAD steps through the 38", "built-in scales.",
-     {"Steps through the 38 built-in",
-      "scales. Choosing one replaces",
-      "all twelve notes below, so save",
-      "a scale you built yourself",
-      "first."},
+    {"NAME: which scale this is", "A+D-PAD steps through the 50", "built-in scales.",
+     {"Steps through the 50 built-in",
+      "scales. RAST to HIJAZKAR are",
+      "maqamat: they tune notes too.",
+      "Choosing one replaces the twelve",
+      "notes and their TUNE, so save a",
+      "scale you built first."},
      {"A+D-PAD picks a built-in scale",
       "A+B goes back to CHROMATIC"}},
     /* SCALE_SAVE */
@@ -1725,7 +1729,8 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "key note is always on, and the",
       "last note left cannot be",
       "switched off."},
-     {"A+D-PAD turns it on or off"}},
+     {"A+D-PAD turns it on or off",
+      "→ goes to its TUNE"}},
 
     // ── MODS ─────────────────────────────────────────────────────────────────────────────────────
     /* MOD_TYPE */
@@ -3154,7 +3159,8 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
     {"BEND: pitch bend range", "Semitones of a full bend, 01", "to 48. Set the device the same.",
      {"PSL, PBN, PVB, PVX, FIN and MPB",
       "reach the device as pitch bend,",
-      "scaled to this range. The app",
+      "scaled to this range. So do the",
+      "cents of a scale. The app",
       "tells the device the range",
       "before the first bend. If the",
       "device ignores that, set the",
@@ -3639,6 +3645,29 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "A+↑/↓ changes by 10 (hex)",
       "A on RANDOM, SAVE or LOAD",
       "B goes back to the themes"}},
+    /* SCALE_TUNE */
+    {"TUNE: this note, in cents", "100 cents is one semitone.", "-50 is a quarter tone flat.",
+     {"Every sound follows it: samples,",
+      "SoundFonts, synths, each note of",
+      "a chord, tables and MIDI (by",
+      "pitch bend). A note already",
+      "sounding keeps its tuning. An",
+      "instrument with TRANSPOSE off",
+      "and a slice are not tuned."},
+     {"A+←/→ changes by 1",
+      "A+↑/↓ changes by 10",
+      "A+B back to 0",
+      "← goes back to on or off"}},
+    /* INST_MIDI_CHORD */
+    {"CHORD CHANNELS: for tuning", "How many MIDI channels a chord", "uses, 1 to 4.",
+     {"Pitch bend moves a whole channel",
+      "so at 1 every chord note gets",
+      "the tuning of its root. At 4",
+      "each note has its own channel,",
+      "counted up from CHANNEL, and its",
+      "own tuning. Set the same BEND",
+      "range on all of them."},
+     {"A+D-PAD changes it", "A+B back to 1"}},
 };
 
 // ─── Rules 2 and 3, as compile errors — at runtime they fail silently ────────────────────────────
@@ -3823,6 +3852,7 @@ inline HelpTopic instrument_topic(songcore::InstrumentType type, int row, int co
         case Cell::CC_NUMBER:    return HelpTopic::INST_MIDI_CC_NUMBER;
         case Cell::CC_VALUE:     return HelpTopic::INST_MIDI_CC_VALUE;
         case Cell::MIDI_BEND:    return HelpTopic::INST_MIDI_BEND;
+        case Cell::MIDI_CHORD:   return HelpTopic::INST_MIDI_CHORD;
     }
     return HelpTopic::NONE;
 }
@@ -3895,7 +3925,8 @@ inline HelpTopic scale_cell_topic(int row, int column) {
         return HelpTopic::SCALE_NAME;
     }
     if (row == SCALE_KEY_ROW) return HelpTopic::SCALE_KEY;
-    return (scale_row_degree(row) >= 0) ? HelpTopic::SCALE_DEGREE : HelpTopic::NONE;
+    if (scale_row_degree(row) < 0) return HelpTopic::NONE;
+    return column == SCALE_DEGREE_COL_TUNE ? HelpTopic::SCALE_TUNE : HelpTopic::SCALE_DEGREE;
 }
 
 // MODS: a row's meaning follows the slot's type (row 4 is HOLD, DEC or TRIG), asked in the module's

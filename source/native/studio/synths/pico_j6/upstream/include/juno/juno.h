@@ -51,6 +51,7 @@ public:
     void noteOff(int32_t note);
     bool processMidiController(uint8_t cc, uint8_t value);
     void setPitchBend(int32_t bend14);      /* 0..16383, centre 8192 */
+    void setKeyTune(const float* semis);    /* TrackWerk: 12 values, C first */
 
     void resetVoices();
     void stopVoices();

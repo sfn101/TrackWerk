@@ -239,6 +239,7 @@ void phrase(Canvas& c, const DxLook& l, const AppState& s) {
         };
         const Argb nk = cell(1, AT[0], WIDE[0], on && !off ? own : k.pan, on && !off ? Desk::INK : k.ink);
         if (on) k.v(songcore::note_name(st.note), o + AT[0] + 6, y, 22, nk);
+        style::tune_mark(c, songcore::phrase_note_cents(*s.project, ph, i), o + AT[0] + WIDE[0] - 8, y + H / 2 - 4, nk);
         const bool vol = on && !off, plainVol = dx_cell_state(s, i, 2, i == s.cursorRow && s.cursorColumn == 2, false, false) == CellState::NORMAL;
         const Argb vk = cell(2, AT[1], WIDE[1], k.pan, k.ink);
         if (vol) {

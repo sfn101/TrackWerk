@@ -191,6 +191,12 @@ inline void phrase_step_row(AppState& s, int delta) {
 
 }  // namespace detail
 
+// The TUNE column is kept from degree to degree; any other row starts at its first cell.
+inline void move_scale_row(AppState& s, int row) {
+    if (scale_row_degree(s.scaleCursorRow) < 0 || scale_row_degree(row) < 0) s.scaleCursorColumn = 0;
+    s.scaleCursorRow = row;
+}
+
 inline void move_cursor_up(AppState& s) {
     switch (s.currentScreen) {
         case ScreenType::SAMPLE_EDITOR:
@@ -217,8 +223,7 @@ inline void move_cursor_up(AppState& s) {
             }
             break;
         case ScreenType::SCALE:
-            s.scaleCursorRow =
-                (s.scaleCursorRow > 0) ? s.scaleCursorRow - 1 : SCALE_ROW_COUNT - 1;
+            move_scale_row(s, (s.scaleCursorRow > 0) ? s.scaleCursorRow - 1 : SCALE_ROW_COUNT - 1);
             break;
         case ScreenType::CHORD:
             s.chordCursorRow = (s.chordCursorRow > 0) ? s.chordCursorRow - 1 : CHORD_ROW_COUNT - 1;
@@ -319,8 +324,7 @@ inline void move_cursor_down(AppState& s) {
             }
             break;
         case ScreenType::SCALE:
-            s.scaleCursorRow =
-                (s.scaleCursorRow < SCALE_ROW_COUNT - 1) ? s.scaleCursorRow + 1 : 0;
+            move_scale_row(s, (s.scaleCursorRow < SCALE_ROW_COUNT - 1) ? s.scaleCursorRow + 1 : 0);
             break;
         case ScreenType::CHORD:
             s.chordCursorRow = (s.chordCursorRow < CHORD_ROW_COUNT - 1) ? s.chordCursorRow + 1 : 0;
@@ -423,9 +427,8 @@ inline void move_cursor_left(AppState& s) {
             if (s.tableCursorColumn > 1) s.tableCursorColumn--;
             return;
 
-        // Only the NAME row has columns.
         case ScreenType::SCALE:
-            if (s.scaleCursorRow == SCALE_NAME_ROW && s.scaleCursorColumn > 0) s.scaleCursorColumn--;
+            if (s.scaleCursorColumn > 0) s.scaleCursorColumn--;
             return;
         case ScreenType::CHORD:
             if (s.chordCursorRow == CHORD_NAME_ROW && s.chordCursorColumn > 0) s.chordCursorColumn--;
@@ -510,9 +513,7 @@ inline void move_cursor_right(AppState& s) {
             return;
 
         case ScreenType::SCALE:
-            if (s.scaleCursorRow == SCALE_NAME_ROW &&
-                s.scaleCursorColumn < SCALE_NAME_COL_COUNT - 1)
-                s.scaleCursorColumn++;
+            if (s.scaleCursorColumn < scale_row_columns(s.scaleCursorRow) - 1) s.scaleCursorColumn++;
             return;
         case ScreenType::CHORD:
             if (s.chordCursorRow == CHORD_NAME_ROW && s.chordCursorColumn < CHORD_NAME_COL_COUNT - 1)

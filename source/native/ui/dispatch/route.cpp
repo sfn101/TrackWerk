@@ -81,7 +81,8 @@ const GridCursor* InputDispatcher::grid() const {
 bool InputDispatcher::route(Gesture g) {
     const Layer* top = top_layer();
     // The FX helper and the instrument list change a cell on confirmation only. Other layers own their edits.
-    const bool phraseEdit = top ? (top->handle == &InputDispatcher::fx_helper_layer && g == Gesture::A_RELEASE) ||
+    const bool phraseEdit = top ? (top->handle == &InputDispatcher::fx_helper_layer &&
+                                       (g == Gesture::A_RELEASE || g == Gesture::A_B)) ||
                                       (top->handle == &InputDispatcher::instrument_picker_layer &&
                                        (g == Gesture::A || g == Gesture::A_A))
                                 : g == Gesture::A || g == Gesture::A_A || g == Gesture::A_B ||

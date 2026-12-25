@@ -200,6 +200,11 @@ void SoundfontVoice::keysOff(tsf* h, int key) {
     strumCount = 0;
 }
 
+void SoundfontVoice::shiftKey(tsf* h, int key) {
+    for (int i = 0; i < keyShiftCount; ++i)
+        if (keyShiftKey[i] == key) tsf_channel_set_key_shift(h, _trackId, key, keyShift[i] + keyTune[i] + keyGlide[i]);
+}
+
 void SoundfontVoice::fireStrumKeys(tsf* h, int atFrame) {
     int kept = 0;
     for (int k = 0; k < strumCount; ++k) {
@@ -209,6 +214,7 @@ void SoundfontVoice::fireStrumKeys(tsf* h, int atFrame) {
             continue;
         }
         tsf_channel_note_on(h, _trackId, strumKeys[k], strumVel);
+        shiftKey(h, strumKeys[k]);
         if (strumKeys[k] != chordWith && chordKeyCount < 3) chordKeys[chordKeyCount++] = strumKeys[k];
     }
     strumCount = kept;
@@ -347,8 +353,18 @@ void SoundfontVoice::fireArmedNote(tsf* h, int atFrame) {
     tsf_preset_apply_overrides(h, a.bank, a.preset, a.envAtk, a.envDec, a.envSus, a.envRel);
     rootNote = a.midiNote;
     keyShiftCount = 0;
+    if (tuning.on) {
+        keyShiftCount = std::max(1, a.keyCount);
+        for (int k = 0; k < keyShiftCount; ++k) {
+            keyShiftKey[k] = a.keyCount ? a.keys[k] : a.midiNote;
+            keySemis[k]    = keyShiftKey[k] - a.midiNote;
+            keyTune[k]     = tuneOf(keySemis[k]);
+            keyShift[k]    = keyGlide[k] = keyGlideRate[k] = 0.0f;
+        }
+    }
     if (a.keyCount == 0) {
         tsf_channel_note_on(h, _trackId, a.midiNote, a.midiVelocity / 127.0f);
+        shiftKey(h, a.midiNote);
         activeNote    = a.midiNote;
         chordKeyCount = 0;
         strumCount    = 0;
@@ -369,26 +385,29 @@ void SoundfontVoice::fireArmedNote(tsf* h, int atFrame) {
 }
 
 void SoundfontVoice::legatoChord(const int8_t* semis, int count, float frames) {
-    float to[4];
-    for (int i = 0; i < 4; ++i) to[i] = (float)semis[std::min(i, count - 1)];
-    chordGlideTo(to, frames);
-}
-
-void SoundfontVoice::chordGlideTo(const float semis[4], float frames) {
-    if (chordKeyCount == 0) return;
     int keys[4] = {}, n = 0;
-    if (chordWith >= 0) keys[n++] = chordWith;
-    for (int k = 0; k < chordKeyCount && n < 4; ++k) keys[n++] = chordKeys[k];
+    keys[n++] = activeNote;
+    if (activeNote == chordWith) {
+        for (int k = 0; k < chordKeyCount && n < 4; ++k) keys[n++] = chordKeys[k];
+        for (int k = 0; k < strumCount && n < 4; ++k)   // still to come: struck with the pitch it has then
+            if (strumKeys[k] != chordWith) keys[n++] = strumKeys[k];
+    }
     for (int i = 1; i < n; ++i)
         for (int j = i; j > 0 && keys[j - 1] > keys[j]; --j) std::swap(keys[j - 1], keys[j]);
     float was[4] = {};
-    for (int i = 0; i < n; ++i)
+    int   plays[4] = {};
+    for (int i = 0; i < n; ++i) {
+        plays[i] = keys[i] - rootNote;
         for (int j = 0; j < keyShiftCount; ++j)
-            if (keyShiftKey[j] == keys[i]) was[i] = keyShift[j] + keyGlide[j];
+            if (keyShiftKey[j] == keys[i]) { was[i] = keyShift[j] + keyTune[j] + keyGlide[j]; plays[i] = keySemis[j]; }
+        if (count > 0) plays[i] = semis[std::min(i, count - 1)];
+    }
     for (int i = 0; i < n; ++i) {
         keyShiftKey[i]  = keys[i];
-        keyShift[i]     = semis[i] - (float)(keys[i] - rootNote);
-        keyGlide[i]     = frames > 0.0f ? was[i] - keyShift[i] : 0.0f;
+        keySemis[i]     = plays[i];
+        keyShift[i]     = (float)(plays[i] - (keys[i] - rootNote));
+        keyTune[i]      = tuneOf(plays[i]);
+        keyGlide[i]     = frames > 0.0f ? was[i] - (keyShift[i] + keyTune[i]) : 0.0f;
         keyGlideRate[i] = frames > 0.0f ? -keyGlide[i] / frames : 0.0f;
     }
     keyShiftCount = n;
@@ -413,7 +432,7 @@ void SoundfontVoice::applyPitchMod(float sampleRate, int numFrames) {
             const float step = keyGlideRate[i] * (float)numFrames;
             g = fabsf(step) >= fabsf(g) ? 0.0f : g + step;
         }
-        tsf_channel_set_key_shift(h, _trackId, keyShiftKey[i], keyShift[i] + g);
+        tsf_channel_set_key_shift(h, _trackId, keyShiftKey[i], keyShift[i] + keyTune[i] + g);
     }
 
     // The wheel persists in TSF, so with no pitch source at all it is re-centred explicitly. Detune, a

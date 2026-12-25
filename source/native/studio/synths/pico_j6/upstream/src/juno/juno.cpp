@@ -453,6 +453,13 @@ bool Juno::processMidiController(uint8_t cc, uint8_t value)
     return false;
 }
 
+/* TrackWerk: the tuning of each key of the octave, the arpeggiator's octaves included. */
+void Juno::setKeyTune(const float* semis)
+{
+    memcpy(vp_.keyTune, semis, sizeof(vp_.keyTune));
+    for (int i = 0; i < JUNO_VOICES; ++i) voice_[i].updatePitch(vp_);
+}
+
 void Juno::setPitchBend(int32_t bend14)
 {
     if (bend14 < 0)     bend14 = 0;

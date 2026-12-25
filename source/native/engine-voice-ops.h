@@ -14,8 +14,8 @@ static inline void tableOffset(Voice& v, uint8_t fxValue) {
 }
 static inline void tableOffset(SoundfontVoice&, uint8_t) {}
 
-// A table row's CHD: the note becomes that chord — `semis` from the note, unsnapped (a table has no
-// scale), `wait` frames before each sounds. It replaces a phrase chord. ⚠️ Only before the note sounds:
+// A table row's CHD: the note becomes that chord — `semis` from the note, tuned by the
+// note's scale, `wait` frames before each sounds. It replaces a phrase chord. ⚠️ Only before the note sounds:
 // a chord swapped under a sounding note would click. False when it came too late.
 inline bool AudioEngine::startChord(Voice& v, const int* semis, int n, const int* wait) {
     if (!v.fadeIn.moving() || v.fadeIn.value() != 0.0f) return false;   // the fade-in has taken a sample

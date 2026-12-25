@@ -828,6 +828,7 @@ int main(int argc, char** argv) {
                         const int tsp[8] = {0, 5, -5, 12, -12, 3, 48, -48};
                         for (int i = 0; i < 8; ++i) project.chains[size_t(s.currentChain)].transposeValues[size_t(i)] = tsp[i];
                         auto& steps = project.phrases[size_t(s.currentPhrase)].steps;
+                        steps[2].note = songcore::Note{1, 4};   // the marked cell of phrase-marks
                         for (int i = 0; i < 16; i += 3) {
                             steps[size_t(i)].fx1Type = songcore::FX_LAT; steps[size_t(i)].fx1Value = 0x40 + i;
                             steps[size_t(i + 1) % 16].fx3Type = songcore::FX_LAT; steps[size_t(i + 1) % 16].fx3Value = 0xA0 + i;

@@ -23,6 +23,7 @@ struct Desk {
     static Argb mix(Argb a, Argb b, float f);
     static Argb sh(Argb k, float f) { return f > 0 ? mix(k, 0xFFFFFFFF, f) : mix(k, 0xFF000000, -f); }
     Argb on(Argb fill, Argb wanted) const;   // `wanted`, or the dark or light ink where that does not read
+    Argb marked(int track) const;            // a selected cell's fill: nearer the window where no ink reads on the usual mix
     Argb tk(int track) const { return track < 0 ? soft : l.track(track); }
     Argb well() const { return sh(desk, -.5f); }       // the dark glass of plots, waves and meters
     Argb pale() const { return mix(0xFFF3EBDC, desk, .06f); }   // what is written on that glass

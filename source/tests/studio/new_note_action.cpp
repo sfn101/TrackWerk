@@ -43,9 +43,9 @@ void check(bool ok, const std::string& what) {
 using Load = std::function<void(songcore::SongcoreHost&)>;
 using Edit = std::function<void(Project&)>;
 using Sound = std::vector<float>;
-enum Mode { MONO, POLY, RENDER_IN_MONO };
+enum Mode { MONO, POLY, RENDER_IN_MONO, RENDER_IN_POLY };
 
-// Track 1 plays phrases 0 and 1 with instrument 0, left channel. `most`: the most tails there were at once.
+// Track 1 plays phrases 0 to 3 with instrument 0, left channel. `most`: the most tails there were at once.
 Sound render(const Load& load, const Edit& edit, float seconds = 1.2f, Mode mode = POLY, int* most = nullptr, double* cost = nullptr) {
     stmlib::Random::Seed(0x21);
     const auto engine = std::make_unique<AudioEngine>();
@@ -55,13 +55,13 @@ Sound render(const Load& load, const Edit& edit, float seconds = 1.2f, Mode mode
     p.tempo = 60;
     p.tracks[0].chainRefs = {0};
     p.chains[0].phraseRefs[0] = 0;
-    p.chains[0].phraseRefs[1] = 1;
+    for (int i = 1; i < 4; ++i) p.chains[0].phraseRefs[i] = i;   // the empty ones keep the song from looping
     load(host);
     p.instruments[0].volume = 0x40;
     edit(p);
     host.push_params();
-    engine->setVoiceMode(mode == POLY);
-    engine->setOfflineRendering(mode == RENDER_IN_MONO);
+    engine->setVoiceMode(mode == POLY || mode == RENDER_IN_POLY);
+    engine->setOfflineRendering(mode >= RENDER_IN_MONO);
     host.sequencer().seed_rng(1);
     host.play_song(0);
     Sound out;
@@ -104,14 +104,11 @@ std::string num(double v) {
     return t;
 }
 
-int model_named(const char* name) {
-    for (int m = 0; m < model_count(); ++m) if (!std::strcmp(model_info(m).name, name)) return m;
-    for (int i = 0; i < folder_built_count(); ++i) {
-        const int m = folder_built_model(i);
-        if (!std::strcmp(model_info(m).name, name)) return m;
-    }
-    std::printf("no synth called %s\n", name);
-    std::exit(1);
+int model_named(const std::string& name) {
+    for (int m = 0; m < model_count(); ++m) if (name == model_name(m)) return m;
+    for (int i = 0; i < folder_built_count(); ++i) if (name == model_name(folder_built_model(i))) return folder_built_model(i);
+    check(false, "no synth is called " + name);
+    return 0;
 }
 Load synth(const char* name) {
     const std::string source = uri(preset_code(model_named(name), 0));
@@ -202,7 +199,7 @@ void actions(const std::string& name, const Load& load) {
 
     check(two(3, 0, 7, {}, MONO) == two(0, 0, 7, {}, MONO), name + ": in MONO, CONT is CUT to the bit");
     check(two(0, 0, 7, {}, MONO) == two(0, 0, 7, {}, POLY), name + ": with CUT, MONO is POLY to the bit");
-    check(two(3, 0, 7, {}, RENDER_IN_MONO) == two(3, 0, 7, {}, POLY), name + ": a render in MONO is the POLY one");
+    check(two(3, 0, 7, {}, RENDER_IN_MONO) == two(3, 0, 7, {}, RENDER_IN_POLY), name + ": a render in MONO is the POLY one");
 }
 
 // How loud the sine sample is `semis` above C-2, once every note has started.
@@ -286,15 +283,18 @@ void asks(int row, int column, bool poly, bool wanted, bool yes) {
     s.instrumentCursorRow = row;
     s.instrumentCursorColumn = column;
     MapperState mapper;
+    ButtonMods held{};
     uint64_t now = 1000;
     const auto send = [&](Button b, ButtonAction a) {
         dispatch.set_now(static_cast<long long>(now += 400));
-        handle_button(ButtonEvent{b, a, ButtonMods{}}, dispatch, mapper, now);
+        handle_button(ButtonEvent{b, a, held}, dispatch, mapper, now);
     };
     const auto tap = [&](Button b) { send(b, ButtonAction::PRESSED); send(b, ButtonAction::RELEASED); };
     const std::string before = songcore::serialize_project(p);
     send(Button::A, ButtonAction::PRESSED);
+    held.a = true;
     tap(Button::DPAD_RIGHT);
+    held.a = false;
     send(Button::A, ButtonAction::RELEASED);
     const auto& ins = p.instruments[0];
     const bool nna = column == 1, asked = s.confirm.kind == ConfirmDialogState::Kind::NEED_POLY;
@@ -307,7 +307,7 @@ void asks(int row, int column, bool poly, bool wanted, bool yes) {
 
 void cost() {
     std::printf("share of one core's real time, one note a row for 8 rows, then all held\n");
-    for (const char* name : {"P VIRTUAL ANALOG", "DCO POLY", "P STRING MACHINE", "P MODAL"}) {
+    for (const char* name : {"DCO POLY", "E OMINOUS"}) {
         double cut = 0, ring = 0;
         int most = 0;
         for (int nna : {0, 3}) {
@@ -315,7 +315,7 @@ void cost() {
                 p.tempo = 240;
                 p.instruments[0].nna = nna;
                 for (int i = 0; i < 9; ++i) note(p, i, i);
-            }, 1.0f, POLY, nna ? &most : nullptr, nna ? &ring : &cut);
+            }, 3.9f, POLY, nna ? &most : nullptr, nna ? &ring : &cut);
         }
         std::printf("%-20s one note %5.2f %%   with %d tails %5.2f %%\n", name, cut * 100, most, ring * 100);
     }

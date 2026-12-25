@@ -281,7 +281,7 @@ public:
             const int at = i / 12 * 7 + BEFORE[i % 12];
             const int x = black ? edge(at) - bw / 2 : edge(at), w = black ? bw : edge(at + 1) - edge(at) - 1, h = black ? bh : r.h;
             const Argb tr = k.tk(std::max(0, track));
-            const Argb fill = q.lit ? Desk::sh(tr, -.35f) : q.on ? tr : black ? Desk::mix(Desk::INK, k.desk, .1f) : Desk::mix(0xFFF6F1EA, k.bg, .15f), mark = k.on(fill, black ? 0xFFF6F1EA : Desk::INK);
+            const Argb fill = q.lit ? Desk::sh(tr, -.35f) : q.on ? tr : black ? Desk::mix(Desk::INK, k.desk, .1f) : Desk::mix(0xFFF6F1EA, k.bg, .15f), mark = k.on(fill, black ? k.pale() : Desk::mix(Desk::INK, k.desk, .1f));
             k.bev(x, r.y, w, h, fill, q.lit);
             const int dot = std::min(4, w - 2);
             if (q.root) k.r(x + 2, r.y + h - 6, w - 4, 3, mark);                                 // a bar: the root

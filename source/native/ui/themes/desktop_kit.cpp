@@ -136,7 +136,7 @@ void Desk::t(const std::string& s, int x, int y, Argb k, int size) const {
 }
 void Desk::v(const std::string& s, int x, int y, int h, Argb k) const {
     for (const char ch : s) if (lw(std::string(1, ch), 18) > 12) {   // letters wider than their place would run into each other
-        const int size = lw(s, 18) <= vw(s) + 2 ? 18 : 12;
+        const int size = lw(s, 18) <= vw(s) + 6 ? 18 : 12;
         return t(s, x + (vw(s) - lw(s, size)) / 2, y + (h - size) / 2, k, size);
     }
     m(s, x, y + (h - 18) / 2, k);

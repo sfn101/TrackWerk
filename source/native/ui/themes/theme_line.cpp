@@ -1,9 +1,11 @@
 #include "ui/themes/theme_line.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 
 #include "ui/helpers.h"
+#include "ui/look_dx.h"
 #include "ui/parts_dx.h"
 #include "ui/pattern_dx.h"
 
@@ -244,6 +246,43 @@ void LineTheme::scroll_tab(Canvas& c, const DxLook& l, const std::string& s, cha
 void LineTheme::picture_box(Canvas& c, const DxLook& l, int x, int y, int w, int h, const std::string& title) const {
     c.fill_rect(x, y, w, h, l.pal.panel);
     if (!title.empty()) text(c, l, title, x + l.px(8), y + l.px(6), l.pal.label, 12);
+}
+
+Argb LineTheme::icon_frame(Canvas& c, const DxLook& l, const Rect& r, const std::string&) const {
+    c.fill_rect(r.x, r.y, r.w, r.h, l.pal.panel);
+    return l.pal.panel;
+}
+
+namespace {
+float hue_of(Argb c) {
+    const float r = float(c >> 16 & 255), g = float(c >> 8 & 255), b = float(c & 255), hi = std::max({r, g, b}), lo = std::min({r, g, b});
+    if (hi - lo < 1.f) return 0.f;
+    const float h = hi == r ? (g - b) / (hi - lo) : hi == g ? 2.f + (b - r) / (hi - lo) : 4.f + (r - g) / (hi - lo);
+    return (h < 0.f ? h * 60.f + 360.f : h * 60.f);
+}
+Argb mix_rgb(Argb a, Argb b, float t) {
+    const auto ch = [&](int sh) { return unsigned(float(a >> sh & 255) * (1.f - t) + float(b >> sh & 255) * t + .5f) & 255; };
+    return 0xFF000000u | ch(16) << 16 | ch(8) << 8 | ch(0);
+}
+}  // namespace
+
+// The drawing's colours become the palette's: near-black lines the ground, each other colour the track colour nearest in
+// hue (the text colour for a grey), lifted toward the text colour until it stands out from the ground (contrast 3).
+Argb LineTheme::icon_ink(const DxLook& l, Argb drawn, Argb ground) const {
+    const int hi = int(std::max({drawn >> 16 & 255, drawn >> 8 & 255, drawn & 255})), lo = int(std::min({drawn >> 16 & 255, drawn >> 8 & 255, drawn & 255}));
+    const float f = std::min(1.f, float(hi) / 235.f);
+    if (f < .24f) return ground;
+    Argb ink = l.pal.text;
+    if (float(hi - lo) > .18f * float(hi)) {
+        float best = 999.f;
+        for (int t = 0; t < 8; ++t) {
+            float e = std::fabs(hue_of(l.track(t)) - hue_of(drawn));
+            e = std::min(e, 360.f - e);
+            if (e < best) best = e, ink = l.track(t);
+        }
+        for (int i = 0; i < 12 && contrast_ratio(ink, ground) < 3.f; ++i) ink = mix_rgb(ink, l.pal.text, .12f);
+    }
+    return mix_rgb(ground, ink, f < .9f ? f * f : 1.f);
 }
 
 void LineTheme::meter(Canvas& c, const DxLook& l, int x, int y, int w, int h, float v, int track) const {

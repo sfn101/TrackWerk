@@ -1154,6 +1154,10 @@ void draw_studio(Canvas& c,const AppState& s){
 
 // The frog stage for the synth visuals (synth_visuals.cpp), which draw it as FROGGY's and CROAKER's picture.
 namespace pt::ui {
+std::string studio_engine_about(int model){
+ if(studio::is_gravity_model(model))return gravity_description(model);
+ const char* blurb=model_blurb(model);return blurb?blurb:studio::synth_group_name(studio::synth_group(model));
+}
 std::string studio_model_about(int model){
  if(studio::multi_engine_of(model))return studio::kMultiEngineInfo;
  if(studio::is_gravity_model(model))return gravity_description(model);

@@ -149,6 +149,11 @@ public:
     // Filled blocks (a groove's steps, a reverb's tail, a spectrum), and a piano keyboard.
     virtual void blocks(Canvas& c, const DxLook& l, const std::vector<DxBlock>& b, const Rect& r, int track) const = 0;
     virtual void keyboard(Canvas& c, const DxLook& l, const std::vector<DxPianoKey>& keys, const Rect& r, int track) const = 0;
+    // A synth's picture (ui/synth_icons.h): the frame is drawn over `r` and the ground the picture sits on is returned.
+    // `title` names the panel for a theme that has windows. The drawing's own colours are never used: icon_ink says how
+    // this theme wears one of them on that ground.
+    virtual Argb icon_frame(Canvas& c, const DxLook& l, const Rect& r, const std::string& title) const = 0;
+    virtual Argb icon_ink(const DxLook& l, Argb drawn, Argb ground) const = 0;
     // The width `frame` keeps for the sidebar.
     virtual int  sidebar_width(const DxLook& l) const { return l.px(95); }
 };

@@ -212,13 +212,15 @@ StudioHelpContent studio_help_quick_content(const AppState& s) {
             if (const auto* synth=studio::multi_engine_of(s.studioModel); synth && s.studioSynthPicker.mode==StudioSynthPickerMode::Engine)
                 return {std::string(synth->name)+" / "+synth->picker, {"Up / Down  Browse, by type, lightest first    A + Up / Down  Page",
                     "Hold L  Audition    LIGHT, MID, HEAVY  CPU per voice",
-                    "A  Use it: its first preset loads    B  Return to Synth"}};
+                    "A  Use it: its first preset loads    B  Return to Synth",
+                    "The panel on the right: its picture and what it is"}};
             if (studio_synth_model_groups()[s.studioSynthPicker.group].name==studio::kMultiEngineGroupName)
                 return {"Multi-engine synths", {"One synth each, made of many engines", "A  Choose    Then pick its engine on the row under SYNTH MODEL",
                     "Left / Right  Group    Up / Down  Synth    Hold L  Audition"}};
             return {"Synth models",
                 {"Left / Right  Group    Up / Down  Synth", "Hold L  Audition    +  an EXTRA SYNTH",
-                 "A  Choose the highlighted item    B  Return to Synth"}};
+                 "A  Choose the highlighted item    B  Return to Synth",
+                 "The panel on the right: its picture, what it is, presets"}};
         }
         if (sample_granular_studio(s)) {
             return {"Sample Granular / "+std::string(sample_granular_page_name(s)),

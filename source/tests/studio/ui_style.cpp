@@ -529,6 +529,12 @@ std::vector<Shot> dx_shots() {
     };
     list("studio-models", StudioSynthPickerMode::Model);
     list("studio-engines", StudioSynthPickerMode::Engine);
+    for (const int group : {1, 2, 7}) {   // the pictures beside the list: MULTI-ENGINE, KEYS, one more
+        section(("studio-models-g" + std::to_string(group)).c_str(), 0, [=](AppState& s) {
+            open_studio_synth(s, s.project->instruments[3]);
+            s.studioSynthPicker.mode = StudioSynthPickerMode::Model; s.studioSynthPicker.group = group; s.studioSynthPicker.item = 2;
+        });
+    }
     for (int page = 0; page < 3; ++page)
         section(page == 0 ? "studio-help" : page == 1 ? "studio-help-2" : "studio-help-3", 0, [=](AppState& s) { s.studioHelp = true; s.studioHelpTopic = page * 2; s.studioHelpPage = page; });
     add("studio-keyboard", ScreenType::PHRASE, [](AppState& s) {

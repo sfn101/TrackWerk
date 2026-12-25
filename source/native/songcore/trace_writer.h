@@ -130,6 +130,9 @@ class TraceWriter : public IMidiConsumer {
             case EV_EXT_MASTER_EQ:
                 s += " slot="; s += std::to_string(static_cast<int>(ev.extMasterEq.slot));
                 break;
+            case EV_EXT_TEMPO:
+                s += " bpm="; s += std::to_string(static_cast<int>(ev.extTempo.bpm));
+                break;
             case EV_EXT_GRANULAR:
                 append_granular(s, ev.extGranular);
                 break;

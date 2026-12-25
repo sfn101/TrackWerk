@@ -1,6 +1,7 @@
 #include "audio-engine.h"
 #include "songcore/host.h"
 #include "songcore/project_io.h"
+#include "ui/theme_dx.h"
 #include "ui/input_dispatcher.h"
 #include "ui/layout.h"
 #include "ui/std_filesystem.h"
@@ -48,7 +49,7 @@ int main(int argc,char**argv){
  const auto sourceHash=filehash(big);const auto sourceSize=fs::file_size(big);const auto sourceTime=fs::last_write_time(big);
  auto engine=std::make_unique<AudioEngine>();engine->setDeviceSampleRate(48000);songcore::SongcoreHost host(engine.get(),48000);assert(host.push_project(songcore::serialize_project(songcore::make_default_project())));host.set_app_root(files.root());
  assert(host.load_sample(2,old));host.edit_project().instruments[2].name="MY EXISTING SOUND";
- AppState s;s.project=&host.edit_project();s.currentInstrument=2;s.settings.fontStyle=16;s.settings.abxyIndex=2;s.settings.rememberFolder=true;
+ AppState s;s.project=&host.edit_project();s.currentInstrument=2;s.settings.look=LOOK_OLD;s.settings.fontStyle=16;s.settings.abxyIndex=2;s.settings.rememberFolder=true;
  InputDispatcher d(s,host,files);long long now=1000;auto poll=[&]{d.set_now(++now);};
  const auto before=songcore::serialize_project(host.project());const auto beforeVersion=s.projectVersion;
  host.play_phrase(0);assert(host.is_playing());assert(host.preview_file(old));const int previewFrames=engine->getSampleLength(255);assert(previewFrames>0);

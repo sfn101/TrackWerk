@@ -39,26 +39,27 @@ enum class SettingsRow {
     INTERP_LIM = 24,   // NONE … SINC 8 LP — the highest INTERP live playback uses
     KEY_BAR    = 25,   // ON / OFF — the shortcuts bar at the foot of every screen
     EXTRA_SYNTHS = 26,   // A opens the list of synths kept out of the Studio's lists
-    VOICE_MODE = 27,   // MONO / POLY — may a track's notes overlap (specs/new-note-action.md)
+    MOTION     = 27,   // OFF / CALM / SHOW
+    VOICE_MODE = 28,   // MONO / POLY — may a track's notes overlap (specs/new-note-action.md)
 };
 
-inline constexpr int SETTINGS_ROW_COUNT = 28;
+inline constexpr int SETTINGS_ROW_COUNT = 29;
 
 // The order rows are drawn and walked; every SettingsRow exactly once.
 inline constexpr SettingsRow SETTINGS_DISPLAY_ORDER[SETTINGS_ROW_COUNT] = {
-    SettingsRow::LAYOUT,   SettingsRow::TOUCH_BTNS,
-    SettingsRow::SCALING,   // sharp scaling (roadmap 9), not wide mode: wide mode builds and works without this row
-    SettingsRow::SCREEN,
-    SettingsRow::OVERLAY,
-    SettingsRow::AUDIO_OUT, SettingsRow::LATENCY, SettingsRow::INTERP_DEF, SettingsRow::INTERP_LIM,
-    SettingsRow::VOICE_MODE,
-    SettingsRow::BTN_SOUND, SettingsRow::BTN_VIBRO, SettingsRow::ABXY,
-    SettingsRow::METRONOME,
-    SettingsRow::KB_INSERT, SettingsRow::CURSOR,    SettingsRow::NAV,
-    SettingsRow::FOLDER,    SettingsRow::NOTE_PREV,
-    SettingsRow::VISUALIZER, SettingsRow::HELP, SettingsRow::KEY_BAR, SettingsRow::APPEARANCE, SettingsRow::THEME,
-    SettingsRow::EXTRA_SYNTHS, SettingsRow::TEMPLATE,
-    SettingsRow::RESUME,    SettingsRow::TRACE,
+    // SCREEN
+    SettingsRow::LAYOUT,     SettingsRow::TOUCH_BTNS, SettingsRow::SCALING,   SettingsRow::SCREEN, SettingsRow::OVERLAY,
+    // SOUND
+    SettingsRow::AUDIO_OUT,  SettingsRow::LATENCY,    SettingsRow::INTERP_DEF, SettingsRow::INTERP_LIM, SettingsRow::VOICE_MODE,
+    SettingsRow::BTN_SOUND,  SettingsRow::BTN_VIBRO,  SettingsRow::ABXY,      SettingsRow::METRONOME, SettingsRow::EXTRA_SYNTHS,
+    // EDITING
+    SettingsRow::KB_INSERT,  SettingsRow::CURSOR,     SettingsRow::NAV,       SettingsRow::FOLDER, SettingsRow::NOTE_PREV,
+    // LOOK
+    SettingsRow::VISUALIZER, SettingsRow::APPEARANCE, SettingsRow::THEME,     SettingsRow::MOTION,
+    // FILES
+    SettingsRow::TEMPLATE,   SettingsRow::RESUME,     SettingsRow::TRACE,
+    // HELP
+    SettingsRow::HELP,       SettingsRow::KEY_BAR,
 };
 
 // Where `row` sits in the display order.
@@ -68,16 +69,16 @@ inline int settings_display_index(SettingsRow row) {
     return 0;
 }
 
-// Is this row followed by a group gap (an extra row of air)? It sits on a group's last row.
-inline bool settings_row_gap_after(SettingsRow row) {
+// The section whose rule sits above this row, on the first row of a group; null elsewhere.
+inline const char* settings_section(SettingsRow row) {
     switch (row) {
-        case SettingsRow::OVERLAY:    // …before BTN SOUND
-        case SettingsRow::METRONOME:  // …before KB INSERT
-        case SettingsRow::NOTE_PREV:  // …before VISUALIZER
-        case SettingsRow::EXTRA_SYNTHS:   // …before TEMPLATE
-            return true;
-        default:
-            return false;
+        case SettingsRow::LAYOUT:     return "SCREEN";
+        case SettingsRow::AUDIO_OUT:  return "SOUND";
+        case SettingsRow::KB_INSERT:  return "EDITING";
+        case SettingsRow::VISUALIZER: return "LOOK";
+        case SettingsRow::TEMPLATE:   return "FILES";
+        case SettingsRow::HELP:       return "HELP";
+        default:                      return nullptr;
     }
 }
 
@@ -141,26 +142,22 @@ inline bool settings_row_has_second_column(SettingsRow row, const PlatformCaps& 
     }
 }
 
-// The height of the first `count` rows in display order. A hidden row still pays its group gap, so
-// the groups stay apart whatever is hidden.
-inline int settings_rows_height(int count, const PlatformCaps& caps, int rowHeight) {
+// How far down the panel this row is drawn. A hidden row still pays for its section's rule, so every
+// section keeps its name whatever is hidden.
+inline int settings_row_offset_y(SettingsRow target, const PlatformCaps& caps, int rowHeight) {
     int y = 0;
-    for (int i = 0; i < count; ++i) {
-        const SettingsRow row = SETTINGS_DISPLAY_ORDER[i];
-        y += rowHeight * (settings_row_visible(row, caps) ? 1 : 0);
-        y += rowHeight * (settings_row_gap_after(row) ? 1 : 0);
+    for (const SettingsRow row : SETTINGS_DISPLAY_ORDER) {
+        if (settings_section(row)) y += rowHeight;
+        if (row == target) break;
+        if (settings_row_visible(row, caps)) y += rowHeight;
     }
     return y;
 }
 
-// How far down the panel this row is drawn.
-inline int settings_row_offset_y(SettingsRow target, const PlatformCaps& caps, int rowHeight) {
-    return settings_rows_height(settings_display_index(target), caps, rowHeight);
-}
-
 // The height of all rows on this platform; the panel scrolls when it exceeds the rows area.
 inline int settings_content_height(const PlatformCaps& caps, int rowHeight) {
-    return settings_rows_height(SETTINGS_ROW_COUNT, caps, rowHeight);
+    const SettingsRow last = SETTINGS_DISPLAY_ORDER[SETTINGS_ROW_COUNT - 1];
+    return settings_row_offset_y(last, caps, rowHeight) + (settings_row_visible(last, caps) ? rowHeight : 0);
 }
 
 // ─── PROJECT ─────────────────────────────────────────────────────────────────────────────────────

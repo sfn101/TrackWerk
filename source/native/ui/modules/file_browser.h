@@ -155,6 +155,9 @@ struct FileBrowserState {
     std::string clipboard_info() const;
 };
 
+// What the list is for: "Samples", "Instruments", "Projects"…
+std::string browser_title(const FileBrowserState& s);
+
 // ─── The listing ─────────────────────────────────────────────────────────────────────────────────
 
 // Natural order over lowercased names: `1, 2, … 10`, not `1, 10, 2`. ⚠️ Total on purpose

@@ -1,5 +1,6 @@
 // SettingsAutosave: a Scene/Typeface choice reaches settings.json without a clean quit, once the
 // choices stop changing, never while playback defers it, and never more than once per change.
+#include "ui/theme_dx.h"
 #include "ui/demo_font_style.h"
 #include "ui/scene_presets.h"
 #include "ui/settings_store.h"
@@ -23,6 +24,7 @@ int main(int argc, char** argv) {
     auto restart = [&](SettingsValues& v, Theme& t) { v = SettingsValues{}; t = Theme{}; return load_settings(fs, v, t); };
 
     SettingsValues values;
+    values.look = LOOK_OLD;   // the look whose theme the file keeps as it is edited
     Theme theme = theme_default();
     using W = SettingsWrite;
     SettingsAutosave autosave;

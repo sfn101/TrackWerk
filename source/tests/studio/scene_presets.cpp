@@ -2,6 +2,7 @@
 #include "songcore/host.h"
 #include "songcore/chords.h"
 #include "songcore/project_io.h"
+#include "ui/theme_dx.h"
 #include "ui/input_dispatcher.h"
 #include "ui/layout.h"
 #include "ui/scene_picker.h"
@@ -86,9 +87,11 @@ int main(int argc, char** argv) {
     state.currentScreen = ScreenType::SETTINGS;
     state.settingsCursorRow = static_cast<int>(SettingsRow::THEME);
     state.settingsCursorColumn = 1;
+    state.settings.look = LOOK_OLD;   // the presets are the earlier looks
     InputDispatcher input(state, host, files);
 
     const auto untouched = serialize_theme(state.theme);
+    input.on_button_a();   // the theme picker, on EARLIER
     input.on_button_a();
     input.on_button_a();
     assert(state.scenePicker == 0);

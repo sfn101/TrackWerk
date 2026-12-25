@@ -9,6 +9,8 @@
 #include <string>
 #include "canvas.h"
 #include "trackwerk_art.h"
+#include "ui/brand_graphics.h"
+#include "ui/helpers.h"
 
 namespace pt::ui {
 namespace extreme_art {
@@ -186,5 +188,14 @@ inline void draw_extreme_splash(Canvas& c, const Theme& theme, float progress) {
         c.fill_rect(0, DESIGN_H / 2 - 2, DESIGN_W, 4, alpha(white, .30f + .40f * fold));
         c.fill_rect(0, DESIGN_H / 2 - 1, DESIGN_W, 2, alpha(white, .70f + .30f * fold));
     }
+}
+// MOTION CALM: the mark and the name, still, for kMarkSplashMs.
+inline constexpr int kExtremeSplashMs = 1800, kMarkSplashMs = 600;
+inline void draw_mark_splash(Canvas& c, const Theme& t) {
+    const std::string name = "TRACKWERK DX";
+    const int textW = static_cast<int>(name.size()) * CHAR_W - CHAR_SPACING;
+    c.clear(t.background);
+    brand::mark(c, (DESIGN_W - 96) / 2, DESIGN_H / 2 - 80, 96, t.rowCursor, t.textTitle);
+    c.draw_text(name, (DESIGN_W - textW) / 2, DESIGN_H / 2 + 37, t.textTitle, CHAR_SPACING, FONT_SCALE);
 }
 }

@@ -10,6 +10,8 @@
 #include "audio-engine.h"
 #include "common/load_progress.h"   // set_load_tick
 #include "songcore/host.h"
+#include "ui/extreme_splash.h"
+#include "ui/style.h"
 #include "ui/app_state.h"
 #include "ui/button_mapper.h"
 #include "ui/buttons.h"
@@ -19,6 +21,7 @@
 #include "ui/engine_feed.h"
 #include "ui/input_dispatcher.h"
 #include "ui/layout.h"
+#include "ui/look_dx.h"
 #include "ui/studio.h"
 #include "studio/folder_synth.h"
 #include "studio/synths/clavinet/synth.h"
@@ -364,6 +367,9 @@ void load_settings_and_config(ui::FileSystem& filesystem, ui::AppState& state, S
                      "settings, and they will be saved over it at quit\n",
                      filesystem.settings_path().c_str());
     }
+    // A first start has no settings file: the screens not yet redrawn wear the default look's colours too.
+    if (state.settings.look != ui::LOOK_OLD)
+        state.theme = ui::theme_from_look(ui::make_look(state.settings), state.theme.visualizerType);
 
     seed_bundled(filesystem, state);
 
@@ -755,11 +761,10 @@ class FrameLoop {
     Uint64 lastPollMs  = 0;   // what pace_tick measures against
     Uint64 lastInputMs = 0;
 
-    // Motion over whole frames (Canvas::afterglow / blinds), with Appearance > Motion on: the last frame
-    // shown, and how many frames of trail or page wipe are left.
+    // Motion over whole frames, unless MOTION is OFF: the last frame shown, and the page push under way.
     std::vector<uint32_t> shownFrame;
-    int glowFrames = 0, blindFrames = 0, motionPage = -1;
-    // The running page transition: its kind and the frame it started from (frame_motion).
+    int motionPage = -1;
+    uint64_t transitionStart = 0, transitionUntil = 0;
     int transitionKind = 0;
     std::vector<uint32_t> transitionFrom;
     ui::Canvas::Rect stageLast, transitionArea{0, 0, ui::DESIGN_W, ui::DESIGN_H};
@@ -1018,6 +1023,15 @@ void FrameLoop::update_skin(bool useTouch, bool padChoice) {
 
         // The chromeless skin follows the live theme, so a theme edit restyles it at once.
         screen.portrait.set_theme(state.theme.background, state.theme.textValue);
+        const bool flat = state.settings.look != ui::LOOK_OLD;
+        ptshell::KeyColors keys{0x1A1A1A, 0x3D5A80, 0x98C1D9, 0xFFFFFF, 0xFFFFFF};   // CLASSIC's
+        if (flat) {
+            const ui::DxLook l = ui::make_look(state.settings);
+            const auto rgb = [](uint32_t argb) { return argb & 0xFFFFFFu; };
+            keys = {rgb(l.pal.ground), rgb(l.pal.panel), rgb(l.track(0)), rgb(l.pal.text), rgb(l.ink_on(l.track(0)))};
+        }
+        screen.portrait.set_flat(flat, keys);
+        screen.touch.set_colors(keys);
     } else {
         state.settings.skinCount = 0;
         if (!padChoice) { state.settings.layoutCount = 1; state.settings.layoutIndex = 0; }
@@ -1474,8 +1488,8 @@ void FrameLoop::draw_frame(Uint64 now) {
     const bool splashChanged=state.splashProgress>=0;
     if(splashChanged){
         if(!state.splashStarted)state.splashStarted=now;
-        state.splashProgress=std::min(1.f,float(now-state.splashStarted)/1800.f);
-        if(state.splashProgress>=1)state.splashProgress=-1;
+        state.splashProgress=std::min(1.f,float(now-state.splashStarted)/float(state.settings.motion==ui::MOTION_SHOW?ui::kExtremeSplashMs:ui::kMarkSplashMs));
+        if(state.splashProgress>=1||state.settings.motion==ui::MOTION_OFF)state.splashProgress=-1;
         lastInputMs=now;
     }
     if(state.drumLab.previewRunning){
@@ -1484,9 +1498,9 @@ void FrameLoop::draw_frame(Uint64 now) {
     }
     const bool harmonyChanged = ui::harmony_tick(state,host,engineRef,now);
     state.isPlaying = host.is_playing();
-    // The attract demo: stopped, Motion on, no key for a few minutes. Sound (MIDI, a live take) ends it.
-    if(state.attractActive&&(state.isPlaying||!state.settings.sceneMotion))state.attractActive=false;
-    else if(!state.attractActive&&!state.showActive&&state.settings.sceneMotion&&!state.isPlaying&&state.splashProgress<0&&
+    // The attract demo: stopped, MOTION SHOW, no key for a few minutes. Sound (MIDI, a live take) ends it.
+    if(state.attractActive&&(state.isPlaying||state.settings.motion!=ui::MOTION_SHOW))state.attractActive=false;
+    else if(!state.attractActive&&!state.showActive&&state.settings.motion==ui::MOTION_SHOW&&!state.isPlaying&&state.splashProgress<0&&
             !state.qwerty.isOpen&&now-lastInputMs>=ui::demo_fx::kAttractIdleMs){
         state.attractActive=true;state.attractStarted=now;
     }
@@ -1552,7 +1566,7 @@ void FrameLoop::draw_frame(Uint64 now) {
     const bool timedWork = dispatch.has_pending_timed_work();
     // Motion in flight, and one frame after it: the last drawn frame of a glide or slide may still
     // be a few pixels short, so the frame past its end is drawn too and lands it exactly.
-    const bool moving = glowFrames > 0 || blindFrames > 0 || scrollUntil > static_cast<uint64_t>(now) ||
+    const bool moving = transitionUntil > static_cast<uint64_t>(now) || scrollUntil > static_cast<uint64_t>(now) ||
                         layout.has_motion(static_cast<uint64_t>(now)) || screen.canvas.tweening(static_cast<uint64_t>(now));
     const bool metersFalling = layout.has_falling_meters(state);
     const bool audible = audio_is_audible(state);
@@ -1572,7 +1586,7 @@ void FrameLoop::draw_frame(Uint64 now) {
     if(sourceQueryRequested)dispatch.open_source_search();
     if (audible || audibleEdge || sawInput || !drewOnce || moving || motionEdge || firstBeatChanged || settling || metersFalling || captureChanged || granularChanged || granularRecordingChanged || resampleChanged || sourceChanged || sourceImported || sourceQueryRequested || splashChanged || harmonyChanged || state.attractActive || state.showActive || state.drumLab.previewRunning ||
         timedWork || timedWorkEdge || masterMaxChanged || banner || bannerEdge ||
-        (state.scenePicker >= 0 && state.settings.sceneMotion)) {   // the Scene browser's live preview (modal, short-lived)
+        (state.scenePicker >= 0 && state.settings.motion == ui::MOTION_SHOW)) {   // the Scene browser's live preview (modal, short-lived)
         layout.draw(screen.canvas, state);
         frame_motion();
         ++drawn;
@@ -1617,22 +1631,20 @@ void FrameLoop::log_failed_status() {
     log_once(state.fileBrowser.statusMessage, state.fileBrowser.statusSuccess, loggedBrowserStatus);
 }
 
-// After an input the next frames keep a fading share of the one before: a cursor jump leaves a short
-// trail, which reads as more frames than the handheld draws. A page change wipes in the design
-// family's way, following the direction of a move. The last step of each is the plain new frame
-// (progress 1, afterglow 0), so every transition ends on an exact frame even with nothing else to
-// draw. Never during the splash or the attract demo; with Motion off, never.
+// A page change pushes the old page out in the direction of the move, 120 ms, the same in every theme;
+// a scrolled list slides. Dialogs and jumps have no direction, so they simply appear. One frame past
+// the end is drawn (motionEdge), so each ends on the exact new frame. Never during the splash or the
+// attract demo; with MOTION OFF, never.
 void FrameLoop::frame_motion() {
-    // A dialog opening or closing (help, keyboard, confirm, render, FX helper …) counts as a page
-    // change too: it enters with the design's transition instead of popping up.
+    // A dialog over the page (help, keyboard, confirm, render, FX helper …) is a page of its own here.
     const bool modal = ui::modal_backdrop_active(state) || (state.studioOpen && state.studioHelp);
     const int page = (state.studioOpen ? 1000 + state.studioTab : static_cast<int>(state.currentScreen)) * 2 + (modal ? 1 : 0);
-    const bool on = state.settings.sceneMotion && state.splashProgress < 0 && !state.attractActive;
+    const bool on = state.settings.motion != ui::MOTION_OFF && state.splashProgress < 0 && !state.attractActive;
     const auto mark = screen.canvas.scroll_mark();
     const auto lastMark = scrollLast;
     scrollLast = mark;
     if (!on) {
-        glowFrames = blindFrames = 0;
+        transitionUntil = 0;
         shownFrame.clear();
         scrollUntil = 0;
         motionPage = page;
@@ -1642,7 +1654,7 @@ void FrameLoop::frame_motion() {
     // A list scrolled: its rows slide 120 ms, ease-out, from where they were shown to the new place.
     // Another scroll on the way starts from the frame on screen, with what was still to go added.
     const uint64_t nowMs = state.animationMs;
-    constexpr uint64_t kSlideMs = 120;
+    constexpr uint64_t kSlideMs = ui::style::FAST_MS;
     const auto remaining = [&] {
         const float p = std::min(1.f, float(nowMs - scrollStart) / float(kSlideMs));
         const float e = 1.f - (1.f - p) * (1.f - p) * (1.f - p);
@@ -1664,14 +1676,8 @@ void FrameLoop::frame_motion() {
     if (!shownFrame.empty()) {
         using T = ui::Canvas::Transition;
         if (page != motionPage) {
-            // A page change picks its transition once, from where it came and where it goes, and keeps
-            // the frame on screen at that moment as the old page for all five steps: a push moves one
-            // whole page out. A further change on the way starts again from what is visible now.
-            using F = ui::SceneFamily;
-            const int family = ui::scene_animation::family_of(state.theme);
-            const auto is = [family](F f) { return family == static_cast<int>(f); };
-            // A move on the screen map or to a neighbouring Studio tab has a direction; the wipes and
-            // the plain push follow it. Dialogs and jumps keep the family's own way.
+            // The frame on screen at the change stays the old page for the whole push. A further change on
+            // the way starts again from what is visible now.
             int dx = 0, dy = 0;
             const int was = motionPage / 2, is_ = page / 2;
             if (motionPage >= 0 && !(motionPage & 1) && !(page & 1) && was != is_) {
@@ -1680,16 +1686,9 @@ void FrameLoop::frame_motion() {
                     ui::nav_slide(static_cast<ui::ScreenType>(was), static_cast<ui::ScreenType>(is_), dx, dy);
                 }
             }
-            const T kind = is(F::UNSCII) || is(F::ANSI)     ? T::DISSOLVE
-                         : is(F::ASCII) || is(F::TERMINAL)  ? (dy < 0 ? T::WIPE_UP : T::WIPE_DOWN)
-                         : is(F::DOS)                       ? (dx < 0 ? T::WIPE_LEFT : T::WIPE_RIGHT)
-                         : is(F::VECTOR)                    ? T::IRIS
-                         : dx > 0                           ? T::PUSH_RIGHT
-                         : dx < 0                           ? T::PUSH_LEFT
-                         : dy > 0                           ? T::PUSH_DOWN
-                         : dy < 0                           ? T::PUSH_UP
-                                                            : T::BLINDS;
-            transitionKind = static_cast<int>(kind);
+            transitionKind = static_cast<int>(dx > 0 ? T::PUSH_RIGHT : dx < 0 ? T::PUSH_LEFT : dy > 0 ? T::PUSH_DOWN : T::PUSH_UP);
+            transitionStart = nowMs;
+            transitionUntil = dx || dy ? nowMs + ui::style::FAST_MS : 0;
             transitionFrom = shownFrame;
             // Between two pages with the same stage (editor to editor, Studio tab to tab) only the
             // stage changes and the chrome around it stays; dialogs and other pages use the screen.
@@ -1697,19 +1696,13 @@ void FrameLoop::frame_motion() {
             const bool sameStage = st.w > 0 && st.h > 0 && !(page & 1) && !(motionPage & 1) &&
                                    st.x == stageLast.x && st.y == stageLast.y && st.w == stageLast.w && st.h == stageLast.h;
             transitionArea = sameStage ? st : ui::Canvas::Rect{0, 0, ui::DESIGN_W, ui::DESIGN_H};
-            blindFrames = 5;
-            glowFrames = 0;
         }
-        else if (scrollUntil > nowMs) glowFrames = 0;   // the slide is the motion; no trail over it
-        else if (sawInput) glowFrames = 4;
-        if (scrollUntil > nowMs && blindFrames == 0)
-            screen.canvas.slide(scrollFrom.data(), mark.view, scrollDistance, remaining());
-        if (blindFrames > 0) {
-            screen.canvas.transition(transitionFrom.data(), static_cast<T>(transitionKind), float(6 - blindFrames) / 5.f,
+        if (transitionUntil > nowMs)
+            screen.canvas.transition(transitionFrom.data(), static_cast<T>(transitionKind),
+                                     float(nowMs - transitionStart) / float(ui::style::FAST_MS),
                                      ui::with_alpha(state.theme.rowCursor, .75f), transitionArea);
-            --blindFrames;
-        }
-        else if (glowFrames > 0) { screen.canvas.afterglow(shownFrame.data(), (glowFrames - 1) * 40); --glowFrames; }
+        else if (scrollUntil > nowMs)
+            screen.canvas.slide(scrollFrom.data(), mark.view, scrollDistance, remaining());
     }
     motionPage = page;
     stageLast = screen.canvas.stage_mark();

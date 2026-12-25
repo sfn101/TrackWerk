@@ -167,7 +167,9 @@ public:
  void reset();
  void start(int code);
  // Audio thread only: updates never allocate and same-model edits retain oscillator/envelope state.
- void update(int code,const SynthParams& params);
+ // glide: a live UI move: plain knobs and unquantised macros that changed since the last call reach their new value over
+ // 10 ms instead of stepping. Song, preset and MOD values pass false and jump, as does the first call after start().
+ void update(int code,const SynthParams& params,bool glide=false);
  // FM SYSEX's voice (128 packed bytes, fm_sysex.h) or nullptr for the built-in banks. Audio thread;
  // copies the bytes, so the caller's buffer may change afterwards.
  void set_fm_voice(const uint8_t* packed);
@@ -202,6 +204,10 @@ public:
  // Starts another note of `root`'s chord: the same code, velocity and note index, a voice of its own.
  void start_like(const Synth& root);
  int code() const { return code_; }
+ // For the glide check: whether a 10 ms glide is running, and the value being played now (a slot, a custom macro 0..127).
+ bool gliding() const;
+ int played_param(int slot) const;
+ float played_macro(int index) const;
  float next(float hz, float sampleRate);
  // The right channel of the sample next() just returned: a stereo folder synth's own, otherwise the same as next().
  float right() const;

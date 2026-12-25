@@ -11,6 +11,7 @@
 #include "ui/canvas.h"
 #include "ui/helpers.h"
 #include "ui/premium.h"
+#include "ui/style.h"
 #include "ui/theme.h"
 
 namespace pt::ui {
@@ -49,6 +50,11 @@ std::string track_list(int mask) {
     }
     return out.empty() ? std::string("none") : out;
 }
+}  // namespace
+
+std::string perform_chord_note(const PerformState& state) { return state.chordCut ? "CHORDS: ROOT " + track_list(state.chordCut) : ""; }
+
+namespace {
 
 std::string upper(std::string s) {
     for (char& ch : s) ch = char(std::toupper(static_cast<unsigned char>(ch)));
@@ -120,7 +126,7 @@ std::string perform_slot_detail(const songcore::Project& p, int filter, int slot
                           filter < 128 ? (128 - filter) * 100 / 128 : (filter - 128) * 100 / 127);
             return text;
         case Type::MACRO: {
-            if (s.instrument < 0) return "B+up/down: synth";
+            if (s.instrument < 0) return "B+UP: SYNTH";
             const int code = synth_code(p, s.instrument);
             if (code < 0) return "not a synth";
             std::snprintf(text, sizeof text, "%02X %s", s.instrument, studio::model_name(studio::preset_model(code)));
@@ -257,35 +263,36 @@ void draw_perform(Canvas& c, int x, int y, const AppState& s) {
     const auto& state = s.perform;
     constexpr int width = 499;
 
-    c.surface_rect(x, y, width, 380, t.background);
-    c.panel_rect(x, y, width, ROW_HEIGHT + 3, t.rowEvery4th, with_alpha(t.textParam, .18f), 4);
-    c.draw_text("PERFORM", x + 10, y + TEXT_PADDING, t.textTitle, CHAR_SPACING, FONT_SCALE);
+    c.surface_rect(x, y, width, style::STATUS_TOP, t.background);
+    style::title_bar(c, x, y, width, "PERFORM", t);
     {
         char cpu[48];
         std::snprintf(cpu, sizeof cpu, "CPU %d.%d %%  PEAK %d.%d %%", state.meanLoad / 10, state.meanLoad % 10,
                       state.worstLoad / 10, state.worstLoad % 10);
         const int level = perform_load_level(state.worstLoad);
         const Argb ink = level == 2 ? error_ink(t) : level == 1 ? t.textTitle : t.textParam;
-        c.draw_label(cpu, x + width - 10 - Canvas::label_width(cpu, 12), y + 5, ink, 12);
+        style::small(c, cpu, x + width - 10 - style::small_w(cpu), y + 6, ink);
     }
 
     // ── The eight tiles ─────────────────────────────────────────────────────────────────────────
-    constexpr int gap = 6, tileW = (width - 3 * gap) / 4, tileH = 92;
-    const int tilesY = y + ROW_HEIGHT + 10;
+    constexpr int gap = 6, tileW = (width - 3 * gap) / 4, tileH = 90;   // rows 1 to 9
+    const int tilesY = y + style::BODY_TOP + 3;
     for (int i = 0; i < songcore::PERFORM_SLOTS; ++i) {
         const int tx = x + (i % 4) * (tileW + gap), ty = tilesY + (i / 4) * (tileH + gap);
         const bool focus = i == state.cursor;
         const auto& slot = p.perform[size_t(i)];
         const bool mutedGroup = slot.type == songcore::PerformSlot::Type::MUTE && perform_group_muted(p, i);
-        const Argb base = mutedGroup ? premium::mix(t.rowEvery4th, error_ink(t), .22f) : t.rowEvery4th;
-        if (focus) c.mark_cursor(tx, ty, tileW, tileH);
-        c.panel_rect(tx, ty, tileW, tileH, focus ? premium::mix(base, t.rowCursor, .14f) : base,
-                     focus ? t.rowCursor : with_alpha(t.textParam, .22f), 5);
-        c.draw_label(std::to_string(i + 1), tx + 8, ty + 6, with_alpha(t.textParam, .7f), 12);
-        const std::string title = Canvas::clip_label(perform_slot_title(p, i), tileW - 30, 12);
-        c.draw_label(title, tx + 24, ty + 6, focus ? t.rowCursor : t.textValue, 12);
-        const std::string detail = Canvas::clip_label(perform_slot_detail(p, state.filter, i), tileW - 16, 12);
-        c.draw_label(detail, tx + 8, ty + 26, mutedGroup ? error_ink(t) : t.textParam, 12);
+        style::picture_box(c, tx, ty, tileW, tileH, t);
+        if (mutedGroup) c.fill_rect(tx + 1, ty + 1, tileW - 2, tileH - 2, premium::mix(t.background, error_ink(t), .22f));
+        if (focus) {
+            c.mark_cursor(tx, ty, tileW, tileH);
+            c.stroke_rect(tx, ty, tileW, tileH, t.rowCursor);
+        }
+        style::small(c, std::to_string(i + 1), tx + 8, ty + 7, t.textParam);
+        style::small(c, Canvas::clip_label(style::caps(perform_slot_title(p, i)), tileW - 30, style::SMALL), tx + 24, ty + 7,
+                     focus ? t.rowCursor : t.textValue);
+        style::small(c, Canvas::clip_label(style::caps(perform_slot_detail(p, state.filter, i)), tileW - 16, style::SMALL),
+                     tx + 8, ty + 28, mutedGroup ? error_ink(t) : t.textParam);
 
         // A macro bar eases to a new value (Canvas::tween); the percent text shows it at once.
         const int raw = perform_slot_value(p, state.filter, i);
@@ -297,60 +304,52 @@ void draw_perform(Canvas& c, int x, int y, const AppState& s) {
             const int mid = barX + barW / 2;
             c.fill_rect(mid, barY - 2, 1, barH + 4, with_alpha(t.textParam, .6f));
             const int reach = (value - 128) * (barW / 2) / 128;
-            if (reach < 0) c.fill_rect(mid + reach, barY, -reach, barH, t.rowCursor);
-            if (reach > 0) c.fill_rect(mid + 1, barY, reach, barH, t.rowCursor);
+            if (reach < 0) c.fill_rect(mid + reach, barY, -reach, barH, t.vizWave);
+            if (reach > 0) c.fill_rect(mid + 1, barY, reach, barH, t.vizWave);
         } else if (value >= 0) {
-            c.fill_rect(barX, barY, barW, barH, with_alpha(t.textParam, .14f));
-            c.fill_rect(barX, barY, value * barW / 255, barH, focus ? t.rowCursor : with_alpha(t.rowCursor, .7f));
+            style::knob_bar(c, barX, barY, barW, barH, value, 255, t);
         } else if (slot.type == songcore::PerformSlot::Type::MUTE) {
             // The group's tracks as eight dots; the setup cursor under the focused tile.
             for (int tr = 0; tr < 8; ++tr) {
                 const int dx = barX + tr * (barW / 8);
                 const bool in = slot.tracks >> tr & 1;
                 const bool trackMuted = tr < int(p.tracks.size()) && p.tracks[size_t(tr)].mute;
-                c.fill_rect(dx, barY, barW / 8 - 3, barH, in ? (trackMuted ? error_ink(t) : t.rowCursor) : with_alpha(t.textParam, .14f));
-                if (focus && tr == state.trackCursor) c.fill_rect(dx, barY + barH + 2, barW / 8 - 3, 2, t.textTitle);
+                c.fill_rect(dx, barY, barW / 8 - 3, barH, in ? (trackMuted ? error_ink(t) : t.vizWave) : with_alpha(t.textParam, .14f));
+                if (focus && tr == state.trackCursor) c.fill_rect(dx, barY + barH + 2, barW / 8 - 3, 2, t.rowCursor);
             }
         }
     }
 
     // ── CPU per track ───────────────────────────────────────────────────────────────────────────
-    const int cpuY = tilesY + 2 * tileH + gap + 10;
-    const int cpuH = 380 - (cpuY - y) - 30;
-    c.panel_rect(x, cpuY, width, cpuH, recess(t.background,t.rowEvery4th, .8f), with_alpha(t.textParam, .18f), 5);
-    c.draw_label("CPU PER TRACK  (share of one core)", x + 10, cpuY + 6, t.rowCursor, 12);
-    if (state.chordCut) {
-        const std::string text = "CHORDS: ROOT " + track_list(state.chordCut);
-        c.draw_label(text, x + width - 120 - Canvas::label_width(text, 12), cpuY + 6, t.textTitle, 12);
-    }
+    const int cpuY = y + style::row_y(0, 10);
     const int64_t drops = state.lateAtOpen >= 0 ? state.lateBlocks - state.lateAtOpen : 0;
-    if (drops > 0) {
-        const std::string text = "DROPOUTS " + std::to_string(drops);
-        c.draw_label(text, x + width - 10 - Canvas::label_width(text, 12), cpuY + 6, error_ink(t), 12);
-    } else {
-        c.draw_label("no dropouts", x + width - 10 - Canvas::label_width("no dropouts", 12), cpuY + 6, t.textParam, 12);
-    }
+    const std::string dropText = drops > 0 ? "DROPOUTS " + std::to_string(drops) : "NO DROPOUTS";
+    const std::string share = state.chordCut ? perform_chord_note(state) : "SHARE OF ONE CORE";
+    const int dropX = x + width - 10 - style::small_w(dropText), shareX = dropX - 16 - style::small_w(share);
+    style::section(c, x + SIDE_SPACER, cpuY, shareX - 8, "CPU PER TRACK", t);
+    style::small(c, share, shareX, cpuY + 5, t.textParam);
+    style::small(c, dropText, dropX, cpuY + 5, drops > 0 ? error_ink(t) : t.textParam);
     static constexpr const char* names[10] = {"1", "2", "3", "4", "5", "6", "7", "8", "PRV", "MIX"};
-    const int barsTop = cpuY + 26, barsH = cpuH - 50, slotW = (width - 20) / 10;
+    const int barsTop = cpuY + 25, barsH = 84, slotW = (width - 20) / 10;
     // A full bar is a third of the core: one engine that heavy leaves little room for the rest.
     constexpr int fullScale = 333;
     for (int lane = 0; lane < 10; ++lane) {
         const int bx = x + 10 + lane * slotW, load = state.laneLoad[lane];
         const int h = std::min(barsH, load * barsH / fullScale);
         const int level = load >= 250 ? 2 : load >= 150 ? 1 : 0;
-        const Argb ink = level == 2 ? error_ink(t) : level == 1 ? t.textTitle : t.rowCursor;
+        const Argb ink = level == 2 ? error_ink(t) : level == 1 ? t.textTitle : t.vizWave;
         c.fill_rect(bx + 6, barsTop, slotW - 14, barsH, with_alpha(t.textParam, .08f));
         if (h > 0) c.fill_rect(bx + 6, barsTop + barsH - h, slotW - 14, h, ink);
         char value[16];
         std::snprintf(value, sizeof value, "%d.%d", load / 10, load % 10);
-        c.draw_label(value, bx + (slotW - Canvas::label_width(value, 12)) / 2, barsTop + barsH + 3, t.textParam, 12);
+        style::small(c, value, bx + (slotW - style::small_w(value)) / 2, barsTop + barsH + 3, t.textParam);
         const bool muted = lane < 8 && lane < int(p.tracks.size()) && p.tracks[size_t(lane)].mute;
-        c.draw_label(names[lane], bx + (slotW - Canvas::label_width(names[lane], 12)) / 2, barsTop + barsH + 17,
-                     muted ? error_ink(t) : t.textValue, 12);
+        style::label(c, names[lane], bx + (slotW - style::label_w(names[lane])) / 2, y + style::row_y(0, 16),
+                     muted ? error_ink(t) : t.textValue);
     }
 
-    c.draw_label("A+arrows: play  B+arrows: kind/synth  L+left/right, L+A: tracks/macro",
-                 x + 2, y + 380 - 18, t.textParam, 12);
+    style::small(c, "A+ARROWS PLAY  B+ARROWS KIND/SYNTH  L+LEFT/RIGHT, L+A TRACKS/MACRO",
+                 x + SIDE_SPACER, y + style::row_y(0, 17) + 5, t.textParam);
 }
 
 }  // namespace pt::ui

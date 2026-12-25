@@ -24,6 +24,8 @@ struct TrashBoxState {
     std::string message;
 };
 
+std::string trash_day(int64_t when);
+
 void draw_trash_box(Canvas& c, const TrashBoxState& s, const Theme& t);
 
 }  // namespace pt::ui

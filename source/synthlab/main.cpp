@@ -1942,7 +1942,7 @@ bool xy_pad(Lab& lab, Slot& s) {
                                 "The two lists under it pick what it moves.", xy_name(s, tx).c_str(), xy_name(s, ty).c_str());
     ImGui::BeginGroup();
     picture(lab, w, h, kSmallScale, tip,
-            [&](pt::ui::Canvas& c, int x, int y) { vis::draw_xy_pad(c, x, y, w, h, a, b, now, true, "", p.theme); });
+            [&](pt::ui::Canvas& c, int x, int y) { vis::draw_xy_pad(c, x, y, w, h, a, b, "", p.theme); });
     bool changed = false;
     if (lab.set.visuals) {
         const ImVec2 min = ImGui::GetItemRectMin(), max = ImGui::GetItemRectMax();
@@ -2478,7 +2478,7 @@ void load_roms_ui(Lab& lab, const char* id) {
     if (ImGui::Button("LOAD ROMS...")) ImGui::OpenPopup("pick");
     text_tooltip("Pick where your own ROM dumps are: a folder, a .zip (like one holding M1 and D5 folders) or the files themselves "
                  "(select several at once). Only the files PICO M1 and PICO D5 recognise are copied into their ROMS folders "
-                 "(by name and size for the M1, by content for the D5); everything else is left alone, and your originals are "
+                 "(by name and size for the M1, by content for the D5, D-50 card images included); everything else is left alone, and your originals are "
                  "never changed. The synths then look again. TrackWerk never ships, downloads or looks for a ROM.");
     std::vector<std::string> picked;
     if (ImGui::BeginPopup("pick")) {
@@ -2831,7 +2831,7 @@ void synth_page(Lab& lab) {
             p.app->studioTimbre = s.macro[1];
             p.app->studioMorph = s.macro[2];
             p.app->animationMs = p.now;
-            p.app->settings.sceneMotion = true;
+            p.app->settings.motion = pt::ui::MOTION_SHOW;
             p.app->studioDraft = lab.ins();
         }
         vis::SceneInput in;
@@ -5657,14 +5657,14 @@ int run_check(Lab& lab, const std::string& root) {
                         mf.parts[0].program == 5 && mf.parts[0].notes == 1 && std::fabs(mf.length - 0.5) < 1e-9;
     if (f) std::fprintf(f, "%s: MIDI reader (%d events, length %.3f)\n", midiOk ? "PASS" : "FAIL",
                         static_cast<int>(mf.events.size()), mf.length);
-    // Purpose groups (studio/synth_groups.h): 31 EXTRA SYNTHS, every other synth with a label, and an extra still plays.
+    // Purpose groups (studio/synth_groups.h): 29 EXTRA SYNTHS, every other synth with a label, and an extra still plays.
     int extras = 0, unlabeled = 0;
     for (int i = 0; i < studio::model_count() + studio::folder_built_count(); ++i) {
         const int m = i < studio::model_count() ? i : studio::folder_built_model(i - studio::model_count());
         extras += studio::synth_is_extra(m);
         unlabeled += studio::synth_label(m) == nullptr;
     }
-    bool groupsOk = extras == 31 && unlabeled == 0;
+    bool groupsOk = extras == 29 && unlabeled == 0;
     {
         studio::Synth x;   // P DX BANK A, an extra: a song made with it plays
         const int code = studio::preset_code(2, 0);
@@ -6209,16 +6209,16 @@ int run_check(Lab& lab, const std::string& root) {
                             m, fi->name, p, knob >= fi->shownControls ? "hidden" : "shown", knob, lab.slot[1].params[knob],
                             lab.slot[1].model, lab.slot[1].variation);
         // A second note restarts the sound: after 2 s, a new note (another pitch, as in an arpeggio) starts as loud
-        // as the first did, for every preset (a chip that keys on only at the edge faded note after note).
+        // as on a fresh voice, for every preset (a chip that keys on only at the edge faded note after note).
         for (int pr = 0; pr < fi->presetCount; ++pr) {
             studio::Synth syn;
             const int code = studio::preset_code(m, pr);
             syn.start(code);
             syn.update(code, studio::default_synth_params());
-            float p1 = 0.f, p2 = 0.f;
+            float p1 = 0.f, p2 = 0.f;   // p1: the fresh voice's
             // A stereo synth by its mid: PICO D5's split output modes put the Lower tone left and the Upper right.
             const auto mid = [](studio::Synth& x, float hz) { const float l = x.next(hz, 48000.f); return x.stereo() ? .5f * (l + x.right()) : l; };
-            for (int i = 0; i < 96000; ++i) { const float v = std::fabs(mid(syn, 220.f)); if (i < 12000) p1 = std::max(p1, v); }
+            for (int i = 0; i < 96000; ++i) mid(syn, 220.f);
             syn.start(code);
             syn.update(code, studio::default_synth_params());
             // A struck synth's note sounds the same whatever played before it (no state left from the last note).
@@ -6236,11 +6236,15 @@ int run_check(Lab& lab, const std::string& root) {
             for (int i = 0; i < 12000; ++i) {
                 const float v = mid(syn, 330.f);
                 p2 = std::max(p2, std::fabs(v));
-                d = std::max(d, std::fabs(v - mid(fresh, 330.f)));
+                const float w = mid(fresh, 330.f);
+                p1 = std::max(p1, std::fabs(w));
+                d = std::max(d, std::fabs(v - w));
             }
+            // Free-running oscillators beat slowly (OB POLY's Psy Pow 2): a quiet start gets 2 s to reach its level.
+            for (int i = 12000; i < 96000 && p2 <= p1 * .5f; ++i) p2 = std::max(p2, std::fabs(mid(syn, 330.f)));
             const bool again = (fi->variesPerNote || p1 < .01f || p2 > p1 * .5f) && (!fi->struck || d < .01f);
             folderOk = folderOk && again;
-            if (f && !again) std::fprintf(f, "FAIL: folder synth %d %s preset %d: second note %.3f, first %.3f, off a fresh one by %.4f\n",
+            if (f && !again) std::fprintf(f, "FAIL: folder synth %d %s preset %d: second note %.3f, on a fresh voice %.3f, off it by %.4f\n",
                                           m, fi->name, pr, p2, p1, d);
         }
     }

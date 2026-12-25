@@ -40,7 +40,8 @@ Studio synth only the root sounds. Make every chord command play its chord on sy
   (24 voices, 8 on Android, made the first time POLY is turned on). Tails, NNA and layers stay with `new-note-action.md`.
   When the pool is short, the upper chord notes are dropped.
 - The pop-up's title is `NEEDS POLY VOICES. SWITCH?`: the longer wording doesn't fit the box.
-- On the INSTRUMENT page `CHORDS: ROOT ONLY` stands on the STUDIO row, in place of `Synth / FX / Master`.
+- On the INSTRUMENT page `CHORDS: ROOT ONLY` (or `ONE NOTE = CHORD. CHD REPLACES IT`) ends the SAMPLE section's line; in
+  the new look's Studio it stands under the macros, or over the key line on an ADVANCED tab.
 - PERFORM shows `CHORDS: ROOT` with the track numbers in the CPU PER TRACK header, not in each track's tile.
 - The JUNO-60's arpeggiator takes keys, so its chord notes are whole semitones; its mode and octave range still work.
 - Rings with polyphony above 1 retunes the notes still ringing. On both R synths the first string of every chord note is

@@ -1,5 +1,7 @@
+#include "ui/theme_dx.h"
 #include "ui/studio.h"
 #include "ui/studio_navigation.h"
+#include "ui/theme_dx.h"
 #include "ui/studio_help.h"
 #include "ui/button_mapper.h"
 #include "ui/input_dispatcher.h"
@@ -71,7 +73,8 @@ int main(int argc,char** argv){
  assert(settingIds.size()==static_cast<size_t>(SETTINGS_ROW_COUNT));
  assert(detail::settings_cell_topic(19,1)==HelpTopic::SET_APPEARANCE);
 
- AppState s;s.project=&host.edit_project();s.studioOpen=true;s.studioTab=3;
+ AppState s;s.settings.look=LOOK_OLD;   // the earlier SYNTH page; the new one is in studio_sheet.cpp
+ s.project=&host.edit_project();s.studioOpen=true;s.studioTab=3;
  Input in(s,host,*engine,fs);
  // Real first-press / repeated PRESSED / release sequence: one tab per chord.
  in.press(Button::B);in.press(Button::DPAD_RIGHT);assert(s.studioTab==4);

@@ -2,6 +2,8 @@
 
 Brainstormed 2026-11-18, agreed 2026-11-20 after a grill-me session. Built after Sharp scaling (roadmap 9).
 
+**2026-12-24:** [themes.md](themes.md) wins over this spec on layout: which screens keep the sidebar, what the wide screens show, and LINE's PHRASE.
+
 ## Goal
 
 Fill wide screens: RG505, Odin, TrimUI Smart Pro, laptops and tablets. 4:3 stays the default and stays exactly as it is.
@@ -22,7 +24,7 @@ Fill wide screens: RG505, Odin, TrimUI Smart Pro, laptops and tablets. 4:3 stays
 - **Screens stay anchored and never jump between screens.**
   - The right bar (BPM, note monitor, navigation map) sits at the far right edge: `RIGHT_BAR_X` follows the width.
   - Editors stay where they are on the left, beside the rail. The spare space is always on the editor's right, whichever side the rail is on: rail, editor, spare space, or editor, spare space, rail.
-- **The navigation side panel is always shown.** No screen is a true full-screen view.
+- **The navigation side panel is always shown,** except in the Studio, the sampler and the sound browser, which use the full width (the user, 2026-12-24; see `themes.md`, "Screens without the sidebar").
 - **The oscilloscope band at the top stretches to the full width.**
 
 | Screen | Wide mode, first version |

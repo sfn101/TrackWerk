@@ -6,14 +6,14 @@
 
 namespace pt::ui::brand {
 
-// These are gesture diagrams, not fabricated output meters. Their changing phase is decorative;
+// These are gesture diagrams, not fabricated output meters, and they stand still;
 // only the separate output scope and sequencer cursor use engine readback. Integer geometry,
 // fixed-size loops and a stack clip keep the renderer allocation-free and independent of DSP.
 inline void punch_gesture(Canvas& canvas,int bank,int id,int x,int y,int width,int height,
-                          int phaseMs,bool held,Argb ink) {
+                          bool held,Argb ink) {
     if(width<4||height<4)return;
     Canvas::ClipScope clip(canvas,x,y,width,height);
-    const int tick=held?std::clamp(phaseMs,0,999)*32/1000:0;
+    constexpr int tick=0;   // the phase the diagrams are drawn at
     const Argb dim=with_alpha(ink,.22f),middle=with_alpha(ink,.54f),ghost=with_alpha(ink,.10f);
     const auto px=[&](int a){return x+a*(width-1)/96;};
     const auto py=[&](int a){return y+a*(height-1)/24;};

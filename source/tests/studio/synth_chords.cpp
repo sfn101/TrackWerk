@@ -260,6 +260,20 @@ void slides(const char* name) {
     std::snprintf(text, sizeof text, "%s: LEG slides the chord onto the new one (old %.4f, new %.4f)", name, kept, came);
     check(came > 4 * kept && came > 0, text);
 }
+// ARC right of the CHD strums it: 15 tics (.3125 s) between notes, bottom to top. A chord engine sounds whole.
+void strums() {
+    const auto x = render({preset_code(model_named("DCO POLY"), 0), {0, 4, 7}, 0, 0x0F, true}, 1.2f);
+    root = 220;
+    const auto level = [&](double from, double to, int n) { return at(x.data() + size_t(from * kRate), size_t((to - from) * kRate), n); };
+    const double early = std::max(level(.05, .3, 4), level(.05, .3, 7)) / level(.05, .3, 0);
+    const double third = level(.36, .61, 4), fifth = level(.36, .61, 7);
+    const double all = std::min({level(.7, 1.2, 0), level(.7, 1.2, 4), level(.7, 1.2, 7)});
+    char text[160];
+    std::snprintf(text, sizeof text, "DCO POLY: ARC strums root, third, fifth (early %.3f, third %.4f, fifth %.4f, all %.4f)", early, third, fifth, all);
+    check(early < .1 && third > 4 * fifth && all > .25 * third, text);
+    const int machine = preset_code(model_named("P STRING MACHINE"), 0);
+    check(render({machine, {0, 4, 7}, 0, 0x0F, true}, .8f) == render({machine, {0, 4, 7}, 0, -1, true}, .8f), "P STRING MACHINE: one engine plays the chord whole, ARC or not");
+}
 // A chord command put in on PHRASE (`table`: on a table) with instrument 0 playing `model`; does it ask for POLY?
 // The box is answered with `yes`; the row must end as that answer says.
 void asks(const char* model, bool wanted, bool yes, bool table = false) {
@@ -337,6 +351,7 @@ int main(int argc, char** argv) {
                              "P VIRTUAL ANALOG", "R MODAL", "E MALLET PLATE", "JUNO-60"})
         voices(name);
     for (const char* name : {"DCO POLY", "P STRING MACHINE"}) slides(name);
+    strums();
     check(synth_chord_way(preset_code(model_named("ACID BOX"), 0), default_synth_params()) == ChordWay::Mono, "ACID BOX stays mono");
     asks("DCO POLY", true, true);
     asks("DCO POLY", true, false);

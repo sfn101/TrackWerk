@@ -75,7 +75,7 @@ public:
     // A model/preset change with its own parameters. The parameters are published first and tagged
     // with `code`; until the voice sees that code it keeps the parameters it has, so neither model
     // ever reads the other's values (a Plaits Decay as a Braids Bit depth).
-    bool setLiveStudioSynth(int sampleId,int code,const studio::SynthParams& params);
+    bool setLiveStudioSynth(int sampleId,int code,const studio::SynthParams& params,bool glide=false);
     // FM SYSEX's voice for this slot (128 packed bytes, studio/fm_sysex.h), or nullptr to clear it and
     // play the built-in banks. Published with the slot's row, so a voice of the callback never pairs
     // it with another model's parameters.
@@ -386,6 +386,10 @@ public:
         int64_t lateBlocks = 0;
     };
     BlockTiming getBlockTiming() const;
+    // The next live block fades in over kSoftCutFrames from silence (after the limiter; renders never do). processLiveBlock
+    // calls it itself when a block ran late; a backend that learns of a dropout some other way may call it from any thread.
+    static constexpr int kSoftCutFrames = 64;
+    void noteLateBlock() { softCutPending.store(true, std::memory_order_relaxed); }
     // Where that time goes, per lane: 0…7 the song tracks' voices, 8 the preview lane, 9 the buses and
     // master (sends, returns, Studio rack, master EQ, limiter). Same unit as meanLoad, live blocks only,
     // published with it once a second. The rest of the callback (events, scopes) is not attributed.
@@ -1124,7 +1128,7 @@ private:
     // current source never describes it (loadSampleFromWavFile in the same slot before a sync).
     // fmVoice: FM SYSEX's own voice (fm_sysex.h), travelling with the model and parameters it belongs to.
     struct StudioSynthRow {
-        studio::SynthParams params; int code; uint32_t gen;
+        studio::SynthParams params; int code; uint32_t gen; bool glide = false;   // glide: the UI moved a knob (Synth::update)
         studio::fm_sysex::PackedVoice fmVoice{}; bool fmVoiceSet = false;
         uint8_t ext[studio::kSynthExtMax]{}; bool extSet = false;   // big synths (big_synth.h)
         uint8_t lyric[studio::sing::kPackedSize]{}; bool lyricSet = false;
@@ -1240,6 +1244,8 @@ private:
     int     timingWorst  = 0;    // audio thread only
     std::atomic<int> timingPubFrames{0}, timingPubRate{0}, timingPubMean{0}, timingPubWorst{0};
     std::atomic<int64_t> timingLateBlocks{0};
+    std::atomic<bool> softCutPending{false};
+    int softCutPos = kSoftCutFrames;   // audio thread only: frames of the fade-in already played
     int64_t laneBusyNs[kLoadLanes] = {};               // audio thread only
     std::atomic<int> lanePubLoad[kLoadLanes] = {};
     std::atomic<int> performFilter{128};

@@ -4,17 +4,22 @@
 #include <algorithm>
 
 #include "ui/helpers.h"
+#include "ui/style.h"
 #include "ui/input_config.h"   // abxy_name
 
 namespace pt::ui {
 
 namespace {
 
-constexpr int NAME_X     = 10;   // the row label
-constexpr int VAL1_X     = 190;  // the primary value
-constexpr int SUBLABEL_X = 355;  // the secondary column's own label (STR / VOL / POW)
-constexpr int VAL2_X     = 408;  // the secondary value
-
+// The grid (ui/style.h): the row label, the value, the second value's own label (STR / VOL / POW) and
+// the second value. The longest label has 10 letters.
+constexpr int NAME_X     = style::col_x(0, 0);
+constexpr int VAL1_X     = style::col_x(0, 11);
+constexpr int SKIN_X     = style::col_x(0, 22);   // after FULLSCREEN
+constexpr int SUBLABEL_X = style::col_x(0, 20);
+constexpr int VAL2_X     = style::col_x(0, 24);
+constexpr int VALUE_COLS = 17;                    // from the value to the panel's edge
+constexpr int PANEL_W    = 499;
 
 }  // namespace
 
@@ -30,11 +35,9 @@ const std::vector<std::string>& SettingsModule::visualizer_names() {
 
 void SettingsModule::draw(Canvas& c, int x, int y, const SettingsState& s) const {
     const Theme&          t = s.theme;
-    const SettingsValues& v = s.values;
 
     c.surface_rect(x, y, WIDTH, HEIGHT, t.background);
-    c.panel_rect(x, y, WIDTH, ROW_HEIGHT + 3, t.rowEvery4th,
-                 with_alpha(t.textParam, .18f), 4);
+    style::title_ground(c, x, y, WIDTH, t);
 
     const int labelX = x + NAME_X;
     const int val1X  = x + VAL1_X;
@@ -45,15 +48,14 @@ void SettingsModule::draw(Canvas& c, int x, int y, const SettingsState& s) const
     // The running build, right-aligned: what a bug report asks for.
     if (!s.appVersion.empty()) {
         const std::string version = "V" + s.appVersion;
-        c.draw_text(version, x + WIDTH - NAME_X - Canvas::text_width(version, CHAR_SPACING, FONT_SCALE),
+        c.draw_text(version, x + PANEL_W - NAME_X - Canvas::text_width(version, CHAR_SPACING, FONT_SCALE),
                     y + TEXT_PADDING, t.textEmpty, CHAR_SPACING, FONT_SCALE);
     }
 
-    const int firstRowY = y + TEXT_PADDING + ROW_HEIGHT + 14;
+    const int firstRowY = y + style::BODY_TOP;
 
-    // ── Scroll ───────────────────────────────────────────────────────────────────────────────────
-    // ── Scroll: only debug builds overflow; derived from the cursor row each frame ───────────────
-    const int viewportH = HEIGHT - (firstRowY - y);
+    // ── Scroll: whole rows, derived from the cursor row each frame; the status line stays clear ──
+    const int viewportH = style::STATUS_TOP - style::BODY_TOP;
     const int contentH  = settings_content_height(s.caps, ROW_HEIGHT);
     const int maxScroll = std::max(0, contentH - viewportH);
     const int cursorTop =
@@ -68,143 +70,104 @@ void SettingsModule::draw(Canvas& c, int x, int y, const SettingsState& s) const
         return on_row(row) && s.cursorColumn == column;
     };
 
-    const auto param_row = [&](SettingsRow row, const char* name, const std::string& value) {
-        if (!settings_row_visible(row, s.caps)) return;
-        const int ry = rowY(row);
-        c.draw_text(name, labelX, ry + TEXT_PADDING,
-                    on_row(row) ? cursor_mark_ink(t) : t.textParam, CHAR_SPACING, FONT_SCALE);
-        draw_cursor_cell(c, value, val1X, ry + TEXT_PADDING, on_cell(row, 1), t.textValue, t);
-    };
-
-    // The second value behind its own little label (STR / VOL / POW).
-    const auto dual_row = [&](SettingsRow row, const char* name, const std::string& value1,
-                              const char* sublabel, const std::string& value2) {
-        if (!settings_row_visible(row, s.caps)) return;
-        const int ry = rowY(row);
-        c.draw_text(name, labelX, ry + TEXT_PADDING,
-                    on_row(row) ? cursor_mark_ink(t) : t.textParam, CHAR_SPACING, FONT_SCALE);
-        draw_cursor_cell(c, value1, val1X, ry + TEXT_PADDING, on_cell(row, 1), t.textValue, t);
-        c.draw_text(sublabel, subX, ry + TEXT_PADDING, t.textParam, CHAR_SPACING, FONT_SCALE);
-        draw_cursor_cell(c, value2, val2X, ry + TEXT_PADDING, on_cell(row, 2), t.textValue, t);
-    };
-
-    const auto on_off = [](bool b) { return std::string(b ? "ON" : "OFF"); };
-
     // Every row is drawn through `rowY`; clipped to the viewport.
     const Canvas::ClipScope rowsClip(c, x, firstRowY, WIDTH, viewportH);
 
-    // ── LAYOUT, and its skin column when the layout is skinned ───────────────────────────────────
-    if (v.skinCount > 0) {
-        dual_row(SettingsRow::LAYOUT, "LAYOUT", s.layoutText, "", s.skinText);
-    } else {
-        param_row(SettingsRow::LAYOUT, "LAYOUT", s.layoutText);
-    }
+    for (const SettingsRow row : SETTINGS_DISPLAY_ORDER) {
+        if (const char* name = settings_section(row))
+            style::section(c, labelX, rowY(row) - ROW_HEIGHT, x + PANEL_W, name, t);
+        if (!settings_row_visible(row, s.caps)) continue;
 
-    // "SHARP (USING BILINEAR)" does not fit the value column.
-    {
-        static const char* const names[] = {"AUTO", "ALWAYS", "OFF"};
-        param_row(SettingsRow::TOUCH_BTNS, "TOUCH BTNS", names[clamp(v.touchButtons, 0, 2)]);
-    }
-
-    param_row(SettingsRow::SCALING, "SCALING",
-              v.scaling == SCALING_INT        ? "INT"
-              : v.scaling == SCALING_BILINEAR ? "BILINEAR"
-              : s.scalingFallback             ? "SHARP (BILINEAR)"
-                                              : "SHARP");
-
-    // The canvas is sized at startup: a choice that differs from the running one waits for a restart.
-    const bool wideNow = DESIGN_W == DESIGN_W_WIDE;
-    param_row(SettingsRow::SCREEN, "SCREEN",
-              v.wideScreen != wideNow ? "RESTART TO APPLY" : v.wideScreen ? "16:9" : "4:3");
-
-    dual_row(SettingsRow::OVERLAY, "OVERLAY", s.overlayText, "STR", hex2(v.overlayStrength));
-
-    // An OS driver name: 18 characters to the panel edge.
-    param_row(SettingsRow::AUDIO_OUT, "AUDIO OUT",
-              Canvas::clip_text(s.audioOutText, (WIDTH - VAL1_X - NAME_X) / CHAR_W));
-    // Information only: the value stays faded. The cursor may land on it, for its SELECT help.
-    if (settings_row_visible(SettingsRow::LATENCY, s.caps)) {
-        const int ry = rowY(SettingsRow::LATENCY);
-        c.draw_text("LATENCY", labelX, ry + TEXT_PADDING,
-                    on_row(SettingsRow::LATENCY) ? cursor_mark_ink(t) : t.textEmpty, CHAR_SPACING, FONT_SCALE);
-        draw_cursor_cell(c, s.latencyText, val1X, ry + TEXT_PADDING, on_cell(SettingsRow::LATENCY, 1),
-                         t.textEmpty, t);
-    }
-
-    param_row(SettingsRow::INTERP_DEF, "INTERP DEF", interp_name(v.interpDefault));
-    param_row(SettingsRow::INTERP_LIM, "INTERP MAX", interp_name(v.interpLimit));
-    param_row(SettingsRow::VOICE_MODE, "VOICE MODE", v.voiceMode ? "POLY" : "MONO");
-
-    dual_row(SettingsRow::BTN_SOUND, "BTN SOUND", on_off(v.buttonSoundEnabled),
-             "VOL", hex2(v.buttonSoundVolume));
-    // POW is LO/HI: the target ROMs have only EFFECT_TICK and EFFECT_CLICK (LO < 128 ≤ HI).
-    dual_row(SettingsRow::BTN_VIBRO, "BTN VIBRO", on_off(v.buttonVibroEnabled),
-             "POW", std::string(v.vibroPower >= 128 ? "HI" : "LO"));
-
-    // The face-button swap; input_config.h names it, as config.json does.
-    param_row(SettingsRow::ABXY, "ABXY",
-              abxy_name(static_cast<AbxyLayout>(clamp(v.abxyIndex, 0, 2))));
-
-    dual_row(SettingsRow::METRONOME, "METRONOME", on_off(v.metronomeEnabled),
-             "VOL", hex2(v.metronomeVolume));
-
-    param_row(SettingsRow::KB_INSERT, "KB INSERT", v.insertBefore ? "BEFORE" : "AFTER");
-    param_row(SettingsRow::CURSOR,    "CURSOR",    v.cursorRemember ? "REMEMBER" : "REFRESH");
-    param_row(SettingsRow::NAV,       "NAV",       v.navSongRelative ? "SONG" : "POOL");
-    param_row(SettingsRow::NOTE_PREV, "NOTE PREV", on_off(v.notePreviewEnabled));
-
-    {
-        const std::vector<std::string>& names = visualizer_names();
-        const int index = clamp(static_cast<int>(t.visualizerType), 0,
-                                static_cast<int>(names.size()) - 1);
-        param_row(SettingsRow::VISUALIZER, "VISUALIZER", names[static_cast<size_t>(index)]);
-    }
-
-    {
-        static constexpr const char* HELP_NAMES[3] = {"NO HINT", "QUICK", "DETAIL"};
-        param_row(SettingsRow::HELP, "HELP", HELP_NAMES[clamp(v.helpMode, 0, 2)]);
-    }
-    param_row(SettingsRow::KEY_BAR, "KEY BAR", on_off(v.keyBar));
-
-    // THEME: the name and a ">" (A opens the editor). ⚠️ The name is clipped two glyphs short so a
-    // long name cannot push the ">" out.
-    {
-        constexpr int VALUE_COLS = (WIDTH - 10 - VAL1_X) / CHAR_W;
-        param_row(SettingsRow::APPEARANCE, "APPEARANCE", "PALETTE / FONT >");
-        // "THEME COLORS" (12 letters) ran into its value; the row is the theme.
-        param_row(SettingsRow::THEME, "THEME",
-                  Canvas::clip_text(s.themeName, VALUE_COLS - 2) + " >");
-    }
-
-    // EXTRA SYNTHS: how many are added. The value sits one glyph right, clear of the 12-letter name.
-    if (settings_row_visible(SettingsRow::EXTRA_SYNTHS, s.caps)) {
-        const SettingsRow row = SettingsRow::EXTRA_SYNTHS;
+        const SettingsRowText text = settings_row_text(row, s);
         const int ry = rowY(row) + TEXT_PADDING;
-        c.draw_text("EXTRA SYNTHS", labelX, ry, on_row(row) ? cursor_mark_ink(t) : t.textParam, CHAR_SPACING,
-                    FONT_SCALE);
-        draw_cursor_cell(c, std::to_string(v.extraSynths.size()) + " ADDED >", val1X + 2 * CHAR_W, ry, on_row(row),
-                         t.textValue, t);
-    }
-
-    // TEMPLATE: a button row, two options, no value.
-    if (settings_row_visible(SettingsRow::TEMPLATE, s.caps)) {
-        const SettingsRow row = SettingsRow::TEMPLATE;
-        const int ry = rowY(row);
-        c.draw_text("TEMPLATE", labelX, ry + TEXT_PADDING,
-                    on_row(row) ? cursor_mark_ink(t) : t.textParam, CHAR_SPACING, FONT_SCALE);
-        const char* options[2] = {"SAVE", "CLEAR"};
-        for (int i = 0; i < 2; ++i) {
-            draw_cursor_cell(c, options[i], val1X + i * 80, ry + TEXT_PADDING,
-                             on_cell(row, i + 1), t.textValue, t);
+        // LATENCY is information only: it stays faded. The cursor may land on it, for its SELECT help.
+        const bool info = row == SettingsRow::LATENCY;
+        c.draw_text(text.label, labelX, ry, on_row(row) ? cursor_mark_ink(t) : info ? t.textEmpty : t.textParam,
+                    CHAR_SPACING, FONT_SCALE);
+        // A long name walks while the cursor is on it.
+        const auto long_value = [&](int cells) {
+            return on_row(row) ? c.marquee(text.value, cells) : Canvas::clip_text(text.value, cells);
+        };
+        switch (row) {
+            case SettingsRow::APPEARANCE: style::action(c, text.value, val1X, rowY(row), on_cell(row, 1), t); break;
+            case SettingsRow::THEME: style::action(c, long_value(VALUE_COLS - 1), val1X, rowY(row), on_cell(row, 1), t); break;
+            case SettingsRow::TEMPLATE:   // two buttons, no value
+                style::action(c, text.value, val1X, rowY(row), on_cell(row, 1), t);
+                style::action(c, text.value2, val1X + 6 * CHAR_W, rowY(row), on_cell(row, 2), t);
+                break;
+            case SettingsRow::EXTRA_SYNTHS:   // one glyph right, clear of the 12-letter name
+                draw_cursor_cell(c, text.value, val1X + 2 * CHAR_W, ry, on_row(row), t.textValue, t);
+                break;
+            default:
+                draw_cursor_cell(c, row == SettingsRow::AUDIO_OUT ? long_value(VALUE_COLS) : text.value, val1X, ry,
+                                 on_cell(row, 1), info ? t.textEmpty : t.textValue, t);
+                if (text.value2.empty()) break;
+                if (*text.sub) c.draw_text(text.sub, subX, ry, t.textParam, CHAR_SPACING, FONT_SCALE);
+                draw_cursor_cell(c, text.value2, row == SettingsRow::LAYOUT ? x + SKIN_X : val2X, ry, on_cell(row, 2),
+                                 t.textValue, t);
         }
     }
+}
 
-    param_row(SettingsRow::RESUME, "RESUME", v.autosaveResumeAuto ? "AUTO" : "ASK");
-
-    param_row(SettingsRow::TRACE, "TRACE", on_off(v.traceEnabled));
-
-    // FOLDER = REMEMBER / REFRESH, placed by its own offset.
-    param_row(SettingsRow::FOLDER, "FOLDER", v.rememberFolder ? "REMEMBER" : "REFRESH");
+SettingsRowText settings_row_text(SettingsRow row, const SettingsState& s) {
+    const SettingsValues& v = s.values;
+    const auto on_off = [](bool b) { return std::string(b ? "ON" : "OFF"); };
+    switch (row) {
+        // The skin column only when the layout is skinned.
+        case SettingsRow::LAYOUT: return {"LAYOUT", s.layoutText, "", v.skinCount > 0 ? s.skinText : ""};
+        case SettingsRow::TOUCH_BTNS: {
+            static const char* const names[] = {"AUTO", "ALWAYS", "OFF"};
+            return {"TOUCH BTNS", names[clamp(v.touchButtons, 0, 2)]};
+        }
+        // "SHARP (USING BILINEAR)" does not fit the value column.
+        case SettingsRow::SCALING:
+            return {"SCALING", v.scaling == SCALING_INT        ? "INT"
+                               : v.scaling == SCALING_BILINEAR ? "BILINEAR"
+                               : s.scalingFallback             ? "SHARP (BILINEAR)"
+                                                               : "SHARP"};
+        // The canvas is sized at startup: a choice that differs from the running one waits for a restart.
+        case SettingsRow::SCREEN:
+            return {"SCREEN", v.wideScreen != (DESIGN_W == DESIGN_W_WIDE) ? "RESTART TO APPLY" : v.wideScreen ? "16:9" : "4:3"};
+        case SettingsRow::OVERLAY:    return {"OVERLAY", s.overlayText, "STR", hex2(v.overlayStrength)};
+        case SettingsRow::AUDIO_OUT:  return {"AUDIO OUT", s.audioOutText};
+        case SettingsRow::LATENCY:    return {"LATENCY", s.latencyText};
+        case SettingsRow::INTERP_DEF: return {"INTERP DEF", interp_name(v.interpDefault)};
+        case SettingsRow::INTERP_LIM: return {"INTERP MAX", interp_name(v.interpLimit)};
+        case SettingsRow::VOICE_MODE: return {"VOICE MODE", v.voiceMode ? "POLY" : "MONO"};
+        case SettingsRow::BTN_SOUND:  return {"BTN SOUND", on_off(v.buttonSoundEnabled), "VOL", hex2(v.buttonSoundVolume)};
+        // POW is LO/HI: the target ROMs have only EFFECT_TICK and EFFECT_CLICK (LO < 128 ≤ HI).
+        case SettingsRow::BTN_VIBRO:  return {"BTN VIBRO", on_off(v.buttonVibroEnabled), "POW", v.vibroPower >= 128 ? "HI" : "LO"};
+        // The face-button swap; input_config.h names it, as config.json does.
+        case SettingsRow::ABXY:       return {"ABXY", abxy_name(static_cast<AbxyLayout>(clamp(v.abxyIndex, 0, 2)))};
+        case SettingsRow::METRONOME:  return {"METRONOME", on_off(v.metronomeEnabled), "VOL", hex2(v.metronomeVolume)};
+        case SettingsRow::KB_INSERT:  return {"KB INSERT", v.insertBefore ? "BEFORE" : "AFTER"};
+        case SettingsRow::CURSOR:     return {"CURSOR", v.cursorRemember ? "REMEMBER" : "REFRESH"};
+        case SettingsRow::NAV:        return {"NAV", v.navSongRelative ? "SONG" : "POOL"};
+        case SettingsRow::NOTE_PREV:  return {"NOTE PREV", on_off(v.notePreviewEnabled)};
+        case SettingsRow::VISUALIZER: {
+            const std::vector<std::string>& names = SettingsModule::visualizer_names();
+            return {"VISUALIZER", names[static_cast<size_t>(clamp(static_cast<int>(s.theme.visualizerType), 0,
+                                                                  static_cast<int>(names.size()) - 1))]};
+        }
+        case SettingsRow::HELP: {
+            static constexpr const char* HELP_NAMES[3] = {"NO HINT", "QUICK", "DETAIL"};
+            return {"HELP", HELP_NAMES[clamp(v.helpMode, 0, 2)]};
+        }
+        case SettingsRow::KEY_BAR:    return {"KEY BAR", on_off(v.keyBar)};
+        case SettingsRow::APPEARANCE: return {"APPEARANCE", "PALETTE / FONT"};
+        // "THEME COLORS" (12 letters) ran into its value; the row is the theme.
+        case SettingsRow::THEME:      return {"THEME", s.themeName};
+        case SettingsRow::MOTION: {
+            static constexpr const char* MOTION_NAMES[3] = {"OFF", "CALM", "SHOW"};
+            return {"MOTION", MOTION_NAMES[clamp(v.motion, 0, 2)]};
+        }
+        case SettingsRow::EXTRA_SYNTHS: return {"EXTRA SYNTHS", std::to_string(v.extraSynths.size()) + " ADDED >"};
+        case SettingsRow::TEMPLATE:   return {"TEMPLATE", "SAVE", "", "CLEAR"};
+        case SettingsRow::RESUME:     return {"RESUME", v.autosaveResumeAuto ? "AUTO" : "ASK"};
+        case SettingsRow::TRACE:      return {"TRACE", on_off(v.traceEnabled)};
+        case SettingsRow::FOLDER:     return {"FOLDER", v.rememberFolder ? "REMEMBER" : "REFRESH"};
+    }
+    return {};
 }
 
 // ─── Cursor ──────────────────────────────────────────────────────────────────────────────────────
@@ -268,6 +231,7 @@ CursorContext SettingsModule::cursor_context(const SettingsState& s) const {
         case SettingsRow::INTERP_LIM: return cc::enum_cycle(v.interpLimit, INTERP_MODE_COUNT);
         case SettingsRow::VOICE_MODE: return cc::enum_cycle(v.voiceMode, 2);
         case SettingsRow::KEY_BAR:    return cc::toggle_binary(v.keyBar);
+        case SettingsRow::MOTION:     return cc::enum_cycle(v.motion, 3);
 
         // A opens the theme editor.
         case SettingsRow::APPEARANCE: return cc::read_only();
@@ -348,6 +312,7 @@ SettingsInputResult SettingsModule::handle_input(SettingsValues& v, Theme& theme
                 static_cast<VisualizerType>(index_in(static_cast<int>(visualizer_names().size())));
             break;
 
+        case SettingsRow::MOTION: v.motion = clamp(value, 0, 2); break;
         case SettingsRow::HELP: v.helpMode = clamp(value, 0, 2); break;
         case SettingsRow::INTERP_DEF: v.interpDefault = clamp(value, 0, INTERP_MODE_COUNT - 1); break;
         case SettingsRow::INTERP_LIM: v.interpLimit   = clamp(value, 0, INTERP_MODE_COUNT - 1); break;

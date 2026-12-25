@@ -187,7 +187,7 @@ A + LEFT/RIGHT on the VI screen, which shows the same style across the whole mai
 | RIDGE | The waveform as stacked lines receding into the distance |
 
 COPPR to RIDGE are demo effects in your theme's colours. They move while a song plays and hold still
-when it stops (or with Appearance → Motion off). They follow the song smoothly: they move faster as it
+when it stops (or with SETTINGS → MOTION on OFF). They follow the song smoothly: they move faster as it
 gets louder and surge on each hit, measured against the song's own loudness, so a quiet track moves
 them as much as a loud one. All of them are light, but on a slow handheld SCOPE
 or FLAT leaves the most room for the audio.
@@ -205,7 +205,7 @@ shows; nothing in it is edited. From top to bottom:
 │ 2  ---      │  While playing, a row's left edge takes the colour of its
 │ …           │  instrument, and the row flashes on every new note.
 │ 8  ---      │
-│ [logo] ▪▪▫  │  some scenes only: a decoration that moves in time while playing
+│ ▪▪▫         │  some scenes only: a decoration, moving in time with SETTINGS > MOTION on SHOW
 │  S C P I T  │  the navigation map: where you are, and where R + D-pad goes
 └─────────────┘
 ```
@@ -217,10 +217,49 @@ and your current column are drawn; on arrival the screen's full name shows for a
 
 **Status line** — brief messages (e.g., `SAVED`, `RESAMPLED TO INST 0C`) that auto-dismiss after a few seconds.
 
+### How screens are laid out
+
+Every screen is built from the same few parts:
+
+- **Title** — the band at the top: the screen's name, then what it is about (`INSTRUMENT 00`). Its second
+  part is always in the same place, so you can read where you are at a glance.
+- **Tabs** — on screens with several pages, one row of names under the title. The current one is underlined.
+- **Sections** — a small name with a line after it (`SHAPE`, `SEND`) starts a group of rows. The cursor skips it.
+- **Rows** — a name on the left, its value beside it. A word followed by a dim **>** does something, or opens
+  something, when you press **A**.
+- **Status line** — the last line of the editor: messages, and on the right what is selected or copied.
+- **Key bar** — the foot of the screen: the button combinations this screen adds (SETTINGS > KEY BAR).
+
+The colours mean the same everywhere: the accent is the cursor, white is a value you can change, grey is a
+name or an empty cell, and red is clipping or something that destroys work.
+
+#### The LINE theme
+
+LINE draws text on a bare ground, with no boxes. What is where:
+
+- **Title** — the screen, then the track you came from (`T3`) in its colour. On SONG the song's name stands there.
+- **Sidebar** — the tempo, then the tracks: each number in its track's colour, with the note it is playing
+  (`---` is silent, a dim number is muted). Under them **S C P I M** for SONG, CHAIN, PHRASE, INSTRUMENT and MIXER; the
+  one you are on is underlined.
+- **SONG** — every playing cell has a bar under it. The small tab (`10` with an arrow) says which row comes next when you
+  move on. In 16:9 the chain under the cursor is shown beside the grid.
+- **CHAIN** — a bar beside each row shows its transpose: to the right is up, to the left is down. The phrase under the
+  cursor is shown at the right (in 16:9 with its effects).
+- **PHRASE** — an effect is its name, small and in the track's colour, then its value. A volume or instrument that
+  repeats the one above is grey. The playing row's number is a light block.
+- **INSTRUMENT** — the settings in columns, with a thin line under a value that shows how far it is turned. Each modulation
+  slot is one row.
+- **TABLE** — like PHRASE; a mark at the left shows which row each playing track is on.
+- **MIXER** — each channel's level is a bar in its track's colour, its number under it.
+- **Studio, Synth page** — see "Synth page in the new look" in the Studio appendix.
+- A panel marked **VIEW** is for reading; the cursor does not go there.
+
 Some screens (SAMPLE EDITOR, EQ EDITOR, THEME EDITOR) open as full-screen overlays that temporarily replace the main layout.
 
 > [!TIP]
 > If you're on a low-power device and notice audio hiccups, switch the visualizer to **FLAT** — it disables the real-time waveform rendering and frees up CPU for the audio engine.
+
+When a device is overloaded and one audio block comes late, the next one fades in over about a millisecond: you hear a short dip instead of a click. Synth knobs, macros and the XY pad glide to a new value over 10 ms when you move them by hand; values from a song or a preset still jump.
 
 ---
 
@@ -262,7 +301,8 @@ The navigation map always shows where you are.
 | REVERB / DELAY | INSTRUMENT / INST.POOL / MIXER → cursor on a REV or DEL cell → **A**. The same cells as that section of EFFECTS. Close with **B**. |
 | TIMESTRETCH | SAMPLE EDITOR → FX page → EFFECT set to SYNC → cursor on **TSTRETCH** → **A**. Close with **B**. |
 | SETTINGS | PROJECT screen → cursor on SETTINGS row → A |
-| THEME EDITOR | SETTINGS screen → cursor on THEME row → A |
+| Theme picker | SETTINGS screen → cursor on THEME row → A |
+| THEME EDITOR | Theme picker → EARLIER THEMES → A |
 
 > [!NOTE]
 > **A opens, B goes back.** On cells that lead to another screen, a quick **tap of A** opens it (the
@@ -614,6 +654,9 @@ When played, the chain loops from slot 00 after the last filled slot.
 **SELECT + LEFT/RIGHT** changes the strip at the top from the oscilloscope to the chain's melody: the notes of
 all its phrases side by side, each shifted by its row's **TSP**. The cursor's row is marked, and the playhead
 moves over it.
+
+In the LINE theme the melody comes first, and only that of the phrase under the cursor, shifted by its row's
+**TSP**; an empty row leaves the strip empty. **SELECT + LEFT/RIGHT** changes it to the oscilloscope.
 
 ### Controls
 
@@ -1687,6 +1730,8 @@ Under the tracks:
 - **EQ** — the master EQ slot; press A to open the EQ EDITOR
 - **OTT** / **DUST** — depth of the master bus effect chosen on the EFFECTS screen
 - **LIM** — how hard the mix is pushed into the final limiter (`00` = no push)
+- **OUTPUT MAX** — the loudest moment since it was cleared: left, right, what reached the limiter, and the
+  headroom left under it. Press **A** on MIX to clear it.
 
 The master volume is applied to everything — the eight tracks **and** the reverb and delay
 returns — so pulling MIX down takes the tails with it.
@@ -1936,11 +1981,14 @@ this panel is how you export one of them without the others.
 
 The SETTINGS screen is opened from the PROJECT screen (cursor on SETTINGS row, press A). Press **B** to return to PROJECT.
 
+The rows stand in six sections: SCREEN, SOUND, EDITING, LOOK, FILES and HELP. A name too long for its row
+(a sound driver, a theme) scrolls while the cursor is on it, unless MOTION is OFF.
+
 All value rows are edited with **A + D-pad**. A single **A** press is reserved for the four action rows: APPEARANCE (opens the Appearance page), THEME (opens the editor), EXTRA SYNTHS (opens the list) and TEMPLATE (SAVE / CLEAR).
 
 | Setting | Options | Description |
 |---|---|---|
-| LAYOUT | PORTRAIT (+ SKIN) | On a touchscreen device the app lays itself out as the portrait device skin, and the row's real control is the **SKIN** column beside it: **NORM** (beige casing, dark labels), **DARK** (slate casing, white labels) or **TRNS** (no casing at all — see-through keys and labels drawn in your theme's colours, with the tracker across the full width of the screen). PocketTracker picks portrait, landscape or fullscreen for you from the screen shape and from whether it finds physical buttons; a mode column appears only on a device that has both a touchscreen and a controller (see below). |
+| LAYOUT | PORTRAIT (+ SKIN) | On a touchscreen device the app lays itself out as the portrait device skin, and the row's real control is the **SKIN** column beside it: **NORM** (beige casing, dark labels), **DARK** (slate casing, white labels) or **TRNS** (no casing at all — see-through keys and labels drawn in your theme's colours, with the tracker across the full width of the screen). SKIN works in the CLASSIC look; a theme such as LINE colours the buttons itself. PocketTracker picks portrait, landscape or fullscreen for you from the screen shape and from whether it finds physical buttons; a mode column appears only on a device that has both a touchscreen and a controller (see below). |
 | TOUCH BTNS | AUTO / ALWAYS / OFF | The on-screen buttons, on a touchscreen. **AUTO** shows them when no controller is connected (the default). **ALWAYS** shows them even with a controller, so you can use both together. **OFF** never shows them; a **two-finger tap** anywhere then shows them, and another hides them again. On a device with a controller, the LAYOUT row's PORTRAIT is the same as ALWAYS and FULL the same as AUTO. Touchscreens only. |
 | SCREEN | 4:3 / 16:9 | The picture's shape. **4:3** (the default) is the classic 640×480 picture. **16:9** fills a wide screen; see *Wide mode* below. The change applies the next time the app starts: until then the row shows `RESTART TO APPLY`. |
 | SCALING | INT / SHARP / BILINEAR | How the picture is enlarged to your screen, crispest to softest. **INT** enlarges by whole steps only: perfectly crisp, but on a screen that isn't a whole multiple of 640×480 (a 960×544 RG505, a 1280×720 handheld) it stays small with wide borders. **SHARP** (the default for new installs) fills the screen like BILINEAR and stays nearly as crisp as INT: it enlarges by a whole step first, then shrinks smoothly to fit. **BILINEAR** fills the screen but looks soft. If a device's graphics can't do SHARP, the row shows `SHARP (BILINEAR)` and the app uses BILINEAR. An older install keeps its choice: INT stays INT, BILINEAR stays BILINEAR. |
@@ -1960,7 +2008,8 @@ All value rows are edited with **A + D-pad**. A single **A** press is reserved f
 | VISUALIZER | SCOPE … RIDGE (23 styles) | Visualizer style for the top bar and the VI screen (see §3 for descriptions). |
 | HELP | NO HINT / QUICK / DETAIL | What a tap of **SELECT** shows: three lines in the visualizer strip (QUICK, and NO HINT, which also hides the SELECT HELP cue), or a full help screen (DETAIL) (see §5.2, *Help on SELECT*). |
 | APPEARANCE | PALETTE / FONT > | Press **A** to open the Appearance page. **B** returns to SETTINGS. |
-| THEME | theme name > | Shows the current theme name. Press A to open the THEME EDITOR. |
+| MOTION | OFF / CALM / SHOW | **OFF**: nothing moves but data (meters, scope, the playing row). **CALM** (default): short moves that show what changed: the cursor glides, a list slides, a new page is pushed in from the side you moved to. **SHOW**: also the Scene animations, the intro at start and the demo when the app is left alone. |
+| THEME | theme name > | Shows the theme and palette in use. Press A to open the theme picker (see [The theme picker](#the-theme-picker)). |
 | EXTRA SYNTHS | n ADDED > | Press **A** for the synths kept out of the Studio's picker, to add or remove them (see *Extra synths* in the Studio appendix). |
 | TEMPLATE | SAVE / CLEAR | SAVE stores the current project as a template for new projects. CLEAR removes the saved template. |
 | ABXY | AUTO / XBOX / NINTENDO | Which face button your controller has **printed** A. Appears only while a controller is attached. **AUTO** trusts the controller and is right for a handheld's built-in pad and for a real Switch pad. Use **NINTENDO** if A is the right-hand button but the app reads it as B - common with 8BitDo pads in XInput mode, which report themselves as Xbox controllers. **XBOX** = A is the bottom button. Keyboard keys are never affected. |
@@ -1978,7 +2027,48 @@ the on-screen buttons off. On a device that has both, the LAYOUT row offers **FU
 buttons) and **PORTRAIT** (keep them), so you can use the touchscreen and the controller together.
 BTN SOUND and BTN VIBRO appear only while the on-screen buttons are actually shown.
 
+### The theme picker
+
+**SETTINGS → THEME → A.** Six themes, each drawing every screen its own way: LINE, TILES, FIELD, POCKET, DESKTOP and
+TRANSIT. The six small pictures are your own song. The change shows at once: the screen is the preview.
+
+| Input | Action |
+|---|---|
+| D-pad on the pictures | Try a theme. DOWN goes on to the rows, UP goes to the last row |
+| UP/DOWN on the rows | Move between the rows |
+| LEFT/RIGHT on a row | Change its value |
+| A | Keep what you see. On COLOURS and EARLIER THEMES: open them |
+| B | Undo everything since you opened the picker |
+
+| Row | What it does |
+|---|---|
+| PALETTE | 35 sets of colours, one colour for each track. A palette brings its own font, and choosing one drops the font and colours you changed in this theme. |
+| FONT | The letters, with any palette. COMES WITH THE PALETTE uses the palette's own. |
+| SIDEBAR | The tempo and the tracks at the LEFT or the RIGHT. |
+| BACKGROUND | NONE or one of eight faint patterns on the bare background. It never runs behind a panel or a cell. |
+| COLOURS | The 13 colours one by one, as red, green and blue (00 to FF): **A + LEFT/RIGHT** by 1, **A + UP/DOWN** by 10 hex. RANDOM makes a new set that is always readable; SAVE and LOAD use `.ptt` files, those of earlier versions too. |
+| EARLIER THEMES | The looks from before these six, with their own THEME EDITOR (chapter 21). To come back, open THEME again and pick a picture. |
+
+Each theme remembers its own palette, font, side, background and colours. The song never changes with the look.
+
+#### What moves with the new themes
+
+- **Scroll tabs** - a small filled tab with a number and an arrow says that a list goes on that way, and which row comes
+  next. No tab, nothing more.
+- **SETTINGS, PROJECT and the file browser** keep the sidebar. The row under the cursor has a filled value; a message
+  stands on the bottom line.
+- **SAMPLE EDITOR** uses the full width. The slices' numbers stand over the wave, the one in hand filled. A bar under a
+  value shows where it is in its range. Zoomed in, the thin bar under the wave shows which part of the sample you see.
+- **The sound browser** (Studio, PRESET) uses the full width: the kinds at the left (LEFT/RIGHT), then each sound with its
+  star, its family and its type. Hold **L** to hear the sound under the cursor; its wave is drawn at the bottom.
+
+The help, the Studio's own pages and a few boxes (EQ, effect list, pool lists) keep the earlier look for now.
+
 ### Appearance and Scenes
+
+This page is for the earlier themes (SETTINGS → THEME → EARLIER THEMES). Of its choices only the typeface and Motion still
+show with one of the six new themes, and the typeface only on the screens that keep the earlier look.
+
 
 The Appearance page has four rows:
 
@@ -1987,7 +2077,7 @@ The Appearance page has four rows:
 | Design collection | **A** opens SCENE PRESETS: 40 complete looks (colours, material, lettering) in ten families of four: UNSCII, ASCII, DOS, TERM, ANSI, RASTER, INTRO, VECTOR, DAYLIGHT and HARDWARE. LEFT/RIGHT changes the family, UP/DOWN the look, **A** applies, **B** goes back. **A + LEFT/RIGHT** on this row steps through the built-in palettes instead. |
 | Material | The surface texture behind panels (18 choices). |
 | Typeface | The lettering of the grid, Studio, browser and sample editor: CLASSIC and 16 others. It does not change the palette. |
-| Motion | ON / OFF. ON animates the cursor, lists, tabs and the Studio pictures. OFF keeps the interface still; the playing row stays marked. |
+| Motion | OFF / CALM / SHOW, the same setting as SETTINGS → MOTION. |
 
 The DAYLIGHT family (NEWSPRINT, SUNNY LCD, WHITE PRINT, HIGH CONTRAST) has light backgrounds for a screen used outdoors. CORAL CONSOLE, CREAM KEYS and CORAL OLED are calm, warm dark themes with cream text and a coral accent; CORAL DAY is their light version. A design choice never changes the song. THEME still opens the THEME EDITOR for single colours.
 
@@ -2033,7 +2123,7 @@ that would configure nothing is not shown rather than shown and inert.
 
 ## 21. THEME EDITOR
 
-The THEME EDITOR lets you customize the entire color scheme of the app, or switch between built-in themes. Open it from SETTINGS → THEME row → press A.
+The THEME EDITOR lets you customize the entire color scheme of the app, or switch between built-in themes. It belongs to the earlier themes: open it from SETTINGS → THEME → EARLIER THEMES → A.
 
 Press **B** to close and return to SETTINGS. All color changes apply immediately so you can see them live.
 
@@ -3200,7 +3290,7 @@ sample — handy for grabbing a sound straight from a clip without a separate co
 ### Theme files
 
 - Format: `.ptt` (JSON color theme)
-- Saved/loaded from: SETTINGS → THEME → open THEME EDITOR → SAVE / LOAD
+- Saved/loaded from: SETTINGS → THEME → COLOURS → SAVE / LOAD, or the THEME EDITOR
 
 ### Studio folders
 
@@ -3348,7 +3438,7 @@ Swap `VTR` for `VMV` to fade the whole mix instead, or for `REV` to open a rever
 ### Customizing your theme
 
 1. Navigate to SETTINGS (PROJECT → SETTINGS row → A).
-2. Move to the THEME row and press **A** to open the THEME EDITOR.
+2. Move to the THEME row, press **A**, then **A** on EARLIER THEMES to open the THEME EDITOR.
 3. On row 0, use A+LEFT/RIGHT on the theme name to cycle through built-in themes (CLASSIC, AMBER, BLUE, MONO, BUBBLEGUM, BLUE OLED, AMBER OLED, CORAL CONSOLE, CREAM KEYS, CORAL OLED, CORAL DAY and the rest).
 4. Move down to any color row, then LEFT/RIGHT to select R/G/B, and A+LEFT/RIGHT to adjust.
 5. When you are happy with the look, move back to row 0, move RIGHT to SAVE, and press A.
@@ -3606,7 +3696,7 @@ exports and sample-editor saves keep their own folders.
 | SAMPLE EDITOR | INSTRUMENT → TYPE row → cursor on **EDIT >** → **A** |
 | EQ EDITOR | INSTRUMENT / INST.POOL / MIXER / EFFECTS → cursor on EQ → A; close with B |
 | SETTINGS | PROJECT → cursor on SETTINGS → A |
-| THEME EDITOR | SETTINGS → cursor on THEME → A |
+| THEME EDITOR | SETTINGS → THEME → EARLIER THEMES → A |
 
 ---
 
@@ -3951,6 +4041,28 @@ Studio is where sounds are made and shaped: synths, effects, the master stage, P
 - On the bottom row, RIGHT selects **A/B**. **A** stores the current sound as A; edit freely, then **A** on A/B swaps between your two versions while you listen. **A + UP** stores the current sound as a new A.
 - Pages: the macros, one or more Engine pages, Filter / Drive, Amplifier / Tune, ADSR envelope and XY pad. On the XY pad, hold **L** and use the D-pad to move the dot: X and Y are the first two macros.
 
+**Synth page in the new look.** In every look but the earlier one, the page has two views with the same settings.
+
+- **Simple** (it opens here): the three macros large, and under them FILTER, AMP (with its envelope) and XY PAD. At the
+  foot are the slot, the engine of a multi-engine synth, APPLY / LIVE, A/B and the output level. A small tab at the right
+  names the next page of large settings.
+- **Advanced** (**A** on `ADVANCED >`): one tab for each group of the synth's settings, with their waves and curves above.
+  The other Studio sections are out of reach until you go back.
+- An FM synth's operators are one tab, **OPS**: choose one, and its settings fill the page in its colour.
+
+| Key | Simple | Advanced |
+|---|---|---|
+| D-pad | Move to any setting, name or button | The same |
+| A + LEFT/RIGHT, A + UP/DOWN | Small steps, large steps | The same |
+| A + B | The sound's own value back | The same |
+| R + LEFT/RIGHT | Next page | Next tab |
+| B + LEFT/RIGHT | Next Studio section | Next operator, on the same setting |
+| B | Back to the tracker | Back to Simple, where you were |
+| Hold L | Hear the sound | The same |
+
+Without the shoulder keys: go **UP** from the settings to the operators' names, **UP** again to the tabs, **LEFT/RIGHT** to
+choose, **DOWN** to go back in.
+
 **Sound browser.** In the PRESET picker, LEFT/RIGHT moves along the tabs MODEL, FAV, RECENT, ALL, BASS, LEAD, KEYS, CHORD, PAD, TEXTURE, FX and DRUM. MODEL lists all the current model's sounds; the others list the factory instrument presets by type. UP/DOWN chooses a sound, **A + UP/DOWN** moves a page.
 
 | Key | Does |
@@ -3967,7 +4079,9 @@ RECENT holds the last 24 sounds used.
 
 **DX7 (Vintage Chips).** The DX7's own FM engine: msfa, the engine Dexed grew from, with the DX7's envelopes, keyboard scaling, pitch envelope and LFO. It takes FM SYSEX's place. The **Bank** row offers the DX7's eight factory banks, ROM1A to ROM4B, then the `.syx` files of the `SysEx/` folder; **Voice** picks one of the bank's 32 voices. A factory voice is built into the app; a voice from a file is copied into the song, as with FM SYSEX. The named sounds are all 256 factory voices, sixteen favourites first. **Brightness** turns the modulators up or down (up to about 12 dB), **Envelope** makes every envelope of the voice up to 16 times faster or slower, both as stored at their centre; **Velocity** is the key strength the voice answers (about 80 % is the DX7's neutral). The voice, the macros and the bank are read when a note starts, so a change is heard from the next note. The voice's envelopes hold their sustain for the whole note; the instrument's envelope shapes the release. The operators themselves (algorithm, frequencies, levels, envelopes) can't be edited yet: that comes with the Advanced Synth Studio.
 
-**PICO D5 and PICO M1 (your own ROMs).** Copies of the Roland D-50 and the Korg M1 that play only from your own ROM dumps, put in the `ROMS/D5/` and `ROMS/M1/` folders of TrackWerk's data folder. The Synth Lab's **LOAD ROMS** fills them on a PC; on a phone or handheld, copy the two folders over. TrackWerk reads them when it starts. Without them the synth is silent and SELECT's help says **NEEDS YOUR ROM FILES**. The first import installs what the synth needs to run; later imports only add to it, so the synth keeps working. Each SysEx dump is a **Bank**: A is the factory one (`PND50-00.syx` for the D-50, `M1preld.syx` for the M1), then B, C… up to P, in the order you added them. A new dump plays at once, without a restart; banks are never replaced or removed. **Patch** (D5, 64 per bank) and **Program** (M1, 100 per bank) show the number and the name as the hardware's display does: `11 Fantasia`, `00 Universe`. A song keeps its bank and sound; if that bank isn't loaded, it plays bank A. Sound and waveform cards (M1 PCM cards, D-50 PCM cards) are not read yet.
+**PICO D5 and PICO M1 (your own ROMs).** Copies of the Roland D-50 and the Korg M1 that play only from your own ROM dumps, put in the `ROMS/D5/` and `ROMS/M1/` folders of TrackWerk's data folder. The Synth Lab's **LOAD ROMS** fills them on a PC; on a phone or handheld, copy the two folders over. TrackWerk reads them when it starts. Without them the synth is silent and SELECT's help says **NEEDS YOUR ROM FILES**. The first import installs what the synth needs to run; later imports only add to it, so the synth keeps working. Each SysEx dump is a **Bank**: A is the factory one (`PND50-00.syx` for the D-50, `M1preld.syx` for the M1), then B, C… up to P, in the order you added them. The M1 takes ALL DATA dumps and dumps of its 100 programs alone, which use bank A's drum kits; the D-50 takes full banks and single patches. A new dump plays at once, without a restart; banks are never replaced or removed. **Patch** (D5, 64 per bank) and **Program** (M1, 100 per bank) show the number and the name as the hardware's display does: `11 Fantasia`, `00 Universe`. A song keeps its bank and sound; if that bank isn't loaded, it plays bank A. A **D-50 memory card** (M-256D, PN-D50) works too: give LOAD ROMS its raw 32 KB image, under any name, and its 64 patches become a bank. Patches that use reverb types 17 to 32 play the card's own reverbs. D-50 cards never held samples: every wave is in the D-50's own ROMs. A damaged or cut-short image is refused, and the ROMs list names it.
+
+**M1 sound cards.** PICO M1 also reads your own dumps of the M1's cards, from the same `ROMS/M1/` folder or through **LOAD ROMS**. TrackWerk knows them by their content, so any file name works. A **sound card** (MSC series, up to 1 MB) brings its own multisounds and drum sounds. A **program card** (MPC series, 32 KB) becomes a bank, like a SysEx dump. The M1 had one slot for sound cards; here each bank has its own. A bank plays with the card whose file has the same name, or else the same Korg number (`MPC-03` with `MSC-03`), or else with the first card you added. The bank's name shows the card when its programs use one: `B MPC-03 + MSC-03`. Without the card it behaves as the M1 does with an empty slot: a card multisound plays the internal one with the same number, and a card drum is silent. Those programs are marked **(no card)**. When you add the card, the next note plays it; a held note keeps its sound. Up to 16 sound cards load. Card reading follows the M1's own software but has not been tried with a real card yet.
 
 **Velocity on the Lab's hardware copies.** On PICO D5, PICO M1 and PIANO the **Velocity** macro is how hard every note strikes, times the note's own velocity (the V column); the patch's own velocity response then shapes tone and level, as on the hardware (macro at full = played 1:1). On ACCORDION velocity is bellows pressure: a harder note swells faster, louder and with brighter reeds. On NYLON a harder pluck catches more nail and sounds brighter. Auditioning a note (A on a cell, Studio's preview) plays at full velocity, with the instrument's VOL as plain volume, so the preview has the patch's full tone at any VOL.
 
@@ -3982,7 +4096,7 @@ RECENT holds the last 24 sounds used.
 
 Every model also has Output tone and Drive. CROAKER's pages are named Stage, Frog, Croak, Air. For echo and space, use the instrument's reverb and delay sends.
 
-**The frog stage.** Froggy and Croaker draw a frog on their first page (Stage) and on the XY pad page. Its mouth and throat follow the level of what is playing; the firefly is the XY pad's dot. The readouts F1, F2 and F3 are the formants the current settings give an "ah". Froggy shows the word being sung, with one dot per syllable. The picture moves only while SETTINGS > APPEARANCE > Motion is ON.
+**The frog stage.** Froggy and Croaker draw a frog on their first page (Stage) and on the XY pad page. Its mouth and throat follow the level of what is playing; the firefly is the XY pad's dot. The readouts F1, F2 and F3 are the formants the current settings give an "ah". Froggy shows the word being sung, with one dot per syllable. The picture moves only while SETTINGS > MOTION isn't OFF.
 
 **Sample Granular.** **A + DOWN** on SYNTH MODEL switches the page to Sample Granular, which plays a loaded recording as grains.
 
@@ -3994,9 +4108,9 @@ Every model also has Output tone and Drive. CROAKER's pages are named Stage, Fro
 - REC records the root or the playing mix; STOP saves the WAV; USE TAKE opens it in a free instrument slot.
 - A preset saved with settings only keeps your current source; a full patch names its source file, which must travel with the project (use COLLECT).
 
-**FX page.** A mix effect after the tracks. Rows: FACTORY PRESET (**A** applies it), MODULE, MIX, COLOR, TEXTURE, FEEDBACK, ACTIVE (on/off), USER SLOT (1–16), SAVE CUSTOM, LOAD CUSTOM and FX LIBRARY (browse the preset files by category). The module decides what COLOR and TEXTURE do.
+**FX page.** A mix effect after the tracks. Rows: PRESET (**A** uses it), MODULE, MIX, COLOR, TEXTURE, FEEDBACK, ACTIVE (on/off), then YOUR PRESETS: SLOT (1–16), SAVE, LOAD and LIBRARY (browse the preset files by category). The module decides what COLOR and TEXTURE do.
 
-**Master page.** The last stage before the output. Rows: FACTORY PRESET, ACTIVE, SATURATION, COMP THRESHOLD (−48 to 0 dB), COMP RATIO (1:1 to 20:1), ATTACK (1–100 ms), RELEASE (20–1000 ms), STEREO WIDTH, OUTPUT GAIN (±20 dB), PEAK CEILING (−12 to 0 dBFS), HIGH PASS (off, 10–200 Hz), USER SLOT, SAVE CUSTOM, LOAD CUSTOM and MASTER LIBRARY. FX and Master keep separate custom slots; loading one never changes the other. On both pages, **A + UP/DOWN** changes a value in steps of 16.
+**Master page.** Works on the whole mix, before the MIXER's EQ, OTT and LIMIT; the line under the preset shows that order, with this page's part in colour. Rows: PRESET, ACTIVE, SATURATION, COMP THRESHOLD (−48 to 0 dB), COMP RATIO (1:1 to 20:1), ATTACK (1–100 ms), RELEASE (20–1000 ms), STEREO WIDTH, OUTPUT GAIN (±20 dB), PEAK CEILING (−12 to 0 dBFS), HIGH PASS (off, 10–200 Hz), then YOUR PRESETS: SLOT, SAVE, LOAD and LIBRARY. FX and Master keep separate custom slots; loading one never changes the other. On both pages, **A + UP/DOWN** changes a value in steps of 16.
 
 **Punch.** 64 momentary effects in eight banks of eight: RHYTHM, TAPE, FILTER, DUB / SPACE, CUT / GLITCH, GRANULAR, MODULATION, DAMAGE. The screen shows the bank as 4 × 2 pads.
 
@@ -4072,7 +4186,7 @@ Rows: Lyrics, Voice (frog, man, woman, child), Croak, Vibrato, Glide, Coda (0 = 
 
 **Studio > Drumlab.** A drum sequencer for up to 8 lanes (Kick, Snare, Closed Hat, Open Hat, Perc 1, Perc 2, Tom, FX). Generate a pattern from a style, or CLEAR the grid and add every hit by hand. Nothing reaches the song until APPLY.
 
-- **Two pages:** GROOVE (Style, Sources, Length, Density, Variation, Swing, Humanize, Fill, Seed; Map X / Y and Chaos in the Map style) and SOURCES (each lane's SLOT and LOCK). GENERATE, CLEAR, PREVIEW and APPLY TO SONG sit under both.
+- **Two pages:** GROOVE (Style, Sources, Length, Density, Variation, Swing, Humanize, Fill, Seed; Map X / Y and Chaos in the Map style) and SOURCES (each lane's SLOT and LOCK; in LINE an **L** marks a locked lane). GENERATE, CLEAR, PREVIEW and APPLY TO SONG sit under both.
 - **Empty lanes:** a SLOT left of `00` reads `--`, an empty lane. A lane with no loaded sound is silent: Generate, Preview and Apply skip it. One active lane is enough.
 - **CLEAR** empties every unlocked lane, so Step Edit can start from nothing. If the grid holds hits that were never applied, it first asks `CLEAR PATTERN?`: A clears, B keeps them.
 - **APPLY TO SONG** (A twice) appends the pattern after the last used SONG row, in empty, unused chains and phrases. Only lanes with a sound and at least one hit are written; the others stay empty at the new row.

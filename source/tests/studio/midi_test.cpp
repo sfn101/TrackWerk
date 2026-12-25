@@ -7,6 +7,7 @@
 #include "audio-engine.h"
 #include "songcore/host.h"
 #include "songcore/midi_out.h"
+#include "ui/style.h"
 #include "ui/button_mapper.h"
 #include "ui/helpers.h"
 #include "ui/input_dispatcher.h"
@@ -300,7 +301,7 @@ int main(int argc, char** argv) {
         m.draw(onTest, 10, 82, ms);
         ms.cursorRow = static_cast<int>(MidiRow::KEYS);
         m.draw(onKeys, 10, 82, ms);
-        const int hintY = 82 + TEXT_PADDING + ROW_HEIGHT + 14 + midi_row_offset_y(MidiRow::TEST, ROW_HEIGHT) + ROW_HEIGHT * 3;
+        const int hintY = 82 + TEXT_PADDING + style::BODY_TOP + midi_row_offset_y(MidiRow::TEST, ROW_HEIGHT) + ROW_HEIGHT * 3;
         assert(differing(onTest, onKeys, 10, hintY, MidiModule::WIDTH, 16) > 200);
     }
 

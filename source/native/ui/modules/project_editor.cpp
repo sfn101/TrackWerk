@@ -5,6 +5,7 @@
 #include <initializer_list>
 
 #include "ui/helpers.h"
+#include "ui/style.h"
 #include "ui/layout.h"   // SIDE_SPACER / EDITOR_CLIP_RIGHT: the editor's visible edge
 
 namespace pt::ui {
@@ -12,15 +13,8 @@ namespace pt::ui {
 namespace {
 
 constexpr int NAME_X   = 10;                       // the label column
-constexpr int OPTION_W = 80;   // the stride between the buttons on a multi-button row
 
 
-/** `tempo` as three digits, zero-padded. */
-std::string pad3(int v) {
-    std::string s = std::to_string(v);
-    while (s.size() < 3) s.insert(s.begin(), '0');
-    return s;
-}
 }  // namespace
 
 // ─── Draw ────────────────────────────────────────────────────────────────────────────────────────
@@ -30,16 +24,14 @@ void ProjectModule::draw(Canvas& c, int x, int y, const ProjectState& s) const {
     const songcore::Project& p = s.project;
 
     c.surface_rect(x, y, WIDTH, HEIGHT, t.background);
-    c.panel_rect(x, y, WIDTH, ROW_HEIGHT + 3, t.rowEvery4th,
-                 with_alpha(t.textParam, .18f), 4);
+    style::title_ground(c, x, y, WIDTH, t);
 
     const int labelX = x + NAME_X;
     const int valueX = x + VALUE_X;
 
     c.draw_text("PROJECT", labelX, y + TEXT_PADDING, t.textTitle, CHAR_SPACING, FONT_SCALE);
 
-    // The first row's background sits below the title and its 14px of air.
-    const int firstRowY = y + TEXT_PADDING + ROW_HEIGHT + 14;
+    const int firstRowY = y + style::BODY_TOP;
     const auto rowY = [&](ProjectRow row) {
         return firstRowY + project_row_offset_y(row, s.caps, ROW_HEIGHT);
     };
@@ -65,24 +57,21 @@ void ProjectModule::draw(Canvas& c, int x, int y, const ProjectState& s) const {
         draw_cursor_cell(c, value, valueX, rowY(row) + TEXT_PADDING, on_cell(row, 1), t.textValue, t);
     };
 
-    // ── A DOOR row: COLLECT, MIDI, EXIT — the button alone, no label ─────────────────────────────
+    // ── A DOOR row: COLLECT, MIDI — the button alone, no label ─────────────────────────────
     // The button names where it goes; it sits in the value column, where the cursor lands.
     const auto door_row = [&](ProjectRow row, const char* button) {
-        draw_cursor_cell(c, button, valueX, rowY(row) + TEXT_PADDING, on_cell(row, 1), t.textValue, t);
+        style::action(c, button, valueX, rowY(row), on_cell(row, 1), t);
     };
 
-    // ── A button row: PROJECT, EXPORT, COMPACT ───────────────────────────────────────────────────
+    // ── A button row: EXPORT, COMPACT, SYSTEM ───────────────────────────────────────────────────
     const auto button_row = [&](ProjectRow row, const char* name,
-                                std::initializer_list<const char*> options, int stride = 0, int gap = 0) {
+                                std::initializer_list<const char*> options, int gap = 2 * CHAR_W) {
         label(row, name);
         int optionX = valueX;
         int index   = 1;
         for (const char* option : options) {
-            draw_cursor_cell(c, option, optionX, rowY(row) + TEXT_PADDING, on_cell(row, index),
-                             t.textValue, t);
-            optionX += gap > 0 ? Canvas::text_width(option, CHAR_SPACING, FONT_SCALE) + gap
-                     : stride > 0 ? stride
-                                  : std::max(OPTION_W, Canvas::text_width(option, CHAR_SPACING, FONT_SCALE) + 16);
+            style::action(c, option, optionX, rowY(row), on_cell(row, index), t);
+            optionX += Canvas::glyph_count(option) * CHAR_W + gap;
             ++index;
         }
     };
@@ -92,8 +81,7 @@ void ProjectModule::draw(Canvas& c, int x, int y, const ProjectState& s) const {
     // ── TAP — the TEMPO row's second cell; A taps the tempo (the dispatcher's arithmetic) ────────
     // ⚠️ A cell, not a gesture on the value: A is also A+DPAD's modifier and fires first, so a tap
     // read off the value counted every A+UP nudge.
-    draw_cursor_cell(c, "TAP", valueX + 80, rowY(ProjectRow::TEMPO) + TEXT_PADDING,
-                     on_cell(ProjectRow::TEMPO, 2), t.textValue, t);
+    style::action(c, "TAP", valueX + 5 * CHAR_W, rowY(ProjectRow::TEMPO), on_cell(ProjectRow::TEMPO, 2), t);
 
     param_row(ProjectRow::TRANSPOSE, "TRANSPOSE", hex2(p.transpose));
     const int swing = clamp(p.swing, 50, 75);
@@ -107,40 +95,51 @@ void ProjectModule::draw(Canvas& c, int x, int y, const ProjectState& s) const {
                              : Canvas::clip_text(p.name, ProjectModule::NAME_VISIBLE_CHARS));
 
     // SAVE, COPY (save as), LOAD, NEW are cursor columns 1-4. "SAVE AS" does not fit the row, and
-    // four buttons only fit at a tighter stride: NEW's cursor then ends 10 px inside the editor's edge.
-    constexpr int PROJECT_BUTTON_STRIDE = 76;   // a 4-letter word (66 px) + 10 px
+    // four words with their ">" are 2 px too wide for it, so these go without.
+    constexpr int PROJECT_BUTTON_STRIDE = 5 * CHAR_W;
     static_assert(SIDE_SPACER + ProjectModule::VALUE_X + 3 * PROJECT_BUTTON_STRIDE + 3 * CHAR_W + 10 <=
                       EDITOR_CLIP_RIGHT,
                   "PROJECT's NEW button must stay clear of the editor's right edge");
-    button_row(ProjectRow::PROJECT, "PROJECT", {"SAVE", "COPY", "LOAD", "NEW"}, PROJECT_BUTTON_STRIDE);
+    label(ProjectRow::PROJECT, "PROJECT");
+    static constexpr const char* FILE_BUTTONS[4] = {"SAVE", "COPY", "LOAD", "NEW"};
+    for (int i = 0; i < 4; ++i)
+        draw_cursor_cell(c, FILE_BUTTONS[i], valueX + i * PROJECT_BUTTON_STRIDE, rowY(ProjectRow::PROJECT) + TEXT_PADDING,
+                         on_cell(ProjectRow::PROJECT, i + 1), t.textValue, t);
 
-    // A live percentage beside a row while its job runs.
-    const auto progress = [&](ProjectRow row, float done) {
+    // A live percentage while a row's job runs.
+    const auto progress = [&](ProjectRow row, int cell, float done) {
         const int percent = clamp(static_cast<int>(done * 100.0f), 0, 100);
-        c.draw_text(std::to_string(percent) + "%", valueX + 170, rowY(row) + TEXT_PADDING, t.textTitle,
+        c.draw_text(std::to_string(percent) + "%", valueX + cell * CHAR_W, rowY(row) + TEXT_PADDING, t.textTitle,
                     CHAR_SPACING, FONT_SCALE);
     };
 
     // ── COLLECT — under PROJECT's buttons, as one of them ────────────────────────────────────────
     door_row(ProjectRow::COLLECT, "COLLECT");
-    if (s.isCollecting) progress(ProjectRow::COLLECT, s.collectProgress);
+    if (s.isCollecting) progress(ProjectRow::COLLECT, 9, s.collectProgress);
 
     // ── EXPORT — MIX / STEMS / MIDI ─────────────────────────────────────────────────────────────────────
-    button_row(ProjectRow::EXPORT, "EXPORT", {"MIX", "STEMS", "MIDI"});
-    if (s.isRendering) progress(ProjectRow::EXPORT, s.renderProgress);
+    // The percentage takes the buttons' place: the three words fill the row.
+    if (s.isRendering) {
+        label(ProjectRow::EXPORT, "EXPORT");
+        progress(ProjectRow::EXPORT, 0, s.renderProgress);
+    } else {
+        button_row(ProjectRow::EXPORT, "EXPORT", {"MIX", "STEMS", "MIDI"});
+    }
 
     // Four words only fit packed: FILE ends 6 px inside the editor's edge.
-    button_row(ProjectRow::COMPACT, "COMPACT", {"SEQ", "INST", "DUPS", "FILE"}, 0, 12);
+    button_row(ProjectRow::COMPACT, "COMPACT", {"SEQ", "INST", "DUPS", "FILE"}, 12);
 
     button_row(ProjectRow::SYSTEM, "SYSTEM", {"SETTINGS", "STUDIO"});
 
     // ── MIDI — the door to the MIDI screen ───────────────────────────────────────────────────────
     // Gated on the build, not the device: this row is the only way to the MIDI screen.
-    if (hasMidi) door_row(ProjectRow::MIDI, "MIDI >");
+    if (hasMidi) door_row(ProjectRow::MIDI, "MIDI");
 
     // ── EXIT — the shell only ────────────────────────────────────────────────────────────────────
     // A handheld launcher needs the process back; Android apps never exit. No '>': it leaves the app.
-    if (hasExit) door_row(ProjectRow::EXIT, "EXIT");
+    if (hasExit)
+        draw_cursor_cell(c, "EXIT", valueX, rowY(ProjectRow::EXIT) + TEXT_PADDING, on_cell(ProjectRow::EXIT, 1),
+                         t.textValue, t);
 
     // ── USED / FREE RAM — info lines, not cursor rows; developer builds only ─────────────────────
     // A user can do nothing with them; `poll_sample_ram` stops sampling when this is off.

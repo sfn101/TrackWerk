@@ -37,7 +37,24 @@ inline constexpr int TOUCH_AUTO = 0, TOUCH_ALWAYS = 1, TOUCH_OFF = 2;
 // SETTINGS > SCALING, crispest to softest. ⚠️ settings.json stores the number.
 inline constexpr int SCALING_INT = 0, SCALING_SHARP = 1, SCALING_BILINEAR = 2;
 
-struct SettingsValues {
+enum { MOTION_OFF, MOTION_CALM, MOTION_SHOW };   // SettingsValues::motion
+
+// The theme picker's part of the settings, so B can put it back whole.
+struct LookValues {
+    // LOOK (specs/themes.md): 0..5 = LINE, TILES, FIELD, POCKET, DESKTOP, TRANSIT; 6 = the earlier themes.
+    // Each theme remembers its own palette (index into palette_at), font, pattern, colours, side (0 theme's own, 1 left, 2 right),
+    // size (1 = X1) and REVERSE COLOURS. A missing or unknown value in settings.json is the default.
+    int look                = 0;
+    int lookPalette[6]      = {0, 1, 2, 3, 4, 5};
+    int lookSide[6]         = {0, 0, 0, 0, 0, 0};
+    int lookFont[6]         = {-1, -1, -1, -1, -1, -1};   // -1 = the palette's own font
+    int lookPattern[6]      = {0, 0, 0, 0, 0, 0};         // ui/pattern_dx.h
+    Argb lookColors[6][13]  = {};   // changed colours: ground, panel, text, label, empty, tracks 1-8; [k][0] = 0: none
+    int lookSize            = 1;
+    int lookReverse         = 0;
+};
+
+struct SettingsValues : LookValues {
     // ── The device rows (Android; the shell hides them) ──────────────────────────────────────────
     int  layoutIndex       = 0;
     int  layoutCount       = 1;
@@ -105,12 +122,11 @@ struct SettingsValues {
     bool wideScreen         = false;
     // Stable appearance-only ID; 0 preserves existing installs. Independent of theme presets.
     int fontStyle           = 0;
-    // Appearance > Motion: the Scene animations (ui/scene_animation.h). OFF keeps the screens still;
-    // the playing-row band and the scope stay, they carry information. Saved only when OFF, so an
-    // existing settings.json is unchanged byte for byte.
-    bool sceneMotion        = true;
+    // MOTION (specs/ui-redesign.md). OFF: nothing moves but data. CALM: the four timings of ui/style.h.
+    // SHOW: also the scene animations, the splash and the idle demo. Saved only when not CALM.
+    int motion              = MOTION_CALM;
     // Sources > Provider: YouTube search through yt-dlp. Off until the player opts in (it runs a
-    // third-party helper and conflicts with YouTube's terms). Saved only when ON, like sceneMotion.
+    // third-party helper and conflicts with YouTube's terms). Saved only when ON, like motion.
     bool sourceYoutube      = false;
     bool insertBefore       = true;
     bool cursorRemember     = false;
@@ -203,6 +219,15 @@ struct SettingsState {
     PlatformCaps caps{};
     Theme        theme = theme_classic();
 };
+
+// What a row shows: its name, its value, and a second value with its own small label. TEMPLATE: two buttons.
+struct SettingsRowText {
+    const char* label = "";
+    std::string value{};
+    const char* sub = "";
+    std::string value2{};
+};
+SettingsRowText settings_row_text(SettingsRow row, const SettingsState& s);
 
 struct SettingsInputResult {
     bool modified = false;

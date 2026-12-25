@@ -1,6 +1,9 @@
 #include "ui/modules/help_panel.h"
 
 #include "ui/helpers.h"
+#include "ui/style.h"
+#include <vector>
+#include <sstream>
 
 #include <array>
 #include <string>
@@ -28,28 +31,34 @@ void HelpPanelModule::draw(Canvas& c, HelpTopic topic, const Theme& t) const {
     if (*description == ':') ++description;
     while (*description == ' ') ++description;
 
-    constexpr int width = 548, rowHeight = 28, inset = 21;
-    const int x = (DESIGN_W_4_3 - width) / 2;
-    const int height = 124 + count * rowHeight;
-    const int y = (DESIGN_H - height) / 2;
-    const int left = x + inset;
-    const int inner = width - inset * 2;
+    // LABEL size, wrapped: nothing of an entry is cut.
+    constexpr int width = 620, cols = (width - 2 * (SIDE_SPACER + 1)) / style::LABEL_CHAR_W;
+    struct Line { std::string text; Argb ink; };
+    std::vector<Line> lines;
+    const auto add = [&](const char* text, Argb ink) {
+        std::istringstream words(text);
+        std::string word, line;
+        while (words >> word) {
+            if (!line.empty() && Canvas::glyph_count(line) + 1 + Canvas::glyph_count(word) > cols) {
+                lines.push_back({line, ink});
+                line = "  ";
+            } else if (!line.empty()) line += ' ';
+            line += word;
+        }
+        if (!line.empty()) lines.push_back({line, ink});
+    };
+    add(description, t.textParam);
+    for (int i = 0; i < count; ++i) add(actions[i], t.textValue);
+
+    const int height = style::dialog_h(static_cast<int>(lines.size()) + 1);
+    const int x = (DESIGN_W_4_3 - width) / 2, y = (DESIGN_H - height) / 2, left = style::dialog_x(x);
     c.reset_clip();
     draw_modal_backdrop(c);
-    draw_modal_box(c, x, y, width, height, t);
-    c.draw_label("QUICK HELP", left, y + 14, t.rowCursor, 12);
-    c.draw_label(Canvas::clip_label(title, inner, 22), left, y + 33, t.textValue, 22);
-    if (*description) c.draw_label(Canvas::clip_label(description, inner, 15), left, y + 62, t.textParam, 15);
-    c.fill_rect(left, y + 85, inner, 1, with_alpha(t.rowCursor, .52f));
-    for (int i = 0; i < count; ++i) {
-        const int row = y + 92 + i * rowHeight;
-        c.panel_rect(left, row, inner, rowHeight - 4, t.rowEvery4th, with_alpha(t.textParam, .18f), 3);
-        c.draw_label(Canvas::clip_label(actions[i], inner - 22, 16), left + 11, row + 4, t.textValue, 16);
-    }
-    const int footer = y + height - 24;
-    c.draw_label("A  Details", left, footer, t.rowCursor, 15);
-    constexpr const char* back = "B / SELECT  Back";
-    c.draw_label(back, x + width - inset - Canvas::label_width(back, 15), footer, t.textParam, 15);
+    style::dialog(c, x, y, width, height, title, t);
+    int row = 0;
+    for (const Line& line : lines) style::label(c, line.text, left, style::dialog_row(y, row++), line.ink);
+    const int footer = style::dialog_row(y, row) + 5;
+    style::key_hint(c, style::key_hint(c, left, footer, "A", "DETAILS", t), footer, "B/SELECT", "BACK", t);
 }
 
 } // namespace pt::ui

@@ -1,8 +1,11 @@
 #include "ui/demo_fx.h"
 #include "ui/perform.h"
 #include "ui/layout.h"
+#include "ui/screens_dx.h"
+#include "ui/look_dx.h"
 #include "ui/key_bar.h"
 #include "ui/studio.h"
+#include "ui/studio_pages_dx.h"
 #include "ui/scene_picker.h"
 #include "ui/scene_layout.h"
 #include "ui/scene_animation.h"
@@ -17,6 +20,7 @@
 #include "songcore/scales.h"
 #include "ui/clipboard.h"
 #include "ui/helpers.h"
+#include "ui/style.h"
 #include "ui/modules/fx_helper_overlay.h"
 #include "ui/modules/instrument_picker_overlay.h"
 #include "ui/modules/map_picker_overlay.h"
@@ -27,7 +31,6 @@ namespace pt::ui {
 
 namespace {
 
-constexpr int STATUS_MAX_CHARS = 34;   // one line
 
 // Is an overlay drawn in the editor's place? ⚠️ Mirrors `draw_editor`'s ifs: a new overlay there goes
 // here too, or `has_falling_meters` holds the redraw open for ever.
@@ -50,70 +53,81 @@ bool own_strip_view(const AppState& s) {
 void TrackerLayout::draw(Canvas& c, const AppState& s) {
     c.set_appearance(s.theme, s.settings.fontStyle);
     c.clear_cursor_mark();
-    c.set_clock(s.animationMs, s.settings.sceneMotion,
+    c.set_clock(s.animationMs, s.settings.motion != MOTION_OFF,
                 s.scenePicker >= 0 ? 3000 : s.studioOpen ? 1000 + s.studioTab : static_cast<int>(s.currentScreen));
     // Motion switched off (or no clock): effects already under way end at once, not when they run out.
-    if (s.animationMs == 0 || !s.settings.sceneMotion) {
+    if (s.animationMs == 0 || !s.settings.motion) {
         statusUntil_ = railUntil_ = selectorUntil_ = 0;
         std::fill(std::begin(railStart_), std::end(railStart_), uint64_t{0});
     }
-    if(s.splashProgress>=0){draw_extreme_splash(c,s.theme,s.splashProgress);return;}
-    if(s.attractActive){demo_fx::draw_attract(c,s,s.animationMs-s.attractStarted);return;}
-    if(s.showActive){demo_fx::draw_show(c,s,&showPeaks_);return;}
+    const bool dx = s.settings.look != LOOK_OLD;
+    if(s.splashProgress>=0){if(dx)draw_splash_dx(c,s);else if(s.settings.motion==MOTION_SHOW)draw_extreme_splash(c,s.theme,s.splashProgress);else draw_mark_splash(c,s.theme);return;}
+    if(s.attractActive){if(dx)draw_attract_dx(c,s,s.animationMs-s.attractStarted);else demo_fx::draw_attract(c,s,s.animationMs-s.attractStarted);return;}
+    if(s.showActive){if(s.settings.look==LOOK_OLD)demo_fx::draw_show(c,s,&showPeaks_);else demo_fx::draw_show_dx(c,s,&showPeaks_);return;}
     if(s.localSampleRange.isOpen){
         // A 640-wide screen, centred on a wide canvas; it paints the whole background itself.
-        {const Canvas::OriginScope inMiddle(c, wide_dx());draw_local_sample_range(c,s.localSampleRange,s.theme);}
-        draw_loading_strip(c,s.loading,s.theme);return;}
+        if(dx)draw_sample_range_dx(c,s);
+        else{const Canvas::OriginScope inMiddle(c, wide_dx());draw_local_sample_range(c,s.localSampleRange,s.theme);}
+        if(dx)draw_loading_dx(c,s);else draw_loading_strip(c,s.loading,s.theme);return;}
     if (s.scenePicker >= 0) {
         // A 640-wide screen, centred like the Studio.
         const Canvas::OriginScope inMiddle(c, wide_dx());
-        draw_scene_picker(c, s.scenePicker, s.theme, s.settings.sceneMotion ? s.animationMs : 0);
+        draw_scene_picker(c, s.scenePicker, s.theme, s.settings.motion == MOTION_SHOW ? s.animationMs : 0);
+    } else if (draw_sounds_dx(c, s)) {
+    } else if (draw_studio_dx(c, s)) {   // every page of the Studio in the new look
+        if (!draw_dialogs_dx(c, s) && s.qwerty.isOpen) qwerty_.draw(c, s.qwerty, s.theme);
     } else if (s.studioOpen) {
         // As the sample range: centred, painting the whole background itself.
         const Canvas::OriginScope inMiddle(c, wide_dx());
         draw_studio(c, s);
-        if (s.qwerty.isOpen) qwerty_.draw(c, s.qwerty, s.theme);
+        if (!draw_dialogs_dx(c, s) && s.qwerty.isOpen) qwerty_.draw(c, s.qwerty, s.theme);
     } else {
         draw_frame(c, s);
     }
     apply_glide(c, s);
     apply_selector_glide(c, s);
-    draw_first_beat(c, s);   // the tutorial card, under help
+    if (!dx) draw_first_beat(c, s);   // the tutorial card, under help
+    else if (s.firstBeat.active) draw_first_beat_dx(c, s);
 
     if (s.project) {
-        if (s.helpFull) {
+        if (s.helpFull && dx) draw_help_full_dx(c, s);
+        else if (s.helpFull) {
             std::string moreTitle;
             const HelpEntry* more = help_more_entry(s, moreTitle);
             helpOverlay_.draw(c, help_topic(s), s.theme, s.helpScroll, more, moreTitle.c_str());
         }
+        else if (s.helpOpen && s.settings.look != LOOK_OLD) draw_help_panel_dx(c, s, help_topic(s));
         else if (s.helpOpen) helpPanel_.draw(c, help_topic(s), s.theme);
-        if (s.helpFull || s.helpOpen) draw_first_beat_help_strip(c, s);   // START: First beat
+        if ((s.helpFull || s.helpOpen) && s.settings.look != LOOK_OLD) draw_help_strip_dx(c, s);
+        else if (s.helpFull || s.helpOpen) draw_first_beat_help_strip(c, s);   // START: First beat
     }
-    draw_loading_strip(c, s.loading, s.theme);
-    draw_live_resample_indicator(c,s);
+    if (s.settings.look != LOOK_OLD) draw_loading_dx(c, s);
+    else draw_loading_strip(c, s.loading, s.theme);
+    if(dx)draw_resample_mark_dx(c,s);else draw_live_resample_indicator(c,s);
     // Last: it is reachable from Studio too, which does not draw the editor's overlays.
+    if (draw_lists_dx(c, s)) return;
     draw_extra_synths(c, s.extraSynths, s.settings.extraSynths, s.theme);
     draw_audio_drivers(c, s.audioDrivers, s.theme);
     draw_trash_box(c, s.trashBox, s.theme);
 }
 
-// The cursor's highlight glides from its last cell to the new one: 110 ms, ease-out, a translucent bar
+// The cursor's highlight glides from its last cell to the new one: 120 ms, ease-out, a translucent bar
 // with a bright edge over the content, while the real cursor already shows the destination. Nothing
-// without a running clock (tests, stills), with Motion off, on a page change (the blinds cover that)
+// without a running clock (tests, stills), with Motion off, on a page change (the push covers that)
 // or under a help panel.
 void TrackerLayout::apply_glide(Canvas& c, const AppState& s) {
-    constexpr uint64_t kGlideMs = 110;
+    constexpr uint64_t kGlideMs = style::FAST_MS;
     const auto mark = c.cursor_mark();
     const uint64_t now = s.animationMs;
     const int page = s.scenePicker >= 0 ? 3000 : s.studioOpen ? 1000 + s.studioTab : static_cast<int>(s.currentScreen);
-    if (now == 0 || !s.settings.sceneMotion || mark.w <= 0 || s.helpOpen || s.helpFull) {
+    if (now == 0 || !s.settings.motion || mark.w <= 0 || s.helpOpen || s.helpFull) {
         glideHave_ = false;
         glideUntil_ = flashUntil_ = 0;
         flashVersion_ = s.projectVersion;
         return;
     }
     // An edit landed (the project changed) while the cursor stayed: its cell flashes for 150 ms.
-    constexpr uint64_t kFlashMs = 150;
+    constexpr uint64_t kFlashMs = style::FLASH_MS;
     if (flashVersion_ >= 0 && s.projectVersion != flashVersion_ && glideHave_ && page == glidePage_) {
         flashStart_ = now;
         flashUntil_ = now + kFlashMs;
@@ -159,16 +173,16 @@ void TrackerLayout::apply_glide(Canvas& c, const AppState& s) {
     c.fill_rect(r.x, r.y + r.h - 1, r.w, 1, with_alpha(ink, .85f * fade));
 }
 
-// A selector's highlight (Studio tabs, the screen map) glides 140 ms, ease-out, from the entry it
+// A selector's highlight (Studio tabs, the screen map) glides 120 ms, ease-out, from the entry it
 // left to the new one, while the page behind it changes. Like the cursor glide: a translucent bar
 // over the content, the real highlight already at the destination; nothing without a clock, with
 // Motion off, or between two different selectors.
 void TrackerLayout::apply_selector_glide(Canvas& c, const AppState& s) {
-    constexpr uint64_t kSelectorMs = 140;
+    constexpr uint64_t kSelectorMs = style::FAST_MS;
     const auto mark = c.selector_mark();
     const uint64_t now = s.animationMs;
-    if (now == 0 || !s.settings.sceneMotion || mark.id < 0 || mark.at.w <= 0 || mark.id != selectorId_) {
-        selectorId_ = now == 0 || !s.settings.sceneMotion ? -1 : mark.id;
+    if (now == 0 || !s.settings.motion || mark.id < 0 || mark.at.w <= 0 || mark.id != selectorId_) {
+        selectorId_ = now == 0 || !s.settings.motion ? -1 : mark.id;
         selectorFrom_ = selectorTarget_ = mark.at;
         selectorUntil_ = 0;
         return;
@@ -231,14 +245,15 @@ void draw_phrase_side_view(Canvas& c, const AppState& s, int x, int w, int y) {
     for (int track = 0; track < 8 && count < 7; ++track)
         if (track != mine) tracks[count++] = track;
     const int stride = w / 7;
-    const int headerY = y + ROW_HEIGHT + 14 + TEXT_PADDING + 1;   // the phrase's own header row
-    const int firstRowY = y + ROW_HEIGHT + 14 + ROW_HEIGHT;
+    const int headerY = style::row_y(y, 1) + 6;   // the phrase's own header row
+    const int firstRowY = y + style::BODY_TOP + ROW_HEIGHT;
     const Argb ink = with_alpha(t.textValue, .55f);
-    c.draw_label("OTHER TRACKS PREVIEW", x + 4, y + TEXT_PADDING + 1, t.textParam, 12);
+    style::title_ground(c, x, y, w, t);
+    style::label(c, "OTHER TRACKS", x + 4, y, t.textParam);
 
     for (int k = 0; k < count; ++k) {
         const int colX = x + k * stride;
-        c.draw_label(std::to_string(tracks[k] + 1), colX + 4, headerY, t.textParam, 12);
+        style::small(c, std::to_string(tracks[k] + 1), colX + 4, headerY, t.textParam);
         const int other = phrase_at(p, tracks[k], songRow, chainRow);
         for (int i = 0; i < static_cast<int>(phrase.steps.size()); ++i) {
             const int rowY = firstRowY + i * ROW_HEIGHT;
@@ -247,7 +262,7 @@ void draw_phrase_side_view(Canvas& c, const AppState& s, int x, int w, int y) {
             const bool plays = op && i < static_cast<int>(op->steps.size()) &&
                                op->steps[static_cast<size_t>(i)].note.pitch != -1;
             c.draw_label(plays ? note_name(op->steps[static_cast<size_t>(i)].note) : std::string("---"),
-                         colX + 4, rowY + TEXT_PADDING + 2, plays ? ink : t.textEmpty, 12);
+                         colX + 4, rowY + 6, plays ? ink : t.textEmpty, style::SMALL);
         }
     }
 }
@@ -272,62 +287,109 @@ void draw_peek(Canvas& c, const AppState& s, int x, int w, int y) {
         if (id >= static_cast<int>(p.phrases.size())) id = -1;
     }
 
-    const int titleY = y + TEXT_PADDING + 1;
-    const int headerY = y + ROW_HEIGHT + 14 + TEXT_PADDING + 1;
-    const int firstRowY = y + ROW_HEIGHT + 14 + ROW_HEIGHT;
-    c.draw_label(std::string(song ? "CHAIN " : "PHRASE ") + (id >= 0 ? hex2(id) : "--") + " PREVIEW", x + 4, titleY,
-                 id >= 0 ? ref_color(t, id) : t.textEmpty, 12);
+    const int headerY = style::row_y(y, 1);
+    style::title_ground(c, x, y, w, t);
+    const int firstRowY = y + style::BODY_TOP + ROW_HEIGHT;
+    style::label(c, std::string(song ? "CHAIN " : "PHRASE ") + (id >= 0 ? hex2(id) : "--"), x + 4, y,
+                 id >= 0 ? ref_color(t, id) : t.textEmpty);
     if (song) {
-        c.draw_label("PH", x + 34, headerY, t.textParam, 12);
-        c.draw_label("TSP", x + 70, headerY, t.textParam, 12);
+        style::label(c, "PH", x + 34, headerY, t.textParam);
+        style::label(c, "TSP", x + 70, headerY, t.textParam);
     } else {
-        c.draw_label("NOTE", x + 34, headerY, t.textParam, 12);
-        c.draw_label("VOL", x + 80, headerY, t.textParam, 12);
-        c.draw_label("INST", x + 116, headerY, t.textParam, 12);
+        style::label(c, "NOTE", x + 34, headerY, t.textParam);
+        style::label(c, "VOL", x + 82, headerY, t.textParam);
+        style::label(c, "INST", x + 118, headerY, t.textParam);
     }
 
     const Argb ink = with_alpha(t.textValue, .7f);
     for (int i = 0; i < 16; ++i) {
-        const int rowY = firstRowY + i * ROW_HEIGHT, textY = rowY + TEXT_PADDING + 2;
+        const int rowY = firstRowY + i * ROW_HEIGHT;
         c.fill_rect(x, rowY, w, ROW_HEIGHT, row_bg_color(i, t));
-        c.draw_label(hex2(i), x + 4, textY, i % 4 == 0 ? t.textParam : t.textEmpty, 12);
+        style::label(c, hex2(i), x + 4, rowY, i % 4 == 0 ? t.textParam : t.textEmpty);
         if (id < 0) continue;
         if (song) {
             const auto& chain = p.chains[static_cast<size_t>(id)];
             const int phrase = songcore::chain_phrase_ref(chain, i);
-            c.draw_label(phrase >= 0 ? hex2(phrase) : std::string("--"), x + 34, textY,
-                         phrase >= 0 ? ref_color(t, phrase) : t.textEmpty, 12);
+            style::label(c, phrase >= 0 ? hex2(phrase) : std::string("--"), x + 34, rowY,
+                         phrase >= 0 ? ref_color(t, phrase) : t.textEmpty);
             if (phrase >= 0 && i < static_cast<int>(chain.transposeValues.size()))
-                c.draw_label(hex2(chain.transposeValues[static_cast<size_t>(i)] & 0xFF), x + 70, textY, ink, 12);
+                style::label(c, hex2(chain.transposeValues[static_cast<size_t>(i)] & 0xFF), x + 70, rowY, ink);
         } else {
             const auto& steps = p.phrases[static_cast<size_t>(id)].steps;
             if (i >= static_cast<int>(steps.size())) continue;
             const auto& st = steps[static_cast<size_t>(i)];
             const bool plays = songcore::step_has_note(st);
-            c.draw_label(st.note.pitch != -1 ? note_name(st.note) : std::string("---"), x + 34, textY,
-                         st.note.pitch != -1 ? ink : t.textEmpty, 12);
+            style::label(c, st.note.pitch != -1 ? note_name(st.note) : std::string("---"), x + 34, rowY,
+                         st.note.pitch != -1 ? ink : t.textEmpty);
             if (plays) {
-                c.draw_label(hex2(st.volume & 0xFF), x + 80, textY, ink, 12);
-                c.draw_label(hex2(st.instrument & 0xFF), x + 116, textY, inst_color(t, st.instrument), 12);
+                style::label(c, hex2(st.volume & 0xFF), x + 82, rowY, ink);
+                style::label(c, hex2(st.instrument & 0xFF), x + 118, rowY, inst_color(t, st.instrument));
             }
         }
     }
 }
 
+ProjectState project_state(const AppState& s);
+SettingsState settings_state(const AppState& s);
+
+MidiState    midi_state(const AppState& s);
+MidiMapState midi_map_state(const AppState& s);
+
 }  // namespace
 
+static bool chord_hint(const AppState& s, std::string& head, std::string& notes);
+
 void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
-    c.surface_rect(0, 0, DESIGN_W, DESIGN_H, s.theme.background);
+    if (s.settings.look == LOOK_OLD) c.surface_rect(0, 0, DESIGN_W, DESIGN_H, s.theme.background);
+    else c.fill_rect(0, 0, DESIGN_W, DESIGN_H, make_look(s.settings).pal.ground);
 
     if (!s.project) return;
+
+    if (s.themePicker.isOpen && theme_editor_up(s)) {
+        draw_theme_picker(c, s);
+        draw_overlays(c, s);
+        return;
+    }
+    // The new look draws its screens itself (ui/screens_dx.cpp, ui/screens_dx_settings.cpp).
+    stripDrawn_ = false;
+    bool drawn = draw_screen_dx(c, s);
+    if (drawn) {
+        // The strip stands in the title line, in the colour of the track the screen belongs to.
+        const Rect at = c.strip_mark();
+        if (at.w >= 96 && !s.eq.isOpen) {
+            Theme t = s.theme;
+            const DxLook look = make_look(s.settings);
+            t.vizWave = look.track(std::max(0, pointer_track(s)));
+            t.rowCursor = t.textTitle;
+            if (s.currentScreen == ScreenType::VISUALIZER) draw_visualizer_screen(c, s, at, t);
+            else draw_scope_strip(c, s, {at.x, at.y, at.w, at.h, true}, t);
+            stripDrawn_ = true;
+        }
+        std::string head, notes;
+        const std::string chord = chord_hint(s, head, notes) ? head + "  " + notes : "";
+        draw_status_dx(c, s, chord, chord.empty() ? status_motion(s) : StatusMotion{});
+    }
+    if (!drawn && s.settings.look != LOOK_OLD && !s.eq.isOpen && !theme_editor_up(s)) {
+        drawn = true;
+        if (s.currentScreen == ScreenType::SETTINGS) draw_settings_dx(c, s, settings_state(s));
+        else if (s.currentScreen == ScreenType::PROJECT) draw_project_dx(c, s, project_state(s));
+        else if (s.currentScreen == ScreenType::FILE_BROWSER) draw_files_dx(c, s);
+        else if (s.currentScreen == ScreenType::MIDI) draw_midi_dx(c, s, midi_state(s));
+        else if (s.currentScreen == ScreenType::MIDI_MAP) draw_midi_map_dx(c, s, midi_map_state(s));
+        else if (s.currentScreen == ScreenType::SAMPLE_EDITOR) draw_sampler_dx(c, s);
+        else drawn = false;
+    }
+    if (drawn) {
+        draw_overlays(c, s);
+        return;
+    }
 
     if (full_screen_module(s)) {
         draw_full_screen(c, s);
         return;
     }
 
-    const bool settings = s.currentScreen == ScreenType::SETTINGS;
-    const auto scene = settings ? SceneLayout{} : scene_layout(s.theme);
+    const auto scene = scene_layout(s.theme);
     // VI fills the whole main area beside the rail (in 4:3 that is the editors' own width). Wide mode's only
     // link to the VI screen (roadmap 3): without VI, `vi` is false and the rest stands as it is.
     const bool vi = s.currentScreen == ScreenType::VISUALIZER && !s.eq.isOpen && !theme_editor_up(s);
@@ -340,7 +402,7 @@ void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
     const int editorY = scene.scopeBottom ? SCREEN_SPACER : EDITOR_Y - barH;
     const int scopeY = scene.scopeBottom ? DESIGN_H - barH - SCREEN_SPACER - scopeH : SCREEN_SPACER;
 
-    draw_scope_strip(c, s, scopeY, scopeH);
+    draw_scope_strip(c, s, {SIDE_SPACER, scopeY, scope_width(), scopeH}, s.theme);
     draw_editor(c, s, editorX, editorY, editorWidth);
     // Wide mode's side views (PHRASE: the other tracks; SONG / CHAIN: a peek one level down), in the
     // spare space right of the editor, whichever side the rail is on.
@@ -353,24 +415,18 @@ void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
             draw_peek(c, s, sideX, sideW, editorY);
     }
 
-    if (s.currentScreen != ScreenType::VISUALIZER) {   // VI has no title row to underline
-        c.fill_rect(editorX, editorY + ROW_HEIGHT + 4, editorWidth, 1,
-                    with_alpha(s.theme.textParam, .22f));
-        c.fill_rect(editorX, editorY + ROW_HEIGHT + 4, 36, 1, s.theme.rowCursor);
-    }
-    c.stroke_rect(SIDE_SPACER, scopeY, scope_width(), scopeH,
-                  with_alpha(s.theme.textParam, .18f));
+    c.stroke_rect(SIDE_SPACER, scopeY, scope_width(), scopeH, s.theme.textEmpty);
 
     if (s.theme.sceneChrome) {
         const Argb frame = with_alpha(s.theme.textTitle, .44f);
         c.scene_edge(SIDE_SPACER, scopeY, scope_width(), scopeH, frame);
         c.scene_edge(editorX - 3, editorY - 2, editorWidth + 6, DESIGN_H - EDITOR_Y - 4, frame);
     }
-    if (!settings) draw_track_rail(c, s, scene.railLeft ? SIDE_SPACER : right_bar_x(),
-                                  editorY, scene.railLeft);
+    draw_track_rail(c, s, scene.railLeft ? SIDE_SPACER : right_bar_x(), editorY, scene.railLeft);
 
-    draw_status_line(c, s, scopeY);
-    draw_selection_clipboard(c, s, scopeY);
+    const int statusY = editorY + style::STATUS_TOP;
+    const int infoW = draw_selection_clipboard(c, s, editorX + editorWidth - 4, statusY);
+    draw_status_line(c, s, editorX + SIDE_SPACER, statusY, editorWidth - SIDE_SPACER - 4 - infoW);
     // The editor is the page; title, scope and track rail stay while it changes (shell/app.cpp).
     c.mark_stage(editorX - 3, editorY - 2, editorWidth + 6, DESIGN_H - EDITOR_Y - 4);
 
@@ -387,6 +443,7 @@ void TrackerLayout::draw_full_screen(Canvas& c, const AppState& s) {
         sampleEditor_.draw(c, 0, 0, s.sampleEditor, t);
         if (s.project) draw_stretch_editor(c, s.sampleEditor, s.project->tempo, t);
     }
+    if (draw_dialogs_dx(c, s)) return;
     if (s.qwerty.isOpen) qwerty_.draw(c, s.qwerty, t);
     // A question asked from the browser (REPAIR_SONG, M8_IMPORT) is drawn over it, or it would be
     // answered blind.
@@ -400,31 +457,42 @@ ScaleState scale_state(const AppState& s);
 }  // namespace
 
 // ─── The oscilloscope or the screen's own view ──────────────────────────────────────────────────────────
-void TrackerLayout::draw_scope_strip(Canvas& c, const AppState& s, int y, int h) {
-    const Theme& t = s.theme;
-
+void TrackerLayout::draw_scope_strip(Canvas& c, const AppState& s, const StripFrame& f, const Theme& t) {
     if (phrase_overview_visible(s)) {
         PhraseOverviewState view{s.project->phrases[static_cast<size_t>(s.currentPhrase)],
                                  s.playheads, t, s.phraseOverview, s.cursorRow};
-        view.height  = h;
-        view.width   = scope_width();
+        view.height  = f.height;
+        view.width   = f.width;
         view.project = s.project;
+        view.plain   = f.plain;
         if (s.selection.active) {
             const auto bounds = s.selection.bounds();
             view.selectedFirst = bounds.topLeftRow;
             view.selectedLast = bounds.bottomRightRow;
         }
-        phraseEditor_.draw_overview(c, SIDE_SPACER, y, view);
+        phraseEditor_.draw_overview(c, f.x, f.y, view);
         return;
     }
     if (own_strip_view(s)) {
-        const StripFrame f{SIDE_SPACER, y, scope_width(), h};
         const int modSlot = s.modCursorPair * 2 + s.modCursorSide;
         switch (s.currentScreen) {
             case ScreenType::SONG:
                 draw_song_strip(c, f, t, *s.project, s.songScrollPosition + s.cursorRow, s.cursorColumn, s.playheads);
                 return;
             case ScreenType::CHAIN:
+                if (f.plain) {   // the phrase under the cursor, as PHRASE draws it, moved by its TSP
+                    const auto& chains = s.project->chains;
+                    if (s.currentChain < 0 || static_cast<size_t>(s.currentChain) >= chains.size()) return;
+                    const songcore::Phrase row = chain_row_phrase(*s.project, chains[static_cast<size_t>(s.currentChain)], s.cursorRow);
+                    if (row.steps.empty()) return;
+                    TrackPlayhead heads[8];
+                    for (int i = 0; i < 8; ++i)   // only what plays this row of the chain
+                        if (s.playheads[i].chainId == s.currentChain && s.playheads[i].chainRow == s.cursorRow) heads[i] = s.playheads[i];
+                    PhraseOverviewState view{row, heads, t, PhraseOverview::NOTES};
+                    view.height = f.height, view.width = f.width, view.project = s.project, view.plain = true, view.cursor = false;
+                    phraseEditor_.draw_overview(c, f.x, f.y, view);
+                    return;
+                }
                 draw_chain_strip(c, f, t, *s.project, s.currentChain, s.cursorRow, s.playheads);
                 return;
             case ScreenType::INSTRUMENT:
@@ -433,13 +501,15 @@ void TrackerLayout::draw_scope_strip(Canvas& c, const AppState& s, int y, int h)
             case ScreenType::MODS:
                 draw_mod_strip(c, f, t, current_instrument(s).modSlots[static_cast<size_t>(modSlot)], modSlot, s.stripMod);
                 return;
-            case ScreenType::TABLE: draw_table_strip(c, f, table_state(s)); return;
-            case ScreenType::SCALE: draw_scale_strip(c, f, scale_state(s)); return;
+            case ScreenType::TABLE: draw_table_strip(c, f, table_state(s), t); return;
+            case ScreenType::SCALE: draw_scale_strip(c, f, scale_state(s), t); return;
             default: break;
         }
     }
 
-    oscilloscope_.draw_sized(c, SIDE_SPACER, y, scope_width(), h, scope_state(s));
+    OscilloscopeState scope = scope_state(s);
+    scope.theme = t;
+    oscilloscope_.draw_sized(c, f.x, f.y, f.width, f.height, scope);
 }
 
 // What the visualizer is handed, the strip's and VI's alike.
@@ -448,7 +518,8 @@ OscilloscopeState TrackerLayout::scope_state(const AppState& s) {
     OscilloscopeState os;
     os.waveform = s.waveform;
     os.theme    = t;
-    os.playing     = s.isPlaying && s.settings.sceneMotion;   // Appearance > Motion
+    os.playing     = s.isPlaying && s.settings.motion;
+    os.scenes      = s.settings.motion == MOTION_SHOW;
     os.animationMs = s.animationMs;
     os.bpm         = s.project ? songcore::tempo_in_force(*s.project) : 120;
 
@@ -475,14 +546,26 @@ OscilloscopeState TrackerLayout::scope_state(const AppState& s) {
 }
 
 // VI: the visualizer across the main area, redrawn for its size; the style's name fades in after a change.
-void TrackerLayout::draw_visualizer_screen(Canvas& c, const AppState& s, int x, int y, int w) {
-    constexpr int h = DESIGN_H - EDITOR_Y - SCREEN_SPACER;
-    visualizer_.draw_sized(c, x, y, w, h, scope_state(s));
+void TrackerLayout::draw_visualizer_screen(Canvas& c, const AppState& s, const Canvas::Rect& r, const Theme& t) {
+    const int x = r.x, y = r.y, w = r.w;
+    OscilloscopeState scope = scope_state(s);
+    scope.theme = t;
+    const DxLook look = make_look(s.settings);
+    if (s.settings.look != LOOK_OLD) scope.look = &look;
+    visualizer_.draw_sized(c, x, y, w, r.h, scope);
     if (s.vizNameUntilMs <= s.animationMs) return;
-    const float a = std::min(1.f, float(s.vizNameUntilMs - s.animationMs) / 250.f);   // fades over the last 250 ms
+    const float a = std::min(1.f, float(s.vizNameUntilMs - s.animationMs) / float(style::FADE_MS));   // fades at the end
     const auto& names = SettingsModule::visualizer_names();
     const int i = std::clamp(static_cast<int>(s.theme.visualizerType), 0, static_cast<int>(names.size()) - 1);
     const std::string& name = names[static_cast<size_t>(i)];
+    if (s.settings.look != LOOK_OLD) {
+        const DxLook l = make_look(s.settings);
+        const ThemeParts& p = theme_parts(l.kind);
+        const int wide = p.text_width(l, name, 18);
+        c.fill_rect(x + (w - wide) / 2 - 12, y + 12, wide + 24, 31, with_alpha(l.pal.panel, a));
+        p.text(c, l, name, x + (w - wide) / 2, y + 20, with_alpha(l.pal.text, a), 18);
+        return;
+    }
     const int tw = Canvas::text_width(name, 2, 3);
     c.fill_rect(x + (w - tw) / 2 - 10, y + 12, tw + 20, 27, with_alpha(s.theme.background, .85f * a));
     c.draw_text(name, x + (w - tw) / 2, y + 18, with_alpha(s.theme.textTitle, a), 2, 3);
@@ -758,7 +841,7 @@ void TrackerLayout::draw_editor(Canvas& c, const AppState& s, int x, int y, int 
         case ScreenType::MODS:       modulation_.draw(c, x, y, mods_state(s)); break;
         case ScreenType::MIXER:      mixer_.draw(c, x, y, mixer_state(s)); break;
         case ScreenType::PERFORM:    draw_perform(c, x, y, s); break;
-        case ScreenType::VISUALIZER: draw_visualizer_screen(c, s, x, y, editorWidth); break;
+        case ScreenType::VISUALIZER: draw_visualizer_screen(c, s, {x, y, editorWidth, DESIGN_H - EDITOR_Y - SCREEN_SPACER}, s.theme); break;
         case ScreenType::EFFECTS:    effects_.draw(c, x, y, effects_state(s)); break;
         case ScreenType::PROJECT:    project_.draw(c, x, y, project_state(s)); break;
         case ScreenType::SETTINGS:   settings_.draw(c, x, y, settings_state(s)); break;
@@ -771,10 +854,14 @@ void TrackerLayout::draw_editor(Canvas& c, const AppState& s, int x, int y, int 
 // Last, over everything — a modal's backdrop dims the whole frame.
 void TrackerLayout::draw_overlays(Canvas& c, const AppState& s) {
     const Theme& t = s.theme;
-    draw_fx_helper(c, s.fxHelper, t);
-    draw_map_picker(c, s.mapPicker, t);
-    if (s.project) draw_instrument_picker(c, s.instrumentPicker, s.project->instruments, t);
-    if (send_editor_drawn(s)) draw_send_editor(c, s.sendEditor, *s.project, t);
+    if (s.settings.look != LOOK_OLD) draw_pickers_dx(c, s);
+    else {
+        draw_fx_helper(c, s.fxHelper, t);
+        draw_map_picker(c, s.mapPicker, t);
+        if (s.project) draw_instrument_picker(c, s.instrumentPicker, s.project->instruments, t);
+    }
+    if (send_editor_drawn(s) && !draw_send_editor_dx(c, s)) draw_send_editor(c, s.sendEditor, *s.project, t);
+    if (draw_dialogs_dx(c, s)) return;
     draw_render_dialog(c, s.renderDialog, *s.project, s.isRendering, s.renderProgress, t);
     if (s.qwerty.isOpen) qwerty_.draw(c, s.qwerty, t);
     draw_confirm_dialog(c, s.confirm, t);
@@ -792,7 +879,12 @@ bool TrackerLayout::has_falling_meters(const AppState& s) const {
     if (s.studioOpen) return s.studioTab == 3 && s.studioAUsed && !s.studioHelp;
 
     // The EQ editor's panel, asked what it last drew.
-    if (s.eq.isOpen && !eq_.spectrum_at_rest()) return true;
+    if (s.eq.isOpen) {
+        // The new look draws the levels as they come: nothing falls after them.
+        if (s.settings.look == LOOK_OLD ? !eq_.spectrum_at_rest()
+                                        : s.eqSpectrum && std::any_of(s.eqSpectrum, s.eqSpectrum + std::max(0, s.eqSpectrumCount), [](float v) { return v > 0.f; }))
+            return true;
+    }
 
     // ⚠️ Only when the mixer is drawn: under an overlay a falling marker never ages and the loop pins
     // at 60 Hz.
@@ -804,59 +896,63 @@ bool TrackerLayout::has_falling_meters(const AppState& s) const {
     if (vt != VisualizerType::SPECTRUM && vt != VisualizerType::SPECTRUM_PEAKS) return false;
     if (full_screen_module(s) || s.helpOpen || s.helpFull) return false;
     if (s.currentScreen == ScreenType::VISUALIZER && !editor_overlay_up(s) && !visualizer_.bars_at_rest()) return true;
-    return !own_strip_view(s) && !oscilloscope_.bars_at_rest();
+    return (s.settings.look == LOOK_OLD || stripDrawn_) && !own_strip_view(s) && !oscilloscope_.bars_at_rest();
 }
 
-// ─── The status line, top-left of the scope strip ────────────────────────────────────────────────
-void TrackerLayout::draw_status_line(Canvas& c, const AppState& s, int scopeY) const {
-    if (draw_chord_hint(c, s, scopeY)) return;
-    if (s.statusMessage.empty()) {
-        statusShown_.clear();   // the same message later enters again
-        // The key bar says it too, and the strip it shortens leaves no room above a view.
-        const bool said = key_bar_shown(s) && own_strip_view(s);
-        if (s.settings.helpMode != static_cast<int>(HelpMode::OFF) && !said) {
-            shaded_label(c, "SELECT HELP", SIDE_SPACER + 10, scopeY + 10, s.theme.textParam, s.theme.background, 12);
-            // A newcomer on an empty song learns that a guided start exists, until it was finished
-            // once (firstBeatDone). Never while it runs, never with help switched OFF.
-            if (first_beat_invite(s))
-                shaded_label(c, "NEW HERE?  SELECT, THEN START: FIRST BEAT",
-                             SIDE_SPACER + 10 + Canvas::label_width("SELECT HELP", 12) + 18, scopeY + 10,
-                             s.theme.rowCursor, s.theme.background, 12);
-        }
-        return;
-    }
-
-    const std::string text = Canvas::clip_text(s.statusMessage, STATUS_MAX_CHARS);
-    const Argb        color = s.statusSuccess ? s.theme.vizWave : error_ink(s.theme);
-    // A new message slides in from the left and fades up over 220 ms, a fine line running out under
-    // it; an error shakes instead. Only with a running clock and Motion on; a still draws it in place.
-    constexpr uint64_t kEnterMs = 220;
+// ─── The status line, under the editor's last row ────────────────────────────────────────────────
+// A new message slides in from the left and fades up over 120 ms, a fine line running out under it; an
+// error shakes instead. Only with a running clock and Motion on; a still draws it in place.
+StatusMotion TrackerLayout::status_motion(const AppState& s) const {
+    if (s.statusMessage.empty()) return statusShown_.clear(), StatusMotion{};   // the same message later enters again
+    constexpr uint64_t kEnterMs = style::FAST_MS;
     const uint64_t now = s.animationMs;
     const std::string key = (s.statusSuccess ? "+" : "-") + s.statusMessage;
     if (key != statusShown_) {
         statusShown_ = key;
         statusStart_ = now;
-        statusUntil_ = now && s.settings.sceneMotion ? now + kEnterMs : 0;
+        statusUntil_ = now && s.settings.motion ? now + kEnterMs : 0;
     }
-    if (statusUntil_ > now && now >= statusStart_) {
-        const float p = float(now - statusStart_) / float(kEnterMs);
-        const float e = 1.f - (1.f - p) * (1.f - p) * (1.f - p);
-        const int width = Canvas::text_width(text, CHAR_SPACING, FONT_SCALE);
-        int dx = s.statusSuccess ? static_cast<int>((1.f - e) * -26.f)
-                                 : static_cast<int>(std::sin(p * 18.f) * 5.f * (1.f - p));
-        shaded_text(c, text, SIDE_SPACER + 10 + dx, scopeY + 10, with_alpha(color, .25f + .75f * e), s.theme.background, CHAR_SPACING, FONT_SCALE);
-        c.fill_rect(SIDE_SPACER + 10, scopeY + 10 + ROW_HEIGHT - 6, static_cast<int>(width * e), 1,
-                    with_alpha(color, .7f * (1.f - p)));
+    if (statusUntil_ <= now || now < statusStart_) return {};
+    const float p = float(now - statusStart_) / float(kEnterMs), e = 1.f - (1.f - p) * (1.f - p) * (1.f - p);
+    return {s.statusSuccess ? static_cast<int>((1.f - e) * -26.f) : static_cast<int>(std::sin(p * 18.f) * 5.f * (1.f - p)), e, 1.f - p};
+}
+
+void TrackerLayout::draw_status_line(Canvas& c, const AppState& s, int x, int y, int w) const {
+    const int textY = y + 3;
+    const auto say = [&](const std::string& text, int atX, Argb ink) {
+        shaded_label(c, Canvas::clip_label(text, w - (atX - x), style::SMALL), atX, textY, ink, s.theme.background, style::SMALL);
+    };
+    if (draw_chord_hint(c, s, x, textY, w)) return;
+    const StatusMotion motion = status_motion(s);
+    if (s.statusMessage.empty()) {
+        if (s.settings.helpMode == static_cast<int>(HelpMode::OFF)) return;
+        int at = x;
+        if (!key_bar_shown(s)) {   // the key bar says it too
+            say("SELECT HELP", at, s.theme.textParam);
+            at += style::small_w("SELECT HELP") + 18;
+        }
+        // A newcomer on an empty song learns that a guided start exists, until it was finished
+        // once (firstBeatDone). Never while it runs, never with help switched OFF.
+        if (first_beat_invite(s)) say("NEW HERE?  SELECT, THEN START: FIRST BEAT", at, s.theme.rowCursor);
         return;
     }
-    shaded_text(c, text, SIDE_SPACER + 10, scopeY + 10, color, s.theme.background, CHAR_SPACING, FONT_SCALE);
+
+    const std::string text = Canvas::clip_label(style::caps(s.statusMessage), w, style::SMALL);
+    const Argb        color = s.statusSuccess ? s.theme.vizWave : error_ink(s.theme);
+    if (motion.line > 0.f) {
+        shaded_label(c, text, x + motion.dx, textY, with_alpha(color, .25f + .75f * motion.in), s.theme.background, style::SMALL);
+        c.fill_rect(x, y + style::STATUS_H - 2, static_cast<int>(style::small_w(text) * motion.in), 1,
+                    with_alpha(color, .7f * motion.line));
+        return;
+    }
+    say(text, x, color);
 }
 
 // A held on a CHD value: the chord's name and its notes. In a PHRASE, made of this row's note in the
 // track's scale as far as this phrase shows it; in a TABLE, on C-4 moved by the row's transpose, as the
 // table plays it — unsnapped, and named as the note it lands on.
 // False when the cursor is elsewhere.
-bool TrackerLayout::draw_chord_hint(Canvas& c, const AppState& s, int scopeY) const {
+static bool chord_hint(const AppState& s, std::string& head, std::string& notes) {
     if (!s.aHeld || s.selection.active) return false;
     const songcore::Project& p = *s.project;
     int value = -1, root = 60;
@@ -896,8 +992,8 @@ bool TrackerLayout::draw_chord_hint(Canvas& c, const AppState& s, int scopeY) co
         return false;
     }
 
-    std::string head  = songcore::chord_name(p, value) + "  " + songcore::chord_layout_name(value);
-    std::string notes = where;
+    head = songcore::chord_name(p, value) + "  " + songcore::chord_layout_name(value);
+    notes = where;
     if (where.empty()) {
         if (s.currentScreen == ScreenType::PHRASE) {
             const char* name = songcore::NOTE_NAMES[songcore::scale_mod12(root)];
@@ -912,26 +1008,33 @@ bool TrackerLayout::draw_chord_hint(Canvas& c, const AppState& s, int scopeY) co
             notes += songcore::note_name(songcore::note_from_midi(root + semis[i]));
         }
     }
-    const int x = SIDE_SPACER + 10, y = scopeY + 10;
-    shaded_text(c, Canvas::clip_text(head, STATUS_MAX_CHARS), x, y, s.theme.vizWave, s.theme.background, CHAR_SPACING, FONT_SCALE);
-    shaded_text(c, Canvas::clip_text(notes, STATUS_MAX_CHARS), x, y + 21, s.theme.textTitle, s.theme.background, CHAR_SPACING,
-                  FONT_SCALE);
     return true;
 }
 
-// ─── The selection scope ("SEL:ROW") over the clipboard ("PHR:2x3"), top-right of the strip ──────
-void TrackerLayout::draw_selection_clipboard(Canvas& c, const AppState& s, int scopeY) const {
-    const std::string sel  = s.selection.info();
-    const std::string clip = s.clipboard ? s.clipboard->info() : std::string();
-    if (sel.empty() && clip.empty()) return;
+bool TrackerLayout::draw_chord_hint(Canvas& c, const AppState& s, int x, int y, int w) const {
+    std::string head, notes;
+    if (!chord_hint(s, head, notes)) return false;
+    shaded_label(c, Canvas::clip_label(head, w, style::SMALL), x, y, s.theme.vizWave, s.theme.background, style::SMALL);
+    const int used = style::small_w(head) + 18;
+    if (used < w)
+        shaded_label(c, Canvas::clip_label(notes, w - used, style::SMALL), x + used, y, s.theme.textTitle,
+                     s.theme.background, style::SMALL);
+    return true;
+}
 
-    const int x = SIDE_SPACER + scope_width() - 150;   // the strip's right end, in both modes
-    const int y = scopeY + 10;
-
-    if (!sel.empty())
-        shaded_text(c, sel, x, y, s.theme.vizWave, s.theme.background, CHAR_SPACING, FONT_SCALE);
-    if (!clip.empty())
-        shaded_text(c, clip, x, sel.empty() ? y : y + 21, s.theme.textTitle, s.theme.background, CHAR_SPACING, FONT_SCALE);
+// ─── The selection scope ("SEL:ROW") and the clipboard ("PHR:2x3"), at the status line's right end.
+//     Returns the width they take. ─────────────────────────────────────────────────────────────────
+int TrackerLayout::draw_selection_clipboard(Canvas& c, const AppState& s, int right, int y) const {
+    int at = right;
+    const auto say = [&](const std::string& text, Argb ink) {
+        if (text.empty()) return;
+        at -= style::small_w(text);
+        shaded_label(c, text, at, y + 3, ink, s.theme.background, style::SMALL);
+        at -= 14;
+    };
+    say(s.clipboard ? s.clipboard->info() : std::string(), s.theme.textTitle);
+    say(s.selection.info(), s.theme.vizWave);
+    return right - at;
 }
 
 void TrackerLayout::draw_track_rail(Canvas& c, const AppState& s, int x, int y, bool left) const {
@@ -949,7 +1052,7 @@ void TrackerLayout::draw_track_rail(Canvas& c, const AppState& s, int x, int y, 
     c.fill_rect(x + 8, statusY + 3, 5, 5, s.isPlaying ? t.vizWave : t.textEmpty);
     c.draw_text(s.isPlaying ? "PLAYING" : "READY", x + 22, statusY, t.textParam, 1, 2);
 
-    const int bpmRowY = y + (left ? 149 : ROW_HEIGHT + 14);
+    const int bpmRowY = y + (left ? 149 : style::BODY_TOP);
     const int bpmTextY = bpmRowY + TEXT_PADDING;
     c.draw_text("T>", x + 2, bpmTextY, t.textEmpty, CHAR_SPACING, FONT_SCALE);
     c.draw_text(std::to_string(songcore::tempo_in_force(p)), x + 36, bpmTextY, t.textValue,
@@ -974,9 +1077,9 @@ void TrackerLayout::draw_track_rail(Canvas& c, const AppState& s, int x, int y, 
             }
             c.fill_rect(x + 4, textY - 2, 2, ROW_HEIGHT - 2, edge);   // 2 px, clear of the track number
         }
-        // A trigger LED: each step that plays a note on this track flashes its row for 220 ms.
+        // A trigger LED: each step that plays a note on this track flashes its row for 150 ms.
         {
-            constexpr uint64_t kPulseMs = 220;
+            constexpr uint64_t kPulseMs = style::FLASH_MS;
             const TrackPlayhead& ph = s.playheads[i];
             int key = -1;
             if (s.isPlaying && ph.phraseId >= 0 && ph.phraseId < static_cast<int>(p.phrases.size()) && ph.step >= 0 &&
@@ -987,7 +1090,7 @@ void TrackerLayout::draw_track_rail(Canvas& c, const AppState& s, int x, int y, 
             const uint64_t now = s.animationMs;
             if (key != railStep_[i]) {
                 railStep_[i] = key;
-                if (key >= 0 && now && s.settings.sceneMotion) {
+                if (key >= 0 && now && s.settings.motion) {
                     railStart_[i] = now;
                     railUntil_ = std::max(railUntil_, now + kPulseMs);
                 }
@@ -1015,7 +1118,7 @@ void TrackerLayout::draw_track_rail(Canvas& c, const AppState& s, int x, int y, 
         int playStep = -1;
         for (const auto& head : s.playheads) if (head.step >= 0) { playStep = head.step; break; }
         namespace sa = scene_animation;
-        const bool animate = s.isPlaying && s.settings.sceneMotion;
+        const bool animate = s.isPlaying && s.settings.motion == MOTION_SHOW;
         if (animate && (family == 0 || family == 4)) { sa::dot_matrix(c, markX, markY, t, s.animationMs, bpm, family == 4); }
         else if (animate && family == 1) { sa::ascii_meter(c, markX, markY, t, s.animationMs, bpm); }
         else if (animate && family == 2) { sa::dos_progress(c, markX + 2, markY + 3, t, playStep, 16); }
@@ -1037,7 +1140,7 @@ void TrackerLayout::draw_track_rail(Canvas& c, const AppState& s, int x, int y, 
                 break;
             case 3:
                 // VECTOR while playing: a turning wireframe cube; otherwise the static zigzag.
-                if (family == scene_animation::VECTOR && s.isPlaying && s.settings.sceneMotion) {
+                if (family == scene_animation::VECTOR && animate) {
                     scene_animation::wire_cube(c, markX + 28, markY + 10, 8.f, with_alpha(t.rowCursor, .85f),
                                                s.animationMs, songcore::tempo_in_force(p));
                     break;
@@ -1050,8 +1153,7 @@ void TrackerLayout::draw_track_rail(Canvas& c, const AppState& s, int x, int y, 
         }
     } else if (brand::expressive_material(t)) {
         brand::mark(c, x + 12, markY, 21, t.rowCursor, with_alpha(t.textTitle, .35f));
-        c.draw_label("BUNKA LAB", x + 41, markY + 4, t.textParam, 12);
-        brand::registration(c, x + 12, markY + 25, 91, t, s.blinkPhaseMs, s.isPlaying);
+        c.draw_label("DX", x + 41, markY + 4, t.textParam, 10);
     }
 
     NavigationMapState ns;
@@ -1062,7 +1164,7 @@ void TrackerLayout::draw_track_rail(Canvas& c, const AppState& s, int x, int y, 
     if (s.navBannerUntilMs > s.animationMs) {
         // 900 ms in all: full for 650, then a 250 ms fade.
         const float remainingMs = float(s.navBannerUntilMs - s.animationMs);
-        ns.bannerLevel = std::min(1.f, remainingMs / 250.f);
+        ns.bannerLevel = std::min(1.f, remainingMs / float(style::FADE_MS));
     }
     navigationMap_.draw(c, x, y + (left ? 10 : height - NavigationMapModule::HEIGHT), ns);
 }

@@ -20,6 +20,7 @@ Where the engine identifies files by content (a checksum), their names don't mat
 | `IC30.bin` (an `IC20` or `IC26` dump is the same) | 64 KB | VDF coefficient ROM |
 | OS, two halves: `IC32` (even bytes) and `IC23` (odd bytes) | not given | OS Rev 19 tested; found by content; the Plus+1 OS is refused |
 | `*.syx`, an ALL DATA dump (normally `M1preld.syx`) | — | Factory programs, combis and drum kits |
+| More `*.syx`: ALL DATA (function `50`) or ALL PROGRAM (function `4C`, 100 programs) | — | Extra banks; an ALL PROGRAM dump uses bank A's drum kits |
 
 No checksums are documented.
 
@@ -32,6 +33,7 @@ No checksums are documented.
 | or the combined PCM (late boards) | 512 KB | `E2AED2D9` |
 | Program EPROM (IC22): v1.04, 1.06, 1.10, 2.10, 2.20, 2.21, 2.22 | 64 KB | — |
 | Optional: D-50 SysEx bulk dumps `*.syx` | — | — |
+| Optional: raw memory card images, any name ([d50-cards.md](d50-cards.md)) | 32 KB | — |
 
 Without the SysEx dumps, the engine offers 8 hand-built presets.
 
@@ -69,4 +71,4 @@ these ROMs. One machine's files are enough.
   (or `IC20.bin` / `IC26.bin`), the two Rev 19 OS halves (any `.bin` names, 64 KB each), and the ALL DATA dump
   (any `.syx`, normally `M1preld.syx`). Names in any case.
 - `ROMS\D5\`: the two PCM ROMs (or the combined one) and the program EPROM, any names (found by CRC32 / content);
-  optional SysEx bank dumps `*.syx` (`PND50-00.syx`, the factory bank, comes first; up to two banks, 128 patches).
+  optional SysEx bank dumps `*.syx` (`PND50-00.syx`, the factory bank, comes first) and raw memory card images, any name.

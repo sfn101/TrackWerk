@@ -6,12 +6,13 @@
 #include "ui/helpers.h"
 #include "ui/step_grid.h"
 #include "ui/theme_rules.h"
+#include "ui/style.h"
 
 namespace pt::ui {
 
 namespace {
 
-constexpr int ROW_AREA_TOP = TEXT_PADDING + ROW_HEIGHT + 14;   // 3 + 21 + 14 = 38
+constexpr int ROW_AREA_TOP = TEXT_PADDING + style::BODY_TOP;   // 3 + 21 + 14 = 38
 
 int total_rows() { return THEME_FIRST_COLOR_ROW + static_cast<int>(theme_color_rows().size()); }
 
@@ -33,8 +34,7 @@ void ThemeEditorModule::draw(Canvas& c, int x, int y, const ThemeState& s) const
     const ThemeEditorState& es = s.editor;
 
     c.surface_rect(x, y, WIDTH, HEIGHT, t.background);
-    c.panel_rect(x, y, WIDTH, ROW_HEIGHT + 3, t.rowEvery4th,
-                 with_alpha(t.textParam, .18f), 4);
+    style::title_ground(c, x, y, WIDTH, t);
 
     c.draw_text("THEME EDIT", x + NAME_COL_X, y + TEXT_PADDING, t.textTitle, CHAR_SPACING, FONT_SCALE);
 

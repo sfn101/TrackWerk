@@ -4,6 +4,8 @@
 
 #include "ui/helpers.h"
 #include "ui/instrument_row_layout.h"
+#include "ui/studio.h"
+#include "ui/style.h"
 #include "studio/synth.h"
 
 namespace pt::ui {
@@ -16,21 +18,20 @@ using Cell = InstrumentCell;
 namespace {
 
 // Column offsets for the TRIPLE rows: three pairs do not fit the two-column grid.
-constexpr int TRIPLE_V1 = 90;   // first value  (ROOT / VOL)
-constexpr int TRIPLE_N2 = 185;  // second label (DETUNE / TSP)
-constexpr int TRIPLE_V2 = 305;
-constexpr int TRIPLE_N3 = 368;  // third label  (TIC / PAN)
-constexpr int TRIPLE_V3 = 438;
+constexpr int TRIPLE_V1 = style::col_x(0, 5);    // first value  (ROOT / VOL), and TYPE's
+constexpr int TRIPLE_N2 = style::col_x(0, 10);   // second label (DETUNE / TSP)
+constexpr int TRIPLE_V2 = style::col_x(0, 17);
+constexpr int TRIPLE_N3 = style::col_x(0, 21);   // third label  (TIC / PAN)
+constexpr int TRIPLE_V3 = style::col_x(0, 25);
 
-// TYPE (row 0) and INST PRESET (row 5) share their two button columns, so the buttons line up.
-constexpr int TYPE_VALUE = TRIPLE_V1;  // the TYPE value, under the ROOT/VOL column
-constexpr int BTN_COL2   = 300;        // cursor column 2: TYPE-row LOAD, PRESET-row SAVE
-constexpr int BTN_COL3   = 400;        // cursor column 3: TYPE-row EDIT, PRESET-row LOAD
+// TYPE (row 0) and INST PRESET (row 5) share their two action columns, so the words line up.
+constexpr int BTN_COL2 = style::col_x(0, 17);    // cursor column 2: TYPE-row LOAD, PRESET-row SAVE
+constexpr int BTN_COL3 = style::col_x(0, 23);    // cursor column 3: TYPE-row EDIT, PRESET-row LOAD
 
-// A DUAL row's second pair, from the first pair's label and value.
-constexpr int DUAL_N2 = 230;
-constexpr int DUAL_V2 = 220;
-
+// The list layout's two pairs.
+constexpr int DUAL_V1 = style::col_x(0, 9);
+constexpr int DUAL_N2 = style::col_x(0, 15);
+constexpr int DUAL_V2 = style::col_x(0, 24);
 
 // "--" for an unset MIDI byte: −1 sends nothing, 00 is a real program change.
 std::string midi_opt(int v) { return v < 0 ? "--" : hex2(v); }
@@ -100,6 +101,15 @@ std::string shown_upper(std::string v) {
     return v;
 }
 
+const char* type_text(const Instrument& ins) {
+    switch (ins.instrumentType) {
+        case InstrumentType::SOUNDFONT: return "SOUNDFONT";
+        case InstrumentType::EXTERNAL:  return "EXTERNAL";
+        case InstrumentType::SAMPLER:   break;
+    }
+    return ins.sampleFilePath && studio::uri_code(ins.sampleFilePath->c_str()) >= 0 ? "SYNTH" : "SAMPLER";
+}
+
 std::string cell_text(Cell cell, int cc_slot_index, const InstrumentEditorState& s) {
     const Instrument& ins = s.instrument;
     switch (cell) {
@@ -167,6 +177,13 @@ std::string cell_text(Cell cell, int cc_slot_index, const InstrumentEditorState&
 
 }  // namespace
 
+std::string instrument_cell_label(Cell cell, int cc) { return cell_label(cell, cc); }
+std::string instrument_cell_text(Cell cell, int cc, const InstrumentEditorState& s) {
+    // The column holds eight small letters beside TYPE.
+    if (cell == Cell::TYPE && s.instrument.instrumentType == InstrumentType::SOUNDFONT) return "SF2";
+    return cell == Cell::TYPE ? type_text(s.instrument) : cell_text(cell, cc, s);
+}
+
 // ─── Draw ────────────────────────────────────────────────────────────────────────────────────────
 
 void InstrumentEditorModule::draw(Canvas& c, int x, int y, const InstrumentEditorState& s) const {
@@ -175,12 +192,10 @@ void InstrumentEditorModule::draw(Canvas& c, int x, int y, const InstrumentEdito
     const InstrumentType type = ins.instrumentType;
 
     c.surface_rect(x, y, WIDTH, HEIGHT, t.background);
-    c.panel_rect(x, y, WIDTH, ROW_HEIGHT + 3, t.rowEvery4th,
-                 with_alpha(t.textParam, .18f), 4);
+    style::title_ground(c, x, y, WIDTH, t);
 
     const int nameX  = x + 10;
-    // 160, not 150: the 8-letter LOOP END (136 px from x+10) touched its value ("LOOP ENDFF").
-    const int valueX = x + 160;
+    const int valueX = x + DUAL_V1;
 
     int rowY = y + TEXT_PADDING;
 
@@ -193,7 +208,7 @@ void InstrumentEditorModule::draw(Canvas& c, int x, int y, const InstrumentEdito
         if (songcore::instrument_is_free(ins)) c.stroke_rect(chipX, rowY, 12, 12, with_alpha(ink, .7f));
         else c.fill_rect(chipX, rowY, 12, 12, ink);
     }
-    rowY += ROW_HEIGHT + 14;
+    rowY = y + style::BODY_TOP;
 
     const int rows = instrument_row_count(type);
     for (int row = 0; row < rows; ++row, rowY += ROW_HEIGHT) {
@@ -221,15 +236,21 @@ void InstrumentEditorModule::draw(Canvas& c, int x, int y, const InstrumentEdito
                 break;
             case InstrumentRowKind::DUAL:
                 pair(0, nameX, valueX);
-                pair(1, nameX + DUAL_N2, valueX + DUAL_V2);
+                pair(1, x + DUAL_N2, x + DUAL_V2);
                 break;
             case InstrumentRowKind::TRIPLE:
                 pair(0, nameX, x + TRIPLE_V1);
                 pair(1, x + TRIPLE_N2, x + TRIPLE_V2);
                 pair(2, x + TRIPLE_N3, x + TRIPLE_V3);
                 break;
-            case InstrumentRowKind::SPACER:
+            case InstrumentRowKind::SPACER: {
+                const auto& path = s.instrument.sampleFilePath;
+                const char* chord = path && std::string(r.section) == "SAMPLE" ? synth_chord_note(studio::uri_code(path->c_str()), s.instrument.studioSynthParams) : nullptr;
+                const int right = x + WIDTH - SIDE_SPACER, chordX = chord ? right - 8 - style::small_w(chord) : right;
+                style::section(c, nameX, rowY, chord ? chordX - 8 : right, r.section, t);
+                if (chord) style::small(c, chord, chordX, rowY + 5, t.textParam);
                 break;
+            }
         }
     }
 
@@ -246,15 +267,7 @@ void InstrumentEditorModule::draw_cell(Canvas& c, int label_x, int value_x, int 
                                        const InstrumentEditorState& s) const {
     const Theme& t = s.theme;
     if (cell == Cell::STUDIO || cell == Cell::RECORD) {
-        const bool record=cell==Cell::RECORD;
-        c.panel_rect(label_x - 3, text_y - 3, WIDTH - 16, 20, t.rowEvery4th,
-                     is_cursor ? t.rowCursor : with_alpha(t.textParam, .25f), 3);
-        draw_cursor_cell(c, record?"RECORD >":"STUDIO >", label_x + 3, text_y, is_cursor, t.textValue, t);
-        const auto& path = s.instrument.sampleFilePath;
-        const int code = path ? studio::uri_code(path->c_str()) : -1;
-        const bool mono = code >= 0 && studio::synth_chord_way(code, s.instrument.studioSynthParams) == studio::ChordWay::Mono;
-        c.draw_label(record?"Mic / USB audio / iPhone":mono?"CHORDS: ROOT ONLY":"Synth / FX / Master", value_x, text_y + 2, t.textParam);
-        if(!record)c.draw_label("R + Select", value_x + 190, text_y + 2, t.rowCursor);
+        style::action(c, cell == Cell::RECORD ? "RECORD" : "STUDIO", label_x, text_y - TEXT_PADDING, is_cursor, t);
         return;
     }
     c.draw_text(cell_label(cell, cc_slot_index), label_x, text_y,
@@ -264,7 +277,12 @@ void InstrumentEditorModule::draw_cell(Canvas& c, int label_x, int value_x, int 
         draw_eq_cell(c, value_x, text_y, s.instrument.eqSlot, is_cursor, t);
         return;
     }
-    draw_cursor_cell(c, cell_text(cell, cc_slot_index, s), value_x, text_y, is_cursor, t.textValue, t);
+    std::string value = cell_text(cell, cc_slot_index, s);
+    if (cell == Cell::NAME) {   // 19 letters fit; a longer name walks while the cursor is on it
+        constexpr int CELLS = (WIDTH - DUAL_V1) / CHAR_W;
+        value = is_cursor ? c.marquee(value, CELLS) : Canvas::clip_text(value, CELLS);
+    }
+    draw_cursor_cell(c, value, value_x, text_y, is_cursor, t.textValue, t);
 }
 
 void InstrumentEditorModule::draw_type_load_row(Canvas& c, int x, int y, int name_x,
@@ -280,24 +298,17 @@ void InstrumentEditorModule::draw_type_load_row(Canvas& c, int x, int y, int nam
     const bool c2 = onRow && cursor_column == 2;
     const bool c3 = onRow && cursor_column == 3;
 
-    // Lowercase, as the other cycling cells here.
-    const char* typeText = ins.sampleFilePath&&studio::uri_code(ins.sampleFilePath->c_str())>=0?"SYNTH":"SAMPLER";
-    switch (type) {
-        case InstrumentType::SOUNDFONT: typeText = "SOUNDFONT"; break;
-        case InstrumentType::EXTERNAL:  typeText = "EXTERNAL";  break;
-        case InstrumentType::SAMPLER:   break;
-    }
+    const char* typeText = type_text(ins);
 
-    // LOAD and EDIT are buttons: `textValue` even unselected, so they do not read as labels.
     c.draw_text("TYPE", name_x, textY, c1 ? cursor_mark_ink(t) : t.textParam, CHAR_SPACING, FONT_SCALE);
-    draw_cursor_cell(c, typeText, x + TYPE_VALUE, textY, c1, t.textValue, t);
+    draw_cursor_cell(c, typeText, x + TRIPLE_V1, textY, c1, t.textValue, t);
 
     // Drawn only where the type has them, which is also where the cursor stops.
     if (instrument_cell_at(type, this_row, 2) == Cell::SOURCE_LOAD) {
-        draw_cursor_cell(c, "LOAD", x + BTN_COL2, textY, c2, t.textValue, t);
+        style::action(c, "LOAD", x + BTN_COL2, y, c2, t);
     }
     if (instrument_cell_at(type, this_row, 3) == Cell::SOURCE_EDIT) {
-        draw_cursor_cell(c, "EDIT >", x + BTN_COL3, textY, c3, t.textValue, t);
+        style::action(c, "EDIT", x + BTN_COL3, y, c3, t);
     }
 }
 
@@ -310,8 +321,8 @@ void InstrumentEditorModule::draw_section_source_row(Canvas& c, int x, int y, in
     // INST PRESET: SAVE / LOAD a .pti, under TYPE's LOAD / EDIT.
     c.draw_text("INST PRESET", name_x, textY, onRow ? cursor_mark_ink(t) : t.textParam, CHAR_SPACING,
                 FONT_SCALE);
-    draw_cursor_cell(c, "SAVE", x + BTN_COL2, textY, onRow && cursor_column == 2, t.textValue, t);
-    draw_cursor_cell(c, "LOAD", x + BTN_COL3, textY, onRow && cursor_column == 3, t.textValue, t);
+    style::action(c, "SAVE", x + BTN_COL2, y, onRow && cursor_column == 2, t);
+    style::action(c, "LOAD", x + BTN_COL3, y, onRow && cursor_column == 3, t);
 }
 
 // ─── Cursor context ──────────────────────────────────────────────────────────────────────────────

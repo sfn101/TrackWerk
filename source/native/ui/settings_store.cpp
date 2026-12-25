@@ -6,6 +6,8 @@
 #include "ui/sample_granular_presets.h"
 #include "ui/sound_browser.h"
 #include "ui/theme_io.h"
+#include "ui/look_dx.h"
+#include "ui/pattern_dx.h"
 #include "ui/demo_font_style.h"
 #include "studio/synth_groups.h"
 #include "vendor/nlohmann/json.hpp"
@@ -20,9 +22,10 @@ using nlohmann::json;
 json& loaded_settings() { static json j = json::object(); return j; }
 
 // ⚠️ Every key serialize_settings writes only sometimes, or turning it off would leave the old value.
-const char* const kOptionalKeys[] = {"fontStyle", "sceneMotion", "sourceYoutube", "sampleGranularFavorites",
+const char* const kOptionalKeys[] = {"fontStyle", "sceneMotion", "motion", "sourceYoutube", "sampleGranularFavorites",
                                      "soundFavorites", "soundRecent", "soundPreviewLevel", "firstBeatDone", "bundledContent",
-                                     "wideScreen",
+                                     "wideScreen", "look", "lookPalette", "lookSide", "lookSize", "lookReverse", "lookFont", "lookPattern",
+                                     "lookColors",
                                      "midi_test_channel", "extraSynths"};
 
 // "extraSynths", sorted and without doubles; anything that is not an extra synth's number is ignored.
@@ -118,7 +121,42 @@ bool load_settings(FileSystem& fs, SettingsValues& values, Theme& theme) {
             if(id>=0&&id<kDemoFontStyleCount)values.fontStyle=static_cast<int>(id);
         }
     }
-    values.sceneMotion        = get_bool(j, "sceneMotion",        true);
+    // LOOK: unknown, out of range or missing values are the defaults (LINE, each theme's own palette and side).
+    const auto in_range = [](const json& v, int lo, int hi, int fallback) {
+        if (!v.is_number_integer() || (v.is_number_unsigned() && v.get<uint64_t>() > INT32_MAX)) return fallback;
+        const int64_t n = v.get<int64_t>();
+        return n >= lo && n <= hi ? static_cast<int>(n) : fallback;
+    };
+    const auto look_int = [&](const char* key, int lo, int hi, int fallback) {
+        const auto it = j.find(key);
+        return it == j.end() ? fallback : in_range(*it, lo, hi, fallback);
+    };
+    const auto look_array = [&](const char* key, int (&out)[THEME_COUNT], int lo, int hi, const int (&fallback)[THEME_COUNT]) {
+        std::copy(fallback, fallback + THEME_COUNT, out);
+        const auto it = j.find(key);
+        if (it == j.end() || !it->is_array()) return;
+        for (size_t i = 0; i < THEME_COUNT && i < it->size(); ++i) out[i] = in_range((*it)[i], lo, hi, fallback[i]);
+    };
+    const SettingsValues own;
+    values.look = look_int("look", 0, LOOK_OLD, 0);
+    values.lookSize = look_int("lookSize", 1, 2, 1);
+    values.lookReverse = look_int("lookReverse", 0, 1, 0);
+    look_array("lookPalette", values.lookPalette, 0, palette_count() - 1, own.lookPalette);
+    look_array("lookSide", values.lookSide, 0, 2, own.lookSide);
+    look_array("lookFont", values.lookFont, -1, dx_font_count() - 1, own.lookFont);
+    look_array("lookPattern", values.lookPattern, 0, PATTERN_COUNT - 1, own.lookPattern);
+    // Changed colours: a list of 13 for each theme, or anything else for none. A bad one drops the theme's whole list.
+    for (auto& theme : values.lookColors) std::fill(std::begin(theme), std::end(theme), Argb{0});
+    if (const auto it = j.find("lookColors"); it != j.end() && it->is_array())
+        for (size_t k = 0; k < THEME_COUNT && k < it->size(); ++k) {
+            const json& list = (*it)[k];
+            if (!list.is_array() || list.size() != LOOK_COLORS ||
+                !std::all_of(list.begin(), list.end(), [](const json& v) { return v.is_number_unsigned() && v.get<uint64_t>() <= 0xFFFFFFu; })) continue;
+            for (size_t i = 0; i < LOOK_COLORS; ++i) values.lookColors[k][i] = 0xFF000000u | list[i].get<uint32_t>();
+        }
+    // "sceneMotion" is the ON / OFF of 1.3: OFF stays OFF, ON becomes CALM.
+    values.motion = clamp(get_int(j, "motion", get_bool(j, "sceneMotion", true) ? MOTION_CALM : MOTION_OFF),
+                          int(MOTION_OFF), int(MOTION_SHOW));
     values.sourceYoutube      = get_bool(j, "sourceYoutube",      false);
     values.insertBefore       = get_bool(j, "insertBefore",       values.insertBefore);
     values.cursorRemember     = get_bool(j, "cursorRemember",     values.cursorRemember);
@@ -230,6 +268,9 @@ bool load_settings(FileSystem& fs, SettingsValues& values, Theme& theme) {
         theme = theme_by_name(get_string(j, "theme", theme.name), theme.visualizerType);  // an older file
 
     theme.visualizerType = static_cast<VisualizerType>(viz);
+    // The earlier theme stays whole in the file and here; a new look colours the screens through the palette.
+    earlier_theme() = theme;
+    if (values.look != LOOK_OLD) theme = theme_from_look(make_look(values), theme.visualizerType);
     return true;
 }
 
@@ -243,7 +284,24 @@ std::string serialize_settings(const SettingsValues& values, const Theme& theme)
     j["scaling"]            = values.scaling;
     j["scalingBilinear"]    = values.scaling == SCALING_BILINEAR;   // for older builds
     if(valid_demo_font_style(values.fontStyle))j["fontStyle"]=valid_demo_font_style(values.fontStyle);
-    if(!values.sceneMotion)j["sceneMotion"]=false;
+    if(values.motion!=MOTION_CALM)j["motion"]=values.motion;
+    if (values.look != 0) j["look"] = values.look;
+    if (values.lookSize != 1) j["lookSize"] = values.lookSize;
+    if (values.lookReverse) j["lookReverse"] = values.lookReverse;
+    j["lookPalette"] = std::vector<int>(values.lookPalette, values.lookPalette + THEME_COUNT);
+    j["lookSide"] = std::vector<int>(values.lookSide, values.lookSide + THEME_COUNT);
+    const auto all = [](const int (&v)[THEME_COUNT], int plain) { return std::all_of(v, v + THEME_COUNT, [=](int n) { return n == plain; }); };
+    if (!all(values.lookFont, -1)) j["lookFont"] = std::vector<int>(values.lookFont, values.lookFont + THEME_COUNT);
+    if (!all(values.lookPattern, 0)) j["lookPattern"] = std::vector<int>(values.lookPattern, values.lookPattern + THEME_COUNT);
+    json colors = json::array();
+    bool changed = false;
+    for (const auto& theme : values.lookColors) {
+        json list = json::array();
+        if (theme[0]) for (const Argb v : theme) list.push_back(v & 0xFFFFFFu);
+        changed |= theme[0] != 0;
+        colors.push_back(list);
+    }
+    if (changed) j["lookColors"] = colors;
     if(values.sourceYoutube)j["sourceYoutube"]=true;
     if (!values.extraSynths.empty()) j["extraSynths"] = values.extraSynths;
     j["insertBefore"]       = values.insertBefore;
@@ -299,8 +357,11 @@ std::string serialize_settings(const SettingsValues& values, const Theme& theme)
     j["vibroPower"]         = values.vibroPower;
     j["overlayStrength"]    = values.overlayStrength;
 
-    j["theme"]    = theme.name;   // for older builds
-    j["appTheme"] = json::parse(serialize_theme(theme), nullptr, /*allow_exceptions=*/false);
+    // Under a new look the earlier theme stays as it was in the file (the palette colours the screens).
+    if (values.look == LOOK_OLD) {
+        j["theme"]    = theme.name;   // for older builds
+        j["appTheme"] = json::parse(serialize_theme(theme), nullptr, /*allow_exceptions=*/false);
+    }
 
     // `replace`: the default handler THROWS on a folder path that is not whole UTF-8.
     return j.dump(2, ' ', false, json::error_handler_t::replace) + "\n";
@@ -369,4 +430,8 @@ SettingsWrite SettingsAutosave::flush(FileSystem& fs, const SettingsValues& valu
     return SettingsWrite::SAVED;
 }
 
+}  // namespace pt::ui
+
+namespace pt::ui {
+Theme& earlier_theme() { static Theme t; return t; }
 }  // namespace pt::ui

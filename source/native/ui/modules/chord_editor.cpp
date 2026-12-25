@@ -3,6 +3,7 @@
 #include "songcore/chords.h"
 #include "songcore/effects.h"
 #include "ui/helpers.h"
+#include "ui/style.h"
 
 #include <cstddef>
 #include <algorithm>
@@ -81,7 +82,7 @@ void ChordModule::draw(Canvas& c, int x, int y, const ChordState& s) const {
     const songcore::Chord& chord = s.chord;
 
     c.surface_rect(x, y, WIDTH, HEIGHT, t.background);
-    c.panel_rect(x, y, WIDTH, ROW_HEIGHT + 3, t.rowEvery4th, with_alpha(t.textParam, .18f), 4);
+    style::title_ground(c, x, y, WIDTH, t);
 
     const int labelX = x + 10;
     const int valueX = x + 10 + 7 * CHAR_W + 6;   // clear of the longest label, VOICING
@@ -93,10 +94,9 @@ void ChordModule::draw(Canvas& c, int x, int y, const ChordState& s) const {
     c.draw_text(command + " CHORD " + hex2(inBank), labelX, headerY, t.textTitle, CHAR_SPACING, FONT_SCALE);
     const std::string used = s.usedOn == 0 ? "NOT USED"
                            : "USED ON " + std::to_string(s.usedOn) + (s.usedOn == 1 ? " STEP" : " STEPS");
-    c.draw_text(used, x + WIDTH - 10 - Canvas::text_width(used, CHAR_SPACING, FONT_SCALE), headerY,
-                s.usedOn ? t.textParam : t.textEmpty, CHAR_SPACING, FONT_SCALE);
+    style::label(c, used, x + 10 + 14 * CHAR_W, y, s.usedOn ? t.textParam : t.textEmpty);
 
-    int rowY = y + ROW_HEIGHT + 14 + TEXT_PADDING;
+    int rowY = y + style::BODY_TOP + TEXT_PADDING;
     auto label = [&](const char* text, int row) {
         c.draw_text(text, labelX, rowY, s.cursorRow == row ? cursor_mark_ink(t) : t.textParam, CHAR_SPACING,
                     FONT_SCALE);
@@ -105,12 +105,11 @@ void ChordModule::draw(Canvas& c, int x, int y, const ChordState& s) const {
     // ── BANK and SLOT: bank b's command plays chord x as `<command> xy` ──────────────────────────
     label("BANK", CHORD_BANK_ROW);
     draw_cursor_cell(c, std::to_string(bank + 1), valueX, rowY, s.cursorRow == CHORD_BANK_ROW, t.textValue, t);
-    c.draw_label("PLAYED BY " + command, valueX + 2 * CHAR_W + 8, rowY + 2, t.textParam, 12);
+    style::small(c, "PLAYED BY " + command, valueX + 2 * CHAR_W + 8, rowY + 3, t.textParam);
     rowY += ROW_HEIGHT;
     label("SLOT", CHORD_SLOT_ROW);
     draw_cursor_cell(c, hex2(inBank), valueX, rowY, s.cursorRow == CHORD_SLOT_ROW, t.textValue, t);
-    c.draw_label(command + " " + "0123456789ABCDEF"[inBank] + "y PLAYS IT", valueX + 3 * CHAR_W + 8, rowY + 2,
-                 t.textParam, 12);
+    style::small(c, command + " " + "0123456789ABCDEF"[inBank] + "y PLAYS IT", valueX + 3 * CHAR_W + 8, rowY + 3, t.textParam);
     rowY += ROW_HEIGHT;
 
     // ── NAME / SAVE / LOAD: the `*` marks a preset's notes edited ─────────────────────────────────
@@ -126,7 +125,7 @@ void ChordModule::draw(Canvas& c, int x, int y, const ChordState& s) const {
                          t.textParam, t);
         draw_cursor_cell(c, "LOAD", x + CHORD_LOAD_X, rowY, onName && s.cursorColumn == CHORD_NAME_COL_LOAD,
                          t.textParam, t);
-        rowY += ROW_HEIGHT + 14;
+        rowY += ROW_HEIGHT + SCREEN_SPACER;
     }
 
     // ── NOTE 1-4: the interval as a number, and its name ─────────────────────────────────────────
@@ -138,7 +137,7 @@ void ChordModule::draw(Canvas& c, int x, int y, const ChordState& s) const {
         if (filled) {
             const int v = chord.notes[static_cast<size_t>(k)];
             draw_cursor_cell(c, interval_text(v), valueX, rowY, s.cursorRow == row, t.textValue, t);
-            c.draw_label(songcore::chord_interval_name(v), valueX + 4 * CHAR_W + 8, rowY + 2, t.textParam, 12);
+            style::small(c, songcore::chord_interval_name(v), valueX + 4 * CHAR_W + 8, rowY + 3, t.textParam);
         } else {
             draw_cell(c, "--", valueX, rowY, s.cursorRow == row, /*is_selected=*/false, /*is_empty=*/true,
                       t.textValue, t);
@@ -147,9 +146,8 @@ void ChordModule::draw(Canvas& c, int x, int y, const ChordState& s) const {
     }
     // More notes than the screen edits (a later app's file): kept and saved, not played yet.
     if (chord.notes.size() > 4)
-        c.draw_label("+" + std::to_string(chord.notes.size() - 4) + " MORE NOT PLAYED", valueX, rowY + 2,
-                     t.textEmpty, 11);
-    rowY += 14;
+        style::small(c, "+" + std::to_string(chord.notes.size() - 4) + " MORE NOT PLAYED", valueX, rowY + 3, t.textEmpty);
+    rowY += SCREEN_SPACER;
 
     // ── VOICING: START plays the chord laid out this way; nothing is stored ──────────────────────
     label("VOICING", CHORD_VOICING_ROW);
@@ -161,7 +159,7 @@ void ChordModule::draw(Canvas& c, int x, int y, const ChordState& s) const {
     label("SOUND", CHORD_SOUND_ROW);
     draw_cursor_cell(c, chord_sound_name(s.sound), valueX, rowY, s.cursorRow == CHORD_SOUND_ROW, t.textValue, t);
     if (s.sound == CHORD_SOUND_INST)
-        c.draw_label("THE CURRENT INSTRUMENT", valueX + 5 * CHAR_W + 8, rowY + 2, t.textParam, 12);
+        style::small(c, "THE CURRENT INSTRUMENT", valueX + 5 * CHAR_W + 8, rowY + 3, t.textParam);
     rowY += ROW_HEIGHT;
 
     // ── KEYS: three octaves from the root (C here, as START plays it). The chord's notes are filled,
@@ -170,6 +168,7 @@ void ChordModule::draw(Canvas& c, int x, int y, const ChordState& s) const {
         constexpr int kWhiteW = 22, kWhiteH = 78, kBlackW = 14, kBlackH = 48;
         const int kbX = x + 13, kbY = rowY + 4;
         const bool onKeys = s.cursorRow == CHORD_KEYS_ROW;
+        style::picture_box(c, labelX - 3, kbY - 5, 22 * kWhiteW + 7, kWhiteH + 9, t);
         static constexpr bool kBlack[12] = {false, true, false, true, false, false,
                                             true,  false, true, false, true, false};
         bool lit[CHORD_KEY_COUNT] = {};
@@ -217,7 +216,7 @@ void ChordModule::draw(Canvas& c, int x, int y, const ChordState& s) const {
             line = "START PLAYS:";
             for (int n : notes) line += " " + songcore::note_name(songcore::note_from_midi(60 + n));
         }
-        c.draw_label(line, labelX, kbY + kWhiteH + 6, t.textParam, 12);
+        style::small(c, line, labelX, kbY + kWhiteH + 8, t.textParam);
     }
 }
 

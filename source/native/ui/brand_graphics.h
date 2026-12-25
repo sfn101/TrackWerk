@@ -24,44 +24,4 @@ inline void mark(Canvas& c,int x,int y,int size,Argb ink,Argb secondary) {
 
 inline bool expressive_material(const Theme& t) { return t.surfaceStyle>=12; }
 
-// A quiet scanner on the chrome, never painted through text. Motion is decorative; the live
-// waveform and capture meters remain the only audio activity indicators.
-inline void registration(Canvas& c,int x,int y,int width,const Theme& t,int phaseMs,bool animate) {
-    c.fill_rect(x,y,width,1,with_alpha(t.textParam,.18f));
-    for(int i=0;i<5;++i)c.fill_rect(x+i*(width-1)/4,y-2,1,5,with_alpha(t.textParam,.24f));
-    const int phase=std::clamp(phaseMs,0,999),offset=phase*(width-8)/1000;
-    c.fill_rect(x+(animate?offset:0),y,8,1,with_alpha(t.rowCursor,.75f));
-}
-
-// Compact bank-specific vector movement, intentionally separate from the true output scope.
-// There are at most 24 line segments; the caller draws it only on the one held pad.
-inline void punch_motion(Canvas& c,int bank,int pad,int x,int y,int w,int h,int phaseMs,Argb ink) {
-    Canvas::ClipScope clip(c,x,y,w,h);
-    const int tick=std::clamp(phaseMs,0,999)*24/1000,mid=y+h/2;
-    const auto faint=with_alpha(ink,.23f);
-    for(int i=0;i<12;++i){
-        const int xx=x+i*w/12;
-        if(bank==0||bank==4){
-            const int height=3+((i+tick+pad)%4)*3;
-            c.fill_rect(xx,mid-height/2,std::max(2,w/12-2),height,(i+tick)%4==0?ink:faint);
-        }else if(bank==1){
-            const int shift=(tick*2+i*7)%std::max(w,1);
-            c.line(x+shift,y+2,x+shift-5,y+h-3,i%3?faint:ink);
-        }else if(bank==2){
-            const int top=y+2+((i+tick/2)%8);
-            c.line(xx,top,xx+w/12,top+(i<6?-1:1),i%3?faint:ink);
-        }else if(bank==3){
-            const int age=(i+tick)%12,height=std::max(2,h-age);
-            c.stroke_rect(xx,mid-height/2,std::max(2,w/12-2),height,with_alpha(ink,1.f-age/14.f));
-        }else if(bank==5){
-            c.fill_rect(x+(i*17+tick*2)%std::max(1,w-4),y+2+(i*7+tick)%std::max(1,h-5),2+i%3,2,i%3?faint:ink);
-        }else if(bank==6){
-            const int wave=(i+tick)%12,yy=mid+(wave<6?wave-3:9-wave);
-            c.line(xx,yy,xx+w/12,yy+(wave<6?2:-2),i%3?faint:ink);
-        }else{
-            const int yy=y+3+(i*7+tick/3)%std::max(1,h-5);
-            c.line(xx,mid,xx+w/12,yy,i%2?ink:faint);
-        }
-    }
-}
 } // namespace pt::ui::brand

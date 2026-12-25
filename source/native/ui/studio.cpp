@@ -2,6 +2,7 @@
 #include "ui/scene_picker.h"
 #include "ui/studio_help.h"
 #include "ui/studio_navigation.h"
+#include "ui/studio_sheet.h"
 #include "ui/studio_synth_picker.h"
 #include "ui/demo_font_style.h"
 #include "studio/synth.h"
@@ -339,6 +340,7 @@ bool studio_button(const ButtonEvent& e,AppState& s,songcore::SongcoreHost& host
  }
  const bool grainEditDuringAudition=sample_granular_studio(s)&&s.studioAuditionHeld&&e.mods.a&&e.mods.select;
  if(s.studioTab==0&&e.action==ButtonAction::PRESSED&&e.mods.r&&!e.mods.b&&!grainEditDuringAudition&&(e.button==Button::DPAD_LEFT||e.button==Button::DPAD_RIGHT)){
+  if(studio_sheet_active(s)){studio_sheet_page(s,e.button==Button::DPAD_RIGHT?1:-1);s.studioAUsed|=e.mods.a;s.studioConfirm=false;s.studioMessage.clear();return true;}
   s.studioSynthPage=(s.studioSynthPage+studio_synth_page_count(s)+(e.button==Button::DPAD_RIGHT?1:-1))%studio_synth_page_count(s);s.studioRow=3;s.studioAUsed|=e.mods.a;s.studioConfirm=false;s.studioMessage.clear();return true;
  }
  if(s.studioTab==8 && e.button==Button::START)harmony_stop(s.harmony,host);
@@ -394,7 +396,8 @@ bool studio_button(const ButtonEvent& e,AppState& s,songcore::SongcoreHost& host
  }
  if(e.action==ButtonAction::RELEASED){
   if(e.button==Button::A){engine.studioRack.punch.store(0);if(s.studioAUsed){s.studioAUsed=false;return true;}
-   if(s.studioTab==6&&s.studioRow==0){s.scenePicker=scene_picker_start(s.theme);return true;}
+   if(s.studioTab==6&&s.studioRow==0){if(s.settings.look==LOOK_OLD)s.scenePicker=scene_picker_start(s.theme);else s.studioMessage="SETTINGS > THEME CHOOSES THE LOOK";return true;}
+   if(studio_sheet_active(s)&&s.studioRow>kStudioEngineRow){if(s.studioRow==kStudioAdvancedRow)studio_sheet_advanced(s,!s.studioPlace.advanced);return true;}
    if(sample_granular_open_preset_picker(s)){studio_synth_stop_audition(s,host);return true;}
    if(sample_granular_studio(s)&&s.studioRow==kGranularWaveRow)return sample_granular_wave_action(s);
    if(studio_synth_open_picker_for_row(s,host)){
@@ -422,8 +425,12 @@ bool studio_button(const ButtonEvent& e,AppState& s,songcore::SongcoreHost& host
     if((s.studioTab==2&&s.studioRow==13)||(s.studioTab==1&&s.studioRow==9)){std::string data;if(fs.read_file(path,data)){if(load_custom_preset(s.studioTab==1,data,host.edit_project())){changed(s,host,engine);s.studioMessage="CUSTOM PRESET LOADED";}else{const auto newer=songcore::newer_file_message(data,songcore::STUDIO_PRESET_FORMAT);s.studioMessage=newer.empty()?"INVALID PRESET - SETTINGS KEPT":newer;}}else s.studioMessage="NO CUSTOM PRESET FOUND";}
     else{songcore::json j;songcore::stamp_format(j,songcore::STUDIO_PRESET_FORMAT);j["kind"]=s.studioTab==1?"effects":"master";j["master"]=host.project().studioMaster;s.studioMessage=fs.write_file(path,j.dump(2))?"CUSTOM PRESET SAVED":"SAVE FAILED - CHECK FOLDER";}
    }
-   }else if(e.button==Button::B){if(s.studioBUsed)s.studioBUsed=false;else{studio_synth_stop_audition(s,host);drumlab_stop(s.drumLab,host,engine);s.drumLab.gridFocused=false;source_sampler_stop(s.sourceSampler);if(s.captureBackend&&s.capture.active())s.captureBackend->stop();s.studioOpen=false;s.studioConfirm=false;s.studioMessage.clear();engine.studioRack.punch.store(0);host.stop_preview();restore_appearance_context(s);}}
+   }else if(e.button==Button::B){if(s.studioBUsed)s.studioBUsed=false;else if(studio_sheet_active(s)&&s.studioPlace.advanced)studio_sheet_advanced(s,false);else{studio_synth_stop_audition(s,host);drumlab_stop(s.drumLab,host,engine);s.drumLab.gridFocused=false;source_sampler_stop(s.sourceSampler);if(s.captureBackend&&s.capture.active())s.captureBackend->stop();s.studioOpen=false;s.studioConfirm=false;s.studioMessage.clear();engine.studioRack.punch.store(0);host.stop_preview();restore_appearance_context(s);}}
   return true;
+ }
+ // A + B, whichever went down first: the setting back to the sound's own value.
+ if(studio_sheet_active(s)&&e.action==ButtonAction::PRESSED&&!e.mods.r&&!e.mods.l&&((e.button==Button::B&&e.mods.a)||(e.button==Button::A&&e.mods.b))){
+  s.studioAUsed=s.studioBUsed=true;studio_synth_reset(s,host,engine);return true;
  }
  if(e.button==Button::B&&e.action==ButtonAction::PRESSED&&(e.mods.a||e.mods.r))return true;
  if(s.studioTab==3){
@@ -454,10 +461,18 @@ bool studio_button(const ButtonEvent& e,AppState& s,songcore::SongcoreHost& host
    const bool repeated=(s.studioTabNavHeld&directionBit)!=0;s.studioTabNavHeld|=directionBit;
    s.studioBUsed=true;s.studioAUsed|=e.mods.a;
    if(s.studioAppearanceSettings||repeated||e.mods.a)return true;
+   if(studio_sheet_active(s)&&s.studioPlace.advanced){studio_sheet_part(s,dir);return true;}   // the Studio's tabs wait until B closes ADVANCED
    change_studio_tab(s,host,engine,studio_next_music_tab(s.studioTab,dir));return true;
   }
   // XY pad page: hold L (the audition) and the D-pad moves the dot instead of the cursor.
   if(s.studioTab==0&&e.mods.l&&!e.mods.a&&!e.mods.r&&!e.mods.b&&studio_synth_xy_page(s)){studio_synth_xy_move(s,host,engine,e.button);return true;}
+  if(!e.mods.a&&studio_sheet_active(s)){
+   s.studioConfirm=false;s.studioMessage.clear();
+   const bool sideways=e.button==Button::DPAD_LEFT||e.button==Button::DPAD_RIGHT;
+   if(sideways&&!s.studioPlace.advanced&&s.studioRow==kStudioTabsRow)change_studio_tab(s,host,engine,studio_next_music_tab(s.studioTab,dir));
+   else studio_sheet_navigate(s,e.button);
+   return true;
+  }
   if(!e.mods.a&&s.studioTab==0){studio_synth_navigate(s,e.button);return true;}
   if(!e.mods.a&&s.studioTab==4&&(e.button==Button::DPAD_LEFT||e.button==Button::DPAD_RIGHT)){studio_capture_edit(s,e.button==Button::DPAD_RIGHT?1:-1);return true;}
   if(!e.mods.a){if(e.button==Button::DPAD_UP||e.button==Button::DPAD_DOWN){s.studioConfirm=false;s.studioMessage.clear();const int delta=e.button==Button::DPAD_UP?-1:1;s.studioRow=std::clamp(s.studioRow+delta,0,(s.studioTab==0?studio_synth_apply_row(s)+1:rows(s.studioTab))-1);if(s.studioTab==0&&s.studioRow>=3+studio_synth_control_count(s)&&s.studioRow<studio_synth_apply_row(s))s.studioRow=delta>0?studio_synth_apply_row(s):2+studio_synth_control_count(s);}return true;}
@@ -477,9 +492,8 @@ bool studio_button(const ButtonEvent& e,AppState& s,songcore::SongcoreHost& host
     if(s.theme.sceneChrome)s.theme.fontOverride=font;
     else {s.settings.fontStyle=font;s.theme.fontOverride=-1;}
    }
-   // A two-item list, ON then OFF: Right sets OFF, Left sets ON. Direction-bound, so a held key's
-   // auto-repeat cannot flip it back (a toggle per PRESSED did).
-   if(s.studioRow==3)s.settings.sceneMotion=dir<0;
+   // OFF, CALM, SHOW: it stops at the ends, so a held key's auto-repeat cannot run past the choice.
+   if(s.studioRow==3)s.settings.motion=std::clamp(s.settings.motion+dir,int(MOTION_OFF),int(MOTION_SHOW));
   }
  }
  return true;

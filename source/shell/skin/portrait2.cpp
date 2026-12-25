@@ -143,6 +143,13 @@ void PortraitSkin::draw_buttons(SDL_Renderer* r, const Skin& skin, Font& font,
         const tl::ButtonRect& br = buttons_.r[i];
         const SDL_Rect        dst{br.x + ox, br.y + oy, br.w, br.h};
         const bool            pressed = input.is_held(br.button);
+        if (flat_) {
+            const uint32_t key = pressed ? keys_.held : keys_.key;
+            SDL_SetRenderDrawColor(r, Uint8(key >> 16), Uint8(key >> 8), Uint8(key), 255);
+            SDL_RenderFillRect(r, &dst);
+            draw_label(r, br.button, dst, pressed ? keys_.heldInk : keys_.ink);
+            continue;
+        }
         // Stretched to the cell; a missing piece shows the backing through.
         const SkinPiece piece = piece_for(skin, br.button, pressed);
         if (tinted) skin.draw_tinted(r, piece, dst, ink);

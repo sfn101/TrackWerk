@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "ui/helpers.h"
+#include "ui/style.h"
 
 namespace pt::ui {
 
@@ -40,14 +41,21 @@ int scope_max(const songcore::Project& p, MapScope s) {
     return 0;
 }
 
+}  // namespace
+
 // The scope cell: a track 1-based as on the mixer, an instrument in hex as everywhere else.
-std::string scope_text(MapScope s, int index) {
+std::string midi_map_scope_text(MapScope s, int index) {
     if (s == MapScope::TRACK)      return dec2(index + 1);
     if (s == MapScope::INSTRUMENT) return hex2(index);
     return "";
 }
 
-}  // namespace
+std::string midi_map_note(const MidiMapState& s) {
+    const MidiMapping* m = mapping_at(s.project, s.cursorRow);
+    if (!m) return s.project.midiMappings.empty() ? "NO MAPPINGS YET" : "";
+    if (!songcore::map_dest(m->dest)) return "UNKNOWN TO THIS VERSION";
+    return songcore::map_dest_present(s.project, *m) ? "" : "PARAMETER MISSING";
+}
 
 // ─── Draw ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -56,8 +64,7 @@ void MidiMapModule::draw(Canvas& c, int x, int y, const MidiMapState& s) const {
     const songcore::Project& p = s.project;
 
     c.surface_rect(x, y, WIDTH, HEIGHT, t.background);
-    c.panel_rect(x, y, WIDTH, ROW_HEIGHT + 3, t.rowEvery4th,
-                 with_alpha(t.textParam, .18f), 4);
+    style::title_ground(c, x, y, WIDTH, t);
 
     const auto colX = [&](int column) { return x + NAME_X + column * CHAR_W; };
 
@@ -65,23 +72,22 @@ void MidiMapModule::draw(Canvas& c, int x, int y, const MidiMapState& s) const {
                 FONT_SCALE);
 
     // The column headers carry the cursor mark for its column.
-    const int headerY = y + TEXT_PADDING + ROW_HEIGHT + 14;
+    const int headerY = y + style::BODY_TOP;
     const int cursorCol = s.cursorColumn;
     const auto header = [&](const char* text, int column, MapCol lo, MapCol hi) {
-        c.draw_text(text, colX(column), headerY + TEXT_PADDING,
-                    header_color(cursorCol, static_cast<int>(lo), static_cast<int>(hi), t),
-                    CHAR_SPACING, FONT_SCALE);
+        style::label(c, text, colX(column), headerY,
+                     header_color(cursorCol, static_cast<int>(lo), static_cast<int>(hi), t));
     };
     header("CC",   COL_CC,    MapCol::CC,    MapCol::CC);
     // VAL is never marked: it is read from the song.
-    c.draw_text("VAL", colX(COL_VAL), headerY + TEXT_PADDING, t.textParam, CHAR_SPACING, FONT_SCALE);
+    style::label(c, "VAL", colX(COL_VAL), headerY, t.textParam);
     header("MIN",  COL_MIN,   MapCol::MIN,   MapCol::MIN);
     header("MAX",  COL_MAX,   MapCol::MAX,   MapCol::MAX);
     header("DEST", COL_GROUP, MapCol::GROUP, MapCol::PARAM);
 
     // ── Scroll, derived from the cursor row every frame ──────────────────────────────────────────
     const int firstRowY = headerY + ROW_HEIGHT;
-    const int footerY   = y + HEIGHT - ROW_HEIGHT;
+    const int footerY   = style::row_y(y, style::ROWS);
     const int viewportH = footerY - firstRowY;
     const int rows      = midi_map_row_count(p);
     const int maxScroll = std::max(0, rows * ROW_HEIGHT - viewportH);
@@ -126,7 +132,7 @@ void MidiMapModule::draw(Canvas& c, int x, int y, const MidiMapState& s) const {
             draw_cursor_cell(c, d ? songcore::map_group_name(d->group) : "???", colX(COL_GROUP),
                              rowY + TEXT_PADDING, onCell(MapCol::GROUP), ink, t);
             if (d && map_scope_editable(d->scope))
-                draw_cursor_cell(c, scope_text(d->scope, m->scopeIndex), colX(COL_SCOPE),
+                draw_cursor_cell(c, midi_map_scope_text(d->scope, m->scopeIndex), colX(COL_SCOPE),
                                  rowY + TEXT_PADDING, onCell(MapCol::SCOPE), ink, t);
             draw_cursor_cell(c, d ? d->cell : "---", colX(COL_PARAM), rowY + TEXT_PADDING,
                              onCell(MapCol::PARAM), ink, t);
@@ -134,13 +140,7 @@ void MidiMapModule::draw(Canvas& c, int x, int y, const MidiMapState& s) const {
     }
 
     // ── The footer: why a dimmed row is dimmed ───────────────────────────────────────────────────
-    std::string footer;
-    if (const MidiMapping* m = mapping_at(p, s.cursorRow)) {
-        if (!songcore::map_dest(m->dest))              footer = "UNKNOWN TO THIS VERSION";
-        else if (!songcore::map_dest_present(p, *m))   footer = "PARAMETER MISSING";
-    } else if (p.midiMappings.empty()) {
-        footer = "NO MAPPINGS YET";
-    }
+    const std::string footer = midi_map_note(s);
     // Follows the last row, until the rows reach the panel's bottom.
     if (!footer.empty()) {
         const int noteY = std::min(footerY, firstRowY + rows * ROW_HEIGHT - scrollY);

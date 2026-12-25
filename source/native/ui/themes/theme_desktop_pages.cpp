@@ -143,9 +143,7 @@ void song(Canvas& c, const DxLook& l, const AppState& s) {
     }
     for (int i = 0; i < ROWS; ++i) {
         const int row = first + i, y = Y + i * PY;
-        bool any = false;
-        for (int t = 0; t < TRACKS; ++t) any |= s.isPlaying && s.playheads[t].songRow == row && id_at(t, row) >= 0;
-        p.number(hex2(row), X, 24, row, y, H, any);
+        p.number(hex2(row), X, 24, row, y, H, false);
         for (int t = 0; t < TRACKS; ++t) {
             const int id = id_at(t, row);
             const bool playing = s.isPlaying && s.playheads[t].songRow == row && id >= 0;
@@ -185,8 +183,10 @@ void chain(Canvas& c, const DxLook& l, const AppState& s) {
         const auto* st = any && i < int(s.project->phrases[size_t(id)].steps.size()) ? &s.project->phrases[size_t(id)].steps[size_t(i)] : nullptr;
         if (st && st->note.pitch != -1) {
             k.v(songcore::note_name(st->note), c0, y, H, k.ink);
-            k.v(hex2(st->volume), c1, y, H, k.soft);
-            k.v(hex2(st->instrument), c2, y, H, k.soft);
+            if (!songcore::note_is_off(st->note)) {
+                k.v(hex2(st->volume), c1, y, H, k.soft);
+                k.v(hex2(st->instrument), c2, y, H, k.soft);
+            }
         } else p.none(c0, 36, y, H);
         if (l.wide) for (int f = 0; f < FX; ++f) {
             const int x = f0 + f * fp;
@@ -232,16 +232,16 @@ void phrase(Canvas& c, const DxLook& l, const AppState& s) {
         };
         const auto dash = [&](int x, bool cur) { k.r(x, y + 11, 6, 2, cur ? k.bg : k.dim); };
         const int n0 = o + EDGE[0], v0 = o + EDGE[1], i0 = o + EDGE[2];
-        const bool nc = cell(1, n0, 53), vc = cell(2, v0, 37), ic = cell(3, i0, 37);
+        const bool nc = cell(1, n0, 53), vc = cell(2, v0, 37), ic = cell(3, i0, 37), off = songcore::note_is_off(st.note);
         if (on) {
-            if (!nc && !songcore::note_is_off(st.note)) k.r(n0 + 2, y + 5, 5, 14, k.tk(track));
+            if (!nc && !off) k.r(n0 + 2, y + 5, 5, 14, k.tk(track));
             k.m(songcore::note_name(st.note), n0 + 10, y + 2, nc ? k.bg : k.ink);
-            k.m(hex2(st.volume), v0 + 6, y + 2, vc ? k.bg : k.ink);
-            k.m(hex2(st.instrument), i0 + 6, y + 2, ic ? k.bg : k.soft);
+            if (!off || vc) k.m(hex2(st.volume), v0 + 6, y + 2, vc ? k.bg : k.ink);
+            if (!off || ic) k.m(hex2(st.instrument), i0 + 6, y + 2, ic ? k.bg : k.soft);
         } else {
             dash(n0 + 25, nc);
-            dash(v0 + 16, vc);
-            dash(i0 + 16, ic);
+            if (vc) dash(v0 + 16, true);
+            if (ic) dash(i0 + 16, true);
         }
         for (int f = 0; f < FX; ++f) {
             const int x = o + EDGE[3 + f];
@@ -269,6 +269,20 @@ void phrase(Canvas& c, const DxLook& l, const AppState& s) {
             else k.r(x + 11, y + 11, 6, 2, k.dim);
         }
         x += 29;
+    }
+}
+
+// Where a modulator goes, in full: there is room for it here.
+std::string mod_target(const songcore::ModSlot& m, int i) {
+    using D = songcore::ModDest;
+    switch (m.dest) {
+        case D::VOLUME:        return "Volume";
+        case D::PITCH:         return "Pitch";
+        case D::FINE_PITCH:    return "Fine pitch";
+        case D::FILTER_CUTOFF: return "Cutoff";
+        case D::FILTER_RES:    return "Resonance";
+        case D::SAMPLE_START:  return "Start";
+        default:               return Desk::nice(mod_row_value(m, 1, i));
     }
 }
 
@@ -328,10 +342,10 @@ void instrument(Canvas& c, const DxLook& l, const AppState& s) {
         const songcore::ModSlot& m = ins.modSlots[size_t(i)];
         const bool on = m.type != songcore::ModType::NONE;
         const int y = my + int(float(i) * ms) + 4;
-        k.t(std::to_string(i + 1), mx, y, k.soft);
+        k.t(std::to_string(i + 1), mx, y, on ? k.ink : k.soft);
         k.t(on ? mod_row_value(m, 0, i) : "Off", mx + 18, y, on ? k.ink : k.soft);
         if (!on) continue;
-        k.tr(k.fit(Desk::nice(mod_row_value(m, 1, i)), 100), mr, y, k.soft);
+        k.tr(k.fit(mod_target(m, i), 100), mr, y, k.soft);
         k.r(mx + 18, y + 20, mr - mx - 60, 8, Desk::mix(k.bg, k.ink, .12f));
         k.r(mx + 18, y + 20, (mr - mx - 60) * m.amount / 255, 8, k.tk(track));
         k.v(hex2(m.amount), mr - 24, y + 15, 18, k.ink);
@@ -588,7 +602,7 @@ void desktop_studio_frame(const Desk& k, const std::string& title, int track, co
     k.top_bar(top, "");
     int foot = 472;
     if (!advanced)
-        for (const StudioSpot& p : at.spots) if (p.kind == StudioSpotKind::MACRO) foot = p.r.y + p.r.h + 8;
+        for (const StudioSpot& p : at.spots) if (p.kind == StudioSpotKind::MACRO) foot = p.r.y + p.r.h + 6;
     k.window(8, 36, k.W - 16, foot - 36, advanced ? name + " - every control" : name, q);
     if (!advanced) k.window(8, foot + 4, k.W - 16, 472 - foot - 4, "Shared by every synth and sample", q, false);
 }

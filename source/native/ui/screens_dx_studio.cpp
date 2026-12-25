@@ -247,7 +247,11 @@ bool draw_studio_dx(Canvas& c, const AppState& s) {
 
     Rect pad;
     if (studio_pad_rect(s, pad)) draw_pad(c, s, l, pad, tint);
-    else if (!advanced) p.plot(c, l, at.low == 0 ? instrument_filter(s) : instrument_envelope(s), at.plot, tint);
+    else if (!advanced) {
+        DxPlot one = at.low == 0 ? instrument_filter(s) : instrument_envelope(s);
+        if (p.own_parts()) one.name.clear();   // the tab above it says it
+        p.plot(c, l, one, at.plot, tint);
+    }
     else if (at.plot.h > 0) {
         const auto plots = plots_of(s, at);
         const int gap = l.px(20), n = int(plots.size()), w = (at.plot.w + gap) / n - gap;

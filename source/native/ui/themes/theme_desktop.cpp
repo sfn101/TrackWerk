@@ -170,7 +170,8 @@ public:
     }
 
     void button(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int h, bool cursor, int track) const override {
-        Desk(c, l).cell(x, y, w, h, "", s, -1.f, cursor, Desk::BUTTON, std::max(0, track));
+        const bool opens = s.size() > 2 && s.compare(s.size() - 2, 2, " >") == 0;
+        Desk(c, l).cell(x, y, w, h, "", opens ? s.substr(0, s.size() - 2) : s, -1.f, cursor, opens ? Desk::OPENS : Desk::BUTTON, std::max(0, track));
     }
     void section(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int) const override { Desk(c, l).head(x, y - 4, Desk::nice(s), x + w); }
 
@@ -193,10 +194,10 @@ public:
     void meter(Canvas& c, const DxLook& l, int x, int y, int w, int h, float v, int track) const override {
         const Desk k(c, l);
         v = std::clamp(v, 0.f, 1.f);
+        if (h <= w) return k.level(x, y + 1, w, v, track);
         k.bev(x, y, w, h, k.well(), true);
         const Argb q = track < 0 ? 0xFFF3EBDC : k.tk(track);
-        if (h > w) { const int n = (h - 4) / 5; for (int j = 0; j < n; ++j) if (float(j) / float(n) < v) k.r(x + 2, y + h - 2 - (j + 1) * 5 + 1, w - 4, 4, q); }
-        else k.r(x + 2, y + 2, int(float(w - 4) * v), h - 4, q);
+        const int n = (h - 4) / 5; for (int j = 0; j < n; ++j) if (float(j) / float(n) < v) k.r(x + 2, y + h - 2 - (j + 1) * 5 + 1, w - 4, 4, q);
     }
 
     void tabs(Canvas& c, const DxLook& l, const std::vector<std::string>& names, int current, int x, int y, int w, bool cursor, int track) const override {

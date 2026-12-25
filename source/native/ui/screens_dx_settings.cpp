@@ -558,7 +558,7 @@ void draw_status_dx(Canvas& c, const AppState& s, const std::string& chord, cons
     const Dx d = dx_begin(c, s);
     const bool desk = d.p.own_parts();   // DESKTOP: on the desk, under the window
     const Argb ground = desk ? d.l.desk : d.l.pal.ground, strong = desk ? 0xFFF6F1EA : d.ink(), quiet = desk ? strong : d.l.label_ink();
-    const int y = desk ? 470 : 466, w = DESIGN_W - 48 - d.p.sidebar_width(d.l) + 5;
+    const int y = desk ? 469 : 466, w = DESIGN_W - 48 - d.p.sidebar_width(d.l) + 5;
     const int x = d.l.sideLeft ? DESIGN_W - 24 - w : 24;
     int right = x + w;
     for (const std::string& info : {s.clipboard ? s.clipboard->info() : std::string(), s.selection.info()}) {

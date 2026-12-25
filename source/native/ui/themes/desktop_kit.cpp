@@ -174,7 +174,8 @@ std::string Desk::nice(const std::string& s) {
         first = false;
     };
     for (const char ch : s) {
-        if (ch == ' ' || ch == '-' || ch == ',' || ch == '(' || ch == ')' || ch == ':' || (ch == '+' && s != "L+R")) {
+        if (ch == ' ' && !out.empty() && word.empty() && out.back() == ' ') first = true, out += ch;   // the next pair of a row of keys
+        else if (ch == ' ' || ch == '-' || ch == ',' || ch == '(' || ch == ')' || ch == ':' || (ch == '+' && s != "L+R")) {
             flush();
             out += ch;
             if (ch == ':') first = true;
@@ -294,9 +295,9 @@ void Desk::knob(int x, int y, int w, int h, const std::string& name, const std::
     const std::string label = fit(nice(name), room);
     if (big) tc(label, x, w, y + h - 15, ink); else t(label, tx, y + (h < 46 ? 1 : 4), ink);
     if (value.empty()) return;
-    const bool digits = number(value) && Canvas::glyph_count(value) == 2;
+    const bool digits = number(value) && Canvas::glyph_count(value) <= 4;
     const std::string word = digits ? value : fit(value, room - 12);
-    const int bw = digits ? 34 : std::min(room, std::max(44, lw(word) + 12));
+    const int bw = digits ? 10 + 12 * Canvas::glyph_count(value) : std::min(room, std::max(44, lw(word) + 12));
     const int bx = big ? int(cx) - bw / 2 : tx, by = big ? y + h - 39 : y + (h < 46 ? 16 : 21);
     bev(bx, by, bw, 20, cur ? ink : field_fill(), true);
     if (digits) m(word, bx + 5, by + 1, cur ? bg : ink);
@@ -380,8 +381,7 @@ void Desk::top_bar(const SidebarInfo& side, const std::string& hints) const {
     int x = 8;
     if (side.currentTrack >= 0) {
         const Argb f = tk(side.currentTrack);
-        std::string name = "Track " + std::to_string(side.currentTrack + 1);
-        if (!side.note[side.currentTrack].empty()) name += "  " + side.note[side.currentTrack];
+        const std::string name = "Track " + std::to_string(side.currentTrack + 1);
         const int n = lw(name) + 20;
         bev(8, 4, n, 22, f, true);
         tc(name, 8, n, 9, on(f, INK));

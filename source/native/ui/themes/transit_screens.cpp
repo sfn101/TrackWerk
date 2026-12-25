@@ -156,7 +156,7 @@ void chain_rows(const Page& g, const songcore::Chain& ch, int x, bool own) {
         p.m(hex2(t & 0xFF), tx, y + (H - 18) / 2, k);
         if (!t) { p.r(ax - 3, y + H / 2 - 1, 7, 3, p.soft); continue; }
         const std::string n = (t > 0 ? "+" : "") + num(t);
-        const int nw = p.tw(n), len = std::min(std::abs(t) * 3, t > 0 ? 70 - nw : 50), ny = y + (H - 12) / 2;
+        const int nw = p.tw(n), len = std::min(std::abs(t) * 3, t > 0 ? 50 - nw : 50), ny = y + (H - 12) / 2;
         p.r(t > 0 ? ax + 1 : ax - len, y + H / 2 - 4, len, 8, g.line);
         if (t > 0) p.t(n, ax + len + 6, ny, p.soft);
         else if (len + nw + 8 <= 52) p.tr(n, ax - len - 5, ny, p.soft);

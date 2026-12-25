@@ -2,6 +2,7 @@
 // The tools are in desktop_kit.cpp, the screens with a layout of their own in theme_desktop_pages.cpp.
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 
@@ -12,6 +13,13 @@
 namespace pt::ui {
 
 namespace {
+
+// A value of one word or with a unit, as the drawings write it: "Transient", "0.500 s", "440 Hz". Names stay as they are.
+std::string plain(const std::string& s) {
+    const std::string first = s.substr(0, s.find(' '));
+    const bool number = !first.empty() && std::isdigit(static_cast<unsigned char>(first.back()));
+    return number || first == s ? Desk::nice(s) : s;
+}
 
 bool dashes(const std::string& s) { return !s.empty() && s.find_first_not_of("-. ") == std::string::npos; }
 
@@ -136,7 +144,7 @@ public:
     }
 
     void control(Canvas& c, const DxLook& l, const std::string& label, const std::string& value, int x, int y, int w, float bar, bool cursor, int track) const override {
-        Desk(c, l).cell(x - 4, y, w + 8, 21, label, value, bar, cursor, value.empty() ? Desk::BUTTON : Desk::FIELD, std::max(0, track));
+        Desk(c, l).cell(x - 4, y, w + 8, 21, label, plain(value), bar, cursor, value.empty() ? Desk::BUTTON : Desk::FIELD, std::max(0, track));
     }
 
     void channel_strip(Canvas& c, const DxLook& l, const ChannelStrip& s, int x, int y, int w, int h) const override {

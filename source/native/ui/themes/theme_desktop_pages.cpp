@@ -290,7 +290,7 @@ void instrument(Canvas& c, const DxLook& l, const AppState& s) {
     for (int row = 0; row < rows; ++row) {
         const InstrumentGridRow& g = instrument_grid_row(type, row);
         const int y = top + int(float(row) * step);
-        if (g.section) { k.head(gx, y + 4, Desk::nice(g.section), gr); continue; }
+        if (g.section) { k.head(gx, y + 6, Desk::nice(g.section), gr); continue; }
         for (int i = 0; i < 3; ++i) {
             const InstrumentCell cell = g.cells[i];
             const int x = gx + i * cw, ty = y + (h - 12) / 2;
@@ -303,7 +303,7 @@ void instrument(Canvas& c, const DxLook& l, const AppState& s) {
             if (const char* word = dx_instrument_button(cell)) { k.cell(x, y, w, h, "", word, -1.f, cur, Desk::BUTTON, track); continue; }
             const bool wide = cell == InstrumentCell::NAME || cell == InstrumentCell::PATCH;
             std::string value = cell == InstrumentCell::EQ ? (ins.eqSlot < 0 ? "--" : hex2(ins.eqSlot)) : instrument_cell_text(cell, g.ccSlot, is);
-            const int cellW = wide ? gr - x : w;
+            const int cellW = wide ? 2 * cw - 8 : w;
             const float bar = wide ? -1.f : dx_instrument_fraction(cell, g.ccSlot, ins);
             const Argb kl = cur ? Desk::mix(k.bg, k.ink, .15f) : k.soft, kv = cur ? k.bg : k.ink;
             k.bev(x, y, cellW, h, cur ? k.ink : k.field_fill(), true);
@@ -315,8 +315,8 @@ void instrument(Canvas& c, const DxLook& l, const AppState& s) {
                 k.t(k.fit(cur ? c.marquee(value, cells) : value, cellW - 84, 18), x + 76, y + (h - 18) / 2, kv, 18);
                 continue;
             }
-            const bool digits = Canvas::glyph_count(value) <= 3 && value.find_first_of("0123456789-") != std::string::npos;
-            if (digits && Desk::lw(label) + Desk::vw(value) + 20 <= cellW) k.v(value, x + cellW - 6 - Desk::vw(value), y - (bar >= 0.f ? 1 : 0), h, kv);
+            const bool digits = Canvas::glyph_count(value) <= 3;
+            if (digits && Desk::lw(label) + Desk::vw(value) + 20 <= cellW) k.v(value, x + cellW - 6 - Desk::vw(value), y - (bar >= 0.f ? 2 : 0), h, kv);
             else k.tr(k.fit(value, cellW - Desk::lw(label) - 24), x + cellW - 8, ty - (bar >= 0.f ? 2 : 0), kv);
         }
     }
@@ -367,7 +367,8 @@ void mixer(Canvas& c, const DxLook& l, const AppState& s) {
         const int ty = bottom + 6;
         if (cursor) k.bev(mid - 18, ty + 15, 36, 20, k.ink, true);
         k.v(hex2(volume), mid - 12, ty + 16, 18, cursor ? k.bg : audible ? k.ink : k.soft);
-        k.tc(mixer_fader_db(volume), x, w, ty + 37, k.soft);
+        if (all) k.tc("Mix", x, w, ty, k.soft);
+        k.tc(volume == 255 ? "0 dB" : mixer_fader_db(volume), x, w, ty + 37, k.soft);
     };
     const int cw = (R - X - 88) / TRACKS;
     for (int t = 0; t < TRACKS; ++t)
@@ -468,7 +469,8 @@ void sounds(Canvas& c, const DxLook& l, const AppState& s) {
     }
     const auto tab = [&](int n, char dir, int right) {
         const std::string t = std::to_string(n);
-        theme_desktop().scroll_tab(c, l, t, dir, right - Desk::lw(t) - 28, LB + 4);
+        if (dir == 'v') k.tab_down(right - 54, LB + 4, 54, t, track);
+        else theme_desktop().scroll_tab(c, l, t, dir, right - Desk::lw(t) - 28, LB + 3);
     };
     if (last < count) tab(last + 1, 'v', R);
     if (first > 0) tab(first, '^', R - 64);

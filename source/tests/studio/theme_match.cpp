@@ -105,7 +105,7 @@ int main(int argc, char** argv) {
         {"song", ScreenType::SONG, [](AppState& s) { s.cursorRow = 4; s.cursorColumn = 3; }},
         {"chain", ScreenType::CHAIN, [](AppState& s) { s.cursorRow = 4; s.cursorColumn = 1; }},
         {"phrase", ScreenType::PHRASE, [](AppState& s) { s.cursorRow = 4; s.cursorColumn = 1; }},
-        {"instrument", ScreenType::INSTRUMENT, [](AppState& s) { s.instrumentCursorRow = 6; s.instrumentCursorColumn = 1; }},
+        {"instrument", ScreenType::INSTRUMENT, [](AppState& s) { const auto at = instrument_grid_cursor(s.project->instruments[size_t(s.currentInstrument)].instrumentType, InstrumentCell::FREQ, 0); s.instrumentCursorRow = at.row; s.instrumentCursorColumn = at.column; }},
         {"mixer", ScreenType::MIXER, [](AppState& s) { s.mixerCursorColumn = 2; }},
         {"studio", ScreenType::PHRASE, [&](AppState& s) { studio(s, false); }},
         {"studio-advanced", ScreenType::PHRASE, [&](AppState& s) { studio(s, true); }},
@@ -118,6 +118,8 @@ int main(int argc, char** argv) {
                 e.waveformData.push_back(-v); e.waveformData.push_back(v * .9f);
             }
             e.sliceMethod = 0; e.sliceIndex = 2;
+            e.selectionStart = 0; e.selectionEnd = e.totalFrames; e.playbackPosition = .41f;
+            e.transientMarkers = {12000, 24000, 29952, 48000, 60000, 72000, 77952, 86976};
             const auto rows = SampleEditorModule::page_rows(e, e.page);
             e.cursorRow = rows[1][0].row; e.cursorCol = rows[1][0].col;
         }},

@@ -1,6 +1,7 @@
 #include "ui/themes/desktop_kit.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 
 #include "ui/look_dx.h"
@@ -151,23 +152,29 @@ std::string Desk::fit(const std::string& s, int w, int size) const {
     return cut + "..";
 }
 std::string Desk::nice(const std::string& s) {
-    for (const char ch : s) if (ch >= 'a' && ch <= 'z') return s;   // already written as it should be
+    const auto low = [](char ch) { return ch >= 'a' && ch <= 'z'; };
+    for (size_t i = 1; i < s.size(); ++i) if (low(s[i]) && std::isalpha(static_cast<unsigned char>(s[i - 1]))) return s;   // already written as it should be
     static const char* const kKept[] = {"FX", "EQ", "OTT", "BPM", "CC", "LFO", "FM", "AM", "PM", "PWM", "ADSR", "AHD", "VCA", "VCF", "VCO", "DCO",
-        "HP", "LP", "BP", "HPF", "LPF", "MIDI", "OK", "DB", "PCM", "HZ", "KHZ", "MS", "CPU", "USB", "BBD", "WAV", "XY", "PW", "DJ", "OP",
+        "HP", "LP", "BP", "HPF", "LPF", "MIDI", "OK", "PCM", "CPU", "USB", "BBD", "WAV", "XY", "PW", "DJ", "OP",
         "CV", "ID", "SD", "TV", "L+R", "S/H", "A/B", "ASIO", "WASAPI", "CD", "LR", "NRPN", "PC"};
+    static const std::pair<const char*, const char*> kUnits[] = {{"HZ", "Hz"}, {"KHZ", "kHz"}, {"MS", "ms"}, {"DB", "dB"}, {"DBFS", "dBFS"}};
     std::string out, word;
-    bool first = true;
+    bool first = true, after = false;   // after a number: S is seconds
     const auto flush = [&] {
         if (word.empty()) return;
         const bool digit = word.find_first_of("0123456789") != std::string::npos;
         const bool keep = word.size() == 1 || digit || std::find(std::begin(kKept), std::end(kKept), word) != std::end(kKept);
-        if (!keep) for (size_t i = first ? 1 : 0; i < word.size(); ++i) if (word[i] >= 'A' && word[i] <= 'Z') word[i] = static_cast<char>(word[i] + 32);
+        const auto* unit = std::find_if(std::begin(kUnits), std::end(kUnits), [&](const auto& u) { return word == u.first; });
+        if (unit != std::end(kUnits)) word = unit->second;
+        else if (word == "S" && after) word = "s";
+        else if (!keep) for (size_t i = first ? 1 : 0; i < word.size(); ++i) if (word[i] >= 'A' && word[i] <= 'Z') word[i] = static_cast<char>(word[i] + 32);
+        after = std::isdigit(static_cast<unsigned char>(word.back()));
         out += word;
         word.clear();
         first = false;
     };
     for (const char ch : s) {
-        if (ch == ' ' || ch == '-' || ch == ',' || ch == '(' || ch == ')' || ch == ':') {
+        if (ch == ' ' || ch == '-' || ch == ',' || ch == '(' || ch == ')' || ch == ':' || (ch == '+' && s != "L+R")) {
             flush();
             out += ch;
             if (ch == ':') first = true;
@@ -182,7 +189,8 @@ std::string Desk::nice(const std::string& s) {
 namespace {
 bool number(const std::string& s) {   // written large, every character the same width: numbers, notes and short codes
     if (s.empty() || Canvas::glyph_count(s) > 5 || s.find_first_of("abcdefghijklmnopqrstuvwxyz ") != std::string::npos) return false;
-    return s.size() <= 3 || s.find_first_not_of("0123456789+-.%/#") == std::string::npos;
+    if (s.size() <= 3 && s.find_first_not_of("0123456789ABCDEF-+#%./") == std::string::npos) return true;
+    return s.size() <= 3 ? s.find_first_of("0123456789") != std::string::npos : s.find_first_not_of("0123456789+-.%/#") == std::string::npos;
 }
 }  // namespace
 
@@ -209,7 +217,7 @@ void Desk::cell(int x, int y, int w, int h, const std::string& label, const std:
     const int used = value.empty() ? 0 : big ? vw(value) : lw(word);
     if (!label.empty()) t(fit(nice(label), w - 8 - (used ? used + 14 : 8)), x + 8, y + (h - 12) / 2 - (barred ? 2 : 0), kl);
     if (value.empty()) return;
-    if (big) v(value, x + w - 6 - used, y - (barred ? 1 : 0), h, kv);
+    if (big) v(value, x + w - 6 - used, y, h, kv);
     else t(word, label.empty() ? x + 8 : x + w - 8 - used, y + (h - 12) / 2, kv);
 }
 
@@ -353,7 +361,7 @@ void Desk::side_bar(const SidebarInfo& side) const {
     const int pitch = side.tracks > 8 ? 17 : 23;
     for (int i = 0; i < side.tracks; ++i) {
         const int y = 35 + i * pitch, ty = y + (pitch - 15) / 2;
-        const bool lit = side.audible[i], chosen = i == side.currentTrack;
+        const bool lit = side.audible[i] && (!side.playing || !side.note[i].empty()), chosen = i == side.currentTrack;
         const Argb q = lit ? tk(i) : mix(tk(i), tb, .62f), fill = chosen ? sh(q, -.12f) : q, k = on(fill, lit ? INK : pale);
         bev(x + 5, y, 101, pitch - 2, fill, chosen);
         t(std::to_string(i + 1), x + 9, ty, k);
@@ -371,7 +379,7 @@ void Desk::top_bar(const SidebarInfo& side, const std::string& hints) const {
     r(0, 30, W, 1, sh(tb, .35f));
     int x = 8;
     if (side.currentTrack >= 0) {
-        const Argb f = sh(tk(side.currentTrack), -.12f);
+        const Argb f = tk(side.currentTrack);
         std::string name = "Track " + std::to_string(side.currentTrack + 1);
         if (!side.note[side.currentTrack].empty()) name += "  " + side.note[side.currentTrack];
         const int n = lw(name) + 20;

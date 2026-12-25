@@ -81,7 +81,7 @@ void draw_wave(const Dx& d, const SampleEditorState& s, const Wave& v, Argb colo
     const auto lit = lit_spans(s);
     int xa = 0, xb = 0;
     for (const auto& [a, b] : lit)
-        if (v.span(a, b, xa, xb)) c.fill_rect(xa, v.y, xb - xa, v.h, premium::mix(colour, ground, .8f));
+        if (v.span(a, b, xa, xb)) c.fill_rect(xa, v.y, xb - xa, v.h, d.l.desk ? premium::mix(d.l.desk, 0xFF000000, .15f) : premium::mix(colour, ground, .8f));
     c.fill_rect(v.x, mid, v.w, 1, d.l.empty_ink());
 
     const int bins = static_cast<int>(s.waveformData.size() / 2);
@@ -90,7 +90,7 @@ void draw_wave(const Dx& d, const SampleEditorState& s, const Wave& v, Argb colo
         dx_label(d, none ? "NO SAMPLE LOADED" : "WAVEFORM LOADING", v.x, mid - 30, v.w, 24, ink, 1, 18);
         if (none) dx_label(d, "CHOOSE LOAD ON THE FILE PAGE", v.x, mid + 6, v.w, 20, d.l.label_ink(), 1);
     }
-    const Argb quiet = premium::mix(colour, ground, .35f), bright = contrast_ratio(colour, premium::mix(colour, ground, .8f)) >= 2.f ? colour : ink;
+    const Argb quiet = premium::mix(colour, ground, d.l.desk ? .3f : .35f), bright = contrast_ratio(colour, premium::mix(colour, ground, .8f)) >= 2.f ? colour : ink;
     const float scale = v.h / 2.f * static_cast<float>(1 << std::clamp(s.waveformGain, 0, 3));
     for (int i = 0, last = mid; i < bins; ++i) {
         const auto y_of = [&](float value) { return std::clamp(mid - static_cast<int>(value * scale), v.y, v.y + v.h); };
@@ -107,7 +107,7 @@ void draw_wave(const Dx& d, const SampleEditorState& s, const Wave& v, Argb colo
 
     const int marks = s.marker_count(), slices = slice_count(s);
     const auto edge = [&](int64_t frame, int k) {   // the line between slice k and k + 1
-        line(double(frame), slices > 0 && (k == s.sliceIndex || k + 1 == s.sliceIndex) ? ink : d.l.label_ink());
+        line(double(frame), slices > 0 && (k == s.sliceIndex || k + 1 == s.sliceIndex) || d.p.own_parts() ? ink : d.l.label_ink());
     };
     for (int k = 0; k < marks; ++k) edge(s.marker_position(k), k);
     if (marks == 0)
@@ -193,7 +193,8 @@ void draw_row(const Dx& d, const SampleEditorState& s, const std::vector<M::Cell
         const bool number = !t.button && t.value.size() <= 4;
         need.push_back(t.button ? d.width(t.label) + 8 : d.width(t.label) + 14 + d.width(t.value, number ? 18 : 12));
     }
-    int gap = 13, sum = 0, widest = 0;
+    const bool own = d.p.own_parts();   // DESKTOP: a value and a button are the same box
+    int gap = own ? 8 : 13, sum = 0, widest = 0;
     for (const int k : need) sum += k, widest = std::max(widest, k);
     const int columns = four && n <= 4 ? 4 : n;
     const bool equal = widest <= (w + gap) / columns - gap;
@@ -206,7 +207,8 @@ void draw_row(const Dx& d, const SampleEditorState& s, const std::vector<M::Cell
         const int cw = n == 1 && !t.button && !four ? w : equal ? (w + gap) / columns - gap : std::min(need[static_cast<size_t>(i)] + spare, x + w - cx);
         const bool on = cell.row >= 0 && s.cursorRow == cell.row && s.cursorCol == cell.col;
         if (on) d.c.mark_focus(cx, y, cw, CELL_H - 4);
-        if (t.button) dx_button(d, t.label, cx, y + 1, cw, CELL_H - 5, on, d.l.track(track));
+        if (t.button) dx_button(d, t.label, cx, own ? y : y + 1, cw, CELL_H - 5, on, d.l.track(track));
+        else if (own) d.p.control(d.c, d.l, t.label, t.value, cx + 4, y, cw - 8, bar_of(s, cell), on, track);
         else d.p.control(d.c, d.l, t.label, t.value, cx, y - 1, cw - 4, bar_of(s, cell), on, track);
         cx += cw + gap;
     }
@@ -286,7 +288,7 @@ void draw_sampler_dx(Canvas& c, const AppState& app) {
     const auto rows = M::page_rows(s, s.page);
     if (!s.picking) draw_row(d, s, rows[0], r.x, r.strip, r.w, false, track);
     const Wave v{r.x, r.wave, r.w, r.waveH, s.view_start(), std::max<int64_t>(s.view_end() - s.view_start(), 1)};
-    draw_numbers(d, s, v, r.numbers, colour);
+    draw_numbers(d, s, v, r.numbers, own ? d.ink() : colour);
     draw_wave({c, d.p.wave_look(c, l, {v.x, v.y, v.w, v.h}), d.p}, s, v, colour);
     // Zoomed in: which part of the file this is.
     const bool zoomed = s.totalFrames > 0 && v.len < s.totalFrames;

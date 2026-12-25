@@ -134,6 +134,13 @@ void Desk::t(const std::string& s, int x, int y, Argb k, int size) const {
     c.draw_label(s, x, y, k, size);
     c.set_themed(false);
 }
+void Desk::v(const std::string& s, int x, int y, int h, Argb k) const {
+    for (const char ch : s) if (lw(std::string(1, ch), 18) > 12) {   // letters wider than their place would run into each other
+        const int size = lw(s, 18) <= vw(s) + 2 ? 18 : 12;
+        return t(s, x + (vw(s) - lw(s, size)) / 2, y + (h - size) / 2, k, size);
+    }
+    m(s, x, y + (h - 18) / 2, k);
+}
 void Desk::m(const std::string& s, int x, int y, Argb k) const {
     c.set_themed(true);
     c.draw_label_cells(s, x, y, k, 18, 12);
@@ -156,22 +163,27 @@ std::string Desk::nice(const std::string& s) {
     for (size_t i = 1; i < s.size(); ++i) if (low(s[i]) && std::isalpha(static_cast<unsigned char>(s[i - 1]))) return s;   // already written as it should be
     static const char* const kKept[] = {"FX", "EQ", "OTT", "BPM", "CC", "LFO", "FM", "AM", "PM", "PWM", "ADSR", "AHD", "VCA", "VCF", "VCO", "DCO",
         "HP", "LP", "BP", "HPF", "LPF", "MIDI", "OK", "PCM", "CPU", "USB", "BBD", "WAV", "XY", "PW", "DJ", "OP",
-        "CV", "ID", "SD", "TV", "L+R", "S/H", "A/B", "ASIO", "WASAPI", "CD", "LR", "NRPN", "PC"};
+        "CV", "ID", "SD", "TV", "L+R", "S/H", "A/B", "KB", "MB", "GB", "RAM", "HDMI", "CHD", "ASIO", "WASAPI", "CD", "LR", "NRPN", "PC"};
     static const std::pair<const char*, const char*> kUnits[] = {{"HZ", "Hz"}, {"KHZ", "kHz"}, {"MS", "ms"}, {"DB", "dB"}, {"DBFS", "dBFS"}};
-    std::string out, word;
+    static const char* const kBeforeA[] = {"TICKS", "WITH", "IN", "OF", "FOR", "TO", "HOLDS", "IS", "AS", "ON", "AT", "FROM", "AND", "OR"};   // "ticks a beat": the word, not the key
+    if (s.size() == 2 && s.find_first_not_of("0123456789ABCDEF") == std::string::npos) return s;   // a hex value
+    std::string out, word, last;
     bool first = true, after = false;   // after a number: S is seconds
     const auto flush = [&] {
         if (word.empty()) return;
+        const std::string was = word;
         const bool digit = word.find_first_of("0123456789") != std::string::npos;
         const bool keep = word.size() == 1 || digit || std::find(std::begin(kKept), std::end(kKept), word) != std::end(kKept);
         const auto* unit = std::find_if(std::begin(kUnits), std::end(kUnits), [&](const auto& u) { return word == u.first; });
         if (unit != std::end(kUnits)) word = unit->second;
         else if (word == "S" && after) word = "s";
+        else if (word == "A" && std::find(std::begin(kBeforeA), std::end(kBeforeA), last) != std::end(kBeforeA)) word = "a";
         else if (!keep) for (size_t i = first ? 1 : 0; i < word.size(); ++i) if (word[i] >= 'A' && word[i] <= 'Z') word[i] = static_cast<char>(word[i] + 32);
         after = std::isdigit(static_cast<unsigned char>(word.back()));
         out += word;
         word.clear();
-        first = false;
+        last = was;
+        first = was.back() == '.';
     };
     for (const char ch : s) {
         if (ch == ' ' && !out.empty() && word.empty() && out.back() == ' ') first = true, out += ch;   // the next pair of a row of keys
@@ -313,7 +325,7 @@ void Desk::toggle(int x, int y, int w, int h, const std::string& name, bool o, b
 }
 
 void Desk::plot(int x, int y, int w, int h, const DxPlot& p, int track) const {
-    const Argb q = well(), pale = 0xFFF3EBDC, k = tk(std::max(0, track));
+    const Argb q = well(), pale = this->pale(), k = tk(std::max(0, track));
     bev(x, y, w, h, q, true);
     for (int i = 1; i < 8; ++i) r(x + w * i / 8, y + 2, 1, h - 4, sh(q, .1f));
     for (int i = 1; i < 4; ++i) r(x + 2, y + h * i / 4, w - 4, 1, sh(q, .1f));
@@ -370,7 +382,10 @@ void Desk::side_bar(const SidebarInfo& side) const {
     }
     const Argb low = on(tb, pale);
     if (!side.page.empty()) t(side.page, x + 8, 430, low);
-    t("A edit  B back", x + 8, 445, low);
+    const char* keys = "A edit  B back";   // wide letters: closer, or the first alone
+    if (lw(keys) > 100) keys = "A edit B back";
+    if (lw(keys) > 100) keys = "A edit";
+    t(keys, x + 8, 445, low);
     t("Select help", x + 8, 461, low);
 }
 

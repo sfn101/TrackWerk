@@ -100,7 +100,7 @@ void draw_show_dx(Canvas& c, const AppState& s, ShowPeaks* peaks) {
 
     // The song's name across the page, as large as the letters go.
     const std::string name = p && !p->name.empty() ? p->name : "UNTITLED";
-    d.p.text(c, l, dx_fit(d, name, DESIGN_W - l.px(48), 28), l.px(24), l.px(64), d.ink(), 28);
+    d.p.text(c, l, dx_fit(d, name, DESIGN_W - l.px(48), 28), l.px(24), l.px(l.kind == ThemeKind::DESKTOP ? 72 : 64), d.ink(), 28);
 
     // One column a track, in the track's colour: its level now, and the loudest moment as a line above it.
     const int top = l.px(116), bottom = l.px(380), left = l.px(24), gap = l.px(10), w = (DESIGN_W - 2 * left - 7 * gap) / 8, tall = bottom - top;
@@ -131,7 +131,7 @@ void draw_show_dx(Canvas& c, const AppState& s, ShowPeaks* peaks) {
     char where[48] = "READY";
     if (row >= 0) std::snprintf(where, sizeof where, "ROW %02X  STEP %X", row, std::max(0, step));
     d.p.text(c, l, where, left, l.px(422), d.ink(), 18);
-    d.p.text(c, l, s.isPlaying ? "START: STOP  B: BACK" : "START: PLAY  B: BACK", left, l.px(460), l.label_ink(), 12);
+    d.p.text(c, l, s.isPlaying ? "START: STOP  B: BACK" : "START: PLAY  B: BACK", left, l.px(l.kind == ThemeKind::DESKTOP ? 448 : 460), l.label_ink(), 12);
 }
 
 }  // namespace demo_fx

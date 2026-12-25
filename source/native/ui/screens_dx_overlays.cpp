@@ -55,6 +55,12 @@ void draw_fx(const Dx& d, const FxHelperState& s) {
         if (g != s.group) continue;
         for (int i = 0; i < in.size(); ++i) {
             const int row = i / FX_GRID_COLS, col = i % FX_GRID_COLS, code = in.codes[static_cast<size_t>(i)];
+            if (d.l.kind == ThemeKind::DESKTOP) {   // the codes stand as they do in the phrase
+                const bool cur = s.cursorRow == row && s.cursorCol == col;
+                d.p.cell(d.c, d.l, songcore::effect_name(code), r.x + col * cw, y + row * step, cw - 4, step - 2,
+                         cur ? CellState::CURSOR : code == songcore::FX_NONE ? CellState::EMPTY : CellState::NORMAL, 0);
+                continue;
+            }
             line(d, songcore::effect_name(code), r.x + col * cw, y + row * step, cw - 4, step - 2,
                  s.cursorRow == row && s.cursorCol == col, code == songcore::FX_NONE, 1);
         }
@@ -138,7 +144,9 @@ void draw_help_panel_dx(Canvas& c, const AppState& s, HelpTopic topic) {
         }
         if (!at.empty()) put();
     };
-    add(about, d.l.pal.label);
+    std::string lead = about;
+    if (const size_t at = lead.find_first_not_of(' '); d.l.kind == ThemeKind::DESKTOP && at != std::string::npos && lead[at] >= 'a' && lead[at] <= 'z') lead[at] -= 32;
+    add(lead.c_str(), d.l.pal.label);
     for (const char* text : actions) add(text, d.l.pal.text);
     const Rect r = dx_card(d, w, 58 + high + 30, std::string(entry.line1, titleLength));
     int y = r.y;
@@ -152,7 +160,8 @@ void draw_help_strip_dx(Canvas& c, const AppState& s) {
     const FirstBeat& fb = s.firstBeat;
     const bool going = fb.active && fb.step != FirstBeatStep::DONE;
     c.reset_clip();
-    c.fill_rect(0, y, DESIGN_W, h, d.l.pal.panel);
+    if (d.l.kind == ThemeKind::DESKTOP) d.p.box(c, d.l, 0, y, DESIGN_W, h, d.l.pal.panel);
+    else c.fill_rect(0, y, DESIGN_W, h, d.l.pal.panel);
     const std::string start = !fb.active ? "START LEARN THE BASICS STEP BY STEP" : going ? "START END   L STEP BACK" : "START CLOSE THE CARD";
     d.text("FIRST BEAT", 24, y + 8, d.l.pal.text);
     d.text(start, 24 + d.width("FIRST BEAT") + 24, y + 8, d.l.pal.label);

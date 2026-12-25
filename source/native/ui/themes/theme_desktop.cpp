@@ -52,9 +52,9 @@ public:
         k.bev(r.x, r.y, r.w, r.h, k.well(), true);
         DxLook in = l;   // the wave stands on dark glass
         in.pal.ground = k.well();
-        in.pal.text = 0xFFF3EBDC;
-        in.pal.label = Desk::mix(0xFFF3EBDC, k.well(), .3f);
-        in.pal.empty = Desk::mix(0xFFF3EBDC, k.well(), .7f);
+        in.pal.text = k.pale();
+        in.pal.label = Desk::mix(k.pale(), k.well(), .3f);
+        in.pal.empty = Desk::mix(k.pale(), k.well(), .7f);
         return in;
     }
 
@@ -65,7 +65,7 @@ public:
         k.desktop();
         c.mark_strip({});
         side_part(k, side);
-        k.window(k.win_x(), 10, k.win_r() - k.win_x(), 456, heading(title, track, side), k.tk(track >= 0 ? track : std::max(0, side.currentTrack)));
+        k.window(k.win_x(), 10, k.win_r() - k.win_x(), 454, heading(title, track, side), k.tk(track >= 0 ? track : std::max(0, side.currentTrack)));
         return {k.win_x() + 8, 42, k.win_r() - k.win_x() - 12, 418};
     }
     Rect frame_full(Canvas& c, const DxLook& l, const std::string& title, int track, const SidebarInfo& side) const override {
@@ -99,6 +99,7 @@ public:
         const Desk k(c, l);
         Argb q = st == CellState::DIM || st == CellState::SOFT ? k.soft : k.ink;
         if (st == CellState::CURSOR) { k.bev(x, y, w, h, k.ink, true); q = k.bg; }
+        if (st == CellState::HOLLOW) c.stroke_rect(x, y, w, h, k.dim);
         if (st == CellState::SELECTED) k.r(x, y, w, h, Desk::mix(k.tk(track), k.bg, .45f));
         if (st == CellState::PLAYING) k.r(x, y + h - 2, w, 3, k.ink);
         if (dashes(s)) { k.r(x + w / 2 - 4, y + h / 2 - 1, 8, 2, st == CellState::CURSOR ? k.bg : k.dim); return; }
@@ -162,7 +163,7 @@ public:
         k.bev(mid + 5, fy, 15, fh, k.well(), true);
         const int n = (fh - 4) / 5;
         for (int j = 0; j < n; ++j) for (int ch = 0; ch < 2; ++ch)
-            if (float(j) / float(n) < s.level[ch]) k.r(mid + 7 + 6 * ch, bottom - 3 - (j + 1) * 5 + 1, 5, 4, all ? 0xFFF3EBDC : q);
+            if (float(j) / float(n) < s.level[ch]) k.r(mid + 7 + 6 * ch, bottom - 3 - (j + 1) * 5 + 1, 5, 4, all ? k.pale() : q);
         const int vw = Desk::vw(s.value), vy = bottom + 6;
         if (s.cursor) k.bev(mid - vw / 2 - 6, vy - 1, vw + 12, 20, k.ink, true);
         k.v(s.value, mid - vw / 2, vy, 18, s.cursor ? k.bg : s.audible ? k.ink : k.soft);
@@ -196,7 +197,7 @@ public:
         v = std::clamp(v, 0.f, 1.f);
         if (h <= w) return k.level(x, y + 1, w, v, track);
         k.bev(x, y, w, h, k.well(), true);
-        const Argb q = track < 0 ? 0xFFF3EBDC : k.tk(track);
+        const Argb q = track < 0 ? k.pale() : k.tk(track);
         const int n = (h - 4) / 5; for (int j = 0; j < n; ++j) if (float(j) / float(n) < v) k.r(x + 2, y + h - 2 - (j + 1) * 5 + 1, w - 4, 4, q);
     }
 
@@ -280,7 +281,7 @@ public:
             const int at = i / 12 * 7 + BEFORE[i % 12];
             const int x = black ? edge(at) - bw / 2 : edge(at), w = black ? bw : edge(at + 1) - edge(at) - 1, h = black ? bh : r.h;
             const Argb tr = k.tk(std::max(0, track));
-            const Argb fill = q.lit ? Desk::sh(tr, -.35f) : q.on ? tr : black ? Desk::INK : 0xFFF6F1EA, mark = k.on(fill, black ? 0xFFF6F1EA : Desk::INK);
+            const Argb fill = q.lit ? Desk::sh(tr, -.35f) : q.on ? tr : black ? Desk::mix(Desk::INK, k.desk, .1f) : Desk::mix(0xFFF6F1EA, k.bg, .15f), mark = k.on(fill, black ? 0xFFF6F1EA : Desk::INK);
             k.bev(x, r.y, w, h, fill, q.lit);
             const int dot = std::min(4, w - 2);
             if (q.root) k.r(x + 2, r.y + h - 6, w - 4, 3, mark);                                 // a bar: the root

@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "ui/look_dx.h"
 #include "ui/theme_dx.h"
 
 namespace pt::ui {
@@ -24,7 +25,8 @@ struct Desk {
     Argb on(Argb fill, Argb wanted) const;   // `wanted`, or the dark or light ink where that does not read
     Argb tk(int track) const { return track < 0 ? soft : l.track(track); }
     Argb well() const { return sh(desk, -.5f); }       // the dark glass of plots, waves and meters
-    Argb field_fill() const { return sh(bg, .25f); }
+    Argb pale() const { return mix(0xFFF3EBDC, desk, .06f); }   // what is written on that glass
+    Argb field_fill() const { return contrast_ratio(0xFFFFFFFFu, bg) > 4.5f ? sh(bg, -.3f) : sh(bg, .25f); }   // white would swallow the light letters of a dark window
 
     // Shapes
     void r(int x, int y, int w, int h, Argb k) const { if (w > 0 && h > 0) c.fill_rect(x, y, w, h, k); }
@@ -49,7 +51,7 @@ struct Desk {
     void tc(const std::string& s, int x, int w, int y, Argb k, int size = 12) const { t(s, x + (w - lw(s, size)) / 2, y, k, size); }
     void tr(const std::string& s, int right, int y, Argb k, int size = 12) const { t(s, right - lw(s, size), y, k, size); }
     void m(const std::string& s, int x, int y, Argb k) const;   // 18 px, one width for every character
-    void v(const std::string& s, int x, int y, int h, Argb k) const { m(s, x, y + (h - 18) / 2, k); }
+    void v(const std::string& s, int x, int y, int h, Argb k) const;
     std::string fit(const std::string& s, int w, int size = 12) const;   // cut with ".."
     static std::string nice(const std::string& s);              // "PULSE WIDTH" to "Pulse width"; FX1, EQ, BPM stay
 

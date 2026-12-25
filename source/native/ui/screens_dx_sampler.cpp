@@ -88,7 +88,7 @@ void draw_wave(const Dx& d, const SampleEditorState& s, const Wave& v, Argb colo
     if (bins == 0) {
         const bool none = s.totalFrames <= 0;
         dx_label(d, none ? "NO SAMPLE LOADED" : "WAVEFORM LOADING", v.x, mid - 30, v.w, 24, ink, 1, 18);
-        if (none) dx_label(d, "CHOOSE LOAD ON THE FILE PAGE", v.x, mid + 6, v.w, 20, d.l.label_ink(), 1);
+        if (none) dx_label(d, "CHOOSE LOAD ON THE FILE PAGE", v.x, mid + 6, v.w, 20, d.l.desk ? ink : d.l.label_ink(), 1);
     }
     const Argb quiet = premium::mix(colour, ground, d.l.desk ? .3f : .35f), bright = contrast_ratio(colour, premium::mix(colour, ground, .8f)) >= 2.f ? colour : ink;
     const float scale = v.h / 2.f * static_cast<float>(1 << std::clamp(s.waveformGain, 0, 3));

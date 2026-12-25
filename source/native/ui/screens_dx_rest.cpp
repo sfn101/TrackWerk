@@ -111,13 +111,16 @@ void draw_perform_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeP
     const Dx d{c, l, p};
     const songcore::Project& song = *s.project;
     const PerformState& state = s.perform;
-    const Rect r = p.frame(c, l, "PERFORM", -1, sidebar_info(s, -1));
+    const SidebarInfo side = sidebar_info(s, -1);
+    const Rect r = p.frame(c, l, "PERFORM", -1, side);
     c.mark_strip({});
     const Argb red = red_on(l.pal.ground);
     const std::string load = "CPU " + tenths(state.meanLoad) + "%   PEAK " + tenths(state.worstLoad) + "%";
-    d.text(load, r.x + r.w - d.width(load), 25, perform_load_level(state.worstLoad) ? red : l.label_ink());
+    const bool desk = l.kind == ThemeKind::DESKTOP;   // in the title bar, left of the window's buttons
+    const Argb bar = l.track(std::max(0, side.currentTrack));
+    d.text(load, r.x + r.w - (desk ? 44 : 0) - d.width(load), desk ? 16 : 25, perform_load_level(state.worstLoad) ? (desk ? red_on(bar) : red) : desk ? l.ink_on(bar) : l.label_ink());
 
-    const int gap = 10, w = (r.w - 3 * gap) / 4, h = 112;
+    const int gap = 10, w = (r.w - (desk ? 8 : 0) - 3 * gap) / 4, h = 112;
     for (int i = 0; i < songcore::PERFORM_SLOTS; ++i) {
         using Type = songcore::PerformSlot::Type;
         const auto& slot = song.perform[size_t(i)];
@@ -203,7 +206,7 @@ void draw_sample_range_dx(Canvas& c, const AppState& s) {
             for (const std::string& one : dx_wrap(d.p, l, text, r.w)) d.text(one, r.x, y, d.ink()), y += 18;
             y += 10;
         }
-        d.text("B/SELECT BACK", r.x, 466, l.label_ink());
+        d.text("B/SELECT BACK", r.x, l.kind == ThemeKind::DESKTOP ? 454 : 466, l.label_ink());
         return;
     }
 
@@ -237,7 +240,7 @@ void draw_sample_range_dx(Canvas& c, const AppState& s) {
         d.text(one, r.x, y, v.source.error.empty() ? d.ink() : red_on(l.pal.ground));
         y += 16;
     }
-    d.text("START PLAY   A MARK/CHOOSE   SELECT GUIDE   B BACK", r.x, 466, l.label_ink());
+    d.text("START PLAY   A MARK/CHOOSE   SELECT GUIDE   B BACK", r.x, l.kind == ThemeKind::DESKTOP ? 454 : 466, l.label_ink());
 }
 
 // ─── First Beat ──────────────────────────────────────────────────────────────────────────────────
@@ -268,10 +271,13 @@ void draw_first_beat_dx(Canvas& c, const AppState& s) {
     const int y = under ? 6 : low;
     c.reset_clip();
     const int top = under ? y - 6 : cover;
-    c.fill_rect(x - 6, top, w + 12, y + h + 6 - top, l.pal.ground);
-    d.p.box(c, l, x, y, w, h, l.pal.panel);
-    const int after = x + in + d.p.text(c, l, "FIRST BEAT", x + in, y + 10, l.pal.text, 12) + 16;
-    dx_label(d, dx_keys(text.title), after, y + 10, x + w - in - after, 10, l.pal.label);
+    if (l.kind == ThemeKind::DESKTOP) d.p.dialog(c, l, {x, y, w, h}, "First beat: " + dx_keys(text.title));   // one more window
+    else {
+        c.fill_rect(x - 6, top, w + 12, y + h + 6 - top, l.pal.ground);
+        d.p.box(c, l, x, y, w, h, l.pal.panel);
+        const int after = x + in + d.p.text(c, l, "FIRST BEAT", x + in, y + 10, l.pal.text, 12) + 16;
+        dx_label(d, dx_keys(text.title), after, y + 10, x + w - in - after, 10, l.pal.label);
+    }
     for (int i = 0; i < FIRST_BEAT_STEPS; ++i)   // one piece a step, the done ones lit
         c.fill_rect(x + in + i * (w - 2 * in) / FIRST_BEAT_STEPS, y + 28, (w - 2 * in) / FIRST_BEAT_STEPS - 2, 3,
                     i < int(s.firstBeat.step) ? l.track(0) : l.pal.ground);

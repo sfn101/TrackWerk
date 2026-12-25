@@ -71,10 +71,11 @@ void draw_thumb(Canvas& c, const AppState& s, ThemeKind kind, int x, int y, int 
 void draw_cards(const Dx& d, const AppState& s, const Rect& r) {
     Canvas& c = d.c;
     const DxLook& l = d.l;
-    constexpr int GAP = 8, H = 129, NAME = 24;
+    const bool desk = l.kind == ThemeKind::DESKTOP;   // its window begins lower
+    const int GAP = 8, H = desk ? 121 : 129, NAME = 24;
     const int w = (r.w - 2 * GAP) / 3;
     for (int k = 0; k < THEME_COUNT; ++k) {
-        const int x = r.x + k % 3 * (w + GAP), y = r.y - 6 + k / 3 * (H + GAP);
+        const int x = r.x + k % 3 * (w + GAP), y = r.y - (desk ? 1 : 6) + k / 3 * (H + GAP);
         const bool on = s.settings.look == k;
         const Argb fill = on ? ground_ink(l.pal) : l.pal.panel, ink = on ? l.pal.ground : l.pal.text;
         d.p.box(c, l, x, y, w, H, fill);
@@ -100,7 +101,7 @@ void draw_rows(const Dx& d, const AppState& s, const Rect& r) {
     };
     const int valueX = r.x + 8 + r.w * 22 / 100, noteX = r.x + 8 + r.w * 58 / 100;
     for (int i = 0; i < PICK_ROWS - 1; ++i) {
-        const int y = r.y + 270 + i * 21;
+        const int y = r.y + (l.kind == ThemeKind::DESKTOP ? 256 : 270) + i * 21;
         const bool cur = s.themePicker.row == i + 1;
         const Argb fill = cur ? ground_ink(l.pal) : l.pal.panel, ink = cur ? l.pal.ground : l.pal.text;
         d.p.box(d.c, l, r.x, y, r.w, 19, fill);

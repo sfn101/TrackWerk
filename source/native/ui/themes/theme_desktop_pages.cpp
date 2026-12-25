@@ -28,7 +28,6 @@ namespace {
 
 constexpr int ROWS = 16, SONG_ROWS = 256, TRACKS = 8, FX = 3;
 
-const Argb PALE = 0xFFF3EBDC;
 
 struct Page {
     Desk k;
@@ -131,7 +130,7 @@ void song(Canvas& c, const DxLook& l, const AppState& s) {
     const int right = l.wide ? side - 14 - 28 : R - 26, end = l.wide ? side - 6 : k.win_r();
     const float cw = float(right - x0) / float(TRACKS);
     const int cell = l.wide ? int(cw) - 5 : 46;
-    k.window(k.win_x(), 10, end - k.win_x(), 456, "Song - " + s.project->name, k.tk(ct));
+    k.window(k.win_x(), 10, end - k.win_x(), 454, "Song - " + s.project->name, k.tk(ct));
     const auto id_at = [&](int t, int row) {
         const auto& refs = s.project->tracks[size_t(t)].chainRefs;
         return row >= 0 && row < int(refs.size()) ? refs[size_t(row)] : -1;
@@ -156,7 +155,7 @@ void song(Canvas& c, const DxLook& l, const AppState& s) {
     if (!l.wide) return;
     const int id = id_at(ct, s.cursorRow);
     const bool any = id >= 0 && id < int(s.project->chains.size());
-    k.window(side, 10, k.win_r() - side, 456, any ? "Chain " + hex2(id) + " - view only" : "Chain - none here", k.tk(ct), false);
+    k.window(side, 10, k.win_r() - side, 454, any ? "Chain " + hex2(id) + " - view only" : "Chain - none here", k.tk(ct), false);
     if (any) chain_rows(p, s.project->chains[size_t(id)], side + 6, ct, false);
 }
 
@@ -165,10 +164,10 @@ void chain(Canvas& c, const DxLook& l, const AppState& s) {
     const Desk& k = p.k;
     const songcore::Chain& ch = s.project->chains[size_t(s.currentChain)];
     const int X = p.X, R = p.R, Y = 60, PY = 25, H = 22, px = X + 262, track = std::max(0, pointer_track(s));
-    k.window(k.win_x(), 10, px - 10 - k.win_x(), 456, "Chain " + hex2(ch.id) + on_track(s), k.tk(track));
+    k.window(k.win_x(), 10, px - 10 - k.win_x(), 454, "Chain " + hex2(ch.id) + on_track(s), k.tk(track));
     const int id = songcore::chain_phrase_ref(ch, std::clamp(s.cursorRow, 0, ROWS - 1));
     const bool any = id >= 0 && id < int(s.project->phrases.size());
-    k.window(px - 2, 10, k.win_r() - px + 2, 456, any ? "Phrase " + hex2(id) + " - view only" : "Phrase - none here", k.tk(track), false);
+    k.window(px - 2, 10, k.win_r() - px + 2, 454, any ? "Phrase " + hex2(id) + " - view only" : "Phrase - none here", k.tk(track), false);
     chain_rows(p, ch, X, track, true);
 
     const int c0 = px + (l.wide ? 28 : 36), c1 = px + (l.wide ? 90 : 108), c2 = px + (l.wide ? 134 : 168), f0 = px + 184, fp = (R - f0) / 3;
@@ -207,7 +206,7 @@ void phrase(Canvas& c, const DxLook& l, const AppState& s) {
     for (int i = 0; i <= s.cursorRow && i < int(ph.steps.size()); ++i)
         if (const int n = ph.steps[size_t(i)].instrument; ph.steps[size_t(i)].note.pitch != -1 && n >= 0 && n < int(s.project->instruments.size()))
             voice = s.project->instruments[size_t(n)].name;
-    k.window(o + 118, 10, 508, 456, "Phrase " + hex2(ph.id) + on_track(s) + (voice.empty() ? "" : " - " + voice), k.tk(track));
+    k.window(o + 118, 10, 508, 454, "Phrase " + hex2(ph.id) + on_track(s) + (voice.empty() ? "" : " - " + voice), k.tk(track));
     static constexpr int EDGE[7] = {144, 198, 236, 274, 343, 412, 481};
     static const char* const HEAD[6] = {"Note", "Vol", "Inst", "FX1", "FX2", "FX3"};
     for (int i = 0; i < 6; ++i) {
@@ -253,7 +252,7 @@ void phrase(Canvas& c, const DxLook& l, const AppState& s) {
         }
     }
     if (!l.wide) return;
-    k.window(o + 634, 10, 212, 456, "Other tracks - view only", k.tk(track), false);
+    k.window(o + 634, 10, 212, 454, "Other tracks - view only", k.tk(track), false);
     for (int i = 0; i < ROWS; i += 4) k.r(o + 637, 60 + i * 25, 206, 24, alt);
     int x = o + 639;
     for (int t = 0; t < TRACKS; ++t) {
@@ -300,7 +299,7 @@ void instrument(Canvas& c, const DxLook& l, const AppState& s) {
     const int gx = p.X + 4, gr = l.wide ? p.R - 226 : p.R, top = 38, rows = instrument_grid_rows(type);
     const float step = float(460 - top) / float(std::max(14, rows));
     const int cw = (gr - gx + 8) / 3, w = cw - 8, h = int(step) - 4;
-    k.window(k.win_x(), 10, (l.wide ? gr + 8 : k.win_r()) - k.win_x(), 456, "Instrument " + hex2(ins.id) + " - " + ins.name, k.tk(track));
+    k.window(k.win_x(), 10, (l.wide ? gr + 8 : k.win_r()) - k.win_x(), 454, "Instrument " + hex2(ins.id) + " - " + ins.name, k.tk(track));
     for (int row = 0; row < rows; ++row) {
         const InstrumentGridRow& g = instrument_grid_row(type, row);
         const int y = top + int(float(row) * step);
@@ -336,7 +335,7 @@ void instrument(Canvas& c, const DxLook& l, const AppState& s) {
     }
     if (!l.wide) return;
     const int mx0 = gr + 16, mx = mx0 + 10, mr = k.win_r() - 10, my = 34;
-    k.window(mx0, 10, k.win_r() - mx0, 456, "Mods - live, view only", k.tk(track), false);
+    k.window(mx0, 10, k.win_r() - mx0, 454, "Mods - live, view only", k.tk(track), false);
     const float ms = float(466 - my - 4) / float(std::max<size_t>(8, ins.modSlots.size()));
     for (int i = 0; i < int(ins.modSlots.size()); ++i) {
         const songcore::ModSlot& m = ins.modSlots[size_t(i)];
@@ -376,7 +375,7 @@ void mixer(Canvas& c, const DxLook& l, const AppState& s) {
         const int n = (fh - 4) / 5;
         for (int ch = 0; ch < 2; ++ch) {
             const float v = audible && peaks && peaks[ch] > 0.f ? dx_meter_scale(peaks[ch]) : 0.f;
-            for (int j = 0; j < n; ++j) if (float(j) / float(n) < v) k.r(mid + 7 + 6 * ch, bottom - 3 - (j + 1) * 5 + 1, 5, 4, all ? PALE : q);
+            for (int j = 0; j < n; ++j) if (float(j) / float(n) < v) k.r(mid + 7 + 6 * ch, bottom - 3 - (j + 1) * 5 + 1, 5, 4, all ? k.pale() : q);
         }
         const int ty = bottom + 6;
         if (cursor) k.bev(mid - 18, ty + 15, 36, 20, k.ink, true);
@@ -445,7 +444,7 @@ void sounds(Canvas& c, const DxLook& l, const AppState& s) {
     for (int i = all; i < kSoundTabCount; ++i) {
         const int y = LY + (i - all) * H;
         if (i == kind) k.bev(X, y, 100, H - 3, Desk::mix(q, k.bg, .4f), true);
-        k.t(Desk::nice(sound_tab_name(static_cast<SoundTab>(i))), X + 8, y + 3, i == kind ? k.ink : k.soft);
+        k.t(Desk::nice(sound_tab_name(static_cast<SoundTab>(i))), X + 8, y + 3, i == kind ? k.on(Desk::mix(q, k.bg, .4f), k.ink) : k.soft);
     }
     k.r(lx - 9, LY, 1, COUNT * H - 4, k.dim);
 

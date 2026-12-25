@@ -152,6 +152,16 @@ public:
     // Filled blocks (a groove's steps, a reverb's tail, a spectrum), and a piano keyboard.
     virtual void blocks(Canvas& c, const DxLook& l, const std::vector<DxBlock>& b, const Rect& r, int track) const = 0;
     virtual void keyboard(Canvas& c, const DxLook& l, const std::vector<DxPianoKey>& keys, const Rect& r, int track) const = 0;
+    // The tracker pages' grid: row pitch, cell height, and the gap from the column heads to the first row.
+    struct GridGeom { int rowH, cellH, headGap; };
+    virtual GridGeom grid(const DxLook& l) const { return {l.px(22), l.px(19), l.px(24)}; }
+    // PHRASE's columns (x of each cell and its width). `x0`: the screen's left edge. fxHeadDx moves the effect heads.
+    struct PhraseCols { int labX, labW, nx, nw, vx, vw, ix, iw, f0, pitch, fw, fxHeadDx; };
+    virtual PhraseCols phrase_cols(const DxLook& l, int x0) const {
+        const auto at = [&](int sq, int wd) { return x0 + l.px(l.wide ? wd : sq); };
+        return {x0 - l.px(3), l.px(21), at(32, 46) - l.px(4), l.px(57), at(98, 142) - l.px(4), l.px(40), at(144, 206) - l.px(4), l.px(40),
+                at(194, 290), l.px(l.wide ? 144 : 86), l.px(76), 0};
+    }
     // The width `frame` keeps for the sidebar.
     virtual int  sidebar_width(const DxLook& l) const { return l.px(95); }
 };

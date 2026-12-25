@@ -150,13 +150,13 @@ void draw_phrase(DxScreen& x) {
     const songcore::Phrase& ph = s.project->phrases[static_cast<size_t>(s.currentPhrase)];
     const int track = std::max(0, pointer_track(s));
     // Cursor columns: 0 step, 1 note, 2 volume, 3 instrument, then name and value of each effect.
-    const auto at = [&](int square, int wide) { return x.r.x + l.px(l.wide ? wide : square); };   // wide: the columns take the whole width
-    const int nx = at(32, 46), vx = at(98, 142), ix = at(144, 206), f0 = at(194, 290), pitch = l.px(l.wide ? 144 : 86);
+    const ThemeParts::PhraseCols pc = x.p.phrase_cols(l, x.r.x);
+    const int nx = pc.nx + l.px(4), vx = pc.vx + l.px(4), ix = pc.ix + l.px(4), f0 = pc.f0, pitch = pc.pitch;
     x.p.column_head(x.c, l, "NOTE", nx, x.r.y, 0, -1, s.cursorColumn == 1);
     x.p.column_head(x.c, l, "VOL", vx, x.r.y, 0, -1, s.cursorColumn == 2);
     x.p.column_head(x.c, l, "INS", ix, x.r.y, 0, -1, s.cursorColumn == 3);
     for (int f = 0; f < FX; ++f)
-        x.p.column_head(x.c, l, "FX" + std::to_string(f + 1), f0 + f * pitch, x.r.y, 0, -1, s.cursorColumn == 4 + 2 * f || s.cursorColumn == 5 + 2 * f);
+        x.p.column_head(x.c, l, "FX" + std::to_string(f + 1), f0 + f * pitch + pc.fxHeadDx, x.r.y, 0, -1, s.cursorColumn == 4 + 2 * f || s.cursorColumn == 5 + 2 * f);
     int lastVol = -1, lastInst = -1;
     for (int i = 0; i < ROWS && i < static_cast<int>(ph.steps.size()); ++i) {
         const songcore::PhraseStep& st = ph.steps[static_cast<size_t>(i)];
@@ -168,15 +168,15 @@ void draw_phrase(DxScreen& x) {
             const CellState st2 = dx_cell_state(s, i, k, i == s.cursorRow && s.cursorColumn == k, empty, false);
             return st2 == CellState::NORMAL && repeats ? CellState::SOFT : st2;
         };
-        x.p.row_label(x.c, l, hex1(i), x.r.x - l.px(3), y, l.px(21), i % 4 == 0, i == s.cursorRow, playing, true);
-        x.p.cell(x.c, l, on ? songcore::note_name(st.note) : "---", nx - l.px(4), y, l.px(57), x.cellH, state(1, !on, false), track);
-        x.p.level_cell(x.c, l, on ? hex2(st.volume) : "--", vx - l.px(4), y, l.px(40), x.cellH, state(2, !on, st.volume == lastVol), track,
+        x.p.row_label(x.c, l, hex1(i), pc.labX, y, pc.labW, i % 4 == 0, i == s.cursorRow, playing, true);
+        x.p.cell(x.c, l, on ? songcore::note_name(st.note) : "---", pc.nx, y, pc.nw, x.cellH, state(1, !on, false), track);
+        x.p.level_cell(x.c, l, on ? hex2(st.volume) : "--", pc.vx, y, pc.vw, x.cellH, state(2, !on, st.volume == lastVol), track,
                        float(st.volume) / 127.f);
-        x.p.cell(x.c, l, on ? hex2(st.instrument) : "--", ix - l.px(4), y, l.px(40), x.cellH, state(3, !on, st.instrument == lastInst), track);
+        x.p.cell(x.c, l, on ? hex2(st.instrument) : "--", pc.ix, y, pc.iw, x.cellH, state(3, !on, st.instrument == lastInst), track);
         if (on) { lastVol = st.volume; lastInst = st.instrument; }
         for (int f = 0; f < FX; ++f) {
             const Fx fx = effect_of(st, f);
-            x.p.effect(x.c, l, fx.type ? songcore::effect_name(fx.type) : "---", hex2(fx.value), f0 + f * pitch, y, l.px(76), x.cellH,
+            x.p.effect(x.c, l, fx.type ? songcore::effect_name(fx.type) : "---", hex2(fx.value), f0 + f * pitch, y, pc.fw, x.cellH,
                        state(4 + 2 * f, !fx.type, false), state(5 + 2 * f, !fx.type, false), track);
         }
     }
@@ -191,7 +191,8 @@ void draw_song_dx(Canvas& c, const AppState& s, const DxLook& l) {
     SidebarInfo si = sidebar_info(s, 0);
     si.subtitle = s.project->name;
     const Rect r = p.frame(c, l, "SONG", -1, si);
-    DxScreen x{c, s, l, p, r, l.px(22), l.px(19), r.y + l.px(24)};
+    const ThemeParts::GridGeom g = p.grid(l);
+    DxScreen x{c, s, l, p, r, g.rowH, g.cellH, r.y + g.headGap};
     draw_song(x);
 }
 
@@ -220,7 +221,8 @@ bool draw_screen_dx(Canvas& c, const AppState& s) {
     // SONG's columns are the tracks: its title carries the song's name instead.
     const std::string title = id >= 0 ? std::string(name) + " " + hex2(id) : name;
     Rect r = p.frame(c, l, title, sc == ScreenType::SONG ? -1 : track, si);
-    DxScreen x{c, s, l, p, r, l.px(22), l.px(19), r.y + l.px(24)};
+    const ThemeParts::GridGeom g = p.grid(l);
+    DxScreen x{c, s, l, p, r, g.rowH, g.cellH, r.y + g.headGap};
     if (sc == ScreenType::SONG) draw_song(x);
     else if (sc == ScreenType::CHAIN) draw_chain(x);
     else draw_phrase(x);

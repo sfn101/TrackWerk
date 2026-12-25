@@ -105,6 +105,9 @@ struct SettingsValues : LookValues {
     int  interpDefault    = 2;   // CUBIC
     int  interpLimit      = 4;   // SINC 8 LP: every mode
 
+    // VOICE MODE: 0 MONO, 1 POLY (chords on synths). Renders are always POLY.
+    int  voiceMode        = 0;
+
     // ── KEY BAR: the screen's own shortcuts at the canvas's foot (ui/key_bar.h) ────────────────
     // ⚠️ Off here so the tools and checks draw the screens as recorded; the app turns it on before
     // reading settings.json (shell/app.cpp), so a user gets it on until they switch it off.

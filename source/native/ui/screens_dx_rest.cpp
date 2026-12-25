@@ -164,9 +164,12 @@ void draw_perform_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeP
     // How much of one core each track's sound costs.
     const int y = r.y + 2 * (h + gap) + 14, top = y + 24, tall = 64, step = r.w / 10;
     const int64_t drops = state.lateAtOpen >= 0 ? state.lateBlocks - state.lateAtOpen : 0;
-    d.text("CPU PER TRACK, % OF ONE CORE", r.x, y, l.label_ink());
+    const std::string cut = perform_chord_note(state);
+    const int cutX = r.x + d.text(cut.empty() ? "CPU PER TRACK, % OF ONE CORE" : "CPU %", r.x, y, l.label_ink()) + 16;
     const std::string lost = drops > 0 ? "DROPOUTS " + std::to_string(drops) : "NO DROPOUTS";
-    d.text(lost, r.x + r.w - d.width(lost), y, drops > 0 ? red : l.label_ink());
+    const int lostX = r.x + r.w - d.width(lost);
+    d.text(lost, lostX, y, drops > 0 ? red : l.label_ink());
+    if (!cut.empty()) d.text(dx_fit(d, cut, lostX - 12 - cutX), cutX, y, d.ink());
     for (int lane = 0; lane < 10; ++lane) {
         static constexpr const char* names[10] = {"1", "2", "3", "4", "5", "6", "7", "8", "PRV", "MIX"};
         const int x = r.x + lane * step, w = step - 10, cost = state.laneLoad[lane];

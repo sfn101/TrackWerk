@@ -59,6 +59,9 @@ class ChiptuneEngine : public Engine {
     envelope_shape_ = envelope_shape;
   }
   
+  // TrackWerk: ChordBank::use_notes
+  inline void use_notes(const float* ratios, int count) { chords_.use_notes(ratios, count); }
+
  private:
   SuperSquareOscillator voice_[kChordNumVoices];
   NESTriangleOscillator<> bass_;

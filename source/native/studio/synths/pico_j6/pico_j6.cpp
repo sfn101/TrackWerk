@@ -6,7 +6,7 @@
 //
 // Patch: Knobs plays the knobs; any of the 56 factory patches (the owner's manual's chart) plays that patch, and the
 // patch knobs rest. The arpeggiator and the volume are the instrument's, not the patch's (as on the Juno), so they
-// play in both. With one key down the arpeggiator runs that key over its octave range.
+// play in both. With one key down the arpeggiator runs that key over its octave range; a chord command holds its keys.
 // Macros move the patch or the knobs, centre = as stored: A the VCF frequency, B the resonance, C the contour's
 // attack, decay and release together.
 #include "synth.h"
@@ -90,15 +90,20 @@ public:
         for (float& v : applied_) v = -1.f;
     }
     void start(float hz) override {
-        if (held_) juno_.noteOff(key_);
+        if (held_) lift();
         key_ = key_for(hz);
         held_ = true;
         strike_ = true;   // the key goes down in render(), once the engine has this patch
     }
     void release() override {
-        if (held_ && !strike_) juno_.noteOff(key_);
+        if (held_ && !strike_) lift();
         held_ = false;
         strike_ = false;
+    }
+    // shortcut: the arpeggiator's keys are whole semitones from the lowest, retune them each when scales get quarter tones
+    void set_chord(const float* ratios, int count) override {
+        chordKeys_ = count < 1 ? 1 : count;
+        for (int i = 1; i < chordKeys_; ++i) semis_[i] = static_cast<int>(std::lround(12.f * std::log2(ratios[i])));
     }
     void render(float* out, int frames, float hz, float a, float b, float c, const int* controls) override {
         // The patch half: from the factory patch or from the knobs.
@@ -121,18 +126,16 @@ public:
         for (int i = 0; i < JUNO_TOTAL_COUNT; ++i)
             if (p[i] != applied_[i]) { applied_[i] = p[i]; juno_.setParameter(i, p[i]); }
         // Switching the arpeggiator lets go of the keys (the engine's rule); the held key goes down again.
-        if ((applied_[JUNO_ARP_ON] >= 0.5f) != arpWas && held_ && !strike_) juno_.noteOn(key_, 100);
+        if ((applied_[JUNO_ARP_ON] >= 0.5f) != arpWas && held_ && !strike_) { downCount_ = 0; press(); }
         if (strike_) {
             strike_ = false;
             key_ = key_for(hz);
-            juno_.noteOn(key_, 100);
+            downCount_ = 0;
+            press();
         }
         // A slide past the bender's reach moves to the nearer key, as a player would.
-        if (std::fabs(note_for(hz) - key_) > 1.9f) {
-            const int old = key_;
-            key_ = key_for(hz);
-            if (held_) { juno_.noteOn(key_, 100); juno_.noteOff(old); }
-        }
+        if (std::fabs(note_for(hz) - key_) > 1.9f) key_ = key_for(hz);
+        if (held_) press();
         bend(hz);
         float l[JUNO_BLOCK], r[JUNO_BLOCK];
         const int total = frames;
@@ -155,6 +158,31 @@ private:
         const int k = static_cast<int>(std::lround(note_for(hz)));
         return k < 0 ? 0 : k > 127 ? 127 : k;
     }
+    int chord_key(int i) const {
+        const int k = key_ + semis_[i];
+        return k < 0 ? 0 : k > 127 ? 127 : k;
+    }
+    // The hand on the note's keys: those not down yet go down, those no longer in it come up.
+    void press() {
+        int old[4], olds = downCount_;
+        for (int i = 0; i < olds; ++i) old[i] = down_[i];
+        downCount_ = 0;
+        for (int i = 0; i < chordKeys_; ++i) {
+            const int k = chord_key(i);
+            if (has(down_, downCount_, k)) continue;
+            down_[downCount_++] = k;
+            if (!has(old, olds, k)) juno_.noteOn(k, 100);
+        }
+        for (int i = 0; i < olds; ++i) if (!has(down_, downCount_, old[i])) juno_.noteOff(old[i]);
+    }
+    void lift() {
+        for (int i = 0; i < downCount_; ++i) juno_.noteOff(down_[i]);
+        downCount_ = 0;
+    }
+    static bool has(const int* keys, int n, int k) {
+        for (int i = 0; i < n; ++i) if (keys[i] == k) return true;
+        return false;
+    }
     void bend(float hz) {
         float semis = note_for(hz) - key_;
         semis = semis < -2.f ? -2.f : semis > 2.f ? 2.f : semis;
@@ -162,7 +190,10 @@ private:
         if (b14 != bend_) { bend_ = b14; juno_.setPitchBend(b14 > 16383 ? 16383 : b14); }
     }
     Juno juno_;
-    int key_ = 60;
+    int key_ = 60;               // the note's own key: the lowest of a chord
+    int semis_[4] = {};          // a chord's keys above it
+    int chordKeys_ = 1;
+    int down_[4] = {}, downCount_ = 0;
     int bend_ = -1;
     bool held_ = false;
     bool strike_ = false;
@@ -223,7 +254,12 @@ const studio::FolderSynthInfo& info() {
         "JUNO-60", {"Cutoff", "Resonance", "Envelope"}, 3, t.controls, kCount, kShown, t.presets, kPresets,
         false, sizeof(Voice), alignof(Voice),
         [](void* memory) -> studio::FolderVoice* { return new (memory) Voice; },
-        {0, 0, 0}, true,
+        {0, 0, 0}, true, false, nullptr, false, false, -1, nullptr, nullptr, false,
+        [](const int* controls) {   // the arpeggiator runs over the keys held, so it plays a chord itself
+            for (int k = 0; k < kCount; ++k)
+                if (kKnobs[k].param == JUNO_ARP_ON) return byte_to_value(JUNO_ARP_ON, controls[k]) >= 0.5f;
+            return false;
+        },
     };
     return i;
 }

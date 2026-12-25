@@ -133,6 +133,7 @@ SettingsRowText settings_row_text(SettingsRow row, const SettingsState& s) {
         case SettingsRow::LATENCY:    return {"LATENCY", s.latencyText};
         case SettingsRow::INTERP_DEF: return {"INTERP DEF", interp_name(v.interpDefault)};
         case SettingsRow::INTERP_LIM: return {"INTERP MAX", interp_name(v.interpLimit)};
+        case SettingsRow::VOICE_MODE: return {"VOICE MODE", v.voiceMode ? "POLY" : "MONO"};
         case SettingsRow::BTN_SOUND:  return {"BTN SOUND", on_off(v.buttonSoundEnabled), "VOL", hex2(v.buttonSoundVolume)};
         // POW is LO/HI: the target ROMs have only EFFECT_TICK and EFFECT_CLICK (LO < 128 ≤ HI).
         case SettingsRow::BTN_VIBRO:  return {"BTN VIBRO", on_off(v.buttonVibroEnabled), "POW", v.vibroPower >= 128 ? "HI" : "LO"};
@@ -228,6 +229,7 @@ CursorContext SettingsModule::cursor_context(const SettingsState& s) const {
         case SettingsRow::HELP:       return cc::enum_cycle(v.helpMode, 3);
         case SettingsRow::INTERP_DEF: return cc::enum_cycle(v.interpDefault, INTERP_MODE_COUNT);
         case SettingsRow::INTERP_LIM: return cc::enum_cycle(v.interpLimit, INTERP_MODE_COUNT);
+        case SettingsRow::VOICE_MODE: return cc::enum_cycle(v.voiceMode, 2);
         case SettingsRow::KEY_BAR:    return cc::toggle_binary(v.keyBar);
         case SettingsRow::MOTION:     return cc::enum_cycle(v.motion, 3);
 
@@ -314,6 +316,7 @@ SettingsInputResult SettingsModule::handle_input(SettingsValues& v, Theme& theme
         case SettingsRow::HELP: v.helpMode = clamp(value, 0, 2); break;
         case SettingsRow::INTERP_DEF: v.interpDefault = clamp(value, 0, INTERP_MODE_COUNT - 1); break;
         case SettingsRow::INTERP_LIM: v.interpLimit   = clamp(value, 0, INTERP_MODE_COUNT - 1); break;
+        case SettingsRow::VOICE_MODE: v.voiceMode     = clamp(value, 0, 1); break;
 
         // A-only rows: the dispatcher's.
         case SettingsRow::APPEARANCE:

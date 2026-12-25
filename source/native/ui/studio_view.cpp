@@ -674,8 +674,13 @@ void synth_page(Canvas& c,const AppState& s){
   const int pages=std::clamp(studio_synth_page_count(s),1,16),x0=22+std::min(Canvas::label_width(page,12),370)+14;
   for(int i=0;i<pages;++i){const int x=x0+i*11;
    if(i==s.studioSynthPage)c.fill_rect(x,232,7,7,t.rowCursor);
-   else c.stroke_rect(x,232,7,7,with_alpha(t.textParam,.55f));}}
- label(c,"R + Left / Right: Pages",455,229,t.textParam,168);
+   else c.stroke_rect(x,232,7,7,with_alpha(t.textParam,.55f));}
+  // What a chord command does here, when it is not simply the notes.
+  const char* chord=synth_chord_note(studio_synth_code(s),s.studioDraft.studioSynthParams);
+  // Its place is the paging hint's, which the footer repeats.
+  if(chord)label(c,chord,x0+pages*11+10,229,t.textTitle,616-(x0+pages*11+10));
+  else label(c,"R + Left / Right: Pages",455,229,t.textParam,168);
+ }
  const int controls=std::clamp(studio_synth_control_count(s),1,4);
  const bool xyPage=studio_synth_xy_page(s);
  const bool frogPage=xyPage&&studio_synth_frog_model(s);

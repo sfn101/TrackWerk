@@ -397,6 +397,7 @@ enum class HelpTopic {
     PROJECT_INTERP,
     SET_INTERP_DEFAULT,
     SET_INTERP_LIMIT,
+    SET_VOICE_MODE,
     SET_LATENCY,
     SET_KEY_BAR,
     SET_MOTION,
@@ -3387,6 +3388,17 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "song asks for, so they sound the",
       "same on every device."},
      {"A+←/→ picks the mode"}},
+    /* SET_VOICE_MODE */
+    {"VOICE MODE: MONO or POLY", "MONO: one note per track, as on", "the M8. POLY: chords on synths.",
+     {"POLY gives each chord note on a",
+      "synth a voice of its own: more",
+      "CPU, about one more track each.",
+      "In MONO such a synth plays only",
+      "the root. Samples and synths",
+      "with a chord engine play whole",
+      "chords in both. Exports always",
+      "use POLY."},
+     {"A+←/→ picks the mode"}},
     /* SET_LATENCY */
     {"LATENCY: press to sound", "From a key press to the sound,", "at best. Shown only.",
      {"It counts the audio buffer the",
@@ -3431,14 +3443,14 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"A opens, B closes the list"}},
     /* SCREEN_CHORD */
     {"CHORD: the chords CHD plays", "64 chords in four banks: CHD,", "CH2, CH3, CH4 xy play them.",
-     {"Each chord is up to four notes",
-      "above the note it is played on.",
-      "Change one here and every",
-      "command that uses it changes",
-      "too: the top line says how",
-      "many. A new song has 16 common",
-      "chords in bank 1, more in bank",
-      "2, and banks 3 and 4 empty."},
+     {"Up to four notes above the note",
+      "played. Edit one and every",
+      "command that uses it changes.",
+      "The top line counts them. Banks",
+      "3 and 4 start empty. A synth",
+      "plays it instead of its own",
+      "chord. In VOICE MODE MONO most",
+      "synths play only the root."},
      {"MOVE:",
       "←/→ on NAME: name, SAVE, LOAD",
       "B+←/→ chord by 1, across banks",
@@ -3974,6 +3986,7 @@ inline HelpTopic settings_cell_topic(int row, int column) {
         case SettingsRow::TOUCH_BTNS: return HelpTopic::SET_TOUCH_BUTTONS;
         case SettingsRow::INTERP_DEF: return HelpTopic::SET_INTERP_DEFAULT;
         case SettingsRow::INTERP_LIM: return HelpTopic::SET_INTERP_LIMIT;
+        case SettingsRow::VOICE_MODE: return HelpTopic::SET_VOICE_MODE;
         case SettingsRow::KEY_BAR:    return HelpTopic::SET_KEY_BAR;
         case SettingsRow::MOTION:     return HelpTopic::SET_MOTION;
         case SettingsRow::EXTRA_SYNTHS: return HelpTopic::SET_EXTRA_SYNTHS;

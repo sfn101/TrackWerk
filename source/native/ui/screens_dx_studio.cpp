@@ -193,7 +193,8 @@ bool draw_studio_dx(Canvas& c, const AppState& s) {
     const char* missing = studio::folder_missing(s.studioModel);   // a data or ROM synth without its file
     const std::string line = !s.studioMessage.empty() ? s.studioMessage : missing ? missing : "";
     const std::string keys = !advanced ? "R PAGE  B STUDIO TAB  L HEAR" : ofPart ? "R TAB  B PART  L HEAR  B BACK" : "R TAB  L HEAR  B BACK";
-    info.hints = line.empty() ? keys : line;
+    const char* chord = synth_chord_note(studio_synth_code(s), s.studioDraft.studioSynthParams);
+    info.hints = !line.empty() ? line : chord && p.own_parts() ? std::string(chord) + "  " + keys : keys;
     p.studio_frame(c, l, "STUDIO " + hex2(s.currentInstrument), s.settings.navSongRelative ? track : -1, info, at, advanced);
 
     // Settings of a part are in the part's colour.
@@ -284,8 +285,11 @@ bool draw_studio_dx(Canvas& c, const AppState& s) {
         }
     }
 
-    // One line at the foot.
     if (p.own_parts()) return true;
+    // Under the macros, or over the foot line: no line of either page has the room beside its own words.
+    if (chord) p.text(c, l, chord, l.px(24), l.px(advanced ? 445 : 252), l.label_ink(), 12);
+
+    // One line at the foot.
     const int y = l.px(460), room = DESIGN_W - l.px(48);
     if (line.empty()) p.key_hints(c, l, keys, l.px(24), y);
     else {

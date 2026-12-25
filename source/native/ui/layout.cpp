@@ -168,6 +168,10 @@ void TrackerLayout::apply_glide(Canvas& c, const AppState& s) {
     if (same(r, glideTarget_)) return;
     const Argb ink = s.theme.rowCursor;
     const float fade = 1.f - e * .7f;
+    if (s.settings.look != LOOK_OLD) {
+        const DxLook l = make_look(s.settings);
+        if (theme_parts(l.kind).cursor_trail(c, l, r.x, r.y, r.w, r.h, fade)) return;
+    }
     c.fill_rect(r.x, r.y, r.w, r.h, with_alpha(ink, .30f * fade));
     c.fill_rect(r.x, r.y, r.w, 1, with_alpha(ink, .85f * fade));
     c.fill_rect(r.x, r.y + r.h - 1, r.w, 1, with_alpha(ink, .85f * fade));

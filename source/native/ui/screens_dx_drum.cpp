@@ -110,7 +110,7 @@ void lanes(const Drum& d, int x, int y, int w, int h) {
         const int nx = x + l.px(10), room = w - l.px(10) - lw - l.px(4);
         const auto cell = [&](int cx, int cw, bool focus) {
             if (!focus) return v.ink();
-            v.c.fill_rect(cx, ly, cw, l.px(22), l.track(v.tint));
+            v.p.box(v.c, l, cx, ly, cw, l.px(22), l.track(v.tint));
             v.c.mark_focus(cx, ly, cw, l.px(22));
             return l.ink_on(l.track(v.tint));
         };

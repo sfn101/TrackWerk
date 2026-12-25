@@ -1179,6 +1179,10 @@ if(PT_STUDIO_CHECK OR PT_SAFETY_CHECK)
  target_link_libraries(ptscale-tuning-check PRIVATE pt-ui)
  target_include_directories(ptscale-tuning-check PRIVATE vendor/mutable)
  target_compile_definitions(ptscale-tuning-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
+ # New Note Action: notes that ring on under the next, the voice limit, MONO, the song file and the POLY question.
+ add_executable(ptnew-note-action-check ../tests/studio/new_note_action.cpp)
+ target_link_libraries(ptnew-note-action-check PRIVATE pt-ui)
+ target_include_directories(ptnew-note-action-check PRIVATE vendor/mutable)
 # It reads the preview notes from the tree's content/Preview/Chords.
 target_compile_definitions(ptchord-editor-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
  # DX7, the Studio's folder synth on MSFA (studio/synths/dx7/): renders, kept voices, save and load.

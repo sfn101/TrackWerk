@@ -216,7 +216,12 @@ void InputDispatcher::confirm_cancel() {
     }
 
     if (kind == ConfirmDialogState::Kind::NEED_POLY) {
-        set_fx_at_cursor(argv >> 16, argv & 0xFFFF);
+        if (s_.currentScreen == ScreenType::INSTRUMENT) {
+            host_.edit_project().instruments[static_cast<size_t>(s_.currentInstrument)].nna = argv;
+            mark_modified();
+        } else {
+            set_fx_at_cursor(argv >> 16, argv & 0xFFFF);
+        }
         return;
     }
 

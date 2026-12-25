@@ -483,6 +483,10 @@ public:
         return live >= 0 && v.sampler[live].chordCut;
     }
 
+    // Notes ringing under a newer one on this track, and whether MONO keeps any from it.
+    int  tailsOnTrack(int trackId) { return trackId >= 0 && trackId < SONG_SAMPLE_VOICES ? voiceView().tails[trackId] : 0; }
+    bool monoStopsTails() { return voiceView().tailsOff; }
+
     // Where this track stands in one named table; false if not in it. Also answers for a table a hit
     // only passed through, which has no voice of its own.
     bool getTableRowsFor(int trackId, int tableId, int out[TABLE_LANES]);
@@ -976,6 +980,7 @@ private:
         } tic00[SF_VOICE_COUNT][TIC00_SLOTS];
         struct Sounding { int tableId = -1; } tic00Sounding[SF_VOICE_COUNT];
         int tails[SONG_SAMPLE_VOICES] = {};   // ringing per track, every voice type
+        bool tailsOff = false;                // a sounding note's NNA would ring on, but VOICE MODE is MONO
         const Bookmark* bookmark(int trackId, int tableId) const {
             if (trackId < 0 || trackId >= SF_VOICE_COUNT || tableId < 0) return nullptr;
             for (const Bookmark& b : tic00[trackId]) if (b.tableId == tableId) return &b;

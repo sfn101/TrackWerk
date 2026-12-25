@@ -423,6 +423,8 @@ enum class HelpTopic {
     PICK_COLOR,
     SCALE_TUNE,
     INST_MIDI_CHORD,
+    INST_NNA,
+    INST_DUP,
 
     COUNT
 };
@@ -3397,15 +3399,15 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "same on every device."},
      {"A+←/→ picks the mode"}},
     /* SET_VOICE_MODE */
-    {"VOICE MODE: MONO or POLY", "MONO: one note per track, as on", "the M8. POLY: chords on synths.",
-     {"POLY gives each chord note on a",
-      "synth a voice of its own: more",
-      "CPU, about one more track each.",
-      "In MONO such a synth plays only",
-      "the root. Samples and synths",
-      "with a chord engine play whole",
-      "chords in both. Exports always",
-      "use POLY."},
+    {"VOICE MODE: MONO or POLY", "MONO: one note per track, like", "the M8. POLY: notes can overlap.",
+     {"POLY lets NNA notes ring on and",
+      "gives synth chord notes one",
+      "voice each: more CPU. In MONO a",
+      "new note cuts the last, and such",
+      "a synth plays only the root. A",
+      "change that needs POLY asks: A",
+      "switches, B undoes the change.",
+      "Exports always use POLY."},
      {"A+←/→ picks the mode"}},
     /* SET_LATENCY */
     {"LATENCY: press to sound", "From a key press to the sound,", "at best. Shown only.",
@@ -3677,6 +3679,25 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "own tuning. Set the same BEND",
       "range on all of them."},
      {"A+D-PAD changes it", "A+B back to 1"}},
+    /* INST_NNA */
+    {"NNA: when the next note starts", "CUT, OFF, FADE or CONT: how this", "note makes way. Needs POLY.",
+     {"CUT stops it, OFF plays its",
+      "release, FADE fades it in 120 ms",
+      "and CONT lets it ring on. All",
+      "but CUT need VOICE MODE: POLY in",
+      "SETTINGS. In MONO the app asks.",
+      "NNA in a phrase changes it for",
+      "one note."},
+     {"A+←/→ picks the action", "A+B sets it back to CUT"}},
+    /* INST_DUP */
+    {"DUP: the same note again", "What a ringing note does when", "the same note plays again.",
+     {"Stops hats and repeated pad",
+      "notes piling up. -- leaves it",
+      "ringing. CUT stops it, OFF plays",
+      "its release, FADE fades it out.",
+      "Same note, same instrument, same",
+      "track."},
+     {"A+←/→ picks the action", "A+B sets it back to --"}},
 };
 
 // ─── Rules 2 and 3, as compile errors — at runtime they fail silently ────────────────────────────
@@ -3854,6 +3875,8 @@ inline HelpTopic instrument_topic(songcore::InstrumentType type, int row, int co
         case Cell::END:          return HelpTopic::INST_SAMPLE_END;
         case Cell::LOOP_END:     return HelpTopic::INST_LOOP_END;
         case Cell::REVERSE:      return HelpTopic::INST_REVERSE;
+        case Cell::NNA:          return HelpTopic::INST_NNA;
+        case Cell::DUP:          return HelpTopic::INST_DUP;
         case Cell::MIDI_CHANNEL: return HelpTopic::INST_MIDI_CHANNEL;
         case Cell::MIDI_BANK:    return HelpTopic::INST_MIDI_BANK;
         case Cell::MIDI_PROGRAM: return HelpTopic::INST_MIDI_PROGRAM;

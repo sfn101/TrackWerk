@@ -40,11 +40,15 @@ struct PerformState {
     int64_t lateAtOpen = -1;   // lateBlocks when PERFORM was last opened; −1 = not yet read
     int filter = 128;
     int chordCut = 0;          // tracks whose synth chord VOICE MODE: MONO cut to its root, bit 0 = track 1
+    int tails[8] = {};         // notes ringing under a newer one, per track
+    bool tailsOff = false;     // a sounding note would ring on, but VOICE MODE is MONO
     long long polledMs = 0;
 };
 
-// "CHORDS: ROOT 1-2": the tracks whose chord VOICE MODE: MONO cut, or "".
-std::string perform_chord_note(const PerformState&);
+// What VOICE MODE: MONO leaves out: "MONO: TAILS OFF", else "CHORDS: ROOT 1-2" (the tracks), or "".
+std::string perform_mono_note(const PerformState&);
+// "3", or "3 +2" while two tails ring there. `lane`: tracks 0-7, preview, mix.
+std::string perform_lane_name(const PerformState&, int lane);
 
 // The synth code an instrument plays, or −1 when it is not a Studio synth.
 int synth_code(const songcore::Project& p, int instrument);

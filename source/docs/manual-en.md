@@ -839,6 +839,8 @@ sounds, a line shows where it is in the sample.
 | LOOP ST | 00–FF | Loop start point (fraction of sample length). |
 | LOOP END | 00–FF | Loop end point. `FF` = sample end. Loop region is [LOOP ST, LOOP END] — see below. |
 | REVERSE | OFF / ON | Reverse playback. |
+| NNA | CUT / OFF / FADE / CONT | New note action: what this instrument's note does when the next note starts on its track. SoundFonts and synths have it too. See [Notes that ring on](#notes-that-ring-on). |
+| DUP | -- / CUT / OFF / FADE | What a note still ringing does when the same note of the same instrument plays again. See [Notes that ring on](#notes-that-ring-on). |
 | SLICE | OFF / CUT / TRU | Slice playback mode (see below). |
 | FILTER | OFF / LP / HP / BP / LD / K35 / NT | Resonant filter type. LP, HP and BP are a state-variable filter. **LD** is a soft, warm ladder low-pass (Moog style); **K35** a raw low-pass (Korg 35 style) that growls as RES rises; **NT** a notch that cuts a gap at CUT, narrower as RES rises. LD and K35 cost a little more processing. The Studio synth and granular pages step through the same list. |
 | CUT | 00–FF | Filter cutoff frequency. `FF` = open. |
@@ -884,6 +886,32 @@ OUTPUT row ([section 22](#22-midi-screen)). Choose it with A + D-pad on TYPE.
 | CC A – CC D | `--` / 00–7F | Four controller slots, each a controller number and the **VAL** to send to it. A filled slot is sent with every note; `CCA`–`CCD` move it from a phrase (section 23). |
 | BEND | 01–48 | How many semitones the device bends at full wheel. The pitch commands are scaled to it, and the device is told it before the first bend. A device that does not take that message needs the same number set on it. The tuning of a scale is sent the same way. |
 | CHORD CH | 1–4 | **CHORD CHANNELS**: how many MIDI channels a chord spreads over, one per note from CHANNEL up, so that each note can have its own tuning. `1` sends the whole chord on one channel. See [Scale tuning and maqam](#scale-tuning-and-maqam). |
+
+### Notes that ring on
+
+Normally a new note cuts the one before it on its track. With **NNA** (new note action) the old note can ring on
+under the new one. A note left ringing like this is a *tail*.
+
+| NNA | The old note, when the next one starts |
+|---|---|
+| CUT | Stops. The factory setting. |
+| OFF | Plays its release: the envelope's, or the synth's own. |
+| FADE | Fades out in 120 ms. |
+| CONT | Keeps playing as it was. A looped sample or a held synth then never ends by itself. |
+
+**DUP** looks after repeats: when a note plays again while a tail of the same note and instrument rings on the track,
+`CUT`, `OFF` or `FADE` ends that tail; `--` leaves it. Use it to stop hi-hats and pad notes piling up.
+
+- Tails need SETTINGS > AUDIO > **VOICE MODE** `POLY`. Choosing an NNA other than CUT in `MONO` asks to switch: **A**
+  switches, **B** puts the old value back. Loading a song never asks: in MONO it plays with every NNA as CUT, and
+  PERFORM shows `MONO: TAILS OFF`. Exports always use POLY, so a file can ring longer than live playback in MONO.
+- A tail keeps its pitch, tuning, chord, table, envelopes and LFOs, and still goes through its track's fader and sends. `OFF`,
+  `KIL` and the other commands act on the newest note only; [`NNA`](#nna-xy--new-note-action) acts on the tails.
+- At most 24 tails and extra chord notes ring at once (8 on Android). When there is no room, tails too quiet to hear
+  end first, then the quietest one.
+- Each tail costs as much CPU as another note of that instrument. PERFORM counts it in its track's CPU and shows
+  how many ring: `3 +2` is track 3 with two tails.
+- EXTERNAL instruments have neither row: the device decides.
 
 ### Volume chain
 
@@ -2030,7 +2058,7 @@ All value rows are edited with **A + D-pad**. A single **A** press is reserved f
 | LATENCY | read only | The delay from a key press to the sound, at best, in milliseconds: the audio buffer the output plays through, plus 1.5 ms on a song with LIMITER CLEAN. It reads `>= 10.7 MS` when the system tells only the app's own buffer (the real delay is then a little longer), and `-` before the output has opened. The buffer size is the main lever: smaller is faster but may crackle; on Windows an ASIO driver is fastest. The cursor can stop on it for its **SELECT** help; nothing changes it here. |
 | INTERP DEF | NONE / LINEAR / CUBIC / SINC 8 / SINC 8 LP | The sample quality a **new** song starts with: its PROJECT > INTERP (see §19). CUBIC from the factory. It never changes a song you open or have saved; each song keeps its own. |
 | INTERP MAX | NONE … SINC 8 LP | The best sample quality this device plays live. A song asking for more plays at this mode, keeps its own setting, and the status line says `INTERP LIMITED TO <mode>`. Higher modes cost more CPU: lower this if the audio crackles. Exports, stems and resample always use the song's own mode, so a file sounds the same from any device. SINC 8 LP (every mode) from the factory, CUBIC on the handhelds. |
-| VOICE MODE | MONO / POLY | `MONO` (the factory setting) plays one note at a time per track, as on the M8. `POLY` lets a [chord command](#chd-xy--chord) on a synth play every note of the chord, each on a voice of its own. Every extra note costs as much CPU as one more track with that synth. Typing a chord command on such a synth in MONO asks to switch: **A** switches, **B** puts the old command back. Samples and synths with a chord engine play whole chords in both. Exports always use POLY, so a file has the full chords on any device. |
+| VOICE MODE | MONO / POLY | `MONO` (the factory setting) plays one note at a time per track, as on the M8. `POLY` lets notes overlap: [notes that ring on](#notes-that-ring-on) (NNA), and a [chord command](#chd-xy--chord) on a synth plays every note of the chord, each on a voice of its own. Every extra note costs as much CPU as one more track with that synth. Typing a chord command on such a synth in MONO asks to switch: **A** switches, **B** puts the old command back; choosing an NNA asks the same way. Samples and synths with a chord engine play whole chords in both. Exports always use POLY, so a file has the full chords on any device. |
 | BTN SOUND | ON / OFF (+ VOL) | Play a click sound on button press. The **VOL** sub-column to its right sets click volume (`00`–`FF`). |
 | BTN VIBRO | ON / OFF (+ POW) | Haptic feedback on button press (where supported). The **POW** sub-column to its right sets vibration intensity (`00`–`FF`). |
 | METRONOME | ON / OFF (+ VOL) | A click on every beat — one per four phrase steps — for as long as the song is playing, with an accent on the first beat of each bar. The **VOL** sub-column sets how loud it is (`00`–`FF`). You hear it while you work; it is never written into an exported WAV. |
@@ -2849,6 +2877,22 @@ A `TIM` under `AUS`/`AUF` is a long tape swoop; a single `TIM` is a shorter one.
 
 It also works on a **table** row, where it fires once per tick — that is where the fastest and finest
 bends are written.
+
+---
+
+### NNA `XY` — New Note Action
+
+Acts on the notes still ringing under this one, and sets what this row's note does when the next one starts
+([Notes that ring on](#notes-that-ring-on)). Needs VOICE MODE `POLY`; in `MONO` it does nothing.
+
+| Digit | 0 | 1 | 2 | 3 | 4 |
+|---|---|---|---|---|---|
+| `X`, the tails on this track | leave | cut | release | fade | – |
+| `Y`, this row's note | as the instrument | CUT | OFF | FADE | CONT |
+
+- `NNA 10` stops every tail on the track; `NNA 04` lets this one note ring on. Any higher digit counts as 0.
+- `Y` needs a note on the row. In a table only `X` works, on the tick its row plays.
+- OFF and KIL stop only the newest note. For silence, put `NNA 10` beside them.
 
 ---
 

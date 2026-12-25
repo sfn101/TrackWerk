@@ -803,6 +803,7 @@ void AudioEngine::publishVoiceView() {
         d.sampleGen = src.sampleGen;
         d.tail      = src.isActive && src.isTail;
         if (d.tail && src.trackId >= 0 && src.trackId < SONG_SAMPLE_VOICES) v.tails[src.trackId]++;
+        if (src.isActive && src.nna != NNA_CUT && !poly()) v.tailsOff = true;
         if (i < LANE_VOICES || src.isActive) d.synthCode = studioVoices[i].code();
         d.chordCut  = src.chordCut;
         d.position  = src.position;
@@ -812,6 +813,7 @@ void AudioEngine::publishVoiceView() {
     for (int t = 0; t < SF_VOICE_COUNT; t++) {
         const SoundfontVoice& src = sfVoices[t];
         v.sf[t].active  = src.isActive;
+        if (src.isActive && src.nna != NNA_CUT && !poly()) v.tailsOff = true;
         v.sf[t].instrId = src.instrId;
         v.sf[t].tableId = src.tableId;
         if (src.isActive) for (int m = 0; m < 4; m++) v.sfMods[t][m] = modProgress(src.voiceMods[m]);

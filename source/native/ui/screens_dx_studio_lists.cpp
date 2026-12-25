@@ -39,7 +39,7 @@ void sections(const StudioPage& v) {
         const bool here = i == v.s.studioWorkspace.selected;
         v.row(tab.label, tab.id == v.s.studioTab ? "OPEN" : "", v.x, y, v.w, here, tab.id == v.s.studioTab);
         v.p.text(v.c, l, v.cut(kAbout[i], v.w - l.px(250)), v.x + l.px(150), y + l.px(6),
-                 here ? l.ink_on(l.track(v.tint)) : l.label_ink(), 12);
+                 here ? l.ink_on(v.p.cursor_fill(l, l.track(v.tint))) : l.label_ink(), 12);
     }
     v.foot("", "UP/DOWN SECTION  A OPEN  B BACK");
 }

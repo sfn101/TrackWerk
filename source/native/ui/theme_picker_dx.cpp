@@ -77,12 +77,12 @@ void draw_cards(const Dx& d, const AppState& s, const Rect& r) {
         const int x = r.x + k % 3 * (w + GAP), y = r.y - 6 + k / 3 * (H + GAP);
         const bool on = s.settings.look == k;
         const Argb fill = on ? ground_ink(l.pal) : l.pal.panel, ink = on ? l.pal.ground : l.pal.text;
-        c.fill_rect(x, y, w, H, fill);
+        d.p.block(c, l, {x, y, w, H}, fill);
         draw_thumb(c, s, static_cast<ThemeKind>(k), x + 4, y + 4, w - 8, H - 4 - NAME);
         const int nw = d.text(theme_name(static_cast<ThemeKind>(k)), x + 8, y + H - NAME + 5, ink, 18);
         const std::string mark = nw + d.width("IN USE") + 24 <= w ? "IN USE" : "ON";   // wide letters: the short word
         if (on) d.text(mark, x + w - 8 - d.width(mark), y + H - NAME + 8, ink);
-        if (s.themePicker.row == PICK_THEME && (on || (s.settings.look == LOOK_OLD && k == 0))) c.stroke_rect(x - 3, y - 3, w + 6, H + 6, ground_ink(l.pal));
+        if (s.themePicker.row == PICK_THEME && (on || (s.settings.look == LOOK_OLD && k == 0))) d.p.outline(c, l, {x - 3, y - 3, w + 6, H + 6}, ground_ink(l.pal));
     }
 }
 
@@ -103,7 +103,7 @@ void draw_rows(const Dx& d, const AppState& s, const Rect& r) {
         const int y = r.y + 270 + i * 21;
         const bool cur = s.themePicker.row == i + 1;
         const Argb fill = cur ? ground_ink(l.pal) : l.pal.panel, ink = cur ? l.pal.ground : l.pal.text;
-        d.c.fill_rect(r.x, y, r.w, 19, fill);
+        d.p.block(d.c, l, {r.x, y, r.w, 19}, fill);
         const int right = i == 0 ? r.x + r.w - 142 : r.x + r.w - 8;   // the swatches
         dx_label(d, rows[i].label, r.x + 8, y, valueX - r.x - 12, 19, cur ? ink : l.pal.label);
         const std::string value = dx_fit(d, rows[i].value, right - valueX);
@@ -136,7 +136,7 @@ void draw_colors(const Dx& d, const AppState& s, const Rect& r) {
             const bool on = cur && e.colorColumn == ch;
             const std::string hex = hex2(static_cast<int>(v[i] >> (16 - 8 * ch) & 0xFF));
             const int x = r.x + 164 + ch * 44;
-            if (on) c.fill_rect(x - 4, y, d.width(hex, 18) + 8, 21, mark);
+            if (on) d.p.block(c, l, {x - 4, y, d.width(hex, 18) + 8, 21}, mark);
             d.text(hex, x, y + 3, on ? l.pal.ground : mark, 18);
         }
     }

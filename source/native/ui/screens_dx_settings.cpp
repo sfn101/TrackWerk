@@ -287,7 +287,7 @@ void draw_files_dx(Canvas& c, const AppState& s) {
     const Rect r = d.p.frame_full(c, l, title, -1, top_line(s, dx_subtitle(d, s, title, -1, folder)));
     const int top = 50, total = static_cast<int>(f.items.size()), cols = browser_columns();
     const int visible = BROWSER_VISIBLE_ROWS * cols, gap = 16, w = (r.w - (cols - 1) * gap) / cols;
-    const Argb red = red_on(l.pal.ground), accent = f.mode == BrowserMode::DELETE ? red : l.track(0);
+    const Argb red = red_on(l.pal.ground), accent = f.mode == BrowserMode::DELETE ? red : d.p.cursor_fill(l, l.track(0));
     const int sizeW = d.width("9999MB"), extW = d.width("WAVE");
     for (int i = 0; i < visible && f.scroll + i < total; ++i) {
         const int index = f.scroll + i;
@@ -299,11 +299,11 @@ void draw_files_dx(Canvas& c, const AppState& s) {
         Argb ink = file ? d.ink() : l.track_text(0), quiet = l.label_ink();
         if (video) ink = quiet;   // shown, but not loadable
         if (index == f.cursor) {
-            c.fill_rect(x, y, w, H - 1, accent);
+            d.p.block(c, l, {x, y, w, H - 1}, accent);
             c.mark_focus(x, y, w, H - 1);
             ink = quiet = l.ink_on(accent);
         } else if (f.is_selected(index)) {
-            c.fill_rect(x, y, w, H - 1, l.pal.panel);
+            d.p.block(c, l, {x, y, w, H - 1}, l.pal.panel);
             c.fill_rect(x, y, 4, H - 1, l.track(0));
             ink = l.pal.text, quiet = l.pal.label;
         }
@@ -448,8 +448,9 @@ void card_list(const Dx& d, const Rect& r, int first, int rows, int total, int c
     for (int i = first; i < std::min(total, first + rows); ++i) {
         const int y = r.y + (i - first) * CARD_ROW;
         const bool on = i == cursor;
-        if (on) d.c.fill_rect(r.x - 6, y, r.w + 12, CARD_ROW - 2, d.l.track(0));
-        const Argb ink = on ? d.l.ink_on(d.l.track(0)) : d.l.pal.text;
+        const Argb fill = d.p.cursor_fill(d.l, d.l.track(0));
+        if (on) d.p.block(d.c, d.l, {r.x - 6, y, r.w + 12, CARD_ROW - 2}, fill);
+        const Argb ink = on ? d.l.ink_on(fill) : d.l.pal.text;
         draw(i, y, ink, on ? ink : d.l.pal.label);
     }
     dx_more(d, first, rows, total, r.x + r.w, r.y - 32, r.y + rows * CARD_ROW + 2);

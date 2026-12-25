@@ -72,8 +72,8 @@ void wave(const Pen& p, const SampleEditorState& s, const View& v, int y, int h,
     const int bins = static_cast<int>(s.waveformData.size() / 2);
     if (!bins) {
         const bool none = s.totalFrames <= 0;
-        p.tc(none ? "No sample loaded" : "Waveform loading", X, W0, cy - 30, p.ink, 18);
-        if (none) p.tc("Choose Load on the File page", X, W0, cy + 6, p.soft);
+        p.tc(none ? "No sample loaded" : "Waveform loading", X, W0, cy - 30, p.panInk, 18);
+        if (none) p.tc("Choose Load on the File page", X, W0, cy + 6, p.panSoft);
         return;
     }
     const float gain = static_cast<float>(1 << std::clamp(s.waveformGain, 0, 3));
@@ -245,7 +245,7 @@ bool draw_sounds(Canvas& c, const AppState& s, const DxLook& l) {
     for (int i = all; i < kSoundTabCount; ++i) {
         const int y = ly + (i - all) * RH;
         if (i == tab) p.rr(X, y, CW, H, H / 2, mix(k, p.bg, .6f));
-        p.t(sentence(sound_tab_name(static_cast<SoundTab>(i))), X + 8, y + ty, i == tab ? p.ink : p.soft);
+        p.t(sentence(sound_tab_name(static_cast<SoundTab>(i))), X + 8, y + ty, i == tab ? Pen::on(mix(k, p.bg, .6f)) : p.soft);
     }
 
     const bool presets = pick.tab == SoundTab::MODEL;

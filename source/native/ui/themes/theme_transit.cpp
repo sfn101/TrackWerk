@@ -94,8 +94,8 @@ void knob_small(const Pen& p, const std::string& label, const std::string& value
     const Pt at = on_arc(cx, cy, R0 - 4, f);
     p.stop(at.x, at.y, 5, cursor ? p.ink : k, 2.5, cursor ? k : p.bg);
     const auto name = lines_of(p, label, room);
-    const int up = name.size() > 1 ? 6 : 0;
-    for (size_t i = 0; i < name.size(); ++i) p.t(name[i], lx, cy - 17 - up + static_cast<int>(i) * 12, p.soft);
+    const int up = name.size() > 1 ? 7 : 0;
+    for (size_t i = 0; i < name.size(); ++i) p.t(name[i], lx, cy - 17 - up + static_cast<int>(i) * 14, p.soft);
     const bool large = big(value);
     const std::string v = large ? value : p.fit(value, room);
     const int vw = large ? Pen::mw(v) : p.tw(v), vy = cy - 3 + up;
@@ -131,7 +131,7 @@ void side_list(const Pen& p, const SidebarInfo& side) {
         const bool plays = side.audible[t] && (!side.playing || !side.note[t].empty());
         const Argb k = plays ? p.tk(t) : mix(p.tk(t), p.bg, .45f);
         p.ad(12, y, 9, k);
-        p.tc(num(t + 1), 1, 23, y - 6, Pen::on(p.tk(t)));
+        p.tc(num(t + 1), 1, 23, y - 6, Pen::on(k));
         const std::string note = side.note[t].empty() ? "-" : side.note[t];
         p.tr(note, 101, y - 6, p.soft);
         p.t(p.fit(side.name[t], 70 - p.tw(note)), 27, y - 6, plays ? p.ink : p.soft);
@@ -147,7 +147,7 @@ using namespace transit;
 
 // The disc and the title; returns where the subtitle ends.
 static int title_of(const Pen& p, const std::string& title, int track, const std::string& subtitle, int right) {
-    draw_ground(p.c, p.l);
+    { const Canvas::OriginScope whole(p.c, 0); draw_ground(p.c, p.l); }   // under the sidebar too
     int x = 16;
     if (track >= 0) { p.disc(26, 24, 12, num(track + 1), p.tk(track), 12); x = 46; }
     const std::string name = p.fit(sentence(title), right - x, 18);

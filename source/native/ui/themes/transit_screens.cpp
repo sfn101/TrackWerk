@@ -10,6 +10,7 @@
 #include "ui/modules/modulation.h"
 #include "ui/screens_dx_parts.h"
 #include "ui/song_pointer.h"
+#include "ui/style.h"
 
 namespace pt::ui {
 namespace transit {
@@ -36,16 +37,19 @@ Argb marked(const Pen& p, Mark m, int x, int y, int w, int h, int track, Argb pl
     const Argb fill = m == Mark::CURSOR ? p.ink : mix(p.tk(track), p.bg, .45f);
     p.rr(x, y, w, h, 10, fill);
     if (m == Mark::CURSOR) p.c.mark_cursor(x, y, w, h);
-    return m == Mark::CURSOR ? p.bg : p.ink;
+    return m == Mark::CURSOR ? p.bg : Pen::on(fill);
 }
 
 void none(const Pen& p, int x, int y, int w, Argb k) { p.r(x + w / 2 - 1, y + H / 2 - 1, 3, 3, k); }
 
 // A chain or phrase number in its pill. `plain`: the number alone; `fresh`: not the one of the row above.
 void ref(const Pen& p, int x, int y, int w, int v, Mark m, int track, bool fresh, bool plain, bool hollow) {
+    const Argb tint = mix(p.tk(track), p.bg, fresh ? .62f : .8f);
+    const bool pill = v >= 0 && !hollow && !plain;
     if (v >= 0 && hollow && m == Mark::NONE) p.ol(x, y, w, H, 10, p.dim, p.bg);
-    else if (v >= 0 && !plain && m == Mark::NONE) p.rr(x, y, w, H, 10, mix(p.tk(track), p.bg, fresh ? .62f : .8f));
-    const Argb k = marked(p, m, x, y, w, H, track, v < 0 ? p.dim : hollow ? p.soft : p.ink);
+    else if (pill && m == Mark::NONE) p.rr(x, y, w, H, 10, tint);
+    const Argb ink = pill && contrast_ratio(p.ink, tint) < 3.2f ? Pen::on(tint) : p.ink;
+    const Argb k = marked(p, m, x, y, w, H, track, v < 0 ? p.dim : hollow ? p.soft : ink);
     if (v < 0) none(p, x, y, w, k);
     else p.m(hex2(v), x + (w - 24) / 2 + (plain ? 4 : 0), y + (H - 18) / 2, k);   // the song's numbers stand off their line
 }
@@ -60,7 +64,7 @@ void row_number(const Pen& p, const std::string& s, int x, int w, int r, bool pl
 int frame(const Pen& p, const AppState& s, const std::string& title, int track, const std::string& sub, int which, bool scope) {
     SidebarInfo si = sidebar_info(s, which);
     si.subtitle = sub;
-    draw_ground(p.c, p.l);
+    { const Canvas::OriginScope whole(p.c, 0); draw_ground(p.c, p.l); }   // under the sidebar too
     int x = 16;
     if (track >= 0) { p.disc(26, 24, 12, num(track + 1), p.tk(track), 12); x = 46; }
     const std::string name = p.fit(title, 230, 18);
@@ -196,9 +200,11 @@ void draw_song(const Page& g) {
     if (!wide) return;
     const int id = at(g.track, s.cursorRow), px = x0 + static_cast<int>(8 * cw) + 8;
     p.rr(px, 54 - 8, g.R - px, 410, 10, p.pan);
-    if (id < 0 || id >= static_cast<int>(s.project->chains.size())) { p.t("No chain here", px + 16, Y + 4, p.soft); return; }
-    chain_rows(g, s.project->chains[static_cast<size_t>(id)], px + 12, false);
-    p.tr("Chain " + hex2(id), g.R - 12, 50, p.ink);
+    if (id < 0 || id >= static_cast<int>(s.project->chains.size())) { p.t("No chain here", px + 16, Y + 4, p.panSoft); return; }
+    Pen q = p;   // the panel's own inks
+    q.bg = p.pan, q.ink = p.panInk, q.soft = p.panSoft;
+    chain_rows({q, s, g.track, g.R, g.line}, s.project->chains[static_cast<size_t>(id)], px + 12, false);
+    p.tr("Chain " + hex2(id), g.R - 12, 50, p.panInk);
 }
 
 void draw_chain(const Page& g) {
@@ -281,6 +287,7 @@ void draw_phrase(const Page& g) {
             else if (dot >= 0 || m != Mark::NONE) p.r(dot >= 0 ? dot : x + (w - 12) / 2 - 1, y - 1, 3, 3, k);
         };
         value(1, note ? songcore::note_name(st->note) : "", nx, 48, nx + 16, p.ink);
+        style::tune_mark(p.c, songcore::phrase_note_cents(*s.project, ph, r), nx + 35, y - 4, mark_of(s, r, 1) == Mark::CURSOR ? p.bg : p.soft);
         value(2, sounds ? hex2(st->volume) : "", vx, 36, -1, p.ink);
         value(3, sounds ? hex2(st->instrument) : "", ix, 36, -1, p.soft);
         for (int f = 0; f < FX; ++f) {
@@ -395,7 +402,7 @@ void draw_mixer(const Page& g, MixerCell cur, int column) {
         const Argb q = t < 0 ? p.soft : audible ? p.tk(t) : mix(p.tk(t), p.bg, .55f);
         const int cx = x + w / 2, fy = y + 22, fb = fy + fh, xl = cx - 8;
         if (t < 0) p.tc("All", x, w, y + 3, p.ink);
-        else { p.ad(cx, y + 9, 9, q); p.tc(num(t + 1), cx - 10, 21, y + 3, Pen::on(p.tk(t))); }
+        else { p.ad(cx, y + 9, 9, q); p.tc(num(t + 1), cx - 10, 21, y + 3, Pen::on(q)); }
         const double yh = fb - 6 - (fh - 14) * volume / 255;
         p.track({{double(xl), fy + 4.}, {double(xl), fb - 4.}}, 2, p.dim);
         p.track({{double(xl), yh}, {double(xl), fb - 4.}}, 6, q);

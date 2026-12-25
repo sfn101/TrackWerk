@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "ui/look_dx.h"
 #include "ui/pattern_dx.h"
 #include "ui/theme_dx.h"
 
@@ -45,7 +46,8 @@ struct Pen {
     // Lettering on a coloured disc or tab.
     static Argb on(Argb fill) {
         const unsigned y = ((fill >> 16) & 255) * 3 + ((fill >> 8) & 255) * 6 + (fill & 255);
-        return y > 950 ? 0xFF1B1A1C : 0xFFFFFFFF;
+        const Argb dark = 0xFF1B1A1C, light = 0xFFFFFFFF, first = y > 950 ? dark : light;
+        return contrast_ratio(first, fill) >= 3.2f ? first : first == dark ? light : dark;   // the drawing's choice while it reads
     }
     bool wide() const { return DESIGN_W > 640; }
 

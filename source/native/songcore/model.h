@@ -20,6 +20,7 @@
 #include "program.h"   // PROGRAM_SLOTS — the engine's program table is one row per instrument
 #include "../studio/synth_params.h"
 #include "../studio/sample_granular.h"
+#include "../effects/instrument-rack.h"
 
 namespace songcore {
 
@@ -495,6 +496,8 @@ struct Instrument {
     // FROGGY's words (up to 120 characters, studio/sing_text.h); empty = the built-in line. Carried by the
     // song, each note sings the next syllable.
     std::string lyric;
+    // The effects rack, four slots; every type of instrument the engine plays has one.
+    fxrack::Settings rack{};
     // Optional sample-based mode. The real sampleFilePath remains the source; legacy defaults omit it.
     bool granularEnabled = false;
     studio::granular::Parameters granularParams{};

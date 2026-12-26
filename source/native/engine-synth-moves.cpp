@@ -128,6 +128,7 @@ bool AudioEngine::tableMovesSynth(const Voice& voice) const {
 
 void AudioEngine::clearSynthMoves() {
     for (SynthMoves& m : trackMoves) m = SynthMoves{};
+    for (SynthMoves& m : rackMoves) m = SynthMoves{};
 }
 
 const studio::SynthParams& AudioEngine::playedSynthParams(const Voice& voice, int64_t frame, studio::SynthParams& moved) const {

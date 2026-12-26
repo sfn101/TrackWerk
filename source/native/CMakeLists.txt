@@ -243,6 +243,7 @@ set(ENGINE_CORE_SOURCES
         engine-tables.cpp
         engine-mix.cpp
         engine-tails.cpp
+        engine-rack.cpp          # the instruments' effects racks on the tracks
         engine-synth-moves.cpp   # the synth commands: MCA-MCC, SLE, P01-P16
         chord-preview.cpp   # the CHORD screen's own four-voice preview
         # Helper threads that render synth voices on spare cores (specs/synth-cores.md).

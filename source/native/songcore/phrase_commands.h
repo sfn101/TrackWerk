@@ -75,7 +75,7 @@ struct RepColumn { int type = 0, value = 0, step = 0, lo = 0, hi = 0; };
 /** Commands that are about the row or the column itself, which a REP does not copy. */
 inline constexpr bool fx_repeats(int type) {
     return type != FX_NONE && type != FX_AUS && type != FX_AUF && type != FX_NTH && type != FX_PRB &&
-           type != FX_REP && type != FX_RTO;
+           type != FX_REP && type != FX_RTO && !is_condition(type);
 }
 
 /** One row past the REPs of a phrase (`rep[1..3]`): fills `step`'s empty columns and arms new ones.

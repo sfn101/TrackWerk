@@ -83,6 +83,7 @@ inline std::vector<MidiEvent> track_events(const Project& p, int trackIndex, con
         if (sounding >= 0) events.push_back({at, 0, static_cast<unsigned char>(0x80 | channel), static_cast<unsigned char>(sounding), 0});
         sounding = -1;
     };
+    bool prevCond = false;   // PRE, as at PLAY
     for (; row <= bounds.endRow; ++row) {
         const Chain* chain = chain_at(row);
         if (!chain) break;   // the block ends at the first row that does not play
@@ -98,7 +99,7 @@ inline std::vector<MidiEvent> track_events(const Project& p, int trackIndex, con
                 const PhraseStep step = i < static_cast<int>(phrase.steps.size()) ? as_played(phrase.steps[static_cast<size_t>(i)]) : empty;
                 if (step.fx1Type || step.fx2Type || step.fx3Type) ++stepsWithFx;
                 // A row its NTH or PRB holds back on the first pass is not in the sketch (the same draw as in playback).
-                if (!step_plays_on_pass(step, 1, prb_salt(trackIndex, ref, i))) { tick += static_cast<uint32_t>(swing_step_duration(kMidiStepTicks, swing, (i & 1) != 0)); continue; }
+                if (!step_plays_on_pass(step, 1, prb_salt(trackIndex, ref, i), {&phrase, i, false, &prevCond})) { tick += static_cast<uint32_t>(swing_step_duration(kMidiStepTicks, swing, (i & 1) != 0)); continue; }
                 if (const int bpm = tempo_command_at(step, ramps, i, bounded_tempo(p.tempo), [](const RampSpec&) { return false; }); bpm >= 0)
                     tempo.push_back({tick, bpm == 0 ? 0 : bounded_tempo(bpm)});
                 if (note_is_off(step.note)) {

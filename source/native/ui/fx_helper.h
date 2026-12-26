@@ -37,6 +37,7 @@ inline constexpr int FX_SEQUENCE_CODES[] = {
     songcore::FX_CH2, songcore::FX_CH3, songcore::FX_CH4,   // chord banks 2-4
     songcore::FX_SCA,   // the track scale; SCG is in GLOBAL
     songcore::FX_RNN, songcore::FX_RNS, songcore::FX_EUC, songcore::FX_REP, songcore::FX_RTO, songcore::FX_SPD,
+    songcore::FX_FIL, songcore::FX_PRE, songcore::FX_NXT, songcore::FX_FST,   // the row's conditions
 };
 
 inline constexpr int FX_INSTRUMENT_CODES[] = {
@@ -403,13 +404,17 @@ inline const std::vector<std::vector<std::string>>& effect_descriptions() {
         /* 76 M6A */ {"M6A: MOD 6 amount", "xx-80 added to its AMT", "MOD 5-8: NOT YET", "80: the MOD's own AMT"},
         /* 77 M7A */ {"M7A: MOD 7 amount", "xx-80 added to its AMT", "MOD 5-8: NOT YET", "80: the MOD's own AMT"},
         /* 78 M8A */ {"M8A: MOD 8 amount", "xx-80 added to its AMT", "MOD 5-8: NOT YET", "80: the MOD's own AMT"},
-        /* 79 LPO */ {"LPO: Loop window slide", "moves the whole loop, both ends", "10=one loop 01=a 16th", "F0=back a loop  adds up"},
-        /* 80 MPG */ {"MPG: MIDI program change", "xx=program (00-7F)", "external instruments only"},
-        /* 81 MPB */ {"MPB: MIDI pitch bend", "00=down 80=centre FF=up", "how far: the instrument BEND", "external only, holds till stop"},
-        /* 82 CCA */ {"CCA: MIDI CC slot A", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC A row"},
-        /* 83 CCB */ {"CCB: MIDI CC slot B", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC B row"},
-        /* 84 CCC */ {"CCC: MIDI CC slot C", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC C row"},
-        /* 85 CCD */ {"CCD: MIDI CC slot D", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC D row"},
+        /* 79 FIL */ {"FIL: Row and the FILL button", "00: only while FILL is held", "01: never while FILL is held", "FILL: hold L+START in play"},
+        /* 80 PRE */ {"PRE: Row follows the last one", "the last conditional row of", "this track: 00 if it played", "01 if it did not"},
+        /* 81 NXT */ {"NXT: Row needs a neighbour", "xy: a note in this phrase x", "rows before or y after", "00: always"},
+        /* 82 1ST */ {"1ST: Row and the first pass", "00: the first pass only", "01: never on the first pass", "counted from PLAY"},
+        /* 83 LPO */ {"LPO: Loop window slide", "moves the whole loop, both ends", "10=one loop 01=a 16th", "F0=back a loop  adds up"},
+        /* 84 MPG */ {"MPG: MIDI program change", "xx=program (00-7F)", "external instruments only"},
+        /* 85 MPB */ {"MPB: MIDI pitch bend", "00=down 80=centre FF=up", "how far: the instrument BEND", "external only, holds till stop"},
+        /* 86 CCA */ {"CCA: MIDI CC slot A", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC A row"},
+        /* 87 CCB */ {"CCB: MIDI CC slot B", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC B row"},
+        /* 88 CCC */ {"CCC: MIDI CC slot C", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC C row"},
+        /* 89 CCD */ {"CCD: MIDI CC slot D", "xx=value (00-FF)", "moves the CC number set in", "the instrument CC D row"},
     };
     return d;
 }
@@ -444,6 +449,10 @@ inline std::string fx_value_words(int code, int value) {
             return head + "UP TO " + far + (x == 1 ? " IN SCALE" : "");
         }
         case songcore::FX_RNS: return head + "SLICE " + n(std::min(x, y)) + " TO " + n(std::max(x, y));
+        case songcore::FX_FIL: return head + (value == 0 ? "ONLY IN A FILL" : "NEVER IN A FILL");
+        case songcore::FX_PRE: return head + (value == 0 ? "ONLY IF THE LAST PLAYED" : "ONLY IF THE LAST DID NOT");
+        case songcore::FX_NXT: return head + (value == 0 ? "ALWAYS" : "ONLY WITH A NOTE " + n(x) + " BEFORE OR " + n(y) + " AFTER");
+        case songcore::FX_FST: return head + (value == 0 ? "FIRST PASS ONLY" : "NEVER THE FIRST PASS");
         case songcore::FX_EUC: return head + (x == 0 ? "STOP" : n(std::min(x, y + 1)) + (x == 1 ? " HIT IN " : " HITS IN ") + n(y + 1) + (y == 0 ? " ROW" : " ROWS"));
         case songcore::FX_REP: return head + (by == 0 ? "SAME" : sign(by)) + " PER ROW";
         case songcore::FX_RTO: return head + "REP STOPS AT " + songcore::hex2(value);

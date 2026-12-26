@@ -40,7 +40,7 @@ The chord editor first gave `CH2`, `CH3`, `CH4` the codes `0x41`-`0x43`, and `0x
 | `0xAC`-`0xB3` | EAT EDC ESU ERL MRT MKL SEN SLP | The rest of those general commands | `new-phrase-commands.md` | Used |
 | `0xB4`-`0xB7` | | Spare for `new-phrase-commands.md` | | Reserved |
 | `0xB8`-`0xBF` | M1A-M8A | MOD 1-8 amount, signed offset (5-8 do nothing until there are eight MODs) | `new-phrase-commands.md` | Used |
-| `0xC0`-`0xC3` | FIL, PRE, NXT, 1ST | Conditions: fill, previous, neighbour, first pass | `conditions-and-shapes.md` | Reserved |
+| `0xC0`-`0xC3` | FIL, PRE, NXT, 1ST | Conditions: fill, previous, neighbour, first pass | `conditions-and-shapes.md` | Used |
 | `0xC4`-`0xC7` | TK1-TK4 | Track rack slot 1-2: chosen knob (TK1, TK2) and MIX (TK3, TK4) | `track-inserts.md` | Reserved |
 | `0xC8`-`0xCD` | L1V, L2V, L3V, L1T, L2T, L3T | Layer 1-3 level and transpose | `layer-instrument.md` | Reserved |
 | `0xCE`-`0xFF` | | Free | | |

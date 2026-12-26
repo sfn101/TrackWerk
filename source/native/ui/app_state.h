@@ -248,6 +248,7 @@ struct AppState {
     // ── Playback, read back each frame ───────────────────────────────────────────────────────────
     // One playhead per track, each independent (ui/playhead.h).
     bool          isPlaying    = false;
+    bool          fillHeld     = false;   // L+START held in play: FILL
     TrackPlayhead playheads[8] = {};
 
     // ── LIVE mode — never saved ──────────────────────────────────────────────────────────────────

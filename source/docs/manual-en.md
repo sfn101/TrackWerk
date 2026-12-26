@@ -752,6 +752,7 @@ typing each row.
 | Input | Action |
 |---|---|
 | L + RIGHT | Repeat the top row on every 8th, 6th, 4th, 3rd, 2nd row, then on every row |
+| L + RIGHT, again | With the mark on one effect column (4 rows or more) the cycle goes on with the shapes BUILD, SWELL, WOBBLE, PUMP (below) |
 | L + LEFT | Spread 3, 5, 6, 7, 9, 11 or 13 copies of the top row evenly over the range |
 | L + UP | Give every value in the range a new random one |
 | L + DOWN | Put the top row on random rows of the range |
@@ -763,6 +764,17 @@ selected columns, from the selection's top row down to its last.
 **L + RIGHT** steps along this line and wraps round:
 
 `as it was` → `8` → `6` → `4` → `3` → `2` → `every row` → `ramp`
+
+**Shapes.** When the mark is on one effect column, 4 rows or more, and the column holds a command, **L + RIGHT** goes on past `ramp`:
+
+| Shape | Writes |
+|---|---|
+| `BUILD` | An eased rise from the top value to the bottom one (`00` to `FF` without them) |
+| `SWELL` | Up, then down |
+| `WOBBLE` | The value and half of it, swapping every 2 rows (every row in a table) |
+| `PUMP` | A dip on each beat, recovering over four rows; try it on `VOL` or `CUT` |
+
+`BUILD` and `SWELL` are written as an `AUS` / `AUF` pair when the command can ramp and the effect column to the right is free, else as a value on every row. **TABLE** has the same four shapes on **L + RIGHT** with a mark (no other fill). A marked column with no command says `PICK A COMMAND FOR THE COLUMN FIRST`.
 
 **L + LEFT** steps along its own, counted in notes rather than rows:
 
@@ -2562,6 +2574,23 @@ The row plays with a chance of `XX` out of 256 on each pass of its phrase. On th
 ```
 
 The draw depends only on the track, phrase, row and pass, not on a clock. So a render, a second play-through and the MIDI export all skip the same rows, and two `PRB 80` rows do not copy each other. `NTH` and `PRB` on one row must both agree for it to play.
+
+---
+
+### Variation: FIL, PRE, NXT, 1ST
+
+`NTH`, `PRB` and `CHA` write a part once and let it play differently each time round: `NTH 22` plays a row on every second pass, `PRB 80` about half the time, `CHA` rolls for one side of its cell. Four more conditions decide whether a row plays at all. A row whose condition fails is an empty row, as with `PRB`, and several conditions on one row must all pass.
+
+| Command | The row plays | Example |
+|---|---|---|
+| `FIL 00` | only while FILL is held; `FIL 01` never in a fill | `0E  D-4 00  FIL 00` is a snare you bring in by hand |
+| `PRE 00` | if the last conditional row on the track played; `PRE 01` if it did not | `PRB 80` on row 4, `PRE 00` on row 6: both or neither |
+| `NXT xy` | if this phrase has a note up to `x` rows before or `y` after; `00` always | `07  C-4 00  NXT 01`: a ghost note only just before a real one |
+| `1ST 00` | on the first pass only; `1ST 01` never on the first | `00  C-5 01  1ST 00`: a crash as the phrase starts |
+
+A *conditional row* is one holding `NTH`, `PRB`, `FIL`, `PRE`, `NXT` or `1ST`; at PLAY none has played yet. Passes count from PLAY. `NXT` reads the notes as written, in this phrase only, and not the one on its own row.
+
+**FILL:** while the song, a chain or a phrase plays, hold **L + START**. The status line shows `FILL`, and it ends when you let go or stop. It reaches rows that are not yet queued, up to a quarter of a second ahead. In LIVE mode L + START queues the row as before, and there is no FILL. Renders and exports always have FILL off.
 
 ---
 

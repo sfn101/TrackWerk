@@ -1185,6 +1185,10 @@ if(PT_STUDIO_CHECK OR PT_SAFETY_CHECK)
  target_link_libraries(ptscale-tuning-check PRIVATE pt-ui)
  target_include_directories(ptscale-tuning-check PRIVATE vendor/mutable)
  target_compile_definitions(ptscale-tuning-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
+ # FIL, PRE, NXT, 1ST, FILL and the L+RIGHT shapes (specs/conditions-and-shapes.md).
+ add_executable(ptconditions-shapes-check ../tests/studio/conditions_shapes.cpp)
+ target_link_libraries(ptconditions-shapes-check PRIVATE pt-ui)
+ target_compile_options(ptconditions-shapes-check PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
  # New Note Action: notes that ring on under the next, the voice limit, MONO, the song file and the POLY question.
  add_executable(ptnew-note-action-check ../tests/studio/new_note_action.cpp)
  target_link_libraries(ptnew-note-action-check PRIVATE pt-ui)

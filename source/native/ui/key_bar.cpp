@@ -19,6 +19,9 @@ constexpr const char *BACK = "BACK", *EDIT = "EDIT", *HELP = "HELP", *LISTEN = "
 // dispatcher (the shortcut audit of 2026-11-27).
 constexpr KeyBarItem SONG_ITEMS[]       = {{"R+→", "CHAIN"}, {"R+B", "MUTE"}, {"R+A", "SOLO"},
                                            {"SELECT+←/→", "VIEW"}, {"B+←/→", "LIVE"}};
+// Playing outside LIVE: L+START is FILL (the FIL condition), in LIVE mode B+←/→ is not repeated.
+constexpr KeyBarItem SONG_PLAYING_ITEMS[] = {{"R+→", "CHAIN"}, {"R+B", "MUTE"}, {"R+A", "SOLO"},
+                                             {"SELECT+←/→", "VIEW"}, {"L+START", "FILL"}};
 constexpr KeyBarItem CHAIN_ITEMS[]      = {{"R+→", "PHRASE"}, {"R+←", "SONG"}, {"SELECT+←/→", "VIEW"},
                                            {"B+←/→", "TRACK"}, {"L+B", "MARK"}};
 constexpr KeyBarItem PHRASE_ITEMS[]     = {{"R+→", "INST"}, {"SELECT+↑/↓", "UNDO/REDO"},
@@ -55,9 +58,9 @@ const KeyBarItem* list(const KeyBarItem (&items)[N], int& count) {
 
 }  // namespace
 
-const KeyBarItem* key_bar_items(ScreenType screen, int& count) {
+const KeyBarItem* key_bar_items(ScreenType screen, int& count, bool canFill) {
     switch (screen) {
-        case ScreenType::SONG:       return list(SONG_ITEMS, count);
+        case ScreenType::SONG:       return canFill ? list(SONG_PLAYING_ITEMS, count) : list(SONG_ITEMS, count);
         case ScreenType::CHAIN:      return list(CHAIN_ITEMS, count);
         case ScreenType::PHRASE:     return list(PHRASE_ITEMS, count);
         case ScreenType::INSTRUMENT: return list(INSTRUMENT_ITEMS, count);
@@ -92,7 +95,7 @@ void draw_key_bar(Canvas& c, const AppState& s, int x, int w) {
     c.fill_rect(x, y, w, 1, with_alpha(t.textParam, .18f));
 
     int count = 0;
-    const KeyBarItem* items = key_bar_items(s.currentScreen, count);
+    const KeyBarItem* items = key_bar_items(s.currentScreen, count, s.isPlaying && !s.liveMode);
     const int right = x + w - 4;
     // SELECT HELP always shows, on the right; the screen's items stop short of it.
     const int helpX = right - style::key_hint_w("SELECT", HELP);

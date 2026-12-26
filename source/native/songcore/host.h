@@ -492,6 +492,8 @@ class SongcoreHost {
     songcore::LiveSlot live_queue(int track) const    { return seq_.live_queue(track); }
 
 
+    void set_fill(bool on)                            { seq_.set_fill(on); }
+    bool fill() const { return seq_.fill(); }
     void set_live_mode(bool on)                       { sync_clock(); apply_rollback(seq_.set_live_mode(on, seq_.clock())); }
     void queue_live(int track, int songRow, bool now) { sync_clock(); apply_rollback(seq_.queue_live(track, songRow, now, seq_.clock())); }
     void queue_live_stop(int track, bool now)         { sync_clock(); apply_rollback(seq_.queue_live_stop(track, now, seq_.clock())); }

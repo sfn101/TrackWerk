@@ -89,3 +89,17 @@ UI → engine command queue; the audio thread reads it once per step. No allocat
 
 - Conditions on whole chains or song rows.
 - Custom shape recipes saved by the user.
+
+## Choices made while building *(default)*
+
+- A conditional row for PRE holds NTH, PRB, FIL, PRE, NXT or 1ST (not CHA); at PLAY the state is "did not play".
+- NXT looks at the current phrase's written notes only, not its own row; `NXT 00` always plays.
+- 1ST counts the phrase's passes since PLAY. FIL, PRE and 1ST take `00` or `01`.
+- FILL applies to rows not yet scheduled (up to about 250 ms ahead), works on any screen while playing and not in
+  LIVE, and ends on releasing L or START, pressing R, stopping or turning LIVE on.
+- The key bar shows `L+START FILL` in place of `B+arrows LIVE` while playing.
+- There is no per-command SELECT help in the app: help is on the PHRASE, TABLE and SONG screens and in the FX helper.
+- Shapes need a mark of 4 rows or more on one FX column. From and to are the top and bottom values when both hold
+  the command and differ, else 00 to FF. WOBBLE and PUMP use the column's first value as the peak (FF if 0); PUMP
+  climbs from a quarter of it over four rows. BUILD and SWELL write AUS/AUF when the command ramps and the pair to
+  the right is free, else a value on every row. A TABLE's cycle is as it was, then the four shapes.

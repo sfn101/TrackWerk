@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "ui/fill_shapes.h"
 #include "songcore/effects.h"
 #include "songcore/model.h"
 #include "songcore/rng.h"
@@ -214,6 +215,12 @@ inline songcore::Phrase fill_ramp(const songcore::Phrase& base, const FillRange&
     return out;
 }
 
+/** The FX slot (1-3) of a mark that sits on one FX column of a phrase, else 0. */
+inline int fill_shape_slot(const FillRange& r) {
+    if (r.wholeUnit || r.firstColumn < 4 || fill_fx_slot(r.firstColumn) != fill_fx_slot(r.lastColumn)) return 0;
+    return fill_fx_slot(r.firstColumn);
+}
+
 /** The line L+RIGHT walks for this range. A spacing that reaches no second row is left off. */
 inline std::vector<int> fill_stops(const songcore::Phrase& base, const FillRange& r) {
     std::vector<int> stops{FILL_AS_IT_WAS};
@@ -225,12 +232,20 @@ inline std::vector<int> fill_stops(const songcore::Phrase& base, const FillRange
         stops.push_back(FILL_RAMP);
         break;
     }
+    if (const int slot = fill_shape_slot(r); slot && r.bottom - r.top + 1 >= SHAPE_MIN_ROWS &&
+        shape_command(base.steps, r.top, r.bottom, slot) != songcore::FX_NONE)
+        stops.insert(stops.end(), std::begin(SHAPES), std::end(SHAPES));
     return stops;
 }
 
 inline songcore::Phrase fill_at_stop(const songcore::Phrase& base, const FillRange& r, int stop,
                                      const songcore::Project& p) {
     if (stop == FILL_AS_IT_WAS) return base;
+    if (stop <= SHAPE_BUILD) {
+        songcore::Phrase out = base;
+        apply_shape(out.steps, r.top, r.bottom, fill_shape_slot(r), stop, /*wobbleRows=*/2);
+        return out;
+    }
     return stop == FILL_RAMP ? fill_ramp(base, r, p) : fill_every(base, r, stop);
 }
 

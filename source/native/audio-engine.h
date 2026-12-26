@@ -16,6 +16,7 @@
 #include <array>
 #include "songcore/device_clock.h"
 #include "songcore/program.h"
+#include "songcore/loudness.h"
 #include "songcore/seqlock.h"
 #include "sampler-voice.h"
 #include "soundfont-voice.h"
@@ -534,6 +535,8 @@ public:
 
     void getTrackPeaks(float* outBuffer);
     void getMasterPeaks(float* outBuffer, float* maximum = nullptr, float* limiterInputMaximum = nullptr);
+    // LUFS and true peak of the live master since playback started; holds its last values while stopped.
+    songcore::LoudnessReading getLoudness() const;
     void clearMasterMaximum();
     // [revL, revR, delL, delR]
     void getSendPeaks(float* outBuffer);
@@ -1356,6 +1359,9 @@ private:
     float masterPeakR = 0.0f;
     float masterMaximum[2] = {};
     float limiterInputMaximum = 0.0f;
+    songcore::LoudnessMeter loudness_;                       // audio thread only
+    SeqPublisher<songcore::LoudnessReading> loudnessOut_;    // audio → UI
+    std::atomic<bool> loudnessRunning_{false}, loudnessRestart_{false};
     std::atomic<int> limiterModeInForce{0};   // what getLimiterLatencyFrames reads
     std::atomic<int> interpMode{1}, interpLimit{4};   // LINEAR; SINC 8 LP
     // Callback-owned peaks wait here if the UI has the meter lock.

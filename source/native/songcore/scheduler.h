@@ -193,6 +193,7 @@ struct TrackState {
 
     // Entries into each phrase since PLAY — what NTH counts. Here so a LIVE rewind takes it back too.
     std::array<uint32_t, 256> phrasePasses{};
+    bool lastCondPlayed = false;   // PRE: whether the last conditional row played
 
     bool  pitchBendActive = false;
     bool  vibratoActive = false;
@@ -366,6 +367,11 @@ class Sequencer {
     void playSong(int startRow = 0, int offsetSteps = 0, bool live = false);
 
     void stop();
+
+    /** FILL held (the FIL condition). Rows already scheduled ahead keep what they were decided with;
+     *  a render plays with it off. stop() and a LIVE toggle release it. */
+    void set_fill(bool on) { fill_ = on && isPlaying_ && !liveMode_; }
+    bool fill() const { return fill_; }
 
 
     // ── LIVE mode: the song grid as a scene launcher; a launched cell repeats until something else is
@@ -820,6 +826,7 @@ class Sequencer {
     int renderFirstRow_ = 0, renderLastRow_ = 0, renderJumpsBack_ = 0;
     std::deque<TempoPoint> tempoPoints_;   // in frame order; the last is the tempo the walk plays at
     bool rendering_ = false;
+    bool fill_ = false;
     PlaybackMode playbackMode_ = PlaybackMode::STOPPED;
     bool isPlaying_ = false;
 

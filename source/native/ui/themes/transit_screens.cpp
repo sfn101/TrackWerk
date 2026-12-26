@@ -421,9 +421,11 @@ void draw_mixer(const Page& g, MixerCell cur, int column) {
         strip(t, x0 + t * cw, cw - 6, project.tracks[static_cast<size_t>(t)].volume, s.trackPeaks + t * 2,
               songcore::track_audible(project, t) && songcore::dry_audible(project), cur == MixerCell::TRACK_VOL && column == t);
     strip(-1, g.R - mw, mw, project.masterVolume, s.masterPeaks, true, cur == MixerCell::MASTER_VOL);
+    p.c.fill_rect(g.R - mw / 2 + 5, y + 22 + fh - static_cast<int>(static_cast<float>(fh) * kMeterGuide), 15, 1, p.ink);   // -14 LUFS
 
     y += 22 + fh + 58;
-    head(p, "Master", X, y, g.R, g.line);
+    const int lx = draw_mixer_loudness(p.c, p.l, s, g.R, y, p.ink, p.soft, [&](const std::string& t, int tx, int ty, Argb q) { p.t(t, tx, ty, q); });
+    head(p, "Master", X, y, lx - 8, g.line);
     y += 22;
     const int w = (g.R - X + 8) / 3;
     const bool ott = project.masterBusFx == 0;

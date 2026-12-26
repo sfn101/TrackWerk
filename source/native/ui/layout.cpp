@@ -381,7 +381,7 @@ void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
             stripDrawn_ = true;
         }
         std::string head, notes;
-        const std::string chord = chord_hint(s, head, notes) ? head + "  " + notes : "";
+        const std::string chord = s.fillHeld && s.isPlaying ? "FILL" : chord_hint(s, head, notes) ? head + "  " + notes : "";
         draw_status_dx(c, s, chord, chord.empty() ? status_motion(s) : StatusMotion{});
     }
     if (!drawn && s.settings.look != LOOK_OLD && !s.eq.isOpen && !theme_editor_up(s)) {
@@ -937,6 +937,7 @@ void TrackerLayout::draw_status_line(Canvas& c, const AppState& s, int x, int y,
     const auto say = [&](const std::string& text, int atX, Argb ink) {
         shaded_label(c, Canvas::clip_label(text, w - (atX - x), style::SMALL), atX, textY, ink, s.theme.background, style::SMALL);
     };
+    if (s.fillHeld && s.isPlaying) return say("FILL", x, s.theme.textValue);
     if (draw_chord_hint(c, s, x, textY, w)) return;
     const StatusMotion motion = status_motion(s);
     if (s.statusMessage.empty()) {

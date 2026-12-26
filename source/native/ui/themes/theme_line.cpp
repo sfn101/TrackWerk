@@ -6,6 +6,7 @@
 #include "ui/helpers.h"
 #include "ui/parts_dx.h"
 #include "ui/pattern_dx.h"
+#include "ui/screens_dx_parts.h"
 
 namespace pt::ui {
 
@@ -225,6 +226,7 @@ void LineTheme::channel_strip(Canvas& c, const DxLook& l, const ChannelStrip& s,
         const int n = int(float(run) * std::clamp(s.level[k], 0.f, 1.f));
         c.fill_rect(cx + l.px(13 + 6 * k), bottom - n, l.px(4), n, mix(tr, l.pal.ground, .25f));
     }
+    if (mix_strip) c.fill_rect(cx + l.px(11), bottom - int(float(run) * kMeterGuide), l.px(14), l.px(1), ink);   // -14 LUFS
     const int vw = text_width(l, s.value, 18), vx = x + (w - vw) / 2, vy = bottom + l.px(21);
     if (!s.who.empty()) {
         // Only the cursor's strip has a name, so it may stand over its neighbours; the outer two keep inside the page.

@@ -464,6 +464,9 @@ GestureResult InputDispatcher::table_screen(Gesture g) {
             host_.stop_preview();
             return GestureResult::TAKEN;
 
+        case Gesture::L_RIGHT:
+            return table_shape() ? GestureResult::TAKEN : GestureResult::PASS;
+
         default:
             return grid_clipboard(g, &InputDispatcher::table_clip, s_.currentTable);
     }
@@ -557,6 +560,42 @@ void InputDispatcher::phrase_clip(ClipOp op, const SelectionBounds& b) {
             clip_.delete_phrase_steps(p, id, b.topLeftRow, b.topLeftColumn, b.bottomRightRow, b.bottomRightColumn);
             break;
     }
+}
+
+// L+RIGHT on a mark of one TABLE FX column (3-4, 5-6, 7-8): as it was, then each shape.
+bool InputDispatcher::table_shape() {
+    if (!s_.selection.active) return false;
+    const SelectionBounds b = s_.selection.bounds();
+    const int slot = (b.topLeftColumn - 1) / 2;
+    if (b.topLeftColumn < 3 || slot != (b.bottomRightColumn - 1) / 2) return false;
+    const int top = b.topLeftRow, bottom = b.bottomRightRow;
+
+    std::vector<songcore::TableRow>& rows = host_.edit_project().tables[static_cast<size_t>(s_.currentTable)].rows;
+    const auto same = [](const std::vector<songcore::TableRow>& a, const std::vector<songcore::TableRow>& c) {
+        for (size_t i = 0; i < a.size() && i < c.size(); ++i)
+            if (a[i].fx1Type != c[i].fx1Type || a[i].fx1Value != c[i].fx1Value || a[i].fx2Type != c[i].fx2Type ||
+                a[i].fx2Value != c[i].fx2Value || a[i].fx3Type != c[i].fx3Type || a[i].fx3Value != c[i].fx3Value)
+                return false;
+        return a.size() == c.size();
+    };
+    TableShapeMemory& m = tableShape_;
+    if (m.table != s_.currentTable || m.top != top || m.bottom != bottom || m.slot != slot || !same(m.shown, rows))
+        m = TableShapeMemory{s_.currentTable, top, bottom, slot, 0, rows, rows};
+    if (shape_command(m.base, top, bottom, slot) == songcore::FX_NONE) {
+        set_status(s_, "PICK A COMMAND FOR THE COLUMN FIRST", false);
+        return true;
+    }
+    if (bottom - top + 1 < SHAPE_MIN_ROWS) return true;
+
+    m.stop  = (m.stop + 1) % 5;   // 0: as it was
+    m.shown = m.base;
+    if (m.stop) apply_shape(m.shown, top, bottom, slot, SHAPES[m.stop - 1], /*wobbleRows=*/1);
+    if (!same(m.shown, rows)) {
+        rows = m.shown;
+        host_.invalidate_tables();
+        mark_modified(/*table_touched=*/true);
+    }
+    return true;
 }
 
 void InputDispatcher::table_clip(ClipOp op, const SelectionBounds& b) {
@@ -677,6 +716,13 @@ void InputDispatcher::phrase_fill(Gesture g) {
 
     Project&          p  = host_.edit_project();
     songcore::Phrase& ph = p.phrases[static_cast<size_t>(s_.currentPhrase)];
+    if (g == Gesture::L_RIGHT) {
+        const int slot = fill_shape_slot(range);
+        if (slot && shape_command(ph.steps, range.top, range.bottom, slot) == songcore::FX_NONE) {
+            set_status(s_, "PICK A COMMAND FOR THE COLUMN FIRST", false);
+            return;
+        }
+    }
     if (!fill_.live || fill_.phraseId != s_.currentPhrase || !(fill_.range == range) ||
         !fill_same_steps(fill_.shown, ph))
         fill_ = FillMemory{true, s_.currentPhrase, range, ph, ph, ph, 0};

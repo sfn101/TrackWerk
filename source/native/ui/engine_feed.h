@@ -210,6 +210,7 @@ private:
         engine.getTrackPeaks(state.trackPeaks);
         engine.getMasterPeaks(state.masterPeaks, state.masterMaximum, &state.limiterInputMaximum);
         engine.getSendPeaks(state.sendPeaks);
+        state.loudness = engine.getLoudness();
         state.peaksVersion += static_cast<unsigned>(held);
     }
 

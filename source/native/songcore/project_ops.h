@@ -94,7 +94,7 @@ inline bool phrase_mergeable(const Phrase& phrase) {
     bool filled = false;   // a factory phrase has nothing to free
     for (const PhraseStep& s : phrase.steps) {
         for (int slot = 1; slot <= 3; ++slot)
-            if (const int fx = step_fx_type(s, slot); fx == FX_NTH || fx == FX_PRB || fx == FX_RNN || fx == FX_RNS || fx == FX_EUC) return false;
+            if (const int fx = step_fx_type(s, slot); fx == FX_NTH || fx == FX_PRB || fx == FX_RNN || fx == FX_RNS || fx == FX_EUC || is_condition(fx)) return false;
         filled = filled || s.note != Note::EMPTY() || s.instrument != PhraseStep{}.instrument ||
                  s.volume != PhraseStep{}.volume || s.fx1Type || s.fx1Value || s.fx2Type || s.fx2Value ||
                  s.fx3Type || s.fx3Value || s.fx1Off || s.fx2Off || s.fx3Off;

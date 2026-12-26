@@ -20,6 +20,14 @@ struct DxScreen {
 
 SidebarInfo sidebar_info(const AppState& s, int screen);
 
+// MIXER's "ST -14.2  INT -15.8  TP -0.6" (specs/loudness-meter.md), ending at `right`: dimmed while stopped, TP on a
+// warning fill above -1 dBTP. Returns its left edge, where the MASTER heading's rule has to end.
+int draw_mixer_loudness(Canvas& c, const DxLook& l, const AppState& s, int right, int y, Argb ink, Argb soft,
+                        const std::function<void(const std::string&, int, int, Argb)>& text,
+                        const std::function<int(const std::string&)>& width = [](const std::string& t) { return Canvas::label_width(t, 12); });
+// The guide tick at -14 LUFS, as a part of the master meter's height (dx_meter_scale's -42 to +6 dB).
+inline constexpr float kMeterGuide = 28.f / 48.f;
+
 // How a grid cell is drawn: under the cursor, selected, playing, empty or plain.
 CellState dx_cell_state(const AppState& s, int row, int col, bool cursor, bool empty, bool playing);
 bool blank_phrase(const songcore::Project& p, int id);   // no notes or effects in it

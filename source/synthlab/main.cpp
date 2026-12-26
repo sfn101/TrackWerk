@@ -160,6 +160,13 @@ std::string control_tip(const std::string& what, const std::string& how) {
     return what.empty() ? how : what + "\n\n" + how;
 }
 
+// Where TrackWerk's Studio has a synth's control: every one is in ADVANCED, the first ones (and the macros) in SIMPLE too.
+std::string app_place(int model, bool simple) {
+    if (studio::folder_is_candidate(model)) return "\n\nNot in the app: this synth is LAB ONLY.";
+    return std::string("\n\nIn the app") + (studio::synth_is_extra(model) ? ", once this extra synth is added" : "") +
+           (simple ? ": Studio, SIMPLE and ADVANCED." : ": Studio, ADVANCED only.");
+}
+
 // A drawn knob: drag up/down (Shift = fine), mouse wheel, double-click resets; on a gamepad, hold A
 // on it and press the D-pad (fine steps), or hold A and B (coarse steps).
 // Settings > "Mouse wheel changes values": off, the wheel only scrolls the page, even over a control.
@@ -1817,7 +1824,7 @@ void amp_picture(Lab& lab, const Slot& s) {
 }
 
 // REAL INSTRUMENTS' pictures, the synths' own (ui/synth_visuals.h): the live wave (draw_scene's wave design, the
-// macros as bars), the volume envelope from Attack, Release and the hidden DEC / SUS, and the filter Tone moves.
+// macros as bars), the volume envelope from Attack, DEC, SUS and Release, and the filter Tone moves.
 constexpr int kSoundSceneModel = -1000;   // not a synth: draw_scene's plain live-wave design
 struct SoundPictures {
     std::string name;                  // the scene's title
@@ -1873,9 +1880,9 @@ void sound_small_pictures(Lab& lab) {
     const SoundPictures sp = sound_pictures(lab.ins());
     const float d = p.dot(sp.env);
     picture(lab, vis::kSmallW, vis::kSmallH, kSmallScale,
-            sp.bankTimes ? "Volume: Attack, the hidden DEC and SUS, and Release. Parts left at \"bank\" are drawn as a typical shape; "
+            sp.bankTimes ? "Volume: Attack, DEC, SUS and Release. Parts left at \"bank\" are drawn as a typical shape; "
                            "the dot is the playing note."
-                         : "Volume: Attack, the hidden DEC and SUS, and Release; the dot is the playing note.",
+                         : "Volume: Attack, DEC, SUS and Release; the dot is the playing note.",
             [&](pt::ui::Canvas& c, int x, int y) { vis::draw_envelope(c, x, y, vis::kSmallW, vis::kSmallH, sp.env, d, "AMP", p.theme); });
     knob_next();
     picture(lab, vis::kSmallW, vis::kSmallH, kSmallScale, "Tone's filter: lower is a low-pass (darker), higher a high-pass (thinner); RES is its resonance.",
@@ -2139,7 +2146,7 @@ void user_soundfont_view(Lab& lab) {
 }
 
 // The Sound tab: a group's list (ordered by instrument, bank tags where two banks have the same sound), the macros, the XY
-// pad and the hidden knobs; or SOUNDFONT FILE.
+// pad and the INSTRUMENT screen's knobs; or SOUNDFONT FILE.
 void sounds_page(Lab& lab) {
     Slot& s = lab.slot[lab.active];
     Instrument& in = lab.ins();
@@ -2251,7 +2258,7 @@ void sounds_page(Lab& lab) {
         knob_next();
         if (xy_pad(lab, s)) changed = true;
         ImGui::NewLine();
-        ImGui::SeparatorText("Hidden knobs (saved with the sound)");
+        ImGui::SeparatorText("On the INSTRUMENT screen in the app");
         bool insChanged = false;
         auto secs = [](int v) {
             const double t = 0.001 * std::pow(10000.0, v / 255.0);
@@ -2884,7 +2891,7 @@ void synth_page(Lab& lab) {
                     [&](pt::ui::Canvas& cv, int x, int y) { vis::draw_wave(cv, x, y, vis::kSmallW, vis::kSmallH, wave, title, pics.theme); });
             knob_next();
         }
-        const std::string hidden = c.shown ? "" : " (hidden: not on TrackWerk's screens, saved in the .pti and the song)";
+        const std::string place = app_place(model, c.shown);
         const bool active = studio::synth_control_active(model, c.slot, s.params);
         const std::string what = studio::synth_control_help(model, c.slot) +
                                  (active ? std::string() : std::string("\n\nNow: ") + studio::synth_control_inactive_reason(model, c.slot));
@@ -2899,7 +2906,7 @@ void synth_page(Lab& lab) {
                 ImGui::SetNextItemWidth(280);
                 if (ImGui::InputTextWithHint("##text", "ribbit ribbit quack...", buf, sizeof(buf))) { in.lyric = buf; insChanged = true; }
                 ImGui::EndGroup();
-                text_tooltip(control_tip(what, fmt("%s: type the words, up to 120 characters.", c.name)));
+                text_tooltip(control_tip(what, fmt("%s: type the words, up to 120 characters.", c.name) + place));
                 break;
             }
             case studio::ControlKind::LIST:
@@ -2928,8 +2935,8 @@ void synth_page(Lab& lab) {
                     if (std::abs(values[k] - def) < bestReset) { bestReset = std::abs(values[k] - def); reset = k; }
                 }
                 if (chooser(c.name, &at, names, reset, n == 2 ? 120.f : 146.f)) { stored = values[at]; changed = true; }
-                text_tooltip(control_tip(what, fmt("%s%s: %s. Click the sides or hold A + Left / Right to step%s.", c.name, hidden.c_str(),
-                                                   n == 2 ? "a switch" : "a list", n == 2 ? "" : ", the middle for the whole list")));
+                text_tooltip(control_tip(what, fmt("%s: %s. Click the sides or hold A + Left / Right to step%s.", c.name,
+                                                   n == 2 ? "a switch" : "a list", n == 2 ? "" : ", the middle for the whole list") + place));
                 break;
             }
             case studio::ControlKind::NOTCHED: {   // the hardware's clicks: a knob over the choices, one click each
@@ -2942,14 +2949,14 @@ void synth_page(Lab& lab) {
                 }
                 const std::string shown = studio::synth_control_value(model, i, values[at], s.params.data()) + (stored < 0 ? " *" : "");
                 if (knob(c.name, &at, 0, n - 1, reset, shown, true)) { stored = values[at]; changed = true; }
-                text_tooltip(control_tip(what, fmt("%s%s: %d clicks, as on the hardware. * = the preset's own value. Right-click returns to it.",
-                                                   c.name, hidden.c_str(), n)));
+                text_tooltip(control_tip(what, fmt("%s: %d clicks, as on the hardware. * = the preset's own value. Right-click returns to it.",
+                                                   c.name, n) + place));
                 break;
             }
             case studio::ControlKind::CONTINUOUS: {
                 const std::string shown = studio::synth_control_value(model, i, v) + (stored < 0 ? " *" : "");
                 if (knob(c.name, &v, 0, 255, def, shown)) { stored = v; changed = true; }
-                text_tooltip(control_tip(what, fmt("%s%s. * = the preset's own value. Right-click returns to it.", c.name, hidden.c_str())));
+                text_tooltip(control_tip(what, fmt("%s. * = the preset's own value. Right-click returns to it.", c.name) + place));
                 break;
             }
         }
@@ -3019,14 +3026,14 @@ void synth_page(Lab& lab) {
                 if (chooser(name.c_str(), &at, names, reset, 146.f)) { s.macro[i] = values[at]; s.custom = true; changed = true; }
                 text_tooltip(control_tip(studio::synth_macro_help(model, i),
                                          fmt("Macro %c: %s, a list of %d. Click the sides or hold A + Left / Right to step, the middle for the whole list.",
-                                             'A' + i, name.c_str(), n)));
+                                             'A' + i, name.c_str(), n) + app_place(model, true)));
             } else {
                 if (knob(name.c_str(), &s.macro[i], 0, 255, def[static_cast<size_t>(i)], fmt("%d", s.macro[i]))) {
                     s.custom = true;
                     changed = true;
                 }
                 text_tooltip(control_tip(studio::synth_macro_help(model, i),
-                                         fmt("Macro %c: %s. Drag up or down, Shift for fine steps, double-click to reset.", 'A' + i, name.c_str())));
+                                         fmt("Macro %c: %s. Drag up or down, Shift for fine steps, double-click to reset.", 'A' + i, name.c_str()) + app_place(model, true)));
             }
             ImGui::PopID();
             knob_next();
@@ -3385,7 +3392,7 @@ void rack_panel(Lab& lab) {
                 int& v = s.knob[static_cast<size_t>(k)];
                 const int hi = fxrack::knob_max(s.effect, k);
                 if (knob(name, &v, 0, hi, def.knob[static_cast<size_t>(k)], fxrack::knob_text(s.effect, s.mode, k, v), hi < 255)) changed = true;
-                if (fxrack::main_knob(s.effect) == k) text_tooltip(fmt("%s: this effect's main knob (the one FX1-FX4 will move in the app).", name));
+                if (fxrack::main_knob(s.effect) == k) text_tooltip(fmt("%s: this effect's main knob (the one the commands RK1-RK4 move in the app).", name));
             }
             knob_next();
             if (knob("MIX", &s.mix, 0, 255, def.mix, fmt("%d%%", s.mix * 100 / 255))) changed = true;

@@ -82,6 +82,8 @@ public:
     /* --- Keyboard ------------------------------------------------------- */
     void noteOn(int note);
     void noteOff(int note);
+    // TrackWerk: both contours back to zero, so a note after a loud one has its full attack (reset() would lose the glide).
+    void resetContours() { envFilt_.reset(); envAmp_.reset(); }
     void allNotesOff();
     void sustainPedal(bool on);
 

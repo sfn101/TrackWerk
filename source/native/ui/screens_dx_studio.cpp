@@ -292,7 +292,7 @@ bool draw_studio_dx(Canvas& c, const AppState& s) {
     const std::string line = !s.studioMessage.empty() ? s.studioMessage : missing ? missing : "";
     const std::string keys = !advanced ? "R PAGE  B STUDIO TAB  L HEAR" : ofPart ? ownParts[size_t(at.part)].onControl >= 0 && s.studioRow == kStudioPartsRow ? "A ON/OFF  B PART  L HEAR  B BACK" : "R TAB  B PART  L HEAR  B BACK" : "R TAB  L HEAR  B BACK";
     const char* chord = at.sample ? nullptr : synth_chord_note(studio_synth_code(s), s.studioDraft.studioSynthParams);
-    info.hints = !line.empty() ? line : chord && p.own_parts() ? std::string(chord) + "  " + keys : keys;
+    info.hints = !line.empty() ? line : chord && (p.own_parts() || advanced) ? std::string(chord) + "  " + keys : keys;
     p.studio_frame(c, l, "STUDIO " + hex2(s.currentInstrument), s.settings.navSongRelative ? track : -1, info, at, advanced);
 
     // Settings of a part are in the part's colour.
@@ -326,7 +326,7 @@ bool draw_studio_dx(Canvas& c, const AppState& s) {
             else if (spot.kind == StudioSpotKind::CONTROL) p.control(c, look, label, value, r.x, r.y, r.w, level, here, ink);
             else {
                 const int own = studio_synth_big_control(s, k, page);
-                const bool toggle = own >= 0 || (studio_rack_page(page) && k == 1) ? value == "On" || value == "Off" : page >= 1 && page <= extra && studio::synth_control_kind(s.studioModel, (page - 1) * 3 + k) == studio::ControlKind::SWITCH;
+                const bool toggle = own >= 0 || (studio_rack_page(page) ? k == 1 : page > extra + 4) ? value == "On" || value == "Off" : page >= 1 && page <= extra && studio::synth_control_kind(s.studioModel, (page - 1) * 3 + k) == studio::ControlKind::SWITCH;
                 p.knob(c, look, label, value, r, level, toggle ? level >= .5f : -1, here, ink);
             }
             // A slim row's value ends at its right edge: the dot goes before the name.
@@ -398,7 +398,7 @@ bool draw_studio_dx(Canvas& c, const AppState& s) {
 
     if (p.own_parts()) return true;
     // Under the macros, or over the foot line: no line of either page has the room beside its own words.
-    if (chord) p.text(c, l, chord, l.px(24), l.px(advanced ? 445 : 252), l.label_ink(), 12);
+    if (chord && !advanced) p.text(c, l, chord, l.px(24), l.px(252), l.label_ink(), 12);   // ADVANCED has it in the key line
 
     // One line at the foot.
     const int y = l.px(460), room = DESIGN_W - l.px(48);

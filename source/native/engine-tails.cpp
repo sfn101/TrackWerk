@@ -19,7 +19,7 @@ void AudioEngine::actOnTail(int v, int action, int frame) {
         voice.isFadingOut = true;
         voice.isTail = false;
     } else if (action == TAIL_RELEASE) {
-        if (studioVoices[v].active() && studioVoices[v].owns_release()) {
+        if (synthEndsNote(v)) {
             releaseSynth(v);
             voice.releaseVolMods();
         } else {

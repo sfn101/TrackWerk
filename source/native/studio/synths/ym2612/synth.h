@@ -118,10 +118,20 @@ public:
         write(0xB4, 0xC0);   // left and right on, no LFO sensitivity
         for (int& v : last_) v = -1;
     }
-    // A new note: key off for one chip sample, so the next key-on restarts the envelope (a chip keys on at the edge).
-    void start(float) override { strike_ = true; }
+    // A new note starts on a silent chip, as on a free channel: its attack climbs from zero.
+    void start(float) override { strike_ = true; released_ = false; }
+    void release() override { released_ = true; }
     void render(float* out, int frames, float hz, float a, float b, float c, const int* controls) override {
         const int ma = to_byte(a), mb = to_byte(b), mc = to_byte(c);
+        if (strike_) {
+            strike_ = false;
+            chip_.reset();
+            prev_ = cur_ = x1_ = dc_ = 0.f;
+            write(0xB4, 0xC0);
+            freq_ = -1;
+            keyed_ = false;
+            for (int& v : last_) v = -1;
+        }
         bool changed = ma != last_[kCount] || mb != last_[kCount + 1] || mc != last_[kCount + 2];
         for (int i = 0; i < kCount && !changed; ++i) changed = controls[i] != last_[i];
         if (changed) {
@@ -129,9 +139,8 @@ public:
             last_[kCount] = ma; last_[kCount + 1] = mb; last_[kCount + 2] = mc;
             load(controls, ma, mb, mc);
         }
-        if (strike_) { strike_ = false; write(0x28, 0x00); chip_.tick(); keyed_ = false; }
         pitch(hz);
-        if (!keyed_) { write(0x28, 0xF0); keyed_ = true; }
+        if (keyed_ == released_) { keyed_ = !released_; write(0x28, keyed_ ? 0xF0 : 0x00); }
         for (int i = 0; i < frames; ++i) {
             while (phase_ >= 1.f) { prev_ = cur_; cur_ = chip_.tick(); phase_ -= 1.f; }
             // The console's output coupling: a DC blocker (about 4 Hz), as FM at 1:1 ratios carries DC.
@@ -201,7 +210,7 @@ private:
     Chip chip_;
     float phase_ = 1.f, prev_ = 0.f, cur_ = 0.f, x1_ = 0.f, dc_ = 0.f;
     int freq_ = -1;
-    bool keyed_ = false, strike_ = false;
+    bool released_ = false, keyed_ = false, strike_ = false;
     int last_[kCount + 3];
 };
 
@@ -244,6 +253,7 @@ inline const studio::FolderSynthInfo& info() {
         "YM2612", {"Brightness", "Envelope", "Velocity"}, 3, t.controls, kCount, kShown, t.presets, kPresets,
         false, sizeof(Voice), alignof(Voice),
         [](void* memory) -> studio::FolderVoice* { return new (memory) Voice; },
+        {0, 0, 0}, true,   // plays its own release
     };
     return i;
 }

@@ -43,7 +43,7 @@ Built in the Synth Lab (2026-12-06): every knob above, in slots 16-20, each a li
 
 ### The note-off
 
-A synth that ends its own notes (`Synth::owns_release`: the SID once any of its ADSR knobs is set, a DX patch with DX gate on Held) is told when its key is let go (`Synth::release`): the SID runs its Release, the DX gate drops so the operators release. The engine then neither fades it nor cuts it; only the instrument's VOL MOD release runs alongside, and the voice is freed once the synth has been silent for 1.5 s (`decayed()`), as a struck model is. This covers a live key let go (KILL_KEY_OFF) and an OFF note (KILL_SOFT). Every other synth ends its notes as before. Checked by the Lab's "synth note-off" check.
+A synth that ends its own notes (`Synth::owns_release`: the SID once any of its ADSR knobs is set, a DX patch with DX gate on Held) is told when its key is let go (`Synth::release`): the SID runs its Release, the DX gate drops so the operators release. The engine then neither fades it nor cuts it, and the voice is freed once the synth has been silent for 1.5 s (`decayed()`), as a struck model is. This covers a live key let go (KILL_KEY_OFF) and an OFF note (KILL_SOFT). Every other synth ends its notes as before. **The instrument's VOL MOD release, when set, wins** *(default, 2026-12-26)*: the synth isn't told, holds its note, and the instrument fades it. An ADSR or TRIG aimed anywhere (filter, pitch…) releases at the note-off, from the level it has reached. Checked by the Lab's "synth note-off" check.
 
 Later, as their own Advanced Synth Studio pages: the FM SYSEX operator editor, Rings' string-synth effects. Never exposed: inner workings (chorus rates, HPF corners, smoothing, update intervals, hop sizes, gains).
 

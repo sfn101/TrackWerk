@@ -200,7 +200,7 @@ void studio_sheet_open(AppState& s) {
 
 StudioSheet studio_sheet(const AppState& s) {
     StudioSheet sheet;
-    const int extra = extra_pages(s), params = studio::synth_param_count(s.studioModel);
+    const int extra = extra_pages(s), params = studio::synth_param_count(s.studioModel), own = studio::synth_control_count(s.studioModel);
     const auto page = [&](const char* name, int first, int last) {
         std::string tab = name;
         if (std::find(sheet.tabs.begin(), sheet.tabs.end(), tab) != sheet.tabs.end()) tab = "Out " + tab;   // the synth has its own
@@ -241,14 +241,16 @@ StudioSheet studio_sheet(const AppState& s) {
     // The synth's own settings: a tab for each of its groups; the groups that are parts share the tab OPS.
     int most = 0;
     unsigned found = 0;
-    for (int i = 0; i < params; ++i) {
+    for (int i = 0; i < own; ++i) {
         const int n = part_number(studio::synth_control(s.studioModel, i).group);
         if (n) { found |= 1u << n; most = std::max(most, n); }
     }
     const bool parts = most >= 2 && found == (2u << most) - 2u;
     std::vector<std::string> partKeys;
     std::vector<int> onTab(1, kMostOnTab);
-    for (int i = 0; i < params; ++i) {
+    for (int i = 0; i < own; ++i) {
+        // The hidden ones have their pages after the shared settings.
+        const int n3 = i < params ? i : i - params, page3 = (i < params ? 1 : studio_synth_page_count(s)) + n3 / 3;
         const auto control = studio::synth_control(s.studioModel, i);
         const std::string group = control.group;
         const int part = parts ? part_number(group) - 1 : -1;
@@ -256,13 +258,13 @@ StudioSheet studio_sheet(const AppState& s) {
         // A long group goes on over a second tab.
         int tab = -1;
         for (int n = 1; tab < 0; ++n) {
-            const std::string at = n == 1 ? name : name + " " + std::to_string(n);
-            const auto have = std::find(sheet.tabs.begin(), sheet.tabs.end(), at);
+            const std::string title = n == 1 ? name : name + " " + std::to_string(n);
+            const auto have = std::find(sheet.tabs.begin(), sheet.tabs.end(), title);
             const size_t k = size_t(have - sheet.tabs.begin());
-            if (have == sheet.tabs.end()) { sheet.tabs.push_back(at); sheet.parts.emplace_back(); onTab.push_back(0); }
+            if (have == sheet.tabs.end()) { sheet.tabs.push_back(title); sheet.parts.emplace_back(); onTab.push_back(0); }
             if (part >= 0 || onTab[k] < kMostOnTab) { tab = int(k); ++onTab[k]; }
         }
-        std::string label = studio_synth_control_label(s, i % 3, 1 + i / 3);
+        std::string label = studio_synth_control_label(s, n3 % 3, page3);
         int key = i;
         if (part >= 0) {
             auto& list = sheet.parts[size_t(tab)];
@@ -278,7 +280,7 @@ StudioSheet studio_sheet(const AppState& s) {
                 }
             }
         }
-        sheet.settings.push_back({label, 1 + i / 3, 3 + i % 3, tab, part, key});
+        sheet.settings.push_back({label, page3, 3 + n3 % 3, tab, part, key});
     }
     common();
     return sheet;

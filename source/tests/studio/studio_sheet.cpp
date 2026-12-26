@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "songcore/project_io.h"
+#include "studio/synth_controls.h"
 #include "studio/big_synth.h"
 #include "studio/folder_synth.h"
 #include "studio/synth.h"
@@ -108,7 +109,29 @@ int main(int argc, char** argv) {
             for (int i = 0; i < big->controlCount; ++i)
                 if (times[size_t(i)] != 1) { std::cerr << big->controls[i].group << " / " << big->controls[i].name << " of model " << model << " is shown " << times[size_t(i)] << " times\n"; ++wrong; }
             ++bigs;
-        } else assert(all == every);
+        } else {
+            // The hidden knobs too, on their own pages: every control of the synth once.
+            const int first = studio_synth_page_count(s), hidden = studio::synth_control_count(model) - studio::synth_param_count(model);
+            for (int i = 0; i < hidden; ++i) {
+                every.insert({first + i / 3, 3 + i % 3});
+                // One step up or down lands in the control's own slot, and in no other.
+                const int at = studio::synth_param_count(model) + i, slot = studio::synth_control(model, at).slot;
+                const auto was = s.studioDraft.studioSynthParams;
+                s.studioSynthPage = first + i / 3;
+                s.studioRow = 3 + i % 3;
+                assert(studio_synth_control_label(s, i % 3, s.studioSynthPage) == studio::synth_control(model, at).name);
+                studio_synth_edit(s, host, *engine, s.studioRow, 1, false, &fs);
+                if (s.studioDraft.studioSynthParams == was) studio_synth_edit(s, host, *engine, s.studioRow, -1, false, &fs);
+                auto now = s.studioDraft.studioSynthParams;
+                assert(now[size_t(slot)] != was[size_t(slot)]);
+                now[size_t(slot)] = was[size_t(slot)];
+                assert(now == was);
+                s.studioDraft.studioSynthParams = was;
+            }
+            s.studioRow = s.studioSynthPage = 0;
+            s.studioMessage.clear();
+            assert(all == every);
+        }
 
         // The D-pad alone, in both views.
         for (const bool full : {false, true}) {

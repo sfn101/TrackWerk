@@ -3,6 +3,7 @@
 // be the sum of the two played alone, so every tail is checked as what is left when the new note is taken away.
 // `cost` as the argument prints what eight tails cost instead.
 #include "audio-engine.h"
+#include "mods/modules/adsr-module.h"
 #include "songcore/effects.h"
 #include "songcore/host.h"
 #include "songcore/project_io.h"
@@ -365,6 +366,17 @@ int main(int argc, char** argv) {
         });
     };
     check(same(minus(chord(true, true), chord(false, true)), chord(true, false)), "DCO POLY: a chord rings on whole");
+
+    // An ADSR let go during its attack falls from where it stands, whatever its sustain or destination.
+    VoiceModSlot env;
+    env.type = 2; env.dest = 5; env.stage = 1;
+    env.attackSamples = 1000; env.decaySamples = 1000; env.releaseSamples = 1000; env.sustainLevel = 1.f;
+    tickADSR(env, 250, 1.f);
+    const float reached = env.envValue;
+    check(env.startRelease(), "ADSR: a filter envelope releases");
+    tickADSR(env, 500, 1.f);
+    check(reached > 0.2f && reached < 0.3f && std::fabs(env.envValue - reached * 0.5f) < 0.01f,
+          "ADSR: the release starts from the level reached");
 
     files();
     using pt::ui::InstrumentCell;

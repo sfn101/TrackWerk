@@ -58,9 +58,15 @@ public:
     }
     void start(float hz) override {
         voice_.allNotesOff();
+        voice_.resetContours();
+        released_ = false;
         key_ = key_for(hz);
         voice_.noteOn(key_);
         bend(hz);
+    }
+    void release() override {   // both contours fall: at Decay with the Decay switch on, else at once
+        voice_.allNotesOff();
+        released_ = true;
     }
     void render(float* out, int frames, float hz, float a, float b, float c, const int* controls) override {
         set(kCount, MOOG_CUTOFF, a);
@@ -73,7 +79,7 @@ public:
             }
         // A slide past the wheel's reach moves to the nearer key, as a player would.
         const float note = note_for(hz);
-        if (std::fabs(note - key_) > 11.f) {
+        if (!released_ && std::fabs(note - key_) > 11.f) {
             const int old = key_;
             key_ = key_for(hz);
             voice_.noteOn(key_);
@@ -99,6 +105,7 @@ private:
     }
     MoogVoice voice_;
     int key_ = 60;
+    bool released_ = false;
     int last_[kCount + 3];
 };
 
@@ -135,7 +142,7 @@ inline const studio::FolderSynthInfo& info() {
         "MD MINI", {"Cutoff", "Emphasis", "Contour"}, 3, t.controls, kCount, kShown, t.presets, kPresets,
         false, sizeof(Voice), alignof(Voice),
         [](void* memory) -> studio::FolderVoice* { return new (memory) Voice; },
-        {0, 0, 0}, false, false, nullptr, false, false, -1, nullptr, nullptr, true,   // monophonic
+        {0, 0, 0}, true, false, nullptr, false, false, -1, nullptr, nullptr, true,   // monophonic
     };
     return i;
 }

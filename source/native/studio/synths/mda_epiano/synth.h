@@ -4,7 +4,7 @@
 //
 // Left out (the instrument effects rack and TrackWerk do them): the tremolo / autopan LFO (Modulation, LFO rate),
 // Overdrive, Polyphony, and the stereo width (a per-note pan: one voice out in mono is the same sound without it).
-// A folder voice has no note-off or velocity: the instrument's envelope plays the release, and macro C is the
+// The note-off drops the original's damper (Release). A folder voice has no velocity: macro C is the
 // velocity the note is struck with (it picks the soft, middle or hard sample, as the original's velocity did).
 #pragma once
 #include <cmath>
@@ -32,8 +32,8 @@ inline constexpr Keygroup kKeygroups[33] = {
 };
 
 // Knobs: the original's parameters (0..1 there, 0..255 here). Hardness, Treble and velocity are macros A, B, C.
-enum { kDecay, kVelSense, kFine, kRandom, kCount };
-inline constexpr int kShown = 2;   // Decay and Velocity sense; the tuning knobs are hidden
+enum { kDecay, kVelSense, kFine, kRandom, kRelease, kCount };
+inline constexpr int kShown = 2;   // Decay and Velocity sense; tuning and the damper's Release are hidden
 
 inline int to_byte(float v) { return static_cast<int>(std::lround((v < 0.f ? 0.f : v > 1.f ? 1.f : v) * 255.f)); }
 
@@ -42,10 +42,15 @@ public:
     void start(float hz) override {
         key_ = static_cast<int>(std::lround(note_for(hz)));
         key_ = key_ < 0 ? 0 : key_ > 127 ? 127 : key_;
-        struck_ = false;
+        struck_ = released_ = damped_ = false;
     }
+    void release() override { released_ = true; }
     void render(float* out, int frames, float hz, float a, float b, float c, const int* controls) override {
         if (!struck_) strike(a, c, controls);
+        if (released_ && !damped_) {   // the original's noteOn with velocity 0
+            damped_ = true;
+            decay_ = std::exp(-kInvRate * std::exp(6.0f + 0.01f * float(key_) - 5.0f * (controls[kRelease] / 255.f)));
+        }
         set_treble(b);
         if (hz != hz_) pitch(hz, controls);
         if (env_ < kSilence) { for (int n = 0; n < frames; ++n) out[n] = 0.f; return; }
@@ -110,7 +115,7 @@ private:
     }
     int key_ = 60, root_ = 60, delta_ = 0, frac_ = 0, pos_ = 0, end_ = 0, loop_ = 1;
     float env_ = 0.f, decay_ = 0.f, filt_ = 0.f, treble_ = 0.f, filtCoef_ = 0.f, trebleIn_ = -1.f, hz_ = -1.f;
-    bool struck_ = false;
+    bool struck_ = false, released_ = false, damped_ = false;
 };
 
 static_assert(sizeof(Voice) <= studio::kFolderVoiceBytes && alignof(Voice) <= 16, "the voice must fit the synth's memory");
@@ -130,7 +135,7 @@ inline const studio::FolderSynthInfo& info() {
         {"Detuned",      {.5f, .5f, .5f, .5f, .5f, .65f, .25f, .5f, .5f, .5f, .6f, 0}, .79f},
     };
     static constexpr int kPresets = static_cast<int>(sizeof(kSounds) / sizeof(kSounds[0]));
-    static const int kParam[kCount] = {0, 6, 9, 10};   // each knob's parameter in the original
+    static const int kParam[kCount] = {0, 6, 9, 10, 1};   // each knob's parameter in the original
     struct Tables {
         studio::FolderControl controls[kCount];
         int values[kPresets][kCount];
@@ -139,8 +144,8 @@ inline const studio::FolderSynthInfo& info() {
     // Filled in place: the presets point into the same tables, so a copy would leave them dangling.
     static Tables t{};
     static const bool filled = [] {
-        const char* const names[kCount] = {"Decay", "Velocity sense", "Fine tune", "Random tune"};
-        const char* const groups[kCount] = {"Envelope", "Envelope", "Tuning", "Tuning"};
+        const char* const names[kCount] = {"Decay", "Velocity sense", "Fine tune", "Random tune", "Release"};
+        const char* const groups[kCount] = {"Envelope", "Envelope", "Tuning", "Tuning", "Envelope"};
         for (int i = 0; i < kCount; ++i)
             t.controls[i] = {names[i], groups[i], "", to_byte(kSounds[0].p[kParam[i]])};
         for (int p = 0; p < kPresets; ++p) {
@@ -155,6 +160,7 @@ inline const studio::FolderSynthInfo& info() {
         "E.PIANO", {"Hardness", "Treble", "Velocity"}, 3, t.controls, kCount, kShown, t.presets, kPresets,
         true, sizeof(Voice), alignof(Voice),
         [](void* memory) -> studio::FolderVoice* { return new (memory) Voice; },
+        {0, 0, 0}, true,   // plays its own release
     };
     return i;
 }

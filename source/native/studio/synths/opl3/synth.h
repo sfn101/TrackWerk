@@ -121,10 +121,19 @@ public:
         write(0x01, 0x20);   // waveform select on (OPL2 mode)
         for (int& v : last_) v = -1;
     }
-    // A new note: key off for one chip sample, so the next key-on restarts the envelope (a chip keys on at the edge).
-    void start(float) override { strike_ = true; }
+    // A new note starts on a silent chip, as on a free channel: its attack climbs from zero.
+    void start(float) override { strike_ = true; released_ = false; }
+    void release() override { released_ = true; last_[0] = -1; freq_ = -1; }
     void render(float* out, int frames, float hz, float a, float b, float c, const int* controls) override {
         const int ma = to_byte(a), mb = to_byte(b), mc = to_byte(c);
+        if (strike_) {
+            strike_ = false;
+            chip_.reset();
+            prev_ = cur_ = x1_ = dc_ = 0.f;
+            write(0x01, 0x20);
+            four_ = freq_ = -1;
+            for (int& v : last_) v = -1;
+        }
         bool changed = ma != last_[kCount] || mb != last_[kCount + 1] || mc != last_[kCount + 2];
         for (int i = 0; i < kCount && !changed; ++i) changed = controls[i] != last_[i];
         if (changed) {
@@ -132,7 +141,6 @@ public:
             last_[kCount] = ma; last_[kCount + 1] = mb; last_[kCount + 2] = mc;
             load(controls, ma, mb, mc);
         }
-        if (strike_) { strike_ = false; write(0xB0, 0x00); chip_.tick(opl2_); freq_ = -1; }
         pitch(hz);
         for (int i = 0; i < frames; ++i) {
             while (phase_ >= 1.f) { prev_ = cur_; cur_ = chip_.tick(opl2_); phase_ -= 1.f; }
@@ -184,7 +192,7 @@ private:
             write(0x20 + r, (value(controls, kEgt, n) << 5) | (value(controls, kKsr, n) << 4) | value(controls, kMul, n));
             write(0x40 + r, (value(controls, kKsl, n) << 6) | clampi(n >= 2 && !four ? 63 : tl, 0, 63));
             write(0x60 + r, (r4(value(controls, kAr, n)) << 4) | r4(value(controls, kDr, n)));
-            write(0x80 + r, (value(controls, kSl, n) << 4) | r4(value(controls, kRr, n)));
+            write(0x80 + r, (value(controls, kSl, n) << 4) | std::max(released_ ? 1 : 0, r4(value(controls, kRr, n))));   // 0 would never end
             write(0xE0 + r, value(controls, kWs, n) & (opl2_ ? 3 : 7));
         }
         write(0xC0, 0x30 | (value(controls, kFb, 0) << 1) | kCnt1[alg]);   // outputs A and B
@@ -199,7 +207,7 @@ private:
         if (word != freq_) {
             freq_ = word;
             write(0xA0, fn & 0xFF);
-            write(0xB0, 0x20 | (block << 2) | (fn >> 8));   // key on
+            write(0xB0, (released_ ? 0 : 0x20) | (block << 2) | (fn >> 8));   // key on or off
         }
     }
 
@@ -207,7 +215,7 @@ private:
     Chip chip_;
     float phase_ = 1.f, prev_ = 0.f, cur_ = 0.f, x1_ = 0.f, dc_ = 0.f;
     int freq_ = -1;
-    bool strike_ = false;
+    bool strike_ = false, released_ = false;
     bool opl2_ = true;
     int four_ = -1;
     int last_[kCount + 3];
@@ -254,6 +262,7 @@ inline const studio::FolderSynthInfo& info() {
         "OPL3", {"Brightness", "Envelope", "Velocity"}, 3, t.controls, kCount, kShown, t.presets, kPresets,
         false, sizeof(Voice), alignof(Voice),
         [](void* memory) -> studio::FolderVoice* { return new (memory) Voice; },
+        {0, 0, 0}, true,   // plays its own release
     };
     return i;
 }

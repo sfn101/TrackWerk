@@ -127,12 +127,16 @@ public:
         notch_.setBandwidth(4.7);
         for (int& v : last_) v = -1;
     }
-    void start(float) override { fresh_ = true; }
+    void start(float) override { fresh_ = true; released_ = false; }
+    void release() override { released_ = true; if (!fresh_) ampEnv_.noteOff(); }
     void render(float* out, int frames, float hz, float a, float b, float c, const int* k) override {
         const int cByte = static_cast<int>(lround((c < 0.f ? 0.f : c > 1.f ? 1.f : c) * 255.f));
         apply(k, a, b, cByte);
         const double f = hz >= 8.f ? (hz <= 12000.f ? hz : 12000.f) : 8.f;   // also NaN
-        if (fresh_) trigger(f, cByte > 0);
+        if (fresh_) {
+            trigger(f, cByte > 0);
+            if (released_) ampEnv_.noteOff();
+        }
         oscFreq_ = f;
         for (int i = 0; i < frames; ++i) out[i] = static_cast<float>(sample());
     }
@@ -246,7 +250,7 @@ private:
     EllipticQuarterBandFilter antiAlias_;
     double oscFreq_ = 440.0, cutoff_ = 1000.0, envMod_ = 25.0, envScaler_ = 1.0, envOffset_ = 0.0;
     double normalDecay_ = 1000.0, accentDecay_ = 200.0, accent_ = 0.0, accentGain_ = 0.0, ampScaler_ = 1.0;
-    bool fresh_ = true, accented_ = false;
+    bool fresh_ = true, accented_ = false, released_ = false;
     int lastCutoff_ = -1, lastReso_ = -1;
     int last_[kCount];
 };
@@ -307,7 +311,7 @@ const studio::FolderSynthInfo& info() {
         "OPEN303", {"Cutoff", "Resonance", "Accent"}, 3, kControls, kCount, kShown, kPresetTable, kPresets,
         true, sizeof(Voice), alignof(Voice),
         [](void* memory) -> studio::FolderVoice* { return new (memory) Voice; },
-        {0, 0, 0}, false, false, nullptr, false, false, -1, nullptr, nullptr, true,   // monophonic
+        {0, 0, 0}, true, false, nullptr, false, false, -1, nullptr, nullptr, true,   // monophonic
     };
     return i;
 }

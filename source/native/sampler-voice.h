@@ -530,24 +530,26 @@ struct Voice : public IAudioVoice {
 
     void hardStop() override { stop(); }
 
-    // Every live ADSR/TRIG VOL mod to its release stage. True when the voice has a release to run.
+    // Every live ADSR/TRIG mod to its release stage, whatever it moves. True when a VOL one has a release to run.
     bool releaseVolMods() {
         bool hasRelease = false;
         for (int m = 0; m < 4; m++) {
             VoiceModSlot& vmod = voiceMods[m];
-            if (vmod.dest == 1 && (vmod.type == 2 || vmod.type == 5)) {
-                if (vmod.stage >= 1 && vmod.stage <= 3 && vmod.releaseSamples > 0) {
-                    vmod.stage = 4;   // release
-                    vmod.stageCounter = 0;
-                    hasRelease = true;
-                } else if (vmod.stage == 4) {
-                    hasRelease = true;
-                }
-            }
+            const bool releasing = vmod.startRelease()
+                                || ((vmod.type == 2 || vmod.type == 5) && vmod.stage == 4);
+            if (releasing && vmod.dest == 1) hasRelease = true;
         }
         // A looping voice abandons its loop and runs out into the tail.
         if (hasRelease && loopMode != 0) loopReleasing = true;
         return hasRelease;
+    }
+
+    // The instrument's own VOL envelope has a release: it, not the synth's, ends the note.
+    bool hasVolRelease() const {
+        for (const VoiceModSlot& m : voiceMods)
+            if (m.dest == 1 && (m.type == 2 || m.type == 5) && m.stage >= 1 && m.stage <= 4 && m.releaseSamples > 0)
+                return true;
+        return false;
     }
 
     void noteOff() override { noteOffAt(0); }

@@ -946,6 +946,12 @@ void AudioEngine::applyParamUpdate(const ScheduledParamUpdate& upd, BlockMix& b)
     }
 }
 
+// The synth plays its own release at the note's end. With a release set on the instrument's VOL MOD, that one
+// takes over: the synth holds its note and the instrument fades it.
+bool AudioEngine::synthEndsNote(int v) const {
+    return studioVoices[v].active() && studioVoices[v].owns_release() && !voices[v].hasVolRelease();
+}
+
 void AudioEngine::releaseSynth(int v) {
     studioVoices[v].release();
     if (voices[v].synthChord == Voice::SynthChord::Voices)
@@ -963,7 +969,7 @@ void AudioEngine::applyKill(const ScheduledKill& kill, int frame) {
                 if (!voices[v].isActive || voices[v].isTail || voices[v].trackId != kill.trackId) continue;
                 // A synth that ends its own notes (the SID's ADSR, a held DX gate) gets the note-off and rings
                 // out as a struck one does.
-                const bool own = studioVoices[v].active() && studioVoices[v].owns_release();
+                const bool own = synthEndsNote(v);
                 if (own) { releaseSynth(v); voices[v].releaseVolMods(); continue; }   // no fade: it rings out
                 const bool holds = studioVoices[v].active() && !own &&
                                    !studio::synth_needs_strike(studio::preset_model(studioVoices[v].code()));
@@ -972,11 +978,11 @@ void AudioEngine::applyKill(const ScheduledKill& kill, int frame) {
             if (kill.trackId >= 0 && kill.trackId < SF_VOICE_COUNT) voiceKeyRelease(sfVoices[kill.trackId], frame);
             break;
         // An OFF note: each voice type runs its own release, or fades where it has none; a synth that ends its
-        // own notes plays its release instead of the fade (the instrument's VOL release still runs with it).
+        // own notes plays its release instead of the fade, unless the instrument's VOL MOD has one (synthEndsNote).
         case KILL_SOFT:
             for (int v = 0; v < MAX_VOICES; v++) {
                 if (!voices[v].isActive || voices[v].isTail || voices[v].trackId != kill.trackId) continue;
-                if (studioVoices[v].active() && studioVoices[v].owns_release()) {
+                if (synthEndsNote(v)) {
                     releaseSynth(v);
                     voices[v].releaseVolMods();   // no fade: it rings out, then decayed() frees it
                 } else {

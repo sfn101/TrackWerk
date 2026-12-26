@@ -697,6 +697,7 @@ public:
     }
     // The note-off, for a synth that ends its own notes.
     void releaseSynth(int v);
+    bool synthEndsNote(int v) const;
 
     // Tails (engine-tails.cpp). Audio thread only.
     // POLY sounds: chords get their voices and notes may ring on. Off = every NNA acts as CUT.

@@ -6,8 +6,10 @@
 #include "studio/synth_groups.h"
 #include "studio/synths/clavinet/synth.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <iterator>
 #include <vector>
@@ -60,6 +62,43 @@ int main() {
         failures += !ok;
         std::printf("%s: %d %s, peak %.3f%s%s\n", ok ? "ok  " : "FAIL", model, f->name, peak,
                     missing ? " - " : "", missing ? missing : "");
+    }
+    // Told the note ended, these play their own release and end in silence, however long the note was held; and a
+    // note after a loud one starts as quietly as the first (the envelope climbs from zero).
+    for (const char* name : {"MD", "OPL3", "OPLL", "YM2151", "YM2612", "DX7", "E.PIANO", "303"}) {
+        int model = -1;
+        for (int i = 0; i < folder_built_count(); ++i)
+            if (std::strstr(folder_synth(folder_built_model(i))->name, name)) model = folder_built_model(i);
+        bool ok = model >= 0;
+        float longest = 0.f, worstStart = 0.f;
+        int endless = 0;
+        for (int v = 0; ok && v < folder_synth(model)->presetCount; ++v) {
+            Synth s;
+            const int code = preset_code(model, v);
+            float first[2] = {};
+            for (int pass = 0; pass < 2; ++pass) {
+                s.start(code);
+                s.update(code, default_synth_params());
+                for (int n = 0; n < 48000; ++n) {
+                    const float x = std::fabs(s.next(220.f, 48000.f));
+                    if (n < 240) first[pass] = std::max(first[pass], x);
+                }
+            }
+            worstStart = std::max(worstStart, first[1] - first[0]);
+            ok = ok && s.owns_release();
+            s.release();
+            int last = 0;
+            const int limit = 48000 * 300;
+            for (int n = 0; n < limit && n - last < 48000; ++n)
+                if (std::fabs(s.next(220.f, 48000.f)) > 1e-4f) last = n;
+            endless += last > limit - 48000;
+            longest = std::max(longest, last / 48000.f);
+        }
+        // The MD's oscillators and filter run on between notes, as the original's: its start varies by itself.
+        ok = ok && endless == 0 && (worstStart < 0.1f || !std::strcmp(name, "MD"));
+        failures += !ok;
+        std::printf("%s: %s ends its notes: longest release %.2f s, %d endless, second start +%.3f\n",
+                    ok ? "ok  " : "FAIL", name, longest, endless, worstStart);
     }
     std::printf("%d folder synths, %d of them extras, %d failure(s)\n", folder_built_count(), extras, failures);
     return failures || folder_built_count() == 0 || extras != 4;

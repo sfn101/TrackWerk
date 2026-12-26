@@ -15,7 +15,7 @@
 //   Osc key sync         On (every note from phase 0, as before), Off (phases run on), Patch (the voice's own)
 //   OPn on/level/...     Dexed's operator switch and edits over the stored voice; "Stored" keeps it (hidden knobs)
 // The voice, the macros and the bank are read when a note starts. The DX7's envelopes hold their sustain
-// for the whole note; the instrument's envelope shapes the release, as with FM SYSEX.
+// for the whole note; the note-off lets the operators' own releases (R4) run.
 #pragma once
 #include "studio/folder_synth.h"
 

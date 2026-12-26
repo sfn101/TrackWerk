@@ -44,9 +44,15 @@ public:
     void set_extra(const uint8_t* ext) override { ext_ = ext; }
     void start(float hz) override {
         // Legato (the DX7's mono, single trigger): a note while the last still sounds keeps its envelopes.
-        legatoNext_ = sounding_ && !note_.finished();
+        legatoNext_ = sounding_ && !released_ && !note_.finished();
         pending_ = true;
+        released_ = false;
+        fade_ = 1.f;
         if (lastHz_ > 0.f) glideOct_ = std::log2(lastHz_ / (hz > 1.f ? hz : 1.f));
+    }
+    void release() override {
+        released_ = true;
+        if (sounding_ && !pending_) note_.key_up();
     }
     void render(float* out, int frames, float hz, float a, float b, float c, const int* controls) override {
         if (pending_ && legatoNext_ && pick(controls[kLegatoControl], 2) == 1) {
@@ -81,6 +87,7 @@ public:
                 if (opOn[n] >= 0 ? opOn[n] == 0 : pick(controls[kFirstOpControl + n * kOpControls], 2) == 1)
                     note_.live[5 - n] = false;
             sounding_ = true;
+            if (released_) note_.key_up();
         }
         if (pick(controls[kGlideControl], 256) == 0) glideOct_ = 0.f;
         if (!sounding_) {
@@ -101,17 +108,25 @@ public:
             }
         }
         lastHz_ = hz * std::exp2(glideOct_);
-        for (int i = 0; i < frames; ++i) out[i] *= kGain;
+        // shortcut: a voice whose carrier ends above zero (L4) drones for ever on a DX7; here it fades after the
+        // note-off, about 2 s. Make it a knob if someone wants the drone.
+        const float keep = released_ && drones() ? std::exp(-1.f / (0.4f * kRate)) : 1.f;
+        for (int i = 0; i < frames; ++i) out[i] *= kGain * (fade_ *= keep);
     }
 
 private:
+    bool drones() const {   // loaded_single_: 21 bytes an operator, OP6 first as in the note; byte 7 is L4
+        for (int k = 0; k < 6; ++k)
+            if (note_.carrier[k] && loaded_single_[k * 21 + 7] > 0) return true;
+        return false;
+    }
     synth::FmNote note_;
     songcore::FmPatch patch_;
     const uint8_t* own_ = nullptr;
     const uint8_t* ext_ = nullptr;
     uint8_t loaded_single_[155] = {};
-    float lastHz_ = 0.f, glideOct_ = 0.f;
-    bool loaded_ = false, pending_ = false, sounding_ = false, legatoNext_ = false;
+    float lastHz_ = 0.f, glideOct_ = 0.f, fade_ = 1.f;
+    bool loaded_ = false, pending_ = false, sounding_ = false, legatoNext_ = false, released_ = false;
 };
 
 static_assert(sizeof(Voice) <= studio::kFolderVoiceBytes && alignof(Voice) <= 16, "the voice must fit the synth's memory");
@@ -233,6 +248,7 @@ const studio::FolderSynthInfo& info() {
         "DX7", {"Brightness", "Envelope", "Velocity"}, 3, kControlTable, kControls, kShownControls, t.presets, kPresets,
         false, sizeof(Voice), alignof(Voice),
         [](void* memory) -> studio::FolderVoice* { return new (memory) Voice; },
+        {0, 0, 0}, true,   // plays its own release
     };
     return i;
 }

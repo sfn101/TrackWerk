@@ -85,6 +85,16 @@ struct VoiceModSlot {
     float lfoRandValue = 0.0f;   // LFO RND/DRNK: current sample-&-hold / drunk-walk level
     uint32_t lfoRngState = 1u;   // LFO RND/DRNK: per-slot xorshift32 state (seeded at trigger, never 0)
     int releaseSamples = 0;      // ADSR/TRIG: release duration in audio samples
+    float releaseFrom = 0.0f;    // ADSR/TRIG: the level the release fades from
+
+    // The note was let go: an ADSR/TRIG with a release fades from where it is now.
+    bool startRelease() {
+        if ((type != 2 && type != 5) || stage < 1 || stage > 3 || releaseSamples <= 0) return false;
+        releaseFrom = envValue;
+        stage = 4;
+        stageCounter = 0;
+        return true;
+    }
     bool  held       = false;    // MKL: at zero until the next note or an MRT; its stages still run
     int   age        = 0;        // frames since the note's start
     float baseAmount = 0.5f;     // the instrument's AMT, which M1A-M4A offset

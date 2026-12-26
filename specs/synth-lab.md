@@ -152,7 +152,7 @@ Keyboard and mouse come first, but the whole Lab can also be driven with a gamep
 
 The Lab isn't part of TrackWerk, so it adds no SELECT help entries. In the app:
 - **MISSING SYNTH:** its info text, and a line in `manual-en.md` on what it means and how to fix it.
-- **Hidden values in `.pti`:** a line in the manual's preset section saying that presets made in the Synth Lab can carry settings the screens don't show yet.
+- **Settings not in SIMPLE:** the app's Studio shows every control in ADVANCED (2026-12-26), and the Lab's tooltips say where each one is: SIMPLE and ADVANCED, or ADVANCED only.
 
 Inside the Lab, tooltips reuse TrackWerk's help text, and the control lists supply text for controls that have none.
 

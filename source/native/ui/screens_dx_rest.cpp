@@ -104,7 +104,9 @@ void draw_help_full_dx(Canvas& c, const AppState& s) {
         c.fill_rect(x, r.y, 3, tall, d.l.pal.ground);
         c.fill_rect(x, r.y + tall * first / total, 3, std::max(8, tall * rows / total), d.l.track(0));
     }
-    d.text(std::string(total > rows ? "UP/DOWN SCROLL   " : "") + "A QUICK   B/SELECT BACK", r.x, r.y + r.h - 12, d.l.pal.label);
+    std::string keys = std::string(total > rows ? "UP/DOWN SCROLL   " : "") + "A QUICK   B/SELECT BACK";
+    if (d.width(keys) > r.w) keys = total > rows ? "UP/DOWN SCROLL   B BACK" : "A QUICK   B BACK";
+    d.text(keys, r.x, r.y + r.h - 12, d.l.pal.label);
 }
 
 // ─── PERFORM ─────────────────────────────────────────────────────────────────────────────────────
@@ -231,12 +233,13 @@ void draw_sample_range_dx(Canvas& c, const AppState& s) {
         {"POSITION", now}, {"IN", time(v.inFrame)}, {"OUT", time(v.outFrame)}, {"QUICK LENGTH", length},
         {"PREVIEW", v.source.playing ? "PAUSE" : "PLAY FROM POSITION"}, {"CROP TO EDITOR", "NEW WAV, " + length}, {"LOAD WHOLE FILE", "CHECKS THE MEMORY FIRST"}};
     int y = bar + 40;
+    const int rw = c.hints ? std::min(r.w, c.hints->w - 48) : r.w, mid = rw < 420 ? 130 : 210;   // name and value together
     for (int i = 0; i < 7; ++i, y += 28) {
         const bool here = v.row == i;
         const Argb fill = d.p.bar_fill(l, l.track(0)), on = l.ink_on(fill);
-        if (here) d.p.box(c, l, r.x, y, r.w, 24, fill), c.mark_focus(r.x, y, r.w, 24);
-        dx_label(d, rows[i].first, r.x + 10, y, 180, 24, here ? on : l.label_ink());
-        dx_label(d, rows[i].second, r.x + 210, y, r.w - 220, 24, here ? on : d.ink());
+        if (here) d.p.box(c, l, r.x, y, rw, 24, fill), c.mark_focus(r.x, y, rw, 24);
+        dx_label(d, rows[i].first, r.x + 10, y, mid - 30, 24, here ? on : l.label_ink());
+        dx_label(d, rows[i].second, r.x + mid, y, rw - mid - 10, 24, here ? on : d.ink());
     }
     const std::string note = !v.message.empty() ? v.message : "THE EDITOR TAKES UP TO " + time(v.maxImportFrames) + " HERE";
     y = 428;

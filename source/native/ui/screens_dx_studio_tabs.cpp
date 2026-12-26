@@ -45,7 +45,7 @@ void preset_files(const StudioPage& v, int x, int y, int w, int first) {
     const DxLook& l = v.l;
     v.p.section(v.c, l, "YOUR PRESETS", x, y, w, v.tint);
     y += l.px(24);
-    v.p.control(v.c, l, "SLOT", studio_value(v.s, first), x, y, w, -1, v.s.studioRow == first, v.tint);
+    v.p.control(v.c, l, "SLOT", studio_value(v.s, first), x, y, v.c.row_w(w), -1, v.s.studioRow == first, v.tint);
     y += l.px(30);
     const int gap = l.px(8), half = (w - l.px(108) - 3 * gap) / 2;
     v.p.button(v.c, l, "SAVE", x, y, half, l.px(24), v.s.studioRow == first + 1, v.tint);
@@ -65,7 +65,7 @@ void fx_page(const StudioPage& v) {
     static constexpr const char* kNames[] = {"MODULE", "MIX", "COLOR", "TEXTURE", "FEEDBACK", "ACTIVE"};
     for (int i = 0; i < 6; ++i) {
         const bool bar = i >= 1 && i <= 4;
-        v.p.control(v.c, l, kNames[i], caps(studio_value(s, i + 1)), v.x, top + l.px(24 + i * 32), w,
+        v.p.control(v.c, l, kNames[i], caps(studio_value(s, i + 1)), v.x, top + l.px(24 + i * 32), v.c.row_w(w),
                     bar ? m[size_t(kKeys[i])] / 255.f : -1.f, s.studioRow == i + 1, v.tint);
     }
     preset_files(v, right, top, w, 7);
@@ -121,7 +121,7 @@ void master_page(const StudioPage& v) {
     static constexpr int kKeys[] = {studio::ENABLE, studio::DRIVE, studio::THRESHOLD, studio::RATIO, studio::ATTACK,
                                     studio::RELEASE, studio::WIDTH, studio::OUTPUT, studio::CEILING, studio::HIGH_PASS};
     for (int i = 0; i < 10; ++i)
-        v.p.control(v.c, l, caps(studio_label(s, i + 1)), caps(studio_value(s, i + 1)), i < 5 ? v.x : right, y + i % 5 * l.px(30), w,
+        v.p.control(v.c, l, caps(studio_label(s, i + 1)), caps(studio_value(s, i + 1)), i < 5 ? v.x : right, y + i % 5 * l.px(30), v.c.row_w(w),
                     i ? m[size_t(kKeys[i])] / 255.f : -1.f, s.studioRow == i + 1, v.tint);
     v.p.plot(v.c, l, dynamics_plot(m), {v.x, y + l.px(160), w, l.px(446) - y - l.px(160)}, v.tint);
     preset_files(v, right, y + l.px(l.lit ? 154 : 160), w, 11);
@@ -176,7 +176,7 @@ void record_page(const StudioPage& v) {
         {"SLOT", in.targetInstrument < 0 ? "FIRST EMPTY" : hex2(in.targetInstrument) + (empty ? " EMPTY" : " IN USE")}};
     v.p.section(v.c, l, "RECORD", v.x, l.px(98), w, v.tint);
     for (int i = 0; i < 4; ++i)
-        v.p.control(v.c, l, rows[i][0], v.cut(rows[i][1], w - l.px(130)), v.x, l.px(124 + i * 30), w, -1, s.studioRow == i, v.tint);
+        v.p.control(v.c, l, rows[i][0], v.cut(rows[i][1], v.c.row_w(w) - l.px(v.c.hints ? 84 : 130)), v.x, l.px(124 + i * 30), v.c.row_w(w), -1, s.studioRow == i, v.tint);
 
     const std::string record = internal ? mix.saving ? "SAVING TAKE..." : mix.active ? "STOP AND SAVE" : mix.failed ? "TRY SAVING AGAIN" : "RECORD >"
                                         : in.active() ? "STOP AND KEEP" : "RECORD >";
@@ -237,7 +237,7 @@ void look_page(const StudioPage& v) {
     v.p.section(v.c, l, "CLASSIC LOOK", v.x, l.px(98), w, v.tint);
     for (int i = 0; i < 4; ++i) {
         const int y = i < 3 ? 126 + i * 32 : 290;
-        v.p.control(v.c, l, rows[i][0], v.cut(rows[i][1], w - l.px(140)), v.x, l.px(y), w, -1, s.studioRow == i, v.tint);
+        v.p.control(v.c, l, rows[i][0], v.cut(rows[i][1], w - l.px(v.c.hints ? 84 : 140)), v.x, l.px(y), w, -1, s.studioRow == i, v.tint);
     }
     v.lines("These three are for the CLASSIC look only. SETTINGS chooses the theme.",
             v.x, l.px(224), w, 2, l.label_ink());

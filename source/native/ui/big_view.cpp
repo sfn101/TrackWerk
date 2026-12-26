@@ -33,6 +33,7 @@ Canvas& BigView::begin(Canvas& out, const AppState& s, int zoom, int page) {
     }
     out_ = &out, s_ = &s, page_ = page, layer_ = 0;
     pane_ = cursor_ = {};
+    beyond_.clear();
     out.set_zoom(zoom);
     hints_ = {};
     hints_.w = out.page_w(), hints_.h = out.page_h();
@@ -83,6 +84,13 @@ BigView::Rect BigView::texts(const Rect& in) const {
     return x1 > x0 ? Rect{x0, y0, x1 - x0, y1 - y0} : in;
 }
 
+// What the body stands on: the colour met most down its left edge.
+Argb BigView::body_ground() const {
+    Argb seen[9];
+    for (int i = 0; i < 9; ++i) seen[i] = sheet_->pixel(hints_.body.x + 2, hints_.body.y + hints_.body.h * (i + 1) / 10);
+    return *std::max_element(seen, seen + 9, [&](Argb a, Argb b) { return std::count(seen, seen + 9, a) < std::count(seen, seen + 9, b); });
+}
+
 // A tab with its right end at `right`; how much of the line it took.
 int BigView::tab(const std::string& name, char dir, int right, int y) {
     const Dx d = dx_begin(*out_, *s_);
@@ -103,7 +111,7 @@ void BigView::sidebar(int x, int top, int SIDE) {
     for (int i = 0; i < 8 && first + i < si.tracks; ++i) {
         const int t = first + i, y = top + i * 23;
         const bool here = t == si.currentTrack;
-        const Argb fill = here ? l.track(t) : l.pal.panel, ink = here ? l.ink_on(fill) : si.audible[t] ? l.pal.text : l.pal.empty;
+        const Argb fill = here ? l.track(t) : l.pal.panel, ink = here ? l.ink_on(fill) : si.audible[t] ? l.pal.text : l.kind == ThemeKind::POCKET ? l.pal.label : l.pal.empty;
         d.p.box(out, l, x, y, SIDE - 4, 21, fill);
         d.p.text(out, l, std::to_string(t + 1), x + 5, y + 6, ink, 12);
         if (!si.note[t].empty()) d.p.text(out, l, si.note[t], x + SIDE - 8 - d.width(si.note[t]), y + 6, ink, 12);
@@ -154,7 +162,7 @@ void BigView::show_page() {
             l0 = std::min(l0, at.x - 3), t0 = std::min(t0, at.y - 3), l1 = std::max(l1, at.x + at.w + 3), t1 = std::max(t1, at.y + at.h + 3);
         }
         x0 = std::max(l0, x0 - 8), y0 = std::max(t0, y0 - 8), x1 = std::min(l1, x1 + 8), y1 = std::min(t1, y1 + 8);
-        window({x0, y0, x1 - x0, y1 - y0}, pane_, cameras_[0], 0x7100u, sheet_->pixel(h.body.x + 2, h.body.y + h.body.h - 2));
+        window({x0, y0, x1 - x0, y1 - y0}, pane_, cameras_[0], 0x7100u, body_ground());
     }
     // The title takes what the tabs and the tempo leave of its line.
     const int ty = roomy ? 9 : 5;
@@ -175,12 +183,13 @@ void BigView::show_page() {
         d.p.text(out, l, n, x + (18 - d.width(n)) / 2, ty + 2, l.ink_on(l.track(h.track)), 12);
         x += 24;
     }
-    x += d.p.text(out, l, dx_fit(d, h.title, end - x, 18), x, ty, ink, 18) + 10;
+    const bool small = d.width(h.title, 18) > end - x;
+    x += d.p.text(out, l, small ? dx_fit(d, h.title, end - x) : h.title, x, small ? ty + 4 : ty, ink, small ? 12 : 18) + 10;
     if (!h.subtitle.empty() && end - x > 40) d.p.text(out, l, dx_fit(d, h.subtitle, end - x), x, ty + 4, ink, 12);
     // The foot: what is said now, or the keys where there is room, and the tab for what lies under.
     end = pane_.x + pane_.w;
     if (hints_.more[3]) end -= tab(h.moreName[3], 'v', end, foot + 1);
-    if (!h.status.empty()) d.p.text(out, l, dx_fit(d, h.status, end - left - 2), left + 2, foot + 7, ink, 12);
+    if (const std::string& says = h.status.empty() ? beyond_ : h.status; !says.empty()) d.p.text(out, l, dx_fit(d, says, end - left - 2), left + 2, foot + 7, ink, 12);
     else if (roomy) d.p.text(out, l, dx_fit(d, h.hints.empty() ? "SELECT HELP" : h.hints, end - left - 2), left + 2, foot + 7, l.desk ? ink : l.label_ink(), 12);
     // The page's own part, for the shell's page changes (canvas pixels).
     out.mark_stage(out.dev(pane_.x), out.dev(pane_.y), out.dev(pane_.w), out.dev(pane_.h));
@@ -192,10 +201,15 @@ void BigView::window(const Rect& part, const Rect& at, Camera& cam, uint32_t key
     const int id = layer_ == 0 ? page_ : part.w * 1000 + part.h;
     if (cam.page != id) cam = {id, part.x, part.y};
     const bool on = meets(cur, part);
-    cam.x = follow(cam.x, at.w, on ? cur.x : 0, on ? cur.x + cur.w : 0, part.x, part.x + part.w, 24);
+    // The cursor often marks a value alone: its row's name, left of it, shows with it where both fit.
+    int from = cur.x;
+    const int mid = cur.y + cur.h / 2;
+    for (const Canvas::TextMark& m : log_)
+        if (!m.text.empty() && m.at.y <= mid && m.at.y + m.at.h > mid && m.at.x >= part.x && cur.x + cur.w - m.at.x + 8 <= at.w) from = std::min(from, m.at.x - 4);
+    cam.x = follow(cam.x, at.w, on ? from : 0, on ? cur.x + cur.w : 0, part.x, part.x + part.w, 24);
     cam.y = follow(cam.y, at.h, on ? cur.y : 0, on ? cur.y + cur.h : 0, part.y, part.y + part.h, at.h / 5);
     // Home, with the page's first column and line, whenever the cursor shows from there.
-    if (on && cur.x + cur.w + 2 <= part.x + at.w) cam.x = part.x;
+    if (on && (cur.x + cur.w + 2 <= part.x + at.w || (cur.w >= at.w && cur.x <= part.x + 24))) cam.x = part.x;
     if (on && cur.y + cur.h + 4 <= part.y + at.h) cam.y = part.y;
     const int x = out.tween(key, cam.x), y = out.tween(key + 1, cam.y);
     out.set_clip(at.x, at.y, at.w, at.h);
@@ -219,6 +233,12 @@ void BigView::window(const Rect& part, const Rect& at, Camera& cam, uint32_t key
     if (cam.y + at.h < part.y + part.h) hints_.more[3] = true;
     if (on) cursor_ = {cur.x - cam.x + at.x, cur.y - cam.y + at.y, cur.w, cur.h};
     if (on) out.mark_focus(cursor_.x, cursor_.y, cursor_.w, cursor_.h);
+    // A row wider than the view: what it says further right goes to the foot line.
+    beyond_.clear();
+    if (on && cur.w > at.w)
+        for (const Canvas::TextMark& m : log_)
+            if (!m.text.empty() && m.at.y + m.at.h / 2 >= cur.y && m.at.y + m.at.h / 2 < cur.y + cur.h && m.at.x + m.at.w > cam.x + at.w && m.at.x >= cur.x)
+                beyond_ += (beyond_.empty() ? "" : "  ") + m.text;
 }
 
 void BigView::grid(const Rect& at) {
@@ -271,7 +291,7 @@ void BigView::grid(const Rect& at) {
         if (whole) out.place(*sheet_, {strip.x, h.headY, w, headH}, px - before, at.y);
         out.set_clip(clipL, top, right - clipL, at.h - headH);
         out.place(*sheet_, {strip.x, h.rowY, w, h.rows * h.rowH}, px - before, top - offY);
-        if (!whole) out.fill_rect(std::max(px, clipL), top, w, at.h, veil);
+        if (!whole && i >= held) out.fill_rect(std::max(px, clipL), top, w, at.h, veil);
     };
     x += 2;
     for (int i = 0; i < held; ++i) column(i, x, at.x), x += pitch(i);
@@ -308,6 +328,7 @@ void BigView::show_box() {
     const int W = out.page_w(), H = out.page_h();
     const Rect under = out.focus_mark();
     cursor_ = {};
+    beyond_.clear();
     if (box.w <= W + 2 && box.h <= H) {
         int x = std::max(0, (W - box.w) / 2), y = (H - box.h) / 2;
         if (hints_.place == Canvas::Place::TOP) y = 0;
@@ -337,6 +358,9 @@ void BigView::show_box() {
     int end = x + w;
     const char dirs[4] = {'<', '>', '^', 'v'};
     for (int i = 3; i >= 0; --i) if (hints_.more[i]) end -= tab("", dirs[i], end, y + h);
+    if (beyond_.empty()) return;
+    out.fill_rect(x, y + h, end - x, TAB_H, inside);
+    d.p.text(out, l, dx_fit(d, beyond_, end - x - 12), x + 6, y + h + 5, l.ink_on(inside), 12);
 }
 
 }  // namespace pt::ui

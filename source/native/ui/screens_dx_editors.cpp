@@ -37,7 +37,7 @@ struct Page {
     int  px(int n) const { return d.l.px(n); }
     int  right() const { return r.x + r.w - d.l.px(6); }
     void control(const std::string& label, const std::string& value, int x, int y, int w, bool cursor, float bar = -1.f) const {
-        d.p.control(d.c, d.l, label, value, x, y, w, bar, cursor, track);
+        d.p.control(d.c, d.l, label, value, x, y, d.c.row_w(w), bar, cursor, track);
     }
     void note(const std::string& s, int x, int y, int w) const { d.text(dx_fit(d, s, w), x, y, d.l.label_ink()); }
     // SAVE and LOAD, side by side, ending at `end`. Returns where they start.

@@ -71,7 +71,7 @@ void draw_harmony_dx(Canvas& c, const AppState& s) {
 
     const int left = v.w * 57 / 100, rx = v.x + left + l.px(16), rw = v.w - left - l.px(16);
     for (int row = 0; row < kFirstAction; ++row)
-        v.p.control(c, l, caps(harmony_row_label(row)), caps(harmony_row_value(s, row)), v.x, l.px(198 + row * 25), left, -1.f, h.cursor == row, v.tint);
+        v.p.control(c, l, caps(harmony_row_label(row)), caps(harmony_row_value(s, row)), v.x, l.px(198 + row * 25), c.row_w(left), -1.f, h.cursor == row, v.tint);
 
     voicing(v, rx, l.px(198), rw, l.px(140));
     const char* actions[] = {"NEW VARIATION", h.loop ? "STOP LOOP" : "PLAY LOOP", h.confirm ? "PRESS A AGAIN" : "FILL EMPTY PHRASE"};

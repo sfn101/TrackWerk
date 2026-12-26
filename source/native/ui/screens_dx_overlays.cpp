@@ -188,7 +188,8 @@ void draw_help_panel_dx(Canvas& c, const AppState& s, HelpTopic topic) {
     if (c.hints) c.hints->place = Canvas::Place::TOP;   // clear of the strip under it
     int y = r.y;
     for (const Line& one : lines) { y += one.gap; d.text(one.text, r.x, y, one.ink); y += 18; }
-    d.text("A DETAILS   B/SELECT BACK", r.x, r.y + r.h - 12, d.l.pal.label);
+    const std::string keys = "A DETAILS   B/SELECT BACK";
+    d.text(d.width(keys) > r.w ? "A DETAILS   B BACK" : keys, r.x, r.y + r.h - 12, d.l.pal.label);
 }
 
 void draw_help_strip_dx(Canvas& c, const AppState& s) {

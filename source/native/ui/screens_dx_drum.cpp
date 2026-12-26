@@ -85,7 +85,7 @@ void settings(const Drum& d, int x, int y, int w) {
     int at = y;
     for (int row = 0; row < kLaneRow; ++row) {
         if (drumlab_setting_hidden(d.d, row)) continue;
-        d.v.p.control(d.v.c, d.l, caps(drumlab_setting_label(d.d, row)), caps(drumlab_setting_value(d.d, row)), x, at, w, -1.f, d.d.row == row, d.v.tint);
+        d.v.p.control(d.v.c, d.l, caps(drumlab_setting_label(d.d, row)), caps(drumlab_setting_value(d.d, row)), x, at, d.v.c.row_w(w), -1.f, d.d.row == row, d.v.tint);
         at += d.l.px(25);
     }
     const int room = d.l.px(386) - at;
@@ -149,7 +149,7 @@ void step_detail(const Drum& d, int x, int y, int w) {
         {"VELOCITY", hit.velocity ? std::to_string(hit.velocity) : "-"}, {"DELAY", hit.velocity ? std::to_string(hit.delayTicks) + " TICKS" : "-"},
         {"LANE", d.d.lanes[size_t(lane)].locked ? "LOCK" : "FREE"}, {"UNDO", std::to_string(d.d.stepHistoryCursor)},
         {"REDO", std::to_string(d.d.stepHistorySize - d.d.stepHistoryCursor)}};
-    for (int i = 0; i < 7; ++i) v.p.control(v.c, l, rows[i][0], rows[i][1], x, y + l.px(50 + i * 25), w, i == 2 && hit.velocity ? hit.velocity / 127.f : -1.f, false, v.tint);
+    for (int i = 0; i < 7; ++i) v.p.control(v.c, l, rows[i][0], rows[i][1], x, y + l.px(50 + i * 25), v.c.row_w(w), i == 2 && hit.velocity ? hit.velocity / 127.f : -1.f, false, v.tint);
 }
 
 }  // namespace

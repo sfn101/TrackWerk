@@ -2132,6 +2132,15 @@ void AudioEngine::mixMaster(const BlockMix& b) {
     else
         masterChain.limiter.process(output, numFrames, channelCount);
 
+    // The loudness meter: what is heard and exported, so before the click and the chord audition.
+    if (!b.offlineRender && loudnessRunning_.load(std::memory_order_relaxed)) {
+        if (loudnessRestart_.exchange(false, std::memory_order_acquire) || loudness_.rate() != b.sampleRate) {
+            loudness_.reset(b.sampleRate);
+            loudnessOut_.publish(loudness_.reading());
+        }
+        if (loudness_.process(output, numFrames, channelCount)) loudnessOut_.publish(loudness_.reading());
+    }
+
     // Capture the actual live post-Punch/master signal, before the practice click.
     // Offline exports never feed back into a live take.
     if (!b.offlineRender) {

@@ -372,9 +372,11 @@ void mixer(Canvas& c, const DxLook& l, const AppState& s) {
         strip(t, X + t * cw, cw - 6, project.tracks[size_t(t)].volume, s.trackPeaks + t * 2,
               songcore::track_audible(project, t) && songcore::dry_audible(project), cur == MixerCell::TRACK_VOL && s.mixerCursorColumn == t);
     strip(-1, R - 48, 48, project.masterVolume, s.masterPeaks, true, cur == MixerCell::MASTER_VOL);
+    k.r(R - 46, y + 22 + fh - int(float(fh) * kMeterGuide), 44, 1, k.ink);   // -14 LUFS
 
     y += 22 + fh + 58;
-    k.head(X, y, "Master", R, tint);
+    const int lx = draw_mixer_loudness(c, l, s, R, y, k.ink, k.soft, [&](const std::string& t, int tx, int ty, Argb q) { k.t(t, tx, ty, q); });
+    k.head(X, y, "Master", lx - 8, tint);
     y += 22;
     const int pw = (R - X + 8) / 3;
     const auto cell = [&](int at, const char* label, int v, MixerCell mine) {

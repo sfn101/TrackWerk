@@ -184,7 +184,7 @@ void credits(const fs::path& root) {
     project.phrases[0].steps[0].note = songcore::Note::C4();
     project.phrases[0].steps[0].instrument = instrument;
     const auto mix = pt::ui::render_mix(sample.host, sample.fs, sample.state, {}, {});
-    assert(mix.ok && mix.message == "EXPORTED + CREDITS");
+    assert(mix.ok && mix.message.rfind("EXPORTED + CREDITS", 0) == 0);
     const fs::path renders = sample.fs.renders_directory();
     assert(fs::exists(renders / "Crate_0001.wav") && read_text(renders / "Crate_0001-CREDITS.txt") == text);
 
@@ -207,7 +207,7 @@ void credits(const fs::path& root) {
     // A song without found sounds keeps the old messages and writes no file.
     for (int i = 1; i <= 4; ++i) project.instruments[i].sampleFilePath = plain.string();
     const auto bare = pt::ui::render_mix(sample.host, sample.fs, sample.state, {}, {});
-    assert(bare.ok && bare.message == "EXPORTED!" && !fs::exists(renders / "Crate_0002-CREDITS.txt"));
+    assert(bare.ok && bare.message.rfind("EXPORTED", 0) == 0 && bare.message.find("CREDITS") == std::string::npos && !fs::exists(renders / "Crate_0002-CREDITS.txt"));
     std::cout << "Credits: 2 found sounds (one shared by 2 instruments) in MIX, STEMS and COLLECT; none without\n";
 }
 

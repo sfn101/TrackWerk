@@ -3,6 +3,7 @@
 #include "ui/studio_help.h"
 #include "ui/studio_navigation.h"
 #include "ui/studio_sheet.h"
+#include "ui/studio_rack.h"
 #include "ui/studio_synth_picker.h"
 #include "ui/demo_font_style.h"
 #include "studio/synth.h"
@@ -340,7 +341,15 @@ bool studio_button(const ButtonEvent& e,AppState& s,songcore::SongcoreHost& host
  }
  const bool grainEditDuringAudition=sample_granular_studio(s)&&s.studioAuditionHeld&&e.mods.a&&e.mods.select;
  if(s.studioTab==0&&e.action==ButtonAction::PRESSED&&e.mods.r&&!e.mods.b&&!grainEditDuringAudition&&(e.button==Button::DPAD_LEFT||e.button==Button::DPAD_RIGHT)){
-  if(studio_sheet_active(s)){studio_sheet_page(s,e.button==Button::DPAD_RIGHT?1:-1);s.studioAUsed|=e.mods.a;s.studioConfirm=false;s.studioMessage.clear();return true;}
+  const int turn=e.button==Button::DPAD_RIGHT?1:-1;
+  // The rack is the page after Sample Granular's own.
+  if(studio_sample_view(s)&&!s.studioPlace.advanced&&s.project->instruments[s.currentInstrument].granularEnabled){
+   s.sampleGranular.open=true;s.studioSynthPage=turn>0?0:studio_synth_page_count(s)-1;s.studioRow=3;s.studioAUsed|=e.mods.a;return true;
+  }
+  if(sample_granular_studio(s)&&s.settings.look!=LOOK_OLD&&studio_synth_live(s)&&(s.studioSynthPage+turn<0||s.studioSynthPage+turn>=studio_synth_page_count(s))){
+   s.sampleGranular.open=false;s.studioRow=3;studio_sheet_open(s);s.studioAUsed|=e.mods.a;return true;
+  }
+  if(studio_sheet_active(s)){studio_sheet_page(s,turn);s.studioAUsed|=e.mods.a;s.studioConfirm=false;s.studioMessage.clear();return true;}
   s.studioSynthPage=(s.studioSynthPage+studio_synth_page_count(s)+(e.button==Button::DPAD_RIGHT?1:-1))%studio_synth_page_count(s);s.studioRow=3;s.studioAUsed|=e.mods.a;s.studioConfirm=false;s.studioMessage.clear();return true;
  }
  if(s.studioTab==8 && e.button==Button::START)harmony_stop(s.harmony,host);
@@ -399,6 +408,12 @@ bool studio_button(const ButtonEvent& e,AppState& s,songcore::SongcoreHost& host
    if(s.studioTab==6&&s.studioRow==0){if(s.settings.look==LOOK_OLD)s.scenePicker=scene_picker_start(s.theme);else s.studioMessage="SETTINGS > THEME CHOOSES THE LOOK";return true;}
    if(int control=-1,bit=-1;studio_sheet_toggle(s,control,bit)){studio_synth_part_toggle(s,host,engine,control,bit);return true;}
    if(studio_sheet_active(s)&&s.studioRow>kStudioEngineRow){if(s.studioRow==kStudioAdvancedRow)studio_sheet_advanced(s,!s.studioPlace.advanced);return true;}
+   if(studio_sheet_active(s)&&studio_rack_page(s.studioSynthPage)&&s.studioRow>=3&&s.studioRow<3+studio_synth_control_count(s)){
+    // A on a slot: ON flips, anything else opens all its knobs.
+    if(s.studioRow==4)studio_synth_part_toggle(s,host,engine,kStudioRackControl+s.studioSynthPage-kStudioRackPage,-1);
+    else studio_sheet_advanced(s,true);
+    return true;
+   }
    if(sample_granular_open_preset_picker(s)){studio_synth_stop_audition(s,host);return true;}
    if(sample_granular_studio(s)&&s.studioRow==kGranularWaveRow)return sample_granular_wave_action(s);
    if(studio_synth_open_picker_for_row(s,host)){

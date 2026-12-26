@@ -117,8 +117,8 @@ void toggle(const Pen& p, const std::string& label, bool on, const Rect& r, bool
     p.track({{ox + 6., double(cy)}, {ox + 30., double(cy)}}, on ? 5 : 3, on ? k : p.dim);
     p.stop(on ? ox + 30 : ox + 6, cy, 7, on ? k : p.dim, 3.5, p.bg);
     const auto name = lines_of(p, label, r.w - 50);
-    const int up = name.size() > 1 ? 6 : 0;
-    for (size_t i = 0; i < name.size(); ++i) p.t(name[i], r.x + 56, cy - 13 - up + static_cast<int>(i) * 12, p.ink);
+    const int up = name.size() > 1 ? 7 : 0;
+    for (size_t i = 0; i < name.size(); ++i) p.t(name[i], r.x + 56, cy - 13 - up + static_cast<int>(i) * 14, p.ink);
     const std::string v = on ? "On" : "Off";
     if (cursor) p.rr(r.x + 48, cy + up, p.tw(v) + 16, 17, 8, p.ink), p.c.mark_cursor(r.x + 48, cy + up, p.tw(v) + 16, 17);
     p.t(v, r.x + 56, cy + 2 + up, cursor ? p.bg : p.soft);

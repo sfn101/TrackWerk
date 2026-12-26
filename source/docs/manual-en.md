@@ -2957,9 +2957,16 @@ Move a synth's own controls from a phrase or a table. `MCA`, `MCB` and `MCC` set
 - The DX7, the D500 and PADSYNTH read their settings when a note starts, so a command there is heard from the next note.
 - On an instrument that is not a synth they do nothing.
 
+### RK1, RK2, RK3, RK4 `XX` — Effects Rack
+
+Move the main knob of the effect in slot 1 to 4 of the instrument's rack (see **The effects rack** under Studio), from
+`00` to `FF`: a distortion's drive, a filter's cutoff, a delay's feedback, a reverb's mix. They work on synths, samples
+and SoundFonts. The value belongs to the track: it stays until the next `RK`, another instrument on the track, or Stop.
+On an empty slot they do nothing.
+
 ### SLE `XX` — Synth Glide
 
-Makes the synth commands on this row, and on the rows after it, glide to their value over `XX` ticks (`0C` is one
+Makes the synth and rack commands on this row, and on the rows after it, glide to their value over `XX` ticks (`0C` is one
 step) instead of jumping. `SLE 00` goes back to jumping. Stop clears it.
 
 ### Moving a synth from a phrase
@@ -4399,11 +4406,18 @@ Studio is where sounds are made and shaped: synths, effects, the master stage, P
 
 **Synth page in the new look.** In every look but the earlier one, the page has two views with the same settings.
 
-- **Simple** (it opens here): the three macros large, and under them FILTER, AMP (with its envelope) and XY PAD. At the
+- **Simple** (it opens here): the three macros large, and under them FILTER, AMP (with its envelope), RACK and XY PAD. At the
   foot are the slot, the engine of a multi-engine synth, APPLY / LIVE, A/B and the output level. A small tab at the right
   names the next page of large settings.
 - **Advanced** (**A** on `ADVANCED >`): one tab for each group of the synth's settings, with their waves and curves above.
   The other Studio sections are out of reach until you go back.
+- **The effects rack** (**RACK**): four effects in a row after the instrument's own sound, saved with it in the song and in
+  its `.pti`. Each line is a slot: the effect, on or off, the mix with the dry sound, and the effect's main knob.
+  **A + D-pad** changes a value, **A + B** on the effect empties the slot, **A** on a slot opens all its knobs, and there
+  **PLACE** moves the effect to another slot. The effects are DISTORTION, FILTER, EQ, COMPRESSOR, CHORUS, FLANGER, PHASER,
+  RING / SHIFT, DELAY and REVERB. Each track that plays the instrument has its own echoes and tails.
+- **Samples and SoundFonts** have the rack too: open Studio on their slot and it is the page you see. For a granular sample
+  it is the page after its own (**R + Left / Right**). Choosing a synth on **MODEL** starts a synth for that slot.
 - An FM synth's operators are one tab, **OPS**: choose one, and its settings fill the page in its colour. **A** on an
   operator's name turns it off and on. The lines between the names show which operator changes the sound of which.
 - **DX7, YM2612, YM2151, OPL3 and OPLL** show the whole voice: **VOICE** (algorithm, feedback, pitch envelope), **OPS** and

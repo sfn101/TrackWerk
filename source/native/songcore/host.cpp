@@ -608,6 +608,7 @@ bool parse_instrument_preset_checked(const std::string& blob, InstrumentPreset& 
             if(k<0||k>=studio::kSynthExtMax||v<0||v>=studio::kExtUnset)return false;
         }
     }
+    if(values.contains("rack")&&!detail::valid_rack(values["rack"]))return false;
     if(values.contains("granular")&&!detail::valid_granular_object(values["granular"]))return false;
     if(values.contains("fmVoice")){
         studio::fm_sysex::PackedVoice voice{};
@@ -866,7 +867,7 @@ void SongcoreHost::finish_sample_preview(int id) {
     push_instrument_playback_params(*engine_, ins);
     // The push only reaches the instrument's own slot; a channel audition used the scratch slot.
     engine_->setInstrumentFrameWindow(SOURCE_PREVIEW_SLOT, -1, -1);
-    // The three the DRY preview switched off.
+    // The four the DRY preview switched off.
     push_instrument_mod_eq_sends(*engine_, ins, tempo_in_force(project_), engine_->getSampleRate());
 }
 

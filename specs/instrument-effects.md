@@ -28,9 +28,8 @@ in a way the rack can't stays.
 - **4 slots per instrument.** Each slot holds one of the 10 effects or is empty. Slots run in order 1 → 4.
 - Each slot has an on/off switch (bypass is bit-exact) and a **MIX** (dry/wet) beside the effect's own
   knobs.
-- Every knob is ready to be modulated (a stable parameter id and range), but nothing moves it yet. See
-  "Movement" below.
-- Saved in the instrument (`.pti`) when it moves into the app. In the Lab, saved with the Lab's settings or
+- `RK1`-`RK4` move the main knobs. See "Movement" below.
+- Saved in the instrument, in songs (`.twx`) and `.pti`. In the Lab, saved with the Lab's settings or
   instrument state, as the Lab already saves synth settings.
 
 ## The 10 effects
@@ -61,12 +60,14 @@ in a way the rack can't stays.
 Vibrato, tremolo/auto-pan, trance gate and auto-wah are modulation (an LFO or envelope moving pitch,
 volume, pan or the filter). They belong to the MODs (`specs/synth-envelopes-and-mods.md`), not to the rack.
 
-## Movement (later, at the move into the app)
+## Movement
 
-- **MODs:** every rack knob (MIX and the main knobs of all 4 slots) becomes a modulation target.
-- **Commands:** four phrase commands, `RK1`–`RK4`, one per slot. Each moves that slot's chosen knob, by
-  default the main one. Tables get them for free, since tables are made of commands. Their codes are in
-  `command-codes.md`.
+- **MODs: left out.** A MOD belongs to one note and is computed per voice. The rack belongs to the track: it
+  works on the sum of that track's notes and on tails that outlive them, so a rack knob has no single MOD value when
+  two notes sound, and none after the last one ends. It needs a track-level MOD first.
+- **Commands:** four phrase and table commands, `RK1`–`RK4` (`0x85`-`0x88`), one per slot. Each sets that slot's
+  main knob, `00`-`FF`; for REVERB that is MIX. The value belongs to the track: Stop, or another instrument
+  there, clears it. SLE glides it.
 - The Lab plays notes and MIDI files, not phrases, so neither is built in the Lab.
 
 ## In the Synth Lab (batch 13)
@@ -78,7 +79,29 @@ volume, pan or the filter). They belong to the MODs (`specs/synth-envelopes-and-
   stops processing, and with the rack empty every synth's dump is unchanged.
 - `--bench`: cost per effect.
 
+## In the app
+
+- **File:** `"rack"` in the instrument, `[[effect, on, mode, mix, k0, k1, k2, k3], ...]`. Missing = empty; a value out of
+  range is refused. No new song format number.
+- **Engine:** one rack per track, for synths, samples and SoundFonts, the same live and in a render. Every effect a
+  song uses is made on all tracks when the song loads, so notes never allocate *(default)*. When another instrument's
+  rack takes a track over, the old tails fade in 256 frames *(default)*.
+- **Studio, simple:** RACK is a lower tab between AMP and XY PAD. A line per slot: effect, on, MIX, main knob. REVERB, whose
+  main knob is MIX, shows DECAY there *(default)*.
+- **Studio, advanced:** a RACK tab before XY PAD, its four parts named by their effects *(default)*. The slot's
+  last setting, PLACE, swaps it with its neighbour *(default)*.
+- **Samples and SoundFonts:** Studio opens on their rack; choosing a model starts a synth draft as before *(default)*. A
+  granular sample has it as the page after its own.
+- **Changing the effect** starts it at its own default knobs *(default)*.
+- CLASSIC (the earlier themes) has no rack page; its racks still sound *(default)*.
+
+## Help
+
+- `studio_help.cpp`: SELECT on the rack, simple and one slot.
+- `fx_helper.h`: `RK1`-`RK4`. `help_text.h`: PHRASE and the table's FX column.
+- `docs/manual-en.md`: "RK1, RK2, RK3, RK4" and "The effects rack" under Studio.
+
 ## Out of scope
 
-- Phrase commands and MOD targets (the move into the app).
+- MOD targets (see "Movement").
 - Track inserts and the song's send effects.

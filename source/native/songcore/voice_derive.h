@@ -188,7 +188,16 @@ inline ModPushes derive_mod_pushes(const Instrument& ins, int tempo, int sampleR
     return out;
 }
 
-// What must reach the engine BEFORE a voice triggers: the modulation slots and the EQ/send routing.
+// Hosts without the effects rack (the checks' stand-in engines) skip it.
+template <typename Engine>
+auto push_instrument_rack(Engine& engine, int sampleId, const fxrack::Settings& rack, int)
+    -> decltype(engine.setInstrumentRack(sampleId, rack), void()) {
+    engine.setInstrumentRack(sampleId, rack);
+}
+template <typename Engine>
+void push_instrument_rack(Engine&, int, const fxrack::Settings&, long) {}
+
+// What must reach the engine BEFORE a voice triggers: the modulation slots, the rack and the EQ/send routing.
 template <typename Engine>
 void push_instrument_mod_eq_sends(Engine& engine, const Instrument& ins, int tempo, int sampleRate) {
     const ModPushes m = derive_mod_pushes(ins, tempo, sampleRate);
@@ -202,6 +211,7 @@ void push_instrument_mod_eq_sends(Engine& engine, const Instrument& ins, int tem
     engine.setInstrumentEqSlot(ins.sampleId, ins.eqSlot);
     engine.setInstrumentSendLevels(ins.sampleId, ins.reverbSend, ins.delaySend);
     engine.setInstrumentNewNoteAction(ins.sampleId, ins.nna, ins.dup);
+    push_instrument_rack(engine, ins.sampleId, ins.rack, 0);
 }
 
 // The sample-playback window, loop, drive/crush/downsample and filter. SoundFont and sampler

@@ -19,6 +19,7 @@
 #include "ui/studio_navigation.h"
 #include "ui/studio_pages_dx.h"
 #include "ui/studio_sheet.h"
+#include "ui/studio_rack.h"
 #include "ui/studio_synth_picker.h"
 #include "ui/synth_commands.h"
 #include "ui/synth_visuals.h"
@@ -187,6 +188,7 @@ void big_plots(const AppState& s, const StudioLayout& at, std::vector<DxPlot>& o
 std::vector<DxPlot> plots_of(const AppState& s, const StudioLayout& at) {
     using studio::ControlRole;
     std::vector<DxPlot> out;
+    for (const StudioSpot& spot : at.spots) if (studio_rack_page(spot.page)) return {output_plot(s)};
     if (studio::big_synth(s.studioModel) && at.tab > 0) big_plots(s, at, out);
     const bool big = !out.empty();
     const int first = studio_synth_page_count(s) - 4;   // FILTER, AMP, ENV, XY PAD
@@ -257,6 +259,10 @@ static std::string brief(std::string v) {
 
 // The synth command that holds a setting now; 0 when none does.
 static int held_by(const AppState& s, int page, int k) {
+    if (studio_rack_page(page)) {
+        const int slot = page - kStudioRackPage;
+        return (s.studioRackHeld >> slot & 1u) && rack_row_main(studio_rack(s), slot, k) ? songcore::FX_RK1 + slot : 0;
+    }
     const int control = page == 0 ? k : page <= studio_synth_page_count(s) - 5 ? 3 + (page - 1) * 3 + k : -1;
     if (control < 0 || control >= int(s.studioHeldAt.size()) || !(s.studioHeld >> control & 1u)) return 0;
     return control < 3 ? songcore::FX_MCA + control : songcore::FX_P01 + control - 3;
@@ -282,10 +288,10 @@ bool draw_studio_dx(Canvas& c, const AppState& s) {
     if (ofPart) info.subtitle += (!model.empty() && model.back() == '+' ? " " : "  ") + ownParts[size_t(at.part)].name;
     if (advanced) info.page = std::to_string(at.tab + 1) + " / " + std::to_string(sheet.tabs.size());
     // What the Studio has to say, or the keys.
-    const char* missing = studio::folder_missing(s.studioModel);   // a data or ROM synth without its file
+    const char* missing = at.sample ? nullptr : studio::folder_missing(s.studioModel);   // a data or ROM synth without its file
     const std::string line = !s.studioMessage.empty() ? s.studioMessage : missing ? missing : "";
     const std::string keys = !advanced ? "R PAGE  B STUDIO TAB  L HEAR" : ofPart ? ownParts[size_t(at.part)].onControl >= 0 && s.studioRow == kStudioPartsRow ? "A ON/OFF  B PART  L HEAR  B BACK" : "R TAB  B PART  L HEAR  B BACK" : "R TAB  L HEAR  B BACK";
-    const char* chord = synth_chord_note(studio_synth_code(s), s.studioDraft.studioSynthParams);
+    const char* chord = at.sample ? nullptr : synth_chord_note(studio_synth_code(s), s.studioDraft.studioSynthParams);
     info.hints = !line.empty() ? line : chord && p.own_parts() ? std::string(chord) + "  " + keys : keys;
     p.studio_frame(c, l, "STUDIO " + hex2(s.currentInstrument), s.settings.navSongRelative ? track : -1, info, at, advanced);
 
@@ -306,28 +312,32 @@ bool draw_studio_dx(Canvas& c, const AppState& s) {
             float level = float(std::clamp(studio_synth_control_level(s, k, page), 0, 255)) / 255.f;
             const int command = held_by(s, page, k);
             if (command) {   // a phrase or table command holds it: its value, and a dot
-                const int byte = s.studioHeldAt[size_t(page == 0 ? k : 3 + (page - 1) * 3 + k)], choices = synth_command_choices(s.studioModel, command);
-                value = brief(synth_command_value({s.studioModel, s.studioDraft.studioSynthParams}, command, byte));
+                const bool rack = studio_rack_page(page);
+                const int byte = rack ? s.studioRackHeldAt[size_t(page - kStudioRackPage)] : s.studioHeldAt[size_t(page == 0 ? k : 3 + (page - 1) * 3 + k)], choices = rack ? 0 : synth_command_choices(s.studioModel, command);
+                value = brief(synth_command_value({s.studioModel, s.studioDraft.studioSynthParams, studio_rack(s)}, command, byte));
                 level = choices > 1 ? float(std::min(byte, choices - 1)) / float(choices - 1) : float(byte) / 255.f;
             }
             const bool colour = it && it->part >= 0;
             const DxLook& look = colour ? inPart : l;
             const int ink = colour ? 0 : tint;
-            if (spot.kind == StudioSpotKind::MACRO) p.macro(c, look, label, value, r, level, here, ink);
+            if (!advanced && !at.sample && studio_rack_page(page) && k < 2)   // the slot's effect and its switch are names, not knobs
+                p.field(c, l, k == 0 ? std::to_string(page - kStudioRackPage + 1) : "", value, r.x, r.y, r.w, r.h, here, tint);
+            else if (spot.kind == StudioSpotKind::MACRO) p.macro(c, look, label, value, r, level, here, ink);
             else if (spot.kind == StudioSpotKind::CONTROL) p.control(c, look, label, value, r.x, r.y, r.w, level, here, ink);
             else {
                 const int own = studio_synth_big_control(s, k, page);
-                const bool toggle = own >= 0 ? value == "On" || value == "Off" : page >= 1 && page <= extra && studio::synth_control_kind(s.studioModel, (page - 1) * 3 + k) == studio::ControlKind::SWITCH;
+                const bool toggle = own >= 0 || (studio_rack_page(page) && k == 1) ? value == "On" || value == "Off" : page >= 1 && page <= extra && studio::synth_control_kind(s.studioModel, (page - 1) * 3 + k) == studio::ControlKind::SWITCH;
                 p.knob(c, look, label, value, r, level, toggle ? level >= .5f : -1, here, ink);
             }
-            if (command) p.held_dot(c, look, r, here, ink);
+            // A slim row's value ends at its right edge: the dot goes before the name.
+            if (command) p.held_dot(c, look, spot.kind == StudioSpotKind::CONTROL ? Rect{r.x, r.y, 0, r.h} : r, here, ink);
         } else if (spot.kind == StudioSpotKind::TABS) {
             if (spot.row == kStudioPartsRow && advanced) {
                 std::vector<DxPart> parts;
                 for (size_t n = 0; n < ownParts.size(); ++n)
                     parts.push_back({ownParts[n].name, ownParts[n].on, ownParts[n].feeds, part_ink(l, int(n), int(ownParts.size())), ownParts[n].pair});
                 p.part_row(c, l, parts, at.part, at.parts, here);
-            } else if (spot.row == kStudioPartsRow) p.tabs(c, l, {"Filter", "Amp", "XY pad"}, at.low, r.x, r.y, r.w, here, tint);
+            } else if (spot.row == kStudioPartsRow) p.tabs(c, l, {"Filter", "Amp", "Rack", "XY pad"}, at.low, r.x, r.y, r.w, here, tint);
             else if (advanced) p.tabs(c, l, sheet.tabs, at.tab, r.x, r.y, r.w, here, tint);
             else {
                 std::vector<std::string> names;
@@ -349,7 +359,7 @@ bool draw_studio_dx(Canvas& c, const AppState& s) {
 
     Rect pad;
     if (studio_pad_rect(s, pad)) draw_pad(c, s, l, pad, tint);
-    else if (!advanced) {
+    else if (!advanced && at.plot.h > 0) {
         DxPlot shape = at.low == 0 ? instrument_filter(s) : instrument_envelope(s);
         shape.name.clear();   // the tab above says it
         p.plot(c, l, shape, at.plot, tint);
@@ -374,8 +384,8 @@ bool draw_studio_dx(Canvas& c, const AppState& s) {
             return nth > 1 ? own + " " + std::to_string(nth) : own;
         };
         const Rect& h = at.head;
-        const int right = extra > 0 ? p.next_tab(c, l, name((at.top + 1) % (extra + 1)), h.x + h.w, h.y, tint) - l.px(12) : h.x + h.w;
-        p.section(c, l, name(at.top), h.x, h.y + l.px(5), right - h.x, tint);
+        const int right = extra > 0 && !at.sample ? p.next_tab(c, l, name((at.top + 1) % (extra + 1)), h.x + h.w, h.y, tint) - l.px(12) : h.x + h.w;
+        p.section(c, l, at.sample ? "Rack" : name(at.top), h.x, h.y + l.px(5), right - h.x, tint);
         const Rect& last = at.spots.back().r;
         const int x = at.out.w ? at.out.x : last.x + last.w + l.px(16), end = at.out.w ? at.out.x + at.out.w : DESIGN_W - (l.lit ? 18 : l.px(24)), y = last.y + l.px(6);
         if (end - x > l.px(70)) {

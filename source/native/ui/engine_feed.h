@@ -15,6 +15,7 @@
 #include "ui/modules/oscilloscope.h"
 #include "ui/studio.h"
 #include "ui/studio_sheet.h"
+#include "ui/studio_rack.h"
 
 namespace pt::ui {
 
@@ -188,9 +189,17 @@ private:
     // The knobs phrase and table commands hold on the Studio's synth, only while the Studio shows it.
     void poll_studio_moves(AudioEngine& engine, AppState& state) {
         static_assert(kSynthMoveControls == 19, "AppState::studioHeldAt holds one per control");
-        state.studioHeld = 0;
-        if (!state.isPlaying || !studio_sheet_active(state) || !studio_synth_live(state)) return;
+        state.studioHeld = state.studioRackHeld = 0;
+        const bool synth = studio_synth_live(state);
+        if (!state.isPlaying || !studio_sheet_active(state) || (!synth && !studio_sample_view(state))) return;
         const int id = state.project->instruments[static_cast<size_t>(state.currentInstrument)].sampleId;
+        for (int t = 0; t < 8 && !state.studioRackHeld; ++t) {
+            const auto rack = engine.rackMovesState(t);
+            if (rack.instr != id) continue;
+            state.studioRackHeld   = rack.moved;
+            state.studioRackHeldAt = rack.moves;
+        }
+        if (!synth) return;
         for (int t = 0; t < 8 && !state.studioHeld; ++t) {
             const auto voice = engine.studioVoiceState(t);
             if (!voice.active || voice.sampleId != id) continue;

@@ -30,7 +30,7 @@ struct EffectInfo {
     std::array<const char*, 9> modes;   // nullptr ends the list
     std::array<KnobInfo, kKnobs> knobs;   // name nullptr = none
     int mix;     // MIX's starting value
-    int main;    // the knob FX1-FX4 move: an index, -1 = MIX
+    int main;    // the knob RK1-RK4 move: an index, -1 = MIX
 };
 const EffectInfo kInfo[EFFECT_COUNT] = {
     {"EMPTY", {}, {}, 255, -1},
@@ -393,6 +393,14 @@ const char* knob_name(int e, int mode, int k) {
 }
 int knob_max(int e, int k) { return e == DELAY && k == 3 ? kDelaySyncCount : 255; }
 int main_knob(int e) { return info(e).main; }
+int main_value(const SlotSettings& s) {
+    const int k = main_knob(s.effect);
+    return k < 0 ? s.mix : s.knob[static_cast<size_t>(k)];
+}
+void set_main(SlotSettings& s, int byte) {
+    const int k = main_knob(s.effect);
+    (k < 0 ? s.mix : s.knob[static_cast<size_t>(k)]) = byte;
+}
 
 std::string knob_text(int e, int mode, int k, int v) {
     char s[32];
@@ -445,7 +453,7 @@ struct Rack::Slot {
     // exists before the audio thread can see it.
     std::atomic<int> effect{NONE}, on{1}, mode{0}, mix{255};
     std::array<std::atomic<int>, kKnobs> knob{};
-    std::array<std::unique_ptr<Unit>, EFFECT_COUNT> unit;   // made by set() on the UI thread, never freed while the rack lives
+    std::array<std::unique_ptr<Unit>, EFFECT_COUNT> unit;   // made by prepare() on the UI thread, never freed while the rack lives
     // Audio thread only.
     int running = NONE;   // the effect whose state is live; another (or off) restarts it
     float sr = 0, lastMix = -1;
@@ -458,12 +466,19 @@ struct Rack::Slot {
 Rack::Rack() { for (auto& s : slot_) s = std::make_unique<Slot>(); }
 Rack::~Rack() = default;
 
-void Rack::set(const Settings& settings) {
+void Rack::prepare(const Settings& settings) {
+    for (int pos = 0; pos < kSlots; ++pos) {
+        const int e = std::clamp(settings[static_cast<size_t>(pos)].effect, 0, EFFECT_COUNT - 1);
+        std::unique_ptr<Unit>& u = slot_[static_cast<size_t>(physical(pos))]->unit[static_cast<size_t>(e)];
+        if (e != NONE && !u) u = make_unit(e);
+    }
+}
+
+void Rack::apply(const Settings& settings) {
     bool any = false;
     for (int pos = 0; pos < kSlots; ++pos) {
         const SlotSettings s = clamped(settings[static_cast<size_t>(pos)]);
         Slot& d = *slot_[static_cast<size_t>(physical(pos))];
-        if (s.effect != NONE && !d.unit[static_cast<size_t>(s.effect)]) d.unit[static_cast<size_t>(s.effect)] = make_unit(s.effect);
         d.mode.store(s.mode, std::memory_order_relaxed);
         d.mix.store(s.mix, std::memory_order_relaxed);
         for (int k = 0; k < kKnobs; ++k) d.knob[static_cast<size_t>(k)].store(s.knob[static_cast<size_t>(k)], std::memory_order_relaxed);
@@ -473,6 +488,8 @@ void Rack::set(const Settings& settings) {
     }
     active_.store(any, std::memory_order_release);
 }
+
+void Rack::restart() { for (auto& s : slot_) s->running = NONE; }
 
 void Rack::move(int from, int to) {
     if (from < 0 || to < 0 || from >= kSlots || to >= kSlots || from == to) return;

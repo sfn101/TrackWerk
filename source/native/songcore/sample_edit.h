@@ -177,10 +177,11 @@ void preview_instrument_dry(Engine& engine, const Instrument& ins, int slotId, f
     engine.scheduleKill(engine.getCurrentFrame(), Engine::PREVIEW_LANE);   // the previous audition
     engine.requestResume();
 
-    // DRY: the three the audition must not wear.
+    // DRY: the four the audition must not wear.
     engine.clearInstrumentModulation(slotId);
     engine.setInstrumentEqSlot(slotId, -1);          // −1 = the engine's own bypass
     engine.setInstrumentSendLevels(slotId, 0, 0);
+    push_instrument_rack(engine, slotId, {}, 0);
 
     engine.scheduleNote(engine.getCurrentFrame() + 100, slotId, Engine::PREVIEW_LANE,
                         /*frequency=*/targetFreq, /*baseFrequency=*/baseFreq, /*volume=*/1.0f,

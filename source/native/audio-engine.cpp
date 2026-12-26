@@ -314,6 +314,7 @@ songcore::Program AudioEngine::programView(int id) const {
 // Audio thread, once per block.
 void AudioEngine::syncInstrumentData() {
     studioSynthParams.sync();
+    instrumentRacks.sync();
     // Granular rows use independent atomic32 mailboxes, pulled only by sounding/triggered slots.
     instrumentParams.sync();
     instrumentModSlots.sync();
@@ -1005,6 +1006,7 @@ void AudioEngine::resetEffectState() {
     reverbSend.reset(sr);   // also reseeds the reverb's LCG
     delaySend.reset(sr);
     masterChain.reset(sr);
+    rackRestart.store(true, std::memory_order_release);
     resetStudioState();
     // Not replayed here: a render must depend on the project alone.
     LOGD("🎬 Effect chains reset to clean state");

@@ -418,7 +418,7 @@ float AudioEngine::mixTrackBuffer(V& v, int t, float* buf, const BlockMix& c, bo
     // and not a waveform cut mid-cycle. The fader is already in the buffer, which makes a SoundFont
     // send post-fader where the sampler's is pre-fader.
     // On a track with an effects rack only the stop ramp rides here; the mute comes after the rack (mixTrackRacks).
-    const bool racked = t >= 0 && t < 8 && c.rack[t];
+    const bool racked = this->racked(c, t, v.instrId);
     const bool open   = racked || (c.gateStart[t] == 1.0f && c.gateEnd[t] == 1.0f);
     const bool gated  = !open || v.stopFade.moving() || stopFadeDone;   // else every gate is 1: nothing to multiply
     for (int i = 0; gated && i < c.numFrames; i++) {
@@ -518,6 +518,7 @@ void AudioEngine::processAudioBlock(float* output, int numFrames, int channelCou
     clearBlockScratch(b);
     takeQueuedWork(b);
     dispatchEvents(b);
+    chooseTrackRacks(b);
     mixSamplerVoices(b);
     mixSoundfontVoices(b);
     mixTrackRacks(b);
@@ -621,13 +622,6 @@ void AudioEngine::clearBlockScratch(BlockMix& b) {
         }
     }
 
-    // The tracks' effects racks: only an active one takes the track's sound (an empty rack changes nothing).
-    for (int t = 0; t < 8; t++) {
-        fxrack::Rack* r = trackRacks[t].load(std::memory_order_acquire);
-        b.rack[t] = r && r->active() ? r : nullptr;
-        if (b.rack[t]) memset(rackBus[t], 0, 2 * frameBytes);
-    }
-
     // One instrument's spectrum, only while the EQ screen is monitoring it.
     b.monitoredInstrId = instrSpectrumInstrId.load(std::memory_order_relaxed);
     if (b.monitoredInstrId >= 0) memset(instrSpectrumTempL, 0, frameBytes);
@@ -700,7 +694,8 @@ void AudioEngine::dispatchEvents(BlockMix& b) {
             return;
         }
         if (note.trackId >= 0 && note.trackId < LANE_VOICES)   // the preview lane starts afresh each time
-            trackMoves[note.trackId].strike(note.sampleId, note.targetFrame, note.trackId == LANE_VOICES - 1);
+            for (SynthMoves* m : {trackMoves, rackMoves})
+                m[note.trackId].strike(note.sampleId, note.targetFrame, note.trackId == LANE_VOICES - 1);
         if (note.isSoundfont) {
             resetGranularTrack(note.trackId, frame);
             triggerSoundfontNote(note, frame, currentFrame, b.sampleRate);
@@ -1059,7 +1054,7 @@ void AudioEngine::renderVoiceList(const int* list) {
 AudioEngine::VoiceTarget AudioEngine::sharedTarget(const Voice& voice, const BlockMix& b) {
     const int t = voice.trackId;
     const bool scoped = t >= 0 && t < TRACK_WAVEFORM_COUNT, metered = t >= 0 && t < 8;
-    const bool racked = t >= 0 && t < 8 && b.rack[t];
+    const bool racked = this->racked(b, t, voice.instrId);
     return {racked ? rackBus[t] : b.output, revSendBufL, revSendBufR, dlySendBufL, dlySendBufR,
             scoped ? trackWaveAccumL[t] : nullptr, scoped ? trackWaveAccumR[t] : nullptr, instrSpectrumTempL,
             metered ? &framePeaksPerTrackL[t] : nullptr, metered ? &framePeaksPerTrackR[t] : nullptr,
@@ -1125,8 +1120,8 @@ bool AudioEngine::mixSamplerVoicesOnHelpers(BlockMix& b) {
         const Voice& voice = voices[v];
         VoicePrivate& p = voicePrivate[v];
         const int t = voice.trackId;
-        p.toOutput  = stemsMode == 0 || t == stemsMode - 1;
-        const bool racked = t >= 0 && t < 8 && b.rack[t];   // the rack's stage does sends, scopes and meters
+        const bool racked = this->racked(b, t, voice.instrId);   // the rack's stage does sends, scopes and meters
+        p.toOutput  = racked || stemsMode == 0 || t == stemsMode - 1;
         p.toSends   = !racked && (stemsMode == 0 || stemsMode >= 9);
         p.scoped    = !racked && b.octaWanted && t >= 0 && t < TRACK_WAVEFORM_COUNT;
         p.monitored = b.monitoredInstrId >= 0 && voice.instrId == b.monitoredInstrId;
@@ -1157,7 +1152,7 @@ bool AudioEngine::mixSamplerVoicesOnHelpers(BlockMix& b) {
         const int v = order[k];
         const VoicePrivate& p = voicePrivate[v];
         const int t = voices[v].trackId;
-        float* const dst = t >= 0 && t < 8 && b.rack[t] ? rackBus[t] : b.output;
+        float* const dst = racked(b, t, voices[v].instrId) ? rackBus[t] : b.output;
         if (p.toOutput) for (int i = 0; i < 2 * n; ++i) dst[i] += p.output[i];
         if (p.toSends) for (int i = 0; i < n; ++i) {
             revSendBufL[i] += p.revL[i]; revSendBufR[i] += p.revR[i];
@@ -1486,13 +1481,13 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
 
     // On a track with an effects rack the voice stops after the pan: the rack's stage adds the fader, the mute, the
     // sends, the meters and the scopes to what the rack gives back (mixTrackRacks).
-    const bool   racked     = trackId >= 0 && trackId < 8 && b.rack[trackId];
+    const bool   racked     = this->racked(b, trackId, voice.instrId);
     const bool   toSends    = !racked && (stemsMode == 0 || stemsMode >= 9);
     Ramp&        revLevel   = voice.reverbSend;
     Ramp&        dlyLevel   = voice.delaySend;
     const bool   toReverb   = toSends && revLevel.audible();
     const bool   toDelay    = toSends && dlyLevel.audible();
-    const bool   toOutput   = stemsMode == 0 || trackId == stemsMode - 1;
+    const bool   toOutput   = racked || stemsMode == 0 || trackId == stemsMode - 1;
     float* const revL = tgt.revL; float* const revR = tgt.revR;
     float* const dlyL = tgt.dlyL; float* const dlyR = tgt.dlyR;
 
@@ -1900,7 +1895,9 @@ void AudioEngine::renderSoundfontPiece(SoundfontVoice& sv, int t, tsf* h, const 
         sv.startDelayFrames = 0;
     }
     // The note sounding here keeps the fader it had when a VTR on the next note's step moved it.
-    const bool  racked     = t < 8 && b.rack[t];   // the fader comes after the rack (mixTrackRacks)
+    // shortcut: a racked note cut by a SoundFont without a rack ends dry, for a block at most; to mend it, route the
+    // cut note apart from the new one.
+    const bool  racked     = this->racked(b, t, sv.instrId);   // the fader comes after the rack (mixTrackRacks)
     const float faderStart = racked ? 1.0f : sv.faderHeld ? sv.faderHeldStart : b.trackVolStart[t];
     const float faderEnd   = racked ? 1.0f : sv.faderHeld ? sv.faderHeldEnd   : b.trackVolEnd[t];
     if (!sv.hasArmedNote) {
@@ -1959,56 +1956,6 @@ void AudioEngine::renderSoundfontPiece(SoundfontVoice& sv, int t, tsf* h, const 
         }
     }
     sv.volGain = sv.volGainTo;
-}
-
-// The tracks' effects racks (specs/instrument-effects.md): each active rack runs on what its track's voices left after
-// their pan, then the track's mute gate, the sends (tapped above the fader, as a sampler voice's are), the fader, the
-// output, the meters and the scopes, as a voice on a track without a rack does them.
-// shortcut: one send level per track, the sounding voice's (the newest note's instrument); per-voice send levels
-// would need a bus per send, if two instruments ever share a racked track with different sends.
-void AudioEngine::mixTrackRacks(const BlockMix& b) {
-    const int n = b.numFrames;
-    for (int t = 0; t < 8; t++) {
-        if (!b.rack[t]) continue;
-        float* const bus = rackBus[t];
-        b.rack[t]->process(bus, n, b.sampleRate);
-        if (sfVoices[t].isActive) {
-            rackRevLevel[t] = sfVoices[t].reverbSend.goal;
-            rackDlyLevel[t] = sfVoices[t].delaySend.goal;
-        } else {
-            for (int v = 0; v < MAX_VOICES; v++)
-                if (voices[v].isActive && !voices[v].isTail && !voices[v].isFadingOut && voices[v].trackId == t) {
-                    rackRevLevel[t] = voices[v].reverbSend.goal;
-                    rackDlyLevel[t] = voices[v].delaySend.goal;
-                }
-        }
-        const bool toSends  = stemsMode == 0 || stemsMode >= 9;
-        const bool toOutput = stemsMode == 0 || t == stemsMode - 1;
-        const float rev = toSends ? rackRevLevel[t] : 0.0f, dly = toSends ? rackDlyLevel[t] : 0.0f;
-        float peakL = 0.0f, peakR = 0.0f;
-        for (int i = 0; i < n; i++) {
-            const float k    = (float)(i + 1) / (float)n;
-            const float gate = b.gateStart[t] + (b.gateEnd[t] - b.gateStart[t]) * k;
-            const float vol  = b.trackVolStart[t] + (b.trackVolEnd[t] - b.trackVolStart[t]) * k;
-            const float l = bus[i * 2] * gate, r = bus[i * 2 + 1] * gate;
-            if (rev > 0.0f) { revSendBufL[i] += l * rev; revSendBufR[i] += r * rev; }
-            if (dly > 0.0f) { dlySendBufL[i] += l * dly; dlySendBufR[i] += r * dly; }
-            const float outL = l * vol, outR = r * vol;
-            if (toOutput) {
-                b.output[i * 2]     += outL;
-                b.output[i * 2 + 1] += outR;
-            }
-            peakL = peak_hold(peakL, outL);
-            peakR = peak_hold(peakR, outR);
-            if (b.octaWanted) {
-                trackWaveAccumL[t][i] += outL;
-                trackWaveAccumR[t][i] += outR;
-            }
-        }
-        framePeaksPerTrackL[t] = fmaxf(framePeaksPerTrackL[t], peakL);
-        framePeaksPerTrackR[t] = fmaxf(framePeaksPerTrackR[t], peakR);
-        if (b.octaWanted && (peakL > 0.0f || peakR > 0.0f)) trackWasActive[t] = true;
-    }
 }
 
 // The intra-block frames above were for THIS block. A voice the block did not mix (the sample

@@ -17,7 +17,7 @@ enum Effect { NONE, DISTORTION, FILTER, EQ, COMPRESSOR, CHORUS, FLANGER, PHASER,
 inline constexpr int kSlots = 4, kKnobs = 4;
 
 // One slot as the user sets it. Knobs and MIX are 0..knob_max (255 but SYNC). Every knob has a stable id
-// (effect, index) and range, ready for MODs and the FX1-FX4 commands at the move into the app.
+// (effect, index) and range, ready for MODs and the RK1-RK4 commands.
 struct SlotSettings {
     int  effect = NONE;
     bool on = true;
@@ -38,7 +38,9 @@ const char*  mode_name(int effect, int mode);
 const char*  knob_name(int effect, int mode, int knob);
 int          knob_max(int effect, int knob);           // 255, or 12 for the delay's SYNC
 std::string  knob_text(int effect, int mode, int knob, int value);   // what the value means ("1.2 kHz", "1/8")
-int          main_knob(int effect);                    // what FX1-FX4 will move: a knob index, or -1 for MIX
+int          main_knob(int effect);                    // what RK1-RK4 move: a knob index, or -1 for MIX
+int          main_value(const SlotSettings& s);        // the main knob's value, 0..255 (every main knob spans it)
+void         set_main(SlotSettings& s, int byte);
 SlotSettings default_slot(int effect);                 // the effect's starting values
 SlotSettings clamped(const SlotSettings& s);           // every field in range (settings files are untrusted)
 
@@ -50,7 +52,11 @@ public:
     Rack& operator=(const Rack&) = delete;
 
     // UI thread. `s` is by position (slot 1..4 as shown); move() keeps each effect's state with it.
-    void set(const Settings& s);
+    void set(const Settings& s) { prepare(s); apply(s); }
+    // set() in its two halves, for an owner that changes instruments on the audio thread: prepare() makes the
+    // effects `s` names (it allocates), then apply() switches to them from either thread.
+    void prepare(const Settings& s);
+    void apply(const Settings& s);
     void move(int from, int to);
     void set_tempo(float bpm);
     // Any slot holding an effect that is on. Empty or all off: the engine leaves the track's sound as it was.
@@ -58,6 +64,7 @@ public:
 
     // Audio thread: interleaved stereo, in place.
     void process(float* lr, int frames, float sampleRate);
+    void restart();   // every effect starts from silence at the next process()
     // Test and bench helpers (not for the audio thread): is the slot at `position` sleeping (silent input and tail)?
     bool asleep(int position) const;
     // How many blocks the slot at `position` ran its effect (asleep and bypassed blocks don't count).

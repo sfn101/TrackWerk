@@ -221,6 +221,40 @@ inline Table parse_table(const json& j, int index) {
     return t;
 }
 
+// One slot of an instrument's rack: [effect, on, mode, mix, knob, knob, knob, knob], or fewer; what is missing stays at
+// the effect's default. The effect numbers are fxrack::Effect's, so that list only ever grows at its end. False, with
+// `out` holding what could be read, when anything is not a number in its range.
+inline bool read_rack_slot(const json& j, fxrack::SlotSettings& out) {
+    out = {};
+    if (!j.is_array() || j.empty() || j.size() > 4 + size_t(fxrack::kKnobs)) return false;
+    bool ok = true;
+    const auto read = [&](size_t k, int max, int def) {
+        if (k >= j.size()) return def;
+        const int v = j[k].is_number_integer() ? checked_int(j[k], -1) : -1;
+        if (v >= 0 && v <= max) return v;
+        ok = false;
+        return def;
+    };
+    out = fxrack::default_slot(read(0, fxrack::EFFECT_COUNT - 1, fxrack::NONE));
+    out.on   = read(1, 1, 1) != 0;
+    out.mode = read(2, std::max(0, fxrack::mode_count(out.effect) - 1), out.mode);
+    out.mix  = read(3, 255, out.mix);
+    for (int k = 0; k < fxrack::kKnobs; ++k)
+        out.knob[size_t(k)] = read(4 + size_t(k), fxrack::knob_max(out.effect, k), out.knob[size_t(k)]);
+    return ok;
+}
+inline bool valid_rack(const json& j) {
+    if (!j.is_array() || j.size() > size_t(fxrack::kSlots)) return false;
+    fxrack::SlotSettings slot;
+    return std::all_of(j.begin(), j.end(), [&](const json& s) { return read_rack_slot(s, slot); });
+}
+inline fxrack::Settings parse_rack(const json& j) {
+    fxrack::Settings rack{};
+    if (j.is_array())
+        for (size_t k = 0; k < rack.size() && k < j.size(); ++k) read_rack_slot(j[k], rack[k]);
+    return rack;
+}
+
 inline ModSlot parse_mod_slot(const json& j) {
     ModSlot m;
     { auto it = j.find("type"); if (it != j.end() && it->is_string()) mod_type_from_name(it->get<std::string>(), m.type); }
@@ -364,6 +398,7 @@ inline Instrument parse_instrument(const json& j, int index) {
         i.lyric=it->get<std::string>();
         i.lyric=studio::sing::utf8_cut(i.lyric,120);
     }
+    if (const auto it = j.find("rack"); it != j.end()) i.rack = parse_rack(*it);
     i.tableId        = get_int(j, "tableId", i.tableId);
     i.tableTicRate   = get_int(j, "tableTicRate", i.tableTicRate);
     { auto it = j.find("modSlots");
@@ -1061,6 +1096,22 @@ inline void emit_instrument(JsonWriter& w, const Instrument& i) {
     if (i.fmVoice) w.field_string("fmVoice", studio::fm_sysex::to_hex(*i.fmVoice));
     if (!i.lyric.empty()) w.field_string("lyric", i.lyric);
     if(granular_has_settings(i)){w.key("granular");w.out+=granular_object(i).dump();}
+    {   // Up to the last slot that holds an effect; none, no field.
+        size_t n = i.rack.size();
+        while (n > 0 && i.rack[n - 1].effect == fxrack::NONE) --n;
+        if (n > 0) {
+            w.key("rack");
+            w.begin_array();
+            for (size_t k = 0; k < n; ++k) {
+                const fxrack::SlotSettings s = fxrack::clamped(i.rack[k]);
+                w.element();
+                w.begin_array();
+                for (int v : {s.effect, s.on ? 1 : 0, s.mode, s.mix, s.knob[0], s.knob[1], s.knob[2], s.knob[3]}) { w.element(); w.value_int(v); }
+                w.end_array();
+            }
+            w.end_array();
+        }
+    }
     if (i.tableId != -1)    w.field_int("tableId", i.tableId);
     if (i.tableTicRate != 0x06) w.field_int("tableTicRate", i.tableTicRate);
     w.key("modSlots");

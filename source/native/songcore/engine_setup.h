@@ -601,6 +601,7 @@ int preview_sample_file(Engine& engine, const std::string& path) {
     engine.requestResume();
     const float deviceRate = static_cast<float>(engine.getSampleRate());
     const float baseFreq   = C4_HZ * (deviceRate / static_cast<float>(fileRate));
+    push_instrument_rack(engine, PREVIEW_SAMPLE_SLOT, {}, 0);   // Studio's draft may have left one
 
     engine.scheduleNote(engine.getCurrentFrame() + 100, PREVIEW_SAMPLE_SLOT, Engine::PREVIEW_LANE,
                         /*frequency=*/C4_HZ, /*baseFrequency=*/baseFreq, /*volume=*/1.0f,

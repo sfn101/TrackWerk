@@ -23,13 +23,13 @@
 #include "soundfont-trim.h"
 #include "effects/send-chain.h"
 #include "effects/master-chain.h"
+#include "effects/instrument-rack.h"
 
 // One SoundFont voice per song track (0-7) plus the preview lane (8). Defined in audio-engine.cpp.
 static const int SF_VOICE_COUNT = 9;
 // ...then the tails: a SoundFont note left ringing moves to a voice, and a MIDI channel, of its own.
 static const int SF_ALL_VOICES = SF_VOICE_COUNT + MAX_TAILS + 4;
 
-namespace fxrack { class Rack; }   // effects/instrument-rack.h
 extern SoundfontVoice sfVoices[SF_ALL_VOICES];
 
 // ⚠️ A SoundFont has no size limit. What bounds a load is a check against the device's free memory
@@ -121,6 +121,9 @@ public:
     // (specs/instrument-effects.md); nullptr = none. The caller owns it: to free one, detach it, then
     // waitForAudioBlockBoundary(). A rack with no effect on leaves the track exactly as without one.
     void setTrackRack(int t, fxrack::Rack* rack) { if (t >= 0 && t < 8) trackRacks[t].store(rack, std::memory_order_release); }
+    // The rack an instrument carries, played by one rack per track (engine-rack.cpp). Not on the audio thread: it makes
+    // the effects the slots name. setTrackRack's, while it is active, plays instead.
+    void setInstrumentRack(int sampleId, const fxrack::Settings& slots);
     void setStudioControl(int key,int value) { if(key>=0&&key<studio::COUNT) studioRack.control[key].store(std::clamp(value,0,255)); }
     AudioEngine();
     ~AudioEngine();
@@ -256,6 +259,9 @@ public:
     };
     // A published audio-thread snapshot, useful for the live editor's sounding-note feedback.
     StudioVoiceState studioVoiceState(int track);
+    // What RK1-RK4 hold on a track's rack: the instrument it plays, a bit per slot and the byte now.
+    struct RackMovesState { int instr = -1; uint32_t moved = 0; std::array<uint8_t, fxrack::kSlots> moves{}; };
+    RackMovesState rackMovesState(int track) { return track >= 0 && track < SONG_SAMPLE_VOICES ? voiceView().racks[track] : RackMovesState{}; }
 
     // Each track's sounding note as octave*12+pitch, or -1. Reads both voice pools.
     void getTrackActiveNotes(int* out, int trackCount);
@@ -735,13 +741,15 @@ public:
         float   masterVolStart, masterVolEnd;
         int     previewTrack;         // the track the preview lane borrows its fader from, or -1
         bool    previewBorrows;
-        fxrack::Rack* rack[8];        // the tracks' effects racks in use this block (active ones), else nullptr
+        fxrack::Rack* rack[LANE_VOICES];   // the effects racks in use this block, else nullptr
+        bool    rackAll[LANE_VOICES];      // it is setTrackRack's: every voice of the track goes through it
     };
     // processAudioBlock's stages, in call order (engine-mix.cpp).
     void walkMixerRamps(BlockMix& b);
     void clearBlockScratch(BlockMix& b);
     void takeQueuedWork(BlockMix& b);
     void dispatchEvents(BlockMix& b);
+    void chooseTrackRacks(BlockMix& b);
     void applyParamUpdate(const ScheduledParamUpdate& upd, BlockMix& b);
     void applyKill(const ScheduledKill& kill, int frame);
     void mixSamplerVoices(BlockMix& b);
@@ -943,12 +951,16 @@ private:
 
     // The synth commands (synth-moves.h). Audio thread. The track's go to each note it starts; a note plays its own copy.
     SynthMoves trackMoves[LANE_VOICES], voiceMoves[MAX_VOICES];
+    SynthMoves rackMoves[LANE_VOICES];   // RK1-RK4's, one control per slot: the rack is the track's, not a note's
     int synthMoveRate = SAMPLE_RATE;   // this block's
     int   synthMoveByte(const SynthMoves& m, int control, int64_t frame) const;
     float synthOwnByte(const SynthMoves& m, int control) const;
     void  synthCommand(SynthMoves& m, int command, int byte, int64_t frame, bool fromTable);
     void  synthTrackCommand(int track, int command, int byte, int64_t frame);
     void  synthTableCommand(const Voice& voice, int command, int byte, int64_t frame);
+    void  synthTableCommand(const SoundfontVoice& voice, int command, int byte, int64_t frame);
+    void  rackCommand(int track, int command, int byte, int64_t frame);
+    int   rackMoveByte(const SynthMoves& m, int slot, int64_t frame) const;
     bool  tableMovesSynth(const Voice& voice) const;
     void  clearSynthMoves();
     // The slot's parameters with the note's moves on top; `moved` is the caller's storage for them.
@@ -996,6 +1008,7 @@ private:
             int  instrId = -1, tableId = -1, note = -1;
             int  lanes[TABLE_LANES] = {-1, -1, -1};
         } sf[SF_VOICE_COUNT];
+        RackMovesState racks[SONG_SAMPLE_VOICES];
         struct Bookmark {
             int tableId = -1;
             int lanes[TABLE_LANES] = {-1, -1, -1};
@@ -1451,8 +1464,26 @@ private:
     // The effects racks (setTrackRack) and what their tracks' voices sum into ahead of them: after the pan, before
     // the fader, the mute and the sends, which mixTrackRacks applies to the rack's output.
     std::atomic<fxrack::Rack*> trackRacks[8] = {};
-    float rackBus[8][PROCESS_SUBBLOCK * 2];
-    float rackRevLevel[8] = {}, rackDlyLevel[8] = {};   // the track's last-heard send levels
+    struct InstrumentRack { fxrack::Settings slots{}; bool active = false; };
+    StagedTable<InstrumentRack, 256> instrumentRacks;
+    // One rack per track and one for the preview lane; `owner` is the instrument whose settings it plays. The last
+    // racked note's: a note without a rack plays past it while its tail rings out.
+    struct RackLane {
+        fxrack::Rack rack;
+        int   owner = -1, next = -1;              // `next` takes over at the note's own frame
+        int   held[fxrack::kSlots] = {-1, -1, -1, -1};   // what a command holds each main knob at, -1 = nothing
+        float lastL = 0, lastR = 0, fixL = 0, fixR = 0;  // the output's last frame, and the step a takeover made
+        int   fixLeft = 0;
+    };
+    RackLane rackLanes[LANE_VOICES];
+    std::atomic<bool> rackRestart{false};
+    bool racked(const BlockMix& b, int t, int instr) const {
+        return t >= 0 && t < LANE_VOICES && b.rack[t] &&
+               (b.rackAll[t] || (instr >= 0 && instr < 256 && instrumentRacks[instr].active));
+    }
+    void processLaneRack(int t, const BlockMix& b);
+    float rackBus[LANE_VOICES][PROCESS_SUBBLOCK * 2];
+    float rackRevLevel[LANE_VOICES] = {}, rackDlyLevel[LANE_VOICES] = {};   // the track's last-heard send levels
     float dlySendBufL[PROCESS_SUBBLOCK], dlySendBufR[PROCESS_SUBBLOCK];
     float revWetL[PROCESS_SUBBLOCK], revWetR[PROCESS_SUBBLOCK];
     float dlyWetL[PROCESS_SUBBLOCK], dlyWetR[PROCESS_SUBBLOCK];

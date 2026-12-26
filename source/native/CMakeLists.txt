@@ -243,6 +243,7 @@ set(ENGINE_CORE_SOURCES
         engine-tables.cpp
         engine-mix.cpp
         engine-tails.cpp
+        engine-rack.cpp          # the instruments' effects racks on the tracks
         engine-synth-moves.cpp   # the synth commands: MCA-MCC, SLE, P01-P16
         chord-preview.cpp   # the CHORD screen's own four-voice preview
         # Helper threads that render synth voices on spare cores (specs/synth-cores.md).
@@ -509,6 +510,7 @@ add_library(pt-ui STATIC
         ui/live_resample.cpp
         ui/studio_help.cpp
         ui/studio_synth.cpp
+        ui/studio_rack.cpp
         ui/synth_commands.cpp
         ui/sound_browser.cpp
         ui/fm_library.cpp
@@ -959,6 +961,9 @@ add_executable(ptextra-synths-check ../tests/studio/extra_synths.cpp)
  add_executable(ptsynth-commands-check ../tests/studio/synth_commands.cpp)
  target_link_libraries(ptsynth-commands-check PRIVATE pt-ui)
  target_include_directories(ptsynth-commands-check PRIVATE vendor/mutable)
+ add_executable(ptinstrument-rack-check ../tests/studio/instrument_rack.cpp)
+ target_link_libraries(ptinstrument-rack-check PRIVATE pt-ui)
+ target_include_directories(ptinstrument-rack-check PRIVATE vendor/mutable)
  # PRB: a phrase row that plays with a chance (songcore/effects.h), the same draw on every play-through.
  add_executable(ptstep-probability-check ../tests/studio/step_probability.cpp)
  target_link_libraries(ptstep-probability-check PRIVATE songcore)

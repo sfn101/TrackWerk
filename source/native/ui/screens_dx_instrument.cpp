@@ -126,9 +126,10 @@ void draw_instrument_dx(Canvas& c, const AppState& s, const DxLook& l, const The
             std::string value = cell == Cell::EQ ? (ins.eqSlot < 0 ? "--" : hex2(ins.eqSlot)) : instrument_cell_text(cell, g.ccSlot, is);
             if (cell == Cell::NAME || cell == Cell::PATCH) {   // the rest of the row, from the second column
                 p.control(c, l, dx_instrument_label(cell, g.ccSlot), "", x, y, w, -1.f, false, track);
-                const int cells = (right - x - cw - l.px(4)) / l.px(17);
+                const int room = right - x - cw - l.px(4), size = p.text_width(l, value, 18) > room ? 12 : 18;   // a long one in the small letters
+                const int cells = room / l.px(size == 18 ? 17 : 12);
                 value = cursor ? c.marquee(value, cells) : Canvas::clip_text(value, cells);
-                p.cell(c, l, value, x + cw, y + l.px(3), p.text_width(l, value, 18) + l.px(8), l.px(19), cursor ? CellState::CURSOR : CellState::NORMAL, track);
+                p.cell(c, l, value, x + cw, y + l.px(3), p.text_width(l, value, size) + l.px(8), l.px(19), cursor ? CellState::CURSOR : CellState::NORMAL, track);
                 continue;
             }
             p.control(c, l, dx_instrument_label(cell, g.ccSlot), value, x, y, w, dx_instrument_fraction(cell, g.ccSlot, ins), cursor, track);

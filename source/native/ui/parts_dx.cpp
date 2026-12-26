@@ -100,7 +100,7 @@ std::vector<std::string> dx_wrap(const ThemeParts& p, const DxLook& l, const std
 
 void dx_button(const Dx& d, const std::string& s, int x, int y, int w, int h, bool cursor, Argb fill) {
     if (d.p.own_parts()) { if (cursor) d.c.mark_focus(x, y, w, h); return d.p.button(d.c, d.l, dx_fit(d, s, w - 8), x, y, w, h, cursor, 0); }
-    if (cursor) d.c.fill_rect(x, y, w, h, fill), d.c.mark_focus(x, y, w, h);
+    if (cursor) d.c.fill_rect(x, y, w, h, fill), d.c.mark_cursor(x, y, w, h);
     else d.c.stroke_rect(x, y, w, h, d.l.label_ink());
     dx_label(d, s, x + 4, y, w - 8, h, cursor ? d.l.ink_on(fill) : d.ink(), 1);
 }
@@ -138,7 +138,7 @@ void dx_value(const Dx& d, const std::string& s, int x, int y, int w, bool curso
     if (cursor && d.p.own_parts()) { d.c.mark_focus(x - 6, y + 1, d.width(t) + 12, 20); return d.p.button(d.c, d.l, t, x - 6, y + 1, d.width(t) + 12, 20, true, track); }
     if (cursor) {
         d.c.fill_rect(x - 6, y + 1, d.width(t) + 12, 20, d.l.track(track));
-        d.c.mark_focus(x - 6, y + 1, d.width(t) + 12, 20);   // the First Beat card keeps clear of it
+        d.c.mark_cursor(x - 6, y + 1, d.width(t) + 12, 20);   // it glides, and the First Beat card keeps clear of it
     }
     d.text(t, x, y + 6, cursor ? d.l.ink_on(d.l.track(track)) : ink);
 }

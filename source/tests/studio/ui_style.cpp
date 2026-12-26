@@ -790,7 +790,7 @@ int main(int argc, char** argv) {
             }
     }
 
-    for (const int look : {3, 4, 5}) {   // POCKET, DESKTOP and TRANSIT move: the cursor and the playing row are on their way at 40 ms, there at 300 ms, and still with Motion OFF.
+    for (const int look : {0, 3, 4, 5}) {   // LINE, POCKET, DESKTOP and TRANSIT move: the cursor and the playing row are on their way at 40 ms, there at 300 ms, and still with Motion OFF.
         auto project = song;
         AppState s;
         s.project = &project;
@@ -812,7 +812,7 @@ int main(int argc, char** argv) {
             at(layout, *c, 1000, 2);
             at(layout, *c, 1100, 3);
             const auto moving = at(layout, *c, 1140, 3);
-            if (motion && argc > 2) write_bmp(std::filesystem::path(argv[2]) / (look == 3 ? "pocket-motion.bmp" : look == 4 ? "desktop-motion.bmp" : "transit-motion.bmp"), *c);
+            if (motion && argc > 2) write_bmp(std::filesystem::path(argv[2]) / (look == 0 ? "line-motion.bmp" : look == 3 ? "pocket-motion.bmp" : look == 4 ? "desktop-motion.bmp" : "transit-motion.bmp"), *c);
             const auto there = at(layout, *c, 1400, 3), settled = at(still, *c2, 1400, 3);
             check(there == settled, who + "the cursor and the playing row come to rest");
             check((moving != there) == (motion != 0), who + (motion ? "the cursor and the playing row move" : "nothing moves with Motion OFF"));

@@ -302,8 +302,9 @@ static StudioLayout shared_layout(const AppState& s, const DxLook& l) {
         std::vector<int> here;
         for (size_t i = 0; i < sheet.settings.size(); ++i)
             if (on_page(sheet, sheet.settings[i], out.tab, out.part)) here.push_back(int(i));
-        const int n = int(here.size()), gap = px(20);
+        const int n = int(here.size());
         const bool dense = n > 12;
+        const int gap = px(dense && l.kind == ThemeKind::LINE ? 14 : 20);   // LINE writes the names in full
         const int foot = px(dense ? 450 : 464);
         const int cols = dense ? 3 : std::min(4, std::max(n, 2)), rows = (n + cols - 1) / cols, pitch = px(dense ? 25 : 56);
         int top = std::max(y, foot - rows * pitch);
@@ -327,7 +328,7 @@ static StudioLayout shared_layout(const AppState& s, const DxLook& l) {
     const int big = studio_synth_control_count(s, out.top), gap = px(20), cw = (w + gap) / 3;
     for (int i = 0; i < big; ++i) spot(StudioSpotKind::MACRO, out.top, 3 + i, {x + i * cw, px(164), cw - gap, px(92)});
     spot(StudioSpotKind::TABS, -1, kStudioPartsRow, {x, px(277), w, px(22)});
-    const int col = w * 29 / 100;
+    const int col = w * (l.kind == ThemeKind::LINE && out.low == 1 ? 36 : 29) / 100;   // LINE's two columns need room for a whole name
     const auto list = [&](int page, int column, bool alone = false) {
         for (int i = 0; i < studio_synth_control_count(s, page); ++i)
             spot(StudioSpotKind::CONTROL, page, 3 + i, {x + column * col, px(305) + i * px(24), (alone ? 2 : 1) * col - px(14), px(21)});

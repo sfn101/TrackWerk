@@ -1,5 +1,6 @@
 // The new look's pickers held open over the tracker (effect, MIDI destination, instrument) and its quick help.
 #include <algorithm>
+#include <numeric>
 #include <sstream>
 
 #include "songcore/effects.h"
@@ -25,10 +26,11 @@ void line(const Dx& d, const std::string& s, int x, int y, int w, int h, bool cu
 }
 
 // A card whose top stays where the tallest group puts it, so the text does not move from group to group.
-Rect stack_card(const Dx& d, int w, int head, int rows, int maxRows, int& step, const std::string& title) {
+Rect stack_card(const Dx& d, int w, int head, int rows, int maxRows, int& step, const std::string& title, int more = 0) {
     step = std::min(22, (DESIGN_H - 24 - 58 - head) / std::max(1, maxRows));
     draw_modal_backdrop(d.c);
-    const Rect r{(DESIGN_W - w) / 2, (DESIGN_H - 58 - head - maxRows * step) / 2, w, 58 + head + rows * step};
+    const int tall = 58 + head + rows * step + more, y = (DESIGN_H - 58 - head - maxRows * step) / 2;
+    const Rect r{(DESIGN_W - w) / 2, more ? std::min(y, DESIGN_H - 4 - tall) : y, w, tall};
     d.p.dialog(d.c, d.l, r, title);
     return {r.x + 16, r.y + 42, w - 32, r.h - 58};
 }
@@ -42,8 +44,27 @@ void group_head(const Dx& d, const std::string& s, int x, int y, int w, int h, b
 void draw_fx(const Dx& d, const FxHelperState& s) {
     const FxGroup* group = s.open_group();
     if (!s.isOpen || !group) return;
+    const auto knob_text = [](const FxGroup& in, int i) {
+        const std::string& name = in.names[static_cast<size_t>(i)];
+        return songcore::effect_name(in.codes[static_cast<size_t>(i)]) + (name.empty() ? "" : " " + name);
+    };
+    const bool named = std::any_of(group->names.begin(), group->names.end(), [](const std::string& n) { return !n.empty(); });
+    const int cardW = d.l.kind == ThemeKind::LINE ? 632 : 600, cols = group->cols, listed = s.layout.count() + group->rows();
+    std::vector<int> wide(size_t(cols), (cardW - 32) / cols), extra(size_t(group->rows()), 0);
+    int more = 0;
+    if (named && d.l.kind == ThemeKind::LINE) {   // whole names: each column as wide as it needs, and a name still too long stands on two lines
+        std::fill(wide.begin(), wide.end(), 0);
+        for (int i = 0; i < group->size(); ++i) wide[size_t(i % cols)] = std::max(wide[size_t(i % cols)], d.width(knob_text(*group, i)) + 16);
+        int spare = cardW - 32 - std::accumulate(wide.begin(), wide.end(), 0);
+        for (; spare < 0; ++spare) --*std::max_element(wide.begin(), wide.end());
+        for (int& w : wide) w += spare / cols;
+        for (int i = 0; i < group->size(); ++i) {
+            int& e = extra[size_t(i / cols)];
+            if (!e && d.width(knob_text(*group, i)) > wide[size_t(i % cols)] - 16 && 58 + 80 + listed * 22 + more + 12 <= DESIGN_H - 8) e = 12, more += e;
+        }
+    }
     int step = 0;
-    const Rect r = stack_card(d, 600, 80, s.layout.count() + group->rows(), s.layout.total_rows(), step, fx_helper_title(s));
+    const Rect r = stack_card(d, cardW, 80, listed, s.layout.total_rows(), step, fx_helper_title(s), more);
     const std::vector<std::string> about = fx_description_lines(s);
     for (int i = 0; i < 4 && i < static_cast<int>(about.size()); ++i)
         d.text(dx_fit(d, about[static_cast<size_t>(i)], r.w), r.x, r.y + i * 18, i ? d.l.pal.label : d.l.pal.text);
@@ -54,14 +75,18 @@ void draw_fx(const Dx& d, const FxHelperState& s) {
         y += step;
         if (g != s.group) continue;
         const int cw = r.w / in.cols;
-        const bool named = std::any_of(in.names.begin(), in.names.end(), [](const std::string& n) { return !n.empty(); });
         for (int i = 0; i < in.size(); ++i) {
             const int row = i / in.cols, col = i % in.cols, code = in.codes[static_cast<size_t>(i)];
             if (named) {   // a synth's knobs, with its own names
-                const std::string& name = in.names[static_cast<size_t>(i)];
-                const std::string text = songcore::effect_name(code) + (name.empty() ? "" : " " + name);
-                line(d, dx_fit(d, text, cw - 16), r.x + col * cw, y + row * step, cw - 4, step - 2,
-                     s.cursorRow == row && s.cursorCol == col, code == songcore::FX_NONE, 0);
+                const bool here = s.cursorRow == row && s.cursorCol == col;
+                const int w = wide[size_t(col)], h = step - 2 + extra[size_t(row)], left = r.x + std::accumulate(wide.begin(), wide.begin() + col, 0);
+                const int top = y + row * step + std::accumulate(extra.begin(), extra.begin() + row, 0);
+                const std::string text = knob_text(in, i);
+                const auto two = extra[size_t(row)] && d.width(text) > w - 16 ? dx_wrap(d.p, d.l, text, w - 16) : std::vector<std::string>{};
+                line(d, two.empty() ? dx_fit(d, text, w - 16) : "", left, top, w - 4, h, here, code == songcore::FX_NONE, 0);
+                for (size_t k = 0; k < two.size() && k < 2; ++k)
+                    d.text(k == 1 && two.size() > 2 ? dx_fit(d, two[1] + " " + two[2], w - 16) : two[k], left + 6, top + 5 + int(k) * 12,
+                           here ? d.l.ink_on(d.p.bar_fill(d.l, d.l.track(0))) : d.l.pal.text);
                 continue;
             }
             if (d.l.kind == ThemeKind::DESKTOP) {   // the codes stand as they do in the phrase
@@ -73,7 +98,7 @@ void draw_fx(const Dx& d, const FxHelperState& s) {
             line(d, songcore::effect_name(code), r.x + col * cw, y + row * step, cw - 4, step - 2,
                  s.cursorRow == row && s.cursorCol == col, code == songcore::FX_NONE, 1);
         }
-        y += in.rows() * step;
+        y += in.rows() * step + more;
     }
 }
 

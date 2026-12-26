@@ -18,7 +18,7 @@ const TransitTheme& theme() { return static_cast<const TransitTheme&>(theme_part
 int origin(const DxLook& l) { return l.sideLeft ? 106 : 0; }
 
 namespace {
-bool big(const std::string& s) { return s.size() <= 3; }
+bool big(const std::string& s) { return s.size() <= 3 && s != "Off" && s != "OFF" && s != "On" && s != "ON"; }   // words: their letters fall apart in digit cells
 }
 
 void pill(const Pen& p, const Pill& k, int x, int y, int w, int h) {

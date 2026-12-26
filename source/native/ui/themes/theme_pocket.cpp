@@ -15,7 +15,7 @@ namespace {
 constexpr int BIG_FONT = 7;   // the block digits of the value at the top, and the shared code's own style
 
 // The value of a short setting stands in cells of 12 px, so digits do not dance; longer words are plain text.
-bool in_cells(const std::string& s) { return s != "%" && Canvas::glyph_count(s) <= 3; }   // "%" is wider than a cell
+bool in_cells(const std::string& s) { return s != "%" && s != "OFF" && s != "Off" && s != "ON" && s != "On" && Canvas::glyph_count(s) <= 3; }   // "%" is wider than a cell; on and off are words
 
 }  // namespace
 
@@ -724,6 +724,7 @@ void PocketTheme::part_row(Canvas& c, const DxLook& l, const std::vector<DxPart>
         if (here && cursor) d.rr(x - 3, y - 3, w + 6, h + 6, 7, d.ink), d.rr(x - 1, y - 1, w + 2, h + 2, 6, d.bg), c.mark_focus(x, y, w, h);
         d.rr(x, y, w, h, 5, d.ink);
         if (!here) d.rr(x + 1, y + 1, w - 2, h - 2, 4, part.on ? ink(i) : d.bg);
+        else d.rr(x + 2, y + 2, w - 4, h - 4, 3, d.bg), d.rr(x + 4, y + 4, w - 8, h - 8, 2, d.ink);   // a ring: with one ink for all, the fill says nothing
         if (here && cursor) show(c, l, say(part.name), part.on ? "ON" : "OFF");
         d.lc(d.fit(part.name + (part.on ? "" : " off"), w - 6), x, w, y + 4, here ? d.bg : part.on ? l.ink_on(ink(i)) : d.soft);
     }

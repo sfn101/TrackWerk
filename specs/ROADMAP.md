@@ -99,6 +99,7 @@ Ideas taken from comparing TrackWerk with the OZMA handheld groovebox (closed so
 
 ### Phrase commands: Done (2026-12-25, CI green; the user's hand test is still to come)
 
+- `MCA` `MCB` `MCC` `SLE` `P01`-`P16`: [synth-control-commands.md](synth-control-commands.md). **Built 2026-12-26, not hand-tested.** `RK1`-`RK4` wait for the effect rack.
 - `TPO` (tempo), `RNN` `RNS` `EUC` `REP` `RTO` `SPD` `GGR` `SNG` `VSL`, `EAT` `EDC` `ESU` `ERL`, `MRT` `MKL` `SEN` `SLP`, `M1A`-`M8A`: [tempo-command.md](tempo-command.md), [new-phrase-commands.md](new-phrase-commands.md). `M5A`-`M8A` do nothing until instruments have 8 modulators. The spec says why `NOF`, `SSP` and `ESH` were not added; `SLE` belongs to [synth-control-commands.md](synth-control-commands.md).
 
 ### Song files: Done (2026-12-24, CI green; the user's hand test is still to come)

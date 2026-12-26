@@ -497,9 +497,9 @@ void sounds(Canvas& c, const DxLook& l, const AppState& s) {
 
 // ── The Studio's synth page: the shared pieces (studio_sheet.cpp) where the drawing has them ────
 
-void tiles_studio_arrange(StudioLayout& at, bool advanced) {
-    constexpr int TH = 22, TOP = 46, BOT = 450;
-    const int X = 8, W0 = DESIGN_W - 16, R = X + W0;
+void tiles_studio_arrange(StudioLayout& at, bool advanced, int X, int TOP, int BOT) {
+    constexpr int TH = 22;
+    const int W0 = DESIGN_W - 2 * X, R = X + W0;
     int y = TOP;
     const auto fields = [&](int top) {
         const int a = W0 * 33 / 100, e = W0 * 23 / 100;

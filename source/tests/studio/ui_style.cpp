@@ -790,7 +790,7 @@ int main(int argc, char** argv) {
 
     std::map<std::string, int> cut;   // names and values drawn with ".."
     // The themes: the new look's screens (square and wide, sidebar both sides, every palette).
-    const std::vector<int> looks = argc > 4 ? std::vector<int>{std::atoi(argv[4])} : std::vector<int>{0, 1, 3, 4, 5};
+    const std::vector<int> looks = argc > 4 ? std::vector<int>{std::atoi(argv[4])} : std::vector<int>{0, 1, 2, 3, 4, 5};
     for (const int look : looks)
     for (bool wide : {false, true}) {
         set_design_width(wide);
@@ -887,7 +887,7 @@ int main(int argc, char** argv) {
                     check_line(log, *canvas, where, make_look(s.settings).pal.empty);
                     if (pal == 0) for (const auto& mark : log) if (mark.text.size() > 2 && mark.text.compare(mark.text.size() - 2, 2, "..") == 0) ++cut[shot.name + ": " + mark.text + (wide ? " wide" : "")];
                     if (argc > 2 && (pal == 0 || pal == look))
-                        write_bmp(std::filesystem::path(argv[2]) / ((look == 5 ? "transit-" : look == 4 ? "desktop-" : look == 3 ? "pocket-" : look == 1 ? "tiles-" : "line-") + std::string(palette_at(pal).name) + (side == 1 ? "-left-" : "-right-") + shot.name + (wide ? "-wide" : "-43") + ".bmp"), *canvas);
+                        write_bmp(std::filesystem::path(argv[2]) / ((look == 5 ? "transit-" : look == 4 ? "desktop-" : look == 3 ? "pocket-" : look == 2 ? "field-" : look == 1 ? "tiles-" : "line-") + std::string(palette_at(pal).name) + (side == 1 ? "-left-" : "-right-") + shot.name + (wide ? "-wide" : "-43") + ".bmp"), *canvas);
                 }
     }
     // Every synth's own names and values: each tab and part, on one dark and one light palette.

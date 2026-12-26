@@ -118,7 +118,7 @@ void draw_perform_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeP
     const std::string load = "CPU " + tenths(state.meanLoad) + "%   PEAK " + tenths(state.worstLoad) + "%";
     const bool desk = l.kind == ThemeKind::DESKTOP;   // in the title bar, left of the window's buttons
     const Argb bar = l.track(std::max(0, side.currentTrack));
-    d.text(load, r.x + r.w - (desk ? 44 : 0) - d.width(load), desk ? 16 : l.lit ? 312 : 25, perform_load_level(state.worstLoad) ? (desk ? red_on(bar) : red) : desk ? l.ink_on(bar) : l.label_ink());
+    d.text(load, r.x + r.w - (desk ? 44 : 0) - d.width(load), desk ? 16 : l.lit ? 312 : l.kind == ThemeKind::FIELD ? r.y + r.h - 18 : 25, perform_load_level(state.worstLoad) ? (desk ? red_on(bar) : red) : desk ? l.ink_on(bar) : l.label_ink());
 
     const int gap = 10, w = (r.w - (desk ? 8 : 0) - 3 * gap) / 4, h = 112;
     for (int i = 0; i < songcore::PERFORM_SLOTS; ++i) {

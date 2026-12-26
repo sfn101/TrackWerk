@@ -66,7 +66,7 @@ public:
         const Field k(c, l);
         const ScreenMap& m = side.map;
         const Argb f = k.hue(side.currentTrack), q = k.on(f, Desk::INK);
-        const int edge = 6, cw = (r.w - 2 * edge) / ScreenMap::COLS, ch = r.h / ScreenMap::ROWS;
+        const int edge = 8, cw = (r.w - 2 * edge) / ScreenMap::COLS, ch = r.h / ScreenMap::ROWS;
         for (int row = 0; row < ScreenMap::ROWS; ++row)
             for (int col = 0; col < ScreenMap::COLS; ++col) {
                 const std::string& s = m.label[row][col];
@@ -208,7 +208,7 @@ public:
 
     void picture_box(Canvas& c, const DxLook& l, int x, int y, int w, int h, const std::string& title) const override {
         const Field k(c, l);
-        const Argb f = k.low(-1, .86f);
+        const Argb low = k.low(-1, .86f), f = k.quiet(low) == k.soft ? low : k.quiet(k.pan) == k.soft ? k.pan : k.bg;   // the callers write in the soft ink
         k.r(x, y, w, h, f);
         if (!title.empty()) k.t(k.fit(Desk::nice(title), w - 16), x + 8, y + 4, k.quiet(f));
     }
@@ -300,6 +300,19 @@ public:
             k.r(x0, y0, std::max(1, x1 - x0 - 1), std::max(1, y1 - y0 - 1),
                 q.tone == BlockTone::QUIET ? k.dim : q.tone == BlockTone::LIT ? k.ink : k.hue(track));
         }
+    }
+
+    // The XY pad: a tinted field, the finger a block where two bars of the track's colour cross.
+    void pad(Canvas& c, const DxLook& l, const Rect& r, int x, int y, int track) const override {
+        const Field k(c, l);
+        k.r(r.x, r.y, r.w, r.h, k.pan);
+        for (int i = 1; i < 4; ++i) {
+            k.r(r.x + 8 + i * (r.w - 16) / 4, r.y + 8, 1, r.h - 16, k.dim);
+            k.r(r.x + 8, r.y + 8 + i * (r.h - 16) / 4, r.w - 16, 1, k.dim);
+        }
+        k.r(r.x + 8, y - 1, r.w - 16, 3, k.hue(track));
+        k.r(x - 1, r.y + 8, 3, r.h - 16, k.hue(track));
+        k.r(x - 6, y - 6, 13, 13, k.ink);
     }
 
     void keyboard(Canvas& c, const DxLook& l, const std::vector<DxPianoKey>& keys, const Rect& r, int track) const override {

@@ -187,7 +187,7 @@ void Field::strip(int x, int y, int w, int fh, const std::string& head, const st
     }
     r(x, b - up, w, 4, ink);
     int ty = b + 6;
-    if (!who.empty()) { tc(fit(who, w), x, w, ty, soft); ty += 16; }
+    if (!who.empty()) { tc(fit(who, w - 1), x, w, ty, soft); ty += 16; }
     const int n = vw(value);
     if (cur) r(mid - n / 2 - 6, ty - 1, n + 12, 20, k);
     mark(cur, mid - n / 2 - 6, ty - 1, n + 12, 20);

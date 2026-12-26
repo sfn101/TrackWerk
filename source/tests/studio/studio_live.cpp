@@ -2,6 +2,7 @@
 #include "songcore/host.h"
 #include "songcore/project_io.h"
 #include "ui/studio.h"
+#include "ui/studio_rack.h"
 #include "ui/studio_synth_picker.h"
 #include "ui/std_filesystem.h"
 #include "studio/synth_groups.h"
@@ -102,6 +103,8 @@ int main(int argc,char**argv){
  const auto samplePath=out/"owned-sample.wav";wav(samplePath);assert(host.load_sample(9,samplePath.string()));
  host.edit_project().instruments[9].name="Keep original sample";host.edit_project().instruments[9].drive=23;
  s.currentInstrument=9;open_studio_synth(s,host.project().instruments[9]);assert(!studio_synth_live(s));
+ // The slot holds a sample, so Studio shows its rack until a synth is chosen.
+ assert(studio_sample_view(s));studio_sample_view_leave(s);assert(!studio_sample_view(s));
  const auto beforeDraft=songcore::serialize_project(host.project());const auto draftVersion=s.projectVersion;
  hold(s,host,*engine,fs,true);assert(s.studioAuditionHeld);assert(render(*engine,host,24)>1e-7);
  assert(engine->getActiveVoiceCount()>0);edit(s,host,*engine,fs,3);

@@ -4,6 +4,7 @@
 #include "songcore/host.h"
 #include "songcore/loudness.h"
 
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -96,6 +97,12 @@ int main() {
     m.process(samples.data(), int(samples.size() / 2), 2);
     check(std::fabs(m.reading().integrated - stats.loudness.integrated) <= 0.1, "export INT equals its WAV", stats.loudness.integrated);
     check(std::fabs(m.reading().truePeak - stats.loudness.truePeak) <= 0.1, "export TP equals its WAV", stats.loudness.truePeak);
+    // The cost on the audio thread, printed for the handheld question (no pass or fail).
+    m.reset(48000);
+    const auto t0 = std::chrono::steady_clock::now();
+    sine(m, 48000, 997, -6, 60);
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    std::printf("meter: %.0f ms for 60 s of stereo at 48 kHz (%.2f %% of real time)\n", ms, ms / 600.0);
     std::printf("WAV: %u Hz, INT %.2f, TP %.2f\n", rate, m.reading().integrated, m.reading().truePeak);
     std::printf("%d failure(s)\n", failures);
     return failures ? 1 : 0;

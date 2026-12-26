@@ -84,3 +84,5 @@ UI through a seqlock (`songcore/seqlock.h`).
 
 - Normalising the export to a target.
 - Momentary loudness (400 ms), loudness range (LRA), per-track loudness.
+
+*(default)* Cost measured on the Windows PC only (`ptloudness-check`): about 0.3% of real time at 48 kHz. Handhelds not measured.

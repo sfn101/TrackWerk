@@ -23,6 +23,8 @@ public:
     void level_cell(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int h, CellState st, int track,
                     float level) const override;
     void play_mark(Canvas& c, const DxLook& l, int x, int y, int w, int h) const override;
+    bool cursor_trail(Canvas& c, const DxLook& l, int x, int y, int w, int h, float fade) const override;
+    bool edit_flash(Canvas& c, const DxLook& l, int x, int y, int w, int h, float a) const override;
     PhraseCols phrase_cols(const DxLook& l, int x0) const override;
     void row_label(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, bool beat, bool cursorRow,
                    bool playing, bool quiet) const override;

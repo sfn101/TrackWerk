@@ -40,7 +40,7 @@ void hints(const Dx& d, std::string text, int x, int y, int w, Argb ink, int lin
         // The last line drops the hints that have no room: half a hint says nothing.
         std::string shown = line;
         for (size_t cut; d.width(shown) > w && (cut = shown.rfind("   ")) != std::string::npos;) shown.erase(cut);
-        d.text(dx_fit(d, shown, w), x, y + i * 16, ink);
+        d.text(dx_fit(d, shown, w), x, y + i * (d.l.lit ? 14 : 16), ink);
         text.erase(0, std::min(text.size(), line.size() + 3));
     }
 }
@@ -55,17 +55,20 @@ int button(const Dx& d, const std::string& s, int x, int y, bool cursor) {
 void message(const Dx& d, const std::string& s, int x, int y, int one, int w, Argb ink) {
     std::vector<std::string> lines = dx_wrap(d.p, d.l, s, w);
     for (size_t i = 3; i < lines.size(); ++i) lines[2] += " " + lines[i];
-    lines.resize(std::min<size_t>(3, lines.size()));
+    if (d.l.lit && lines.size() == 3) lines[1] += " " + lines[2];   // under the lit screen there is room for two
+    lines.resize(std::min<size_t>(d.l.lit ? 2 : 3, lines.size()));
     if (lines.size() == 3) y -= 16, d.c.fill_rect(x - 6, y - 6, w + 12, 16, d.l.pal.ground);
-    for (size_t i = 0; i < lines.size(); ++i) d.text(dx_fit(d, lines[i], w), x, (lines.size() == 1 ? one : y) + int(i) * 16, ink);
+    for (size_t i = 0; i < lines.size(); ++i) d.text(dx_fit(d, lines[i], w), x, (lines.size() == 1 ? one : y) + int(i) * (d.l.lit ? 14 : 16), ink);
 }
+
+int bottom_y(const DxLook& l) { return l.lit ? 460 : 448; }   // a lit screen ends above it
 
 // The message of the moment, else what the buttons do here.
 void bottom_line(const Dx& d, const AppState& s, const Rect& r, const char* help, int w) {
     if (!s.statusMessage.empty())
-        message(d, s.statusMessage, r.x, 446, 448, w, s.statusSuccess ? d.ink() : red_on(d.l.pal.ground));
+        message(d, s.statusMessage, r.x, d.l.lit ? 452 : 446, bottom_y(d.l), w, s.statusSuccess ? d.ink() : red_on(d.l.pal.ground));
     else if (s.settings.helpMode != static_cast<int>(HelpMode::OFF))
-        hints(d, help, r.x, 448, w, d.l.label_ink());
+        hints(d, help, r.x, bottom_y(d.l), w, d.l.label_ink());
 }
 
 // The first line shown: the cursor's in the middle, the ends of the list at the ends of the screen.
@@ -89,7 +92,7 @@ void list(const Dx& d, const std::vector<ListLine>& lines, int cursorRow, const 
         if (line.heading) d.p.section(d.c, d.l, line.heading, r.x, y + 7, r.w - 80);
         else if (line.row >= 0) draw(line.row, y);
     }
-    dx_more(d, above, shown, total, r.x + r.w, r.y + 2, 442);
+    dx_more(d, above, shown, total, r.x + r.w, r.y + 2, d.l.lit ? 431 : 442);
 }
 
 }  // namespace
@@ -200,7 +203,7 @@ void draw_project_dx(Canvas& c, const AppState& s, const ProjectState& state) {
         const std::string ram = "RAM " + megabytes_str(state.sampleRamBytes) +
                                 (state.freeRamBytes > 0 ? "   FREE " + megabytes_str(state.freeRamBytes) : "");
         w -= d.width(ram) + 16;
-        d.text(ram, r.x + w + 16, 448, l.label_ink());
+        d.text(ram, r.x + w + 16, bottom_y(l), l.label_ink());
     }
     const ProjectRow at = static_cast<ProjectRow>(state.cursorRow);
     const bool change = project_display_index(at) <= project_display_index(ProjectRow::INTERP) && state.cursorColumn == 1;
@@ -276,8 +279,9 @@ void draw_midi_map_dx(Canvas& c, const AppState& s, const MidiMapState& state) {
 // ─── The file lists ──────────────────────────────────────────────────────────────────────────────
 
 void draw_files_dx(Canvas& c, const AppState& s) {
-    constexpr int H = 19;   // a row
     const Dx d = dx_begin(c, s);
+    const bool desk = d.l.kind == ThemeKind::DESKTOP;   // its window begins lower
+    const int H = desk || d.l.lit ? 18 : 19;   // a row
     const DxLook& l = d.l;
     const FileBrowserState& f = s.fileBrowser;
     std::string folder = path_name(f.currentDirectory);
@@ -285,9 +289,9 @@ void draw_files_dx(Canvas& c, const AppState& s) {
     std::string title = browser_title(f);
     for (char& ch : title) ch = static_cast<char>(ch >= 'a' && ch <= 'z' ? ch - 32 : ch);
     const Rect r = d.p.frame_full(c, l, title, -1, top_line(s, dx_subtitle(d, s, title, -1, folder)));
-    const int top = 50, total = static_cast<int>(f.items.size()), cols = browser_columns();
+    const int top = desk ? 62 : l.lit ? 68 : 50, total = static_cast<int>(f.items.size()), cols = browser_columns();
     const int visible = BROWSER_VISIBLE_ROWS * cols, gap = 16, w = (r.w - (cols - 1) * gap) / cols;
-    const Argb red = red_on(l.pal.ground), accent = f.mode == BrowserMode::DELETE ? red : l.track(0);
+    const Argb red = red_on(l.pal.ground), accent = f.mode == BrowserMode::DELETE ? red : d.p.bar_fill(l, l.track(0));
     const int sizeW = d.width("9999MB"), extW = d.width("WAVE");
     for (int i = 0; i < visible && f.scroll + i < total; ++i) {
         const int index = f.scroll + i;
@@ -299,11 +303,11 @@ void draw_files_dx(Canvas& c, const AppState& s) {
         Argb ink = file ? d.ink() : l.track_text(0), quiet = l.label_ink();
         if (video) ink = quiet;   // shown, but not loadable
         if (index == f.cursor) {
-            c.fill_rect(x, y, w, H - 1, accent);
+            d.p.box(c, l, x, y, w, H - 1, accent);
             c.mark_focus(x, y, w, H - 1);
             ink = quiet = l.ink_on(accent);
         } else if (f.is_selected(index)) {
-            c.fill_rect(x, y, w, H - 1, l.pal.panel);
+            d.p.box(c, l, x, y, w, H - 1, l.pal.panel);
             c.fill_rect(x, y, 4, H - 1, l.track(0));
             ink = l.pal.text, quiet = l.pal.label;
         }
@@ -328,7 +332,7 @@ void draw_files_dx(Canvas& c, const AppState& s) {
     }
 
     // Where the cursor is in the list, its file's date, and the scroll tabs.
-    const int y = 419;
+    const int y = desk ? 407 : l.lit ? 430 : 419, footY = desk ? 434 : l.lit ? 452 : 446;
     const BrowserItem* at = f.current();
     int x = r.x + d.text(total ? std::to_string(f.cursor + 1) + " OF " + std::to_string(total) : "0 FILES", r.x, y + 5, l.label_ink()) + 24;
     if (at && !at->dateText.empty()) d.text(at->dateText, x, y + 5, l.label_ink());
@@ -350,7 +354,7 @@ void draw_files_dx(Canvas& c, const AppState& s) {
     } else if (f.mode == BrowserMode::FORGET_ROOT) {
         question("FORGET ACCESS: ", at ? at->displayName : "", "?");
     } else if (!f.statusMessage.empty()) {
-        return message(d, f.statusMessage, r.x, 446, 446, r.w, f.statusSuccess ? d.ink() : red);
+        return message(d, f.statusMessage, r.x, footY, footY, r.w, f.statusSuccess ? d.ink() : red);
     } else if (f.selectionMode) {
         hint = "B COPY   L+A CUT   L+B SELECT ALL   L+R CANCEL SELECTION";
     } else if (!f.fileClipboard.empty()) {
@@ -362,7 +366,8 @@ void draw_files_dx(Canvas& c, const AppState& s) {
     } else {
         hint = "A OPEN   B BACK   R+LEFT UP   R+UP/DOWN SORT   SEL+A RENAME   SEL+B DELETE   SEL+R NEW";
     }
-    hints(d, hint, r.x, 446, r.w, ink, 2);
+    const bool one = l.lit && d.width(hint) <= r.w;   // on one line it stands clear of the lit screen
+    hints(d, hint, r.x, one ? bottom_y(l) : footY, r.w, ink, 2);
 }
 
 // ─── The dialogs ─────────────────────────────────────────────────────────────────────────────────
@@ -448,11 +453,12 @@ void card_list(const Dx& d, const Rect& r, int first, int rows, int total, int c
     for (int i = first; i < std::min(total, first + rows); ++i) {
         const int y = r.y + (i - first) * CARD_ROW;
         const bool on = i == cursor;
-        if (on) d.c.fill_rect(r.x - 6, y, r.w + 12, CARD_ROW - 2, d.l.track(0));
-        const Argb ink = on ? d.l.ink_on(d.l.track(0)) : d.l.pal.text;
+        const Argb fill = d.p.bar_fill(d.l, d.l.track(0));
+        if (on) d.p.box(d.c, d.l, r.x - 6, y, r.w + 12, CARD_ROW - 2, fill);
+        const Argb ink = on ? d.l.ink_on(fill) : d.l.pal.text;
         draw(i, y, ink, on ? ink : d.l.pal.label);
     }
-    dx_more(d, first, rows, total, r.x + r.w, r.y - 32, r.y + rows * CARD_ROW + 2);
+    dx_more(d, first, rows, total, r.x + r.w, r.y - (d.l.kind == ThemeKind::DESKTOP ? 20 : 32), r.y + rows * CARD_ROW + 2);
 }
 
 void draw_outputs(const Dx& d, const AudioDriversState& s) {
@@ -555,27 +561,32 @@ bool draw_lists_dx(Canvas& c, const AppState& s) {
 // The line under a tracker screen: the message of the moment, a held chord's notes, else the screen's keys;
 // the marks and the clipboard at its right end.
 void draw_status_dx(Canvas& c, const AppState& s, const std::string& chord, const StatusMotion& motion) {
-    const Dx d = dx_begin(c, s);
-    const int y = 466, w = DESIGN_W - 48 - d.p.sidebar_width(d.l) + 5;
-    const int x = d.l.sideLeft ? DESIGN_W - 24 - w : 24;
+    Dx d = dx_begin(c, s);
+    const Rect at = d.p.status_rect(d.l);
+    d.l = d.p.body_look(d.l);
+    const bool desk = d.l.desk != 0;   // DESKTOP: on the desk, under the window
+    const Argb ground = desk ? d.l.desk : d.l.pal.ground, strong = desk ? d.l.ink_on(ground) : d.ink(), quiet = desk ? strong : d.l.label_ink();
+    const int x = at.x, y = at.y, w = at.w;
     int right = x + w;
     for (const std::string& info : {s.clipboard ? s.clipboard->info() : std::string(), s.selection.info()}) {
         if (info.empty()) continue;
         right -= d.width(info);
-        d.text(info, right, y, d.ink());
+        d.text(info, right, y, strong);
         right -= 16;
     }
     const int room = right - x;
     const auto say = [&](const std::string& t, Argb ink) { d.text(dx_fit(d, t, room), x, y, ink); };
-    if (!chord.empty()) return say(chord, d.ink());
+    if (!chord.empty()) return say(chord, strong);
     if (!s.statusMessage.empty()) {
         // A long message takes up to three lines, over the foot of the screen: cut, it would say nothing.
         std::vector<std::string> lines = dx_wrap(d.p, d.l, s.statusMessage, room);
         for (size_t i = 3; i < lines.size(); ++i) lines[2] += " " + lines[i];
         lines.resize(std::min<size_t>(3, lines.size()));
-        const Argb ink = s.statusSuccess ? d.ink() : red_on(d.l.pal.ground);
+        const bool sheet = desk && lines.size() > 1;   // a long one stands on a sheet over the window
+        const Argb ink = s.statusSuccess ? (sheet ? d.ink() : strong) : red_on(sheet ? d.l.pal.ground : ground);
         const int top = y - 16 * (int(lines.size()) - 1);
-        if (lines.size() > 1) c.fill_rect(x - 6, top - 18, w + 6, DESIGN_H - top + 18, d.l.pal.ground);
+        if (sheet) d.p.box(c, d.l, x - 8, top - 8, w + 8, DESIGN_H - top + 8, d.l.pal.ground);
+        else if (lines.size() > 1) c.fill_rect(x - 6, top - 18, w + 6, DESIGN_H - top + 18, ground);
         int wide = 0;
         for (size_t i = 0; i < lines.size(); ++i) {
             lines[i] = dx_fit(d, lines[i], room);
@@ -586,7 +597,7 @@ void draw_status_dx(Canvas& c, const AppState& s, const std::string& chord, cons
         return;
     }
     if (s.settings.helpMode != static_cast<int>(HelpMode::OFF) && first_beat_invite(s))
-        return say("NEW HERE?  SELECT, THEN START: FIRST BEAT", d.ink());
+        return say("NEW HERE?  SELECT, THEN START: FIRST BEAT", strong);
     const bool bar = key_bar_shown(s);
     if (!bar && s.settings.helpMode == static_cast<int>(HelpMode::OFF)) return;
     std::string line, help = "SELECT HELP";
@@ -596,7 +607,7 @@ void draw_status_dx(Canvas& c, const AppState& s, const std::string& chord, cons
         const std::string more = line + dx_keys(items[i].keys) + " " + items[i].does + "   ";
         if (d.width(more + help) <= room) line = more;
     }
-    say(line + help, d.l.label_ink());
+    say(line + help, quiet);
 }
 
 // A slow load, across the top of any screen: what is opened, how far, and the way out (never cut).
@@ -604,23 +615,25 @@ void draw_loading_dx(Canvas& c, const AppState& s) {
     const AppState::LoadingState& load = s.loading;
     if (!load.shown) return;
     const Dx d = dx_begin(c, s);
-    const int x = 24, w = DESIGN_W - 48;
-    c.fill_rect(0, 0, DESIGN_W, 54, d.l.pal.ground);
-    const std::string stop = "B STOP", name = "LOADING " + load.detail;
+    const bool desk = d.l.kind == ThemeKind::DESKTOP;   // a small window, the other themes a strip
+    const int x = 24, w = DESIGN_W - 48, top = desk ? 26 : 0;
+    if (desk) d.p.dialog(c, d.l, {8, 4, DESIGN_W - 16, 74}, "LOADING");
+    else c.fill_rect(0, 0, DESIGN_W, 54, d.l.pal.ground);
+    const std::string stop = "B STOP", name = desk ? load.detail : "LOADING " + load.detail;
     const int stopX = x + w - d.width(stop);
-    d.text(stop, stopX, 10, d.ink());
-    d.text(dx_fit(d, name, stopX - 16 - x), x, 10, d.ink());
+    d.text(stop, stopX, top + 10, d.ink());
+    d.text(dx_fit(d, name, stopX - 16 - x), x, top + 10, d.ink());
     if (load.progress >= 0.f) {
         const float at = std::min(load.progress, 1.f);
         const std::string pct = std::to_string(static_cast<int>(at * 100.f + .5f)) + "%";
-        d.text(pct, x + w - d.width(pct), 30, d.ink());
-        d.p.meter(c, d.l, x, 31, w - d.width("100%") - 16, 8, at, 0);
+        d.text(pct, x + w - d.width(pct), top + 30, d.ink());
+        d.p.meter(c, d.l, x, top + 31, w - d.width("100%") - 16, 8, at, 0);
         return;
     }
     // No total is known: a block sweeps to and fro.
     const int turn = load.elapsedMs % 2800;
     const float f = float(turn < 1400 ? turn : 2800 - turn) / 1400.f;
-    d.p.blocks(c, d.l, {{f * .8f, 0.f, .2f, 1.f, BlockTone::LIT}}, {x, 31, w, 8}, 0);
+    d.p.blocks(c, d.l, {{f * .8f, 0.f, .2f, 1.f, BlockTone::LIT}}, {x, top + 31, w, 8}, 0);
 }
 
 }  // namespace pt::ui

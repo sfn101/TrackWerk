@@ -709,15 +709,19 @@ void Canvas::draw_text(const std::string& text, int x, int y, Argb color, int sp
     }
 }
 
-// One mark for the whole text; each character sits centred in its own `pitch` px cell (FIELD's notes and hex).
 void Canvas::draw_label_cells(const std::string& text, int x, int y, Argb color, int size, int pitch) {
     auto* const log = textLog_;
-    if (log) log->push_back({text, {x, y, pitch * static_cast<int>(text.size()), label_font(size).height},
-                             {clipX_, clipY_, clipW_, clipH_}, size, color, true, themed_});
-    textLog_ = nullptr;
-    for (size_t i = 0; i < text.size(); ++i) {
-        const std::string ch(1, text[i]);
-        draw_label(ch, x + static_cast<int>(i) * pitch + (pitch - label_width(ch, size)) / 2, y, color, size);
+    size_t first = 0;
+    next_codepoint(text, first);
+    const int lead = std::min(0, (pitch - label_width(text.substr(0, first), size)) / 2);   // a letter wider than its cell
+    if (log) log->push_back({text, {x + ox_ + lead, y, pitch * glyph_count(text) - lead, std::min(size, label_font(size).height)}, {clipX_, clipY_, clipW_, clipH_}, size, color, true, themed_});
+    textLog_ = nullptr;   // one word, not a word a letter
+    for (size_t i = 0; i < text.size(); x += pitch) {
+        size_t end = i;
+        next_codepoint(text, end);
+        const std::string one = text.substr(i, end - i);
+        draw_label(one, x + (pitch - label_width(one, size)) / 2, y, color, size);
+        i = end;
     }
     textLog_ = log;
 }

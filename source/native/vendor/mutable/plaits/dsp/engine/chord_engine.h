@@ -52,6 +52,9 @@ class ChordEngine : public Engine {
       size_t size,
       bool* already_enveloped);
 
+  // TrackWerk: ChordBank::use_notes
+  inline void use_notes(const float* ratios, int count) { chords_.use_notes(ratios, count); }
+
  private:
   void ComputeRegistration(float registration, float* amplitudes);
   int ComputeChordInversion(

@@ -2,6 +2,11 @@
 // writes the highlighted effect. ⚠️ The cursor underneath still names the cell the commit writes.
 
 #include "ui/dispatch/dispatch_common.h"
+#include "ui/perform.h"   // synth_code
+#include "songcore/chords.h"
+#include "songcore/scales.h"
+#include "ui/helpers.h"
+#include "studio/synth.h"
 
 namespace pt::ui {
 
@@ -37,6 +42,15 @@ GestureResult InputDispatcher::fx_helper_layer(Gesture g) {
             apply_fx_type_change(s_.fxHelper.selected_effect_code());
             s_.fxHelper = FxHelperState{};
             break;
+
+        // SMOOTH. The list closes here, so the release of A that follows writes nothing.
+        case Gesture::A_B: {
+            const int code = s_.fxHelper.selected_effect_code();
+            if (s_.currentScreen != ScreenType::PHRASE || !songcore::is_chord_fx(code)) break;
+            smooth_chord(code);
+            s_.fxHelper = FxHelperState{};
+            break;
+        }
 
         // The screen behind may have an audition ringing.
         case Gesture::STOP_PREVIEW: return GestureResult::PASS;
@@ -78,12 +92,80 @@ void InputDispatcher::apply_fx_type_change(int effect_code) {
     const bool granular = studio::granular::step::isFx(effect_code);
     if (granular && s_.currentScreen != ScreenType::PHRASE) return;
     const int slot = fx_slot_at_cursor();
+    int oldType = 0, oldValue = 0;
     with_fx_row(s_, host_.edit_project(), [&](auto& r) {
+        oldType = fx_type_of(r, slot);
+        oldValue = fx_value_of(r, slot);
         fx_type_of(r, slot) = effect_code;
         if (granular) fx_value_of(r, slot) = std::clamp(fx_value_of(r, slot), 0, songcore::effect_value_max(effect_code));
     });
     mark_modified(/*table_touched=*/s_.currentScreen == ScreenType::TABLE);
     remember_fx_at_cursor();
+    ask_poly_for_chord(oldType, oldValue);
+}
+
+// The layout of the cell's chord whose notes move least from the nearest chord above in the phrase.
+void InputDispatcher::smooth_chord(int effect_code) {
+    const Project& p    = *s_.project;
+    const Phrase&  ph   = p.phrases[static_cast<size_t>(s_.currentPhrase)];
+    const int      slot = fx_slot_at_cursor() + 1;
+    const auto root_of = [&](int row) {
+        const songcore::PhraseStep& st = ph.steps[static_cast<size_t>(row)];
+        return songcore::phrase_note_scale(p, ph, row, st.instrument).snap(songcore::note_to_midi(st.note));
+    };
+    if (slot < 1 || !songcore::note_is_pitch(ph.steps[static_cast<size_t>(s_.cursorRow)].note)) {
+        set_status(s_, "NEEDS A NOTE ON THIS ROW", false);
+        return;
+    }
+    int above = s_.cursorRow - 1, from = -1;
+    for (; above >= 0; --above) {
+        const songcore::PhraseStep st = songcore::as_played(ph.steps[static_cast<size_t>(above)]);
+        if (!songcore::note_is_pitch(st.note)) continue;
+        for (int k = 1; k <= 3; ++k)
+            if (songcore::is_chord_fx(songcore::step_fx_type(st, k)))
+                from = songcore::chord_ref(songcore::step_fx_type(st, k), songcore::step_fx_value(st, k));
+        if (from >= 0) break;
+    }
+    if (from < 0) {
+        set_status(s_, "NO CHORD ABOVE", false);
+        return;
+    }
+    const int oldType = current_fx_type_code();
+    const int old = songcore::step_fx_value(ph.steps[static_cast<size_t>(s_.cursorRow)], slot);
+    const int to  = songcore::chord_ref(effect_code, old);
+    const int layout = songcore::smooth_layout(songcore::song_chord_shape(p, from), from, root_of(above),
+                                               songcore::song_chord_shape(p, to), root_of(s_.cursorRow));
+    set_fx_at_cursor(effect_code, (old & 0xF0) | layout);
+    remember_fx_at_cursor();
+    set_status(s_, "SMOOTH: LAYOUT " + hex1(layout), true);
+    ask_poly_for_chord(oldType, old);
+}
+
+void InputDispatcher::set_fx_at_cursor(int type, int value) {
+    const int slot = fx_slot_at_cursor();
+    if (slot < 0) return;
+    with_fx_row(s_, host_.edit_project(), [&](auto& r) {
+        fx_type_of(r, slot) = type;
+        fx_value_of(r, slot) = value;
+    });
+    mark_modified(/*table_touched=*/s_.currentScreen == ScreenType::TABLE);
+}
+
+void InputDispatcher::ask_poly_for_chord(int oldType, int oldValue) {
+    if (s_.settings.voiceMode || songcore::is_chord_fx(oldType) || !songcore::is_chord_fx(current_fx_type_code())) return;
+    const songcore::Project& p = *s_.project;
+    const auto needs_poly = [&](int instrument) {
+        const int code = synth_code(p, instrument);
+        return code >= 0 && studio::synth_chord_way(code, p.instruments[static_cast<size_t>(instrument)].studioSynthParams) ==
+                                studio::ChordWay::Voices;
+    };
+    bool ask = false;
+    if (s_.currentScreen == ScreenType::PHRASE)
+        ask = needs_poly(p.phrases[static_cast<size_t>(s_.currentPhrase)].steps[static_cast<size_t>(s_.cursorRow)].instrument);
+    else   // a table: any instrument that plays it
+        for (int i = 0; i < static_cast<int>(p.instruments.size()) && !ask; ++i)
+            ask = p.instruments[static_cast<size_t>(i)].tableId == s_.currentTable && needs_poly(i);
+    if (ask) s_.confirm.open(ConfirmDialogState::Kind::NEED_POLY, oldType << 16 | oldValue);
 }
 
 // ─── A on an empty command cell ──────────────────────────────────────────────────────────────────
@@ -115,12 +197,10 @@ bool InputDispatcher::fx_insert_last(bool peek) {
     if (studio::granular::step::isFx(s_.lastEditedFxType) && s_.currentScreen != ScreenType::PHRASE) return false;
     if (peek) return true;
 
-    const int slot = fx_slot_at_cursor();
-    with_fx_row(s_, host_.edit_project(), [&](auto& r) {
-        fx_type_of(r, slot)  = s_.lastEditedFxType;
-        fx_value_of(r, slot) = s_.lastEditedFxValue;
-    });
-    mark_modified(/*table_touched=*/s_.currentScreen == ScreenType::TABLE);
+    int oldValue = 0;
+    with_fx_row(s_, *s_.project, [&](const auto& r) { oldValue = fx_value_of(r, fx_slot_at_cursor()); });
+    set_fx_at_cursor(s_.lastEditedFxType, s_.lastEditedFxValue);
+    ask_poly_for_chord(songcore::FX_NONE, oldValue);
     return true;
 }
 

@@ -126,7 +126,7 @@ void check_controls(StdFileSystem& files) {
 
     // COLOURS: one channel, then RANDOM, then back to a palette.
     input.on_button_a();
-    for (int i = 0; i < PICK_COLORS; ++i) input.on_dpad_down();
+    while (s.themePicker.row != PICK_COLORS) input.on_dpad_down();   // REVERSE COLOURS is POCKET's own row
     input.on_button_a();
     assert(s.themePicker.colors && help_topic(s) == HelpTopic::PICK_COLOR);
     const Argb ground = make_look(s.settings).pal.ground;
@@ -152,7 +152,7 @@ void check_controls(StdFileSystem& files) {
 
     input.on_button_b();
     assert(s.themePicker.isOpen && !s.themePicker.colors);
-    for (int i = PICK_COLORS; i > PICK_PALETTE; --i) input.on_dpad_up();
+    while (s.themePicker.row != PICK_PALETTE) input.on_dpad_up();
     input.on_dpad_right();
     assert(v.lookColors[0][0] == 0 && v.lookPalette[0] == 0);
 

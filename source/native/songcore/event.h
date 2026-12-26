@@ -140,6 +140,9 @@ constexpr uint8_t CC_LOOP_SLIDE = 141;  // scheduleVoiceLoopSlide (authored byte
 // The delay's echo time (TIM). ⚠️ Rides TRACK_GLOBAL like CC_MASTER_VOL: the delay is a shared send.
 constexpr uint8_t CC_DELAY_TIME = 142;  // scheduleDelayTime (authored byte /255), TRACK_GLOBAL
 
+// NNA's x. ⚠️ The action itself (1-3), not a byte/255. It acts on the track's ringing notes, never the current one.
+constexpr uint8_t CC_NNA        = 143;  // scheduleVoiceCc
+
 /** Slot index 0-3 for CC_SLOT_A..D, or -1 for a literal controller number. */
 constexpr int cc_slot_index(uint8_t param) {
     return (param >= CC_SLOT_A && param <= CC_SLOT_D) ? param - CC_SLOT_A : -1;
@@ -183,7 +186,16 @@ struct NoteOnPayload {
     studio::granular::step::Delta granular; // applied after resolving the actual instrument, before first grain
     uint8_t  legato;      // leg       0 | 1; the trace prints legatoTicks, and only when legato
     uint8_t  legatoTicks; //           the slide's length, tics; 0 = at once
+    int16_t  tune[12];    // tune      the scale's cents by sounding pitch class, C first; printed only when
+                          //           any is non-zero. Slices and TRANSPOSE-off instruments get none.
+    uint8_t  nna;         // nna       NNA's y: 0 the instrument's, 1-4 CUT OFF FADE CONT; printed only when set
 };
+
+// The MIDI note that sounds, before the instrument's own transpose.
+inline int sounding_note(const NoteOnPayload& n) { return n.note + n.pit + n.arp; }
+
+// The cents the scale gives a sounding MIDI note.
+inline int note_tune_cents(const NoteOnPayload& n, int midi) { return n.tune[((midi % 12) + 12) % 12]; }
 
 // The note's velocity, 0..1. ⚠️ Every consumer reads it here, or a note and its retriggers differ.
 inline float note_velocity_unit(const NoteOnPayload& n) {

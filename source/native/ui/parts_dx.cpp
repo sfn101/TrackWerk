@@ -14,8 +14,28 @@ Dx dx_begin(Canvas& c, const AppState& s) {
     DxLook l = make_look(s.settings);
     l.tint = std::max(0, pointer_track(s));
     c.set_palette_font(l.pal.font);
-    if (l.pal.font == FONT_DEFAULT) c.set_font_style(7);   // the themes' own letters, as their title line sets them
+    if (l.pal.font == FONT_DEFAULT && !theme_parts(l.kind).own_parts()) c.set_font_style(7);   // the themes' own letters, as their title line sets them
     return {c, l, theme_parts(l.kind)};
+}
+
+// What the tracks play, for POCKET's step lamps and track names: the phrase that sounds, or else SONG's row.
+void dx_live(const AppState& s, SidebarInfo& si) {
+    const songcore::Project& p = *s.project;
+    const int now = std::clamp(si.currentTrack, 0, 7);
+    for (int t = 0; t < 8; ++t) {
+        const TrackPlayhead& h = s.playheads[t];
+        const bool on = s.isPlaying && h.phraseId >= 0;
+        const int phrase = on ? h.phraseId : songcore::phrase_at(p, songcore::chain_at(p, t, pointer_song_row(s)), 0);
+        const songcore::Phrase* ph = phrase >= 0 && phrase < static_cast<int>(p.phrases.size()) ? &p.phrases[static_cast<size_t>(phrase)] : nullptr;
+        const songcore::Phrase* shown = t == now && !on && s.currentPhrase >= 0 && s.currentPhrase < static_cast<int>(p.phrases.size())
+                                            ? &p.phrases[static_cast<size_t>(s.currentPhrase)] : ph;
+        int ins = -1;
+        if (ph) for (const auto& st : ph->steps) if (st.note.pitch != -1) { ins = st.instrument; break; }
+        if (ins >= 0 && ins < static_cast<int>(p.instruments.size())) si.name[t] = p.instruments[static_cast<size_t>(ins)].name;
+        if (t != now) continue;
+        if (shown) for (size_t i = 0; i < 16 && i < shown->steps.size(); ++i) if (shown->steps[i].note.pitch != -1) si.steps |= 1u << i;
+        if (on) si.step = h.step;
+    }
 }
 
 SidebarInfo top_line(const AppState& s, const std::string& subtitle) {
@@ -26,6 +46,7 @@ SidebarInfo top_line(const AppState& s, const std::string& subtitle) {
     if (!s.project) return si;
     si.tempo = s.project->tempo;
     si.currentTrack = std::clamp(pointer_track(s), -1, 7);
+    dx_live(s, si);
     return si;
 }
 
@@ -78,12 +99,20 @@ std::vector<std::string> dx_wrap(const ThemeParts& p, const DxLook& l, const std
 }
 
 void dx_button(const Dx& d, const std::string& s, int x, int y, int w, int h, bool cursor, Argb fill) {
+    if (d.p.own_parts()) { if (cursor) d.c.mark_focus(x, y, w, h); return d.p.button(d.c, d.l, dx_fit(d, s, w - 8), x, y, w, h, cursor, 0); }
     if (cursor) d.c.fill_rect(x, y, w, h, fill), d.c.mark_focus(x, y, w, h);
     else d.c.stroke_rect(x, y, w, h, d.l.label_ink());
     dx_label(d, s, x + 4, y, w - 8, h, cursor ? d.l.ink_on(fill) : d.ink(), 1);
 }
 
 int dx_tabs(const Dx& d, const std::vector<std::string>& names, int open, int x, int y, int w, Argb mark) {
+    if (const int own = d.p.page_tabs(d.c, d.l, names, open, x, y, w, mark)) return own;
+    if (d.p.own_parts()) {
+        int track = 0;
+        for (int t = 0; t < 8; ++t) if (d.l.track(t) == mark) { track = t; break; }
+        d.p.tabs(d.c, d.l, names, open, x, y - 4, w, false, track);
+        return 18;
+    }
     int tx = x + 12;
     for (size_t i = 0; i < names.size(); ++i) {
         const bool on = static_cast<int>(i) == open;
@@ -106,6 +135,7 @@ void dx_more(const Dx& d, int first, int shown, int total, int right, int topY, 
 
 void dx_value(const Dx& d, const std::string& s, int x, int y, int w, bool cursor, Argb ink, int track) {
     const std::string t = dx_fit(d, s, w - 6);
+    if (cursor && d.p.own_parts()) { d.c.mark_focus(x - 6, y + 1, d.width(t) + 12, 20); return d.p.button(d.c, d.l, t, x - 6, y + 1, d.width(t) + 12, 20, true, track); }
     if (cursor) {
         d.c.fill_rect(x - 6, y + 1, d.width(t) + 12, 20, d.l.track(track));
         d.c.mark_focus(x - 6, y + 1, d.width(t) + 12, 20);   // the First Beat card keeps clear of it
@@ -121,8 +151,10 @@ Rect dx_card(const Dx& d, int w, int h, const std::string& title) {
 }
 
 void dx_key(const Dx& d, const std::string& s, int x, int y, int w, int h, bool cursor, int size, int track) {
+    if (d.p.own_parts() && size < 15) return d.p.button(d.c, d.l, dx_fit(d, s, w - 8), x, y, w, h, cursor, track);
     const Argb fill = cursor ? d.l.track(track) : d.l.pal.ground;
-    d.c.fill_rect(x, y, w, h, fill);
+    if (d.l.lit || d.l.kind == ThemeKind::TRANSIT) d.p.box(d.c, d.l, x, y, w, h, fill);
+    else d.c.fill_rect(x, y, w, h, fill);
     dx_label(d, s, x + 4, y, w - 8, h, cursor ? d.l.ink_on(fill) : d.ink(), 1, size);
 }
 

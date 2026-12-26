@@ -171,11 +171,12 @@ void ChordPreview::install(std::vector<ChordPreviewSound> bank) {
     ready_.store(true, std::memory_order_release);
 }
 
-void ChordPreview::play(int sound, const int* midi, int count) {
+void ChordPreview::play(int sound, const int* cents, int count) {
+    static_assert(CHORD_SOUND_COUNT <= 16 && SLOTS == 4, "the word has 4 bits of sound and 4 notes");
     count = std::clamp(count, 0, SLOTS);
-    uint64_t w = uint64_t{1} << 63 | static_cast<uint64_t>(std::clamp(sound, 0, 255)) << 40 |
-                 static_cast<uint64_t>(count) << 32;
-    for (int k = 0; k < count; ++k) w |= static_cast<uint64_t>(std::clamp(midi[k], 0, 127)) << (8 * k);
+    uint64_t w = uint64_t{1} << 63 | static_cast<uint64_t>(std::clamp(sound, 0, 15)) << 59 |
+                 static_cast<uint64_t>(count) << 56;
+    for (int k = 0; k < count; ++k) w |= static_cast<uint64_t>(std::clamp(cents[k], 0, 0x3FFF)) << (14 * k);
     word_.store(w, std::memory_order_relaxed);
 }
 
@@ -187,13 +188,13 @@ void ChordPreview::releaseSlot(int slot, float seconds, float sampleRate) {
     if (v >= 0 && voices_[v].note) voices_[v].release = 1.0f / std::max(1.0f, seconds * sampleRate);
 }
 
-void ChordPreview::startVoice(int slot, int sound, int midi, float sampleRate) {
+void ChordPreview::startVoice(int slot, int sound, int cents, float sampleRate) {
     if (sound < 0 || sound >= static_cast<int>(bank_.size())) return;
     const auto& notes = bank_[static_cast<size_t>(sound)].notes;
     if (notes.empty()) return;
     const ChordPreviewNote* best = &notes[0];
     for (const auto& n : notes)
-        if (std::abs(n.rootMidi - midi) < std::abs(best->rootMidi - midi)) best = &n;
+        if (std::abs(n.rootMidi * 100 - cents) < std::abs(best->rootMidi * 100 - cents)) best = &n;
 
     // A free voice, else the quietest one fading out (at most four hold, so one always fades).
     int pick = -1;
@@ -209,7 +210,7 @@ void ChordPreview::startVoice(int slot, int sound, int midi, float sampleRate) {
     Voice& v  = voices_[pick];
     v.note    = best;
     v.pos     = 0.0;
-    v.step    = std::pow(2.0, (midi - best->rootMidi) / 12.0) * best->sampleRate / sampleRate;
+    v.step    = std::pow(2.0, (cents - best->rootMidi * 100) / 1200.0) * best->sampleRate / sampleRate;
     v.env     = 0.0f;
     v.attack  = 1.0f / std::max(1.0f, 0.004f * sampleRate);
     v.release = 0.0f;
@@ -220,10 +221,10 @@ void ChordPreview::render(float* out, int frames, int channels, float sampleRate
     if (!ready_.load(std::memory_order_acquire) || sampleRate <= 0.0f || channels <= 0) return;
     const uint64_t w = word_.load(std::memory_order_relaxed);
     if (w != applied_) {
-        auto want = [](uint64_t x, int k, int& sound, int& midi) {
-            if (!(x >> 63) || k >= static_cast<int>((x >> 32) & 0xFF)) return false;
-            sound = static_cast<int>((x >> 40) & 0xFF);
-            midi  = static_cast<int>((x >> (8 * k)) & 0xFF);
+        auto want = [](uint64_t x, int k, int& sound, int& cents) {
+            if (!(x >> 63) || k >= static_cast<int>((x >> 56) & 7)) return false;
+            sound = static_cast<int>((x >> 59) & 15);
+            cents = static_cast<int>((x >> (14 * k)) & 0x3FFF);
             return true;
         };
         for (int k = 0; k < SLOTS; ++k) {

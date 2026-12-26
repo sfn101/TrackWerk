@@ -298,6 +298,9 @@ struct InstrumentParams {
     EqBandData eqBands[3];  // set by setInstrumentEqSlot
     bool eqActive = false;  // any band not bypassed
 
+    int nna = 0;               // NewNoteAction: this note, when the track's next one starts
+    int dup = 0;               // TailAction: a ringing tail of the same note, when it plays again
+
     float reverbSend = 0.0f;   // 0-1
     float delaySend  = 0.0f;
 

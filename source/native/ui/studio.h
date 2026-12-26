@@ -28,6 +28,9 @@ int studio_synth_page_count(const AppState&);
 // `page` -1: the page the cursor is on.
 std::string studio_synth_page_name(const AppState&,int page=-1);
 int studio_synth_control_count(const AppState&,int page=-1);
+int studio_synth_code(const AppState&);   // the code of the patch in the draft
+// What a chord command does on this synth when it is not simply the notes, or nullptr.
+const char* synth_chord_note(int code,const studio::SynthParams&);
 int studio_synth_apply_row(const AppState&);
 std::string studio_synth_control_label(const AppState&,int index,int page=-1);
 std::string studio_synth_control_value(const AppState&,int index,int page=-1);

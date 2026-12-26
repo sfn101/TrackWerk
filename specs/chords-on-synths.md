@@ -32,6 +32,21 @@ Studio synth only the root sounds. Make every chord command play its chord on sy
 - **LEG onto a chord** (`pockettracker-imports.md`): each chord note slides from the previous chord's matching note,
   as on samples.
 
+### Choices made while building (2026-12-25), all *(default)*
+
+- The root is the lowest written note, and the first voice.
+- Strum (`ARC`) works on case 2 only: a chord engine has one strike for all its notes.
+- Only the part of VOICE MODE that chords need is built here: the setting, the pop-up for chord commands and the pool
+  (24 voices, 8 on Android, made the first time POLY is turned on). Tails, NNA and layers stay with `new-note-action.md`.
+  When the pool is short, the upper chord notes are dropped.
+- The pop-up's title is `NEEDS POLY VOICES. SWITCH?`: the longer wording doesn't fit the box.
+- On the INSTRUMENT page `CHORDS: ROOT ONLY` (or `ONE NOTE = CHORD. CHD REPLACES IT`) ends the SAMPLE section's line; in
+  the new look's Studio it stands under the macros, or over the key line on an ADVANCED tab.
+- PERFORM shows `CHORDS: ROOT` with the track numbers in the CPU PER TRACK header, not in each track's tile.
+- The JUNO-60's arpeggiator takes keys, so its chord notes are whole semitones; its mode and octave range still work.
+- Rings with polyphony above 1 retunes the notes still ringing. On both R synths the first string of every chord note is
+  plucked, and they ring equally long.
+
 ## Synths with a built-in chord
 
 Found by reading the engines' code on 2026-12-24, not by listening. Without the rule above, a 4-note `CHD` would give

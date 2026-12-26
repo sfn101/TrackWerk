@@ -132,6 +132,23 @@ inline void processRoutes(
     }
 }
 
+// The note's scale tuning (SCALE's TUNE column): cents by sounding pitch class, C first, and the MIDI
+// note they are read from. `on` only when some cents are non-zero, so an untuned note computes nothing.
+struct NoteTuning {
+    int16_t cents[12] = {};
+    int     note      = 0;
+    bool    on        = false;
+    void set(const int16_t (&c)[12], int sounding) {
+        note = sounding;
+        on   = false;
+        for (int i = 0; i < 12; ++i) { cents[i] = c[i]; on = on || c[i] != 0; }
+    }
+    // The semitones added to the note `semis` whole semitones from this one.
+    float at(int semis) const {
+        return on ? (float)cents[(((note + semis) % 12) + 12) % 12] / 100.0f : 0.0f;
+    }
+};
+
 // What every voice type (sampler, SoundFont) offers the mixer and the effects.
 class IAudioVoice {
 public:
@@ -144,6 +161,7 @@ public:
     // interpolation.
     VoiceModSlot voiceMods[4];
     float modSourceValues[MOD_SRC_COUNT]{};
+    NoteTuning tuning;
     float modDestValues[PARAM_COUNT]{};
     float prevModDestValues[PARAM_COUNT]{};
 

@@ -44,7 +44,18 @@ inline const bool debug_enabled = [] {
 // Eight existing song voices plus one RESERVED audition slot. The regular allocator never uses it.
 const int SONG_SAMPLE_VOICES = 8;
 const int SAMPLE_PREVIEW_VOICE = SONG_SAMPLE_VOICES;
-const int MAX_VOICES = SONG_SAMPLE_VOICES + 1;
+const int LANE_VOICES = SONG_SAMPLE_VOICES + 1;
+// Tails (specs/new-note-action.md): notes left ringing under newer ones, shared with the chord synths.
+#ifdef __ANDROID__
+const int MAX_TAILS = 8;
+#else
+const int MAX_TAILS = 24;
+#endif
+const int MAX_VOICES = LANE_VOICES + MAX_TAILS + 4;   // the 4: ended tails still in their 5 ms fade
+
+// What a note does when the track's next one starts, and what is done to a tail. NNA n is tail action (n + 1) & 3.
+enum NewNoteAction { NNA_CUT = 0, NNA_OFF, NNA_FADE, NNA_CONT, NNA_COUNT };
+enum TailAction { TAIL_LEAVE = 0, TAIL_CUT, TAIL_RELEASE, TAIL_FADE, TAIL_ACTION_COUNT };
 
 // ⚠️ Must match songcore/effects.h, where the codes are defined. Only what the table engine runs.
 const int FX_CHA    = 0x04;  // CHA xy - chance: x for its nearest filled neighbour on the LEFT, y on the RIGHT
@@ -75,6 +86,7 @@ const int FX_CHD    = 0x3F;  // CHD xy - the note as a chord; read only in a col
 const int FX_CH2    = 0x80;  // CH2-CH4 xy - the same from chord banks 2-4
 const int FX_CH3    = 0x81;
 const int FX_CH4    = 0x82;
+const int FX_NNA    = 0x84;  // NNA xy - x acts on the track's tails; y (this note's own NNA) is read with the note
 const int FX_ARC    = 0x03;  // ARC xy - right of a CHD, strums it: x the order, y tics between notes
 const int FX_ARPEGGIO = 0x0A;  // ARP - not run in a table; it takes an ARC to its right off a CHD
 

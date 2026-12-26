@@ -4,6 +4,7 @@
 
 #include "ui/helpers.h"
 #include "ui/instrument_row_layout.h"
+#include "ui/studio.h"
 #include "ui/style.h"
 #include "studio/synth.h"
 
@@ -70,6 +71,8 @@ const char* cell_label(Cell cell, int cc_slot_index) {
         case Cell::END:          return "END";
         case Cell::LOOP_END:     return "LOOP END";
         case Cell::REVERSE:      return "REVERSE";
+        case Cell::NNA:          return "NNA";
+        case Cell::DUP:          return "DUP";
         case Cell::MIDI_CHANNEL: return "CHAN";
         case Cell::MIDI_BANK:    return "BANK";
         case Cell::MIDI_PROGRAM: return "PROG";
@@ -77,6 +80,7 @@ const char* cell_label(Cell cell, int cc_slot_index) {
         case Cell::CC_NUMBER:    return CC_LABELS[clamp(cc_slot_index, 0, 3)];
         case Cell::CC_VALUE:     return "VAL";
         case Cell::MIDI_BEND:    return "BEND";
+        case Cell::MIDI_CHORD:   return "CHORD CH";
         // drawn by their own rows
         case Cell::NONE:
         case Cell::TYPE:
@@ -90,6 +94,9 @@ const char* cell_label(Cell cell, int cc_slot_index) {
     }
     return "";
 }
+
+constexpr const char* NNA_NAMES[] = {"CUT", "OFF", "FADE", "CONT"};
+constexpr const char* DUP_NAMES[] = {"--", "CUT", "OFF", "FADE"};
 
 const char* on_off(bool v) { return v ? "ON" : "OFF"; }
 
@@ -143,6 +150,8 @@ std::string cell_text(Cell cell, int cc_slot_index, const InstrumentEditorState&
         case Cell::END:        return hex2(ins.sampleEnd);
         case Cell::LOOP_END:   return hex2(ins.loopEnd);
         case Cell::REVERSE:    return on_off(ins.reverse);
+        case Cell::NNA:        return NNA_NAMES[clamp(ins.nna, 0, 3)];
+        case Cell::DUP:        return DUP_NAMES[clamp(ins.dup, 0, 3)];
         // CHAN is stored 0-15 and shown 1-16.
         case Cell::MIDI_CHANNEL: return dec2(clamp(ins.midiChannel, 0, 15) + 1);
         // 14-bit, so four hex digits.
@@ -151,6 +160,7 @@ std::string cell_text(Cell cell, int cc_slot_index, const InstrumentEditorState&
         case Cell::MIDI_LENGTH:  return hex2(ins.midiLen);
         // Semitones, in decimal like the device's own menu, so the two can be set alike.
         case Cell::MIDI_BEND:    return dec2(ins.midiBendRange);
+        case Cell::MIDI_CHORD:   return std::to_string(ins.midiChordChannels);
         case Cell::CC_NUMBER: {
             const auto* slot = cc_slot(ins, cc_slot_index);
             return slot ? midi_opt(slot->cc) : "";
@@ -210,7 +220,11 @@ void InstrumentEditorModule::draw(Canvas& c, int x, int y, const InstrumentEdito
     rowY = y + style::BODY_TOP;
 
     const int rows = instrument_row_count(type);
-    for (int row = 0; row < rows; ++row, rowY += ROW_HEIGHT) {
+    // 17 rows stand above the key bar. With 18, the three headings give up a third of a row each.
+    const auto height = [&](int row) {
+        return rows > 17 && instrument_row(type, row).kind == InstrumentRowKind::SPACER ? ROW_HEIGHT * 2 / 3 : ROW_HEIGHT;
+    };
+    for (int row = 0; row < rows; rowY += height(row), ++row) {
         const InstrumentRow r     = instrument_row(type, row);
         const int           textY = rowY + TEXT_PADDING;
         const auto on = [&](int i) {
@@ -242,9 +256,14 @@ void InstrumentEditorModule::draw(Canvas& c, int x, int y, const InstrumentEdito
                 pair(1, x + TRIPLE_N2, x + TRIPLE_V2);
                 pair(2, x + TRIPLE_N3, x + TRIPLE_V3);
                 break;
-            case InstrumentRowKind::SPACER:
-                style::section(c, nameX, rowY, x + WIDTH - SIDE_SPACER, r.section, t);
+            case InstrumentRowKind::SPACER: {
+                const auto& path = s.instrument.sampleFilePath;
+                const char* chord = path && std::string(r.section) == "SAMPLE" ? synth_chord_note(studio::uri_code(path->c_str()), s.instrument.studioSynthParams) : nullptr;
+                const int right = x + WIDTH - SIDE_SPACER, chordX = chord ? right - 8 - style::small_w(chord) : right;
+                style::section(c, nameX, rowY, chord ? chordX - 8 : right, r.section, t);
+                if (chord) style::small(c, chord, chordX, rowY + 5, t.textParam);
                 break;
+            }
         }
     }
 
@@ -393,6 +412,12 @@ CursorContext InstrumentEditorModule::cursor_context(const InstrumentEditorState
         case Cell::END:        return cc::plain_byte(ins.sampleEnd, 0xFF);
         case Cell::LOOP_END:   return cc::plain_byte(ins.loopEnd, 0xFF);
         case Cell::REVERSE:    return cc::toggle_binary(ins.reverse);
+        case Cell::NNA:
+        case Cell::DUP: {
+            CursorContext c = cc::enum_cycle(cell == Cell::NNA ? ins.nna : ins.dup, 4);
+            c.defaultValue  = 0;
+            return c;
+        }
 
         // Steps the stored 0-15, wrapping as the wire does.
         case Cell::MIDI_CHANNEL:
@@ -411,6 +436,11 @@ CursorContext InstrumentEditorModule::cursor_context(const InstrumentEditorState
                                            songcore::MIDI_BEND_RANGE_MAX, -1, false, false, false,
                                            songcore::MIDI_BEND_RANGE_DEFAULT);
             c.largeStep = 12;   // an octave
+            return c;
+        }
+        case Cell::MIDI_CHORD: {
+            CursorContext c = cc::hex_byte(ins.midiChordChannels, 1, songcore::CHORD_MAX_NOTES, -1, false, false, false, 1);
+            c.largeStep = 1;
             return c;
         }
         case Cell::CC_NUMBER: {
@@ -465,11 +495,14 @@ songcore::MapTarget InstrumentEditorModule::map_target(const InstrumentEditorSta
         case Cell::END:
         case Cell::LOOP_END:
         case Cell::REVERSE:
+        case Cell::NNA:
+        case Cell::DUP:
         case Cell::MIDI_CHANNEL:
         case Cell::MIDI_BANK:
         case Cell::MIDI_PROGRAM:
         case Cell::MIDI_LENGTH:
         case Cell::MIDI_BEND:
+        case Cell::MIDI_CHORD:
         case Cell::CC_NUMBER:
         case Cell::CC_VALUE:
             return {};
@@ -532,6 +565,8 @@ InstrumentInputResult InstrumentEditorModule::handle_input(Instrument& ins, int 
         case Cell::END:        b255(ins.sampleEnd);                break;
         case Cell::LOOP_END:   b255(ins.loopEnd);                  break;
         case Cell::REVERSE:    flag(ins.reverse);                  break;
+        case Cell::NNA:        if (isSet) ins.nna = clamp(v, 0, 3); break;
+        case Cell::DUP:        if (isSet) ins.dup = clamp(v, 0, 3); break;
 
         case Cell::MIDI_CHANNEL: if (isSet) ins.midiChannel = clamp(v, 0, 15); break;  // stored 0-15
         case Cell::MIDI_BANK:    optional(ins.midiBank, 16383);   break;
@@ -539,6 +574,9 @@ InstrumentInputResult InstrumentEditorModule::handle_input(Instrument& ins, int 
         case Cell::MIDI_LENGTH:  b255(ins.midiLen);               break;
         case Cell::MIDI_BEND:
             if (isSet) ins.midiBendRange = clamp(v, songcore::MIDI_BEND_RANGE_MIN, songcore::MIDI_BEND_RANGE_MAX);
+            break;
+        case Cell::MIDI_CHORD:
+            if (isSet) ins.midiChordChannels = clamp(v, 1, songcore::CHORD_MAX_NOTES);
             break;
         case Cell::CC_NUMBER:
             if (auto* slot = cc_slot(ins, ccSlot)) optional(slot->cc, 127);

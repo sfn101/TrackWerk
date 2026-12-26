@@ -54,9 +54,9 @@ public:
     void install(std::vector<ChordPreviewSound> bank);
     bool installed() const { return ready_.load(std::memory_order_acquire); }
 
-    // UI thread. `midi` holds `count` notes (at most four); calling again with other notes or another
+    // UI thread. `cents` holds `count` notes (at most four), 100 a MIDI note; calling again with other notes or another
     // sound changes only what differs.
-    void play(int sound, const int* midi, int count);
+    void play(int sound, const int* cents, int count);
     void stop();
 
     // Audio thread: adds into `out`. No allocation, no locks.
@@ -71,12 +71,12 @@ private:
         float  attack  = 0.0f;   // per frame, while rising
         float  release = 0.0f;   // per frame, once released; 0 = holding
     };
-    void startVoice(int slot, int sound, int midi, float sampleRate);
+    void startVoice(int slot, int sound, int cents, float sampleRate);
     void releaseSlot(int slot, float seconds, float sampleRate);
 
     std::vector<ChordPreviewSound> bank_;
     std::atomic<bool>     ready_{false};
-    std::atomic<uint64_t> word_{0};   // bit 63 on, bits 40-47 sound, 32-39 count, a byte a note below
+    std::atomic<uint64_t> word_{0};   // bit 63 on, 59-62 sound, 56-58 count, 14 bits of cents a note below
 
     // Audio thread only.
     uint64_t applied_ = 0;

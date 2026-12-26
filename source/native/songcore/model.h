@@ -315,12 +315,13 @@ struct Groove {
 
 // One of the 16 scales: which of the twelve intervals from the key are in it.
 // ⚠️ All twelve (the default) means chromatic — no quantizing, which every consumer must keep.
-// `offset` (centi-semitones per degree, microtuning) is saved but not yet read.
+// `offset` tunes each degree in cents, on or off (an off degree still sounds in a chord or a table).
+constexpr int SCALE_TUNE_MAX = 2400;
 struct Scale {
     int id = 0;
     std::string name;                                        // "" = never named
     std::vector<int> enabled = std::vector<int>(12, 1);      // 1 = the degree is in the scale
-    std::vector<int> offset  = std::vector<int>(12, 0);      // ⏸️ centi-semitones, −2400..+2400
+    std::vector<int> offset  = std::vector<int>(12, 0);      // cents, −SCALE_TUNE_MAX..+SCALE_TUNE_MAX
     Scale() = default;
     explicit Scale(int id_) : id(id_) {}
 };
@@ -505,6 +506,8 @@ struct Instrument {
     int sfBank = 0, sfPreset = 0;
     SFOverrides sfOverrides{};
     int reverbSend = 0x00, delaySend = 0x00;
+    int nna = 0;   // its note when the next one starts: 0 CUT, 1 OFF, 2 FADE, 3 CONT
+    int dup = 0;   // the same note still ringing: 0 left alone, 1 CUT, 2 OFF, 3 FADE
     int eqSlot = -1;
     int slicingMode = 0;
     std::vector<int64_t> sliceMarkers;
@@ -528,6 +531,8 @@ struct Instrument {
     int midiLen = 0;
     // The pitch commands are scaled to it, and it is sent (RPN 0) before a take's first bend.
     int midiBendRange = MIDI_BEND_RANGE_DEFAULT;
+    // Channels a chord spreads over, one per note from midiChannel up, each with its own bend.
+    int midiChordChannels = 1;   // 1..4
     std::vector<MidiCcSlot> midiCC = std::vector<MidiCcSlot>(MIDI_CC_SLOTS);
 
     Instrument() = default;

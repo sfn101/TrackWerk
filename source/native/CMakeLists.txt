@@ -242,6 +242,7 @@ set(ENGINE_CORE_SOURCES
         engine-soundfont.cpp
         engine-tables.cpp
         engine-mix.cpp
+        engine-tails.cpp
         chord-preview.cpp   # the CHORD screen's own four-voice preview
         # Helper threads that render synth voices on spare cores (specs/synth-cores.md).
         helper_pool.cpp
@@ -554,8 +555,17 @@ add_library(pt-ui STATIC
         ui/themes/theme_tiles.cpp
         ui/themes/theme_field.cpp
         ui/themes/theme_pocket.cpp
+        ui/themes/theme_pocket_pages.cpp
         ui/themes/theme_desktop.cpp
+        ui/themes/theme_desktop_pages.cpp
+        ui/themes/tiles_kit.cpp
+        ui/themes/theme_tiles_pages.cpp
+        ui/themes/desktop_kit.cpp
         ui/themes/theme_transit.cpp
+        ui/themes/transit_draw.cpp
+        ui/themes/transit_screens.cpp
+        ui/themes/transit_pages.cpp
+        ui/themes/transit_studio.cpp
         ui/themes/theme_registry.cpp
         ui/clipboard.cpp
         ui/input_dispatcher.cpp
@@ -1161,8 +1171,22 @@ if(PT_STUDIO_CHECK OR PT_SAFETY_CHECK)
  target_link_libraries(ptkey-bar-check PRIVATE pt-ui)
  add_executable(ptui-style-check ../tests/studio/ui_style.cpp)
  target_link_libraries(ptui-style-check PRIVATE pt-ui)
+ # Pictures only: the app beside DESKTOP's approved drawings (specs/themes/).
+ add_executable(pttheme-match ../tests/studio/theme_match.cpp)
+ target_link_libraries(pttheme-match PRIVATE pt-ui)
  add_executable(ptchord-editor-check ../tests/studio/chord_editor.cpp)
  target_link_libraries(ptchord-editor-check PRIVATE pt-ui)
+ add_executable(ptsynth-chords-check ../tests/studio/synth_chords.cpp)
+ target_link_libraries(ptsynth-chords-check PRIVATE pt-ui)
+ # Scale tuning: every sound source measured, exact chords, SMOOTH, MIDI bends, files.
+ add_executable(ptscale-tuning-check ../tests/studio/scale_tuning.cpp)
+ target_link_libraries(ptscale-tuning-check PRIVATE pt-ui)
+ target_include_directories(ptscale-tuning-check PRIVATE vendor/mutable)
+ target_compile_definitions(ptscale-tuning-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
+ # New Note Action: notes that ring on under the next, the voice limit, MONO, the song file and the POLY question.
+ add_executable(ptnew-note-action-check ../tests/studio/new_note_action.cpp)
+ target_link_libraries(ptnew-note-action-check PRIVATE pt-ui)
+ target_include_directories(ptnew-note-action-check PRIVATE vendor/mutable)
 # It reads the preview notes from the tree's content/Preview/Chords.
 target_compile_definitions(ptchord-editor-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
  # DX7, the Studio's folder synth on MSFA (studio/synths/dx7/): renders, kept voices, save and load.

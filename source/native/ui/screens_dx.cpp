@@ -6,8 +6,10 @@
 #include "ui/helpers.h"
 #include "ui/look_dx.h"
 #include "ui/navigation.h"
+#include "ui/parts_dx.h"
 #include "ui/screens_dx_parts.h"
 #include "ui/song_pointer.h"
+#include "ui/style.h"
 
 namespace pt::ui {
 
@@ -51,21 +53,10 @@ SidebarInfo sidebar_info(const AppState& s, int screen) {
     }
     si.currentTrack = std::clamp(pointer_track(s), -1, 7);
     si.screen = screen;
+    dx_live(s, si);
     si.map = screen_map(s);
     return si;
 }
-
-CellState dx_cell_state(const AppState& s, int row, int col, bool cursor, bool empty, bool playing) {
-    if (cursor) return CellState::CURSOR;
-    if (s.selection_mode() && s.is_cell_selected(row, col)) return CellState::SELECTED;
-    if (playing) return CellState::PLAYING;
-    return empty ? CellState::EMPTY : CellState::NORMAL;
-}
-
-namespace {
-
-constexpr int FX = 3;   // effects of a phrase step
-constexpr int ROWS = 16, SONG_ROWS = 256;   // SONG_ROWS: hex2 row numbers, as the old SONG editor *(default)*
 
 // Nothing in it yet: a chain without phrases, a phrase without notes or effects.
 bool blank_phrase(const songcore::Project& p, int id) {
@@ -79,6 +70,18 @@ bool blank_chain(const songcore::Project& p, int id) {
     for (int i = 0; i < 16; ++i) if (songcore::chain_phrase_ref(p.chains[static_cast<size_t>(id)], i) >= 0) return false;
     return true;
 }
+
+CellState dx_cell_state(const AppState& s, int row, int col, bool cursor, bool empty, bool playing) {
+    if (cursor) return CellState::CURSOR;
+    if (s.selection_mode() && s.is_cell_selected(row, col)) return CellState::SELECTED;
+    if (playing) return CellState::PLAYING;
+    return empty ? CellState::EMPTY : CellState::NORMAL;
+}
+
+namespace {
+
+constexpr int FX = 3;   // effects of a phrase step
+constexpr int ROWS = 16, SONG_ROWS = 256;   // SONG_ROWS: hex2 row numbers, as the old SONG editor *(default)*
 
 int transpose_of(const songcore::Chain& ch, int i) {
     return i < static_cast<int>(ch.transposeValues.size()) ? static_cast<int8_t>(ch.transposeValues[static_cast<size_t>(i)]) : 0;
@@ -218,6 +221,8 @@ void draw_phrase(DxScreen& x) {
         };
         x.p.row_label(x.c, l, hex1(i), pc.labX, y, pc.labW, i % 4 == 0, i == s.cursorRow, playing, true);
         x.p.cell(x.c, l, on ? songcore::note_name(st.note) : "---", pc.nx, y, pc.nw, x.cellH, state(1, !on, false), track);
+        style::tune_mark(x.c, songcore::phrase_note_cents(*s.project, ph, i), pc.nx + pc.nw - 6, y + x.cellH / 2 - 4,
+                         i == s.cursorRow && s.cursorColumn == 1 ? l.pal.ground : l.pal.label);
         x.p.level_cell(x.c, l, on ? hex2(st.volume) : "--", pc.vx, y, pc.vw, x.cellH, state(2, !on, st.volume == lastVol), track,
                        float(st.volume) / 127.f);
         x.p.cell(x.c, l, on ? hex2(st.instrument) : "--", pc.ix, y, pc.iw, x.cellH, state(3, !on, true), track);
@@ -236,6 +241,7 @@ void draw_song_dx(Canvas& c, const AppState& s, const DxLook& l) {
     if (!s.project) return;
     c.set_palette_font(l.pal.font);
     const ThemeParts& p = theme_parts(l.kind);
+    if (p.page(c, l, s, DxPage::SONG)) return;
     SidebarInfo si = sidebar_info(s, 0);
     si.subtitle = s.project->name;
     const Rect r = p.frame(c, l, "SONG", -1, si);
@@ -263,6 +269,7 @@ bool draw_screen_dx(Canvas& c, const AppState& s) {
     if (sc != ScreenType::SONG && sc != ScreenType::CHAIN && sc != ScreenType::PHRASE) return false;
     const int screen = sc == ScreenType::SONG ? 0 : sc == ScreenType::CHAIN ? 1 : 2;
     const char* name = sc == ScreenType::SONG ? "SONG" : sc == ScreenType::CHAIN ? "CHAIN" : "PHRASE";
+    if (p.page(c, l, s, sc == ScreenType::SONG ? DxPage::SONG : sc == ScreenType::CHAIN ? DxPage::CHAIN : DxPage::PHRASE)) return true;
     const int id = sc == ScreenType::CHAIN ? s.currentChain : sc == ScreenType::PHRASE ? s.currentPhrase : -1;
     const int track = s.settings.navSongRelative || sc == ScreenType::SONG ? pointer_track(s) : -1;
     SidebarInfo si = sidebar_info(s, screen);

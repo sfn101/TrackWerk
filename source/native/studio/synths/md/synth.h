@@ -135,6 +135,7 @@ inline const studio::FolderSynthInfo& info() {
         "MD MINI", {"Cutoff", "Emphasis", "Contour"}, 3, t.controls, kCount, kShown, t.presets, kPresets,
         false, sizeof(Voice), alignof(Voice),
         [](void* memory) -> studio::FolderVoice* { return new (memory) Voice; },
+        {0, 0, 0}, false, false, nullptr, false, false, -1, nullptr, nullptr, true,   // monophonic
     };
     return i;
 }

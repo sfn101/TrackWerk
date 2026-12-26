@@ -360,9 +360,19 @@ void frog_stage(Canvas& c,const AppState& s,int x,int y,int w,int h){
  char text[40];
  if(dx){
   const int formants[]={f1,f2,f3};
-  for(int i=0,at=x+8;i<3;++i)at+=theme_parts(look.kind).text(c,look,"F"+std::to_string(i+1)+" "+std::to_string(formants[i]),at,y+6,look.label_ink(),12)+11;
-  std::snprintf(text,sizeof(text),"JAW %.1f",.2f+open*.12f);say(text,x+w-8,y+28,look.label_ink());
-  std::snprintf(text,sizeof(text),"LIPS %.1f",.3f+mouth*1.1f);say(text,x+w-8,y+44,look.label_ink());
+  const ThemeParts& part=theme_parts(look.kind);
+  // On the ground, over the drawing: in columns, on a second line where the box is too narrow for all five.
+  std::string words[5];
+  for(int i=0;i<3;++i)words[i]="F"+std::to_string(i+1)+" "+std::to_string(formants[i]);
+  std::snprintf(text,sizeof(text),"JAW %.1f",.2f+open*.12f);words[3]=text;
+  std::snprintf(text,sizeof(text),"LIPS %.1f",.3f+mouth*1.1f);words[4]=text;
+  int at=x+8,top=y+4;
+  for(const std::string& word:words){
+   const int ww=part.text_width(look,word,12);
+   if(at+ww>x+w-6){at=x+8;top+=16;}
+   c.fill_rect(at-2,top,ww+4,16,look.pal.ground);
+   at+=part.text(c,look,word,at,top+2,look.label_ink(),12)+11;
+  }
  }else{
  std::snprintf(text,sizeof(text),"F1 %d",f1);label(c,text,x+8,y+5,orange,56,11);
  std::snprintf(text,sizeof(text),"F2 %d",f2);label(c,text,x+68,y+5,orange,56,11);
@@ -664,8 +674,13 @@ void synth_page(Canvas& c,const AppState& s){
   const int pages=std::clamp(studio_synth_page_count(s),1,16),x0=22+std::min(Canvas::label_width(page,12),370)+14;
   for(int i=0;i<pages;++i){const int x=x0+i*11;
    if(i==s.studioSynthPage)c.fill_rect(x,232,7,7,t.rowCursor);
-   else c.stroke_rect(x,232,7,7,with_alpha(t.textParam,.55f));}}
- label(c,"R + Left / Right: Pages",455,229,t.textParam,168);
+   else c.stroke_rect(x,232,7,7,with_alpha(t.textParam,.55f));}
+  // What a chord command does here, when it is not simply the notes.
+  const char* chord=synth_chord_note(studio_synth_code(s),s.studioDraft.studioSynthParams);
+  // Its place is the paging hint's, which the footer repeats.
+  if(chord)label(c,chord,x0+pages*11+10,229,t.textTitle,616-(x0+pages*11+10));
+  else label(c,"R + Left / Right: Pages",455,229,t.textParam,168);
+ }
  const int controls=std::clamp(studio_synth_control_count(s),1,4);
  const bool xyPage=studio_synth_xy_page(s);
  const bool frogPage=xyPage&&studio_synth_frog_model(s);

@@ -397,6 +397,7 @@ enum class HelpTopic {
     PROJECT_INTERP,
     SET_INTERP_DEFAULT,
     SET_INTERP_LIMIT,
+    SET_VOICE_MODE,
     SET_LATENCY,
     SET_KEY_BAR,
     SET_MOTION,
@@ -416,9 +417,14 @@ enum class HelpTopic {
     PICK_FONT,
     PICK_SIDE,
     PICK_PATTERN,
+    PICK_REVERSE,
     PICK_COLORS,
     PICK_EARLIER,
     PICK_COLOR,
+    SCALE_TUNE,
+    INST_MIDI_CHORD,
+    INST_NNA,
+    INST_DUP,
 
     COUNT
 };
@@ -749,7 +755,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "other note moves to the nearest",
       "one that is on. The SCA and SCG",
       "commands choose a scale for a",
-      "track."},
+      "track. TUNE shifts a note."},
      {"MOVE:",
       "←/→ on NAME: name, SAVE, LOAD",
       "B+←/→ scale by 1",
@@ -761,6 +767,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "A+D-PAD on NAME: built-in scale",
       "A+D-PAD on KEY changes the key",
       "A+D-PAD on a note: on or off",
+      "→ on a note: its TUNE in cents",
       "A+B on NAME: back to CHROMATIC",
       "A on SAVE or LOAD presses it",
       "",
@@ -1165,6 +1172,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "A+↑/↓ opens the command list",
       "Keep A held and move to browse",
       "Let go of A to pick one",
+      "B there on a CHD: SMOOTH layout",
       "A on --- repeats the last one",
       "A+B clears the command",
       "R+B switches it off and on",
@@ -1685,12 +1693,13 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
 
     // ── SCALE ────────────────────────────────────────────────────────────────────────────────────
     /* SCALE_NAME */
-    {"NAME: which scale this is", "A+D-PAD steps through the 38", "built-in scales.",
-     {"Steps through the 38 built-in",
-      "scales. Choosing one replaces",
-      "all twelve notes below, so save",
-      "a scale you built yourself",
-      "first."},
+    {"NAME: which scale this is", "A+D-PAD steps through the 50", "built-in scales.",
+     {"Steps through the 50 built-in",
+      "scales. RAST to HIJAZKAR are",
+      "maqamat: they tune notes too.",
+      "Choosing one replaces the twelve",
+      "notes and their TUNE, so save a",
+      "scale you built first."},
      {"A+D-PAD picks a built-in scale",
       "A+B goes back to CHROMATIC"}},
     /* SCALE_SAVE */
@@ -1724,7 +1733,8 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "key note is always on, and the",
       "last note left cannot be",
       "switched off."},
-     {"A+D-PAD turns it on or off"}},
+     {"A+D-PAD turns it on or off",
+      "→ goes to its TUNE"}},
 
     // ── MODS ─────────────────────────────────────────────────────────────────────────────────────
     /* MOD_TYPE */
@@ -3153,7 +3163,8 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
     {"BEND: pitch bend range", "Semitones of a full bend, 01", "to 48. Set the device the same.",
      {"PSL, PBN, PVB, PVX, FIN and MPB",
       "reach the device as pitch bend,",
-      "scaled to this range. The app",
+      "scaled to this range. So do the",
+      "cents of a scale. The app",
       "tells the device the range",
       "before the first bend. If the",
       "device ignores that, set the",
@@ -3387,6 +3398,17 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "song asks for, so they sound the",
       "same on every device."},
      {"A+←/→ picks the mode"}},
+    /* SET_VOICE_MODE */
+    {"VOICE MODE: MONO or POLY", "MONO: one note per track, like", "the M8. POLY: notes can overlap.",
+     {"POLY lets NNA notes ring on and",
+      "gives synth chord notes one",
+      "voice each: more CPU. In MONO a",
+      "new note cuts the last, and such",
+      "a synth plays only the root. A",
+      "change that needs POLY asks: A",
+      "switches, B undoes the change.",
+      "Exports always use POLY."},
+     {"A+←/→ picks the mode"}},
     /* SET_LATENCY */
     {"LATENCY: press to sound", "From a key press to the sound,", "at best. Shown only.",
      {"It counts the audio buffer the",
@@ -3431,14 +3453,14 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"A opens, B closes the list"}},
     /* SCREEN_CHORD */
     {"CHORD: the chords CHD plays", "64 chords in four banks: CHD,", "CH2, CH3, CH4 xy play them.",
-     {"Each chord is up to four notes",
-      "above the note it is played on.",
-      "Change one here and every",
-      "command that uses it changes",
-      "too: the top line says how",
-      "many. A new song has 16 common",
-      "chords in bank 1, more in bank",
-      "2, and banks 3 and 4 empty."},
+     {"Up to four notes above the note",
+      "played. Edit one and every",
+      "command that uses it changes.",
+      "The top line counts them. Banks",
+      "3 and 4 start empty. A synth",
+      "plays it instead of its own",
+      "chord. In VOICE MODE MONO most",
+      "synths play only the root."},
      {"MOVE:",
       "←/→ on NAME: name, SAVE, LOAD",
       "B+←/→ chord by 1, across banks",
@@ -3524,7 +3546,9 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"Lays the chord out as CHD y",
       "does: root, inversions, drop-2,",
       "drop-3 or spread. START plays",
-      "it. Nothing is saved."},
+      "it. Nothing is saved. In a song",
+      "SMOOTH picks it: hold A on the",
+      "CHD in PHRASE, press ↑, then B."},
      {"A+←/→ picks the voicing",
       "START plays the chord"}},
     /* CHORD_KEYS */
@@ -3602,6 +3626,11 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "a cell, it never moves, and it",
       "costs nothing while you play."},
      {"←/→ picks the pattern", "A keeps, B undoes"}},
+    /* PICK_REVERSE */
+    {"REVERSE COLOURS: POCKET only", "ON draws the screen dark, with", "letters in the track colour.",
+     {"The case, the sidebar and the",
+      "step lamps turn light."},
+     {"←/→ turns it on or off", "A keeps, B undoes"}},
     /* PICK_COLORS */
     {"COLOURS: change them one by one", "The 13 theme colours, a random", "set, and theme files.",
      {"Background, panel, text, label,",
@@ -3627,6 +3656,48 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "A+↑/↓ changes by 10 (hex)",
       "A on RANDOM, SAVE or LOAD",
       "B goes back to the themes"}},
+    /* SCALE_TUNE */
+    {"TUNE: this note, in cents", "100 cents is one semitone.", "-50 is a quarter tone flat.",
+     {"Every sound follows it: samples,",
+      "SoundFonts, synths, each note of",
+      "a chord, tables and MIDI (by",
+      "pitch bend). A note already",
+      "sounding keeps its tuning. An",
+      "instrument with TRANSPOSE off",
+      "and a slice are not tuned."},
+     {"A+←/→ changes by 1",
+      "A+↑/↓ changes by 10",
+      "A+B back to 0",
+      "← goes back to on or off"}},
+    /* INST_MIDI_CHORD */
+    {"CHORD CHANNELS: for tuning", "How many MIDI channels a chord", "uses, 1 to 4.",
+     {"Pitch bend moves a whole channel",
+      "so at 1 every chord note gets",
+      "the tuning of its root. At 4",
+      "each note has its own channel,",
+      "counted up from CHANNEL, and its",
+      "own tuning. Set the same BEND",
+      "range on all of them."},
+     {"A+D-PAD changes it", "A+B back to 1"}},
+    /* INST_NNA */
+    {"NNA: when the next note starts", "CUT, OFF, FADE or CONT: how this", "note makes way. Needs POLY.",
+     {"CUT stops it, OFF plays its",
+      "release, FADE fades it in 120 ms",
+      "and CONT lets it ring on. All",
+      "but CUT need VOICE MODE: POLY in",
+      "SETTINGS. In MONO the app asks.",
+      "NNA in a phrase changes it for",
+      "one note."},
+     {"A+←/→ picks the action", "A+B sets it back to CUT"}},
+    /* INST_DUP */
+    {"DUP: the same note again", "What a ringing note does when", "the same note plays again.",
+     {"Stops hats and repeated pad",
+      "notes piling up. -- leaves it",
+      "ringing. CUT stops it, OFF plays",
+      "its release, FADE fades it out.",
+      "Same note, same instrument, same",
+      "track."},
+     {"A+←/→ picks the action", "A+B sets it back to --"}},
 };
 
 // ─── Rules 2 and 3, as compile errors — at runtime they fail silently ────────────────────────────
@@ -3804,6 +3875,8 @@ inline HelpTopic instrument_topic(songcore::InstrumentType type, int row, int co
         case Cell::END:          return HelpTopic::INST_SAMPLE_END;
         case Cell::LOOP_END:     return HelpTopic::INST_LOOP_END;
         case Cell::REVERSE:      return HelpTopic::INST_REVERSE;
+        case Cell::NNA:          return HelpTopic::INST_NNA;
+        case Cell::DUP:          return HelpTopic::INST_DUP;
         case Cell::MIDI_CHANNEL: return HelpTopic::INST_MIDI_CHANNEL;
         case Cell::MIDI_BANK:    return HelpTopic::INST_MIDI_BANK;
         case Cell::MIDI_PROGRAM: return HelpTopic::INST_MIDI_PROGRAM;
@@ -3811,6 +3884,7 @@ inline HelpTopic instrument_topic(songcore::InstrumentType type, int row, int co
         case Cell::CC_NUMBER:    return HelpTopic::INST_MIDI_CC_NUMBER;
         case Cell::CC_VALUE:     return HelpTopic::INST_MIDI_CC_VALUE;
         case Cell::MIDI_BEND:    return HelpTopic::INST_MIDI_BEND;
+        case Cell::MIDI_CHORD:   return HelpTopic::INST_MIDI_CHORD;
     }
     return HelpTopic::NONE;
 }
@@ -3883,7 +3957,8 @@ inline HelpTopic scale_cell_topic(int row, int column) {
         return HelpTopic::SCALE_NAME;
     }
     if (row == SCALE_KEY_ROW) return HelpTopic::SCALE_KEY;
-    return (scale_row_degree(row) >= 0) ? HelpTopic::SCALE_DEGREE : HelpTopic::NONE;
+    if (scale_row_degree(row) < 0) return HelpTopic::NONE;
+    return column == SCALE_DEGREE_COL_TUNE ? HelpTopic::SCALE_TUNE : HelpTopic::SCALE_DEGREE;
 }
 
 // MODS: a row's meaning follows the slot's type (row 4 is HOLD, DEC or TRIG), asked in the module's
@@ -3974,6 +4049,7 @@ inline HelpTopic settings_cell_topic(int row, int column) {
         case SettingsRow::TOUCH_BTNS: return HelpTopic::SET_TOUCH_BUTTONS;
         case SettingsRow::INTERP_DEF: return HelpTopic::SET_INTERP_DEFAULT;
         case SettingsRow::INTERP_LIM: return HelpTopic::SET_INTERP_LIMIT;
+        case SettingsRow::VOICE_MODE: return HelpTopic::SET_VOICE_MODE;
         case SettingsRow::KEY_BAR:    return HelpTopic::SET_KEY_BAR;
         case SettingsRow::MOTION:     return HelpTopic::SET_MOTION;
         case SettingsRow::EXTRA_SYNTHS: return HelpTopic::SET_EXTRA_SYNTHS;

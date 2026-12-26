@@ -43,6 +43,10 @@ struct PerformanceState {
   float note;
   float fm;
   int32_t chord;
+
+  // TrackWerk: a chord command's notes for the sympathetic strings, semitones from the note; 0 notes: their own chords
+  int32_t num_notes = 0;
+  float notes[4] = {};
 };
 
 }  // namespace rings

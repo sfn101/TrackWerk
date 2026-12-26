@@ -130,6 +130,12 @@ public:
     // `size` is draw_text's font_scale, or draw_label's size.
     struct TextMark { std::string text; Rect at, clip; int size = 0; Argb ink = 0; bool label = false; bool themed = false; };
     void log_text(std::vector<TextMark>* log) { textLog_ = log; }
+    // Something was painted over `r`: the texts logged there no longer show.
+    void forget_text(const Rect& r) {
+        if (!textLog_) return;
+        for (TextMark& m : *textLog_)
+            if (m.at.x >= r.x + ox_ && m.at.y >= r.y && m.at.x + m.at.w <= r.x + ox_ + r.w && m.at.y + m.at.h <= r.y + r.h) m.text.clear();
+    }
     // What the "nothing old left" check reads: a theme says when it is the one writing, and the old
     // boxes, surfaces and scene edges count themselves.
     void set_themed(bool on) { themed_ = on; }
@@ -140,6 +146,7 @@ public:
     // Proportional interface text. Sizes 12/18 use 14/21-pixel ink atlases;
     // intermediate sizes select the nearest atlas. Grid text keeps draw_text.
     void draw_label(const std::string& text, int x, int y, Argb color, int size = 12);
+    // The same, every character centred in a cell `pitch` wide: numbers that stand still while they count.
     void draw_label_cells(const std::string& text, int x, int y, Argb color, int size, int pitch);
     static int label_width(const std::string& text, int size = 12);
     static std::string clip_label(const std::string& text, int maxWidth, int size = 12);

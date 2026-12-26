@@ -63,7 +63,7 @@ void AudioEngine::freeSoundfontSlot(int slot) {
 static void readyForAudio(tsf* h, int sampleRate) {
     tsf_set_output(h, TSF_STEREO_INTERLEAVED, sampleRate, 0.0f);
     tsf_set_max_voices(h, 128);
-    tsf_channel_set_pan(h, SF_VOICE_COUNT - 1, 0.5f);   // creates channels 0..8
+    tsf_channel_set_pan(h, SF_ALL_VOICES - 1, 0.5f);   // creates every channel, the tails' too
 }
 
 // Would a font of `bytes` leave less than this free? Asked for every font, however small: tsf's own

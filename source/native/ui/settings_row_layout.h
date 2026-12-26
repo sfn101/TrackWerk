@@ -40,16 +40,17 @@ enum class SettingsRow {
     KEY_BAR    = 25,   // ON / OFF — the shortcuts bar at the foot of every screen
     EXTRA_SYNTHS = 26,   // A opens the list of synths kept out of the Studio's lists
     MOTION     = 27,   // OFF / CALM / SHOW
+    VOICE_MODE = 28,   // MONO / POLY — may a track's notes overlap (specs/new-note-action.md)
 };
 
-inline constexpr int SETTINGS_ROW_COUNT = 28;
+inline constexpr int SETTINGS_ROW_COUNT = 29;
 
 // The order rows are drawn and walked; every SettingsRow exactly once.
 inline constexpr SettingsRow SETTINGS_DISPLAY_ORDER[SETTINGS_ROW_COUNT] = {
     // SCREEN
     SettingsRow::LAYOUT,     SettingsRow::TOUCH_BTNS, SettingsRow::SCALING,   SettingsRow::SCREEN, SettingsRow::OVERLAY,
     // SOUND
-    SettingsRow::AUDIO_OUT,  SettingsRow::LATENCY,    SettingsRow::INTERP_DEF, SettingsRow::INTERP_LIM,
+    SettingsRow::AUDIO_OUT,  SettingsRow::LATENCY,    SettingsRow::INTERP_DEF, SettingsRow::INTERP_LIM, SettingsRow::VOICE_MODE,
     SettingsRow::BTN_SOUND,  SettingsRow::BTN_VIBRO,  SettingsRow::ABXY,      SettingsRow::METRONOME, SettingsRow::EXTRA_SYNTHS,
     // EDITING
     SettingsRow::KB_INSERT,  SettingsRow::CURSOR,     SettingsRow::NAV,       SettingsRow::FOLDER, SettingsRow::NOTE_PREV,

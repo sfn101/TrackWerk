@@ -14,7 +14,7 @@
 #include <pmmintrin.h>  // FTZ/DAZ MXCSR macros for setFlushToZeroForCurrentThread
 #endif
 
-SoundfontVoice sfVoices[SF_VOICE_COUNT];
+SoundfontVoice sfVoices[SF_ALL_VOICES];
 
 AudioEngine::AudioEngine() {
     SincTables::get();   // built here, never on the audio thread
@@ -85,7 +85,7 @@ void AudioEngine::stopAll() {
     for (int i = 0; i < MAX_VOICES; i++) {
         voices[i].stop();
     }
-    for (int t = 0; t < SF_VOICE_COUNT; t++) {
+    for (int t = 0; t < SF_ALL_VOICES; t++) {
         sfVoices[t].hardStop();
     }
     resetTic00Cursors();   // PLAY starts every table at row 0
@@ -112,7 +112,7 @@ void AudioEngine::startStopRamp(int64_t blockStartFrame) {
         if (voices[i].isActive) voices[i].startFadeOut(KILL_FADE_SAMPLES);
         else                    voices[i].stop();   // idle slot: clear any stale fade state
     }
-    for (int t = 0; t < SF_VOICE_COUNT; t++) {
+    for (int t = 0; t < SF_ALL_VOICES; t++) {
         if (sfVoices[t].isActive) sfVoices[t].startStopFade(KILL_FADE_SAMPLES);
         else                      sfVoices[t].hardStop();
     }
@@ -142,7 +142,7 @@ void AudioEngine::getTrackActiveNotes(int* out, int trackCount) {
     for (int t = 0; t < trackCount; t++) out[t] = -1;
     const VoiceView& view = voiceView();
     for (int v = 0; v < MAX_VOICES; v++) {
-        if (!view.sampler[v].active) continue;
+        if (!view.sampler[v].active || view.sampler[v].tail) continue;
         int t = view.sampler[v].trackId;
         if (t >= 0 && t < trackCount && out[t] == -1) out[t] = view.sampler[v].note;
     }
@@ -809,6 +809,19 @@ void AudioEngine::setInterpMode(int mode) {
     interpMode.store(std::clamp(mode, 0, INTERP_MODE_COUNT - 1), std::memory_order_relaxed);
 }
 
+void AudioEngine::setVoiceMode(int mode) {
+    if (mode == 1) makeChordSynths();
+    voiceMode.store(mode == 1 ? 1 : 0, std::memory_order_relaxed);
+}
+
+void AudioEngine::makeChordSynths() {
+    std::call_once(chordSynthsMade, [this] {
+        chordSynthPool = std::make_unique<studio::Synth[]>(CHORD_SYNTHS);
+        studioVoices.tails = std::make_unique<studio::Synth[]>(MAX_VOICES - LANE_VOICES);
+        chordSynths.store(chordSynthPool.get(), std::memory_order_release);
+    });
+}
+
 void AudioEngine::setInterpLimit(int mode) {
     interpLimit.store(std::clamp(mode, 0, INTERP_MODE_COUNT - 1), std::memory_order_relaxed);
 }
@@ -830,7 +843,7 @@ IAudioVoice* AudioEngine::findActiveVoiceForTrack(int trackId) {
         return &sfVoices[trackId];
     }
     for (int v = 0; v < MAX_VOICES; v++) {
-        if (voices[v].isActive && !voices[v].isFadingOut && voices[v].trackId == trackId) {
+        if (voices[v].isActive && !voices[v].isTail && !voices[v].isFadingOut && voices[v].trackId == trackId) {
             return &voices[v];
         }
     }
@@ -1039,6 +1052,7 @@ void AudioEngine::setOfflineRendering(bool offline) {
     if (offline) {
         liveResampler.stop();
         localWavSource_.pause();
+        makeChordSynths();
     }
     isOfflineRendering.store(offline);
     LOGD("🎬 Offline rendering: %s", offline ? "ON" : "OFF");
@@ -1204,8 +1218,8 @@ void AudioEngine::bindGranularNote(const ScheduledNote& note, int slot, uint32_t
 void AudioEngine::resetGranularTrack(int track, int frame) {
     if (track < 0 || track >= SONG_SAMPLE_VOICES) return;
     granularTracks[track].reset();
-    for (int v = 0; v < SONG_SAMPLE_VOICES; ++v) {
-        if (!voices[v].isActive || voices[v].trackId != track || !granularVoiceSteps[v].source.valid()) continue;
+    for (int v = 0; v < MAX_VOICES; ++v) {
+        if (!voices[v].isActive || voices[v].isTail || voices[v].trackId != track || !granularVoiceSteps[v].source.valid()) continue;
         if (!granularVoiceSteps[v].schedule(frame, {})) granularStepDropped.fetch_add(1, std::memory_order_relaxed);
     }
 }
@@ -1218,10 +1232,10 @@ void AudioEngine::applyGranularStep(const ScheduledParamUpdate& update, const Bl
     auto& latch = granularTracks[track];
     if (!granularStepSourceCurrent(latch.source)) { latch.reset(); return; }
     latch.overlay.apply(update.granular);
-    for (int v = 0; v < SONG_SAMPLE_VOICES; ++v) {
+    for (int v = 0; v < MAX_VOICES; ++v) {
         const auto& voice = voices[v];
         auto& state = granularVoiceSteps[v];
-        if (!voice.isActive || voice.isFadingOut || voice.trackId != track || !(state.source == latch.source)) continue;
+        if (!voice.isActive || voice.isTail || voice.isFadingOut || voice.trackId != track || !(state.source == latch.source)) continue;
         if (!state.schedule(frame, latch.overlay)) granularStepDropped.fetch_add(1, std::memory_order_relaxed);
     }
 }

@@ -175,6 +175,17 @@ const int16_t intervals[65] = {
   24 SEMI - 4, 24 SEMI, 24 SEMI
 };
 
+bool MacroOscillator::TripleIsChord(int16_t parameter_1, int16_t parameter_2) {
+  for (int16_t p : { parameter_1, parameter_2 }) {  // the interpolation of RenderTriple
+    int16_t detune_1 = intervals[p >> 9];
+    int16_t detune_2 = intervals[((p >> 8) + 1) >> 1];
+    uint16_t xfade = p << 8;
+    int16_t detune = detune_1 + ((detune_2 - detune_1) * xfade >> 16);
+    if (detune >= 128 || detune <= -128) return true;
+  }
+  return false;
+}
+
 void MacroOscillator::RenderTriple(
     const uint8_t* sync,
     int16_t* buffer,
@@ -199,12 +210,21 @@ void MacroOscillator::RenderTriple(
   analog_oscillator_[1].set_parameter(0);
   analog_oscillator_[2].set_parameter(0);
 
+  // TrackWerk: under a chord command an interval of a semitone or more is unison; a smaller detune stays. The
+  // unison oscillators are the first one, louder: their own phases, left by another note, could cancel it.
+  bool unison[3] = { false, false, false };
+  int num_unison = 0;
+
   analog_oscillator_[0].set_pitch(pitch_);
   for (size_t i = 0; i < 2; ++i) {
     int16_t detune_1 = intervals[parameter_[i] >> 9];
     int16_t detune_2 = intervals[((parameter_[i] >> 8) + 1) >> 1];
     uint16_t xfade = parameter_[i] << 8;
     int16_t detune = detune_1 + ((detune_2 - detune_1) * xfade >> 16);
+    if (chord_ && (detune >= 128 || detune <= -128)) {
+      unison[i + 1] = true;
+      ++num_unison;
+    }
     analog_oscillator_[i + 1].set_pitch(pitch_ + detune);
   }
 
@@ -214,9 +234,12 @@ void MacroOscillator::RenderTriple(
 
   std::fill(&buffer[0], &buffer[size], 0);
   for (size_t i = 0; i < 3; ++i) {
+    static const int32_t kUnisonGain[3] = { 21, 30, 36 };  // 21 * sqrt(1 + num_unison)
+    if (unison[i]) continue;
+    const int32_t gain = i == 0 ? kUnisonGain[num_unison] : 21;
     analog_oscillator_[i].Render(sync, temp_buffer_, NULL, size);
     for (size_t j = 0; j < size; ++j) {
-      buffer[j] += temp_buffer_[j] * 21 >> 6;
+      buffer[j] += temp_buffer_[j] * gain >> 6;
     }
   }
 }

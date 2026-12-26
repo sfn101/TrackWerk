@@ -42,14 +42,14 @@ Three jobs, one place each:
   every synth, and one that fails is fixed. Real chips have pitch steps (YM2151: 1/64 semitone); nearest step.
 - **External MIDI:** a single note is tuned by pitch bend, scaled to the instrument's BEND. A channel has one bend, so
   a chord whose notes need different tuning uses one MIDI channel per note: CHORD CHANNELS on the MIDI instrument,
-  1 (default) to 4 *(default)*. The receiving gear must listen on those channels; at 1 the root's bend is shared.
+  1 (default) to 4 *(default)*, on the row beside BEND, drawn `CHORD CH`; it stops at channel 16. The receiving gear must listen on those channels; at 1 the root's bend is shared.
 
 ## Controls
 
 ### SCALE screen
 
 - A **TUNE** column (cents) beside each of the 12 degrees: A+Left/Right ±1 cent, A+Up/Down ±10, A+B back to 0. Values
-  shown as `+50`, `-14`, `0`. Range −2400..+2400 as stored.
+  shown as `+50`, `-14`, `0`. Range −2400..+2400 as stored. The root has a TUNE too *(default)*.
 - The cursor moves into it with Right from the degree's on/off cell (today the last column).
 
 ### Maqam presets
@@ -57,12 +57,14 @@ Three jobs, one place each:
 SCALE's NAME list (built-in scales) gains maqam presets with their usual 24-tone-equal offsets (quarter tones as
 ±50 cents): Rast, Bayati, Saba, Sikah, Huzam, Hijaz, Nahawand, Kurd, Ajam, Jiharkah, Nikriz, Hijazkar. Each is a
 plain scale (12 degrees on/off plus offsets) the user can adjust for regional intonation (Turkish makam players
-use smaller shifts, e.g. −14 to −20 cents). Names in Latin letters.
+use smaller shifts, e.g. −14 to −20 cents). Names in Latin letters. Sikah and Huzam start on
+a quarter-flat note, so their own first degree is at −50 and KEY E gives E half-flat *(default)*.
 
 ### PHRASE
 
 A note that will sound shifted (its degree has an offset) shows a small mark after the note name: `↓` flat,
-`↑` sharp (two pixels, the theme's label colour). Wide mode and 4:3 alike.
+`↑` sharp (two pixels, the theme's label colour). Wide mode and 4:3 alike. Drawn as
+a small arrow, 6 by 8 pixels with a two-pixel stem *(default)*, in every theme; the side previews don't show it.
 
 ## Screens
 
@@ -98,6 +100,14 @@ values the note brought with it: fixed arrays, no allocation, no lock. Live scal
 - A table arpeggio and a table `CHD` come out tuned like the phrase. A SoundFont release tail keeps its pitch.
 - MIDI: bend values for a single note, and for a chord at CHORD CHANNELS 1 and 4.
 - `.pts` and `.twx` round trips keep the tuning.
+
+Exceptions the check found, kept as they are *(default)*:
+
+- The NES, AY-3-8910 and SN76489 chips play the nearest pitch their dividers have, up to about 7 cents off.
+- B CLOCKED NOISE holds its clock to whole samples, by its author's design: the steps are 63 cents apart at A-4.
+- SHAKERS ignores the note, tuned or not, unless its Tune is set to Note.
+- A new SoundFont note cuts the one before it, so a release tail is only heard after a note OFF.
+- The MIDI file export writes plain notes without effects, so it carries no tuning either.
 
 ## Help
 

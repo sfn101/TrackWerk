@@ -14,15 +14,40 @@ static inline void tableOffset(Voice& v, uint8_t fxValue) {
 }
 static inline void tableOffset(SoundfontVoice&, uint8_t) {}
 
-// A table row's CHD: the note becomes that chord — `semis` from the note, unsnapped (a table has no
-// scale), `wait` frames before each sounds. It replaces a phrase chord. ⚠️ Only before the note sounds:
+// A table row's CHD: the note becomes that chord — `semis` from the note, tuned by the
+// note's scale, `wait` frames before each sounds. It replaces a phrase chord. ⚠️ Only before the note sounds:
 // a chord swapped under a sounding note would click. False when it came too late.
-static inline bool tableChord(Voice& v, const int* semis, int n, const int* wait) {
+inline bool AudioEngine::startChord(Voice& v, const int* semis, int n, const int* wait) {
     if (!v.fadeIn.moving() || v.fadeIn.value() != 0.0f) return false;   // the fade-in has taken a sample
-    v.setChord(semis, n, wait);
+    studio::Synth& synth = studioVoices[&v - voices];
+    v.synthChord = Voice::SynthChord::None;
+    v.chordCut   = false;
+    v.chordExtra = 0;
+    if (n <= 0 || !synth.active()) {
+        v.setChord(semis, n, wait);
+        return true;
+    }
+    static constexpr int kTogether[1 + Voice::CHORD_EXTRA] = {};
+    const studio::ChordWay way = studio::synth_chord_way(synth.code(), liveStudioParams(v.instrId));
+    if (way == studio::ChordWay::Engine) {   // one engine has no strum
+        v.setChord(semis, n, kTogether);
+        v.synthChord = Voice::SynthChord::Engine;
+        return true;
+    }
+    if (way == studio::ChordWay::Voices && poly()) {
+        while (extraVoicesInUse() + n - 1 > MAX_CHORD_SYNTHS && dropQuietestTail(0)) {}
+        const int extra = std::min({n - 1, (int)Voice::CHORD_EXTRA, std::max(0, MAX_CHORD_SYNTHS - extraVoicesInUse())});
+        v.setChord(semis, 1 + claimChordSynths(v, extra), wait);
+        v.synthChord = Voice::SynthChord::Voices;
+        for (int k = 0; k < v.chordExtra; ++k) chordSynth(v, k).start_like(synth);
+        return true;
+    }
+    v.setChord(semis, 0, kTogether);   // the note itself, as without the command
+    v.synthChord = Voice::SynthChord::Root;
+    v.chordCut   = way == studio::ChordWay::Voices && n > 1;
     return true;
 }
-static inline bool tableChord(SoundfontVoice& sv, const int* semis, int n, const int* wait) {
+inline bool AudioEngine::startChord(SoundfontVoice& sv, const int* semis, int n, const int* wait) {
     if (!sv.hasArmedNote) return false;
     // The note's gain was set for the keys it had: ÷√n moves to the new count.
     const float was = sqrtf((float)std::max(1, sv.armed.keyCount));

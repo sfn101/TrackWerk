@@ -401,8 +401,8 @@ bool AudioEngine::processTableRow(V& voice, const TableRow (&rows)[16], const Ta
     if (lane == 0 && !steers && applyNV) {
         // Pitch reaches the voice through TABLE_PITCH → modDestValues[PARAM_PITCH].
         int semitones = transposeToSemitones(row.transpose);
-        voice.tableTranspose = (float)semitones;  // kept for debug log
-        voice.modSourceValues[MOD_SRC_TABLE_PITCH] = (float)semitones + voice.carrySemitones;
+        voice.tableTranspose = (float)semitones;
+        voice.retune();
 
         // The mix reads modDestValues[PARAM_VOL], not tableVolume.
         const float wasVolume = voice.tableVolume;
@@ -420,6 +420,12 @@ bool AudioEngine::processTableRow(V& voice, const TableRow (&rows)[16], const Ta
 
     auto processEffect = [&](uint8_t fxType, uint8_t fxValue) {
         switch (fxType) {
+            case FX_NNA: {
+                const int track = voice.getTrackId(), action = fxValue >> 4;
+                if (!voice.isTail && track >= 0 && track < SONG_SAMPLE_VOICES && action < TAIL_ACTION_COUNT && action)
+                    tableTailAction[track] = (uint8_t)action;
+                break;
+            }
             case FX_KILL:
                 if (fxValue == 0x00) {
                     voiceCut(voice, atFrame);
@@ -495,7 +501,7 @@ bool AudioEngine::processTableRow(V& voice, const TableRow (&rows)[16], const Ta
                 int semis[songcore::CHORD_MAX_NOTES] = {}, wait[songcore::CHORD_MAX_NOTES] = {};
                 const int ref = (fxType == FX_CH2 ? 0x100 : fxType == FX_CH3 ? 0x200 : fxType == FX_CH4 ? 0x300 : 0) |
                                 (fxValue & 0xFF);
-                const int n = songcore::chord_notes(chordShapeFor(ref), ref, 0, nullptr, 0, semis);
+                const int n = songcore::chord_notes(chordShapeFor(ref), ref, semis);
                 const int arc = strumForChord(rows, voice.lanes, lane);
                 const int t = voice.getTrackId();
                 const bool strum = arc > 0 && (arc & 0x0F) > 0 && n > 1 && t >= 0 && t < SF_VOICE_COUNT;
@@ -506,7 +512,7 @@ bool AudioEngine::processTableRow(V& voice, const TableRow (&rows)[16], const Ta
                     const double perTic = framesPerTableRow(1, currentTempo.load(std::memory_order_relaxed), sampleRate);
                     for (int k = 0; k < n; ++k) wait[k] = static_cast<int>(order[k] * (arc & 0x0F) * perTic);
                 }
-                if (tableChord(voice, semis, n, wait) && strum) ++tableStrumPass[t];
+                if (startChord(voice, semis, n, wait) && strum) ++tableStrumPass[t];
                 break;
             }
 
@@ -620,7 +626,7 @@ template <typename V>
 void AudioEngine::applyTableCarry(V& voice, const TableCarry& carry, float sampleRate) {
     voice.carrySemitones = carry.semitones;
     voice.carryVolume    = carry.volume;
-    voice.modSourceValues[MOD_SRC_TABLE_PITCH] = carry.semitones;
+    voice.retune();
     voice.modSourceValues[MOD_SRC_TABLE_VOL]   = carry.volume;
     for (int i = 0; i < carry.fxCount; ++i)
         applyTableWrite(voice, carry.fxType[i], carry.fxValue[i], sampleRate);
@@ -747,7 +753,7 @@ void AudioEngine::loadTable(int tableId, const uint8_t* rowData) {
 // TIC00 table outlives its voices), a fading voice last.
 static int findTrackVoice(Voice* voices, int trackId, bool fading) {
     for (int v = 0; v < MAX_VOICES; v++)
-        if (voices[v].isActive && voices[v].isFadingOut == fading && voices[v].trackId == trackId) return v;
+        if (voices[v].isActive && !voices[v].isTail && voices[v].isFadingOut == fading && voices[v].trackId == trackId) return v;
     return -1;
 }
 
@@ -795,7 +801,11 @@ void AudioEngine::publishVoiceView() {
         d.loopStart = src.actualLoopStart;
         d.loopEnd   = src.actualLoopEnd;
         d.sampleGen = src.sampleGen;
-        d.synthCode=studioVoices[i].code();
+        d.tail      = src.isActive && src.isTail;
+        if (d.tail && src.trackId >= 0 && src.trackId < SONG_SAMPLE_VOICES) v.tails[src.trackId]++;
+        if (src.isActive && src.nna != NNA_CUT && !poly()) v.tailsOff = true;
+        if (i < LANE_VOICES || src.isActive) d.synthCode = studioVoices[i].code();
+        d.chordCut  = src.chordCut;
         d.position  = src.position;
         lanesOf(src.lanes, d.lanes);
         if (src.isActive) for (int m = 0; m < 4; m++) v.samplerMods[i][m] = modProgress(src.voiceMods[m]);
@@ -803,6 +813,7 @@ void AudioEngine::publishVoiceView() {
     for (int t = 0; t < SF_VOICE_COUNT; t++) {
         const SoundfontVoice& src = sfVoices[t];
         v.sf[t].active  = src.isActive;
+        if (src.isActive && src.nna != NNA_CUT && !poly()) v.tailsOff = true;
         v.sf[t].instrId = src.instrId;
         v.sf[t].tableId = src.tableId;
         if (src.isActive) for (int m = 0; m < 4; m++) v.sfMods[t][m] = modProgress(src.voiceMods[m]);
@@ -816,6 +827,8 @@ void AudioEngine::publishVoiceView() {
                 v.tic00[t][s].lanes[l] = c.active[l] ? laneMarker(c.row[l], c.lastProcessed[l]) : -1;
         }
     }
+    for (int t = SF_VOICE_COUNT; t < SF_ALL_VOICES; ++t)
+        if (sfVoices[t].isActive && sfVoices[t].isTail && sfVoices[t]._trackId < SONG_SAMPLE_VOICES) v.tails[sfVoices[t]._trackId]++;
     voiceViewPublisher.publish(v);
 }
 
@@ -823,7 +836,7 @@ AudioEngine::ModProgress AudioEngine::getModProgress(int instrId, int slot) {
     if (instrId < 0 || slot < 0 || slot >= 4) return {};
     const VoiceView& v = voiceView();
     for (int i = 0; i < MAX_VOICES; i++)
-        if (v.sampler[i].active && !v.sampler[i].fading && v.sampler[i].instrId == instrId) return v.samplerMods[i][slot];
+        if (v.sampler[i].active && !v.sampler[i].tail && !v.sampler[i].fading && v.sampler[i].instrId == instrId) return v.samplerMods[i][slot];
     for (int t = 0; t < SF_VOICE_COUNT; t++)
         if (v.sf[t].active && v.sf[t].instrId == instrId) return v.sfMods[t][slot];
     return {};

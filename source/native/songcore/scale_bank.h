@@ -2,9 +2,11 @@
 #define POCKETTRACKER_SONGCORE_SCALE_BANK_H
 
 // The factory scales the SCALE screen's top row cycles, also written to `<card>/Scales/` when it is
-// empty. A display order, not an identity (files store twelve bits). Bit k = k semitones above the key.
+// empty. A display order, not an identity (files store the degrees and their cents). Bit k = k
+// semitones above the key; `tune` is cents per degree.
 // Chromatic is index 0 — what a default slot holds.
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -17,9 +19,11 @@ namespace songcore {
 struct ScaleBankEntry {
     const char* name;
     unsigned    mask;
+    int8_t      tune[12] = {};
 };
 
-// Every mask distinct, or the cycle could not tell them apart.
+// Two entries may share a shape (Ajam is Major): the cycle steps by name first, and an unnamed scale
+// takes the first match.
 inline const std::vector<ScaleBankEntry>& scale_bank() {
     static const std::vector<ScaleBankEntry> kBank = {
         {"Chromatic",         0x0FFFu},   // 0 1 2 3 4 5 6 7 8 9 10 11
@@ -60,6 +64,21 @@ inline const std::vector<ScaleBankEntry>& scale_bank() {
         {"Neapolitan",        0x0AABu},   // 0 1 3 5 7 9 11
         {"Neapolitan Minor",  0x09ABu},   // 0 1 3 5 7 8 11
         {"Enigmatic",         0x0D53u},   // 0 1 4 6 8 10 11
+        // Maqamat, in 24-tone equal temperament: a quarter tone is 50 cents. Sikah and Huzam start on
+        // a quarter-flat note, so their key itself is tuned (KEY E gives E half-flat).
+        //                             C  C#  D  D# E    F  F# G   G# A  A# B
+        {"Rast",              0x0AB5u, {0, 0, 0, 0, -50, 0, 0, 0, 0, 0, 0, -50}},
+        {"Bayati",            0x05ADu, {0, 0, -50}},
+        {"Saba",              0x059Du, {0, 0, -50}},                       // 0 2 3 4 7 8 10
+        {"Sikah",             0x05ABu, {-50, 0, 0, 0, 0, 0, 0, -50}},
+        {"Huzam",             0x059Bu, {-50}},                             // 0 1 3 4 7 8 10
+        {"Hijaz",             0x05B3u},
+        {"Nahawand",          0x09ADu},
+        {"Kurd",              0x05ABu},
+        {"Ajam",              0x0AB5u},
+        {"Jiharkah",          0x0AB5u, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -50}},
+        {"Nikriz",            0x06CDu},
+        {"Hijazkar",          0x09B3u},
     };
     return kBank;
 }
@@ -73,7 +92,22 @@ inline int scale_bank_index_by_name(const std::string& name) {
     return -1;
 }
 
-/** The bank entry with this exact interval set, or −1. Masks are distinct, so the answer is unique. */
+inline bool scale_matches_bank(const Scale& s, const ScaleBankEntry& e) {
+    if (e.mask != scale_mask(s)) return false;
+    for (int d = 0; d < 12; ++d)
+        if (scale_cents(s, 0, d) != e.tune[d]) return false;
+    return true;
+}
+
+/** The first bank entry with this shape, its tuning included, or −1. */
+inline int scale_bank_index_by_shape(const Scale& s) {
+    const std::vector<ScaleBankEntry>& bank = scale_bank();
+    for (size_t i = 0; i < bank.size(); ++i)
+        if (scale_matches_bank(s, bank[i])) return static_cast<int>(i);
+    return -1;
+}
+
+/** The first bank entry with this interval set, or −1. */
 inline int scale_bank_index_by_mask(unsigned mask) {
     const std::vector<ScaleBankEntry>& bank = scale_bank();
     for (size_t i = 0; i < bank.size(); ++i)
@@ -81,12 +115,13 @@ inline int scale_bank_index_by_mask(unsigned mask) {
     return -1;
 }
 
-/** Overwrite `s`'s degrees and name from entry `index`. ⚠️ Its `id` and microtuning `offset` stay —
- *  they are not part of the shape a name describes. */
+/** Overwrite `s`'s degrees, their tuning and its name from entry `index`. Its `id` stays. */
 inline void scale_apply_bank(Scale& s, int index) {
     const std::vector<ScaleBankEntry>& bank = scale_bank();
     if (index < 0 || index >= static_cast<int>(bank.size())) return;
     const unsigned mask = bank[static_cast<size_t>(index)].mask;
+    const int8_t* tune  = bank[static_cast<size_t>(index)].tune;
+    s.offset.assign(tune, tune + 12);
     s.enabled.assign(12, 0);
     for (int d = 0; d < 12; ++d)
         if ((mask >> d) & 1u) s.enabled[static_cast<size_t>(d)] = 1;
@@ -97,7 +132,7 @@ inline void scale_apply_bank(Scale& s, int index) {
 // ⚠️ Never written back: an untouched scale pool is omitted from the .twx.
 inline std::string scale_display_name(const Scale& s) {
     if (!s.name.empty()) return s.name;
-    const int idx = scale_bank_index_by_mask(scale_mask(s));
+    const int idx = scale_bank_index_by_shape(s);
     return idx >= 0 ? std::string(scale_bank()[static_cast<size_t>(idx)].name) : std::string();
 }
 
@@ -105,13 +140,13 @@ inline std::string scale_display_name(const Scale& s) {
  *  bank does not know. */
 inline bool scale_differs_from_its_name(const Scale& s) {
     const int idx = scale_bank_index_by_name(s.name);
-    return idx >= 0 && scale_bank()[static_cast<size_t>(idx)].mask != scale_mask(s);
+    return idx >= 0 && !scale_matches_bank(s, scale_bank()[static_cast<size_t>(idx)]);
 }
 
 // The bank row the cycle steps from: by name, else by intervals, else 0.
 inline int scale_bank_cycle_index(const Scale& s) {
     int idx = scale_bank_index_by_name(s.name);
-    if (idx < 0) idx = scale_bank_index_by_mask(scale_mask(s));
+    if (idx < 0) idx = scale_bank_index_by_shape(s);
     return idx < 0 ? 0 : idx;
 }
 

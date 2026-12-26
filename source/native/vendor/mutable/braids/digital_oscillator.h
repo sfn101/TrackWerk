@@ -285,6 +285,12 @@ class DigitalOscillator {
     strike_ = true;
   }
 
+  // TrackWerk: a chord command's notes for WAVE PARAPHONIC, ratios to the played note; count 0: its own chords
+  inline void use_notes(const float* ratios, int count) {
+    own_count_ = count < 0 ? 0 : (count > 4 ? 4 : count);
+    for (int i = 0; i < own_count_; ++i) own_[i] = ratios[i];
+  }
+
   void Render(const uint8_t* sync, int16_t* buffer, size_t size);
   
  private:
@@ -338,6 +344,8 @@ class DigitalOscillator {
       int16_t y,
       uint8_t formant);
    
+  float own_[4];  // TrackWerk: use_notes()
+  int own_count_;
   uint32_t phase_;
   uint32_t phase_increment_;
   uint32_t delay_;

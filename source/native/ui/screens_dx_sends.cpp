@@ -67,7 +67,7 @@ bool draw_send_editor_dx(Canvas& c, const AppState& s) {
     const Dx d = dx_begin(c, s);
     const Rect r = dx_card(d, d.l.px(540), 58 + d.l.px(10 + lines * 30), NAMES[int(section)]);
     DxLook l = d.l;
-    l.pal.ground = l.pal.panel;   // the controls sit on the card: LAGOON's card is light on a dark ground
+    if (!d.p.own_parts()) l.pal.ground = l.pal.panel;   // the controls sit on the card: LAGOON's card is light on a dark ground
     const int gap = d.l.px(16), half = (r.w - gap) / 2;
     int y = r.y + d.l.px(6);
     for (const auto& line : EFFECTS_DISPLAY_LINES) {
@@ -100,7 +100,7 @@ void draw_show_dx(Canvas& c, const AppState& s, ShowPeaks* peaks) {
 
     // The song's name across the page, as large as the letters go.
     const std::string name = p && !p->name.empty() ? p->name : "UNTITLED";
-    d.p.text(c, l, dx_fit(d, name, DESIGN_W - l.px(48), 28), l.px(24), l.px(64), d.ink(), 28);
+    d.p.text(c, l, dx_fit(d, name, DESIGN_W - l.px(48), 28), l.px(24), l.px(l.kind == ThemeKind::DESKTOP || l.lit ? 72 : 64), d.ink(), 28);
 
     // One column a track, in the track's colour: its level now, and the loudest moment as a line above it.
     const int top = l.px(116), bottom = l.px(380), left = l.px(24), gap = l.px(10), w = (DESIGN_W - 2 * left - 7 * gap) / 8, tall = bottom - top;
@@ -114,7 +114,7 @@ void draw_show_dx(Canvas& c, const AppState& s, ShowPeaks* peaks) {
             for (int i = 0; i < WAVEFORM_SIZE; i += 2) sum += double(wave[i]) * wave[i];
             level = std::min(1.f, float(std::sqrt(sum / (WAVEFORM_SIZE / 2))) * 3.5f);
         }
-        c.fill_rect(x, top, w, tall, l.pal.panel);
+        d.p.box(c, l, x, top, w, tall, l.pal.panel);
         const int h = int(level * float(tall));
         c.fill_rect(x, bottom - h, w, h, l.track(track));
         if (peaks && ms != 0) {   // held 450 ms, then falling about a column a second
@@ -131,7 +131,7 @@ void draw_show_dx(Canvas& c, const AppState& s, ShowPeaks* peaks) {
     char where[48] = "READY";
     if (row >= 0) std::snprintf(where, sizeof where, "ROW %02X  STEP %X", row, std::max(0, step));
     d.p.text(c, l, where, left, l.px(422), d.ink(), 18);
-    d.p.text(c, l, s.isPlaying ? "START: STOP  B: BACK" : "START: PLAY  B: BACK", left, l.px(460), l.label_ink(), 12);
+    d.p.text(c, l, s.isPlaying ? "START: STOP  B: BACK" : "START: PLAY  B: BACK", left, l.px(l.kind == ThemeKind::DESKTOP ? 448 : 460), l.label_ink(), 12);
 }
 
 }  // namespace demo_fx

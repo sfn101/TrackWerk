@@ -531,6 +531,7 @@ add_library(pt-ui STATIC
         ui/bundled_content.cpp
         ui/key_bar.cpp
         ui/canvas.cpp
+        ui/big_view.cpp
         ui/look_dx.cpp
         ui/pattern_dx.cpp
         ui/parts_dx.cpp

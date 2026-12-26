@@ -190,12 +190,11 @@ inline constexpr int kTitleLabelSize = 26;
 // first use (UI thread only), so draw_label's loops read them like the font_ui.h ones.
 int g_dxFont = 0;
 
-LabelFont dx_label_font(int size) {
-    static std::vector<uint8_t> cache[detail::kDxFontCount][4];
-    const int slot = size >= kTitleLabelSize ? 3 : size >= 15 ? 1 : 0;   // the 27, 18 and 12 sizes
-    const detail::DxFontSize& f = detail::kDxFonts[g_dxFont].sizes[slot];
+LabelFont dx_atlas(int font, int slot) {
+    static std::vector<uint8_t> cache[detail::kDxFontCount][5];
+    const detail::DxFontSize& f = detail::kDxFonts[font].sizes[slot];
     const int fallback = slot == 3 ? 4 : slot ? 3 : 2;
-    auto& bytes = cache[g_dxFont][slot];
+    auto& bytes = cache[font][slot];
     if (f.bits == 8) return LabelFont{f.glyphs, f.pixels, f.height, fallback};
     if (bytes.empty()) {
         uint32_t end = 0;   // the atlas ends after the last glyph's last pixel
@@ -208,7 +207,7 @@ LabelFont dx_label_font(int size) {
 }
 
 LabelFont label_font(int size) {
-    if (g_dxFont > 0) return dx_label_font(size);
+    if (g_dxFont > 0) return dx_atlas(g_dxFont, size >= kTitleLabelSize ? 3 : size >= 15 ? 1 : 0);   // the 27, 18 and 12 sizes
     if (size >= kTitleLabelSize)
         return LabelFont{detail::uiFont12Glyphs, detail::uiFont12Pixels, detail::uiFont12Height * 2, 4, 2};
     return size >= 15 ? LabelFont{detail::uiFont18Glyphs, detail::uiFont18Pixels, detail::uiFont18Height, 3}
@@ -352,15 +351,15 @@ void Canvas::set_clip(int x, int y, int w, int h) {
     x += ox_;
     clipX_ = std::max(0, x);
     clipY_ = std::max(0, y);
-    clipW_ = std::max(0, std::min(x + w, DESIGN_W) - clipX_);
-    clipH_ = std::max(0, std::min(y + h, DESIGN_H) - clipY_);
+    clipW_ = std::max(0, std::min(x + w, zoom_ > 2 ? pw_ * 2 / zoom_ : DESIGN_W) - clipX_);
+    clipH_ = std::max(0, std::min(y + h, zoom_ > 2 ? ph_ * 2 / zoom_ : DESIGN_H) - clipY_);
 }
 
 void Canvas::reset_clip() {
     clipX_ = 0;
     clipY_ = 0;
-    clipW_ = DESIGN_W;
-    clipH_ = DESIGN_H;
+    clipW_ = zoom_ > 2 ? pw_ * 2 / zoom_ : DESIGN_W;
+    clipH_ = zoom_ > 2 ? ph_ * 2 / zoom_ : DESIGN_H;
 }
 
 void Canvas::fill_rect(int x, int y, int w, int h, Argb color) {
@@ -374,12 +373,17 @@ void Canvas::fill_rect(int x, int y, int w, int h, Argb color) {
     if (x0 >= x1 || y0 >= y1) return;
 
     const bool opaque = ((color >> 24) & 0xFF) == 0xFF;
-    for (int py = y0; py < y1; ++py) {
-        uint32_t* row = px_.data() + static_cast<size_t>(py) * DESIGN_W;
+    int left = dev(x0), right = dev(x1), up = dev(y0), down = dev(y1);
+    if (zoom_ == 3 && opaque) {   // a 1-pixel line is 2 thick wherever it falls, not 1 or 2 by turns
+        if (h == 1 && w > 1) down = std::min(up + 2, ph_);
+        if (w == 1 && h > 1) right = std::min(left + 2, pw_);
+    }
+    for (int py = up; py < down; ++py) {
+        uint32_t* row = px_.data() + static_cast<size_t>(py) * pw_;
         if (opaque) {
-            std::fill(row + x0, row + x1, color);
+            std::fill(row + left, row + right, color);
         } else {
-            for (int px = x0; px < x1; ++px) row[px] = blend(row[px], color);
+            for (int px = left; px < right; ++px) row[px] = blend(row[px], color);
         }
     }
 }
@@ -401,10 +405,47 @@ void Canvas::set_palette_font(int font) {
 }
 void Canvas::set_font_style(int style) { g_dxFont = 0; fontStyle_=valid_demo_font_style(style); }
 
+void Canvas::place(const Canvas& from, Rect part, int x, int y) {
+    if (part.w <= 0 || part.h <= 0) return;
+    const int sx = dev(part.x), sy = dev(part.y), dx = dev(x + ox_) - sx, dy = dev(y) - sy;
+    const int x0 = std::max({sx, 0, dev(clipX_) - dx}), x1 = std::min({dev(part.x + part.w), from.pw_, dev(clipX_ + clipW_) - dx, pw_ - dx});
+    const int y0 = std::max({sy, 0, dev(clipY_) - dy}), y1 = std::min({dev(part.y + part.h), from.ph_, dev(clipY_ + clipH_) - dy, ph_ - dy});
+    for (int py = y0; py < y1; ++py) {
+        const uint32_t* a = from.px_.data() + static_cast<size_t>(py) * from.pw_;
+        uint32_t* b = px_.data() + static_cast<size_t>(py + dy) * pw_ + dx;
+        for (int px = x0; px < x1; ++px) if (a[px] >> 24) b[px] = a[px];
+    }
+}
+
+Canvas::Rect Canvas::painted() const {
+    int x0 = pw_, x1 = 0, y0 = ph_, y1 = 0;
+    for (int y = 0; y < ph_; ++y) {
+        const uint32_t* row = px_.data() + static_cast<size_t>(y) * pw_;
+        int a = 0, b = pw_;
+        while (a < pw_ && !(row[a] >> 24)) ++a;
+        if (a == pw_) continue;
+        while (!(row[b - 1] >> 24)) --b;
+        x0 = std::min(x0, a), x1 = std::max(x1, b), y0 = std::min(y0, y), y1 = y + 1;
+    }
+    if (x1 <= x0) return {};
+    const int l = x0 * 2 / zoom_, t = y0 * 2 / zoom_;
+    return {l, t, (x1 * 2 + zoom_ - 1) / zoom_ - l, (y1 * 2 + zoom_ - 1) / zoom_ - t};
+}
+
 void Canvas::copy_pixels(const uint32_t* src, int x, int y, int w, int h) {
     const Absolute at(*this, x);
     const int x0 = std::max(x, clipX_), x1 = std::min(x + w, clipX_ + clipW_);
     if (x0 >= x1) return;
+    if (zoom_ > 2) {
+        for (int py = std::max(y, clipY_); py < std::min(y + h, clipY_ + clipH_); ++py) {
+            const uint32_t* from = src + static_cast<size_t>(py - y) * w - x;
+            uint32_t* row = px_.data() + static_cast<size_t>(dev(py)) * pw_;
+            for (int px = x0; px < x1; ++px) std::fill(row + dev(px), row + dev(px + 1), from[px]);
+            for (int d = dev(py) + 1; d < dev(py + 1); ++d)
+                std::copy(row + dev(x0), row + dev(x1), px_.data() + static_cast<size_t>(d) * pw_ + dev(x0));
+        }
+        return;
+    }
     for (int py = std::max(y, clipY_); py < std::min(y + h, clipY_ + clipH_); ++py) {
         const uint32_t* row = src + static_cast<size_t>(py - y) * w;
         std::copy(row + (x0 - x), row + (x1 - x), px_.data() + static_cast<size_t>(py) * DESIGN_W + x0);
@@ -418,6 +459,7 @@ void Canvas::surface_rect(int x, int y, int w, int h, Argb base) {
     const int x0 = std::max(x, clipX_), y0 = std::max(y, clipY_);
     const int x1 = std::min(x + w, clipX_ + clipW_), y1 = std::min(y + h, clipY_ + clipH_);
     if (x0 >= x1 || y0 >= y1) return;
+    if (zoom_ > 2) return fill_rect(x, y, w, h, base);   // the older look has one size
     // One background per canvas: only regenerate when its theme colour changes.
     // All subsequent frames copy runs, avoiding per-pixel noise work in the draw loop.
     if (surfacePixels_.empty() || surfaceColor_ != base || cachedSurfaceStyle_ != surfaceStyle_ ||
@@ -576,6 +618,20 @@ void Canvas::line(int x0, int y0, int x1, int y1, Argb color) {
     if (clipW_ <= 0 || clipH_ <= 0 || (color >> 24) == 0) return;
     const int left = clipX_, right = clipX_ + clipW_ - 1;
     const int top = clipY_, bottom = clipY_ + clipH_ - 1;
+    if (zoom_ > 2) {   // the same walk in device pixels, two thick across its long side
+        const int ax = dev(x0), ay = dev(y0), bx = dev(x1), by = dev(y1);
+        const int sx = std::abs(bx - ax), sy = std::abs(by - ay), n = std::max({sx, sy, 1});
+        for (int i = 0; i <= n; ++i) {
+            const int x = ax + static_cast<int>(std::lround(double(bx - ax) * i / n)), y = ay + static_cast<int>(std::lround(double(by - ay) * i / n));
+            for (int t = 0; t < 2; ++t) {
+                const int px = sx >= sy ? x : x + t, py = sx >= sy ? y + t : y;
+                if (px < dev(left) || px >= dev(right + 1) || py < dev(top) || py >= dev(bottom + 1)) continue;
+                auto& pixel = px_[static_cast<size_t>(py) * pw_ + px];
+                pixel = blend(pixel, color);
+            }
+        }
+        return;
+    }
     const double dx = static_cast<double>(x1) - x0, dy = static_cast<double>(y1) - y0;
     double enter = 0, leave = 1;
     const auto trim = [&](double p, double q) {
@@ -671,6 +727,53 @@ void blend_bit_row(uint32_t* dest, const uint8_t* bits, uint32_t first, int coun
 }
 }  // namespace
 
+void Canvas::cover_px(int px, int py, Argb color, double alpha) {
+    auto& pixel = px_[static_cast<size_t>(py) * pw_ + px];
+    const unsigned a = static_cast<unsigned>((color >> 24) * std::min(alpha, 1.0) + .5);
+    pixel = blend(pixel, (color & 0x00ffffffu) | a << 24);
+}
+
+void Canvas::stroke(const std::vector<std::pair<double, double>>& p, double w, Argb color) {
+    if (p.empty()) return;
+    cover_.resize(static_cast<size_t>(pw_) * ph_);   // all 0 between calls
+    const double z = zoom_ / 2.0, reach = w / 2 + 1;
+    int minY = ph_, maxY = 0, minX = pw_, maxX = 0;
+    for (size_t s = 0; s + 1 < p.size() || s == 0; ++s) {
+        const auto [ax, ay] = p[s];
+        const auto [bx, by] = p[std::min(s + 1, p.size() - 1)];
+        const double dx = bx - ax, dy = by - ay, len = dx * dx + dy * dy;
+        const int x0 = std::max(dev(clipX_), static_cast<int>((std::min(ax, bx) - reach + ox_) * z)), x1 = std::min(dev(clipX_ + clipW_), static_cast<int>((std::max(ax, bx) + reach + ox_ + 1) * z) + 1);
+        const int y0 = std::max(dev(clipY_), static_cast<int>((std::min(ay, by) - reach) * z)), y1 = std::min(dev(clipY_ + clipH_), static_cast<int>((std::max(ay, by) + reach + 1) * z) + 1);
+        minX = std::min(minX, x0), maxX = std::max(maxX, x1), minY = std::min(minY, y0), maxY = std::max(maxY, y1);
+        for (int y = y0; y < y1; ++y) for (int x = x0; x < x1; ++x) {
+            const double px = (x + .5) / z - .5 - ox_ - ax, py = (y + .5) / z - .5 - ay, t = len > 0 ? std::clamp((px * dx + py * dy) / len, 0., 1.) : 0.;
+            const double a = (w / 2 - std::hypot(px - t * dx, py - t * dy)) * z + .5;
+            float& at = cover_[static_cast<size_t>(y) * pw_ + x];
+            if (a > at) at = static_cast<float>(std::min(a, 1.));
+        }
+    }
+    for (int y = minY; y < maxY; ++y) for (int x = minX; x < maxX; ++x)
+        if (float& a = cover_[static_cast<size_t>(y) * pw_ + x]; a > 0.f) cover_px(x, y, color, a), a = 0.f;
+}
+
+// The bigger sizes' letters: an atlas glyph (bytes, or a 1-bit face) at device pixel (dx, dy), each atlas
+// pixel a k x k block.
+void Canvas::big_glyph(const uint8_t* bytes, const uint8_t* bits, uint32_t first, int w, int h, int k, int dx, int dy, Argb color) {
+    const int left = std::max(dx, dev(clipX_)), right = std::min(dx + w * k, dev(clipX_ + clipW_));
+    const int top = std::max(dy, dev(clipY_)), bottom = std::min(dy + h * k, dev(clipY_ + clipH_));
+    const unsigned colorAlpha = color >> 24;
+    for (int y = top; y < bottom; ++y) {
+        auto* row = px_.data() + static_cast<size_t>(y) * pw_;
+        const uint32_t line = first + static_cast<uint32_t>((y - dy) / k * w);
+        for (int x = left; x < right; ++x) {
+            const uint32_t at = line + static_cast<uint32_t>((x - dx) / k);
+            const unsigned value = bits ? (bits[at >> 3] >> (at & 7) & 1) * 255u : bytes[at];
+            const unsigned alpha = (value * colorAlpha + 127) / 255;
+            if (alpha) row[x] = blend(row[x], (color & 0x00ffffffu) | alpha << 24);
+        }
+    }
+}
+
 void Canvas::draw_text(const std::string& text, int x, int y, Argb color, int spacing,
                        int font_scale) {
     const Absolute at(*this, x);
@@ -679,7 +782,13 @@ void Canvas::draw_text(const std::string& text, int x, int y, Argb color, int sp
     int cx = x;
     for (size_t i = 0; i < text.size();) {
         const auto cp=next_codepoint(text,i);
-        if((font_scale==2||font_scale==3)&&cp>=32&&cp<127){
+        if(zoom_>2&&(font_scale==2||font_scale==3)&&cp>=32&&cp<127){
+            const int face=zoom_==3?5-font_scale:font_scale, k=zoom_==3&&font_scale==2?1:2;   // 10 -> 15 | 20, 15 -> 20 | 30
+            const int cell=face*5, high=face==3?studioFont15Height:studioFont10Height, was=font_scale==3?studioFont15Height:studioFont10Height;
+            const detail::DemoAlpha custom=fontStyle_?detail::demo_grid_pixels(fontStyle_,face,cp):detail::DemoAlpha{};
+            big_glyph(face==3?studioFont15[cp-32]:studioFont10[cp-32],custom?custom.bits:nullptr,custom?custom.start:0,cell,high,k,
+                      dev(cx)+(dev(5*font_scale)-cell*k)/2,dev(y)+(dev(was)-high*k)/2,color);
+        }else if((font_scale==2||font_scale==3)&&cp>=32&&cp<127){
             const int cell=font_scale*5;
             const int height=font_scale==3?studioFont15Height:studioFont10Height;
             const detail::DemoAlpha custom=fontStyle_?detail::demo_grid_pixels(fontStyle_,font_scale,cp):detail::DemoAlpha{};
@@ -732,6 +841,7 @@ void Canvas::draw_label(const std::string& text, int x, int y, Argb color, int s
     auto font = label_font(size);
     if (textLog_) textLog_->push_back({text, {x, y, label_width(text, size), font.height},
                                        {clipX_, clipY_, clipW_, clipH_}, size, color, true, themed_});
+    if (zoom_ > 2) return big_label(text, x, y, color, size);
     const detail::DemoAlpha custom=fontStyle_?detail::demo_label_pixels(fontStyle_,size):detail::DemoAlpha{};
     if (static_cast<int64_t>(y) + font.height <= clipY_ || y >= clipY_ + clipH_) return;
     const int top = static_cast<int>(std::max<int64_t>(0, static_cast<int64_t>(clipY_) - y));
@@ -790,6 +900,34 @@ void Canvas::draw_label(const std::string& text, int x, int y, Argb color, int s
                 draw_glyph(glyph_for_codepoint(cp), static_cast<int>(pen), y + (font.height - cell) / 2, color, font.fallbackScale);
             pen += cell;
         }
+    }
+}
+
+// The same letters at the same places as at X1 (so whatever fitted there fits), from the atlas of the bigger size.
+void Canvas::big_label(const std::string& text, int x, int y, Argb color, int size) {
+    const LabelFont was = label_font(size);
+    const int kind = size >= kTitleLabelSize ? 2 : size >= 15 ? 1 : 0;
+    // {atlas, block} for small, normal and title letters. Atlases 0..4 = 12, 18, 24, 27, 36.
+    struct Pick { int slot, k; };
+    constexpr Pick smooth[2][3] = {{{1, 1}, {3, 1}, {4, 1}}, {{2, 1}, {4, 1}, {3, 2}}}, pixel[2][3] = {{{1, 1}, {0, 2}, {1, 2}}, {{0, 2}, {1, 2}, {0, 4}}};
+    Pick pick = (fontStyle_ ? pixel : smooth)[zoom_ - 3][kind];
+    if (!fontStyle_ && !g_dxFont && zoom_ == 4 && kind == 2) pick = {2, 2};   // its title is 12 doubled, not 27
+    const LabelFont now = dx_atlas(fontStyle_ ? 0 : g_dxFont, pick.slot);
+    const detail::DemoAlpha custom = fontStyle_ ? detail::demo_label_pixels(fontStyle_, pick.slot ? 18 : 12) : detail::DemoAlpha{};
+    const int top = dev(y) + (dev(was.height) - now.height * pick.k) / 2;
+    int pen = x;
+    for (size_t i = 0; i < text.size() && pen < clipX_ + clipW_;) {
+        const auto cp = next_codepoint(text, i);
+        const int index = label_index(cp), advance = label_advance(cp, was);
+        if (index >= 0) {
+            const auto& glyph = now.glyphs[index];
+            if (pen + 2 * advance > clipX_)
+                big_glyph(now.pixels, custom ? custom.bits : nullptr, custom.start + glyph.offset, glyph.width, now.height, pick.k,
+                          dev(pen) + glyph.left * pick.k + (dev(advance) - glyph.advance * pick.k) / 2, top, color);
+        } else if (pen + advance > clipX_) {
+            draw_glyph(glyph_for_codepoint(cp), pen, y + (was.height - advance) / 2, color, was.fallbackScale);
+        }
+        pen += advance;
     }
 }
 

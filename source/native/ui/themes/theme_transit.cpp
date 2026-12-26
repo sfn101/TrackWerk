@@ -174,6 +174,7 @@ Rect TransitTheme::frame(Canvas& c, const DxLook& l, const std::string& title, i
     const int a = std::max(free + 6, 280), b = w - 122;
     c.mark_strip({o + a, 12, b - a, 32});
     side_list(p, side);
+    page_says(c, sentence(title), titleTrack, side, true, {o + 4, 46, w - 124, 416});
     return {o + 16, 54, w - 138, 408};
 }
 
@@ -187,6 +188,7 @@ Rect TransitTheme::frame_full(Canvas& c, const DxLook& l, const std::string& tit
     if (side.playing) p.tri(bx - 18, 20, p.ink);
     if (pw) p.tr(side.page, bx - 34, 21, p.soft);
     if (!side.hints.empty()) foot(p, p.fit(sentence(side.hints), DESIGN_W - 32));
+    page_says(c, sentence(title), titleTrack, side, false, {8, 46, DESIGN_W - 16, 416});
     return {24, 54, DESIGN_W - 48, 408};
 }
 

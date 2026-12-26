@@ -161,7 +161,7 @@ void dx_key(const Dx& d, const std::string& s, int x, int y, int w, int h, bool 
 void dx_question(const Dx& d, const std::string& question, const std::vector<std::string>& answers, int on) {
     int answersW = -10;
     for (const std::string& a : answers) answersW += d.width(a) + 34;
-    const Rect r = dx_card(d, std::clamp(std::max(d.width(question), answersW) + 32, 300, DESIGN_W - 20), 132, "CONFIRM");
+    const Rect r = dx_card(d, std::clamp(std::max(d.width(question), answersW) + 32, std::min(300, d.c.page_w() - 20), d.c.page_w() - 20), 132, "CONFIRM");
     dx_label(d, question, r.x, r.y, r.w, 24, d.l.pal.text);
     int x = r.x;
     for (size_t i = 0; i < answers.size(); ++i) {

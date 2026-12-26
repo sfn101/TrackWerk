@@ -53,23 +53,46 @@ bool own_strip_view(const AppState& s) {
 void TrackerLayout::draw(Canvas& c, const AppState& s) {
     c.set_appearance(s.theme, s.settings.fontStyle);
     c.clear_cursor_mark();
-    c.set_clock(s.animationMs, s.settings.motion != MOTION_OFF,
-                s.scenePicker >= 0 ? 3000 : s.studioOpen ? 1000 + s.studioTab : static_cast<int>(s.currentScreen));
+    const int page = s.scenePicker >= 0 ? 3000 : s.studioOpen ? 1000 + s.studioTab : static_cast<int>(s.currentScreen);
+    c.set_clock(s.animationMs, s.settings.motion != MOTION_OFF, page);
     // Motion switched off (or no clock): effects already under way end at once, not when they run out.
     if (s.animationMs == 0 || !s.settings.motion) {
         statusUntil_ = railUntil_ = selectorUntil_ = 0;
         std::fill(std::begin(railStart_), std::end(railStart_), uint64_t{0});
     }
     const bool dx = s.settings.look != LOOK_OLD;
+    big_.skip();
     if(s.splashProgress>=0){if(dx)draw_splash_dx(c,s);else if(s.settings.motion==MOTION_SHOW)draw_extreme_splash(c,s.theme,s.splashProgress);else draw_mark_splash(c,s.theme);return;}
     if(s.attractActive){if(dx)draw_attract_dx(c,s,s.animationMs-s.attractStarted);else demo_fx::draw_attract(c,s,s.animationMs-s.attractStarted);return;}
     if(s.showActive){if(s.settings.look==LOOK_OLD)demo_fx::draw_show(c,s,&showPeaks_);else demo_fx::draw_show_dx(c,s,&showPeaks_);return;}
-    if(s.localSampleRange.isOpen){
+    const bool big = dx && s.settings.lookSize > 1;
+    if(s.localSampleRange.isOpen&&!big){
         // A 640-wide screen, centred on a wide canvas; it paints the whole background itself.
         if(dx)draw_sample_range_dx(c,s);
         else{const Canvas::OriginScope inMiddle(c, wide_dx());draw_local_sample_range(c,s.localSampleRange,s.theme);}
         if(dx)draw_loading_dx(c,s);else draw_loading_strip(c,s.loading,s.theme);return;}
-    if (s.scenePicker >= 0) {
+    // The bigger sizes draw the same page on a sheet and show the part round the cursor (ui/big_view.h).
+    // shortcut: the Studio's own reading pages have no cursor to scroll by, so they stay whole at X1; give them a scroll
+    // of their own when they are to grow.
+    const bool reading = s.studioOpen && (s.studioHelp || (s.studioTab == 5 && s.drumLab.showHelp) || (s.studioTab == 7 && s.sourceSampler.showHelp));
+    if (big && !reading && s.scenePicker < 0 && (s.studioOpen || s.currentScreen != ScreenType::VISUALIZER)) {
+        Canvas& sheet = big_.begin(c, s, s.settings.lookSize + 1, page);
+        sheet.set_appearance(s.theme, s.settings.fontStyle);
+        sheet.clear_cursor_mark();
+        sheet.set_clock(s.animationMs, s.settings.motion != MOTION_OFF, page);
+        paint(sheet, s);
+        big_.end();
+        bigUntil_ = sheet.tweening(s.animationMs) ? s.animationMs + 1 : 0;
+        return;
+    }
+    paint(c, s);
+}
+
+void TrackerLayout::paint(Canvas& c, const AppState& s) {
+    const bool dx = s.settings.look != LOOK_OLD;
+    if (s.localSampleRange.isOpen) {   // at the bigger sizes
+        draw_sample_range_dx(c, s);
+    } else if (s.scenePicker >= 0) {
         // A 640-wide screen, centred like the Studio.
         const Canvas::OriginScope inMiddle(c, wide_dx());
         draw_scene_picker(c, s.scenePicker, s.theme, s.settings.motion == MOTION_SHOW ? s.animationMs : 0);
@@ -84,8 +107,10 @@ void TrackerLayout::draw(Canvas& c, const AppState& s) {
     } else {
         draw_frame(c, s);
     }
-    apply_glide(c, s);
-    apply_selector_glide(c, s);
+    if (!c.hints || !c.hints->box) {   // a glide from the page to a box would widen the box's shape
+        apply_glide(c, s);
+        apply_selector_glide(c, s);
+    }
     if (!dx) draw_first_beat(c, s);   // the tutorial card, under help
     else if (s.firstBeat.active) draw_first_beat_dx(c, s);
 

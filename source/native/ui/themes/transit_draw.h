@@ -11,6 +11,7 @@
 #include "ui/look_dx.h"
 #include "ui/pattern_dx.h"
 #include "ui/theme_dx.h"
+#include "ui/smooth.h"
 
 namespace pt::ui::transit {
 
@@ -55,11 +56,13 @@ struct Pen {
     void r(int x, int y, int w, int h, Argb k) const { if (w > 0 && h > 0) c.fill_rect(x, y, w, h, k); }
     void px(int x, int y, double a, Argb k) const {
         if (a <= 0.) return;
+        if (smooth::on(c)) return c.fill_rect(x, y, 1, 1, (k & 0xFFFFFFu) | static_cast<Argb>(std::min(a, 1.) * 255) << 24);
         const int ax = x + c.origin_x();
         if (ax < 0 || y < 0 || ax >= DESIGN_W || y >= DESIGN_H) return;
         c.fill_rect(x, y, 1, 1, a >= 1. ? k : mix(c.pixels()[y * DESIGN_W + ax] | 0xFF000000u, k, static_cast<float>(a)));
     }
     void ad(double x, double y, double R, Argb k) const {
+        if (smooth::on(c)) return smooth::disc(c, x, y, R, k);
         for (int j = static_cast<int>(y - R - 1); j <= y + R + 1; ++j)
             for (int i = static_cast<int>(x - R - 1); i <= x + R + 1; ++i) px(i, j, R + .5 - std::hypot(i - x, j - y), k);
     }
@@ -68,6 +71,7 @@ struct Pen {
     // A stop on a line: a filled ring with an open middle.
     void stop(double x, double y, double R, Argb ring, double in, Argb mid) const { ad(x, y, R, ring); ad(x, y, in, mid); }
     void rr(int x, int y, int w, int h, int q, Argb k) const {
+        if (smooth::on(c)) return smooth::round(c, x, y, w, h, q, k);
         q = std::min({q, w / 2, h / 2});
         for (int j = 0; j < h; ++j) {
             const int e = std::max(q - j, q - (h - 1 - j));

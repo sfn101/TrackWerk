@@ -4,7 +4,9 @@
 // whole UI is drawn with: filled and stroked rects, bitmap text, a clip. The shell scales the
 // finished frame onto the display.
 
+#include <algorithm>
 #include <cstdint>
+#include <functional>
 #include <unordered_map>
 #include <string>
 #include <vector>
@@ -28,9 +30,26 @@ inline int wide_dx() { return (DESIGN_W - DESIGN_W_4_3) / 2; }
 // The modal dim; the shell blends the same value over the letterbox bars.
 inline constexpr Argb MODAL_BACKDROP = 0xCC000000;
 
+// A side of the smaller page that the bigger sizes (lookSize 2, 3) lay out on.
+inline int page_size(int design, int lookSize) { return design * 2 / (lookSize + 1); }
+
 class Canvas {
 public:
-    Canvas() : px_(static_cast<size_t>(DESIGN_W) * DESIGN_H, 0xFF000000) { reset_clip(); }
+    // `zoom` in halves: 2 draws the page at its own size, 3 at one and a half, 4 at double. Every coordinate
+    // stays the page's (DESIGN_W x DESIGN_H); only the pixels behind them are more, and the letters come
+    // from the atlas of their real size. The old look's textures and `transition`/`slide` are for 2 only.
+    explicit Canvas(int zoom = 2)
+        : zoom_(zoom), pw_(DESIGN_W * zoom / 2), ph_(DESIGN_H * zoom / 2), px_(static_cast<size_t>(pw_) * ph_, 0xFF000000) { reset_clip(); }
+    int zoom() const { return zoom_; }
+    // The same pixels seen as a smaller page drawn bigger (3: 426 x 320, 4: 320 x 240): what the bigger sizes'
+    // title, sidebar and tabs are drawn on (ui/big_view.h).
+    void set_zoom(int zoom) { zoom_ = zoom; ox_ = 0; reset_clip(); }
+    int page_w() const { return hints ? hints->w : zoom_ > 2 ? pw_ * 2 / zoom_ : DESIGN_W; }
+    int page_h() const { return hints ? hints->h : zoom_ > 2 ? ph_ * 2 / zoom_ : DESIGN_H; }
+    int device_w() const { return pw_; }
+    int device_h() const { return ph_; }
+    // Where page coordinate `v` starts in device pixels.
+    int dev(int v) const { return (v * zoom_ + 1) >> 1; }
 
     // ── The frame ────────────────────────────────────────────────────────────────────────────────
 
@@ -44,6 +63,33 @@ public:
     // Grids (RowCells) and lists mark the cell their cursor is drawn on; TrackerLayout glides a
     // highlight from where it was to there (ui/layout.cpp, apply_glide). Cleared at each frame's start.
     struct Rect { int x = 0, y = 0, w = 0, h = 0; };
+    // What a screen says about itself for the bigger sizes, where only a part of it shows at a time; null at X1.
+    enum class Place { CENTRE, TOP, BOTTOM, CLEAR };   // where a box over the page stands; CLEAR: away from the cursor
+    struct PageHints {
+        struct Column { int x = 0, w = 0; std::string name; };
+        int w = 0, h = 0;                      // how much shows: the page a box should fit
+        std::string title, subtitle, page, status, hints;
+        int track = -1, tempo = 0;
+        bool side = false, playing = false, box = false;   // box: over the page, not the page
+        Rect body;                             // the screen's own part, without title, sidebar and foot
+        std::vector<Column> held, cols;        // a grid's columns: those that stay, and those that scroll one by one
+        int headY = 0, rowY = 0, rowH = 0, rows = 0, firstRow = 0, digits = 1;   // the rows' numbers, in hex
+        bool more[4] = {};                     // the screen itself has more that way: '<', '>', '^', 'v'
+        std::string moreName[4];
+        Place place = Place::CENTRE;
+        void tab(char dir, const std::string& name) { const int i = dir == '<' ? 0 : dir == '>' ? 1 : dir == '^' ? 2 : 3; more[i] = true, moreName[i] = name; }
+    };
+    PageHints* hints = nullptr;
+    // Said by a page of columns and rows: nothing at X1. `held`: the column stays while the others scroll.
+    void say_column(int x, int w, const std::string& name, bool held = false) { if (hints) (held ? hints->held : hints->cols).push_back({x + ox_, w, name}); }
+    void say_rows(int headY, int rowY, int rowH, int rows, int first = 0, int digits = 1) {
+        if (hints) hints->headY = headY, hints->rowY = rowY, hints->rowH = rowH, hints->rows = rows, hints->firstRow = first, hints->digits = digits;
+    }
+    // The width a row may take so that its name and value show together: all of `w` at X1.
+    int row_w(int w) const { return hints ? std::min(w, hints->w - 100) : w; }
+    // A box over the page starts here: at the bigger sizes it is placed by itself. `dim`: the page goes dark under it.
+    std::function<void(bool dim, Place place)> layer;
+    void begin_layer(bool dim, Place place = Place::CENTRE) { if (layer) layer(dim, place); }
     void mark_cursor(int x, int y, int w, int h) { cursorMark_ = {x + ox_, y, w, h}; }
     void clear_cursor_mark() { cursorMark_ = {}; scrollMark_ = {}; stripMark_ = {}; stageMark_ = {}; selectorMark_ = {}; focusMark_ = {}; }
     // A cursor drawn without the glide (the file browser's row): only kept clear of overlays, such as the
@@ -94,7 +140,7 @@ public:
     // since `previous`, and `remaining` of that is still to go. Rows the shifted frame does not cover
     // come from `previous`. Needs |remaining| <= |distance| < view height.
     void slide(const uint32_t* previous, Rect view, int distance, int remaining);
-    int             pitch_bytes() const { return DESIGN_W * 4; }
+    int             pitch_bytes() const { return pw_ * 4; }
 
     // ── Primitives ───────────────────────────────────────────────────────────────────────────────
 
@@ -102,6 +148,12 @@ public:
     void fill_rect(int x, int y, int w, int h, Argb color);
     // Opaque pixels, w per row.
     void copy_pixels(const uint32_t* src, int x, int y, int w, int h);
+
+    // A part of another canvas of the same zoom, its pixels as they are; those nothing was painted on (alpha 0) stay out.
+    void place(const Canvas& from, Rect part, int x, int y);
+    // What was painted since clear(0), and one pixel.
+    Rect painted() const;
+    Argb pixel(int x, int y) const { return px_[static_cast<size_t>(std::clamp(dev(y), 0, ph_ - 1)) * pw_ + std::clamp(dev(x), 0, pw_ - 1)]; }
 
     // Quiet, static grain and a shallow light falloff. No animation or random state.
     void set_surface_style(int style);
@@ -119,8 +171,22 @@ public:
     // An outline inside the bounds.
     void stroke_rect(int x, int y, int w, int h, Argb color, int thickness = 1);
 
+    // A round shape at the bigger sizes, smooth at the canvas's own pixels: `inside` says how far a point (in
+    // page pixels, whole numbers in the middle of an X1 pixel) is inside the edge, negative outside.
+    template <class F> void shape(double x0, double y0, double x1, double y1, Argb color, const F& inside) {
+        const double z = zoom_ / 2.0;
+        const int left = std::max(dev(clipX_), static_cast<int>((x0 + ox_ - 1) * z)), right = std::min(dev(clipX_ + clipW_), static_cast<int>((x1 + ox_ + 2) * z) + 1);
+        const int top = std::max(dev(clipY_), static_cast<int>((y0 - 1) * z)), bottom = std::min(dev(clipY_ + clipH_), static_cast<int>((y1 + 2) * z) + 1);
+        for (int y = top; y < bottom; ++y)
+            for (int x = left; x < right; ++x)
+                if (const double a = inside((x + .5) / z - .5 - ox_, (y + .5) / z - .5) * z + .5; a > 0) cover_px(x, y, color, a);
+    }
+
     // A one-pixel line, including its endpoints; clipped before rasterization.
     void line(int x0, int y0, int x1, int y1, Argb color);
+
+    // The same for a line through points, `w` thick: its whole cover first, then one blend a pixel.
+    void stroke(const std::vector<std::pair<double, double>>& points, double w, Argb color);
 
     // `font_scale` multiplies the 5×5 cell (3 → the standard 15×15 text).
     void draw_glyph(const Glyph& g, int x, int y, Argb color, int font_scale);
@@ -224,6 +290,11 @@ private:
     std::vector<TextMark>* textLog_ = nullptr;
     bool themed_ = false;
     int oldBoxes_ = 0;
+    void big_glyph(const uint8_t* bytes, const uint8_t* bits, uint32_t first, int w, int h, int k, int dx, int dy, Argb color);
+    void big_label(const std::string& text, int x, int y, Argb color, int size);
+    std::vector<float> cover_;     // stroke's own
+    void cover_px(int px, int py, Argb color, double alpha);   // one device pixel
+    int zoom_ = 2, pw_, ph_;
     std::vector<uint32_t> px_;
     Rect cursorMark_, stripMark_;
     Rect focusMark_;

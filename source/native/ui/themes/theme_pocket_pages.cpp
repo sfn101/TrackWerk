@@ -27,6 +27,7 @@
 #include "ui/studio_synth_picker.h"
 #include "ui/synth_icons.h"
 #include "ui/themes/theme_pocket.h"
+#include "ui/smooth.h"
 
 namespace pt::ui {
 
@@ -131,6 +132,10 @@ void PocketTheme::song(Canvas& c, const AppState& s, const DxLook& l) const {
     const int x0 = wide ? X + 24 + 8 : X + 24 + 12, right = wide ? R : R - 12;
     const double cw = wide ? (right - x0 - 8) / 16. : (right - x0) / 8.;
     const int w = wide ? int(cw) - 7 : 46, hy = 69;
+    c.say_rows(68, 86, 20, 16, first, 2);
+    song_says(c, first, 256);
+    c.say_column(X, 24, "", true);
+    for (int t = 0; t < 8; ++t) c.say_column(x0 + int(t * cw), w, std::to_string(t + 1));
     for (int t = 0; t < 8; ++t) {
         const int x = x0 + int(t * cw);
         if (t == here) d.rr(x, hy - 1, w, 14, 4, d.ink);
@@ -192,6 +197,8 @@ void PocketTheme::chain(Canvas& c, const AppState& s, const DxLook& l) const {
     else if (s.cursorColumn == 1) show(c, l, "Phrase" + at, under < 0 ? "--" : hex2(under));
     else show(c, l, "Row " + hex1(row), hex1(row));
     const int px = X + 262, cx = X + 26, cw = 48, tx = cx + 64, ax = tx + 84, hy = 70;
+    c.say_rows(68, 86, 20, 16);
+    c.say_column(X, 252, "", true);
     d.lc("Phrase", cx, cw, hy, d.soft);
     d.l("Tsp", tx + 2, hy, d.soft);
     d.r(ax, 86, 1, 15 * 20 + 18, d.dim);
@@ -251,6 +258,12 @@ void PocketTheme::phrase(Canvas& c, const AppState& s, const DxLook& l) const {
     else show(c, l, (fx.first ? std::string(songcore::effect_name(fx.first)) : "FX" + std::to_string(f_ + 1)) + at, fx.first ? hex2(fx.second) : "--");
 
     const int nx = 52, vx = 102, ix = 136, f0 = 174, pi = 69;   // as drawn: the last two of its five effects stay empty
+    c.say_rows(68, 83, 20, 16);
+    c.say_column(18, 22, "", true);
+    c.say_column(nx - 6, 48, "", true);
+    c.say_column(vx - 5, 34, "", true);
+    c.say_column(ix - 5, 34, "", true);
+    for (int f = 0; f < 3; ++f) c.say_column(f0 - 5 + f * pi, 68, "FX" + std::to_string(f + 1));
     d.l("Note", nx, 69, d.soft);
     d.l("Vol", vx, 69, d.soft);
     d.l("Inst", ix, 69, d.soft);
@@ -490,6 +503,7 @@ bool PocketTheme::sounds(Canvas& c, const AppState& s, const DxLook& l) const {
     d.r(lx - 9, ly, 1, ROWS * RH - 4, d.dim);
 
     const auto star = [&](int cx, int cy, double radius, Argb k) {
+        if (smooth::on(c)) return smooth::star(c, cx, cy, radius, k);
         for (int j = -8; j <= 8; ++j) for (int i = -8; i <= 8; ++i) {
             double z = std::fmod(std::atan2(double(i), double(-j)) + 12.566370614, 1.2566370614);
             z = std::min(z, 1.2566370614 - z);

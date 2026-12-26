@@ -84,6 +84,7 @@ public:
         k.side_bar(side);
         page_map(c, l, side, {k.rail() - 2, 318, 109, 98});
         k.hints(side.hints);
+        page_says(c, Desk::nice(title), track, side, true, {k.X, 46, k.R - k.X, 404});
         return {k.X, 46, k.R - k.X, 404};
     }
     Rect frame_full(Canvas& c, const DxLook& l, const std::string& title, int track, const SidebarInfo& side) const override {

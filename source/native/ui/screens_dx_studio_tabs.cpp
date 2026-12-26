@@ -233,15 +233,16 @@ void look_page(const StudioPage& v) {
     const int font = theme_font(s.theme, s.settings.fontStyle);
     const std::string rows[][2] = {{"COLORS", caps(s.theme.name)}, {"SURFACE", caps(surface_style_name(s.theme.surfaceStyle))},
                                    {"TYPEFACE", caps(demo_font_style_name(font))}, {"MOTION", motion[0]}};
-    v.p.section(v.c, l, "CLASSIC LOOK", v.x, l.px(98), v.w, v.tint);
+    const int w = v.c.row_w(v.w);
+    v.p.section(v.c, l, "CLASSIC LOOK", v.x, l.px(98), w, v.tint);
     for (int i = 0; i < 4; ++i) {
         const int y = i < 3 ? 126 + i * 32 : 290;
-        v.p.control(v.c, l, rows[i][0], v.cut(rows[i][1], v.w - l.px(140)), v.x, l.px(y), v.w, -1, s.studioRow == i, v.tint);
+        v.p.control(v.c, l, rows[i][0], v.cut(rows[i][1], w - l.px(140)), v.x, l.px(y), w, -1, s.studioRow == i, v.tint);
     }
     v.lines("These three are for the CLASSIC look only. SETTINGS chooses the theme.",
-            v.x, l.px(224), v.w, 2, l.label_ink());
-    v.p.section(v.c, l, "MOVEMENT", v.x, l.px(264), v.w, v.tint);
-    v.lines(motion[1], v.x, l.px(322), v.w, 1, l.label_ink());
+            v.x, l.px(224), w, 2, l.label_ink());
+    v.p.section(v.c, l, "MOVEMENT", v.x, l.px(264), w, v.tint);
+    v.lines(motion[1], v.x, l.px(322), w, 1, l.label_ink());
     v.foot(s.studioMessage, "A+ARROWS EDIT  B BACK  SELECT HELP");
 }
 

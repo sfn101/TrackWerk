@@ -415,6 +415,7 @@ enum class HelpTopic {
     PICK_THEME,
     PICK_PALETTE,
     PICK_FONT,
+    PICK_SIZE,
     PICK_SIDE,
     PICK_PATTERN,
     PICK_REVERSE,
@@ -3636,6 +3637,15 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "new themes keep the font chosen",
       "in APPEARANCE."},
      {"←/→ picks the font", "A keeps, B undoes"}},
+    /* PICK_SIZE */
+    {"SIZE: how large it is drawn", "X1, X1.5 or X2: letters, boxes", "and gaps together, any theme.",
+     {"A larger page shows fewer rows,",
+      "tracks and effects at a time and",
+      "follows the cursor. A small tab",
+      "with an arrow says that more",
+      "lies that way. While a song",
+      "plays, the page stays put."},
+     {"←/→ picks the size", "A keeps, B undoes"}},
     /* PICK_SIDE */
     {"SIDEBAR: left or right", "Where the tempo, the tracks and", "the screen letters stand.",
      {"Each theme starts on its own",

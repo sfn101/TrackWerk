@@ -153,6 +153,16 @@ One sentence: **the D-pad moves, A changes, B switches the thing you are in, R t
 
 - POCKET drops its step lamps above X1. X2 tabs carry only the number where the name does not fit.
 - Pictures: `size17-*`, `scroll18-3-sizes`.
+- **How it is built:** every screen draws itself as at X1 on a canvas with 1.5 or 2 times the pixels (letters from the 18,
+  27 and 36 atlases, never stretched). `ui/big_view.cpp` shows the part round the cursor, with one title line, the narrow
+  sidebar and the scroll tabs. A page names its columns and rows (`Canvas::say_column`, `say_rows`), so whole ones scroll;
+  any other page scrolls by its content *(default)*.
+- SIZE is one setting for all themes, `lookSize` 1 to 3 in `settings.json`; anything else is X1.
+- The next row and column show faintly where there is room for a part of one *(default)*.
+- The strip under the page (scope), the wide layout's look-only side panels and the key hints at X2 are left out *(default)*.
+- A box larger than the page keeps its title and scrolls with the cursor. The quick help shows what fits, A the rest *(default)*.
+- Start-up, idle, VISUALIZER and the CLASSIC look stay at X1 *(default)*, and so do the reading pages inside the
+  Studio (STUDIO HELP, the DRUMLAB and SOURCES help): they have no cursor to scroll by.
 
 ## Palettes
 
@@ -221,7 +231,7 @@ drawing in LINE on a branch; **old** = still to do. A new screen or pop-up is ad
 - Choosing a palette drops the font and the colours changed in this theme *(default)*. There are 35 palettes, not the
   picture's 58.
 - `.ptt` files keep the 13 colours beside the earlier ones; an earlier file's colours go to the nearest of the 13 *(default)*.
-- SIZE comes with step 3. REVERSE COLOURS comes with POCKET's own drawing: a row that changes nothing is not shown *(default)*.
+- REVERSE COLOURS comes with POCKET's own drawing: a row that changes nothing is not shown *(default)*.
 - The sampler keeps its rows of up to six cells, where the picture has four across, so no function moves *(default)*.
 - The sound browser keeps its one row of kinds (MODEL, FAV, RECENT, ALL, then the types), drawn as the picture's left column;
   the picture's second row (Factory, Yours, Stars) is not there: only factory sounds are listed *(default)*.

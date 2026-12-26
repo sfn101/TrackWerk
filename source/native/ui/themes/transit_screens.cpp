@@ -72,6 +72,7 @@ int frame(const Pen& p, const AppState& s, const std::string& title, int track, 
     if (!sub.empty()) x += p.t(p.fit(sub, DESIGN_W - 250 - x), x, 21, p.soft) + 10;
     const int o = origin(p.l), a = std::max(x, which == 0 ? 280 : 310), b = DESIGN_W - 122;
     if (scope) p.c.mark_strip({o + a, 12, b - a, 32});
+    page_says(p.c, title, track, si, true, {o + 4, 46, DESIGN_W - 124, 416});
     side_list(p, si);
     return x;
 }
@@ -177,6 +178,10 @@ void draw_song(const Page& g) {
         const auto& refs = s.project->tracks[static_cast<size_t>(t)].chainRefs;
         return row >= 0 && row < static_cast<int>(refs.size()) ? refs[static_cast<size_t>(row)] : -1;
     };
+    p.c.say_rows(hy - 8, Y, PY, ROWS, first, 2);
+    song_says(p.c, first, SONG_ROWS);
+    p.c.say_column(X, 24, "", true);
+    for (int t = 0; t < 8; ++t) p.c.say_column(x0 + int(t * cw) - (wide ? 2 : 9), w + (wide ? 4 : 20), num(t + 1));
     for (int i = 0; i < ROWS; ++i) row_number(p, hex2(first + i), X, 24, i, false);
     if (first > 0) p.t("^", X + 8, hy, p.soft);
     for (int t = 0; t < 8; ++t) {
@@ -212,6 +217,8 @@ void draw_chain(const Page& g) {
     const AppState& s = g.s;
     const bool wide = p.wide();
     const songcore::Chain& ch = s.project->chains[static_cast<size_t>(s.currentChain)];
+    p.c.say_rows(48, Y, PY, ROWS);
+    p.c.say_column(5, 260, "", true);
     chain_rows(g, ch, X, true);
     const int id = songcore::chain_phrase_ref(ch, std::clamp(s.cursorRow, 0, ROWS - 1));
     const songcore::Phrase* ph = phrase_of(s, id);
@@ -259,6 +266,12 @@ void draw_phrase(const Page& g) {
     const bool wide = p.wide();
     const int nx = 52, vx = 106, ix = 140, f0 = 180, pi = 69, right = wide ? 738 : 516;
     const auto head = [&](const char* n, int x, bool cur) { p.t(n, x, 54, cur ? p.ink : p.soft); };
+    p.c.say_rows(52, 70, 24, ROWS);
+    p.c.say_column(5, 36, "", true);
+    p.c.say_column(nx - 7, 50, "", true);
+    p.c.say_column(vx - 6, 36, "", true);
+    p.c.say_column(ix - 6, 36, "", true);
+    for (int f = 0; f < FX; ++f) p.c.say_column(f0 - 5 + f * pi, 67, "FX" + num(f + 1));
     head("Note", nx, false);
     head("Vol", vx, false);
     head("Inst", ix, false);

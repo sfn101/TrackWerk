@@ -7,6 +7,7 @@
 #include "ui/look_dx.h"
 #include "ui/parts_dx.h"
 #include "ui/pattern_dx.h"
+#include "ui/smooth.h"
 
 namespace pt::ui {
 
@@ -62,11 +63,13 @@ void Desk::px(int x, int y, float a, Argb k) const {
     c.fill_rect(x, y, 1, 1, a >= 1.f ? k : (k & 0xFFFFFFu) | unsigned(a * 255.f) << 24);
 }
 void Desk::disc(float x, float y, float R, Argb k) const {
+    if (smooth::on(c)) return smooth::disc(c, x, y, R, k);
     for (int j = int(y - R - 1); j <= int(y + R + 1); ++j)
         for (int i = int(x - R - 1); i <= int(x + R + 1); ++i) px(i, j, R + .5f - std::hypot(float(i) - x, float(j) - y), k);
 }
 void Desk::stroke(const std::vector<P2>& p, float w, Argb k) const {
     if (p.size() < 2) return;
+    if (smooth::on(c)) return smooth::stroke(c, p, w, k);
     // Column by column: only the segments near a column are measured, so a long line stays cheap.
     float x0 = p[0].first, x1 = x0;
     for (const P2& q : p) { x0 = std::min(x0, q.first); x1 = std::max(x1, q.first); }
@@ -107,6 +110,7 @@ void Desk::hatch(int x, int y, int w, int h, Argb k) const {
     for (int j = 0; j < h; ++j) for (int i = (12 - j % 12) % 12; i < w; i += 12) r(x + i, y + j, std::min(2, w - i), 1, k);
 }
 void Desk::star(int cx, int cy, float R, Argb k) const {
+    if (smooth::on(c)) return smooth::star(c, cx, cy, R, k);
     constexpr float A = .6283185f, e = .42f;
     for (int j = -8; j <= 8; ++j) for (int i = -8; i <= 8; ++i) {
         float z = std::fmod(std::atan2(float(i), float(-j)) + 12.5663706f, 2 * A);
@@ -126,6 +130,16 @@ void Desk::desktop() const {
     for (int y = 6; y < 480; y += 12) for (int x = 6 + (y / 12 % 2) * 6; x < W; x += 12) r(x, y, 2, 2, sh(desk, .09f));
 }
 void Desk::window(int x, int y, int w, int h, const std::string& title, Argb k, bool active) const {
+    if (c.hints) {   // the first window names the page; its neighbours widen it
+        Canvas::PageHints& p = *c.hints;
+        const int left = x + 3 + c.origin_x();
+        if (p.body.w <= 0) p.title = title, p.body = {left, y + 24, w - 6, h - 27};
+        else {
+            const int x1 = std::max(p.body.x + p.body.w, left + w - 6), y1 = std::max(p.body.y + p.body.h, y + h - 3);
+            p.body.x = std::min(p.body.x, left), p.body.y = std::min(p.body.y, y + 24);
+            p.body.w = x1 - p.body.x, p.body.h = y1 - p.body.y;
+        }
+    }
     r(x + 4, y + 4, w, h, sh(desk, -.3f));
     bev(x, y, w, h, bg);
     const Argb q = active ? k : mix(k, bg, .55f), i = on(q, INK);
@@ -378,6 +392,7 @@ void Desk::map(const SidebarInfo& side, const Rect& at) const {
 }
 
 void Desk::side_bar(const SidebarInfo& side) const {
+    if (c.hints) c.hints->side = true, c.hints->tempo = side.tempo, c.hints->page = side.page;
     const Argb tb = sh(desk, -.32f), pale = 0xFFF6F1EA;
     const int x = bar_x();
     vg(x, 0, 112, 480, sh(tb, .14f), tb);
@@ -403,6 +418,7 @@ void Desk::side_bar(const SidebarInfo& side) const {
 }
 
 void Desk::top_bar(const SidebarInfo& side, const std::string& hints) const {
+    if (c.hints) c.hints->tempo = side.tempo, c.hints->page = side.page, c.hints->hints = nice(side.hints.empty() ? hints : side.hints);
     const Argb tb = sh(desk, -.32f), low = on(tb, 0xFFF6F1EA);
     vg(0, 0, W, 31, sh(tb, .14f), tb);
     r(0, 30, W, 1, sh(tb, .35f));

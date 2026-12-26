@@ -210,6 +210,7 @@ void Field::panel(const std::string& title, int track, const SidebarInfo& side) 
     const Argb f = tk(cur), q = on(f, INK);
     r(0, 0, W, 480, bg);
     r(x, 0, PANEL, 480, f);
+    page_says(c, nice(title), track, side, true, {l.sideLeft ? PANEL : 0, 4, W - PANEL, 446});
     digits(std::to_string(cur + 1), x + 12, 14, cur > 8 ? 6 : 9, q);
     // The title, a word to a line beside the number.
     const std::string all = nice(title);
@@ -242,6 +243,7 @@ void Field::full(const std::string& s, int track, const SidebarInfo& side) const
     const Argb f = tk(cur), q = on(f, INK);
     r(0, 0, W, 480, bg);
     r(0, 0, W, 46, f);
+    page_says(c, nice(s), track, side, false, {0, 46, W, 404});
     const std::string n = std::to_string(cur + 1), bpm = std::to_string(side.tempo) + " BPM";
     digits(n, 14, 8, 6, q);
     const int x = 26 + Canvas::text_width(n, 6, 6), bx = W - 14 - lw(bpm, 18);

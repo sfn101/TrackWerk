@@ -41,6 +41,7 @@ struct Page {
         : k(c, l), s(state), side(sidebar_info(state, screen)), X(k.X), R(k.R) {
         k.r(0, 0, k.W, 480, k.bg);
         k.title(title, sub, titleEnd ? titleEnd : R);
+        page_says(c, title, -1, side, true, {X, 40, R - X, 410});
         k.side_bar(side);
         theme_tiles().page_map(c, l, side, {k.rail() - 2, 318, 109, 98});
     }
@@ -137,6 +138,10 @@ void song(Canvas& c, const DxLook& l, const AppState& s) {
         const auto& refs = s.project->tracks[size_t(t)].chainRefs;
         return row >= 0 && row < int(refs.size()) ? refs[size_t(row)] : -1;
     };
+    c.say_rows(HEAD - 2, Y, PY, 16, first, 2);
+    song_says(c, first, SONG_ROWS);
+    c.say_column(X, 24, "", true);
+    for (int t = 0; t < 8; ++t) c.say_column(x0 + int(float(t) * cw), cell, std::to_string(t + 1));
     for (int t = 0; t < TRACKS; ++t) {
         const int x = x0 + int(float(t) * cw);
         if (t == ct) k.r(x, HEAD - 2, cell, 15, k.ink);
@@ -177,6 +182,8 @@ void chain(Canvas& c, const DxLook& l, const AppState& s) {
     const int id = songcore::chain_phrase_ref(ch, std::clamp(s.cursorRow, 0, ROWS - 1));
     const bool any = id >= 0 && id < int(s.project->phrases.size());
     p.view_title(any ? "Phrase " + hex2(id) : "No phrase here", px);
+    c.say_rows(HEAD - 2, Y, PY, ROWS);
+    c.say_column(X, 252, "", true);
     chain_rows(p, ch, X, track, true);
 
     const int c0 = px + (l.wide ? 28 : 36), c1 = px + (l.wide ? 90 : 108), c2 = px + (l.wide ? 134 : 168), f0 = px + 184, fp = (R - f0) / 3;
@@ -223,6 +230,9 @@ void phrase(Canvas& c, const DxLook& l, const AppState& s) {
     const Argb own = k.tk(track), sel = Desk::mix(own, k.ink, .6f), fxInk = k.tk(5);
     static constexpr int AT[6] = {32, 84, 124, 160, 232, 304}, WIDE[6] = {49, 37, 33, 69, 69, 69};
     static const char* const NAME[6] = {"Note", "Vol", "Inst", "FX1", "FX2", "FX3"};
+    c.say_rows(HEAD - 2, Y, PY, ROWS);
+    c.say_column(o + 6, 22, "", true);
+    for (int i = 0; i < 6; ++i) c.say_column(o + AT[i], WIDE[i], NAME[i], i < 3);
     for (int i = 0; i < 6; ++i) k.t(NAME[i], o + AT[i] + 4, HEAD, k.soft);
     for (int i = 0; i < ROWS && i < int(ph.steps.size()); ++i) {
         const songcore::PhraseStep& st = ph.steps[size_t(i)];

@@ -139,7 +139,7 @@ bool load_settings(FileSystem& fs, SettingsValues& values, Theme& theme) {
     };
     const SettingsValues own;
     values.look = look_int("look", 0, LOOK_OLD, 0);
-    values.lookSize = look_int("lookSize", 1, 2, 1);
+    values.lookSize = look_int("lookSize", 1, 3, 1);
     values.lookReverse = look_int("lookReverse", 0, 1, 0);
     look_array("lookPalette", values.lookPalette, 0, palette_count() - 1, own.lookPalette);
     look_array("lookSide", values.lookSide, 0, 2, own.lookSide);

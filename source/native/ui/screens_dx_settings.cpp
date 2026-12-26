@@ -563,6 +563,13 @@ bool draw_lists_dx(Canvas& c, const AppState& s) {
 void draw_status_dx(Canvas& c, const AppState& s, const std::string& chord, const StatusMotion& motion) {
     Dx d = dx_begin(c, s);
     const Rect at = d.p.status_rect(d.l);
+    if (c.hints) {   // the bigger sizes keep a line for it (ui/big_view.cpp)
+        std::string& now = c.hints->status;
+        now = !chord.empty() ? chord : !s.statusMessage.empty() ? s.statusMessage : s.selection.info();
+        if (now.empty() && s.settings.helpMode != int(HelpMode::OFF) && first_beat_invite(s)) now = "NEW? SELECT, THEN START: FIRST BEAT";
+        if (now.empty() && s.clipboard) now = s.clipboard->info();
+        return;
+    }
     d.l = d.p.body_look(d.l);
     const bool desk = d.l.desk != 0;   // DESKTOP: on the desk, under the window
     const Argb ground = desk ? d.l.desk : d.l.pal.ground, strong = desk ? d.l.ink_on(ground) : d.ink(), quiet = desk ? strong : d.l.label_ink();
@@ -616,9 +623,10 @@ void draw_loading_dx(Canvas& c, const AppState& s) {
     if (!load.shown) return;
     const Dx d = dx_begin(c, s);
     const bool desk = d.l.kind == ThemeKind::DESKTOP;   // a small window, the other themes a strip
-    const int x = 24, w = DESIGN_W - 48, top = desk ? 26 : 0;
-    if (desk) d.p.dialog(c, d.l, {8, 4, DESIGN_W - 16, 74}, "LOADING");
-    else c.fill_rect(0, 0, DESIGN_W, 54, d.l.pal.ground);
+    c.begin_layer(false, Canvas::Place::TOP);
+    const int W = c.page_w(), x = 24, w = W - 48, top = desk ? 26 : 0;
+    if (desk) d.p.dialog(c, d.l, {8, 4, W - 16, 74}, "LOADING");
+    else c.fill_rect(0, 0, W, 54, d.l.pal.ground);
     const std::string stop = "B STOP", name = desk ? load.detail : "LOADING " + load.detail;
     const int stopX = x + w - d.width(stop);
     d.text(stop, stopX, top + 10, d.ink());

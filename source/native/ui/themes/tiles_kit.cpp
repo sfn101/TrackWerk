@@ -199,6 +199,7 @@ void Tiles::side_bar(const SidebarInfo& side, int bpmY) const {
 }
 
 void Tiles::full(const std::string& s, int track, const SidebarInfo& side) const {
+    page_says(c, nice(s), track, side, false, {0, 40, W, 410});
     r(0, 0, W, 480, bg);
     const std::string bpm = std::to_string(side.tempo) + " BPM", big = nice(s);
     const int bx = W - 8 - lw(bpm, 18);

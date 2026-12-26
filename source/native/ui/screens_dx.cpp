@@ -100,6 +100,10 @@ void draw_song(DxScreen& x) {
     const int first = std::clamp(s.songScrollPosition, 0, SONG_ROWS - ROWS);
     const int gridX = x.r.x + l.px(46), cellW = l.px(48);
     const auto col = [&](int t) { return gridX + t * l.px(444) / 8; };
+    x.c.say_rows(x.r.y, x.y0, x.rowH, ROWS, first, 2);
+    song_says(x.c, first, SONG_ROWS);
+    x.c.say_column(x.r.x, l.px(34), "", true);
+    for (int t = 0; t < 8; ++t) x.c.say_column(col(t), cellW, std::to_string(t + 1));
     for (int t = 0; t < 8; ++t)
         x.p.column_head(x.c, l, std::to_string(t + 1), col(t), x.r.y, cellW, t, t == s.cursorColumn - 1);
     for (int i = 0; i < ROWS; ++i) {
@@ -149,6 +153,8 @@ void draw_chain(DxScreen& x) {
     const songcore::Chain& ch = s.project->chains[static_cast<size_t>(s.currentChain)];
     const int track = std::max(0, pointer_track(s));
     const int cx = x.r.x + l.px(26), tx = x.r.x + l.px(86), ax = x.r.x + l.px(186);
+    x.c.say_rows(x.r.y, x.y0, x.rowH, ROWS);
+    x.c.say_column(x.r.x, l.px(262), "", true);
     x.p.column_head(x.c, l, "PHR", cx, x.r.y, 0, -1, s.cursorColumn == 1);
     x.p.column_head(x.c, l, "TSP", tx + l.px(10), x.r.y, 0, -1, s.cursorColumn == 2);
     x.c.fill_rect(ax, x.y0, 1, 15 * x.rowH + x.cellH, l.empty_ink());
@@ -203,6 +209,12 @@ void draw_phrase(DxScreen& x) {
     // Cursor columns: 0 step, 1 note, 2 volume, 3 instrument, then name and value of each effect.
     const ThemeParts::PhraseCols pc = x.p.phrase_cols(l, x.r.x);
     const int nx = pc.nx + l.px(4), vx = pc.vx + l.px(4), ix = pc.ix + l.px(4), f0 = pc.f0, pitch = pc.pitch;
+    x.c.say_rows(x.r.y, x.y0, x.rowH, ROWS);
+    x.c.say_column(pc.labX, pc.labW, "", true);
+    x.c.say_column(pc.nx, pc.nw, "", true);
+    x.c.say_column(pc.vx, pc.vw, "", true);
+    x.c.say_column(pc.ix, pc.iw, "", true);
+    for (int f = 0; f < FX; ++f) x.c.say_column(f0 + f * pitch, pc.fw, "FX" + std::to_string(f + 1));
     x.p.column_head(x.c, l, "NOTE", nx, x.r.y, 0, -1, s.cursorColumn == 1);
     x.p.column_head(x.c, l, "VOL", vx, x.r.y, 0, -1, s.cursorColumn == 2);
     x.p.column_head(x.c, l, "IN", ix, x.r.y, 0, -1, s.cursorColumn == 3);

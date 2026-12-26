@@ -92,7 +92,7 @@ From the RG505 measurements (2026-11-22): at full CPU speed an 8-voice song uses
 Ideas taken from comparing TrackWerk with the OZMA handheld groovebox (closed source: ideas only, no code). Each is discussed before it gets a spec; none is agreed yet. Live-playing ideas (playing notes or drums from the buttons, recording played keys) are left out on purpose: TrackWerk is a tracker for making music, and live performance gets its own work later. In the order proposed:
 
 - **Undo everywhere:** *Spec: [undo-everywhere.md](undo-everywhere.md).* undo and redo on every screen (INSTRUMENT, MIXER, Studio and the rest); PHRASE, SONG, CHAIN, TABLE and the sample editor have it already.
-- **Composition batch:** *Spec: [conditions-and-shapes.md](conditions-and-shapes.md).* new conditions (fill, previous, neighbour, first pass) as phrase commands, with codes from [command-codes.md](command-codes.md); automation shape recipes (build, swell, wobble, pump) written into an AUS/AUF pair or a table column in one press.
+- **Composition batch (built 2026-12-26, not hand-tested):** *Spec: [conditions-and-shapes.md](conditions-and-shapes.md).* new conditions (fill, previous, neighbour, first pass) as phrase commands, with codes from [command-codes.md](command-codes.md); automation shape recipes (build, swell, wobble, pump) written into an AUS/AUF pair or a table column in one press.
 - **Smarter loop tempo:** *Spec: [smarter-loop-tempo.md](smarter-loop-tempo.md) (mostly done in slicer phase 5).* a loop's tempo read from the file, its name or its folder; drum loops cut at their hits when stretched; a warning when the tempo is only a guess.
 
 ## Done

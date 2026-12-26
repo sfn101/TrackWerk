@@ -15,10 +15,11 @@ void draw_table_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemePar
     const Rect r = p.frame(c, l, "TABLE " + hex2(s.currentTable), s.settings.navSongRelative ? pointer_track(s) : -1, sidebar_info(s, 3));
     // The tic rate is the instrument's; it stands here because this is where it is heard.
     const std::string tic = "TIC " + hex2(s.project->instruments[static_cast<size_t>(s.currentInstrument)].tableTicRate);
-    const int ticX = r.x + r.w - l.px(8) - p.text_width(l, tic, 12);
-    p.text(c, l, tic, ticX, l.px(24), l.label_ink(), 12);
+    const bool desk = l.kind == ThemeKind::DESKTOP;   // in the title bar, left of the window's buttons
+    const int ticX = r.x + r.w - l.px(desk ? 44 : 8) - p.text_width(l, tic, 12);
+    p.text(c, l, tic, ticX, l.px(desk ? 16 : 24), desk ? l.ink_on(l.track(track)) : l.label_ink(), 12);
     const Rect strip = c.strip_mark();
-    c.mark_strip({strip.x, strip.y, ticX - l.px(12) - strip.x, strip.h});
+    if (strip.w > 0) c.mark_strip({strip.x, strip.y, ticX - l.px(12) - strip.x, strip.h});
 
     // Cursor columns: 0 row, 1 transpose, 2 volume, then name and value of each effect.
     const int rowH = l.px(22), h = l.px(19), y0 = r.y + l.px(24);

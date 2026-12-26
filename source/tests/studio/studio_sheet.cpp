@@ -1,7 +1,10 @@
 // The Studio's SYNTH page in the new look (specs/themes.md, "Moving around the Studio"): every setting of
 // every synth is reached with the D-pad alone, R + LEFT / RIGHT goes round every tab, B + LEFT / RIGHT round
 // every part with the cursor staying on its setting, and B alone goes back one step.
+#include <algorithm>
 #include <cassert>
+#include <cmath>
+#include <cstdlib>
 #include <iostream>
 #include <memory>
 #include <set>
@@ -9,6 +12,7 @@
 #include <vector>
 
 #include "songcore/project_io.h"
+#include "studio/big_synth.h"
 #include "studio/folder_synth.h"
 #include "studio/synth.h"
 #include "studio/synth_groups.h"
@@ -64,7 +68,7 @@ int main(int argc, char** argv) {
     AppState s;
     s.project = &host.edit_project();
     Keys key{s, host, *engine, fs, {}};
-    int withParts = 0;
+    int withParts = 0, bigs = 0, wrong = 0;
 
     for (int model = 0; model < studio::kMaxModels; ++model) {
         if (model >= 128 && !studio::folder_synth(model)) continue;
@@ -73,9 +77,21 @@ int main(int argc, char** argv) {
         const StudioSheet sheet = studio_sheet(s);
         std::set<std::pair<int, int>> all, simple, advanced;
         for (const auto& it : sheet.settings) assert(all.insert({it.page, it.row}).second);   // each once
-        size_t controls = 0;
-        for (int p = 0; p < studio_synth_page_count(s); ++p) controls += size_t(studio_synth_control_count(s, p));
-        assert(all.size() == controls);
+        std::set<std::pair<int, int>> classic;   // the simple view's pages
+        for (int p = 0; p < studio_synth_page_count(s); ++p)
+            for (int i = 0; i < studio_synth_control_count(s, p); ++i) classic.insert({p, 3 + i});
+        if (const auto* big = studio::big_synth(model)) {
+            // Every control of the synth once: a setting on a tab, or A on a part's name.
+            std::vector<int> times(size_t(big->controlCount));
+            for (const auto& it : sheet.settings)
+                if (const int at = studio_synth_big_control(s, it.row - 3, it.page); at >= 0) ++times[size_t(at)];
+            std::set<int> onNames;
+            for (const auto& list : sheet.parts) for (const auto& part : list) if (part.onControl >= 0) onNames.insert(part.onControl);
+            for (const int at : onNames) ++times[size_t(at)];
+            for (int i = 0; i < big->controlCount; ++i)
+                if (times[size_t(i)] != 1) { std::cerr << big->controls[i].group << " / " << big->controls[i].name << " of model " << model << " is shown " << times[size_t(i)] << " times\n"; ++wrong; }
+            ++bigs;
+        } else assert(all == classic);
 
         // The D-pad alone, in both views.
         for (const bool full : {false, true}) {
@@ -104,7 +120,7 @@ int main(int argc, char** argv) {
             for (const int row : {1, 2, kStudioTabsRow, kStudioAdvancedRow}) assert(rows.count(row));
             if (full) assert(advanced == all);
             else {
-                assert(simple == all);
+                assert(simple == classic);
                 for (const int row : {0, studio_synth_apply_row(s), studio_synth_apply_row(s) + 1000, kStudioPartsRow}) assert(rows.count(row));
                 assert(rows.count(kStudioEngineRow) == (studio::multi_engine_of(model) ? 1u : 0u));
             }
@@ -126,22 +142,30 @@ int main(int argc, char** argv) {
         // B + RIGHT goes round every part, on the same setting; on a tab without parts nothing moves.
         key.with(Button::B, Button::DPAD_RIGHT);
         assert(s.studioPlace.advanced && s.studioTab == 0);
-        if (sheet.partTab >= 0) {
-            ++withParts;
-            while (s.studioPlace.tab != sheet.partTab) key.with(Button::R_SHIFT, Button::DPAD_RIGHT);
+        bool any = false;
+        for (int tab = 0; tab < int(sheet.tabs.size()); ++tab) {
+            const auto& own = sheet.parts[size_t(tab)];
+            if (own.empty()) continue;
+            withParts += !any;
+            any = true;
+            while (s.studioPlace.part) key.with(Button::B, Button::DPAD_RIGHT);
+            while (s.studioPlace.tab != tab) key.with(Button::R_SHIFT, Button::DPAD_RIGHT);
             key.tap(Button::DPAD_DOWN);
             const std::string setting = setting_under(s);
             assert(!setting.empty());
             std::set<int> parts;
-            for (size_t i = 0; i < sheet.parts.size(); ++i) {
-                parts.insert(s.studioPlace.part);
+            for (size_t i = 0; i < own.size(); ++i) {
+                parts.insert(studio_layout(s).part);
                 key.with(Button::B, Button::DPAD_RIGHT);
                 assert(!setting_under(s).empty());
-                if (sheet.parts.size() > 2) assert(setting_under(s) == setting);   // operators are alike; a modulator and a carrier need not be
+                if (own.size() > 2 && setting_under(s) != setting) {
+                    std::cerr << "model " << model << ", " << sheet.tabs[size_t(tab)] << " " << i << ": " << setting << " became " << setting_under(s) << "\n";
+                    ++wrong;
+                }   // operators are alike; a modulator and a carrier need not be
             }
-            assert(parts.size() == sheet.parts.size() && s.studioPlace.part == 0);
+            assert(parts.size() == own.size() && s.studioPlace.part == 0);
             key.with(Button::B, Button::DPAD_LEFT);
-            assert(s.studioPlace.part == int(sheet.parts.size()) - 1 && s.studioOpen);
+            assert(studio_layout(s).part == int(own.size()) - 1 && s.studioOpen);
         }
 
         // The simple view goes round its pages too.
@@ -151,7 +175,62 @@ int main(int argc, char** argv) {
         for (int i = 0; i < pages; ++i) { key.with(Button::R_SHIFT, Button::DPAD_RIGHT); assert(studio_spot_at(s, studio_layout(s)) >= 0); }
         assert(s.studioSynthPage == std::get<5>(home) && s.studioRow == std::get<6>(home));
     }
-    assert(withParts >= 3);
+    std::cerr << withParts << " synths with parts, " << bigs << " big ones\n";
+    assert(withParts >= 7 && bigs == 7 && !wrong);
+
+    // DX7 in a slot: an edit past the 48 slots is heard, A on a name silences an operator, and nothing of it
+    // stays behind after a reset, A/B or another preset.
+    start(s, 129);
+    studio_synth_apply(s, host, *engine);
+    if (!studio_synth_live(s)) studio_synth_apply(s, host, *engine);
+    assert(studio_synth_live(s));
+    const auto saved = [&] { return host.project().instruments[size_t(s.currentInstrument)].studioSynthExt; };
+    const auto unset = [&] { const auto ext = saved(); return std::all_of(ext.begin(), ext.end(), [](uint8_t b) { return b == studio::kExtUnset; }); };
+    const auto loudness = [&] {
+        static float block[1024];
+        studio_synth_audition(s, host, false);
+        for (int i = 0; i < 200; ++i) engine->processLiveBlock(block, 512, 2, 48000);
+        studio_synth_audition(s, host, true);
+        double sum = 0;
+        for (int i = 0; i < 40; ++i) { host.poll(); engine->processLiveBlock(block, 512, 2, 48000); for (const float v : block) sum += double(v) * v; }
+        studio_synth_audition(s, host, false);
+        return sum;
+    };
+    const double full = loudness();
+    assert(full > 1e-3);
+    studio_sheet_advanced(s, true);
+    while (studio_sheet(s).tabs[size_t(s.studioPlace.tab)] != "Ops") key.with(Button::R_SHIFT, Button::DPAD_RIGHT);
+    s.studioRow = kStudioPartsRow;
+    for (int i = 0; i < 6; ++i) { key.tap(Button::A); if (i < 5) key.tap(Button::DPAD_RIGHT); }
+    for (const auto& part : studio_sheet(s).parts[size_t(s.studioPlace.tab)]) assert(!part.on);
+    assert(!unset() && loudness() < full * 1e-4);
+    for (int i = 0; i < 6; ++i) { key.tap(Button::A); if (i < 5) key.tap(Button::DPAD_LEFT); }
+    assert(loudness() > full * .5);
+    start(s, 129);   // reopened from the slot below, so the draft is the slot's
+    open_studio_synth(s, host.project().instruments[size_t(s.currentInstrument)]);
+    s.studioSynthCompare.focused = true;
+    studio_synth_compare(s, host, *engine);   // A: as it is
+    const auto before = saved();
+    s.studioSynthCompare.focused = false;
+    studio_sheet_advanced(s, true);
+    while (studio_sheet(s).tabs[size_t(s.studioPlace.tab)] != "Ops") key.with(Button::R_SHIFT, Button::DPAD_RIGHT);
+    s.studioRow = kStudioPartsRow;
+    key.tap(Button::DPAD_DOWN);
+    while (setting_under(s) != "Rate 1") key.tap(Button::DPAD_RIGHT);
+    const int rate = studio_synth_big_control(s, s.studioRow - 3), was = studio_synth_big_value(s, rate);
+    key.with(Button::A, was > 50 ? Button::DPAD_LEFT : Button::DPAD_RIGHT);
+    assert(std::abs(studio_synth_big_value(s, rate) - was) == 1 && saved() != before);
+    key.down(Button::A); key.down(Button::B); key.up(Button::B); key.up(Button::A);   // A + B: the sound's own
+    assert(studio_synth_big_value(s, rate) == was);
+    key.with(Button::A, was > 50 ? Button::DPAD_LEFT : Button::DPAD_RIGHT);
+    s.studioSynthCompare.focused = true;
+    studio_synth_compare(s, host, *engine);   // back to A
+    assert(saved() == before && studio_synth_big_value(s, rate) == was);
+    studio_synth_compare(s, host, *engine);   // B again
+    assert(std::abs(studio_synth_big_value(s, rate) - was) == 1);
+    s.studioSynthCompare = {};
+    studio_synth_edit(s, host, *engine, 2, 1, false, &fs);   // the next preset
+    assert(unset());
 
     // B alone goes back one step, to where the cursor was; with a direction it does not.
     start(s, 0);

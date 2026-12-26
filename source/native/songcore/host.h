@@ -242,6 +242,8 @@ class SongcoreHost {
     // What the running take owns, so `push_globals()` does not wipe it.
     // ⚠️ PEEK, never take, the table latches: they arm the restore in `stop()`.
     MixerHeld held_by_song() const;
+    // Puts the TPO now heard where every reader of the tempo finds it (`Project::commandTempo`).
+    void sync_command_tempo();
 
     // ── the EQ editor ──
     // ⚠️ A band edit needs BOTH calls: `set_eq_band` writes only the bank, and each consumer compiles
@@ -490,6 +492,8 @@ class SongcoreHost {
     songcore::LiveSlot live_queue(int track) const    { return seq_.live_queue(track); }
 
 
+    void set_fill(bool on)                            { seq_.set_fill(on); }
+    bool fill() const { return seq_.fill(); }
     void set_live_mode(bool on)                       { sync_clock(); apply_rollback(seq_.set_live_mode(on, seq_.clock())); }
     void queue_live(int track, int songRow, bool now) { sync_clock(); apply_rollback(seq_.queue_live(track, songRow, now, seq_.clock())); }
     void queue_live_stop(int track, bool now)         { sync_clock(); apply_rollback(seq_.queue_live_stop(track, now, seq_.clock())); }
@@ -498,10 +502,11 @@ class SongcoreHost {
     // ── the note preview, on the preview lane (track 8, a ninth voice) so it steals nothing ──
     // ⚠️ Through `plan_note_on`, the sequencer's own derivation — a hand-rolled copy would drift.
     // ⚠️ It reaches the CABLE through `external_` directly: via `router_` it would land in the trace.
+    // Tuned by `scale`, or by scale 00 in the song's key; never moved onto it.
     // `durationFrames <= 0` rings until stop_preview(). `tableIdOverride`: the TABLE screen's table.
     void preview_note(int instrumentId, const Note& note, int64_t durationFrames,
                       bool rootAudition = false, int tableIdOverride = -1,
-                      int chord = -1, int strumTicks = 0);
+                      int chord = -1, int strumTicks = 0, const ScaleAt* scale = nullptr);
 
     // Audition an instrument at its own ROOT until the next button press.
     // ⚠️ A root audition: the SoundFont path must know, or its 60 − root transpose plays a flat C-4.
@@ -540,7 +545,7 @@ class SongcoreHost {
     struct ChordPreviewState {
         bool active = false, pushed = false;
         int  sound = 0, value = 0, instrument = -1, count = 0;
-        int  notes[4] = {};
+        int  notes[4] = {};   // cents from C-4
     } chordPreview_;
 
     // A mapped knob IS the press: the take lets go of that destination, or `MixerHeld` would skip the

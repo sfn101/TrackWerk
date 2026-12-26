@@ -171,6 +171,50 @@ constexpr int FX_PRB      = 0x40;
 // ⚠️ 0x41 and 0x42 are kept free for PocketTracker's TMB and CLR.
 constexpr int FX_LEG      = 0x43;
 
+// TPO xx: the tempo of every track from this row on, in BPM (values under 20 play as 20); 00 goes back
+// to the song's TEMPO. Read with GRV, before the row is timed, so CHA and RND do not act on it.
+constexpr int FX_TPO      = 0x83;
+
+// NNA xy (specs/new-note-action.md): x on the notes still ringing on this track: 0 leave, 1 cut, 2 release, 3 fade;
+// y the new-note action of this row's note: 0 the instrument's, 1 CUT, 2 OFF, 3 FADE, 4 CONT. In a table, x only.
+constexpr int FX_NNA      = 0x84;
+inline constexpr int nna_tails(int value) { const int x = (value >> 4) & 0x0F; return x > 3 ? 0 : x; }
+inline constexpr int nna_note(int value)  { const int y = value & 0x0F;        return y > 4 ? 0 : y; }
+
+// The row, column and song commands (phrase_commands.h, scheduler.cpp). Phrase only. Signed: 80 = zero.
+constexpr int FX_RNN      = 0xA1;  // RNN  xy: a random note within y of the row's; x 0 any, 1 scale, 2 octaves
+constexpr int FX_RNS      = 0xA2;  // RNS  xy: a random slice, x to y
+constexpr int FX_EUC      = 0xA3;  // EUC  xy: x hits spread over y+1 rows, looping; 00 ends it
+constexpr int FX_REP      = 0xA4;  // REP  the command at left again on the rows below, its value moved by xx
+constexpr int FX_RTO      = 0xA5;  // RTO  where the REP on this row stops
+constexpr int FX_SPD      = 0xA6;  // SPD  this track's speed: 01 half, 02 normal, 04 double
+constexpr int FX_GGR      = 0xA7;  // GGR  GRV on every track
+constexpr int FX_SNG      = 0xA8;  // SNG  at the end of this phrase the song moves signed rows past the next one
+// Phrase conditions: the row plays only if they pass (step_plays_on_pass).
+constexpr int FX_FIL      = 0xC0;  // FIL  00 only while FILL is held, 01 never then
+constexpr int FX_PRE      = 0xC1;  // PRE  00 if the track's last conditional row played, 01 if it did not
+constexpr int FX_NXT      = 0xC2;  // NXT  xy: a note within x rows before or y after
+constexpr int FX_FST      = 0xC3;  // 1ST  00 the first pass only, 01 never the first
+inline constexpr bool is_condition(int code) { return code >= FX_FIL && code <= FX_FST; }
+constexpr int FX_VSL      = 0xA0;  // VSL  the volume slides by a signed step every tic; 80 stops it
+// The note commands: the engine's own work on the sounding voice (note_command in engine-voice-ops.h).
+// Each one's CC id is its code.
+constexpr int FX_EAT      = 0xAC;  // EAT-ERL  the volume envelope's attack, decay, sustain, release
+constexpr int FX_EDC      = 0xAD;
+constexpr int FX_ESU      = 0xAE;
+constexpr int FX_ERL      = 0xAF;
+constexpr int FX_MRT      = 0xB0;  // MRT  restart the MODs in a bit mask
+constexpr int FX_MKL      = 0xB1;  // MKL  hold the MODs in a bit mask at zero until the next note
+constexpr int FX_SEN      = 0xB2;  // SEN  the sample's end
+constexpr int FX_SLP      = 0xB3;  // SLP  loop: 00 the instrument's, 01 one-shot, 02 loop, 03 ping-pong
+constexpr int FX_M1A      = 0xB8;  // M1A-M8A  a signed offset on that MOD's AMT
+constexpr int FX_M8A      = 0xBF;
+constexpr int NOTE_CMD_FIRST = FX_EAT;
+constexpr int NOTE_CMD_COUNT = FX_M8A - FX_EAT + 1;
+inline constexpr bool is_note_cmd(int code) {
+    return (code >= FX_EAT && code <= FX_SLP) || (code >= FX_M1A && code <= FX_M8A);
+}
+
 inline constexpr bool prb_always(int value) { return (value & 0xFF) == 0x00 || (value & 0xFF) == 0xFF; }
 inline constexpr uint32_t prb_hash(uint32_t salt, int pass) {
     uint32_t x = salt * 0x9E3779B1u + static_cast<uint32_t>(pass) * 0x85EBCA6Bu + 0x27D4EB2Fu;
@@ -186,13 +230,43 @@ inline constexpr uint32_t prb_salt(int track, int phrase, int row) {
            (static_cast<uint32_t>(row) + 1u) * 0x6C8E9CF5u;
 }
 
-/** Every NTH and every PRB on the row must agree. */
-inline bool step_plays_on_pass(const PhraseStep& s, int pass, uint32_t salt = 0) {
+/** What the conditions read besides the pass count. */
+struct StepCond {
+    const Phrase* phrase = nullptr;  // NXT counts its written notes, around `row`
+    int   row  = 0;
+    bool  fill = false;              // FIL
+    bool* prev = nullptr;            // PRE: did the track's last conditional row play; updated here
+};
+
+/** NXT xy: a written note up to x rows before this one or y after. 00 passes. */
+inline bool nxt_passes(int value, const Phrase* phrase, int row) {
+    const int before = (value >> 4) & 0x0F, after = value & 0x0F;
+    if (before == 0 && after == 0) return true;
+    if (!phrase) return false;
+    const int last = static_cast<int>(phrase->steps.size()) - 1;
+    for (int i = row - before < 0 ? 0 : row - before; i <= row + after && i <= last; ++i)
+        if (i != row && note_is_pitch(phrase->steps[static_cast<size_t>(i)].note)) return true;
+    return false;
+}
+
+/** Every NTH, PRB and condition on the row must agree. */
+inline bool step_plays_on_pass(const PhraseStep& s, int pass, uint32_t salt = 0, const StepCond& c = {}) {
+    bool plays = true, conditional = false;
     for (int slot = 1; slot <= 3; ++slot) {
-        if (step_fx_type(s, slot) == FX_NTH && !nth_plays(step_fx_value(s, slot), pass)) return false;
-        if (step_fx_type(s, slot) == FX_PRB && !prb_plays(step_fx_value(s, slot), salt ^ static_cast<uint32_t>(slot) * 0x68E31DA4u, pass)) return false;
+        const int type = step_fx_type(s, slot), value = step_fx_value(s, slot) & 0xFF;
+        bool ok = true;
+        if (type == FX_NTH) ok = nth_plays(value, pass);
+        else if (type == FX_PRB) ok = prb_plays(value, salt ^ static_cast<uint32_t>(slot) * 0x68E31DA4u, pass);
+        else if (type == FX_FIL) ok = c.fill == (value == 0);
+        else if (type == FX_PRE) ok = (c.prev && *c.prev) == (value == 0);
+        else if (type == FX_NXT) ok = nxt_passes(value, c.phrase, c.row);
+        else if (type == FX_FST) ok = (pass == 1) == (value == 0);
+        else continue;
+        conditional = true;
+        plays = plays && ok;
     }
-    return true;
+    if (conditional && c.prev) *c.prev = plays;
+    return plays;
 }
 
 // The instrument an INS cell on this step names, or -1. Rightmost wins.
@@ -227,7 +301,15 @@ inline std::string effect_name(int code) {
         case FX_FIN: return "FIN"; case FX_TSX: return "TSX"; case FX_LPO: return "LPO";
         case FX_INS: return "INS"; case FX_TIM: return "TIM"; case FX_NTH: return "NTH"; case FX_PRB: return "PRB";
         case FX_CHD: return "CHD"; case FX_CH2: return "CH2"; case FX_CH3: return "CH3"; case FX_CH4: return "CH4";
-        case FX_LEG: return "LEG";
+        case FX_LEG: return "LEG"; case FX_TPO: return "TPO"; case FX_NNA: return "NNA";
+        case FX_RNN: return "RNN"; case FX_RNS: return "RNS"; case FX_EUC: return "EUC"; case FX_REP: return "REP";
+        case FX_RTO: return "RTO"; case FX_SPD: return "SPD"; case FX_GGR: return "GGR"; case FX_SNG: return "SNG";
+        case FX_VSL: return "VSL";
+        case FX_FIL: return "FIL"; case FX_PRE: return "PRE"; case FX_NXT: return "NXT"; case FX_FST: return "1ST";
+        case FX_EAT: return "EAT"; case FX_EDC: return "EDC"; case FX_ESU: return "ESU"; case FX_ERL: return "ERL";
+        case FX_MRT: return "MRT"; case FX_MKL: return "MKL"; case FX_SEN: return "SEN"; case FX_SLP: return "SLP";
+        case 0xB8: return "M1A"; case 0xB9: return "M2A"; case 0xBA: return "M3A"; case 0xBB: return "M4A";
+        case 0xBC: return "M5A"; case 0xBD: return "M6A"; case 0xBE: return "M7A"; case 0xBF: return "M8A";
         case FX_VTR: return "VTR"; case FX_VMV: return "VMV";
         case FX_SCA: return "SCA"; case FX_SCG: return "SCG";
         case FX_AUS: return "AUS"; case FX_AUF: return "AUF";
@@ -243,7 +325,8 @@ inline constexpr int effect_value_max(int effect_type) {
     if (studio::granular::step::isFx(effect_type))
         return studio::granular::step::command(effect_type).maxByte;
     if (effect_type == FX_SCA || effect_type == FX_SCG) return 0xBF;
-    return (effect_type == FX_TBL || effect_type == FX_GRV ||
+    if (effect_type == FX_FIL || effect_type == FX_PRE || effect_type == FX_FST) return 1;
+    return (effect_type == FX_TBL || effect_type == FX_GRV || effect_type == FX_GGR ||
             effect_type == FX_EQN || effect_type == FX_EQM ||
             effect_type == FX_MPG || effect_type == FX_INS) ? 127 : 255;
 }
@@ -280,6 +363,11 @@ inline constexpr int EFFECT_TYPES[] = {
     FX_PRB,
     FX_CH2, FX_CH3, FX_CH4,
     FX_LEG,
+    FX_TPO, FX_NNA,
+    FX_RNN, FX_RNS, FX_EUC, FX_REP, FX_RTO, FX_SPD, FX_GGR, FX_SNG,
+    FX_VSL, FX_EAT, FX_EDC, FX_ESU, FX_ERL, FX_MRT, FX_MKL, FX_SEN, FX_SLP,
+    FX_M1A, 0xB9, 0xBA, 0xBB, 0xBC, 0xBD, 0xBE, FX_M8A,
+    FX_FIL, FX_PRE, FX_NXT, FX_FST,
     FX_LPO,
     // The MIDI commands — must stay the LAST six (asserted below)
     FX_MPG, FX_MPB, FX_CCA, FX_CCB, FX_CCC, FX_CCD,
@@ -328,15 +416,17 @@ inline int effect_type_at(int index) {
     return (index >= 0 && index < EFFECT_TYPE_COUNT) ? EFFECT_TYPES[index] : FX_NONE;
 }
 
-// The first row with a HOP that fires on every pass (no NTH, no CHA that could gate it), or -1.
+// The first row with a HOP that fires on every pass (no NTH or condition, no CHA that could gate it), or -1.
 // A hint for the editor only: the phrase before can still HOP in below this row.
 inline int phrase_certain_hop_row(const Phrase& phrase) {
-    const auto unused = [](int type) { return type == FX_NONE || type == FX_NTH; };
+    const auto unused = [](int type) { return type == FX_NONE || type == FX_NTH || is_condition(type); };
     for (int row = 0; row < static_cast<int>(phrase.steps.size()); ++row) {
         const PhraseStep step = as_played(phrase.steps[static_cast<size_t>(row)]);
         bool everyPass = true;
         for (int slot = 1; slot <= 3; ++slot)
-            if (step_fx_type(step, slot) == FX_NTH && !nth_always(step_fx_value(step, slot))) everyPass = false;
+            if ((step_fx_type(step, slot) == FX_NTH && !nth_always(step_fx_value(step, slot))) ||
+                (is_condition(step_fx_type(step, slot)) &&
+                 !(step_fx_type(step, slot) == FX_NXT && step_fx_value(step, slot) == 0))) everyPass = false;
         if (!everyPass) continue;
         for (int slot = 1; slot <= 3; ++slot) {
             if (step_fx_type(step, slot) != FX_HOP) continue;
@@ -394,6 +484,10 @@ struct ResolvedStepParams {
     std::optional<int> loopSlideValue;    // LPO — already decoded to signed sixteenths of a loop
     std::optional<int> chordValue;        // CHD — the authored byte (chords.h)
     std::optional<int> legatoTicks;       // LEG — how long the slide takes, 0 = at once
+    std::optional<int> nnaValue;          // NNA, both nibbles still packed
+    std::optional<int> volSlide;          // VSL — already signed, 0 = stop
+    uint32_t noteCmds = 0;                // EAT-ERL, MRT, MKL, SEN, SLP, M1A-M8A: a bit per code from
+    uint8_t  noteCmd[NOTE_CMD_COUNT] = {};   // NOTE_CMD_FIRST, and its byte
     std::optional<int> eqnSlot;
     std::optional<int> eqmSlot;
     // SCA / SCG: the authored byte, split where it is applied so the key clamp lives in one place.
@@ -476,6 +570,7 @@ inline ResolvedStepParams resolve_step_params(const PhraseStep& step,
             case FX_CHD: case FX_CH2: case FX_CH3: case FX_CH4:
                 p.chordValue = chord_ref(type, value); arcStrums = true; break;
             case FX_LEG:    p.legatoTicks = value & 0xFF; break;
+            case FX_NNA:    p.nnaValue = value; break;
             case FX_EQN:    p.eqnSlot = value; break;
             case FX_EQM:    p.eqmSlot = value; break;
             case FX_SCA:    p.scaleTrackByte = value; break;
@@ -494,7 +589,13 @@ inline ResolvedStepParams resolve_step_params(const PhraseStep& step,
                 p.ccSlotValue[fx_cc_slot(type)] = value;
                 break;
             // ARP / CHA / RND / RNL / TIC and unknown codes: nothing to resolve.
-            default: studio::granular::step::append(p.granular, type, value); break;
+            case FX_VSL:    p.volSlide = value - 0x80; break;
+            default:
+                if (is_note_cmd(type)) {
+                    p.noteCmds |= 1u << (type - NOTE_CMD_FIRST);
+                    p.noteCmd[type - NOTE_CMD_FIRST] = static_cast<uint8_t>(value);
+                } else studio::granular::step::append(p.granular, type, value);
+                break;
         }
     }
     return p;

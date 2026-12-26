@@ -6,6 +6,7 @@
 // By PITCH CLASS — a snap may cross an octave.
 
 #include <algorithm>
+#include <cstdint>
 
 #include "effects.h"   // FX_SCA / FX_SCG and their nibble split
 #include "model.h"
@@ -20,6 +21,18 @@ inline bool scale_contains(const Scale& s, int key, int midi) {
     if (midi < 0) return false;
     if (scale_is_chromatic(s)) return true;
     return s.enabled[static_cast<size_t>(scale_mod12(midi - key))] != 0;
+}
+
+/** The cents a MIDI note is tuned by: its degree's offset, whether the degree is on or not. */
+inline int scale_cents(const Scale& s, int key, int midi) {
+    if (s.offset.size() != 12) return 0;
+    return std::clamp(s.offset[static_cast<size_t>(scale_mod12(midi - key))], -SCALE_TUNE_MAX, SCALE_TUNE_MAX);
+}
+
+/** The scale's cents by PITCH CLASS (C = 0), the key already worked in: what a note carries to the
+ *  engine, so its own whole-semitone moves (tables) stay in tune. */
+inline void scale_tuning(const Scale& s, int key, int16_t out[12]) {
+    for (int pc = 0; pc < 12; ++pc) out[pc] = static_cast<int16_t>(scale_cents(s, key, pc));
 }
 
 // The nearest in-scale note, ties UPWARD. `midi` unchanged when chromatic, empty (< 0) or degree-less.
@@ -77,20 +90,32 @@ inline ScaleAt phrase_scale_at_row(const Phrase& ph, int row, int projectKey) {
     return at;
 }
 
-// The scale a note on `row` is held to with `instrument`; null where `apply_track_scale` exempts it.
+// The scale a note is held to and tuned by with `instrument`; null where `apply_track_scale` exempts it.
 struct NoteScale {
     const Scale* scale = nullptr;
     int          key   = 0;
     int snap(int midi) const { return scale ? scale_snap(*scale, key, midi) : midi; }
+    int cents(int midi) const { return scale ? scale_cents(*scale, key, midi) : 0; }
     bool contains(int midi) const { return !scale || scale_contains(*scale, key, midi); }
 };
-inline NoteScale phrase_note_scale(const Project& p, const Phrase& ph, int row, int instrument) {
+inline NoteScale instrument_note_scale(const Project& p, const ScaleAt& at, int instrument) {
     if (instrument >= 0 && instrument < static_cast<int>(p.instruments.size())) {
         const Instrument& ins = p.instruments[static_cast<size_t>(instrument)];
         if (!ins.transposeEnabled || note_selects_slice(ins, -1)) return {};
     }
-    const ScaleAt at = phrase_scale_at_row(ph, row, p.scaleKey);
     return {&scale_at(p, at.slot), at.key};
+}
+inline NoteScale phrase_note_scale(const Project& p, const Phrase& ph, int row, int instrument) {
+    return instrument_note_scale(p, phrase_scale_at_row(ph, row, p.scaleKey), instrument);
+}
+
+// How far from equal temperament this row's note plays, as far as this phrase shows the scale. 0 on a row
+// without a pitched note.
+inline int phrase_note_cents(const Project& p, const Phrase& ph, int row) {
+    const PhraseStep& step = ph.steps[static_cast<size_t>(row)];
+    if (!note_is_pitch(step.note)) return 0;
+    const NoteScale ns = phrase_note_scale(p, ph, row, step.instrument);
+    return ns.cents(ns.snap(note_to_midi(step.note)));
 }
 
 /** How many degrees this scale has, 1..12 — the SCALE screen's LEN, and the guard against turning

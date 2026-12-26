@@ -20,6 +20,10 @@ public:
     void signed_bar(Canvas& c, const DxLook& l, int value, int x, int y, int h, int left, int right, int track) const override;
     void side_view(Canvas& c, const DxLook& l, const std::string& title, int x, int y, int w, int h) const override;
     void cell(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int h, CellState st, int track) const override;
+    void level_cell(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int h, CellState st, int track,
+                    float level) const override;
+    void play_mark(Canvas& c, const DxLook& l, int x, int y, int w, int h) const override;
+    PhraseCols phrase_cols(const DxLook& l, int x0) const override;
     void row_label(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, bool beat, bool cursorRow,
                    bool playing, bool quiet) const override;
     void value_bar(Canvas& c, const DxLook& l, int x, int y, int w, float fraction, int track) const override;

@@ -9,6 +9,7 @@
 #include <cstring>
 #include "studio/synth_params.h"
 #include "studio/folder_synth.h"
+#include "studio/big_synth.h"
 #include "studio/synth_groups.h"
 #include "songcore/note_tables.h"
 #include "songcore/engine_setup.h"
@@ -20,9 +21,23 @@
 namespace pt::ui {
 namespace {
 int extra_pages(const AppState& s){return (studio::synth_param_count(s.studioModel)+2)/3;}
-// 0 oscillator, 1 engine pages, 2 filter, 3 amplifier, 4 ADSR, 5 XY pad (the first two macros on one surface).
-int kind(const AppState& s,int page=-1){const int n=extra_pages(s);if(page<0)page=s.studioSynthPage;return page==0?0:page<=n?1:page-n+1;}
+// 0 oscillator, 1 engine pages, 2 filter, 3 amplifier, 4 ADSR, 5 XY pad (the first two macros on one surface),
+// 6 the big synths' further settings.
+int kind(const AppState& s,int page=-1){const int n=extra_pages(s);if(page<0)page=s.studioSynthPage;return page==0?0:page<=n?1:std::min(6,page-n+1);}
 int extra_index(const AppState& s,int i,int page=-1){return ((page<0?s.studioSynthPage:page)-1)*3+i;}
+// The big synth's controls that the engine pages do not reach, in its own order.
+const std::vector<int>& big_extra(const AppState& s){
+ static std::vector<int> list;static int of=-1;
+ if(of!=s.studioModel){
+  of=s.studioModel;list.clear();
+  const int shown=studio::synth_param_count(of);
+  if(const auto* big=studio::big_synth(of))for(int c=0;c<big->controlCount;++c)if(big->controls[c].slot<0||big->controls[c].slot>=shown)list.push_back(c);
+ }
+ return list;
+}
+int big_index(const AppState& s,int i,int page=-1){return ((page<0?s.studioSynthPage:page)-extra_pages(s)-5)*3+i;}
+const uint8_t* file_voice(const AppState& s){return s.studioDraft.fmVoice?s.studioDraft.fmVoice->data():nullptr;}
+int last_page(const AppState& s){return studio_synth_page_count(s)+studio_synth_big_pages(s)-1;}
 std::string patch_uri(const AppState& s){return s.studioSynthCustom?studio::custom_uri(s.studioModel,s.studioHarmonics,s.studioTimbre,s.studioMorph):studio::uri(studio::preset_code(s.studioModel,s.studioVariation));}
 void macros(AppState& s){auto p=studio::preset_macros(studio::preset_code(s.studioModel,s.studioVariation));s.studioHarmonics=p[0];s.studioTimbre=p[1];s.studioMorph=p[2];s.studioSynthCustom=false;}
 songcore::Instrument new_synth_draft(int instrument){
@@ -107,6 +122,7 @@ void fm_step(AppState& s,FileSystem* fs,int param,int direction,bool coarse){
  voice=param==1?std::clamp(voice+direction*(coarse?8:1),0,voices-1):std::min(voice,voices-1);
  auto& p=s.studioDraft.studioSynthParams;
  if(m==studio::kFmSysexModel&&(studio::fm_index_value(bank)!=p[studio::fm_bank_param(m)]||studio::fm_index_value(voice)!=p[studio::fm_voice_param(m)]))studio::fm_reset_operator_knobs(p);
+ if(studio::fm_index_value(bank)!=p[studio::fm_bank_param(m)]||studio::fm_index_value(voice)!=p[studio::fm_voice_param(m)])s.studioDraft.studioSynthExt.clear();   // another voice: its own settings
  p[studio::fm_bank_param(m)]=studio::fm_index_value(bank);
  p[studio::fm_voice_param(m)]=studio::fm_index_value(voice);
  studio::fm_sysex::PackedVoice v{};
@@ -128,7 +144,7 @@ bool publish(AppState& s,songcore::SongcoreHost& host,AudioEngine& engine,bool c
   const auto oldAutoName=(oldCode&studio::kCustomFlag)?std::string(studio::model_name(studio::preset_model(oldCode)))+" / CUSTOM":studio::preset_name(oldCode);
   const bool autoName=before.name==oldAutoName||songcore::instrument_has_default_name(before);
   const auto uri=patch_uri(s);
-  if(!host.update_studio_synth(s.currentInstrument,uri,s.studioDraft.studioSynthParams,&s.studioDraft.fmVoice,&s.studioDraft.lyric,nullptr,glide)){
+  if(!host.update_studio_synth(s.currentInstrument,uri,s.studioDraft.studioSynthParams,&s.studioDraft.fmVoice,&s.studioDraft.lyric,&s.studioDraft.studioSynthExt,glide)){
    s.studioLiveBound=false;s.studioBoundUri.clear();
    s.studioMessage="Synth source unavailable. Apply the draft to reload the slot.";return false;
   }
@@ -191,17 +207,17 @@ void select_model(AppState& s,songcore::SongcoreHost& host,AudioEngine& engine,i
   s.studioSynthPage=0;
  }
  s.studioModel=model;
- s.studioDraft.studioSynthParams.fill(-1);
+ s.studioDraft.studioSynthParams.fill(-1);s.studioDraft.studioSynthExt.clear();
  s.studioDraft.fmVoice.reset();
  macros(s);
- s.studioSynthPage=std::min(s.studioSynthPage,studio_synth_page_count(s)-1);
+ s.studioSynthPage=std::min(s.studioSynthPage,last_page(s));
  publish(s,host,engine,false);
 }
 
 void select_preset(AppState& s,songcore::SongcoreHost& host,AudioEngine& engine,int variation){
  if(variation==s.studioVariation&&!s.studioSynthCustom)return;
  s.studioVariation=variation;
- s.studioDraft.studioSynthParams.fill(-1);
+ s.studioDraft.studioSynthParams.fill(-1);s.studioDraft.studioSynthExt.clear();
  s.studioDraft.fmVoice.reset();
  macros(s);
  publish(s,host,engine,false);
@@ -239,7 +255,7 @@ void preview_picker_choice(AppState& s,songcore::SongcoreHost& host){
  auto draft=fromGranular?new_synth_draft(s.currentInstrument):s.studioDraft;
  const bool current=!fromGranular&&model==s.studioModel&&
   (!presets||(!s.studioSynthCustom&&picker.item==s.studioVariation));
- if(!current)draft.studioSynthParams.fill(-1);
+ if(!current){draft.studioSynthParams.fill(-1);draft.studioSynthExt.clear();}
  draft.volume=std::clamp(static_cast<int>(std::lround(draft.volume*s.settings.soundPreviewLevel/100.0)),0,255);   // preview only
  const int variation=presets?picker.item:picker.mode==StudioSynthPickerMode::Engine?0:s.studioVariation;
  const auto uri=current?patch_uri(s):studio::uri(studio::preset_code(model,variation));
@@ -630,6 +646,27 @@ bool studio_synth_live(const AppState& s){
   ins.sampleFilePath&&*ins.sampleFilePath==s.studioBoundUri;
 }
 int studio_synth_page_count(const AppState& s){return sample_granular_studio(s)?sample_granular_page_count():1+extra_pages(s)+4;}
+int studio_synth_big_pages(const AppState& s){return sample_granular_studio(s)?0:(static_cast<int>(big_extra(s).size())+2)/3;}
+int studio_synth_big_control(const AppState& s,int i,int page){
+ if(sample_granular_studio(s)||i<0||i>=studio_synth_control_count(s,page))return -1;
+ const int k=kind(s,page);
+ if(k==6)return big_extra(s)[size_t(big_index(s,i,page))];
+ const auto* big=k==1?studio::big_synth(s.studioModel):nullptr;
+ if(big)for(int c=0;c<big->controlCount;++c)if(big->controls[c].slot==extra_index(s,i,page))return c;
+ return -1;
+}
+int studio_synth_big_value(const AppState& s,int control){
+ const auto* big=studio::big_synth(s.studioModel);
+ if(!big||control<0||control>=big->controlCount)return 0;
+ // A .syx voice may hold bytes outside the DX7's ranges.
+ return std::clamp(studio::big_get_own(*big,studio_synth_code(s),control,s.studioDraft.studioSynthParams,s.studioDraft.studioSynthExt,nullptr,file_voice(s)),big->controls[control].min,big->controls[control].max);
+}
+int studio_synth_code(const AppState& s){return studio::uri_code(patch_uri(s).c_str());}
+const char* synth_chord_note(int code,const studio::SynthParams& params){
+ if(code<0)return nullptr;
+ return studio::synth_chord_way(code,params)==studio::ChordWay::Mono?"CHORDS: ROOT ONLY":
+        studio::synth_own_chord(code,params)?"ONE NOTE = CHORD. CHD REPLACES IT":nullptr;
+}
 std::string studio_synth_page_name(const AppState& s,int page){
  if(page<0)page=s.studioSynthPage;
  if(sample_granular_studio(s))return sample_granular_page_name(s);
@@ -639,13 +676,14 @@ std::string studio_synth_page_name(const AppState& s,int page){
   if(kind(s,page)==0)return "Stage";
   if(kind(s,page)==1&&page>=1&&page<=3)return std::string(s.studioModel==studio::kSingFrogModel?sing[page-1]:frog[page-1])+"   "+std::to_string(page)+" / "+std::to_string(extra_pages(s));
  }
- switch(kind(s,page)){case 0:return "Oscillator";case 1:return "Engine "+std::to_string(page)+" / "+std::to_string(extra_pages(s));case 2:return "Filter / Drive";case 3:return "Amplifier / Tune";case 5:return "XY pad";default:return "ADSR envelope";}
+ switch(kind(s,page)){case 0:return "Oscillator";case 1:return "Engine "+std::to_string(page)+" / "+std::to_string(extra_pages(s));case 2:return "Filter / Drive";case 3:return "Amplifier / Tune";case 5:return "XY pad";case 6:return "More settings";default:return "ADSR envelope";}
 }
-int studio_synth_control_count(const AppState& s,int page){if(sample_granular_studio(s))return sample_granular_control_count(s);switch(kind(s,page)){case 0:return studio::macro_count(s.studioModel);case 1:return std::clamp(studio::synth_param_count(s.studioModel)-extra_index(s,0,page),0,3);case 3:return 3;case 5:return 2;default:return 4;}}
+int studio_synth_control_count(const AppState& s,int page){if(sample_granular_studio(s))return sample_granular_control_count(s);switch(kind(s,page)){case 0:return studio::macro_count(s.studioModel);case 1:return std::clamp(studio::synth_param_count(s.studioModel)-extra_index(s,0,page),0,3);case 3:return 3;case 5:return 2;case 6:return std::clamp(static_cast<int>(big_extra(s).size())-big_index(s,0,page),0,3);default:return 4;}}
 int studio_synth_apply_row(const AppState& s){return std::max(6,3+studio_synth_control_count(s));}
 std::string studio_synth_control_label(const AppState& s,int i,int page){
  if(sample_granular_studio(s))return sample_granular_control_label(s,i);
  if(i<0||i>=studio_synth_control_count(s,page))return {};
+ if(kind(s,page)==6)return studio::big_synth(s.studioModel)->controls[studio_synth_big_control(s,i,page)].name;
  switch(kind(s,page)){case 0:return studio::macro_name(s.studioModel,i);case 1:return studio::synth_param_name(s.studioModel,extra_index(s,i,page));case 2:{const char* n[]={"Filter type","Cutoff","Resonance","Drive"};return n[i];}case 3:{const char* n[]={"Level","Pan","Fine tune"};return n[i];}case 5:return std::string(i==0?"X  ":"Y  ")+studio::macro_name(s.studioModel,i);default:{const char* n[]={"Attack","Decay","Sustain","Release"};return n[i];}}
 }
 int studio_synth_control_level(const AppState& s,int i,int page){
@@ -656,11 +694,19 @@ int studio_synth_control_level(const AppState& s,int i,int page){
  case 2:{const int v[]={std::min(255,filter_index(p)*85),p.filterCut,p.filterRes,p.drive};return v[i];}
  case 3:{const int v[]={p.volume,p.pan,p.detune};return v[i];}
  case 5:{const int v[]={s.studioHarmonics,s.studioTimbre};return v[i];}
+ case 6:{const int at=studio_synth_big_control(s,i,page);const auto& c=studio::big_synth(s.studioModel)->controls[at];return (studio_synth_big_value(s,at)-c.min)*255/std::max(1,c.max-c.min);}
  default:{const auto* m=envelope(p);if(!m)return 0;const int v[]={m->attack,m->decay,m->sustain,m->release};return v[i];}}
 }
 std::string studio_synth_control_value(const AppState& s,int i,int page){
  if(sample_granular_studio(s))return sample_granular_control_value(s,i);
  if(i<0||i>=studio_synth_control_count(s,page))return {};
+ if(kind(s,page)==6){
+  const int at=studio_synth_big_control(s,i,page),raw=studio_synth_big_value(s,at);
+  const auto& c=studio::big_synth(s.studioModel)->controls[at];
+  if(c.names)return c.names[raw-c.min];
+  char out[32];std::snprintf(out,sizeof(out),"%g",double(raw)*c.step);
+  return c.unit&&*c.unit?std::string(out)+" "+c.unit:out;
+ }
  const int v=studio_synth_control_level(s,i,page);
  if(kind(s,page)==0&&s.studioModel==studio::kOctaveOrbitModel&&i==0){
   const float rate=studio::octave_orbit_rate(v/255.f);
@@ -831,6 +877,12 @@ void studio_synth_edit(AppState& s,songcore::SongcoreHost& host,AudioEngine& eng
  }
  if(row==2){select_preset(s,host,engine,(s.studioVariation+direction+studio::variation_count(s.studioModel))%studio::variation_count(s.studioModel));return;}
  const int i=row-3;if(i<0||i>=studio_synth_control_count(s))return;int* value=nullptr;auto& p=s.studioDraft;const int k=kind(s);
+ if(k==6){
+  const auto& big=*studio::big_synth(s.studioModel);const int at=studio_synth_big_control(s,i);const auto& c=big.controls[at];
+  const int step=coarse?std::max(1,(c.max-c.min+8)/16):1;
+  studio::big_put(big,studio_synth_code(s),at,p.studioSynthParams,p.studioSynthExt,std::clamp(studio_synth_big_value(s,at)+direction*step,c.min,c.max),file_voice(s));
+  publish(s,host,engine,false,nullptr,true);return;
+ }
  const auto previousDraft=p;
  if(k==0){int* v[]={&s.studioHarmonics,&s.studioTimbre,&s.studioMorph};value=v[i];s.studioSynthCustom=true;}
  else if(k==1&&studio::is_fm_bank_model(s.studioModel)&&(extra_index(s,i)==studio::fm_bank_param(s.studioModel)||extra_index(s,i)==studio::fm_voice_param(s.studioModel))){
@@ -871,9 +923,11 @@ void studio_synth_reset(AppState& s,songcore::SongcoreHost& host,AudioEngine& en
  }else if(k==1){
   const int x=extra_index(s,i);
   if(studio::is_fm_bank_model(s.studioModel)&&(x==studio::fm_bank_param(s.studioModel)||x==studio::fm_voice_param(s.studioModel))){
-   p.studioSynthParams[studio::fm_bank_param(s.studioModel)]=p.studioSynthParams[studio::fm_voice_param(s.studioModel)]=-1;p.fmVoice.reset();
+   p.studioSynthParams[studio::fm_bank_param(s.studioModel)]=p.studioSynthParams[studio::fm_voice_param(s.studioModel)]=-1;p.fmVoice.reset();p.studioSynthExt.clear();
   }else if(s.studioModel==studio::kSingFrogModel&&x==studio::kSingLyricParam)p.lyric.clear();
   else p.studioSynthParams[x]=-1;
+ }else if(k==6){
+  studio::big_clear(studio::big_synth(s.studioModel)->controls[studio_synth_big_control(s,i)],p.studioSynthParams,p.studioSynthExt);
  }else{
   auto own=new_synth_draft(s.currentInstrument);
   if(k==2){if(i==0)p.filterType=own.filterType;else{int* v[]={&p.filterCut,&p.filterRes,&p.drive};const int o[]={own.filterCut,own.filterRes,own.drive};*v[i-1]=o[i-1];}}
@@ -881,7 +935,16 @@ void studio_synth_reset(AppState& s,songcore::SongcoreHost& host,AudioEngine& en
   else{const auto* from=envelope(own);if(!from||!envelope(p))return;auto* m=edit_envelope(p);if(!m)return;
    int* v[]={&m->attack,&m->decay,&m->sustain,&m->release};const int o[]={from->attack,from->decay,from->sustain,from->release};*v[i]=o[i];}
  }
- publish(s,host,engine,k>=2&&k!=5,&previousDraft);
+ publish(s,host,engine,k>=2&&k<5,&previousDraft);
+}
+
+void studio_synth_part_toggle(AppState& s,songcore::SongcoreHost& host,AudioEngine& engine,int control,int bit){
+ studio_synth_sync_target(s);s.studioConfirm=false;
+ const auto* big=sample_granular_studio(s)?nullptr:studio::big_synth(s.studioModel);
+ if(!big||control<0||control>=big->controlCount)return;
+ auto& p=s.studioDraft;const int raw=studio_synth_big_value(s,control);
+ studio::big_put(*big,studio_synth_code(s),control,p.studioSynthParams,p.studioSynthExt,bit<0?!raw:raw^(1<<bit),file_voice(s));
+ publish(s,host,engine,false,nullptr,true);
 }
 
 bool studio_synth_compare(AppState& s,songcore::SongcoreHost& host,AudioEngine& engine){
@@ -909,7 +972,7 @@ bool studio_synth_compare(AppState& s,songcore::SongcoreHost& host,AudioEngine& 
  }
  compare.alternate=std::move(previous);
  compare.listeningToA=!compare.listeningToA;
- s.studioSynthPage=std::min(s.studioSynthPage,studio_synth_page_count(s)-1);
+ s.studioSynthPage=std::min(s.studioSynthPage,last_page(s));
  s.studioRow=studio_synth_apply_row(s);
  s.studioMessage=compare.listeningToA?"A is active. Press A here to return to B.":"B is active. Press A here to compare with A.";
  return true;

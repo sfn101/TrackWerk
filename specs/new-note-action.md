@@ -121,6 +121,20 @@ above, and B leaves the song and the setting unchanged.
 - `NNA` FX helper line in `fx_helper.h`; manual rows for the command, the instrument rows and the setting, and a
   short "notes that ring on" section.
 
+## Choices made while building *(default)*
+
+- **Rows:** NNA and DUP share one row, after VOL / TSP / PAN (last in the flat list, so no saved cursor moves).
+- **A tail keeps** its own table running, its tuning and its whole chord. It follows its track's fader and sends.
+- **Limit:** tails and the extra notes of POLY chords share the 24 (8 on Android). The quietest tail always goes
+  first, which takes the ones below -80 dB before any other. Its level is measured after the note's own volume and
+  envelope, before the track fader (a SoundFont's: after the fader).
+- **SoundFont tails** have a voice and a MIDI channel of their own past the lanes, counted against the same limit.
+- **`NNA xy`:** `x` in a table acts at the next audio block, at most about 5 ms late. `y` on a row without a note does
+  nothing. Notes repeated by RPT or ARP keep the row's `y`. It sits in the effect picker's NOTE group.
+- **Pop-up:** the box chords already use, `NEEDS POLY VOICES. SWITCH?`. The phrase command's `y` never opens it.
+- **`MONO: TAILS OFF`** shows on PERFORM while a sounding note's NNA would let it ring on, not from a scan of the song.
+- **`.pti`** presets carry NNA and DUP.
+
 ## Out of scope
 
 - Per-note voice stealing priority, more than 24 tails, NNA for external MIDI instruments.

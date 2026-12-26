@@ -133,6 +133,9 @@ struct Voice : public IAudioVoice {
     // double: float spacing reaches 1.0 at 2^24 frames (~6 min), where interpolation collapses.
     double position = 0;
     int trackId = -1;
+    bool isTail = false;               // left ringing under newer notes (engine-tails.cpp)
+    int nna = 0;                       // NewNoteAction, what it does when the next note starts
+    float level = 1.0f;                // a tail's falling peak, before the track fader
     int instrId = -1;                  // = sampleId; names the instrument for its spectrum
     uint32_t sampleGen = 0;            // AudioEngine::sampleGen[instrId] when triggered; the mix ends a stale one
     float playbackRate = 1.0f;
@@ -160,6 +163,7 @@ struct Voice : public IAudioVoice {
     // required argument of trigger() because forgetting it is silent in every other mode.
     float baseFrequency = 0.0f;
     bool reverse = false;
+    int ownLoopMode = 0;               // the loop mode the note started with (SLP 00); -1 on a synth
     int loopMode = 0;                  // 0=off, 1=forward, 2=ping-pong, 3=oscillator (note-queue.h)
     bool loopingBack = false;          // ping-pong: on the way down
     // An ADSR release began on a looping voice: the loop is abandoned and the tail plays out.
@@ -170,8 +174,10 @@ struct Voice : public IAudioVoice {
     // the voice ends with the last of them. ⚠️ Whatever moves `position` moves these too
     // (`chordFollow`).
     static constexpr int CHORD_EXTRA = 3;
+    int8_t chordSlot[CHORD_EXTRA] = {};      // SynthChord::Voices: its synths in the engine's pool
     int    chordExtra = 0;                    // 0 = a single note
     int    chordLow   = 0;                    // the lowest note, semitones from the note: already in the rate
+    int    chordSemis[CHORD_EXTRA] = {};      // the others, semitones from the lowest
     float  chordRatio[CHORD_EXTRA] = {};      // each one's rate against the voice's own, >= 1
     // LEG onto another chord: each note's own slide, in semitones off its ratio, running out to 0.
     // Read through chordRatioNow().
@@ -185,6 +191,12 @@ struct Voice : public IAudioVoice {
     // The sum goes into the chain at 1/n, so drive and filter are hit no harder than by one note,
     // and comes out at √n: a chord is as loud as one note in power, not n times.
     float  chordIn = 1.0f, chordOut = 1.0f;
+    // A chord command on a synth (specs/chords-on-synths.md, startChord): None: no synth or no chord. Engine: its
+    // one engine plays the notes. Voices: chord note k is a synth of its own (AudioEngine::chordSynth). Root: this
+    // note alone.
+    enum class SynthChord : uint8_t { None, Engine, Voices, Root };
+    SynthChord synthChord = SynthChord::None;
+    bool       chordCut   = false;            // VOICE MODE: MONO left a synth's chord its root (PERFORM says so)
 
     InstrumentChain chain;
 
@@ -193,6 +205,8 @@ struct Voice : public IAudioVoice {
     TableLane lanes[TABLE_LANES];
     float tableTranspose = 0.0f;       // semitones
     float tableVolume = 1.0f;
+    float volSlide   = 0.0f;   // a table's VSL per tic
+    float volSlideBy = 0.0f;   // and how far it has moved tableVolume
     // Picked up passing through INS rows; every table pitch / volume write adds / multiplies it.
     float carrySemitones = 0.0f;
     float carryVolume    = 1.0f;
@@ -276,6 +290,7 @@ struct Voice : public IAudioVoice {
         sampleDataRight = sampleRight;
         sampleLength = length;
         trackId = track;
+        isTail = false;
         playbackRate = rate;
         basePlaybackRate = rate;
         // Neutral: instrVol is PARAM_VOL's base and phraseVol a mod source — the fixed VOL route
@@ -314,6 +329,8 @@ struct Voice : public IAudioVoice {
         loopReleasing   = false;
         chordExtra      = 0;
         chordLow        = 0;
+        synthChord      = SynthChord::None;
+        chordCut        = false;
         chordIn         = 1.0f;
         chordOut        = 1.0f;
         // The loop slide resets on every note: one LPO cell colours that note only.
@@ -323,7 +340,7 @@ struct Voice : public IAudioVoice {
 
         reverse = instrParams.reverse;
         // A slice plays once to its boundary: no looping.
-        loopMode = (endPointOverride >= 0) ? 0 : instrParams.loopMode;
+        loopMode = ownLoopMode = (endPointOverride >= 0) ? 0 : instrParams.loopMode;
         loopingBack = false;
 
         chain.reset(sampleRate);
@@ -346,6 +363,7 @@ struct Voice : public IAudioVoice {
         tableId = tblId;
         tableTranspose = 0.0f;
         tableVolume = 1.0f;
+        volSlide = volSlideBy = 0.0f;
         carrySemitones = 0.0f;
         carryVolume    = 1.0f;
         // The lanes themselves are placed below, once the note they may be mapped from is known.
@@ -423,7 +441,8 @@ struct Voice : public IAudioVoice {
         }
         chordExtra = std::max(0, std::min(count - 1, CHORD_EXTRA));
         for (int k = 0; k < chordExtra; ++k) {
-            chordRatio[k] = powf(2.0f, (float)(semis[k + 1] - low) / 12.0f);
+            chordSemis[k] = semis[k + 1] - low;
+            chordRatio[k] = powf(2.0f, (float)chordSemis[k] / 12.0f);
             chordGlide[k] = chordGlideRate[k] = 0.0f;
         }
         // The first to sound starts under the note's own fade-in; a later one ramps in by itself.
@@ -431,14 +450,32 @@ struct Voice : public IAudioVoice {
         chordFollow();
         chordIn  = 1.0f / (float)(chordExtra + 1);
         chordOut = sqrtf((float)(chordExtra + 1));
+        if (tuning.on) retune();
+    }
+
+    // The whole semitones a table moves the note by, and the scale's cents where that lands: the lowest
+    // note's on the voice, the others' in their ratios. After any change to those semitones.
+    void retune() {
+        const float moved = tableTranspose + carrySemitones;
+        modSourceValues[MOD_SRC_TABLE_PITCH] = tuning.on ? moved + lowTune() : moved;
+        for (int k = 0; tuning.on && k < chordExtra; ++k) chordRatio[k] = powf(2.0f, tunedSemis(k) / 12.0f);
+    }
+    float lowTune() const { return tuning.at((int)(tableTranspose + carrySemitones) + chordLow); }
+    // Chord note k (above the lowest) in semitones above the lowest, both tuned.
+    float tunedSemis(int k) const {
+        const int low = (int)(tableTranspose + carrySemitones) + chordLow;
+        return tuning.on ? (float)chordSemis[k] + (tuning.at(low + chordSemis[k]) - tuning.at(low)) : (float)chordSemis[k];
     }
 
     // LEG onto another chord, `semis` from the new note, ascending: note k goes to the new chord's note
     // k, lowest to lowest, and a note the new chord lacks joins its top one. Each slides from where it
     // sounds now over `frames`, 0 = at once. The lowest is the voice's own rate, which the caller moves.
+    // `count` 0 keeps the shape and slides only the tuning. After `tuning` and `chordLow` are the new note's.
     void legatoChord(const int8_t* semis, int count, float frames) {
-        for (int k = 0; k < chordExtra; ++k)
-            glideChordNote(k, (float)(semis[std::min(k + 1, count - 1)] - semis[0]), frames);
+        for (int k = 0; k < chordExtra; ++k) {
+            if (count > 0) chordSemis[k] = semis[std::min(k + 1, count - 1)] - semis[0];
+            glideChordNote(k, tunedSemis(k), frames);
+        }
     }
 
     // Chord note k (above the lowest) to `to` semitones above the lowest, from where it sounds now.

@@ -27,6 +27,7 @@ StudioPage::StudioPage(Canvas& canvas, const AppState& state, const std::string&
     : c(canvas), s(state), l(make_look(state.settings)), p(theme_parts(l.kind)), track(pointer_track(state)),
       tint(std::max(0, track)), x(l.px(24)), w(DESIGN_W - l.px(48)) {
     l.small = true;
+    l.tint = tint;
     c.set_palette_font(l.pal.font);
     SidebarInfo info = sidebar_info(s, -1);
     info.subtitle = subtitle;
@@ -39,7 +40,7 @@ StudioPage::StudioPage(Canvas& canvas, const AppState& state, const std::string&
         if (tab.id == s.studioTab) current = int(names.size());
         names.push_back(tab.label);
     }
-    p.tabs(c, l, names, current, x, l.px(58), w, false, tint);
+    p.tabs(c, l, names, current, x, l.px(l.lit ? 66 : 58), w, false, tint);
 }
 
 Argb StudioPage::ink() const { return ground_ink(l.pal); }
@@ -93,10 +94,10 @@ void StudioPage::right_text(const std::string& text, int right, int y, Argb colo
 }
 
 void StudioPage::row(const std::string& text, const std::string& note, int left, int y, int width, bool cursor, bool current) const {
-    const Argb bar = l.track(tint), on = cursor ? l.ink_on(bar) : current ? ink() : l.label_ink();
+    const Argb bar = cursor ? p.bar_fill(l, l.track(tint)) : l.track(tint), on = cursor ? l.ink_on(bar) : current ? ink() : l.label_ink();
     const int pad = l.px(8), nw = note.empty() ? 0 : p.text_width(l, note, 12) + l.px(16);
     if (cursor) {
-        c.fill_rect(left, y, width, l.px(22), bar);
+        p.box(c, l, left, y, width, l.px(22), bar);
         c.mark_focus(left, y, width, l.px(22));
     }
     if (current && !cursor) c.fill_rect(left, y, l.px(3), l.px(22), bar);

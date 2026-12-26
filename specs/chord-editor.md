@@ -117,7 +117,7 @@ One built-in chord list for the whole app:
   slot's chord. Both banks full: refused, with a message. Banks 1-2 are never written by Harmony.
 - Presets stay bank 1 recipes. Out of scope: Harmony writing chords into banks 1-2.
 
-## Exact shapes and SMOOTH (decided 2026-12-24, not built)
+## Exact shapes and SMOOTH (built 2026-12-25)
 
 - **A chord plays its shape exactly.** The scale stops moving chord notes; it only tunes them
   (`maqam-microtones.md`, which owns the change). No cents in the CHORD screen.
@@ -125,5 +125,7 @@ One built-in chord list for the whole app:
   (the value's second digit, which already exists) whose notes move least from the previous chord in the phrase, and
   writes it into the step. Same chord, same notes, different order. It is a one-time edit: visible, undoable,
   changeable by hand, and nothing happens during playback. No chord above it: it says so and changes nothing.
+  The button is **B while A is still held** in the helper, with the command highlighted; the helper's own text names
+  it *(default)*. "Movement" is the sum over the four layout notes, lowest to lowest up; a tie takes the lower layout.
 - Test: C major root position, then F major: SMOOTH picks the layout with the smallest total movement of all 16.
 - Help: the helper's SMOOTH line, `CHD`'s SELECT help, the manual's chord section.

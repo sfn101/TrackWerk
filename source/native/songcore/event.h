@@ -66,6 +66,7 @@ enum EventType : uint8_t {
     // so it cannot be folded into the two above.
     EV_EXT_EQ_MORPH        = 0x07,  // an AUS/AUF tick over EQN
     EV_EXT_MASTER_EQ_MORPH = 0x08,  // an AUS/AUF tick over EQM (track = TRACK_GLOBAL)
+    EV_EXT_TEMPO           = 0x0A,  // TPO (track = TRACK_GLOBAL)
     EV_EXT_GRANULAR        = 0x09,  // Gxx on an FX-only step, never routed to external MIDI
     EV_NOTE_OFF       = 0x80,
     EV_NOTE_ON        = 0x90,
@@ -139,6 +140,9 @@ constexpr uint8_t CC_LOOP_SLIDE = 141;  // scheduleVoiceLoopSlide (authored byte
 // The delay's echo time (TIM). ⚠️ Rides TRACK_GLOBAL like CC_MASTER_VOL: the delay is a shared send.
 constexpr uint8_t CC_DELAY_TIME = 142;  // scheduleDelayTime (authored byte /255), TRACK_GLOBAL
 
+// NNA's x. ⚠️ The action itself (1-3), not a byte/255. It acts on the track's ringing notes, never the current one.
+constexpr uint8_t CC_NNA        = 143;  // scheduleVoiceCc
+
 /** Slot index 0-3 for CC_SLOT_A..D, or -1 for a literal controller number. */
 constexpr int cc_slot_index(uint8_t param) {
     return (param >= CC_SLOT_A && param <= CC_SLOT_D) ? param - CC_SLOT_A : -1;
@@ -182,7 +186,16 @@ struct NoteOnPayload {
     studio::granular::step::Delta granular; // applied after resolving the actual instrument, before first grain
     uint8_t  legato;      // leg       0 | 1; the trace prints legatoTicks, and only when legato
     uint8_t  legatoTicks; //           the slide's length, tics; 0 = at once
+    int16_t  tune[12];    // tune      the scale's cents by sounding pitch class, C first; printed only when
+                          //           any is non-zero. Slices and TRANSPOSE-off instruments get none.
+    uint8_t  nna;         // nna       NNA's y: 0 the instrument's, 1-4 CUT OFF FADE CONT; printed only when set
 };
+
+// The MIDI note that sounds, before the instrument's own transpose.
+inline int sounding_note(const NoteOnPayload& n) { return n.note + n.pit + n.arp; }
+
+// The cents the scale gives a sounding MIDI note.
+inline int note_tune_cents(const NoteOnPayload& n, int midi) { return n.tune[((midi % 12) + 12) % 12]; }
 
 // The note's velocity, 0..1. ⚠️ Every consumer reads it here, or a note and its retriggers differ.
 inline float note_velocity_unit(const NoteOnPayload& n) {
@@ -205,6 +218,7 @@ struct ExtVibratoPayload   { uint32_t speedBits, depthBits; };     // speed dept
 struct ExtTableRowPayload  { uint8_t row; };                       // row       0-15
 struct ExtReversePayload   { uint8_t reverse, restart; };          // reverse restart
 struct ExtEqSlotPayload    { int16_t slot; };                      // slot      -1 bypass | 0-127
+struct ExtTempoPayload     { int16_t bpm; };                       // 0 = back to the song's TEMPO
 struct ExtMasterEqPayload  { int16_t slot; };                      // slot      -1 bypass | 0-127
 
 // One EQ setting as three bands of authored hex (linear in log-frequency, and integer for the goldens).
@@ -235,6 +249,7 @@ struct Event {
         ExtTableRowPayload  extTableRow;
         ExtReversePayload   extReverse;
         ExtEqSlotPayload    extEqSlot;
+        ExtTempoPayload     extTempo;
         ExtMasterEqPayload  extMasterEq;
         ExtEqMorphPayload   extEqMorph;      // EV_EXT_EQ_MORPH and EV_EXT_MASTER_EQ_MORPH both
         studio::granular::step::Delta extGranular; // EV_EXT_GRANULAR

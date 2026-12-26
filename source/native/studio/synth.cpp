@@ -663,6 +663,8 @@ int synth_param_default(int model,int index){
 }
 namespace {
 int braids_rate(int value){static constexpr int rates[]={4000,6000,8000,12000,16000,24000,32000,48000,96000};return rates[(std::clamp(value,0,255)*8+127)/255];}
+// The two string models a chord command plays exactly: 73 SYMPATHETIC, 76 QUANT STRINGS.
+bool rings_sympathetic(int model){return model==73||model==76;}
 int rings_polyphony(int value){return value<64?1:value<192?2:4;}
 int choir_singers(int value){return 1+(std::clamp(value,0,255)*7+127)/255;}
 int sid_wave(int value){return std::min(std::clamp(value,0,255)/28,SidChip::kWaveCount-1);}
@@ -944,7 +946,9 @@ struct Synth::State {
  // Synth::next's per-sample constants, worked out again only when the code or the output rate changes.
  int clockCode=-1;float clockRate=0;double advance=1;float trim=1,limEnv=0,limRelease=0;int limHold=0,limHoldFrames=0;bool limit=false;
  float noteHz=-1,noteValue=0;   // fill's note, worked out again only when the pitch changes
+ float chord[4]={1,1,1,1},chordSemis[4]={};int chordCount=0;   // Synth::set_chord
  float parameter(int index,float authored) const{return params[index]<0?authored:params[index]/255.f;}
+ void elements_chord(elements::Patch* p) const{p->num_notes=chordCount;std::copy(std::begin(chordSemis),std::end(chordSemis),p->notes);}
  void elements_controls(elements::Patch* p,int model){
   const auto ep=[&](int slot,float value){const int row=elements_row(model,slot);return row<0?value:parameter(row,value);};
   p->exciter_bow_level=ep(0,p->exciter_bow_level);p->exciter_bow_timbre=ep(1,p->exciter_bow_timbre);
@@ -985,6 +989,7 @@ struct Synth::State {
    for(int i=0;i<f->controlCount;++i)
     folderControls[i]=params[i]>=0?params[i]:named&&f->presets[var].controls?f->presets[var].controls[i]:f->controls[i].def;
    folderVoice->set_extra(ext);
+   if(f->playsChord)folderVoice->set_chord(chord,chordCount);
    folderVoice->set_patch(fmVoiceSet?fmVoice.data():nullptr);   // DX7: the voice the instrument keeps
    if(strike){folderVoice->set_velocity(velocity);folderVoice->start(hz);}
    if(releaseEdge&&f->ownsRelease)folderVoice->release();
@@ -1008,6 +1013,7 @@ struct Synth::State {
    m.trigger_patched=model>=19||(model>=2&&model<=4)||pluck;m.level_patched=!pluck;
    if(triggerBlocks>0){m.trigger=triggerBlocks==7?0.f:1.f;--triggerBlocks;}
    else if(dx_held(model,params)&&!released)m.trigger=1.f;   // DX gate: held until the note-off
+   plaits.use_notes(chord,chordCount);
    plaits.Render(p,m,frames,24);size=24;
    const float auxMix=parameter(lpg?2:0,0);
    for(int i=0;i<size;++i){const float v=(frames[i].out*(1-auxMix)+frames[i].aux*auxMix)/32768.f;if(model==0){const float y=v-plaitsDcX+dc_pole(dcAge++,2400,.996f,.9995f)*plaitsDcY;plaitsDcX=v;plaitsDcY=y;out[i]=y;}else out[i]=v;}
@@ -1029,6 +1035,7 @@ struct Synth::State {
     braids.set_pitch(static_cast<int16_t>(std::clamp(note*128.f+jitter+float(ad*adPitch>>7),0.f,16383.f)));
    }
    braids.set_parameters(static_cast<int16_t>(timbre),static_cast<int16_t>(color));
+   braids.use_notes(chord,chordCount);
    if(strike)braids.Strike();braids.Render(sync,shorts,24);size=24;
    for(int i=0;i<size;++i){
     if(signature>0){const int32_t mix=signature*signature*4095;const int32_t warped=braidsSignature.Transform(shorts[i]);
@@ -1041,9 +1048,12 @@ struct Synth::State {
    }
   }else if(model<24+braidsCount+6){
    rings.set_model(static_cast<rings::ResonatorModel>(model-24-braidsCount));
-   const int poly=params[1]<0?1:rings_polyphony(params[1]);if(rings.polyphony()!=poly)rings.set_polyphony(poly);
+   int poly=params[1]<0?1:rings_polyphony(params[1]);
+   if(chordCount>0&&rings_sympathetic(model))poly=std::min(poly,8/chordCount);   // eight strings: one at least per written note
+   if(rings.polyphony()!=poly)rings.set_polyphony(poly);
    rings::Patch p{};p.structure=a;p.brightness=b;p.damping=c;p.position=parameter(0,.3f);
    rings::PerformanceState v{};v.note=note;v.strum=strike;v.internal_exciter=true;v.chord=params[3]<0?0:params[3]*10/255;
+   v.num_notes=chordCount;std::copy(std::begin(chordSemis),std::end(chordSemis),v.notes);
    rings.Process(v,p,zero,out,aux,24);size=24;
    const float auxMix=parameter(2,0);for(int i=0;i<size;++i)out[i]=out[i]*(1-auxMix)+aux[i]*auxMix;
   }else if(model<legacyModels){
@@ -1051,7 +1061,7 @@ struct Synth::State {
    elements.set_resonator_model(static_cast<elements::ResonatorModel>(std::min(mode,2)));elements.set_easter_egg(mode==3);
    auto p=elements.mutable_patch();p->resonator_geometry=a;p->resonator_brightness=b;p->resonator_damping=c;p->resonator_position=.3f;
    p->exciter_strike_level=.65f;p->exciter_strike_meta=.5f;p->exciter_strike_timbre=b;p->exciter_bow_level=var==3?.7f:0.f;p->exciter_bow_timbre=.5f;p->exciter_blow_level=var==1?.5f:0.f;p->exciter_blow_timbre=.5f;p->exciter_envelope_shape=.5f;p->space=.3f;
-   elements_controls(p,model);
+   elements_controls(p,model);elements_chord(p);
    elements::PerformanceState v{};v.note=note;v.gate=triggerBlocks>0?(triggerBlocks<7):(var==3);if(triggerBlocks>0)--triggerBlocks;v.strength=parameter(11,.7f);
    elements.Process(v,zero,zero,out,aux,16);size=16;
   }else if(model<legacyModels+elementsProfiles){
@@ -1072,7 +1082,7 @@ struct Synth::State {
    p->exciter_strike_meta=articulation==2?(mode==1?.64f:.47f+.09f*a):.53f;
    p->exciter_strike_timbre=.2f+.75f*b;p->exciter_envelope_shape=articulation==2?.25f:.86f;
    p->space=.15f+.2f*c;
-   elements_controls(p,model);
+   elements_controls(p,model);elements_chord(p);
    elements::PerformanceState v{};v.note=note;v.strength=parameter(11,.8f);
    v.gate=triggerBlocks>0?(triggerBlocks<7):(articulation!=2);
    if(triggerBlocks>0)--triggerBlocks;
@@ -1219,7 +1229,7 @@ struct Synth::State {
    const float resonance=(params[5]>=0||!own?sp(5):own->resonance)/255.f;
    const float pwm=(params[6]>=0||!own?sp(6):own->pwm)/255.f;
    const int speed=params[7]>=0||!own?choir_singers(sp(7)):own->speed;
-   sid.render(out,24,hz,a,b,c,wave,chip,mode,resonance,pwm,speed);size=24;
+   sid.render(out,24,hz,a,b,c,wave,chip,mode,resonance,pwm,speed,chord,chordCount);size=24;
   }else if(is_spectral_model(model)){
    if(strike)spectral.start();
    const auto sp=[&](int index){return params[index]<0?synth_param_default(model,index):params[index];};
@@ -1228,6 +1238,7 @@ struct Synth::State {
    const int extraModel=model-legacyModels-elementsProfiles;
    if(strike){additional.set_velocity(velocity);additional.start(extraModel,a,b,c);}
    if(releaseEdge)additional.release();   // S KARPLUS NYLON: the finger damps the string
+   additional.set_chord(chord,chordCount);
    additional.update(a,b,c,params);
    if(is_gravity_model(model)){
     additional.set_gravity_scale(params[2]<0?gravity_default_scale(model):gravity_scale_index(params[2]));
@@ -1249,7 +1260,50 @@ struct Synth::State {
 Synth::Synth():s_(new State){}
 Synth::~Synth()=default;
 void Synth::reset(){s_->~State();new(s_.get()) State;code_=-1;}
-void Synth::start(int code){code_=valid_code(code)?code:-1;s_->clock.restart(s_->size);std::fill(std::begin(s_->out),std::end(s_->out),0.f);std::fill(std::begin(s_->outR),std::end(s_->outR),0.f);s_->lastRight=0;s_->strike=true;s_->triggerBlocks=7;s_->transitionRemaining=0;s_->lastOutput=0;s_->silentSamples=0;s_->heard=false;s_->limEnv=0;s_->limHold=0;s_->released=s_->releaseEdge=false;s_->plaitsDcX=s_->plaitsDcY=s_->braidsDcX=s_->braidsDcY=0.f;s_->dcAge=0;s_->params=default_synth_params();s_->want=s_->params;s_->gTotal=0;s_->gElapsed=0;s_->mGlide=false;s_->primed=false;std::fill(std::begin(s_->gSlot),std::end(s_->gSlot),false);s_->velocity=1.f;}
+void Synth::start(int code){code_=valid_code(code)?code:-1;s_->clock.restart(s_->size);std::fill(std::begin(s_->out),std::end(s_->out),0.f);std::fill(std::begin(s_->outR),std::end(s_->outR),0.f);s_->lastRight=0;s_->strike=true;s_->triggerBlocks=7;s_->transitionRemaining=0;s_->lastOutput=0;s_->silentSamples=0;s_->heard=false;s_->limEnv=0;s_->limHold=0;s_->released=s_->releaseEdge=false;s_->plaitsDcX=s_->plaitsDcY=s_->braidsDcX=s_->braidsDcY=0.f;s_->dcAge=0;s_->params=default_synth_params();s_->want=s_->params;s_->gTotal=0;s_->gElapsed=0;s_->mGlide=false;s_->primed=false;std::fill(std::begin(s_->gSlot),std::end(s_->gSlot),false);s_->velocity=1.f;s_->chordCount=0;}
+void Synth::start_like(const Synth& root){start(root.code_);s_->velocity=root.s_->velocity;s_->noteIndex=root.s_->noteIndex;}
+void Synth::set_chord(const float* ratios,int count){
+ count=std::clamp(count,0,4);
+ bool same=count==s_->chordCount;
+ for(int i=0;i<count;++i){
+  const float r=std::isfinite(ratios[i])?std::clamp(ratios[i],1.f/64,64.f):1.f;
+  if(r==s_->chord[i])continue;
+  s_->chord[i]=r;s_->chordSemis[i]=12.f*std::log2(r);same=false;
+ }
+ if(!same){s_->chordCount=count;s_->heard=false;}
+}
+namespace {
+// A folder synth's control values as fill() gives them: the parameter, else the sound's, else the default.
+bool folder_plays_chord(const FolderSynthInfo& f,int code,const SynthParams& p){
+ if(!f.playsChord)return false;
+ const int var=preset_variation(code);const bool named=!(code&kCustomFlag)&&var>=0&&var<f.presetCount;
+ int values[kSynthParams]={};
+ for(int i=0;i<f.controlCount;++i)values[i]=p[i]>=0?std::min(p[i],255):named&&f.presets[var].controls?f.presets[var].controls[i]:f.controls[i].def;
+ return f.playsChord(values);
+}
+bool braids_triple(int model){const int s=model-24;return s>=braids::MACRO_OSC_SHAPE_TRIPLE_SAW&&s<=braids::MACRO_OSC_SHAPE_TRIPLE_SINE;}
+}
+ChordWay synth_chord_way(int code,const SynthParams& params){
+ const int model=code<0?-1:model_id(code);
+ if(model==kAcidBoxModel)return ChordWay::Mono;
+ if(model>=kFirstFolderModel){
+  const auto* f=folder_synth(model);
+  if(!f)return ChordWay::Voices;
+  return f->monophonic?ChordWay::Mono:folder_plays_chord(*f,code,params)?ChordWay::Engine:ChordWay::Voices;
+ }
+ // P STRING MACHINE, P CHIPTUNE, P CHORD; G CHORD SWARM; E CHORD and its four profiles
+ const bool engine=model==6||model==7||model==14||model==97||model==kSidChipModel||model==80||(model>=90&&model<94)||
+                   model==24+braids::MACRO_OSC_SHAPE_WAVE_PARAPHONIC||rings_sympathetic(model);
+ return engine?ChordWay::Engine:ChordWay::Voices;
+}
+bool synth_own_chord(int code,const SynthParams& params){
+ if(code<0)return false;
+ const int model=model_id(code);
+ const auto m=preset_macros(code);
+ if(model==kSidChipModel)return m[1]*SidChip::kChordCount>=255;   // the Arp macro past Off
+ if(model<kFirstFolderModel&&braids_triple(model))return braids::MacroOscillator::TripleIsChord(int16_t(m[0]/255.f*32767),int16_t(m[1]/255.f*32767));
+ return synth_chord_way(code,params)==ChordWay::Engine;
+}
 // A control that moves smoothly (a plain knob): lists, switches and notched dials step or rebuild, so they jump.
 static bool glidable_slot(int model,int slot,int& def){
  const int n=synth_control_count(model);

@@ -177,6 +177,13 @@ class Voice {
       size_t size);
   inline int active_engine() const { return previous_engine_index_; }
     
+  // TrackWerk: a chord command's notes for the three chord engines; count 0: their own chords
+  void use_notes(const float* ratios, int count) {
+    chord_engine_.use_notes(ratios, count);
+    string_machine_engine_.use_notes(ratios, count);
+    chiptune_engine_.use_notes(ratios, count);
+  }
+  
  private:
   void ComputeDecayParameters(const Patch& settings);
   

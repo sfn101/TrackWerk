@@ -135,7 +135,10 @@ void TrackerLayout::apply_glide(Canvas& c, const AppState& s) {
     flashVersion_ = s.projectVersion;
     if (flashUntil_ > now) {
         const float p = float(now - flashStart_) / float(kFlashMs);
-        c.fill_rect(mark.x, mark.y, mark.w, mark.h, with_alpha(s.theme.textValue, .38f * (1.f - p) * (1.f - p)));
+        const float a = .38f * (1.f - p) * (1.f - p);
+        const DxLook l = make_look(s.settings);
+        if (s.settings.look == LOOK_OLD || !theme_parts(l.kind).edit_flash(c, l, mark.x, mark.y, mark.w, mark.h, a))
+            c.fill_rect(mark.x, mark.y, mark.w, mark.h, with_alpha(s.theme.textValue, a));
     }
     const auto same = [](const Canvas::Rect& a, const Canvas::Rect& b) {
         return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;
@@ -168,6 +171,10 @@ void TrackerLayout::apply_glide(Canvas& c, const AppState& s) {
     if (same(r, glideTarget_)) return;
     const Argb ink = s.theme.rowCursor;
     const float fade = 1.f - e * .7f;
+    if (s.settings.look != LOOK_OLD) {
+        const DxLook l = make_look(s.settings);
+        if (theme_parts(l.kind).cursor_trail(c, l, r.x, r.y, r.w, r.h, fade)) return;
+    }
     c.fill_rect(r.x, r.y, r.w, r.h, with_alpha(ink, .30f * fade));
     c.fill_rect(r.x, r.y, r.w, 1, with_alpha(ink, .85f * fade));
     c.fill_rect(r.x, r.y + r.h - 1, r.w, 1, with_alpha(ink, .85f * fade));
@@ -340,8 +347,9 @@ MidiMapState midi_map_state(const AppState& s);
 static bool chord_hint(const AppState& s, std::string& head, std::string& notes);
 
 void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
+    set_look_track(s.project ? pointer_track(s) : 0);
     if (s.settings.look == LOOK_OLD) c.surface_rect(0, 0, DESIGN_W, DESIGN_H, s.theme.background);
-    else c.fill_rect(0, 0, DESIGN_W, DESIGN_H, make_look(s.settings).pal.ground);
+    else c.fill_rect(0, 0, DESIGN_W, DESIGN_H, make_look(s.settings).backdrop());
 
     if (!s.project) return;
 
@@ -356,17 +364,24 @@ void TrackerLayout::draw_frame(Canvas& c, const AppState& s) {
     if (drawn) {
         // The strip stands in the title line, in the colour of the track the screen belongs to.
         const Rect at = c.strip_mark();
-        if (at.w >= 96 && !s.eq.isOpen) {
-            Theme t = s.theme;
+        // At rest the title line is empty; it holds the strip while something sounds.
+        const bool sounds = s.isPlaying || s.previewLaneActive || s.currentScreen == ScreenType::VISUALIZER ||
+                            (s.waveform && std::any_of(s.waveform, s.waveform + WAVEFORM_SIZE, [](float v) { return std::fabs(v) > .0005f; }));
+        if (at.w >= 96 && !s.eq.isOpen && sounds) {
             const DxLook look = make_look(s.settings);
+            DxLook worn = look;
+            worn.lit = false;   // the colours the screen wears, not the palette's
+            Theme t = look.lit ? theme_from_look(worn, s.theme.visualizerType) : s.theme;
             t.vizWave = look.track(std::max(0, pointer_track(s)));
             t.rowCursor = t.textTitle;
             if (s.currentScreen == ScreenType::VISUALIZER) draw_visualizer_screen(c, s, at, t);
-            else draw_scope_strip(c, s, {at.x, at.y, at.w, at.h, true}, t);
+            else if (s.theme.visualizerType != VisualizerType::SCOPE || phrase_overview_visible(s) ||
+                     !theme_parts(look.kind).scope(c, look, at, s.waveform, WAVEFORM_SIZE, t.vizWave))
+                draw_scope_strip(c, s, {at.x, at.y, at.w, at.h, true}, t);
             stripDrawn_ = true;
         }
         std::string head, notes;
-        const std::string chord = chord_hint(s, head, notes) ? head + "  " + notes : "";
+        const std::string chord = s.fillHeld && s.isPlaying ? "FILL" : chord_hint(s, head, notes) ? head + "  " + notes : "";
         draw_status_dx(c, s, chord, chord.empty() ? status_motion(s) : StatusMotion{});
     }
     if (!drawn && s.settings.look != LOOK_OLD && !s.eq.isOpen && !theme_editor_up(s)) {
@@ -922,6 +937,7 @@ void TrackerLayout::draw_status_line(Canvas& c, const AppState& s, int x, int y,
     const auto say = [&](const std::string& text, int atX, Argb ink) {
         shaded_label(c, Canvas::clip_label(text, w - (atX - x), style::SMALL), atX, textY, ink, s.theme.background, style::SMALL);
     };
+    if (s.fillHeld && s.isPlaying) return say("FILL", x, s.theme.textValue);
     if (draw_chord_hint(c, s, x, textY, w)) return;
     const StatusMotion motion = status_motion(s);
     if (s.statusMessage.empty()) {
@@ -956,8 +972,6 @@ static bool chord_hint(const AppState& s, std::string& head, std::string& notes)
     if (!s.aHeld || s.selection.active) return false;
     const songcore::Project& p = *s.project;
     int value = -1, root = 60;
-    const songcore::Scale* scale = nullptr;
-    int key = 0;
     std::string where;   // the root's name, or why there is none
     if (s.currentScreen == ScreenType::PHRASE) {
         const int col = s.cursorColumn;
@@ -973,8 +987,6 @@ static bool chord_hint(const AppState& s, std::string& head, std::string& notes)
         } else {
             const songcore::NoteScale ns = songcore::phrase_note_scale(p, ph, s.cursorRow, step.instrument);
             root  = ns.snap(songcore::note_to_midi(step.note));
-            scale = ns.scale;
-            key   = ns.key;
         }
     } else if (s.currentScreen == ScreenType::TABLE) {
         const int col = s.tableCursorColumn;
@@ -1002,7 +1014,7 @@ static bool chord_hint(const AppState& s, std::string& head, std::string& notes)
             notes = "ON " + songcore::note_name(songcore::note_from_midi(root)) + ":";
         }
         int semis[songcore::CHORD_MAX_NOTES];
-        const int n = songcore::chord_notes(songcore::song_chord_shape(p, value), value, root, scale, key, semis);
+        const int n = songcore::chord_notes(songcore::song_chord_shape(p, value), value, semis);
         for (int i = 0; i < n; ++i) {
             if (!notes.empty()) notes += ' ';
             notes += songcore::note_name(songcore::note_from_midi(root + semis[i]));
@@ -1057,6 +1069,8 @@ void TrackerLayout::draw_track_rail(Canvas& c, const AppState& s, int x, int y, 
     c.draw_text("T>", x + 2, bpmTextY, t.textEmpty, CHAR_SPACING, FONT_SCALE);
     c.draw_text(std::to_string(songcore::tempo_in_force(p)), x + 36, bpmTextY, t.textValue,
                 CHAR_SPACING, FONT_SCALE);
+    if (p.commandTempo > 0 && p.clockTempo <= 0)   // a TPO set it
+        c.draw_text("~", x + 26, bpmTextY, t.textParam, CHAR_SPACING, FONT_SCALE);
 
     const int trackRowsStartY = bpmRowY + (left ? 29 : ROW_HEIGHT * 2);
     for (int i = 0; i < 8; ++i) {

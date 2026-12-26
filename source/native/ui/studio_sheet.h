@@ -19,14 +19,19 @@ inline constexpr int kStudioPartsRow = 102;      // simple: FILTER / AMP / XY PA
 inline constexpr int kStudioAdvancedRow = 103;   // ADVANCED / SIMPLE
 
 // Every setting of the synth, by tab and by part. A setting's address (page, row) is the one the simple
-// pages use, so editing, help and pickers are the same in both views. A part list written for one synth
-// only has to fill `parts`, `feeds` and the settings' `part` and `key`.
+// pages use, so editing, help and pickers are the same in both views. Each tab has its own list of parts:
+// the operators or partials, the tones of a two-tone synth, or none.
 struct StudioSheet {
-    struct Part { std::string name; bool on = true; unsigned feeds = 0; };   // feeds: bit n = it modulates part n
+    struct Part {
+        std::string name;
+        bool on = true;
+        unsigned feeds = 0;             // bit n = it modulates part n
+        std::string pair;               // on the first of two joined parts: what joins them ("Upper: ring")
+        int onControl = -1, onBit = -1; // what A on the name flips: a control of studio/big_synth.h, or one bit of it
+    };
     struct Setting { std::string label; int page, row, tab, part, key; };    // part -1: the whole synth; key: the same setting in every part
     std::vector<std::string> tabs;
-    std::vector<Part>        parts;
-    int                      partTab = -1;   // the tab whose settings belong to parts, or -1
+    std::vector<std::vector<Part>> parts;    // by tab; empty: that tab is of the whole synth
     std::vector<Setting>     settings;
 };
 StudioSheet studio_sheet(const AppState& s);
@@ -38,7 +43,9 @@ struct StudioLayout {
     std::vector<StudioSpot> spots;
     Rect head{}, plot{}, parts{};   // the simple view's heading line; the curves; the part names with their links
     int  top = 0, low = 0;          // simple: the page of big knobs, and the lower tab
-    int  tab = 0, part = 0;         // advanced
+    int  tab = 0, part = 0;         // advanced; the part is one of this tab's
+    Rect out{};                     // a theme's own place for the output bar; none: after the last spot
+    int  plotGap = 0;               // between two curves; 0: the usual
 };
 // The synth's and the sound's names as the page shows them.
 std::string  studio_model_text(const AppState& s);
@@ -53,6 +60,7 @@ void studio_sheet_navigate(AppState& s, Button direction);  // the D-pad (the St
 void studio_sheet_page(AppState& s, int direction);         // R + LEFT / RIGHT
 void studio_sheet_part(AppState& s, int direction);         // B + LEFT / RIGHT, advanced
 void studio_sheet_advanced(AppState& s, bool on);           // the button, and B back
+bool studio_sheet_toggle(const AppState& s, int& control, int& bit);   // A on a part's name: what it flips
 bool studio_pad_rect(const AppState& s, Rect& r);           // the XY pad (or frog stage), when it is shown
 
 }  // namespace pt::ui

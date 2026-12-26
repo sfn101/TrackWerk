@@ -6,6 +6,7 @@
 
 #include <algorithm>
 
+#include "songcore/project_ops.h"
 #include "songcore/traversal.h"
 #include "ui/song_pointer.h"
 
@@ -57,6 +58,11 @@ void InputDispatcher::on_help_dismiss() {
 // Each screen that can start an audition stops its own — under the confirm and the FX picker too.
 void InputDispatcher::on_stop_preview() { route(Gesture::STOP_PREVIEW); }
 
+// A start after a TPO plays at the song's TEMPO, not at that TPO's.
+void InputDispatcher::say_tempo_from_song(int row) {
+    if (songcore::tempo_command_before(*s_.project, row)) set_status(s_, "TEMPO FROM SONG ROW", true);
+}
+
 void InputDispatcher::on_start() {
     if (route(Gesture::START)) return;
     // The transport — also under the THEME and EQ editors, so an edit is heard while it is dialled.
@@ -66,7 +72,10 @@ void InputDispatcher::on_start() {
     }
     switch (s_.currentScreen) {
         // SONG plays from the cursor row.
-        case ScreenType::SONG:  host_.play_song(s_.cursorRow); break;
+        case ScreenType::SONG:
+            host_.play_song(s_.cursorRow);
+            say_tempo_from_song(s_.cursorRow);
+            break;
 
         // CHAIN plays on its own track (fader, mute, FX), not channel 1; the remembered song cell breaks a
         // tie.
@@ -98,8 +107,22 @@ void InputDispatcher::on_start() {
     }
 }
 
-// LIVE mode's chords: SONG's handler answers them. L+START is reserved everywhere else.
-void InputDispatcher::on_l_start() { route(Gesture::L_START); }
+// While the song plays outside LIVE mode, L+START held is FILL (the FIL condition). In LIVE mode it
+// is SONG's chord.
+void InputDispatcher::on_l_start() {
+    if (host_.is_playing() && !host_.live_mode()) {
+        host_.set_fill(true);
+        s_.fillHeld = true;
+        return;
+    }
+    route(Gesture::L_START);
+}
+
+void InputDispatcher::on_fill_release() {
+    if (!s_.fillHeld) return;
+    host_.set_fill(false);
+    s_.fillHeld = false;
+}
 
 // How far into the song row you came through the CHAIN or PHRASE on screen sits: whole phrases before
 // its chain row. 0 when the screen was not reached through that song cell.
@@ -141,6 +164,7 @@ void InputDispatcher::on_r_start() {
                                      steps_into_song_row(s_));
             } else {
                 host_.play_song(pointer_song_row(s_), steps_into_song_row(s_));
+                say_tempo_from_song(pointer_song_row(s_));
             }
             break;
         default:

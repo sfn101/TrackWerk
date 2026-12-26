@@ -9,7 +9,8 @@ static_assert(SCHEMA_VERSION == 3, "schema bump requires regenerated goldens + d
 
 static_assert(EV_EXT_PITCH_RATE == 0x01 && EV_EXT_VIBRATO == 0x02 && EV_EXT_TABLE_ROW == 0x03 &&
               EV_EXT_REVERSE == 0x04 && EV_EXT_EQ_SLOT == 0x05 && EV_EXT_MASTER_EQ == 0x06 &&
-              EV_EXT_EQ_MORPH == 0x07 && EV_EXT_MASTER_EQ_MORPH == 0x08 && EV_EXT_GRANULAR == 0x09,
+              EV_EXT_EQ_MORPH == 0x07 && EV_EXT_MASTER_EQ_MORPH == 0x08 && EV_EXT_GRANULAR == 0x09 &&
+              EV_EXT_TEMPO == 0x0A,
               "EXT tags are frozen");
 static_assert(EV_NOTE_OFF == 0x80 && EV_NOTE_ON == 0x90 && EV_CC == 0xB0 &&
               EV_PROGRAM == 0xC0 && EV_PITCH_BEND == 0xE0,
@@ -27,13 +28,14 @@ static_assert(CC_VOLUME == 7 && CC_PAN == 10 && CC_REVERB_SEND == 91 && CC_DELAY
 static_assert(sortRank(EV_NOTE_ON) == 2 && sortRank(EV_NOTE_OFF) == 1 &&
               sortRank(EV_CC) == 0 && sortRank(EV_EXT_MASTER_EQ) == 0 &&
               sortRank(EV_EXT_EQ_MORPH) == 0 && sortRank(EV_EXT_MASTER_EQ_MORPH) == 0 &&
-              sortRank(EV_EXT_GRANULAR) == 0,
+              sortRank(EV_EXT_GRANULAR) == 0 && sortRank(EV_EXT_TEMPO) == 0,
               "canonical sort ranks are frozen");
 
 // Payload shapes: note(1)+vel(1)+pad(2) + 15 × 4-byte fields + the chord (9, padded to 12) + the strum
 // step (4) = 80; schema v3 appends the 7-byte granular delta, then LEG (2), padded to 92. LEG was added
 // without a schema bump: the trace prints it only on a LEG note, so every trace without one is unchanged.
-static_assert(sizeof(NoteOnPayload) == 92, "NoteOnPayload shape changed — schema bump required");
+// The scale's tuning (12 x int16 = 24, to 116) the same way: printed only when a note has one.
+static_assert(sizeof(NoteOnPayload) == 116, "NoteOnPayload shape changed — schema bump required");
 static_assert(sizeof(Event) - sizeof(NoteOnPayload) >= 12, "envelope shape changed");
 // 3 bands × (type, freq, gain, q), one authored hex byte each. A size change moves the trace's k=v
 // order — a schema bump.

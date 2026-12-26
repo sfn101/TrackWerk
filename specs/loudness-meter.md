@@ -34,8 +34,11 @@ Three numbers under the master meter on MIXER, in the label font:
 
 ## Screens
 
-MIXER only (master strip), plus the export done line. In wide mode the three numbers sit beside the master meter
-instead of under it. Top strip view 9 (`top-strip-views.md`, the limiter at work) is unchanged.
+MIXER only (master strip), plus the export done line.
+*(default)* In all six themes, square and wide, the three numbers sit at the right of the MASTER heading, under the
+master meter (DESKTOP: in the Master window's title bar): there is no room under or beside the meter itself.
+*(default)* TP's warning is a red badge; ST covers what there is until 3 s have played; a silent export says only
+`EXPORTED!`. Top strip view 9 (`top-strip-views.md`, the limiter at work) is unchanged.
 
 ## How it is measured
 
@@ -81,3 +84,5 @@ UI through a seqlock (`songcore/seqlock.h`).
 
 - Normalising the export to a target.
 - Momentary loudness (400 ms), loudness range (LRA), per-track loudness.
+
+*(default)* Cost measured on the Windows PC only (`ptloudness-check`): about 0.3% of real time at 48 kHz. Handhelds not measured.

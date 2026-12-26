@@ -20,7 +20,8 @@ namespace {
 using songcore::PerformSlot;
 using Type = PerformSlot::Type;
 
-// The synth code an instrument plays, or −1 when it is not a Studio synth.
+}  // namespace
+
 int synth_code(const songcore::Project& p, int instrument) {
     if (instrument < 0 || instrument >= int(p.instruments.size())) return -1;
     const auto& ins = p.instruments[size_t(instrument)];
@@ -28,6 +29,7 @@ int synth_code(const songcore::Project& p, int instrument) {
     return studio::uri_code(ins.sampleFilePath->c_str());
 }
 
+namespace {
 std::array<int, 3> macros_of(int code) {
     if (code & studio::kCustomFlag)
         return {studio::custom_macro(code, 0) * 2, studio::custom_macro(code, 1) * 2, studio::custom_macro(code, 2) * 2};
@@ -48,6 +50,19 @@ std::string track_list(int mask) {
     }
     return out.empty() ? std::string("none") : out;
 }
+}  // namespace
+
+std::string perform_mono_note(const PerformState& state) {
+    return state.tailsOff ? "MONO: TAILS OFF" : state.chordCut ? "CHORDS: ROOT " + track_list(state.chordCut) : "";
+}
+
+std::string perform_lane_name(const PerformState& state, int lane) {
+    if (lane >= 8) return lane == 8 ? "PRV" : "MIX";
+    const std::string name = std::to_string(lane + 1);
+    return state.tails[lane] > 0 ? name + " +" + std::to_string(state.tails[lane]) : name;
+}
+
+namespace {
 
 std::string upper(std::string s) {
     for (char& ch : s) ch = char(std::toupper(static_cast<unsigned char>(ch)));
@@ -317,12 +332,11 @@ void draw_perform(Canvas& c, int x, int y, const AppState& s) {
     const int cpuY = y + style::row_y(0, 10);
     const int64_t drops = state.lateAtOpen >= 0 ? state.lateBlocks - state.lateAtOpen : 0;
     const std::string dropText = drops > 0 ? "DROPOUTS " + std::to_string(drops) : "NO DROPOUTS";
-    const std::string share = "SHARE OF ONE CORE";
+    const std::string note = perform_mono_note(state), share = note.empty() ? "SHARE OF ONE CORE" : note;
     const int dropX = x + width - 10 - style::small_w(dropText), shareX = dropX - 16 - style::small_w(share);
     style::section(c, x + SIDE_SPACER, cpuY, shareX - 8, "CPU PER TRACK", t);
     style::small(c, share, shareX, cpuY + 5, t.textParam);
     style::small(c, dropText, dropX, cpuY + 5, drops > 0 ? error_ink(t) : t.textParam);
-    static constexpr const char* names[10] = {"1", "2", "3", "4", "5", "6", "7", "8", "PRV", "MIX"};
     const int barsTop = cpuY + 25, barsH = 84, slotW = (width - 20) / 10;
     // A full bar is a third of the core: one engine that heavy leaves little room for the rest.
     constexpr int fullScale = 333;
@@ -337,7 +351,8 @@ void draw_perform(Canvas& c, int x, int y, const AppState& s) {
         std::snprintf(value, sizeof value, "%d.%d", load / 10, load % 10);
         style::small(c, value, bx + (slotW - style::small_w(value)) / 2, barsTop + barsH + 3, t.textParam);
         const bool muted = lane < 8 && lane < int(p.tracks.size()) && p.tracks[size_t(lane)].mute;
-        style::label(c, names[lane], bx + (slotW - style::label_w(names[lane])) / 2, y + style::row_y(0, 16),
+        const std::string name = perform_lane_name(state, lane);
+        style::label(c, name, bx + (slotW - style::label_w(name)) / 2, y + style::row_y(0, 16),
                      muted ? error_ink(t) : t.textValue);
     }
 

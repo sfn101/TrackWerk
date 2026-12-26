@@ -215,6 +215,10 @@ With the side panel on the left, the navigation map is at the top and the rest f
 **Navigation map** — a miniature 5×5 grid showing your position in the screen layout. Only the main row
 and your current column are drawn; on arrival the screen's full name shows for a moment.
 
+In the new look the map sits at the foot of the side panel: **S C P I T** in one line, with the two screens above
+and the two below the one you are in. The line under a name says where you are. A small arrow at an end of the
+line means a screen is hidden that way (VISUALIZER, left of SONG): go there and the line slides along.
+
 **Status line** — brief messages (e.g., `SAVED`, `RESAMPLED TO INST 0C`) that auto-dismiss after a few seconds.
 
 ### How screens are laid out
@@ -252,6 +256,19 @@ LINE draws text on a bare ground, with no boxes. What is where:
 - **TABLE** — like PHRASE; a mark at the left shows which row each playing track is on.
 - **MIXER** — each channel's level is a bar in its track's colour, its number under it.
 - **Studio, Synth page** — see "Synth page in the new look" in the Studio appendix.
+
+#### The POCKET theme
+
+POCKET is a groovebox: a screen lit in the current track's colour, in a dark case.
+
+- **The dark block at the top** — the value under the cursor, large, and what it is. The screen's name and the tempo
+  stand at its right.
+- **Step lamps** — sixteen lamps under the main screens: lit where the phrase playing on this track has a note, white on
+  the step that plays. They only show; they are not buttons.
+- **Sidebar** — at the right: the tracks with the note each one plays, and the screen map.
+- **Knobs** — a ring of segments round the value: the more are dark, the further it is turned.
+- **REVERSE COLOURS** (SETTINGS, THEME, only in POCKET) — ON swaps the two: a dark screen written in the track's colour,
+  in a coloured case. OFF by default.
 - A panel marked **VIEW** is for reading; the cursor does not go there.
 
 Some screens (SAMPLE EDITOR, EQ EDITOR, THEME EDITOR) open as full-screen overlays that temporarily replace the main layout.
@@ -735,6 +752,7 @@ typing each row.
 | Input | Action |
 |---|---|
 | L + RIGHT | Repeat the top row on every 8th, 6th, 4th, 3rd, 2nd row, then on every row |
+| L + RIGHT, again | With the mark on one effect column (4 rows or more) the cycle goes on with the shapes BUILD, SWELL, WOBBLE, PUMP (below) |
 | L + LEFT | Spread 3, 5, 6, 7, 9, 11 or 13 copies of the top row evenly over the range |
 | L + UP | Give every value in the range a new random one |
 | L + DOWN | Put the top row on random rows of the range |
@@ -746,6 +764,17 @@ selected columns, from the selection's top row down to its last.
 **L + RIGHT** steps along this line and wraps round:
 
 `as it was` → `8` → `6` → `4` → `3` → `2` → `every row` → `ramp`
+
+**Shapes.** When the mark is on one effect column, 4 rows or more, and the column holds a command, **L + RIGHT** goes on past `ramp`:
+
+| Shape | Writes |
+|---|---|
+| `BUILD` | An eased rise from the top value to the bottom one (`00` to `FF` without them) |
+| `SWELL` | Up, then down |
+| `WOBBLE` | The value and half of it, swapping every 2 rows (every row in a table) |
+| `PUMP` | A dip on each beat, recovering over four rows; try it on `VOL` or `CUT` |
+
+`BUILD` and `SWELL` are written as an `AUS` / `AUF` pair when the command can ramp and the effect column to the right is free, else as a value on every row. **TABLE** has the same four shapes on **L + RIGHT** with a mark (no other fill). A marked column with no command says `PICK A COMMAND FOR THE COLUMN FIRST`.
 
 **L + LEFT** steps along its own, counted in notes rather than rows:
 
@@ -778,7 +807,7 @@ cursor or edit something else.
 
 Each FX slot has two parts: **type** (3-letter code) and **value** (2-digit hex). Use A+LEFT/RIGHT on the type to step through the available effects one at a time, or A+UP/DOWN to open the effect picker. A on an empty type inserts the effect you entered last, with its value. Effects are listed in §23.
 
-The picker groups the commands by what they act on — **SEQUENCE**, **INSTRUMENT**, **GLOBAL** and **MIDI** — and keeps one group open at a time. A closed group shows `→` after its name, the open one `↓`. Move past the last row of a group and the next one opens; every group starts with `---`, which clears the slot. Keep holding A while you look — the description above the grid follows the cursor — and release A on the command you want.
+The picker groups the commands by what they act on — **SEQUENCE**, **INSTRUMENT**, **NOTE + MODS**, **GLOBAL** and **MIDI** — and keeps one group open at a time. A closed group shows `→` after its name, the open one `↓`. Move past the last row of a group and the next one opens; every group starts with `---`, which clears the slot. Keep holding A while you look — the description above the grid follows the cursor — and release A on the command you want.
 
 > [!WARNING]
 > Some effects (**ARP**, **RPT**, **PBN**, **PVB**, **PVX**) **persist across steps that have no note** — they keep running on empty rows. They are cancelled by: a new note on the same track, any effect in the same FX column, setting the effect to `00`, or **KIL**.
@@ -822,6 +851,8 @@ sounds, a line shows where it is in the sample.
 | LOOP ST | 00–FF | Loop start point (fraction of sample length). |
 | LOOP END | 00–FF | Loop end point. `FF` = sample end. Loop region is [LOOP ST, LOOP END] — see below. |
 | REVERSE | OFF / ON | Reverse playback. |
+| NNA | CUT / OFF / FADE / CONT | New note action: what this instrument's note does when the next note starts on its track. SoundFonts and synths have it too. See [Notes that ring on](#notes-that-ring-on). |
+| DUP | -- / CUT / OFF / FADE | What a note still ringing does when the same note of the same instrument plays again. See [Notes that ring on](#notes-that-ring-on). |
 | SLICE | OFF / CUT / TRU | Slice playback mode (see below). |
 | FILTER | OFF / LP / HP / BP / LD / K35 / NT | Resonant filter type. LP, HP and BP are a state-variable filter. **LD** is a soft, warm ladder low-pass (Moog style); **K35** a raw low-pass (Korg 35 style) that growls as RES rises; **NT** a notch that cuts a gap at CUT, narrower as RES rises. LD and K35 cost a little more processing. The Studio synth and granular pages step through the same list. |
 | CUT | 00–FF | Filter cutoff frequency. `FF` = open. |
@@ -865,7 +896,34 @@ OUTPUT row ([section 22](#22-midi-screen)). Choose it with A + D-pad on TYPE.
 | TSP | ON / OFF | As on a WAV instrument. |
 | TIC | 00–FF | How fast this instrument's table runs, in ticks per table row. |
 | CC A – CC D | `--` / 00–7F | Four controller slots, each a controller number and the **VAL** to send to it. A filled slot is sent with every note; `CCA`–`CCD` move it from a phrase (section 23). |
-| BEND | 01–48 | How many semitones the device bends at full wheel. The pitch commands are scaled to it, and the device is told it before the first bend. A device that does not take that message needs the same number set on it. |
+| BEND | 01–48 | How many semitones the device bends at full wheel. The pitch commands are scaled to it, and the device is told it before the first bend. A device that does not take that message needs the same number set on it. The tuning of a scale is sent the same way. |
+| CHORD CH | 1–4 | **CHORD CHANNELS**: how many MIDI channels a chord spreads over, one per note from CHANNEL up, so that each note can have its own tuning. `1` sends the whole chord on one channel. See [Scale tuning and maqam](#scale-tuning-and-maqam). |
+
+### Notes that ring on
+
+Normally a new note cuts the one before it on its track. With **NNA** (new note action) the old note can ring on
+under the new one. A note left ringing like this is a *tail*.
+
+| NNA | The old note, when the next one starts |
+|---|---|
+| CUT | Stops. The factory setting. |
+| OFF | Plays its release: the envelope's, or the synth's own. |
+| FADE | Fades out in 120 ms. |
+| CONT | Keeps playing as it was. A looped sample or a held synth then never ends by itself. |
+
+**DUP** looks after repeats: when a note plays again while a tail of the same note and instrument rings on the track,
+`CUT`, `OFF` or `FADE` ends that tail; `--` leaves it. Use it to stop hi-hats and pad notes piling up.
+
+- Tails need SETTINGS > AUDIO > **VOICE MODE** `POLY`. Choosing an NNA other than CUT in `MONO` asks to switch: **A**
+  switches, **B** puts the old value back. Loading a song never asks: in MONO it plays with every NNA as CUT, and
+  PERFORM shows `MONO: TAILS OFF`. Exports always use POLY, so a file can ring longer than live playback in MONO.
+- A tail keeps its pitch, tuning, chord, table, envelopes and LFOs, and still goes through its track's fader and sends. `OFF`,
+  `KIL` and the other commands act on the newest note only; [`NNA`](#nna-xy--new-note-action) acts on the tails.
+- At most 24 tails and extra chord notes ring at once (8 on Android). When there is no room, tails too quiet to hear
+  end first, then the quietest one.
+- Each tail costs as much CPU as another note of that instrument. PERFORM counts it in its track's CPU and shows
+  how many ring: `3 +2` is track 3 with two tails.
+- EXTERNAL instruments have neither row: the device decides.
 
 ### Volume chain
 
@@ -976,7 +1034,7 @@ opens on the page you used last.
 
 | Page | What is on it |
 |---|---|
-| SLICE | SLICE, START, LENGTH of the slice you are on · ADD MARK, REMOVE MARK, CLEAR MARKS, AUDITION · SLICE PITCH, SLICE PAN · MODE, SENS, TYPE, HITS (or MODE, PARTS) · FIND HITS, TO PHRASE, TO INST, CHOP TO FILES. With MODE OFF only MODE, ADD MARK and FIND HITS show. |
+| SLICE | HITS, under the wave · SLICE, START, LENGTH, PITCH of the slice you are on · MODE, TYPE, SENS, PAN (or MODE, PARTS, PAN / MODE, TEMPO, GRID, PAN) · FIND HITS, ADD MARK, REMOVE MARK, CLEAR MARKS · AUDITION, TO PHRASE, TO INST, CHOP TO FILES. With MODE OFF only MODE, ADD MARK and FIND HITS show. |
 | EDIT | START, END, LENGTH of the selection (or the picked slices) · PICK SLICES, CLEAR PICKS, SEL SLICE, SEL ALL · CROP, CUT, COPY, PASTE, DEL · (and XFADE on the last row) · NORM, GAIN dB, FADE IN, FADE OUT, REVERSE, SILENCE · DUPL, DC FIX, INVERT, DECLICK, TO INST · SEL SLICE, SEL ALL |
 | FX | EFFECT, AMOUNT, RATE · PITCH, FIT TO · APPLY |
 | FILE | NAME · SOURCE, BIT · LOAD, SAVE, OVERWRITE, RECORD |
@@ -991,7 +1049,7 @@ row. The line at the foot of the screen says what the page's buttons act on.
 Zoomed in, the strip of the whole sample above the wave dims what is out of view and frames the part
 you see with a white box.
 
-**SLICE PITCH** and **SLICE PAN** (SLICE page) belong to the slice you are on and to every note that plays it,
+**SLICE PITCH** and **SLICE PAN** (PITCH and PAN on the SLICE page) belong to the slice you are on and to every note that plays it,
 in any phrase: PITCH from −24 to +24 semitones, PAN from 00 (left) to FF (right), `--` meaning the instrument's
 PAN. A PIT on a step adds to SLICE PITCH; a PAN on a step wins over SLICE PAN. The audio is not changed: they
 are saved with the song. On the SLICE page **START** plays the slice you are on as a phrase will: at its
@@ -1158,7 +1216,7 @@ MODE, on the SLICE page, sets how the slice marks are made:
 | BEAT | A mark every beat (1/4), half beat (1/8) or quarter beat (1/16) at **TEMPO**, from the start: for loops. TEMPO starts as a guess, drawn `~120`: a BPM in the file name ("Amen 136bpm"), else the length in whole bars of 4/4 nearest 120 BPM, else the song's TEMPO. Set it and the marks follow; A+B goes back to the guess. |
 | MANUAL | Place the marks yourself. Opens on the sample's existing markers, or empty if it has none. No SENS/BY parameter. |
 
-Beside MODE, three cells set how hits are found, for TRANSIENT and for **FIND HITS**:
+SENS and TYPE beside MODE, and HITS under the wave, set how hits are found, for TRANSIENT and for **FIND HITS**:
 
 | Cell | What it does |
 |---|---|
@@ -1453,7 +1511,7 @@ Each track uses groove `00` by default. Use the **GRV XX** phrase effect to swit
 
 ## 14. SCALE Screen
 
-A scale is a set of notes. While a track is using one, every note it plays lands on the nearest note in that set — including notes you wrote before you chose the scale.
+A scale is a set of notes and their tuning. While a track is using one, every note it plays lands on the nearest note in that set — including notes you wrote before you chose the scale — and sounds as many cents off as its **TUNE** says.
 
 Navigate here: **R+UP** from GROOVE (column 2).
 
@@ -1464,27 +1522,28 @@ SCALE 00                 LEN: 7
 MAJOR              SAVE  LOAD
 KEY        C
 
-       EN
-0  C   >ON
-1  C#   --
-2  D   >ON
-3  D#   --
-4  E    ON
-5  F    ON
-6  F# >--
-7  G    ON
-8  G#   --
-9  A    ON
-A  A#   --
-B  B    ON
+       EN     TUNE
+0  C   >ON      0
+1  C#   --      0
+2  D   >ON      0
+3  D#   --      0
+4  E    ON      0
+5  F    ON      0
+6  F# >--      0
+7  G    ON      0
+8  G#   --      0
+9  A    ON      0
+A  A#   --      0
+B  B    ON      0
 ```
 
 | Field | Meaning |
 |---|---|
-| Name | The scale this slot was taken from. A+LEFT/RIGHT steps through the 38 built-in scales and loads the one you land on. **SAVE** and **LOAD** write and read scale files — see below. |
+| Name | The scale this slot was taken from. A+LEFT/RIGHT steps through the 50 built-in scales and loads the one you land on. **SAVE** and **LOAD** write and read scale files — see below. |
 | KEY | The root the scale is built from. It belongs to the project rather than to the individual scale, so changing it re-labels every row and moves all 16 scales to the new key. |
 | LEN | How many notes this scale contains. 7 is a mode, 5 a pentatonic, 12 no constraint at all. |
 | Rows 0–B | The twelve intervals above the key, each `ON` or `--`. The note name beside each row is what that interval sounds like in the current key. |
+| TUNE | How far that note plays from its normal pitch, in cents: `100` is a semitone, `-50` a quarter tone flat. From `-2400` to `+2400`. |
 
 Row 0 is the root and cannot be switched off, and neither can the last note still on.
 
@@ -1495,14 +1554,14 @@ The `>` marker shows a note that is sounding right now. Play a chromatic run und
 
 ### The built-in scales, and scale files
 
-The name row cycles 38 built-in scales — the modes, the pentatonics, the bebop and diminished scales, and a set of Japanese and Indian ones. Landing on a name loads that scale's twelve notes into the slot.
+The name row cycles 50 built-in scales — the modes, the pentatonics, the bebop and diminished scales, a set of Japanese and Indian ones, and twelve maqamat. Landing on a name loads that scale's twelve notes and their tuning into the slot.
 
-Switching a note on or off afterwards leaves the name alone and puts a `*` in front of it, so `*MAJOR` is a major scale you have changed.
+Switching a note on or off, or tuning one, afterwards leaves the name alone and puts a `*` in front of it, so `*MAJOR` is a major scale you have changed.
 
-**SAVE** names the slot and writes it to `PocketTracker/Scales` as a `.pts` file; **LOAD** reads one back into the slot you are looking at. The 38 built-ins are written into that folder the first time the app finds it empty, so they are there to edit, rename and copy between devices. Deleting the ones you do not use is permanent — the app does not put them back, and the name row still offers all 38.
+**SAVE** names the slot and writes it to `PocketTracker/Scales` as a `.pts` file; **LOAD** reads one back into the slot you are looking at. The 50 built-ins are written into that folder the first time the app finds it empty, so they are there to edit, rename and copy between devices. Deleting the ones you do not use is permanent — the app does not put them back, and the name row still offers all 50.
 
 > [!NOTE]
-> Cycling the name replaces all twelve notes. Save a scale you have built before stepping off it.
+> Cycling the name replaces all twelve notes and their TUNE. Save a scale you have built before stepping off it.
 
 ### What a scale changes
 
@@ -1511,6 +1570,21 @@ Switching a note on or off afterwards leaves the name alone and puts a `*` in fr
 - **PIT and ARP.** The pitch offset and the arpeggio land in the scale too. Because each result goes to the *nearest* note in the scale, a small `PIT` under a narrow scale can leave a note exactly where it was rather than moving it.
 
 Two things are left alone. **Sliced instruments are never moved** — there the note picks which slice of the sample to play rather than a pitch, so moving it would play a different slice. And any instrument whose **TSP** is `OFF` (INSTRUMENT screen, between VOL and PAN) is left exactly as written, which is how you keep a hand-pitched drum kit out of the scale.
+
+A **chord** is the third exception: only the note you type is held to the scale. The chord built on it keeps the exact shape designed on the CHORD screen, and the scale only tunes its notes.
+
+### Scale tuning and maqam
+
+**TUNE** moves each of the twelve notes off its normal pitch. Press **RIGHT** on a note's ON/OFF cell to reach it. The rule is the same everywhere: the note that *sounds* takes the cents of its row, whether that row is on or off. That covers samples, SoundFonts and every synth, each note of a chord, and the notes `PIT`, `ARP` and a table's transpose or `CHD` lead to. Slides run from one tuned pitch to the next. A scale with all twelve notes on can be tuned too.
+
+- A note already sounding keeps its tuning when you change TUNE; the next note takes the new one.
+- An instrument with **TSP** `OFF` and a sliced instrument are not tuned.
+- The synths modelled on sound chips play the nearest pitch their chip has.
+- In PHRASE, a small arrow after a note shows that it plays flat (down) or sharp (up).
+
+**Maqam.** The name row has Rast, Bayati, Saba, Sikah, Huzam, Hijaz, Nahawand, Kurd, Ajam, Jiharkah, Nikriz and Hijazkar, with their quarter tones at 50 cents. Pick one, set **KEY** to the note it starts on, and adjust TUNE to the intonation you want. Sikah and Huzam start *on* a quarter tone, so their first row is at `-50`: KEY `E` starts them on E half-flat. For a maqam that goes up one way and down another, put each in its own slot and switch with `SCA`.
+
+**Over MIDI** the tuning is sent as pitch bend, scaled to the EXTERNAL instrument's **BEND**. One MIDI channel has one bend, so with **CHORD CH** at `1` a whole chord takes the tuning of its root. Set it to `4` to give each chord note its own channel, counted up from CHANNEL (and never past 16): the device must listen on all of them, with the same bend range.
 
 ### Choosing a scale for a track
 
@@ -1531,11 +1605,11 @@ scale are lit and the root of its KEY is marked.
 | Input | Action |
 |---|---|
 | D-pad UP/DOWN | Move between rows |
-| D-pad LEFT/RIGHT | On the name row, move between the name, SAVE and LOAD |
-| A + LEFT/RIGHT | Step through the built-in scales / change KEY / switch a note ON or off |
+| D-pad LEFT/RIGHT | On the name row, move between the name, SAVE and LOAD. On a note, between ON/OFF and TUNE |
+| A + LEFT/RIGHT | Step through the built-in scales / change KEY / switch a note ON or off / TUNE by 1 cent |
 | A | On SAVE or LOAD, run it. Nothing on any other cell |
-| A + B | On the name, put the slot back to Chromatic — all twelve notes on |
-| A + UP/DOWN | The same as A + LEFT/RIGHT — none of these cells has a large step |
+| A + B | On the name, put the slot back to Chromatic — all twelve notes on. On TUNE, back to `0` |
+| A + UP/DOWN | TUNE by 10 cents; elsewhere the same as A + LEFT/RIGHT |
 | B + LEFT/RIGHT | Previous / next scale |
 | SELECT + LEFT / RIGHT | Top strip: the oscilloscope or the keyboard |
 
@@ -1575,7 +1649,7 @@ START PLAYS: C-4 F-4 G-4 A#4
 | NAME | A+LEFT/RIGHT steps through the 31 built-in chords and loads the one you land on. **A** opens the keyboard to type your own name, up to 12 letters; the CHD hint shows it. Changing a note afterwards puts a `*` before the name. **SAVE** and **LOAD** write and read chord files. |
 | NOTE 1–4 | Each note as a distance above the played note in semitones, with its name beside it (`+3 b3`, `+7 5`, `+14 9`). **A+UP/DOWN** moves a semitone, **A+LEFT/RIGHT** an octave, from `+1` to `+36` (three octaves). A note the chord already has is skipped. NOTE 1 is the root and is always `+0`. **A+B** clears a note to `--`; the notes below it move up. **A** on a `--` row brings a note back. |
 | VOICING | How **START** lays the chord out when you listen to it here: the same 16 layouts as CHD's `Y`. Nothing is saved; in a song, CHD's `Y` picks the layout. |
-| SOUND | What **START** plays the chord on. `PIANO`, `E.PIANO`, `PAD`, `STRINGS` (a string section), `VIOLIN`, `BOWED` (a bowed psaltery), `ORGAN`, `HARP` and `VIBES` are built-in sounds with four voices, so you hear all four notes whatever instruments the song has. `INST` plays it on the current instrument, as CHD does in the song: a Studio synth plays only the root there. **B+UP/DOWN** changes the sound from any row, even while the chord rings. Nothing is saved. |
+| SOUND | What **START** plays the chord on. `PIANO`, `E.PIANO`, `PAD`, `STRINGS` (a string section), `VIOLIN`, `BOWED` (a bowed psaltery), `ORGAN`, `HARP` and `VIBES` are built-in sounds with four voices, so you hear all four notes whatever instruments the song has. `INST` plays it on the current instrument, as CHD does in the song: with VOICE MODE `MONO`, a synth without a chord engine plays only the root. **B+UP/DOWN** changes the sound from any row, even while the chord rings. Nothing is saved. |
 | KEYS | Three octaves of keys from the root. The chord's notes are lit, the notes of the song's scale `00` have a dot, the root has a line. **LEFT/RIGHT** moves along the keys and **A** adds the key to the chord or takes it away (four notes at most; the root stays). The line under the keys says what A will do. |
 
 **START** plays the chord at C-4 on the SOUND row's sound, and **START** again stops it. While it rings, every edit is
@@ -1757,6 +1831,20 @@ faders back there.
 | Yellow | −6 dBFS to 0 dBFS |
 | Green | below −6 dBFS |
 
+### How loud is my song
+
+At the right of the MASTER heading:
+
+| Reading | Means |
+|---|---|
+| `ST` | Short-term loudness in LUFS, the last 3 seconds. |
+| `INT` | Loudness of everything since playback started, silent gaps left out (EBU R128). Play the whole song to read it. |
+| `TP` | True peak in dBTP: the highest level between the samples too. It turns red above -1. |
+
+The readings start again each time playback starts, and stay dimmed when you stop. An export says the same two numbers for the file: `EXPORTED: -14.6 LUFS, TP -1.2`.
+
+The small line across the master meter marks -14 LUFS, what most streaming services play at. It is a guide, not a rule. To come closer, raise the quiet tracks and the MIX fader, then LIMITER a little at a time, and keep TP under -1.
+
 The master column also has stereo send peak meters showing REV and DEL bus levels.
 
 > [!WARNING]
@@ -1898,7 +1986,7 @@ Navigate here: **R+UP** from SONG or CHAIN.
 | Parameter | Description |
 |---|---|
 | NAME | Project name. A opens the keyboard overlay to type it. |
-| TEMPO | BPM. |
+| TEMPO | BPM. TPO in a phrase changes the tempo while playing; this row keeps the song's own. |
 | TEMPO — TAP | Press RIGHT from the tempo value to reach **TAP**, then press A in time with the tempo you want and the number follows your taps. The first tap starts the count and each one after it refines the reading, so tap at least twice. Leave it alone for three seconds and the next press starts a fresh count. |
 | TRANSPOSE | Global semitone offset applied to all tracks. |
 | LIMITER | The master limiter that keeps the mix from clipping, chosen per song with A+LEFT/RIGHT. **CLEAN** looks 1.5 ms ahead, so loud bass and kicks stay clean; it moves both sides together, so the stereo image never shifts, and below its ceiling (−0.3 dB) it changes nothing. **CLASSIC** is the original limiter: it turns the mix down a little and adds a slight warm colour. New songs start on CLEAN; songs made before this setting existed open on CLASSIC and sound exactly as before. CLEAN's 1.5 ms is included in SETTINGS > LATENCY and in MIDI OFFSET AUTO, and exported files are lined up so they carry no extra delay. A CLEAN song can't be opened by older TrackWerk versions (they show `UPDATE TO OPEN`); switch it to CLASSIC to share it with them. |
@@ -1996,6 +2084,7 @@ All value rows are edited with **A + D-pad**. A single **A** press is reserved f
 | LATENCY | read only | The delay from a key press to the sound, at best, in milliseconds: the audio buffer the output plays through, plus 1.5 ms on a song with LIMITER CLEAN. It reads `>= 10.7 MS` when the system tells only the app's own buffer (the real delay is then a little longer), and `-` before the output has opened. The buffer size is the main lever: smaller is faster but may crackle; on Windows an ASIO driver is fastest. The cursor can stop on it for its **SELECT** help; nothing changes it here. |
 | INTERP DEF | NONE / LINEAR / CUBIC / SINC 8 / SINC 8 LP | The sample quality a **new** song starts with: its PROJECT > INTERP (see §19). CUBIC from the factory. It never changes a song you open or have saved; each song keeps its own. |
 | INTERP MAX | NONE … SINC 8 LP | The best sample quality this device plays live. A song asking for more plays at this mode, keeps its own setting, and the status line says `INTERP LIMITED TO <mode>`. Higher modes cost more CPU: lower this if the audio crackles. Exports, stems and resample always use the song's own mode, so a file sounds the same from any device. SINC 8 LP (every mode) from the factory, CUBIC on the handhelds. |
+| VOICE MODE | MONO / POLY | `MONO` (the factory setting) plays one note at a time per track, as on the M8. `POLY` lets notes overlap: [notes that ring on](#notes-that-ring-on) (NNA), and a [chord command](#chd-xy--chord) on a synth plays every note of the chord, each on a voice of its own. Every extra note costs as much CPU as one more track with that synth. Typing a chord command on such a synth in MONO asks to switch: **A** switches, **B** puts the old command back; choosing an NNA asks the same way. Samples and synths with a chord engine play whole chords in both. Exports always use POLY, so a file has the full chords on any device. |
 | BTN SOUND | ON / OFF (+ VOL) | Play a click sound on button press. The **VOL** sub-column to its right sets click volume (`00`–`FF`). |
 | BTN VIBRO | ON / OFF (+ POW) | Haptic feedback on button press (where supported). The **POW** sub-column to its right sets vibration intensity (`00`–`FF`). |
 | METRONOME | ON / OFF (+ VOL) | A click on every beat — one per four phrase steps — for as long as the song is playing, with an accent on the first beat of each bar. The **VOL** sub-column sets how loud it is (`00`–`FF`). You hear it while you work; it is never written into an exported WAV. |
@@ -2408,9 +2497,22 @@ Edit a chord on the CHORD screen and every CHD with that `X` plays the new notes
     0C    C-4 00  CHD 00  ARC 02      ← C major strummed low to high, 2 ticks apart
 ```
 
+- **On a synth** the chord plays too, exactly as designed on the CHORD screen, and it **replaces the synth's own chord**:
+  P CHORD, P STRING MACHINE, P CHIPTUNE, B WAVE PARAPHONIC, G CHORD SWARM, SID CHIP's arpeggio, the five E chord synths,
+  R SYMPATHETIC, R QUANT STRINGS and the JUNO-60 with its arpeggiator on play your notes instead of theirs, on their
+  one engine. The B TRIPLE synths drop their intervals. A plain note gets the synth's own chord back. The Studio shows
+  `ONE NOTE = CHORD. CHD REPLACES IT` on such a synth.
+- **Every other synth** plays one voice per chord note and needs SETTINGS > AUDIO > **VOICE MODE** `POLY`. In `MONO` it plays
+  the root only, and PERFORM shows `CHORDS: ROOT` with the track numbers. At most 24 extra notes ring at once (8 on
+  Android); past that the chord loses its upper notes, never the root. ARC does not strum synths with a chord engine.
+- **Mono synths** (ACID BOX, MD MINI and OPEN303) always play the root only; their pages say `CHORDS: ROOT ONLY`.
 - A chord is about as loud as a single note.
-- On a track with a scale, each note of the chord moves into the scale, so a major chord may come out
-  minor; notes that land together play once.
+- On a track with a scale, the note you typed is held to the scale and the chord on it keeps its exact
+  shape: a major chord stays major. The scale's TUNE tunes each of its notes ([section 14](#scale-tuning-and-maqam)).
+- **SMOOTH** picks the layout for you. On the command of a chord in PHRASE, hold **A** and press **UP** or
+  **DOWN** to open the effect helper, then press **B**, still holding A, with `CHD`, `CH2`, `CH3` or `CH4` highlighted. It writes the
+  `Y` whose notes move least from the nearest chord above in the phrase. It is a normal edit: undo it or change it by hand. With no
+  chord above it says `NO CHORD ABOVE` and changes nothing.
 - It belongs to its own row: the next note is a single note again. ARP and RPT on the same note
   repeat the whole chord.
 - **Strum:** put **ARC** to the right of the CHD and the notes come in one after another instead of
@@ -2419,11 +2521,12 @@ Edit a chord on the CHORD screen and every CHD with that `X` plays the new notes
   `0` plays the chord all at once. RPT strums every repeat; ARP's notes play the chord all at once.
 - An ARC belongs to the nearest CHD or ARP on its left. With an ARP there, or nothing, it sets the
   arpeggio and the chord is not strummed.
-- On a phrase row with a note. An EXTERNAL instrument sends one note-on per chord note.
+- On a phrase row with a note. An EXTERNAL instrument sends one note-on per chord note, on one
+  channel or on up to four (its CHORD CH).
 - **In a table**, CHD works in a column whose TIC is `00`, `FC` or `FE`: each note plays the chord of
   the row it reads, and the row's transpose moves the whole chord — one note in the phrase, the chords
   in the table. An ARC in a column to its right strums it — the ARC that column's playhead is on, so
-  the strums can cycle on their own. A table's chord replaces the phrase's and is not moved into a scale.
+  the strums can cycle on their own. A table's chord replaces the phrase's, and is tuned by the scale like it.
 
 ---
 
@@ -2485,6 +2588,23 @@ The row plays with a chance of `XX` out of 256 on each pass of its phrase. On th
 ```
 
 The draw depends only on the track, phrase, row and pass, not on a clock. So a render, a second play-through and the MIDI export all skip the same rows, and two `PRB 80` rows do not copy each other. `NTH` and `PRB` on one row must both agree for it to play.
+
+---
+
+### Variation: FIL, PRE, NXT, 1ST
+
+`NTH`, `PRB` and `CHA` write a part once and let it play differently each time round: `NTH 22` plays a row on every second pass, `PRB 80` about half the time, `CHA` rolls for one side of its cell. Four more conditions decide whether a row plays at all. A row whose condition fails is an empty row, as with `PRB`, and several conditions on one row must all pass.
+
+| Command | The row plays | Example |
+|---|---|---|
+| `FIL 00` | only while FILL is held; `FIL 01` never in a fill | `0E  D-4 00  FIL 00` is a snare you bring in by hand |
+| `PRE 00` | if the last conditional row on the track played; `PRE 01` if it did not | `PRB 80` on row 4, `PRE 00` on row 6: both or neither |
+| `NXT xy` | if this phrase has a note up to `x` rows before or `y` after; `00` always | `07  C-4 00  NXT 01`: a ghost note only just before a real one |
+| `1ST 00` | on the first pass only; `1ST 01` never on the first | `00  C-5 01  1ST 00`: a crash as the phrase starts |
+
+A *conditional row* is one holding `NTH`, `PRB`, `FIL`, `PRE`, `NXT` or `1ST`; at PLAY none has played yet. Passes count from PLAY. `NXT` reads the notes as written, in this phrase only, and not the one on its own row.
+
+**FILL:** while the song, a chain or a phrase plays, hold **L + START**. The status line shows `FILL`, and it ends when you let go or stop. It reaches rows that are not yet queued, up to a quarter of a second ahead. In LIVE mode L + START queues the row as before, and there is no FILL. Renders and exports always have FILL off.
 
 ---
 
@@ -2803,6 +2923,188 @@ bends are written.
 
 ---
 
+### NNA `XY` — New Note Action
+
+Acts on the notes still ringing under this one, and sets what this row's note does when the next one starts
+([Notes that ring on](#notes-that-ring-on)). Needs VOICE MODE `POLY`; in `MONO` it does nothing.
+
+| Digit | 0 | 1 | 2 | 3 | 4 |
+|---|---|---|---|---|---|
+| `X`, the tails on this track | leave | cut | release | fade | – |
+| `Y`, this row's note | as the instrument | CUT | OFF | FADE | CONT |
+
+- `NNA 10` stops every tail on the track; `NNA 04` lets this one note ring on. Any higher digit counts as 0.
+- `Y` needs a note on the row. In a table only `X` works, on the tick its row plays.
+- OFF and KIL stop only the newest note. For silence, put `NNA 10` beside them.
+
+---
+
+### TPO `XX` — Song Tempo
+
+Sets the tempo of the whole song from this row on: `XX` is the BPM in hex, so `TPO 5A` is 90 and `TPO 78`
+is 120. `TPO 00` goes back to the song's own TEMPO. The slowest is 20 BPM (`14`), the fastest 255 (`FF`).
+
+- Every track follows, until the next `TPO`, or until playback stops. Two on the same row: the
+  highest-numbered track's plays.
+- While one is in force the right bar shows its tempo with a `~` in front. The PROJECT screen's TEMPO row
+  is never changed.
+- Two `TPO` with `AUS`/`AUF` slow down or speed up in between, one tempo per row.
+- Everything on the tempo follows: grooves, repeats, tables, tempo-synced delay and MIDI clock out. Exports, stems and
+  the MIDI file play the same tempos.
+- Playing from the middle of the song starts at the song's TEMPO, not at an earlier `TPO` (the status
+  line says `TEMPO FROM SONG ROW`).
+- When SYNC IN follows another device's clock, that clock leads and `TPO` waits.
+- It works in a phrase, and does nothing in a table. `CHA` and `RND` do not act on it; `NTH` and `PRB` do.
+
+---
+
+### RNN `XY` — Random Note
+
+Plays a random note up to `Y` away from the row's own note, drawn again on every pass of the phrase.
+
+- `X` = `0`: any semitone. `RNN 05` is up to 5 semitones either way
+- `X` = `1`: only notes of the track's scale. `RNN 1C` is anywhere within an octave, in the scale
+- `X` = `2`: octaves only, `Y` counting octaves. `RNN 21` is the note, an octave under or an octave over
+
+As with `PRB`, an export plays the same notes every time. It acts before `CHA` and `RND`, and does
+nothing on a row without a note.
+
+---
+
+### RNS `XY` — Random Slice
+
+Plays a random slice from `X` to `Y` of a sliced sample: `RNS 03` is slice 0, 1, 2 or 3. Drawn on every
+pass, and used in place of an `SLI` on the same row. It reaches slices `0` to `F`.
+
+---
+
+### EUC `XY` — Euclidean Roll
+
+Spreads `X` hits as evenly as they go over `Y`+1 rows and plays the last note on each, round and round.
+
+```
+    00    C-2 00  EUC 37   ← 3 hits in 8 rows: 0, 3, 6, then 8, 11, 14 …
+```
+
+`EUC 37` is the tresillo, `EUC 57` the cinquillo, `EUC 3F` three over a whole phrase. It goes on into the
+next phrase, until a new note, an OFF, a `KIL` or `EUC 00`. While a `RPT` or an `ARP` is running, that one
+plays and the hits stay silent.
+
+---
+
+### REP `XX` — Repeat Down the Column · RTO `XX` — Where It Stops
+
+`REP` takes the command to its left and repeats it on every empty row below in `REP`'s own column, moving its
+value each time by `XX`: `81` adds 1, `90` adds 10, `7F` takes 1 away, `80` repeats it unchanged. It ends at
+the next command in that column, or at the end of the phrase.
+
+`RTO` on the same row is the value it stops at and holds. Without one it holds at `00` or at the command's
+highest value.
+
+```
+    00    C-4 00  PAN 40  REP 90  RTO 80   ← pan 40
+    01    C-4 00  ---                      ← pan 50
+    02    C-4 00  ---                      ← pan 60 … held at 80 from row 04
+```
+
+`REP` in FX1 has nothing to its left and does nothing. `NTH`, `PRB`, `AUS`, `AUF` and `REP` itself are not
+repeated.
+
+---
+
+### SPD `XX` — Track Speed
+
+This track runs at another speed: `01` half, `02` normal, `04` double. It stays until the next `SPD` or
+until playback stops. The other tracks and the tempo do not change. Any other value is read as the nearest.
+
+---
+
+### GGR `XX` — Groove, Every Track
+
+`GRV` for all tracks at once: every track uses groove `XX` from this row on. A `GRV` on the same row
+wins for its own track.
+
+---
+
+### SNG `XX` — Song Jump
+
+When this phrase ends, the song goes somewhere other than the next row: `81` skips one row, `82` two, `7F`
+plays this row again, `7E` goes back one row. `80` is the next row, as without it. Past either end of the
+song it stops at the first or last row.
+
+- All tracks jump together, at the end of the phrase that holds the `SNG`; longer phrases are cut there.
+- A blank song row goes on to the next one with something in it.
+- With `NTH` or `PRB` on its row it jumps on some passes only: `SNG 7E` with `NTH 12` plays two rows twice.
+- It works in SONG playback and in exports, not in PHRASE, CHAIN or LIVE. An export ends at a jump that
+  would go round for ever.
+
+`REP`, `SPD`, `SNG` and the other commands from `RNN` down to here work in a phrase and do nothing in a table.
+The exported MIDI file has none of them.
+
+---
+
+### VSL `XX` — Volume Slide
+
+Moves the note's volume a little on every tick: `81` to `FF` up, `7F` down to `00` down. `VSL 7C` takes 4
+away each tick, so a full note is silent after 64 ticks, a little over five rows. It goes on through the
+rows below until a new note, a `VOL`, or `VSL 80`, and stops by itself at silence and at full.
+
+In a table it moves the table's own volume, until `VSL 80` or the table's next `VOL`.
+
+---
+
+### EAT · EDC · ESU · ERL `XX` — Envelope of This Note
+
+The attack, decay, sustain and release of the instrument's volume envelope (the MOD whose DEST is VOL), for
+this note only. Attack, decay and release are in ticks, sustain is a level, as on the MODS screen.
+
+- `EAT 18` fades this note in over two rows; `ERL 30` with an `OFF` lets it ring for four
+- An instrument with no volume MOD gets an ADSR for this note, in a free MOD. With all four MODs in use
+  nothing happens
+- AHD and DRUM MODs have no sustain or release, so `ESU` and `ERL` do nothing on them
+
+---
+
+### MRT `XX` — Restart MODs · MKL `XX` — Hold MODs
+
+`MRT` starts the chosen MODs again without a new note. `MKL` holds them at zero until the next note or an
+`MRT`. Add up the MODs you want: MOD 1 is `01`, MOD 2 `02`, MOD 3 `04`, MOD 4 `08`, all four `0F`.
+
+`MKL` on a volume envelope with AMT `FF` silences the note. `MRT` leaves an envelope alone once the note is
+releasing.
+
+---
+
+### SEN `XX` — Sample End · SLP `XX` — Loop Mode
+
+For this note only, on sample instruments:
+
+- `SEN` moves the end of the sample, as the instrument's END does: `SEN 80` plays the first half
+- `SLP 00` is the instrument's own loop mode, `01` one-shot, `02` loop, `03` ping-pong
+
+---
+
+### M1A – M4A `XX` — MOD Amount
+
+Adds to the AMT of MOD 1 to 4 for this note: `90` is 16 more, `70` is 16 less, `80` is the MOD's own AMT.
+`M5A` to `M8A` are kept for MODs 5 to 8, which don't exist yet; they do nothing.
+
+`VSL` and the commands from `EAT` to here work in a phrase and in a table, and stay with the note through
+`RPT`, `ARP` and `EUC`.
+
+---
+
+### Not Added, Use This Instead
+
+Two commands other trackers have:
+
+| Theirs | Here |
+|---|---|
+| Note off after some ticks (NOF) | An `OFF` note, with `LAT XX` on the same row to delay it by ticks |
+| Sample speed (SSP) | `PIT` and `FIN`: on a sample, speed is pitch. Half speed is `PIT F4`, double is `PIT 0C` |
+
+---
+
 ### AUS `XX` — Automation Start · AUF `XX` — Automation Finish
 
 `AUS` and `AUF` are a **pair**, and together they fade a parameter smoothly from one value to another
@@ -3068,7 +3370,7 @@ moves all eight.
     04   D#4   SCG 03           ← every track plays scale 03 in the key of C
 ```
 
-From that step onward every note the track plays lands on a note of that scale — see
+From that step onward every note the track plays lands on a note of that scale and takes its tuning (TUNE) — see
 [section 14](#14-scale-screen) for what a scale is and what it leaves alone. The command takes effect
 on its own step, so a note written beside it is already in the new scale.
 
@@ -3933,7 +4235,7 @@ Open with **A** on an EQ cell.
 |---|---|---|---|
 | ARP | Arpeggio | `XY` = intervals | Persists — cancel with `ARP 00` |
 | ARC | Arpeggio Config | `XY` | High nibble=mode (0=UP 1=DN 2=PP 3=RND), low=speed |
-| CHD | Chord | `XY` | X = one of the 16 chords of bank 1 (CHORD screen), Y = inversion and layout. This row's note only. ARC right of it strums it. In a table: columns at TIC 00, FC, FE |
+| CHD | Chord | `XY` | X = one of the 16 chords of bank 1 (CHORD screen), Y = inversion and layout. This row's note only. ARC right of it strums it. In a table: columns at TIC 00, FC, FE. On a synth it replaces the synth's own chord; most synths need VOICE MODE POLY |
 | CH2, CH3, CH4 | Chord from bank 2, 3, 4 | `XY` | As CHD, from chord bank 2, 3 or 4 |
 | CHA | Chance | `XY` | X = chance of the nearest filled FX to its left (or the note), Y = to its right (0=never F=always) |
 | NTH | Nth Pass | `XY` | The row plays on pass X of every Y passes of its phrase (Y=0: on pass X only). Phrase only |
@@ -3968,6 +4270,23 @@ Open with **A** on an EQ cell.
 | TIM | Delay Time | `XX` | The delay's echo time (00–FF = 0–2 s), from any track; the repeats bend in pitch as it moves. Replaces the DELAY screen's time, **persists**, restored on stop |
 | AUS | Automation Start | `XX` = curve | Fades the automatable effect to its LEFT (00=ease-in 80=linear FF=ease-out) |
 | AUF | Automation Finish | `XX` | Destination value; a later step, may be a later phrase of the same chain |
+| TPO | Tempo | `XX` | The song's tempo from this row, for every track. Phrase only |
+| RNN | Random Note | `XY` | A random note within `Y` of this one (X: 0=semitones 1=in scale 2=octaves). Phrase only |
+| RNS | Random Slice | `XY` | A random slice from `X` to `Y`. Phrase only |
+| EUC | Euclidean Roll | `XY` | `X` hits spread over `Y`+1 rows, until a new note, OFF, KIL or `EUC 00`. Phrase only |
+| REP | Repeat Previous | `XX` signed | Repeats the FX on its left on the rows below, changed by `XX` each row (80=same). Phrase only |
+| RTO | Repeat Limit | `XX` | The value REP stops at. Phrase only |
+| SPD | Track Speed | `0X` | 01=half 02=normal 04=double, **persists**, resets on stop. Phrase only |
+| GGR | Groove, Every Track | `XX` | GRV for all tracks. Phrase only |
+| SNG | Song Jump | `XX` signed | At the phrase's end the song skips or goes back rows (80=next row). SONG and exports only |
+| VSL | Volume Slide | `XX` signed | Volume change per tick (80=stop), until a new note or VOL |
+| EAT, EDC, ERL | Attack, Decay, Release | `XX` ticks | The volume envelope's, for this note |
+| ESU | Sustain | `XX` | The volume envelope's level, for this note |
+| MRT | Restart MODs | mask | MOD 1=01 2=02 3=04 4=08, added up |
+| MKL | Hold MODs | mask | The same MODs at zero until the next note or MRT |
+| SEN | Sample End | `XX` | This note's sample end (80=half) |
+| SLP | Loop Mode | `0X` | This note's: 00=instrument 01=one-shot 02=loop 03=ping-pong |
+| M1A–M4A | MOD Amount | `XX` signed | Added to that MOD's AMT for this note (80=no change); M5A–M8A do nothing yet |
 | CUT | Filter Cutoff | `XX` | This note's filter cutoff (20 Hz–20 kHz, log). Needs a FILTER TYPE on the instrument |
 | RES | Filter Resonance | `XX` | This note's filter resonance. Needs a FILTER TYPE on the instrument |
 | LPF | Low-Pass On | `XX` | Switches a low-pass on for this note at cutoff `XX` |
@@ -3978,7 +4297,7 @@ Open with **A** on an EQ cell.
 | FIN | Fine Tune | `XX` | `80` in tune, a semitone either way; retunes a note already playing |
 | TSX | Transpose Multiplier | `XX` | How far TSP moves this note: `01` normal, `00` not at all, `FF` the other way. Phrase only |
 | INS | Instrument | `XX` | This note plays instrument `XX` (00–7F); randomize it with RND or RNL. On a table row it hands the note on to that instrument and its table |
-| SCA | Track Scale | `XY` | Puts this track on scale `Y` in key `X` (`0`=C … `B`=B); resets on stop |
+| SCA | Track Scale | `XY` | Puts this track on scale `Y`, its tuning too, in key `X` (`0`=C … `B`=B); resets on stop |
 | SCG | Global Scale | `XY` | The same for all eight tracks |
 | MPG | MIDI Program | `XX` | Program change (00–7F) on an EXTERNAL instrument's channel |
 | MPB | MIDI Bend | `XX` | Pitch bend position (00=down 80=centre FF=up); EXTERNAL only, centred on stop |
@@ -4038,15 +4357,21 @@ Studio is where sounds are made and shaped: synths, effects, the master stage, P
   names the next page of large settings.
 - **Advanced** (**A** on `ADVANCED >`): one tab for each group of the synth's settings, with their waves and curves above.
   The other Studio sections are out of reach until you go back.
-- An FM synth's operators are one tab, **OPS**: choose one, and its settings fill the page in its colour.
+- An FM synth's operators are one tab, **OPS**: choose one, and its settings fill the page in its colour. **A** on an
+  operator's name turns it off and on. The lines between the names show which operator changes the sound of which.
+- **DX7, YM2612, YM2151, OPL3 and OPLL** show the whole voice: **VOICE** (algorithm, feedback, pitch envelope), **OPS** and
+  **LFO**, where the chip has them. **D500 and PICO D5** show the whole patch: **PATCH**, **TONE** and **LFO** (Upper or
+  Lower tone), and **WAVE**, **FILTER**, **FILTER ENV** and **AMP** for each of the four partials. A change starts from the
+  chosen voice, belongs to this instrument and is saved with the song; another voice or preset clears it.
 
 | Key | Simple | Advanced |
 |---|---|---|
 | D-pad | Move to any setting, name or button | The same |
+| A on an operator's or partial's name | - | Turn it off or on |
 | A + LEFT/RIGHT, A + UP/DOWN | Small steps, large steps | The same |
 | A + B | The sound's own value back | The same |
 | R + LEFT/RIGHT | Next page | Next tab |
-| B + LEFT/RIGHT | Next Studio section | Next operator, on the same setting |
+| B + LEFT/RIGHT | Next Studio section | Next operator, partial or tone, on the same setting |
 | B | Back to the tracker | Back to Simple, where you were |
 | Hold L | Hear the sound | The same |
 
@@ -4067,7 +4392,7 @@ RECENT holds the last 24 sounds used.
 
 **FM SYSEX (retired).** The DX7 below has taken its place. A song or instrument preset that uses FM SYSEX opens with the DX7, playing the same voice (built-in, from a `.syx` file, or changed by the operator knobs), with Brightness, Envelope and Velocity kept. Output tone and Drive aren't carried over, and the DX7 sounds a little different and quieter, so check the instrument's VOLUME. FM SYSEX is listed only in a build without the DX7, where it works as follows. It plays DX7-format voices. The **Bank** row offers three built-in banks, then each `.syx` file in the `SysEx/` folder. **Voice** picks one of the bank's 32 voices. The song keeps a copy of the chosen voice, so it plays the same even without the bank file. Brightness and Envelope sound as stored at their centre; Velocity is the key strength the voice responds to. Only DX7 voice banks are read: other SysEx dumps are skipped. Its operator controls change the voice as the DX7's front panel does: **Algorithm** (1 to 32, which operators modulate which), **Feedback** (0 to 7), each operator's **Op level** (0 to 99) and the **Op 1** to **Op 6** switches, which silence an operator. At **Patch** (the start) each plays the voice's own value, so a voice sounds as stored until you turn one. Picking another voice or preset puts them all back to **Patch**, so it plays as stored; the voice itself is never changed. The synth's picture draws the algorithm playing now: the carriers on the bottom row, each modulator above the operator it modulates, the feedback loop, and each operator as bright as its level.
 
-**DX7 (Vintage Chips).** The DX7's own FM engine: msfa, the engine Dexed grew from, with the DX7's envelopes, keyboard scaling, pitch envelope and LFO. It takes FM SYSEX's place. The **Bank** row offers the DX7's eight factory banks, ROM1A to ROM4B, then the `.syx` files of the `SysEx/` folder; **Voice** picks one of the bank's 32 voices. A factory voice is built into the app; a voice from a file is copied into the song, as with FM SYSEX. The named sounds are all 256 factory voices, sixteen favourites first. **Brightness** turns the modulators up or down (up to about 12 dB), **Envelope** makes every envelope of the voice up to 16 times faster or slower, both as stored at their centre; **Velocity** is the key strength the voice answers (about 80 % is the DX7's neutral). The voice, the macros and the bank are read when a note starts, so a change is heard from the next note. The voice's envelopes hold their sustain for the whole note; the instrument's envelope shapes the release. The operators themselves (algorithm, frequencies, levels, envelopes) can't be edited yet: that comes with the Advanced Synth Studio.
+**DX7 (Vintage Chips).** The DX7's own FM engine: msfa, the engine Dexed grew from, with the DX7's envelopes, keyboard scaling, pitch envelope and LFO. It takes FM SYSEX's place. The **Bank** row offers the DX7's eight factory banks, ROM1A to ROM4B, then the `.syx` files of the `SysEx/` folder; **Voice** picks one of the bank's 32 voices. A factory voice is built into the app; a voice from a file is copied into the song, as with FM SYSEX. The named sounds are all 256 factory voices, sixteen favourites first. **Brightness** turns the modulators up or down (up to about 12 dB), **Envelope** makes every envelope of the voice up to 16 times faster or slower, both as stored at their centre; **Velocity** is the key strength the voice answers (about 80 % is the DX7's neutral). The voice, the macros and the bank are read when a note starts, so a change is heard from the next note. The voice's envelopes hold their sustain for the whole note; the instrument's envelope shapes the release. The operators themselves (algorithm, frequencies, levels, envelopes) are on the Studio's **ADVANCED** view.
 
 **PICO D5 and PICO M1 (your own ROMs).** Copies of the Roland D-50 and the Korg M1 that play only from your own ROM dumps, put in the `ROMS/D5/` and `ROMS/M1/` folders of TrackWerk's data folder. The Synth Lab's **LOAD ROMS** fills them on a PC; on a phone or handheld, copy the two folders over. TrackWerk reads them when it starts. Without them the synth is silent and SELECT's help says **NEEDS YOUR ROM FILES**. The first import installs what the synth needs to run; later imports only add to it, so the synth keeps working. Each SysEx dump is a **Bank**: A is the factory one (`PND50-00.syx` for the D-50, `M1preld.syx` for the M1), then B, C… up to P, in the order you added them. The M1 takes ALL DATA dumps and dumps of its 100 programs alone, which use bank A's drum kits; the D-50 takes full banks and single patches. A new dump plays at once, without a restart; banks are never replaced or removed. **Patch** (D5, 64 per bank) and **Program** (M1, 100 per bank) show the number and the name as the hardware's display does: `11 Fantasia`, `00 Universe`. A song keeps its bank and sound; if that bank isn't loaded, it plays bank A. A **D-50 memory card** (M-256D, PN-D50) works too: give LOAD ROMS its raw 32 KB image, under any name, and its 64 patches become a bank. Patches that use reverb types 17 to 32 play the card's own reverbs. D-50 cards never held samples: every wave is in the D-50's own ROMs. A damaged or cut-short image is refused, and the ROMs list names it.
 

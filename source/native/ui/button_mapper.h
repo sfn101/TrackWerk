@@ -56,6 +56,8 @@ struct MapperState {
 // clears every pick); a dispatcher without `on_b_held` gets a plain B.
 template <class D> auto call_b_held(D& d, int) -> decltype(d.on_b_held(), bool()) { return d.on_b_held(); }
 template <class D> bool call_b_held(D&, long) { return false; }
+template <class D> auto call_fill_release(D& d, int) -> decltype(d.on_fill_release()) { d.on_fill_release(); }
+template <class D> void call_fill_release(D&, long) {}
 constexpr uint64_t B_HOLD_MS = 500;
 
 template <class Dispatcher>
@@ -74,6 +76,12 @@ void handle_button(const ButtonEvent& e, Dispatcher& d, MapperState& ms, uint64_
     } else if (e.action == ButtonAction::PRESSED && e.button != Button::SELECT) {
         ms.phraseFirstArrow = Button::COUNT;
     }
+
+    // FILL ends with START or L; a press of R (a screen change) ends it too, in case one was missed. Above the early
+    // returns, so a release cancelled by losing focus counts too.
+    if (e.action != ButtonAction::PRESSED ? e.button == Button::START || e.button == Button::L_SHIFT
+                                          : e.button == Button::R_SHIFT)
+        call_fill_release(d, 0);
 
     // Help owns a press until its physical release, even if a different button closes it first.
     if (d.help_full_open() || ms.owns_help_key(e.button)) {

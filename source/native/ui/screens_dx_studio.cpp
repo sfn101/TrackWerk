@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "studio/big_synth.h"
 #include "studio/folder_synth.h"
 #include "studio/synth.h"
 #include "studio/synth_controls.h"
@@ -111,10 +112,81 @@ DxPlot instrument_envelope(const AppState& s) {
     return envelope_plot("Envelope", at(0), 0.f, at(1), at(2), at(3));
 }
 
+// A big synth's curves: the envelopes, the filter and the key scaling of the part on show, found by the names of its settings.
+void big_plots(const AppState& s, const StudioLayout& at, std::vector<DxPlot>& out) {
+    const auto find = [&](const std::string& name) -> const StudioSheet::Setting* {
+        for (const auto& it : at.sheet.settings)
+            if (it.tab == at.tab && it.page >= 1 && (it.part < 0 || it.part == at.part) && it.label == name) return &it;
+        return nullptr;
+    };
+    const auto lv = [&](const StudioSheet::Setting* it, float none = 0.f) { return it ? level_of(s, *it) : none; };
+    const auto text = [&](const StudioSheet::Setting* it) { return studio_synth_control_value(s, it->row - 3, it->page); };
+    const auto& parts = at.sheet.parts[size_t(at.tab)];
+    const std::string of = parts.empty() ? "" : parts[size_t(at.part)].name + " ", tab = at.sheet.tabs[size_t(at.tab)];
+    // Every stage takes from a sliver to its full share of the width, then the last level is held until the key goes up.
+    const auto stages = [&](const std::string& name, std::vector<std::pair<float, float>> to, float start, float end, float last) {
+        DxPlot p;
+        p.name = name;
+        p.stops = {{0.f, start}};
+        const float share = .72f / float(to.size());
+        for (const auto& stage : to) p.stops.push_back({p.stops.back().first + share * (.06f + .94f * stage.first), stage.second});
+        p.stops.push_back({p.stops.back().first + .1f, p.stops.back().second});
+        p.stops.push_back({p.stops.back().first + .16f * (.06f + .94f * last), end});
+        p.line = p.stops;
+        out.push_back(p);
+    };
+    // Yamaha's four rates and levels: a high rate is a short stage, and level 4 is where it starts and ends.
+    for (const std::string own : {"", "Pitch "}) {
+        const std::string rate = own.empty() ? "Rate " : "Pitch rate ", level = own.empty() ? "Level " : "Pitch level ";
+        if (!find(rate + "1") || !find(level + "4")) continue;
+        const auto r = [&](int i) { return 1.f - lv(find(rate + std::to_string(i))); };
+        const auto l = [&](int i) { return lv(find(level + std::to_string(i))); };
+        stages(own.empty() ? of + "envelope" : "Pitch envelope", {{r(1), l(1)}, {r(2), l(2)}, {r(3), l(3)}}, l(4), l(4), r(4));
+    }
+    if (const auto* point = find("Break")) {   // both sides of the break point: up or down, straight or bent
+        const auto side = [&](const char* depth, const char* curve, float x) {
+            const auto* c = find(curve);
+            const std::string kind = c ? text(c) : "";
+            const bool bent = kind.find("xp") != std::string::npos || kind.find("XP") != std::string::npos;
+            return (kind.find('+') != std::string::npos ? 1.f : -1.f) * lv(find(depth)) * .46f * (bent ? x * x : x);
+        };
+        DxPlot p;
+        p.name = of + "over the keys";
+        p.middle = true;
+        const float mid = std::clamp(lv(point), .02f, .98f);
+        for (int i = 0; i <= 64; ++i) {
+            const float x = float(i) / 64.f;
+            p.line.push_back({x, .5f + (x < mid ? side("Left", "Left curve", (mid - x) / mid) : side("Right", "Right curve", (x - mid) / (1.f - mid)))});
+        }
+        p.stops = {{mid, .5f}};
+        out.push_back(p);
+    }
+    // Roland's times and levels.
+    for (const std::string own : {"", "P-env "}) {
+        const std::string time = own.empty() ? "Time " : "P-env time ", level = own.empty() ? "Level " : "P-env level ", rest = own.empty() ? "" : "P-env ";
+        if (!find(time + "1") || !find(level + "1")) continue;
+        std::vector<std::pair<float, float>> to;
+        const int levels = own.empty() ? 3 : 2;
+        for (int i = 1; i <= levels; ++i) to.push_back({lv(find(time + std::to_string(i))), lv(find(level + std::to_string(i)))});
+        to.push_back({lv(find(time + std::to_string(levels + 1))), lv(find(rest + (rest.empty() ? "Sustain" : "sustain")))});
+        const auto* start = find("P-env level 0");
+        const auto* end = find(rest + (rest.empty() ? "End" : "end"));
+        stages(of + (own.empty() ? tab == "Amp" ? "amp envelope" : "filter envelope" : "pitch envelope"), to,
+               own.empty() ? 0.f : lv(start, .5f), lv(end, own.empty() ? 0.f : .5f), lv(find(time + std::to_string(levels + 2)), .3f));
+    }
+    if (const auto* cut = find("Cutoff")) out.push_back(filter_plot(of + "filter", 0, level_of(s, *cut), lv(find("Resonance"))));
+    if (const auto* wave = find("Wave")) out.push_back(wave_plot(of + "wave", visuals::wave_from_name(text(wave)), tab == "LFO" ? 3 : 2));
+    if (tab == "LFO")
+        for (const char* name : {"LFO 1 wave", "LFO 2 wave"})
+            if (const auto* wave = find(name)) out.push_back(wave_plot(of + std::string(name).substr(0, 5), visuals::wave_from_name(text(wave)), 3));
+}
+
 // The curves of the settings on show: at most two, the output filling up.
 std::vector<DxPlot> plots_of(const AppState& s, const StudioLayout& at) {
     using studio::ControlRole;
     std::vector<DxPlot> out;
+    if (studio::big_synth(s.studioModel) && at.tab > 0) big_plots(s, at, out);
+    const bool big = !out.empty();
     const int first = studio_synth_page_count(s) - 4;   // FILTER, AMP, ENV, XY PAD
     const StudioSheet::Setting* env[5] = {};
     const StudioSheet::Setting *cut = nullptr, *res = nullptr, *type = nullptr;
@@ -124,7 +196,7 @@ std::vector<DxPlot> plots_of(const AppState& s, const StudioLayout& at) {
         const StudioSheet::Setting& it = at.sheet.settings[size_t(spot.setting)];
         if (it.page == first) { out.push_back(instrument_filter(s)); break; }
         if (it.page == first + 1 || it.page == first + 2) { out.push_back(instrument_envelope(s)); break; }
-        if (it.page < 1 || it.page > first) continue;
+        if (it.page < 1 || it.page > first || big) continue;
         const auto role = studio::synth_control(s.studioModel, (it.page - 1) * 3 + it.row - 3).role;
         if (role >= ControlRole::ENV_ATTACK && role <= ControlRole::ENV_RELEASE) {
             auto& slot = env[int(role) - int(ControlRole::ENV_ATTACK)];
@@ -151,7 +223,13 @@ std::vector<DxPlot> plots_of(const AppState& s, const StudioLayout& at) {
 void draw_pad(Canvas& c, const AppState& s, const DxLook& l, const Rect& r, int track) {
     if (studio_synth_frog_model(s)) return visuals::frog(c, s, r.x, r.y, r.w, r.h);
     // The 8 px margin is the touch pad's (studio_touch_canvas).
-    const int x = r.x + 8 + std::clamp(s.studioHarmonics, 0, 255) * (r.w - 17) / 255, y = r.y + r.h - 9 - std::clamp(s.studioTimbre, 0, 255) * (r.h - 17) / 255;
+    theme_parts(l.kind).pad(c, l, r, r.x + 8 + std::clamp(s.studioHarmonics, 0, 255) * (r.w - 17) / 255,
+                            r.y + r.h - 9 - std::clamp(s.studioTimbre, 0, 255) * (r.h - 17) / 255, track);
+}
+
+}  // namespace
+
+void ThemeParts::pad(Canvas& c, const DxLook& l, const Rect& r, int x, int y, int track) const {
     for (int i = 1; i < 4; ++i) {
         c.fill_rect(r.x + 8 + i * (r.w - 16) / 4, r.y + 8, 1, r.h - 16, l.pal.panel);
         c.fill_rect(r.x + 8, r.y + 8 + i * (r.h - 16) / 4, r.w - 16, 1, l.pal.panel);
@@ -161,8 +239,6 @@ void draw_pad(Canvas& c, const AppState& s, const DxLook& l, const Rect& r, int 
     c.fill_rect(x, r.y + 8, 1, r.h - 16, l.track(track));
     c.fill_rect(x - 3, y - 3, 7, 7, ground_ink(l.pal));
 }
-
-}  // namespace
 
 // A value without what its slider already says: "27%", and "9" for "9 ticks".
 static std::string brief(std::string v) {
@@ -186,14 +262,21 @@ bool draw_studio_dx(Canvas& c, const AppState& s) {
     const std::string model = studio_model_text(s), preset = studio_preset_text(s);
     SidebarInfo info = sidebar_info(s, -1);
     info.subtitle = model;
-    if (advanced && at.tab == sheet.partTab && at.part < int(sheet.parts.size())) info.subtitle += (!model.empty() && model.back() == '+' ? " " : "  ") + sheet.parts[size_t(at.part)].name;
-    if (advanced) info.page = std::to_string(at.tab + 1) + "/" + std::to_string(sheet.tabs.size());
-    p.frame_full(c, l, "STUDIO " + hex2(s.currentInstrument), s.settings.navSongRelative ? track : -1, info);
+    const std::vector<StudioSheet::Part>& ownParts = sheet.parts[size_t(at.tab)];
+    const bool ofPart = advanced && at.part < int(ownParts.size());
+    if (ofPart) info.subtitle += (!model.empty() && model.back() == '+' ? " " : "  ") + ownParts[size_t(at.part)].name;
+    if (advanced) info.page = std::to_string(at.tab + 1) + " / " + std::to_string(sheet.tabs.size());
+    // What the Studio has to say, or the keys.
+    const char* missing = studio::folder_missing(s.studioModel);   // a data or ROM synth without its file
+    const std::string line = !s.studioMessage.empty() ? s.studioMessage : missing ? missing : "";
+    const std::string keys = !advanced ? "R PAGE  B STUDIO TAB  L HEAR" : ofPart ? ownParts[size_t(at.part)].onControl >= 0 && s.studioRow == kStudioPartsRow ? "A ON/OFF  B PART  L HEAR  B BACK" : "R TAB  B PART  L HEAR  B BACK" : "R TAB  L HEAR  B BACK";
+    const char* chord = synth_chord_note(studio_synth_code(s), s.studioDraft.studioSynthParams);
+    info.hints = !line.empty() ? line : chord && p.own_parts() ? std::string(chord) + "  " + keys : keys;
+    p.studio_frame(c, l, "STUDIO " + hex2(s.currentInstrument), s.settings.navSongRelative ? track : -1, info, at, advanced);
 
     // Settings of a part are in the part's colour.
-    const bool ofPart = advanced && at.tab == sheet.partTab && at.part < int(sheet.parts.size());
     DxLook inPart = l;
-    if (ofPart) inPart.pal.track[0] = part_ink(l, at.part, int(sheet.parts.size()));
+    if (ofPart) inPart.pal.track[0] = part_ink(l, at.part, int(ownParts.size()));
 
     const int extra = studio_synth_page_count(s) - 5;
     for (size_t i = 0; i < at.spots.size(); ++i) {
@@ -211,14 +294,15 @@ bool draw_studio_dx(Canvas& c, const AppState& s) {
             if (spot.kind == StudioSpotKind::MACRO) p.macro(c, look, label, value, r, level, here, ink);
             else if (spot.kind == StudioSpotKind::CONTROL) p.control(c, look, label, value, r.x, r.y, r.w, level, here, ink);
             else {
-                const bool toggle = page >= 1 && page <= extra && studio::synth_control_kind(s.studioModel, (page - 1) * 3 + k) == studio::ControlKind::SWITCH;
+                const int own = studio_synth_big_control(s, k, page);
+                const bool toggle = own >= 0 ? value == "On" || value == "Off" : page >= 1 && page <= extra && studio::synth_control_kind(s.studioModel, (page - 1) * 3 + k) == studio::ControlKind::SWITCH;
                 p.knob(c, look, label, value, r, level, toggle ? level >= .5f : -1, here, ink);
             }
         } else if (spot.kind == StudioSpotKind::TABS) {
             if (spot.row == kStudioPartsRow && advanced) {
                 std::vector<DxPart> parts;
-                for (size_t n = 0; n < sheet.parts.size(); ++n)
-                    parts.push_back({sheet.parts[n].name, sheet.parts[n].on, sheet.parts[n].feeds, part_ink(l, int(n), int(sheet.parts.size()))});
+                for (size_t n = 0; n < ownParts.size(); ++n)
+                    parts.push_back({ownParts[n].name, ownParts[n].on, ownParts[n].feeds, part_ink(l, int(n), int(ownParts.size())), ownParts[n].pair});
                 p.part_row(c, l, parts, at.part, at.parts, here);
             } else if (spot.row == kStudioPartsRow) p.tabs(c, l, {"Filter", "Amp", "XY pad"}, at.low, r.x, r.y, r.w, here, tint);
             else if (advanced) p.tabs(c, l, sheet.tabs, at.tab, r.x, r.y, r.w, here, tint);
@@ -242,10 +326,14 @@ bool draw_studio_dx(Canvas& c, const AppState& s) {
 
     Rect pad;
     if (studio_pad_rect(s, pad)) draw_pad(c, s, l, pad, tint);
-    else if (!advanced) p.plot(c, l, at.low == 0 ? instrument_filter(s) : instrument_envelope(s), at.plot, tint);
+    else if (!advanced) {
+        DxPlot shape = at.low == 0 ? instrument_filter(s) : instrument_envelope(s);
+        shape.name.clear();   // the tab above says it
+        p.plot(c, l, shape, at.plot, tint);
+    }
     else if (at.plot.h > 0) {
         const auto plots = plots_of(s, at);
-        const int gap = l.px(20), n = int(plots.size()), w = (at.plot.w + gap) / n - gap;
+        const int gap = at.plotGap ? at.plotGap : l.lit ? 10 : l.px(20), n = int(plots.size()), w = (at.plot.w + gap) / n - gap;
         for (int i = 0; i < n; ++i) p.plot(c, ofPart ? inPart : l, plots[size_t(i)], {at.plot.x + i * (w + gap), at.plot.y, w, at.plot.h}, ofPart ? 0 : tint);
     }
 
@@ -253,7 +341,7 @@ bool draw_studio_dx(Canvas& c, const AppState& s) {
         const StudioSheet names = studio_sheet(s);
         const auto group = [&](int page) {   // of its first setting
             for (const auto& it : names.settings)
-                if (it.page == page) return it.part >= 0 ? names.parts[size_t(it.part)].name : names.tabs[size_t(it.tab)];
+                if (it.page == page) return it.part >= 0 ? names.parts[size_t(it.tab)][size_t(it.part)].name : names.tabs[size_t(it.tab)];
             return std::string("Macros");
         };
         const auto name = [&](int page) {   // "Oscillators", then "Oscillators 2"
@@ -266,18 +354,22 @@ bool draw_studio_dx(Canvas& c, const AppState& s) {
         const int right = extra > 0 ? p.next_tab(c, l, name((at.top + 1) % (extra + 1)), h.x + h.w, h.y, tint) - l.px(12) : h.x + h.w;
         p.section(c, l, name(at.top), h.x, h.y + l.px(5), right - h.x, tint);
         const Rect& last = at.spots.back().r;
-        const int x = last.x + last.w + l.px(16), end = DESIGN_W - l.px(24), y = last.y + l.px(6);
+        const int x = at.out.w ? at.out.x : last.x + last.w + l.px(16), end = at.out.w ? at.out.x + at.out.w : DESIGN_W - (l.lit ? 18 : l.px(24)), y = last.y + l.px(6);
         if (end - x > l.px(70)) {
             const int bar = x + p.text(c, l, "Out", x, y, l.label_ink(), 12) + l.px(10);
-            p.value_bar(c, l, bar, y + l.px(4), end - bar, std::clamp(std::max(s.masterPeaks[0], s.masterPeaks[1]), 0.f, 1.f), tint);
+            const float peak = std::clamp(std::max(s.masterPeaks[0], s.masterPeaks[1]), 0.f, 1.f);
+            if (p.own_parts()) p.meter(c, l, bar, y + 1, end - bar, 10, peak, tint);
+            else p.value_bar(c, l, bar, y + l.px(4), end - bar, peak, tint);
         }
     }
 
-    // One line at the foot: what the Studio has to say, or the keys.
-    const char* missing = studio::folder_missing(s.studioModel);   // a data or ROM synth without its file
-    std::string line = !s.studioMessage.empty() ? s.studioMessage : missing ? missing : "";
+    if (p.own_parts()) return true;
+    // Under the macros, or over the foot line: no line of either page has the room beside its own words.
+    if (chord) p.text(c, l, chord, l.px(24), l.px(advanced ? 445 : 252), l.label_ink(), 12);
+
+    // One line at the foot.
     const int y = l.px(460), room = DESIGN_W - l.px(48);
-    if (line.empty()) p.key_hints(c, l, !advanced ? "R PAGE  B STUDIO TAB  L HEAR" : ofPart ? "R TAB  B PART  L HEAR  B BACK" : "R TAB  L HEAR  B BACK", l.px(24), y);
+    if (line.empty()) p.key_hints(c, l, keys, l.px(24), y);
     else {
         const auto lines = dx_wrap(p, l, line, room);   // at most two in what the Studio says
         for (size_t i = 0; i < lines.size() && i < 2; ++i)

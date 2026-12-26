@@ -54,7 +54,7 @@ void no_link_exports(const fs::path& root, bool simulate) {
     noHardLinks = simulate;
     const auto mix = pt::ui::render_mix(s.host, s.fs, s.state, {}, {});
     const int mixErrno = observedLinkErrno;
-    assert(mix.ok && mix.message == "EXPORTED!" && songcore::is_wav_file((renders / "Filesystem_0001.wav").string()));
+    assert(mix.ok && mix.message.rfind("EXPORTED", 0) == 0 && songcore::is_wav_file((renders / "Filesystem_0001.wav").string()));
     std::string out;
     const auto automatic = pt::ui::render_resample(s.host, s.fs, 0, 0, {0}, "", out, {});
     assert(automatic.ok && out == (resampled / "Resample_0001.wav").string() && songcore::is_wav_file(out));

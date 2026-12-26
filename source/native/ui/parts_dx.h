@@ -27,6 +27,9 @@ Dx dx_begin(Canvas& c, const AppState& s);
 // The top line of a full-width screen: tempo, play mark, small text after the title. Safe without a project.
 SidebarInfo top_line(const AppState& s, const std::string& subtitle);
 
+// Adds the track names and the current track's steps to `si` (its currentTrack is set).
+void dx_live(const AppState& s, SidebarInfo& si);
+
 // `s` as it is, or its start and ".." when it is wider than `w`; `head` keeps the end instead.
 std::string dx_fit(const Dx& d, const std::string& s, int w, int size = 12, bool head = false);
 // `s` broken between words into lines no wider than `w`.

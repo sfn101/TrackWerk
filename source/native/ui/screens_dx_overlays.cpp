@@ -19,8 +19,9 @@ namespace {
 
 // A line of a picker: the cursor's is filled.
 void line(const Dx& d, const std::string& s, int x, int y, int w, int h, bool cursor, bool quiet, int align) {
-    if (cursor) d.c.fill_rect(x, y, w, h, d.l.track(0));
-    dx_label(d, s, x + 6, y, w - 12, h, cursor ? d.l.ink_on(d.l.track(0)) : quiet ? d.l.pal.label : d.l.pal.text, align);
+    const Argb fill = d.p.bar_fill(d.l, d.l.track(0));
+    if (cursor) d.p.box(d.c, d.l, x, y, w, h, fill);
+    dx_label(d, s, x + 6, y, w - 12, h, cursor ? d.l.ink_on(fill) : quiet ? d.l.pal.label : d.l.pal.text, align);
 }
 
 // A card whose top stays where the tallest group puts it, so the text does not move from group to group.
@@ -42,7 +43,7 @@ void draw_fx(const Dx& d, const FxHelperState& s) {
     const FxGroup* group = s.open_group();
     if (!s.isOpen || !group) return;
     int step = 0;
-    const Rect r = stack_card(d, 600, 80, s.layout.count() + group->rows(), s.layout.total_rows(), step, "EFFECT");
+    const Rect r = stack_card(d, 600, 80, s.layout.count() + group->rows(), s.layout.total_rows(), step, fx_helper_title(s));
     const std::vector<std::string>& about = fx_description_lines(s);
     for (int i = 0; i < 4 && i < static_cast<int>(about.size()); ++i)
         d.text(dx_fit(d, about[static_cast<size_t>(i)], r.w), r.x, r.y + i * 18, i ? d.l.pal.label : d.l.pal.text);
@@ -55,6 +56,12 @@ void draw_fx(const Dx& d, const FxHelperState& s) {
         if (g != s.group) continue;
         for (int i = 0; i < in.size(); ++i) {
             const int row = i / FX_GRID_COLS, col = i % FX_GRID_COLS, code = in.codes[static_cast<size_t>(i)];
+            if (d.l.kind == ThemeKind::DESKTOP) {   // the codes stand as they do in the phrase
+                const bool cur = s.cursorRow == row && s.cursorCol == col;
+                d.p.cell(d.c, d.l, songcore::effect_name(code), r.x + col * cw, y + row * step, cw - 4, step - 2,
+                         cur ? CellState::CURSOR : code == songcore::FX_NONE ? CellState::EMPTY : CellState::NORMAL, 0);
+                continue;
+            }
             line(d, songcore::effect_name(code), r.x + col * cw, y + row * step, cw - 4, step - 2,
                  s.cursorRow == row && s.cursorCol == col, code == songcore::FX_NONE, 1);
         }
@@ -138,7 +145,9 @@ void draw_help_panel_dx(Canvas& c, const AppState& s, HelpTopic topic) {
         }
         if (!at.empty()) put();
     };
-    add(about, d.l.pal.label);
+    std::string lead = about;
+    if (const size_t at = lead.find_first_not_of(' '); d.l.kind == ThemeKind::DESKTOP && at != std::string::npos && lead[at] >= 'a' && lead[at] <= 'z') lead[at] -= 32;
+    add(lead.c_str(), d.l.pal.label);
     for (const char* text : actions) add(text, d.l.pal.text);
     const Rect r = dx_card(d, w, 58 + high + 30, std::string(entry.line1, titleLength));
     int y = r.y;
@@ -152,7 +161,8 @@ void draw_help_strip_dx(Canvas& c, const AppState& s) {
     const FirstBeat& fb = s.firstBeat;
     const bool going = fb.active && fb.step != FirstBeatStep::DONE;
     c.reset_clip();
-    c.fill_rect(0, y, DESIGN_W, h, d.l.pal.panel);
+    if (d.l.kind == ThemeKind::DESKTOP) d.p.box(c, d.l, 0, y, DESIGN_W, h, d.l.pal.panel);
+    else c.fill_rect(0, y, DESIGN_W, h, d.l.pal.panel);
     const std::string start = !fb.active ? "START LEARN THE BASICS STEP BY STEP" : going ? "START END   L STEP BACK" : "START CLOSE THE CARD";
     d.text("FIRST BEAT", 24, y + 8, d.l.pal.text);
     d.text(start, 24 + d.width("FIRST BEAT") + 24, y + 8, d.l.pal.label);

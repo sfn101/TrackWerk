@@ -2,6 +2,7 @@
 // Per-voice writes shared by the table walk (engine-tables.cpp) and the block's queue drain
 // (engine-mix.cpp). Private to the engine: one overload per voice type, resolved at compile time.
 #include "audio-engine.h"
+#include "mods/primitives/lfo-oscillator.h"
 #include "songcore/chords.h"
 
 // A table row's OFFSET. A SoundFont voice has no sample position.
@@ -13,15 +14,40 @@ static inline void tableOffset(Voice& v, uint8_t fxValue) {
 }
 static inline void tableOffset(SoundfontVoice&, uint8_t) {}
 
-// A table row's CHD: the note becomes that chord — `semis` from the note, unsnapped (a table has no
-// scale), `wait` frames before each sounds. It replaces a phrase chord. ⚠️ Only before the note sounds:
+// A table row's CHD: the note becomes that chord — `semis` from the note, tuned by the
+// note's scale, `wait` frames before each sounds. It replaces a phrase chord. ⚠️ Only before the note sounds:
 // a chord swapped under a sounding note would click. False when it came too late.
-static inline bool tableChord(Voice& v, const int* semis, int n, const int* wait) {
+inline bool AudioEngine::startChord(Voice& v, const int* semis, int n, const int* wait) {
     if (!v.fadeIn.moving() || v.fadeIn.value() != 0.0f) return false;   // the fade-in has taken a sample
-    v.setChord(semis, n, wait);
+    studio::Synth& synth = studioVoices[&v - voices];
+    v.synthChord = Voice::SynthChord::None;
+    v.chordCut   = false;
+    v.chordExtra = 0;
+    if (n <= 0 || !synth.active()) {
+        v.setChord(semis, n, wait);
+        return true;
+    }
+    static constexpr int kTogether[1 + Voice::CHORD_EXTRA] = {};
+    const studio::ChordWay way = studio::synth_chord_way(synth.code(), liveStudioParams(v.instrId));
+    if (way == studio::ChordWay::Engine) {   // one engine has no strum
+        v.setChord(semis, n, kTogether);
+        v.synthChord = Voice::SynthChord::Engine;
+        return true;
+    }
+    if (way == studio::ChordWay::Voices && poly()) {
+        while (extraVoicesInUse() + n - 1 > MAX_CHORD_SYNTHS && dropQuietestTail(0)) {}
+        const int extra = std::min({n - 1, (int)Voice::CHORD_EXTRA, std::max(0, MAX_CHORD_SYNTHS - extraVoicesInUse())});
+        v.setChord(semis, 1 + claimChordSynths(v, extra), wait);
+        v.synthChord = Voice::SynthChord::Voices;
+        for (int k = 0; k < v.chordExtra; ++k) chordSynth(v, k).start_like(synth);
+        return true;
+    }
+    v.setChord(semis, 0, kTogether);   // the note itself, as without the command
+    v.synthChord = Voice::SynthChord::Root;
+    v.chordCut   = way == studio::ChordWay::Voices && n > 1;
     return true;
 }
-static inline bool tableChord(SoundfontVoice& sv, const int* semis, int n, const int* wait) {
+inline bool AudioEngine::startChord(SoundfontVoice& sv, const int* semis, int n, const int* wait) {
     if (!sv.hasArmedNote) return false;
     // The note's gain was set for the keys it had: ÷√n moves to the new count.
     const float was = sqrtf((float)std::max(1, sv.armed.keyCount));
@@ -158,6 +184,107 @@ static inline void applyVoiceCc(V& v, int cc, float value, float sampleRate) {
         case CC_LOOP_SLIDE:  voiceSlideLoop(v, byte); break;  // ⚠️ accumulates: two records slide twice
         default: break;
     }
+}
+
+// SEN and SLP: a sample's. A synth, a SoundFont and a granular source have no end or loop of this kind.
+static inline void voiceSampleEnd(Voice& vo, int byte) {
+    if (vo.ownLoopMode < 0 || vo.granularMode || vo.sampleLength < 2) return;
+    if (vo.windowStartFrame >= 0) {   // the exact-frame window becomes the 0-255 pair
+        vo.params.setBase(PARAM_SAMPLE_START, (float)(vo.windowStartFrame * 255.0 / vo.sampleLength));
+        vo.windowStartFrame = vo.windowEndFrame = -1;
+    }
+    vo.params.setBase(PARAM_SAMPLE_END, (float)byte);
+    if (vo.reverse && vo.voiceMods[0].age <= 1) {   // a backwards note starts at its end
+        derive_sample_window(vo.params.base[PARAM_SAMPLE_START], (float)byte, vo.sampleLength, vo.actualStart, vo.actualEnd);
+        vo.position = vo.firstFrame();
+        vo.chordFollow();
+    }
+}
+static inline void voiceSampleEnd(SoundfontVoice&, int) {}
+static inline void voiceLoopMode(Voice& vo, int byte) {
+    if (vo.ownLoopMode < 0 || vo.granularMode || byte > 3) return;
+    vo.loopMode = byte == 0 ? vo.ownLoopMode : byte == 1 ? LOOP_MODE_OFF : byte == 2 ? LOOP_MODE_FORWARD : LOOP_MODE_PINGPONG;
+    vo.loopingBack = false;
+}
+static inline void voiceLoopMode(SoundfontVoice&, int) {}
+
+// EAT, EDC, ESU, ERL on the note's volume envelope: the first MOD of a kind that has one aimed at VOL.
+// A note without one gets an ADSR in a free slot; with all four taken nothing happens.
+static inline void voiceEnvelope(IAudioVoice& v, int code, int byte, float framesPerTic) {
+    VoiceModSlot* env = nullptr;
+    VoiceModSlot* spare = nullptr;
+    for (VoiceModSlot& m : v.voiceMods) {
+        const bool envelope = m.type == 1 || m.type == 2 || m.type == 4 || m.type == 5;
+        if (!env && envelope && m.dest == 1) env = &m;
+        if (!spare && m.type == 0) spare = &m;
+    }
+    if (!env && !spare) return;
+    if (!env) {   // a new ADSR slot's own values (songcore ModSlot)
+        env = spare;
+        const int age = env->age;
+        const bool held = env->held;
+        *env = VoiceModSlot{};
+        env->type = 2;
+        env->dest = 1;
+        env->amount = env->baseAmount = env->effectiveAmt = 1.0f;
+        env->sustainLevel = 0x80 / 255.0f;
+        env->age = age;
+        env->held = held;
+        env->stage = 2;               // mid-note it decays from full, so nothing jumps
+        env->envValue = env->prevEnvValue = 1.0f;
+    }
+    const bool adsr = env->type == 2 || env->type == 5;
+    const int frames = songcore::tics_to_frames(byte, framesPerTic);
+    if (code == songcore::FX_EAT) env->attackSamples = frames;
+    else if (code == songcore::FX_EDC) env->decaySamples = frames;
+    else if (!adsr) return;
+    else if (code == songcore::FX_ESU) env->sustainLevel = byte / 255.0f;
+    else env->releaseSamples = frames;
+    // The command lands one frame behind its note, which may already have run that frame.
+    if (env->age <= 1) { env->stage = 1; env->stageCounter = 0; env->envValue = env->prevEnvValue = 0.0f; }
+}
+
+// MRT: a MOD from its start, its level gliding there from where it was. A released envelope stays released.
+static inline void modRestart(VoiceModSlot& m, float sampleRate) {
+    if (m.type == 0) return;
+    m.held = false;
+    if ((m.type == 2 || m.type == 5) && m.stage >= 4) return;
+    if (m.type == 6) return;
+    m.stage = 1;
+    m.stageCounter = 0;
+    if (m.type != 3) return;
+    if (m.oscShape >= 8) m.lfoRandValue = xorshift32Bipolar(m.lfoRngState);
+    if (m.lfoTrigMode == 2) {   // HOLD: the value the free-running LFO has reached
+        const double cycles = m.lfoPhase / (2.0 * M_PI) + (double)m.age * m.lfoHz / sampleRate;
+        m.envValue = m.oscShape >= 8 ? m.lfoRandValue : lfoShape((float)(fmod(cycles, 1.0) * 2.0 * M_PI), m.oscShape);
+    } else {
+        m.lfoPhase = 0.0f;
+    }
+}
+
+// The commands that act on one note (songcore is_note_cmd), from a phrase or a table row. False when
+// `code` is not one.
+template <typename V>
+static inline bool voiceNoteCommand(V& v, int code, int byte, float framesPerTic, float sampleRate) {
+    using namespace songcore;
+    if (!is_note_cmd(code)) return false;
+    if (code <= songcore::FX_ERL) { voiceEnvelope(v, code, byte, framesPerTic); return true; }
+    if (code == songcore::FX_SEN) { voiceSampleEnd(v, byte); return true; }
+    if (code == songcore::FX_SLP) { voiceLoopMode(v, byte); return true; }
+    for (int m = 0; m < 4; m++) {   // shortcut: four MODs a voice; MOD 5-8 when the engine has eight
+        VoiceModSlot& mod = v.voiceMods[m];
+        if (code == songcore::FX_M1A + m)
+            mod.amount = std::max(0.0f, std::min(1.0f, mod.baseAmount + (byte - 0x80) / 255.0f));
+        if (code == songcore::FX_MRT && (byte & (1 << m))) modRestart(mod, sampleRate);
+        if (code == songcore::FX_MKL && (byte & (1 << m))) mod.held = true;
+    }
+    return true;
+}
+
+// The table's share of a voice's volume: the VOL column or command, moved by VSL.
+template <typename V> static inline void voiceSetTableVol(V& v) {
+    v.volSlideBy = std::max(-v.tableVolume, std::min(1.0f - v.tableVolume, v.volSlideBy));
+    v.modSourceValues[MOD_SRC_TABLE_VOL] = (v.tableVolume + v.volSlideBy) * v.carryVolume;
 }
 
 // BCK: sampler only. With a note it restarts at the end the new direction reads from; mid-note it

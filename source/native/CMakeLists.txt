@@ -242,6 +242,7 @@ set(ENGINE_CORE_SOURCES
         engine-soundfont.cpp
         engine-tables.cpp
         engine-mix.cpp
+        engine-tails.cpp
         chord-preview.cpp   # the CHORD screen's own four-voice preview
         # Helper threads that render synth voices on spare cores (specs/synth-cores.md).
         helper_pool.cpp
@@ -555,9 +556,20 @@ add_library(pt-ui STATIC
         ui/themes/theme_line.cpp
         ui/themes/theme_tiles.cpp
         ui/themes/theme_field.cpp
+        ui/themes/field_kit.cpp
+        ui/themes/theme_field_pages.cpp
         ui/themes/theme_pocket.cpp
+        ui/themes/theme_pocket_pages.cpp
         ui/themes/theme_desktop.cpp
+        ui/themes/theme_desktop_pages.cpp
+        ui/themes/tiles_kit.cpp
+        ui/themes/theme_tiles_pages.cpp
+        ui/themes/desktop_kit.cpp
         ui/themes/theme_transit.cpp
+        ui/themes/transit_draw.cpp
+        ui/themes/transit_screens.cpp
+        ui/themes/transit_pages.cpp
+        ui/themes/transit_studio.cpp
         ui/themes/theme_registry.cpp
         ui/clipboard.cpp
         ui/input_dispatcher.cpp
@@ -929,6 +941,18 @@ add_executable(ptextra-synths-check ../tests/studio/extra_synths.cpp)
  add_executable(ptmidi-export-check ../tests/studio/midi_export.cpp)
  target_link_libraries(ptmidi-export-check PRIVATE songcore)
  target_compile_options(ptmidi-export-check PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+ # TPO: tempo from a phrase cell, in playback, stems, MIDI export and saved songs.
+ add_executable(pttempo-command-check ../tests/studio/tempo_command.cpp)
+ target_link_libraries(pttempo-command-check PRIVATE songcore)
+ target_compile_options(pttempo-command-check PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+ # The commands of songcore/phrase_commands.h and the per-note ones that go with them.
+ add_executable(ptphrase-commands-check ../tests/studio/phrase_commands.cpp)
+ target_link_libraries(ptphrase-commands-check PRIVATE songcore)
+ target_compile_options(ptphrase-commands-check PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+ # The commands that act on the sounding note, measured through the engine: VSL, EAT-ERL, MRT, MKL, SEN, SLP, M1A-M8A.
+ add_executable(ptnote-commands-check ../tests/studio/note_commands.cpp)
+ target_link_libraries(ptnote-commands-check PRIVATE pt-ui)
+ target_compile_definitions(ptnote-commands-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
  # PRB: a phrase row that plays with a chance (songcore/effects.h), the same draw on every play-through.
  add_executable(ptstep-probability-check ../tests/studio/step_probability.cpp)
  target_link_libraries(ptstep-probability-check PRIVATE songcore)
@@ -1154,8 +1178,26 @@ if(PT_STUDIO_CHECK OR PT_SAFETY_CHECK)
  target_link_libraries(ptkey-bar-check PRIVATE pt-ui)
  add_executable(ptui-style-check ../tests/studio/ui_style.cpp)
  target_link_libraries(ptui-style-check PRIVATE pt-ui)
+ # Pictures only: the app beside DESKTOP's approved drawings (specs/themes/).
+ add_executable(pttheme-match ../tests/studio/theme_match.cpp)
+ target_link_libraries(pttheme-match PRIVATE pt-ui)
  add_executable(ptchord-editor-check ../tests/studio/chord_editor.cpp)
  target_link_libraries(ptchord-editor-check PRIVATE pt-ui)
+ add_executable(ptsynth-chords-check ../tests/studio/synth_chords.cpp)
+ target_link_libraries(ptsynth-chords-check PRIVATE pt-ui)
+ # Scale tuning: every sound source measured, exact chords, SMOOTH, MIDI bends, files.
+ add_executable(ptscale-tuning-check ../tests/studio/scale_tuning.cpp)
+ target_link_libraries(ptscale-tuning-check PRIVATE pt-ui)
+ target_include_directories(ptscale-tuning-check PRIVATE vendor/mutable)
+ target_compile_definitions(ptscale-tuning-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
+ # FIL, PRE, NXT, 1ST, FILL and the L+RIGHT shapes (specs/conditions-and-shapes.md).
+ add_executable(ptconditions-shapes-check ../tests/studio/conditions_shapes.cpp)
+ target_link_libraries(ptconditions-shapes-check PRIVATE pt-ui)
+ target_compile_options(ptconditions-shapes-check PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+ # New Note Action: notes that ring on under the next, the voice limit, MONO, the song file and the POLY question.
+ add_executable(ptnew-note-action-check ../tests/studio/new_note_action.cpp)
+ target_link_libraries(ptnew-note-action-check PRIVATE pt-ui)
+ target_include_directories(ptnew-note-action-check PRIVATE vendor/mutable)
 # It reads the preview notes from the tree's content/Preview/Chords.
 target_compile_definitions(ptchord-editor-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
  # DX7, the Studio's folder synth on MSFA (studio/synths/dx7/): renders, kept voices, save and load.
@@ -1213,6 +1255,9 @@ target_compile_options(ptpreset-bundles-check PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDE
  add_executable(demo-song ../tests/studio/demo_song.cpp)
  target_link_libraries(demo-song PRIVATE pt-ui)
  target_compile_definitions(demo-song PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
+ add_executable(ptloudness-check ../tests/studio/loudness.cpp)
+ target_link_libraries(ptloudness-check PRIVATE pt-ui)
+ target_compile_definitions(ptloudness-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
  # Hashes of rendered audio, to compare before and after an engine change (a tool: no golden values).
  add_executable(ptrender-hash ../tests/studio/render_hash.cpp)
  target_link_libraries(ptrender-hash PRIVATE pt-ui)

@@ -42,7 +42,9 @@ struct NoteArgs {
     int64_t strumFrames  = 0;   // between one chord note and the next
     int     strumOrder[4] = {}; // what goes on the bus: when each of chordNotes sounds, 0 = first
     int64_t strumStep    = 0;   // …and how far apart; 0 = together
+    int     nna          = 0;   // NNA's y, or 0: the instrument's
     int     legato       = -1;  // LEG's ticks, or -1: a plain note
+    int16_t tune[12]     = {};  // the scale's cents by sounding pitch class; all 0 = untuned
     studio::granular::step::Delta granular{};
 };
 
@@ -140,9 +142,11 @@ struct MidiRouter {
         for (int i = 0; i < a.chordCount && i < 4; ++i) n.chord[i] = static_cast<int8_t>(a.chordNotes[i]);
         n.strumStep = static_cast<uint32_t>(a.strumStep);
         for (int i = 0; i < a.chordCount && i < 4; ++i) n.strumOrder[i] = static_cast<uint8_t>(a.strumOrder[i]);
+        n.nna         = static_cast<uint8_t>(a.nna);
         n.legato      = a.legato >= 0 ? 1 : 0;
         n.legatoTicks = static_cast<uint8_t>(a.legato >= 0 ? a.legato : 0);
         n.granular = a.granular;
+        for (int i = 0; i < 12; ++i) n.tune[i] = a.tune[i];
         emit(ev);
     }
 
@@ -208,6 +212,16 @@ struct MidiRouter {
         emit(ev);
     }
 
+    // TPO: `bpm` holds from `frame` on; 0 = the song's TEMPO.
+    void ext_tempo(int64_t frame, int bpm) {
+        Event ev = base(frame, TRACK_GLOBAL, INSTRUMENT_NONE, EV_EXT_TEMPO);
+        ev.extTempo.bpm = static_cast<int16_t>(bpm);
+        emit(ev);
+    }
+
+    // While on, only the tempo is passed on: a render walks a track it leaves out for its TPOs.
+    void set_tempo_only(bool on) { tempoOnly_ = on; }
+
     // EQM is global: TRACK_GLOBAL (255), no instrument.
     void ext_master_eq(int64_t frame, int slot) {
         Event ev = base(frame, TRACK_GLOBAL, INSTRUMENT_NONE, EV_EXT_MASTER_EQ);
@@ -250,10 +264,14 @@ struct MidiRouter {
         ev.type = type;
         return ev;
     }
-    void emit(const Event& ev) { for (int i = 0; i < count_; ++i) consumers_[i]->consume(ev); }
+    void emit(const Event& ev) {
+        if (tempoOnly_ && ev.type != EV_EXT_TEMPO) return;
+        for (int i = 0; i < count_; ++i) consumers_[i]->consume(ev);
+    }
 
     IMidiConsumer* consumers_[MAX_CONSUMERS] = {nullptr, nullptr, nullptr, nullptr};
     int count_ = 0;
+    bool tempoOnly_ = false;
 };
 
 }  // namespace songcore

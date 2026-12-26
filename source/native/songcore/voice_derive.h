@@ -201,6 +201,7 @@ void push_instrument_mod_eq_sends(Engine& engine, const Instrument& ins, int tem
     if (!m.anyActive) engine.clearInstrumentModulation(ins.sampleId);
     engine.setInstrumentEqSlot(ins.sampleId, ins.eqSlot);
     engine.setInstrumentSendLevels(ins.sampleId, ins.reverbSend, ins.delaySend);
+    engine.setInstrumentNewNoteAction(ins.sampleId, ins.nna, ins.dup);
 }
 
 // The sample-playback window, loop, drive/crush/downsample and filter. SoundFont and sampler
@@ -239,7 +240,7 @@ void push_table(Engine& engine, const Project& project, int tableId) {
 // preview-only (a preview never reaches the bus).
 template <typename Engine>
 void plan_note_on(Engine& engine, const Event& ev, const Project& project, const Routing& routing,
-                  bool* tableLoaded, bool rootAudition = false) {
+                  bool* tableLoaded, bool rootAudition = false, int walkTempo = 0) {
     const NoteOnPayload& n = ev.noteOn;
     const int instrumentId = ev.instrument;
     const int trackId      = ev.track;
@@ -248,9 +249,11 @@ void plan_note_on(Engine& engine, const Event& ev, const Project& project, const
     const Instrument& ins = project.instruments[instrumentId];
 
     // Keep the engine's tempo current so the table advance stays tempo-locked.
-    const int tempo      = tempo_in_force(project);
+    // ⚠️ Not once a TPO has set one (`walkTempo`): the note is ahead of what is heard, and the engine
+    // takes a TPO on its own frame.
+    const int tempo      = walkTempo > 0 ? walkTempo : tempo_in_force(project);
     const int sampleRate = engine.getSampleRate();
-    engine.setTempo(tempo);
+    if (walkTempo <= 0) engine.setTempo(tempo);
 
     // Modulation / EQ / sends must reach the engine BEFORE the note triggers.
     auto push_instrument_state = [&]() { push_instrument_mod_eq_sends(engine, ins, tempo, sampleRate); };

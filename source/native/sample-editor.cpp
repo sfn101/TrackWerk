@@ -117,7 +117,7 @@ float AudioEngine::getSamplePlaybackPosition(int id) {
     const VoiceView& view = voiceView();
     for (int v = 0; v < MAX_VOICES; v++) {
         const VoiceView::Sampler& voice = view.sampler[v];
-        if (voice.active && !voice.fading && voice.instrId == id && voice.sampleGen == gen) {
+        if (voice.active && !voice.tail && !voice.fading && voice.instrId == id && voice.sampleGen == gen) {
             return (float)(voice.position / (double)sampleLengths[id]);
         }
     }
@@ -1440,6 +1440,13 @@ void AudioEngine::setInstrumentSendLevels(int instrId, int reverbHex, int delayH
     if (instrId < 0 || instrId >= 256) return;
     instrumentParams.edit(instrId).reverbSend = reverbHex / 255.0f;
     instrumentParams.edit(instrId).delaySend  = delayHex  / 255.0f;
+    instrumentParams.publish(instrId);
+}
+
+void AudioEngine::setInstrumentNewNoteAction(int instrId, int nna, int dup) {
+    if (instrId < 0 || instrId >= 256) return;
+    instrumentParams.edit(instrId).nna = nna;
+    instrumentParams.edit(instrId).dup = dup;
     instrumentParams.publish(instrId);
 }
 

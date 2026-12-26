@@ -29,10 +29,20 @@ int studio_synth_page_count(const AppState&);
 // `page` -1: the page the cursor is on.
 std::string studio_synth_page_name(const AppState&,int page=-1);
 int studio_synth_control_count(const AppState&,int page=-1);
+int studio_synth_code(const AppState&);   // the code of the patch in the draft
+// What a chord command does on this synth when it is not simply the notes, or nullptr.
+const char* synth_chord_note(int code,const studio::SynthParams&);
 int studio_synth_apply_row(const AppState&);
 std::string studio_synth_control_label(const AppState&,int index,int page=-1);
 std::string studio_synth_control_value(const AppState&,int index,int page=-1);
 int studio_synth_control_level(const AppState&,int index,int page=-1);
+// The big synths (studio/big_synth.h): the settings past the pages above come three to a page after them, page numbers
+// from studio_synth_page_count on. Only the new look's ADVANCED view shows them.
+int studio_synth_big_pages(const AppState&);
+int studio_synth_big_control(const AppState&,int index,int page=-1);   // the big synth's control behind a setting, or -1
+int studio_synth_big_value(const AppState&,int control);               // its raw value as the sound plays it
+// A on a part's name: flips an on/off control, or one bit of a control that holds several parts.
+void studio_synth_part_toggle(AppState&,songcore::SongcoreHost&,AudioEngine&,int control,int bit);
 std::string studio_synth_note_name(const AppState&);
 void studio_synth_sync_target(AppState&);
 // `fs`: where FM SYSEX looks for .syx banks; without it the banks found earlier are used.

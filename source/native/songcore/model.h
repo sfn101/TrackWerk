@@ -315,12 +315,13 @@ struct Groove {
 
 // One of the 16 scales: which of the twelve intervals from the key are in it.
 // ⚠️ All twelve (the default) means chromatic — no quantizing, which every consumer must keep.
-// `offset` (centi-semitones per degree, microtuning) is saved but not yet read.
+// `offset` tunes each degree in cents, on or off (an off degree still sounds in a chord or a table).
+constexpr int SCALE_TUNE_MAX = 2400;
 struct Scale {
     int id = 0;
     std::string name;                                        // "" = never named
     std::vector<int> enabled = std::vector<int>(12, 1);      // 1 = the degree is in the scale
-    std::vector<int> offset  = std::vector<int>(12, 0);      // ⏸️ centi-semitones, −2400..+2400
+    std::vector<int> offset  = std::vector<int>(12, 0);      // cents, −SCALE_TUNE_MAX..+SCALE_TUNE_MAX
     Scale() = default;
     explicit Scale(int id_) : id(id_) {}
 };
@@ -505,6 +506,8 @@ struct Instrument {
     int sfBank = 0, sfPreset = 0;
     SFOverrides sfOverrides{};
     int reverbSend = 0x00, delaySend = 0x00;
+    int nna = 0;   // its note when the next one starts: 0 CUT, 1 OFF, 2 FADE, 3 CONT
+    int dup = 0;   // the same note still ringing: 0 left alone, 1 CUT, 2 OFF, 3 FADE
     int eqSlot = -1;
     int slicingMode = 0;
     std::vector<int64_t> sliceMarkers;
@@ -528,6 +531,8 @@ struct Instrument {
     int midiLen = 0;
     // The pitch commands are scaled to it, and it is sent (RPN 0) before a take's first bend.
     int midiBendRange = MIDI_BEND_RANGE_DEFAULT;
+    // Channels a chord spreads over, one per note from midiChannel up, each with its own bend.
+    int midiChordChannels = 1;   // 1..4
     std::vector<MidiCcSlot> midiCC = std::vector<MidiCcSlot>(MIDI_CC_SLOTS);
 
     Instrument() = default;
@@ -595,6 +600,9 @@ struct Project {
     // ⚠️ RUNTIME ONLY, never saved: an incoming MIDI clock's tempo while it leads (SYNC IN); 0 = none.
     // A playback path reads `tempo_in_force()`, not `tempo`; an export plays `tempo`.
     int clockTempo = 0;
+    // ⚠️ RUNTIME ONLY, never saved: the tempo a TPO command has set, as heard now; 0 = none. The host
+    // keeps it; the walk, which runs ahead, has its own (`Sequencer::walk_tempo`).
+    int commandTempo = 0;
     int transpose = 0;
     int masterVolume = 0xFF;
     std::string m8SourceHex, m8ImportReport;
@@ -654,10 +662,10 @@ struct Project {
     std::vector<MidiMapping> midiMappings;
 };
 
-// The tempo the app plays at: a leading clock's, else the song's TEMPO.
+// The tempo the app plays at: a leading clock's, else a TPO's, else the song's TEMPO.
 inline int bounded_tempo(int tempo) { return tempo < 20 ? 20 : tempo > 999 ? 999 : tempo; }
 inline int tempo_in_force(const Project& p) {
-    return bounded_tempo(p.clockTempo > 0 ? p.clockTempo : p.tempo);
+    return bounded_tempo(p.clockTempo > 0 ? p.clockTempo : p.commandTempo > 0 ? p.commandTempo : p.tempo);
 }
 
 // Which tracks sound. ⚠️ DERIVED, never stored: solo is a property of the set. Mute wins over solo.

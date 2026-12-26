@@ -226,6 +226,7 @@ enum ParamUpdateAction {
     PARAM_UPDATE_WHEEL,           // the track's voices, fading ones too: midiWheel = value   [MIDI in]
     PARAM_UPDATE_STUDIO_VOICE,    // targeted live synth gain/pan/tuning/envelope edit
     PARAM_UPDATE_GRANULAR_STEP,   // ordered Gxx FX-only row
+    PARAM_UPDATE_TEMPO,           // global: the tempo = value; `sourceId` counts them            [TPO]
     PARAM_UPDATE_GRANULAR_RESET,  // a LIVE boundary or switch to an external instrument
 };
 
@@ -296,6 +297,9 @@ struct InstrumentParams {
 
     EqBandData eqBands[3];  // set by setInstrumentEqSlot
     bool eqActive = false;  // any band not bypassed
+
+    int nna = 0;               // NewNoteAction: this note, when the track's next one starts
+    int dup = 0;               // TailAction: a ringing tail of the same note, when it plays again
 
     float reverbSend = 0.0f;   // 0-1
     float delaySend  = 0.0f;

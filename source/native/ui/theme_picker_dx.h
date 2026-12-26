@@ -10,7 +10,7 @@ namespace pt::ui {
 
 struct AppState;
 
-enum ThemePickerRow { PICK_THEME, PICK_PALETTE, PICK_FONT, PICK_SIDE, PICK_PATTERN, PICK_COLORS, PICK_EARLIER, PICK_ROWS };
+enum ThemePickerRow { PICK_THEME, PICK_PALETTE, PICK_FONT, PICK_SIDE, PICK_PATTERN, PICK_REVERSE, PICK_COLORS, PICK_EARLIER, PICK_ROWS };
 inline constexpr int PICK_COLOR_ROWS = 14;   // thirteen colours, then RANDOM, SAVE, LOAD
 
 struct ThemePickerState {

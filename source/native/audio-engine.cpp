@@ -14,7 +14,7 @@
 #include <pmmintrin.h>  // FTZ/DAZ MXCSR macros for setFlushToZeroForCurrentThread
 #endif
 
-SoundfontVoice sfVoices[SF_VOICE_COUNT];
+SoundfontVoice sfVoices[SF_ALL_VOICES];
 
 AudioEngine::AudioEngine() {
     SincTables::get();   // built here, never on the audio thread
@@ -79,13 +79,14 @@ AudioEngine::~AudioEngine() {
 
 
 void AudioEngine::stopAll() {
+    loudnessRunning_.store(false, std::memory_order_relaxed);
     granularResetRequest.fetch_add(1, std::memory_order_release);
     studioRack.punch.store(0);
     stopRampRequested.store(false, std::memory_order_relaxed);   // superseded: nothing is left to ramp
     for (int i = 0; i < MAX_VOICES; i++) {
         voices[i].stop();
     }
-    for (int t = 0; t < SF_VOICE_COUNT; t++) {
+    for (int t = 0; t < SF_ALL_VOICES; t++) {
         sfVoices[t].hardStop();
     }
     resetTic00Cursors();   // PLAY starts every table at row 0
@@ -95,13 +96,23 @@ void AudioEngine::stopAll() {
 }
 
 void AudioEngine::stopAllRamped() {
+    loudnessRunning_.store(false, std::memory_order_relaxed);
     granularResetRequest.fetch_add(1, std::memory_order_release);
     studioRack.punch.store(0);
     stopRampRequested.store(true, std::memory_order_release);
     stoppedSinceTake.store(true, std::memory_order_relaxed);
 }
 
+songcore::LoudnessReading AudioEngine::getLoudness() const {
+    songcore::LoudnessReading r;
+    uint32_t seen = UINT32_MAX;   // odd, so never "already seen"
+    if (loudnessOut_.published()) loudnessOut_.read(r, seen);
+    return r;
+}
+
 void AudioEngine::startTake() {
+    if (!loudnessRunning_.exchange(true, std::memory_order_relaxed))
+        loudnessRestart_.store(true, std::memory_order_release);
     granularResetRequest.fetch_add(1, std::memory_order_release);
     if (stoppedSinceTake.exchange(false, std::memory_order_relaxed))
         ottRestartRequested.store(true, std::memory_order_release);
@@ -112,7 +123,7 @@ void AudioEngine::startStopRamp(int64_t blockStartFrame) {
         if (voices[i].isActive) voices[i].startFadeOut(KILL_FADE_SAMPLES);
         else                    voices[i].stop();   // idle slot: clear any stale fade state
     }
-    for (int t = 0; t < SF_VOICE_COUNT; t++) {
+    for (int t = 0; t < SF_ALL_VOICES; t++) {
         if (sfVoices[t].isActive) sfVoices[t].startStopFade(KILL_FADE_SAMPLES);
         else                      sfVoices[t].hardStop();
     }
@@ -142,7 +153,7 @@ void AudioEngine::getTrackActiveNotes(int* out, int trackCount) {
     for (int t = 0; t < trackCount; t++) out[t] = -1;
     const VoiceView& view = voiceView();
     for (int v = 0; v < MAX_VOICES; v++) {
-        if (!view.sampler[v].active) continue;
+        if (!view.sampler[v].active || view.sampler[v].tail) continue;
         int t = view.sampler[v].trackId;
         if (t >= 0 && t < trackCount && out[t] == -1) out[t] = view.sampler[v].note;
     }
@@ -750,6 +761,10 @@ void AudioEngine::scheduleMasterVolume(int64_t targetFrame, float volume) {
     paramUpdateQueue.schedule({ targetFrame, -1, 0, volume, PARAM_UPDATE_MASTER_VOL, 0.0f });
 }
 
+void AudioEngine::scheduleTempo(int64_t targetFrame, int bpm) {
+    paramUpdateQueue.schedule({ targetFrame, -1, ++tempoScheduled, static_cast<float>(bpm), PARAM_UPDATE_TEMPO, 0.0f });
+}
+
 void AudioEngine::scheduleDelayTime(int64_t targetFrame, float time) {
     paramUpdateQueue.schedule({ targetFrame, -1, 0, time, PARAM_UPDATE_DELAY_TIME, 0.0f });
 }
@@ -805,6 +820,19 @@ void AudioEngine::setInterpMode(int mode) {
     interpMode.store(std::clamp(mode, 0, INTERP_MODE_COUNT - 1), std::memory_order_relaxed);
 }
 
+void AudioEngine::setVoiceMode(int mode) {
+    if (mode == 1) makeChordSynths();
+    voiceMode.store(mode == 1 ? 1 : 0, std::memory_order_relaxed);
+}
+
+void AudioEngine::makeChordSynths() {
+    std::call_once(chordSynthsMade, [this] {
+        chordSynthPool = std::make_unique<studio::Synth[]>(CHORD_SYNTHS);
+        studioVoices.tails = std::make_unique<studio::Synth[]>(MAX_VOICES - LANE_VOICES);
+        chordSynths.store(chordSynthPool.get(), std::memory_order_release);
+    });
+}
+
 void AudioEngine::setInterpLimit(int mode) {
     interpLimit.store(std::clamp(mode, 0, INTERP_MODE_COUNT - 1), std::memory_order_relaxed);
 }
@@ -826,7 +854,7 @@ IAudioVoice* AudioEngine::findActiveVoiceForTrack(int trackId) {
         return &sfVoices[trackId];
     }
     for (int v = 0; v < MAX_VOICES; v++) {
-        if (voices[v].isActive && !voices[v].isFadingOut && voices[v].trackId == trackId) {
+        if (voices[v].isActive && !voices[v].isTail && !voices[v].isFadingOut && voices[v].trackId == trackId) {
             return &voices[v];
         }
     }
@@ -879,7 +907,9 @@ void AudioEngine::initVoiceModSlots(IAudioVoice& voice, int sampleId, int64_t cu
         VoiceModSlot& dst = voice.voiceMods[m];
         dst.type = src.type;
         dst.dest = src.dest;
-        dst.amount = src.amount;
+        dst.amount = dst.baseAmount = src.amount;
+        dst.held = false;
+        dst.age = 0;
         dst.attackSamples = src.attackSamples;
         dst.holdSamples = src.holdSamples;
         dst.decaySamples = src.decaySamples;
@@ -1006,6 +1036,7 @@ void AudioEngine::applyBusSettings() {
     if (due(BUS_REVERB_CHAR))   reverbSend.setCharacter(s.reverbPre, s.reverbWidth, s.reverbMod);
     if (due(BUS_REVERB_INEQ))   applyEqPresetToModule(reverbSend.inputEq, s.reverbInputEq);
     if (due(BUS_DELAY_TIME)) {
+        delayHeldByCommand = false;
         if (s.delaySync) delaySend.setTimeSync(s.delayTime, s.delayBpm);
         else             delaySend.setTimeFree(s.delayTime);
     }
@@ -1032,6 +1063,7 @@ void AudioEngine::setOfflineRendering(bool offline) {
     if (offline) {
         liveResampler.stop();
         localWavSource_.pause();
+        makeChordSynths();
     }
     isOfflineRendering.store(offline);
     LOGD("🎬 Offline rendering: %s", offline ? "ON" : "OFF");
@@ -1197,8 +1229,8 @@ void AudioEngine::bindGranularNote(const ScheduledNote& note, int slot, uint32_t
 void AudioEngine::resetGranularTrack(int track, int frame) {
     if (track < 0 || track >= SONG_SAMPLE_VOICES) return;
     granularTracks[track].reset();
-    for (int v = 0; v < SONG_SAMPLE_VOICES; ++v) {
-        if (!voices[v].isActive || voices[v].trackId != track || !granularVoiceSteps[v].source.valid()) continue;
+    for (int v = 0; v < MAX_VOICES; ++v) {
+        if (!voices[v].isActive || voices[v].isTail || voices[v].trackId != track || !granularVoiceSteps[v].source.valid()) continue;
         if (!granularVoiceSteps[v].schedule(frame, {})) granularStepDropped.fetch_add(1, std::memory_order_relaxed);
     }
 }
@@ -1211,10 +1243,10 @@ void AudioEngine::applyGranularStep(const ScheduledParamUpdate& update, const Bl
     auto& latch = granularTracks[track];
     if (!granularStepSourceCurrent(latch.source)) { latch.reset(); return; }
     latch.overlay.apply(update.granular);
-    for (int v = 0; v < SONG_SAMPLE_VOICES; ++v) {
+    for (int v = 0; v < MAX_VOICES; ++v) {
         const auto& voice = voices[v];
         auto& state = granularVoiceSteps[v];
-        if (!voice.isActive || voice.isFadingOut || voice.trackId != track || !(state.source == latch.source)) continue;
+        if (!voice.isActive || voice.isTail || voice.isFadingOut || voice.trackId != track || !(state.source == latch.source)) continue;
         if (!state.schedule(frame, latch.overlay)) granularStepDropped.fetch_add(1, std::memory_order_relaxed);
     }
 }

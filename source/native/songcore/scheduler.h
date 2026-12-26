@@ -16,6 +16,7 @@
 #include <utility>
 #include <vector>
 #include "model.h"
+#include "phrase_commands.h"
 #include "timing.h"
 #include "program.h"     // clampi / clampf
 #include "effects.h"
@@ -82,7 +83,7 @@ struct LiveSlot {
 // voice, and would otherwise undo a VOL, PAN, CUT… on an empty step, or a fade. Reset by the next note.
 // ⚠️ A new per-voice command must be added here.
 // One slot per controller, in re-apply order; LPF/HPF/BPF share one (each sets type AND cutoff).
-constexpr int CARRY_CC_SLOTS = 8;
+constexpr int CARRY_CC_SLOTS = 8 + NOTE_CMD_COUNT;
 inline constexpr int carry_cc_slot(int ccId) {
     switch (ccId) {
         case CC_REVERB_SEND: return 0;
@@ -93,7 +94,8 @@ inline constexpr int carry_cc_slot(int ccId) {
         case CC_DRIVE:       return 5;
         case CC_CRUSH:       return 6;
         case CC_FINE_TUNE:   return 7;
-        default:             return -1;
+        case FX_MRT:         return -1;   // a moment, not a setting
+        default:             return is_note_cmd(ccId) ? 8 + ccId - NOTE_CMD_FIRST : -1;
     }
 }
 
@@ -114,6 +116,7 @@ struct NoteCarry {
     int     chord    = -1;                  // CHD byte from the note's own row, or -1
     int     strum    = -1;                  // ARC's mode on that row: the chord is strummed (NoteArgs)
     int64_t strumFrames = 0;
+    int     nna      = 0;                   // NNA's y from that row
 
     void set_cc(int id, float v) {
         const int s = carry_cc_slot(id);
@@ -145,6 +148,9 @@ struct PhraseWalk {
     int64_t frameOffset = 0;      // frames scheduled so far, from `startFrame`
     int     rowsScheduled = 0;
     int     pass = 1;             // which entry of this phrase on this track this is (NTH), from 1
+    RepColumn rep[4];             // the REPs running down each column, 1-indexed
+    int     songHop = -1;         // SNG: the byte waiting for the phrase to end, or −1
+    bool    songHopSometimes = false;   // …on a row with NTH or PRB, so an export can take a jump back
     // The phrase's ramps, paired when it began (automation.h), and where each has got to.
     std::vector<RampSpec>      ramps;
     std::vector<RampLastValue> rampLast;
@@ -158,6 +164,8 @@ struct TrackState {
     int   lastInstrument = 0;
     int   lastStartPoint = -1;
     NoteCarry carry;
+    int     volSlide     = 0;   // VSL per tic, 0 = none
+    int64_t volSlideFrom = 0;   // its first tic is the first one after this frame
 
     int   repeatActiveColumn = 0;
     int   repeatTicInterval = 0;
@@ -185,10 +193,12 @@ struct TrackState {
 
     // Entries into each phrase since PLAY — what NTH counts. Here so a LIVE rewind takes it back too.
     std::array<uint32_t, 256> phrasePasses{};
+    bool lastCondPlayed = false;   // PRE: whether the last conditional row played
 
     bool  pitchBendActive = false;
     bool  vibratoActive = false;
     int   lastNoteMidi = -1;
+    int   lastNoteCents = 0;   // …and the scale's tuning of it, so PSL starts where that note was
 
     int   lastTableOverride = -1;
     int   lastTableStartRow = -1;
@@ -196,6 +206,11 @@ struct TrackState {
     int   grooveId = 0;
     int   grooveStep = 0;
     int64_t grooveCarry = 0;   // `groove_step_duration`'s remainder; a new groove starts it at 0
+    int   speed = 2;           // SPD in half-speeds (track_speed), and the frame it has left over
+    int64_t speedCarry = 0;
+    int   eucRows = 0;         // EUC: the pattern's length (0 = none running), its hits, the next row
+    uint32_t eucMask = 0;
+    int   eucAt = 0;
     // Independent of GRV resets. A live edit is latched for the entire next long/short pair.
     bool  swingShortStep = false;
     int   swingRatio = 50;
@@ -273,6 +288,16 @@ class Sequencer {
 
     // Plain step `grid_step()` of the take begins on `grid_frame()`, the next not yet walked. Every
     // plain track's rows begin on it: the rows one fill walks share one step length.
+    // The tempo a TPO holds at `frame`; 0 = none, the song's TEMPO.
+    int command_tempo_at(int64_t frame) const {
+        int bpm = tempoPoints_.empty() ? 0 : tempoPoints_.front().before;
+        for (const TempoPoint& p : tempoPoints_) {
+            if (p.frame > frame) break;
+            bpm = p.bpm;
+        }
+        return bpm;
+    }
+
     int64_t grid_step() const { return gridStep_; }
     int64_t grid_frame() const { return gridFrame_; }
 
@@ -343,6 +368,11 @@ class Sequencer {
 
     void stop();
 
+    /** FILL held (the FIL condition). Rows already scheduled ahead keep what they were decided with;
+     *  a render plays with it off. stop() and a LIVE toggle release it. */
+    void set_fill(bool on) { fill_ = on && isPlaying_ && !liveMode_; }
+    bool fill() const { return fill_; }
+
 
     // ── LIVE mode: the song grid as a scene launcher; a launched cell repeats until something else is
     // queued ──
@@ -389,8 +419,39 @@ class Sequencer {
   private:
     // One play-through of `startRow..endRow` from `passStart`; returns the frame it ends on.
     int64_t schedule_range_pass(const Project& project, int startRow, int endRow,
-                                const std::set<int>* trackFilter, int64_t passStart,
-                                int64_t framesPerStep, int64_t framesPerPhrase);
+                                const std::set<int>* trackFilter, int64_t passStart, bool walkSilent);
+
+    // ── TPO ──
+    // One TPO (or one step of a TPO ramp) the walk has passed. `before` is what held until then.
+    struct TempoPoint { int64_t frame; int track; int bpm; int before; };
+    // The tempo and the step length where the walk stands. A leading clock beats TPO, TPO the song.
+    int     walk_tempo() const;
+    int64_t walk_step_frames() const;
+    // The row's TPO, or the value a TPO ramp holds on it; −1 = the row leaves the tempo alone.
+    int  row_tempo(const PhraseStep& step, const PhraseWalk& w, const TrackState& ts, int stepIndex) const;
+    void set_command_tempo(int trackId, int64_t frame, int value);
+    void restore_tempo(int trackId, int64_t fromFrame);
+    // Everything past `frame` moves to where it falls when a step lasts `newStep` instead of `oldStep`.
+    void rescale_after(int64_t frame, int64_t oldStep, int64_t newStep);
+    // The track to walk next: the furthest behind, and of several there the highest whose row sets the
+    // tempo, else the lowest. −1 = all done.
+    int  next_track_to_walk(const Project& project, int lastSongRow) const;
+    bool next_row_sets_tempo(const Project& project, int trackId, int lastSongRow) const;
+
+    // ── SNG ──
+    // Every track (`pending` bit N) goes to song row `row` when it reaches `frame`; row −1 ends a render.
+    struct SongJump { int64_t frame = 0; int row = 0; unsigned pending = 0; };
+    static constexpr int MAX_RENDER_JUMPS_BACK = 64;   // an export follows a sometimes-SNG this often
+    void arm_song_jump(const Project& project, int trackId);
+    bool song_jump_due(int trackId) const;
+    void take_song_jump(const Project& project, int trackId);
+    // One unit of a track's walk without the jumps (schedule_track_unit).
+    void walk_track_unit(const Project& project, int trackId, int lastSongRow, bool takeCheckpoint);
+
+    // Sixteen plain rows at this track's SPD.
+    int64_t track_bar_frames(const TrackState& ts) const;
+    // RNN and RNS: the row's note and slice become the ones drawn for this pass.
+    void draw_random_row(PhraseStep& step, uint32_t salt, const PhraseWalk& w, int trackId) const;
 
     static int clamp_track(int trackId) { return (trackId >= 0 && trackId < 8) ? trackId : 0; }
 
@@ -513,16 +574,14 @@ class Sequencer {
 
     // Advance ONE track by one unit: a phrase row, a bar sat out, or its block's end.
     // `lastSongRow` bounds the render path's walk (−1 = the column's end); a render takes no checkpoints.
-    void schedule_track_unit(const Project& project, int trackId, int64_t framesPerStep,
-                             int64_t framesPerPhrase, int lastSongRow = -1,
+    void schedule_track_unit(const Project& project, int trackId, int lastSongRow = -1,
                              bool takeCheckpoint = true);
 
     // LIVE's unit: a spent chain re-enters the SAME row. Separate so SONG's path gains no branch.
-    void schedule_live_unit(const Project& project, int trackId, int64_t framesPerStep,
-                            int64_t framesPerPhrase, bool takeCheckpoint);
+    void schedule_live_unit(const Project& project, int trackId, bool takeCheckpoint);
 
     // The rest of the phrase in progress, in one call. Returns the frames it took.
-    int64_t finish_walk(int trackId, int64_t framesPerStep);
+    int64_t finish_walk(int trackId);
 
     // Start walking a phrase; `walk_phrase_row` schedules it. `chain`/`chainRow` let an AUS/AUF span
     // into later phrases (PHRASE mode passes nullptr). False on a track HOP FF stopped.
@@ -531,7 +590,7 @@ class Sequencer {
 
     // Schedule the next row that takes time, passing rows a groove gives no length. Returns the
     // frames it took — 0 for a HOP. The walk goes inactive when the phrase ends or HOPs.
-    int64_t walk_phrase_row(int trackId, int64_t framesPerStep);
+    int64_t walk_phrase_row(int trackId);
 
     static void finish_phrase(TrackState& trackState);
 
@@ -639,6 +698,7 @@ class Sequencer {
 
     // STEP 4: ARC configures the arpeggio; STEP 5: ARP arms or clears it, then it plays.
     void schedule_arpeggio(StepPlay& s);
+    void schedule_euclid(StepPlay& s);
 
     void schedule_arpeggio_notes(StepPlay& s);
 
@@ -652,11 +712,16 @@ class Sequencer {
     // `reapply_voice` mask bits beyond the controller slots.
     static constexpr unsigned CARRY_EQ      = 1u << CARRY_CC_SLOTS;
     static constexpr unsigned CARRY_REVERSE = 1u << (CARRY_CC_SLOTS + 1);
+    static_assert(CARRY_CC_SLOTS + 2 <= 32, "the carry mask is one 32-bit word");
     static constexpr unsigned CARRY_ALL     = ~0u;
 
     // One step's per-voice commands into the carry — all but VOL, PAN and vibrato, which their own
     // emit sites record.
     static void record_voice_commands(NoteCarry& c, const ResolvedStepParams& p);
+
+    // VSL: `vol` moved by the tics of this step up to `frame`, and the step's tics sent.
+    float vol_slide_at(const TrackState& ts, float vol, int64_t frame) const;
+    void  emit_vol_slide(StepPlay& s);
 
     // Where emit_ramp_ticks puts tic `k` of the step being scheduled.
     int64_t fade_tic_frame(int k) const;
@@ -690,10 +755,11 @@ class Sequencer {
     // Left alone: a chromatic scale, TRANSP. off, a note selecting a slice, a pitch outside 0..127
     // before or after (skipped, not clamped).
     void apply_track_scale(NoteArgs& a) const;
-    // The scale `apply_track_scale` would pull this note onto, or null where it leaves it alone.
+    // The scale's cents onto the note (NoteArgs::tune), and into a PSL that starts from the last note.
+    void apply_tuning(NoteArgs& a, TrackState& ts) const;
+    // The scale that holds and tunes this note, or null: TRANSP. off, a note selecting a slice.
     const Scale* scale_for_note(const NoteArgs& a) const;
-    // CHD: the chord's notes from where the note sounds, each pulled onto the track's scale on its
-    // own; two that land on one pitch are one note.
+    // CHD: the chord's notes from where the note sounds, exactly as the chord was designed.
     void apply_chord(NoteArgs& a) const;
     // ARC on a chord's row: the order its notes come in. RND draws; PP alternates per strummed chord.
     void apply_strum(NoteArgs& a, TrackState& ts);
@@ -756,6 +822,11 @@ class Sequencer {
     int64_t followLimit_ = -1;
     int64_t gridStep_    = 0;
     int64_t gridFrame_   = 0;
+    SongJump songJump_;
+    int renderFirstRow_ = 0, renderLastRow_ = 0, renderJumpsBack_ = 0;
+    std::deque<TempoPoint> tempoPoints_;   // in frame order; the last is the tempo the walk plays at
+    bool rendering_ = false;
+    bool fill_ = false;
     PlaybackMode playbackMode_ = PlaybackMode::STOPPED;
     bool isPlaying_ = false;
 

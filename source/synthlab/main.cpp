@@ -1066,7 +1066,7 @@ struct Lab {
         if (chordSlot < 0) { out.push_back(midi); return out; }
         const int value = (chordSlot << 4) | voicing;
         int semis[songcore::CHORD_MAX_NOTES];
-        const int n = songcore::chord_notes(songcore::chord_shape(songcore::Chord(chordSlot)), value, midi, nullptr, 0, semis);
+        const int n = songcore::chord_notes(songcore::chord_shape(songcore::Chord(chordSlot)), value, semis);
         for (int i = 0; i < n; ++i) if (midi + semis[i] >= 0 && midi + semis[i] < 128) out.push_back(midi + semis[i]);
         return out;
     }
@@ -6240,6 +6240,8 @@ int run_check(Lab& lab, const std::string& root) {
                 p1 = std::max(p1, std::fabs(w));
                 d = std::max(d, std::fabs(v - w));
             }
+            // Free-running oscillators beat slowly (OB POLY's Psy Pow 2): a quiet start gets 2 s to reach its level.
+            for (int i = 12000; i < 96000 && p2 <= p1 * .5f; ++i) p2 = std::max(p2, std::fabs(mid(syn, 330.f)));
             const bool again = (fi->variesPerNote || p1 < .01f || p2 > p1 * .5f) && (!fi->struck || d < .01f);
             folderOk = folderOk && again;
             if (f && !again) std::fprintf(f, "FAIL: folder synth %d %s preset %d: second note %.3f, on a fresh voice %.3f, off it by %.4f\n",

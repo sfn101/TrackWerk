@@ -145,7 +145,7 @@ std::string control_hint(std::string name,int model=-1) {
     if(name=="vibrato rate")return "Vibrato rate sets the speed of the sway. Each singer drifts a little around it.";
     // SID CHIP.
     if(name=="colour")return "Colour: pulse width on pulse waves, the partner pitch on Sync and Ring, bit grit otherwise.";
-    if(name=="arp")return "Arp plays a chord as a fast tracker arpeggio: octave, fifth, major, minor and more.";
+    if(name=="arp")return "Arp plays a chord as a fast tracker arpeggio: octave, fifth, major, minor and more. A chord command replaces it.";
     if(name=="wave")return "Wave picks the chip waveform. The combined waves are thinner and buzzier.";
     if(name=="chip")return "Chip: the 6581 is darker and saturates, the 8580 is clean with a wider filter.";
     if(name=="filter")return "Filter picks low pass, band pass or high pass, or leaves the voice unfiltered.";
@@ -232,8 +232,8 @@ StudioHelpContent studio_help_quick_content(const AppState& s) {
             return {std::string(synth->name)+" / "+synth->picker, {"A + Left / Right  Step to the next engine",
                 "A  All its engines by type, with their CPU cost", "A new engine loads its first preset: its macros differ"}};
         if (studio_sheet_active(s) && s.studioPlace.advanced)
-            return {"Synth / Advanced", {"R + Left / Right  Next tab", "B + Left / Right  Next operator, on a page that has them",
-                "A + arrows  Edit    A + B  The sound's own value", "Up  Reach the names: Left / Right chooses",
+            return {"Synth / Advanced", {"R + Left / Right  Next tab", "B + Left / Right  Next operator, partial or tone, where a tab has them",
+                "A + arrows  Edit    A + B  The sound's own value", "Up  Reach the names: Left / Right chooses, A turns one on or off",
                 "B  Back to the simple view    Hold L  Audition"}};
         if (studio_sheet_active(s))
             return {"Synth / Simple", {"A on Model or Preset  Browse sounds    Hold L  Audition",

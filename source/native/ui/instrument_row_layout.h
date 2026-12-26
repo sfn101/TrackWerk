@@ -27,8 +27,9 @@ enum class InstrumentCell {
     PATCH,
     // sampler
     SLICE, LOOP, START, LOOP_START, END, LOOP_END, REVERSE,
+    NNA, DUP,   // what a note does when the next one starts, and to its own repeats
     // EXTERNAL
-    MIDI_CHANNEL, MIDI_BANK, MIDI_PROGRAM, MIDI_LENGTH, CC_NUMBER, CC_VALUE, MIDI_BEND,
+    MIDI_CHANNEL, MIDI_BANK, MIDI_PROGRAM, MIDI_LENGTH, CC_NUMBER, CC_VALUE, MIDI_BEND, MIDI_CHORD,
     STUDIO, RECORD,
 };
 
@@ -68,6 +69,7 @@ inline constexpr InstrumentRow SAMPLER[] = {
     {K::DUAL, C::LOOP, C::START},                        // 14
     {K::DUAL, C::LOOP_START, C::END},                    // 15
     {K::DUAL, C::LOOP_END, C::REVERSE},                  // 16
+    {K::DUAL, C::NNA, C::DUP},                           // 17
 };
 
 // No EDIT and no sample window; PATCH picks a patch inside the SF2.
@@ -85,6 +87,7 @@ inline constexpr InstrumentRow SOUNDFONT[] = {
     {K::DUAL, C::DOWNSAMPLE, C::RES},                    // 10
     {"SEND"},                                            // 11
     {K::TRIPLE, C::REV, C::DEL, C::EQ},                  // 12
+    {K::DUAL, C::NNA, C::DUP},                           // 13
 };
 
 // Every cell is a byte the device is sent. DUALs, because BANK prints four hex digits.
@@ -102,7 +105,7 @@ inline constexpr InstrumentRow EXTERNAL[] = {
     {K::DUAL, C::CC_NUMBER, C::CC_VALUE, C::NONE, 1},    // 10
     {K::DUAL, C::CC_NUMBER, C::CC_VALUE, C::NONE, 2},    // 11
     {K::DUAL, C::CC_NUMBER, C::CC_VALUE, C::NONE, 3},    // 12
-    {K::SINGLE, C::MIDI_BEND},                           // 13
+    {K::DUAL, C::MIDI_BEND, C::MIDI_CHORD},              // 13
 };
 }  // namespace instrument_rows
 
@@ -210,6 +213,7 @@ inline constexpr InstrumentGridRow SAMPLER[] = {
     {nullptr, {C::NAME, C::NONE, C::NONE}, -1},
     {nullptr, {C::ROOT, C::DETUNE, C::TIC}, -1},
     {nullptr, {C::VOL, C::TSP, C::PAN}, -1},
+    {nullptr, {C::NNA, C::DUP, C::NONE}, -1},
     {nullptr, {C::NONE, C::PRESET_SAVE, C::PRESET_LOAD}, -1},
     {"SHAPE", {C::NONE, C::NONE, C::NONE}, -1},
     {nullptr, {C::DRIVE, C::CRUSH, C::DOWNSAMPLE}, -1},
@@ -227,6 +231,7 @@ inline constexpr InstrumentGridRow SOUNDFONT[] = {
     {nullptr, {C::PATCH, C::NONE, C::NONE}, -1},
     {nullptr, {C::ROOT, C::DETUNE, C::TIC}, -1},
     {nullptr, {C::VOL, C::TSP, C::PAN}, -1},
+    {nullptr, {C::NNA, C::DUP, C::NONE}, -1},
     {nullptr, {C::NONE, C::PRESET_SAVE, C::PRESET_LOAD}, -1},
     {"SHAPE", {C::NONE, C::NONE, C::NONE}, -1},
     {nullptr, {C::DRIVE, C::CRUSH, C::DOWNSAMPLE}, -1},
@@ -247,7 +252,7 @@ inline constexpr InstrumentGridRow EXTERNAL[] = {
     {nullptr, {C::CC_NUMBER, C::CC_VALUE, C::NONE}, 1},
     {nullptr, {C::CC_NUMBER, C::CC_VALUE, C::NONE}, 2},
     {nullptr, {C::CC_NUMBER, C::CC_VALUE, C::NONE}, 3},
-    {nullptr, {C::NONE, C::STUDIO, C::RECORD}, -1},
+    {nullptr, {C::MIDI_CHORD, C::STUDIO, C::RECORD}, -1},
 };
 }  // namespace instrument_grids
 

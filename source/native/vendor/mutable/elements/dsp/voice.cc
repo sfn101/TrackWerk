@@ -226,6 +226,11 @@ void Voice::Process(
         : kNumStrings;
     
     float normalization = 1.0f / static_cast<float>(num_notes);
+    const int own = num_notes > 1 && patch.num_notes > 0 ? min(patch.num_notes, 4) : 0;
+    if (own) {  // TrackWerk: doubled strings add up in step; keep the power of five different ones
+      static const float kPower[4] = { 0.4472f, 0.6202f, 0.7454f, 0.8452f };  // sqrt(5 / sum(strings per note ^ 2))
+      normalization *= kPower[own - 1];
+    }
     dc_blocker_.Process(raw, size);
     for (size_t i = 0; i < size; ++i) {
       raw[i] *= normalization;
@@ -241,6 +246,9 @@ void Voice::Process(
     fill(&sides[0], &sides[size], 0.0f);
     for (size_t i = 0; i < num_notes; ++i) {
       float transpose = chords[chord_index][i];
+      if (own) {  // the written notes; the spare strings double them, lowest first, detuned as the table's doubles
+        transpose = patch.notes[i % own] + (static_cast<int>(i) >= own ? 0.01f : 0.0f);
+      }
       string_[i].set_frequency(frequency * SemitonesToRatio(transpose));
       string_[i].set_brightness(patch.resonator_brightness);
       string_[i].set_position(patch.resonator_position);

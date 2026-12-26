@@ -176,6 +176,10 @@ private:
         p.lateBlocks = timing.lateBlocks;
         if (p.lateAtOpen < 0) p.lateAtOpen = timing.lateBlocks;
         p.filter = engine.performFilterValue();
+        p.chordCut = 0;
+        for (int t = 0; t < 8; ++t) p.chordCut |= int(engine.chordCutOnTrack(t)) << t;
+        for (int t = 0; t < 8; ++t) p.tails[t] = engine.tailsOnTrack(t);
+        p.tailsOff = engine.monoStopsTails();
     }
 
     // The MIXER's meters, only on MIXER (the read takes a mutex the audio callback takes).
@@ -206,6 +210,7 @@ private:
         engine.getTrackPeaks(state.trackPeaks);
         engine.getMasterPeaks(state.masterPeaks, state.masterMaximum, &state.limiterInputMaximum);
         engine.getSendPeaks(state.sendPeaks);
+        state.loudness = engine.getLoudness();
         state.peaksVersion += static_cast<unsigned>(held);
     }
 

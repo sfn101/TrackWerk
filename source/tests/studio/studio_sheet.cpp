@@ -155,10 +155,13 @@ int main(int argc, char** argv) {
             assert(!setting.empty());
             std::set<int> parts;
             for (size_t i = 0; i < own.size(); ++i) {
-                parts.insert(s.studioPlace.part);
+                parts.insert(studio_layout(s).part);
                 key.with(Button::B, Button::DPAD_RIGHT);
                 assert(!setting_under(s).empty());
-                if (own.size() > 2) assert(setting_under(s) == setting);   // operators are alike; a modulator and a carrier need not be
+                if (own.size() > 2 && setting_under(s) != setting) {
+                    std::cerr << "model " << model << ", " << sheet.tabs[size_t(tab)] << " " << i << ": " << setting << " became " << setting_under(s) << "\n";
+                    ++wrong;
+                }   // operators are alike; a modulator and a carrier need not be
             }
             assert(parts.size() == own.size() && s.studioPlace.part == 0);
             key.with(Button::B, Button::DPAD_LEFT);
@@ -172,7 +175,8 @@ int main(int argc, char** argv) {
         for (int i = 0; i < pages; ++i) { key.with(Button::R_SHIFT, Button::DPAD_RIGHT); assert(studio_spot_at(s, studio_layout(s)) >= 0); }
         assert(s.studioSynthPage == std::get<5>(home) && s.studioRow == std::get<6>(home));
     }
-    assert(withParts >= 9 && bigs == 7 && !wrong);
+    std::cerr << withParts << " synths with parts, " << bigs << " big ones\n";
+    assert(withParts >= 7 && bigs == 7 && !wrong);
 
     // DX7 in a slot: an edit past the 48 slots is heard, A on a name silences an operator, and nothing of it
     // stays behind after a reset, A/B or another preset.

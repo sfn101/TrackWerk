@@ -78,7 +78,13 @@ BigPlace fm_place(const studio::BigSynth& big, int control) {
         if (big.partCount == 6 && c.slot >= 0 && name == "Osc key sync") name = "Sync override";   // DX7: over the voice's own
         return {"Voice", name, -1, control};
     }
-    if (big.partCount != 6) return {"Ops", name, c.part, c.setting};
+    if (big.partCount != 6) {
+        if (starts(name, "Op ") && name.size() > 5) {   // "Op 1 decay": the tab names the operator already
+            name.erase(0, 5);
+            name[0] = char(std::toupper(static_cast<unsigned char>(name[0])));
+        }
+        return {"Ops", name, c.part, c.setting};
+    }
     // DX7: the approved drawing's three columns of seven, by the setting numbers of synths/dx7/big.h.
     static const struct { int setting; const char* label; } OPS[21] = {
         {16, "Level"}, {18, "Ratio"}, {19, "Fine"}, {20, "Detune"}, {17, "Mode"}, {15, "Velocity"}, {14, "Amp mod"},

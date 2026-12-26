@@ -515,6 +515,13 @@ class InputDispatcher {
     FillMemory    fill_{};
     songcore::Rng fillRng_{};
     void phrase_fill(Gesture g);
+    // The TABLE's shapes (L+RIGHT on a mark), with the same good-while-unchanged memory as the fill.
+    struct TableShapeMemory {
+        int table = -1, top = 0, bottom = 0, slot = 0, stop = 0;
+        std::vector<songcore::TableRow> base{}, shown{};
+    };
+    TableShapeMemory tableShape_{};
+    bool table_shape();
 
     struct PhraseCheckpoint {
         const songcore::Project* project;

@@ -37,7 +37,7 @@ inline constexpr int HELP_MAX_CHARS = 32;
 inline constexpr int HELP_TITLE_MAX_CHARS = 26;
 
 inline constexpr int HELP_BODY_LINES = 8;   // the full overlay's room for body…
-inline constexpr int HELP_KEY_LINES = 42;   // …and for controls, one gesture per line; the full help
+inline constexpr int HELP_KEY_LINES = 51;   // …and for controls, one gesture per line; the full help
                                             // scrolls. A line "MOVE:" (capitals and a colon) is a group heading
 inline constexpr char PHRASE_OVERVIEW_HELP[] = "SELECT+←/→ switches overview";
 

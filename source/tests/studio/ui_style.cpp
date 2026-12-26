@@ -316,7 +316,8 @@ void check_view(const BigView& view, std::vector<Canvas::TextMark>& log, int siz
     const Canvas::Rect at = view.cursor(), in = view.pane();
     if (at.w <= 0) return void(++no_cursor[where]);
     if (at.w > in.w) ++too_wide[where];
-    const int wide = std::min(at.w, in.w), high = std::min(at.h, in.h);   // a cursor larger than the view: its start
+    // A cursor larger than the view shows its start, at most the page's margin in.
+    const int wide = at.w > in.w ? in.w - 24 : at.w, high = std::min(at.h, in.h);
     if ((at.x < in.x - 3 || at.y < in.y - 3 || at.x + wide > in.x + in.w + 3 || at.y + high > in.y + in.h + 3))
         fault(where + ": the cursor is out of view, at " + std::to_string(at.x) + "," + std::to_string(at.y) + " " + std::to_string(at.w) + "x" + std::to_string(at.h) +
               " of " + std::to_string(in.x) + "," + std::to_string(in.y) + " " + std::to_string(in.w) + "x" + std::to_string(in.h));

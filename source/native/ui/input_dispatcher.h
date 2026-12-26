@@ -246,6 +246,7 @@ class InputDispatcher {
     // LIVE on SONG: L+START queues the cursor row as one scene, R+START silences the cursor's channel.
     // Below SONG, R+START plays the song from the row you came through; L+START does nothing.
     void on_l_start();
+    void on_fill_release();
     void on_r_start();
 
   private:

@@ -107,8 +107,22 @@ void InputDispatcher::on_start() {
     }
 }
 
-// LIVE mode's chords: SONG's handler answers them. L+START is reserved everywhere else.
-void InputDispatcher::on_l_start() { route(Gesture::L_START); }
+// While the song plays outside LIVE mode, L+START held is FILL (the FIL condition). In LIVE mode it
+// is SONG's chord.
+void InputDispatcher::on_l_start() {
+    if (host_.is_playing() && !host_.live_mode()) {
+        host_.set_fill(true);
+        s_.fillHeld = true;
+        return;
+    }
+    route(Gesture::L_START);
+}
+
+void InputDispatcher::on_fill_release() {
+    if (!s_.fillHeld) return;
+    host_.set_fill(false);
+    s_.fillHeld = false;
+}
 
 // How far into the song row you came through the CHAIN or PHRASE on screen sits: whole phrases before
 // its chain row. 0 when the screen was not reached through that song cell.

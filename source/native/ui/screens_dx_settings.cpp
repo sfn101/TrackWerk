@@ -602,7 +602,7 @@ void draw_status_dx(Canvas& c, const AppState& s, const std::string& chord, cons
     if (!bar && s.settings.helpMode == static_cast<int>(HelpMode::OFF)) return;
     std::string line, help = "SELECT HELP";
     int count = 0;
-    const KeyBarItem* items = bar && !s.eq.isOpen ? key_bar_items(s.currentScreen, count) : nullptr;
+    const KeyBarItem* items = bar && !s.eq.isOpen ? key_bar_items(s.currentScreen, count, s.isPlaying && !s.liveMode) : nullptr;
     for (int i = 0; i < count; ++i) {
         const std::string more = line + dx_keys(items[i].keys) + " " + items[i].does + "   ";
         if (d.width(more + help) <= room) line = more;

@@ -292,7 +292,7 @@ bool draw_studio_dx(Canvas& c, const AppState& s) {
     const std::string line = !s.studioMessage.empty() ? s.studioMessage : missing ? missing : "";
     const std::string keys = !advanced ? "R PAGE  B STUDIO TAB  L HEAR" : ofPart ? ownParts[size_t(at.part)].onControl >= 0 && s.studioRow == kStudioPartsRow ? "A ON/OFF  B PART  L HEAR  B BACK" : "R TAB  B PART  L HEAR  B BACK" : "R TAB  L HEAR  B BACK";
     const char* chord = at.sample ? nullptr : synth_chord_note(studio_synth_code(s), s.studioDraft.studioSynthParams);
-    info.hints = !line.empty() ? line : chord && (p.own_parts() || advanced) ? std::string(chord) + "  " + keys : keys;
+    info.hints = !line.empty() ? line : chord && p.own_parts() ? std::string(chord) + "  " + keys : keys;
     p.studio_frame(c, l, "STUDIO " + hex2(s.currentInstrument), s.settings.navSongRelative ? track : -1, info, at, advanced);
 
     // Settings of a part are in the part's colour.
@@ -398,7 +398,13 @@ bool draw_studio_dx(Canvas& c, const AppState& s) {
 
     if (p.own_parts()) return true;
     // Under the macros, or over the foot line: no line of either page has the room beside its own words.
-    if (chord && !advanced) p.text(c, l, chord, l.px(24), l.px(252), l.label_ink(), 12);   // ADVANCED has it in the key line
+    if (chord) {
+        int low = 0;
+        for (const StudioSpot& spot : at.spots) low = std::max(low, spot.r.y + spot.r.h);
+        // Knobs down to here: right of the keys instead, where it fits.
+        const bool full = advanced && low > l.px(445) && p.text_width(l, keys + "  " + chord, 12) <= DESIGN_W - l.px(48);
+        p.text(c, l, chord, full ? DESIGN_W - l.px(24) - p.text_width(l, chord, 12) : l.px(24), l.px(!advanced ? 252 : full ? 460 : 445), l.label_ink(), 12);
+    }
 
     // One line at the foot.
     const int y = l.px(460), room = DESIGN_W - l.px(48);

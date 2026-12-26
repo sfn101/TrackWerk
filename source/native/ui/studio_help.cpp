@@ -2,6 +2,7 @@
 #include "ui/demo_font_style.h"
 #include "ui/studio.h"
 #include "ui/studio_sheet.h"
+#include "ui/studio_rack.h"
 #include "ui/studio_synth_picker.h"
 #include "ui/helpers.h"
 #include "studio/punch.h"
@@ -231,6 +232,15 @@ StudioHelpContent studio_help_quick_content(const AppState& s) {
         if (const auto* synth=studio::multi_engine_of(s.studioModel); synth && s.studioRow==kStudioEngineRow)
             return {std::string(synth->name)+" / "+synth->picker, {"A + Left / Right  Step to the next engine",
                 "A  All its engines by type, with their CPU cost", "A new engine loads its first preset: its macros differ"}};
+        if (studio_sheet_active(s) && studio_rack_page(s.studioSynthPage))
+            return s.studioPlace.advanced
+                ? StudioHelpContent{"Rack / One slot", {"A + arrows  Edit    A + B  The effect's own value", "Place  A + arrows moves the effect to another slot",
+                    "B + Left / Right  Next slot    A on its name  On or off", "In a phrase, RK1-RK4 move the main knob of slot 1-4",
+                    "B  Back to the simple view    Hold L  Audition"}}
+                : StudioHelpContent{"Rack / Four effects in a row", {"A line is a slot: effect, on or off, mix, main knob", "The sound goes through them from 1 to 4",
+                    "A + arrows  Edit    A + B on the effect  Empty the slot", "A on On / Off  Switch it    A elsewhere  All its knobs",
+                    "In a phrase, RK1-RK4 move the main knob of slot 1-4",
+                    studio_sample_view(s) ? "A on Model  Choose a synth for this slot" : "R + Left / Right  Next page    Hold L  Audition"}};
         if (studio_sheet_active(s) && s.studioPlace.advanced)
             return {"Synth / Advanced", {"R + Left / Right  Next tab", "B + Left / Right  Next operator, partial or tone, where a tab has them",
                 "A + arrows  Edit    A + B  The sound's own value", "Up  Reach the names: Left / Right chooses, A turns one on or off",

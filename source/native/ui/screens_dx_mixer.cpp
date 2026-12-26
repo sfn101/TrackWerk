@@ -114,7 +114,7 @@ void draw_mixer_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemePar
     const std::string loud = mixer_peak_db(peak), room = mixer_headroom(s.limiterInputMaximum);
     const bool number = !room.empty() && std::isdigit(static_cast<unsigned char>(room.back()));
     const std::string left = "LOUDEST " + loud + (loud == "--" || loud == "OVER" ? "" : " DB"), rest = number ? "ROOM LEFT " + room + " DB" : room;
-    y += l.px(52);
+    y += l.px(57);
     p.text(c, l, left, r.x, y, l.label_ink(), 12);
     p.text(c, l, rest, right - p.text_width(l, rest, 12), y, l.label_ink(), 12);
 }

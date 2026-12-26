@@ -168,6 +168,11 @@ std::vector<Shot> shots() {
     synth("studio-advanced-long", -1, true, 1, 0);
     synth("studio-simple-engine", 25, false, 0, 1);
     synth("studio-advanced-parts", kPartSynth, true, 2, 0);
+    // The big synths' own tabs (studio/big_synth.h): DX7's operators, D500's partials and tones.
+    synth("studio-big-dx7-ops", 129, true, 2, 0);
+    synth("studio-big-dx7-voice", 129, true, 1, 0);
+    synth("studio-big-d500-tone", 172, true, 2, 0);
+    synth("studio-big-d500-filter", 172, true, 5, 0);
     // What a chord command does on a synth: its root only, or in place of the synth's own chord.
     const auto found_synth = [](const char* name) {
         for (int i = 0; i < studio::kMaxModels; ++i)
@@ -926,7 +931,7 @@ int main(int argc, char** argv) {
             studio_sheet_advanced(s, true);
             const StudioSheet sheet = studio_sheet(s);
             for (size_t tab = 0; tab < sheet.tabs.size(); ++tab, studio_sheet_page(s, 1))
-                for (size_t part = 0; part < (int(tab) == sheet.partTab ? sheet.parts.size() : 1); ++part, studio_sheet_part(s, 1)) draw(" " + sheet.tabs[tab] + " " + std::to_string(part));
+                for (size_t part = 0; part < std::max<size_t>(1, sheet.parts[tab].size()); ++part, studio_sheet_part(s, 1)) draw(" " + sheet.tabs[tab] + " " + std::to_string(part));
         }
     for (const auto& [text, times] : cut) std::printf("cut  %s  x%d\n", text.c_str(), times);
     check(sheets > 1000 || only.size() > 1, "every synth's Studio pages were drawn");

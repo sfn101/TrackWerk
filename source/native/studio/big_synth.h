@@ -66,12 +66,12 @@ int  big_get(const BigControl& c, const SynthParams& p, const std::vector<uint8_
 // control shows the patch's value and a first nudge starts from it (big_get gives the default instead). `exact` =
 // false where the number shown is only the nearest step (a D500 preset may hold a fraction, e.g. 56.1). Write with
 // big_put, never with big_set, so that the value shown keeps the sound. UI thread only; the last sound's values are
-// kept.
-int  big_get_own(const BigSynth& s, int code, int controlIndex, const SynthParams& p, const std::vector<uint8_t>& ext, bool* exact = nullptr);
+// kept. `fileVoice`: the 128 bytes of the instrument's own .syx voice (Instrument::fmVoice, DX7), or nullptr.
+int  big_get_own(const BigSynth& s, int code, int controlIndex, const SynthParams& p, const std::vector<uint8_t>& ext, bool* exact = nullptr, const uint8_t* fileVoice = nullptr);
 void big_set(const BigControl& c, SynthParams& p, std::vector<uint8_t>& ext, int raw);
 // The screen's write: the sound's own value leaves the control unset (so the sound's data, fraction and all, stays),
 // any other value is big_set.
-void big_put(const BigSynth& s, int code, int controlIndex, SynthParams& p, std::vector<uint8_t>& ext, int raw);
+void big_put(const BigSynth& s, int code, int controlIndex, SynthParams& p, std::vector<uint8_t>& ext, int raw, const uint8_t* fileVoice = nullptr);
 void big_clear(const BigControl& c, SynthParams& p, std::vector<uint8_t>& ext);
 
 // The control of `part` that is the same setting as `controlIndex`, or -1.

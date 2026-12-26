@@ -1,9 +1,11 @@
 #include "ui/studio_sheet.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <cstring>
 
+#include "studio/big_synth.h"
 #include "studio/synth.h"
 #include "studio/synth_controls.h"
 #include "studio/synth_groups.h"
@@ -34,9 +36,20 @@ int find_setting(const StudioSheet& sheet, int page, int row) {
         if (sheet.settings[i].page == page && sheet.settings[i].row == row) return int(i);
     return -1;
 }
-// The part a tab shows: its settings are those of the whole synth and of this part.
+// studioPlace.part counts in the smallest parts (partials), so a tab of tones between two tabs of partials
+// keeps the partial. These turn it into the part a tab shows, and back.
+int most_parts(const StudioSheet& sheet) {
+    size_t most = 1;
+    for (const auto& list : sheet.parts) most = std::max(most, list.size());
+    return int(most);
+}
+int shown_part(const StudioSheet& sheet, int tab, int place) {
+    const int n = int(sheet.parts[size_t(tab)].size()), most = most_parts(sheet);
+    return n ? std::clamp(place, 0, most - 1) * n / most : 0;
+}
+int place_of(const StudioSheet& sheet, int tab, int part) { return part * most_parts(sheet) / std::max(1, int(sheet.parts[size_t(tab)].size())); }
 bool on_page(const StudioSheet& sheet, const StudioSheet::Setting& it, int tab, int part) {
-    return it.tab == tab && (tab != sheet.partTab || it.part == part);
+    return it.tab == tab && (sheet.parts[size_t(tab)].empty() || it.part == part);
 }
 void go(AppState& s, int page, int row, int x) {
     s.studioSynthPage = page;
@@ -48,6 +61,120 @@ void go_first(AppState& s, const StudioSheet& sheet, int tab, int part, int key)
     for (const auto& it : sheet.settings)
         if (on_page(sheet, it, tab, part) && (!best || std::abs(it.key - key) < std::abs(best->key - key))) best = &it;
     if (best) { s.studioSynthPage = best->page; s.studioRow = best->row; }
+}
+
+// ── The big synths (studio/big_synth.h) ──
+
+bool starts(const std::string& text, const char* with) { return text.rfind(with, 0) == 0; }
+
+// Where a setting stands: the tab, its part there, and its place in the list.
+struct BigPlace { std::string tab, label; int part, order; };
+
+BigPlace fm_place(const studio::BigSynth& big, int control) {
+    const studio::BigControl& c = big.controls[control];
+    std::string name = c.name, group = c.group;
+    if (c.part < 0) {
+        if (group == "LFO") return {"LFO", starts(name, "LFO ") ? name.substr(4) : name, -1, control};
+        if (big.partCount == 6 && c.slot >= 0 && name == "Osc key sync") name = "Sync override";   // DX7: over the voice's own
+        return {"Voice", name, -1, control};
+    }
+    if (big.partCount != 6) return {"Ops", name, c.part, c.setting};
+    // DX7: the approved drawing's three columns of seven, by the setting numbers of synths/dx7/big.h.
+    static const struct { int setting; const char* label; } OPS[21] = {
+        {16, "Level"}, {18, "Ratio"}, {19, "Fine"}, {20, "Detune"}, {17, "Mode"}, {15, "Velocity"}, {14, "Amp mod"},
+        {0, "Rate 1"}, {1, "Rate 2"}, {2, "Rate 3"}, {3, "Rate 4"}, {4, "Level 1"}, {5, "Level 2"}, {6, "Level 3"},
+        {7, "Level 4"}, {13, "Rate scale"}, {8, "Break"}, {9, "Left"}, {11, "Left curve"}, {10, "Right"}, {12, "Right curve"}};
+    for (int i = 0; i < 21; ++i) if (OPS[i].setting == c.setting) return {"Ops", OPS[i].label, c.part, i};
+    return {"Ops", name, c.part, control};
+}
+
+// D500 and PICO D5: two tones of two partials.
+BigPlace la_place(const studio::BigSynth& big, int control) {
+    const studio::BigControl& c = big.controls[control];
+    std::string name = c.name;
+    const std::string group = c.group;
+    if (!name.empty()) name[0] = char(std::toupper(static_cast<unsigned char>(name[0])));
+    if (c.part >= 0) {
+        if (group == "Wave" || group == "Pitch") return {"Wave", name, c.part, control};
+        for (const char* own : {"Filter ", "Amp "})
+            if (starts(name, own)) { name.erase(0, std::strlen(own)); name[0] = char(std::toupper(static_cast<unsigned char>(name[0]))); break; }
+        if (group == "Amp") return {"Amp", name, c.part, control};
+        const bool env = starts(name, "Time") || starts(name, "Level") || starts(name, "Sustain") || starts(name, "End");
+        return {env ? "Filter env" : "Filter", name, c.part, control};
+    }
+    const int tone = starts(group, "Upper") ? 0 : starts(group, "Lower") ? 1 : -1;
+    if (tone < 0) return {"Patch", name, -1, control};
+    const std::string rest = group.size() > 6 ? group.substr(6) : "";   // "LFO", "LFO 2", "P-env"
+    if (!rest.empty() && !starts(name, rest.substr(0, 3).c_str())) {   // PICO D5 leaves the group's name out
+        name[0] = char(std::tolower(static_cast<unsigned char>(name[0])));
+        name = rest + " " + name;
+    }
+    return {starts(rest, "LFO") ? "LFO" : "Tone", name, tone, control};
+}
+
+// The routing as the sound plays it: route() reads set values only, so the sound's own are filled in.
+studio::BigRouting big_routing(const AppState& s, const studio::BigSynth& big) {
+    studio::SynthParams p = s.studioDraft.studioSynthParams;
+    std::vector<uint8_t> ext = s.studioDraft.studioSynthExt;
+    for (int i = 0; i < big.controlCount; ++i) {
+        const studio::BigControl& c = big.controls[i];
+        if (c.partOn || !std::strcmp(c.name, "Algorithm") || !std::strcmp(c.name, "Structure") || !std::strcmp(c.name, "Partials on"))
+            studio::big_set(c, p, ext, studio_synth_big_value(s, i));
+    }
+    return big.route(big, p, ext);
+}
+
+void big_settings(const AppState& s, const studio::BigSynth& big, StudioSheet& sheet) {
+    const bool la = !std::strcmp(big.partNoun, "Partial");
+    struct Row { int tab; BigPlace at; int page, row; };
+    static const char* const FM[] = {"Voice", "Ops", "LFO"};
+    static const char* const LA[] = {"Patch", "Tone", "LFO", "Wave", "Filter", "Filter env", "Amp"};
+    const std::vector<std::string> names = la ? std::vector<std::string>(LA, LA + 7) : std::vector<std::string>(FM, FM + 3);
+    std::vector<Row> rows;
+    int tones[2] = {-1, -1};   // PICO D5: one control holds the on/off bits of a tone's partials
+    const auto take = [&](int first, int count) {
+        for (int page = first; page < first + count; ++page)
+            for (int i = 0; i < studio_synth_control_count(s, page); ++i) {
+                const int at = studio_synth_big_control(s, i, page);
+                if (at < 0) continue;
+                const studio::BigControl& c = big.controls[at];
+                if (c.partOn) continue;   // A on the part's name
+                if (la && c.part < 0 && !std::strcmp(c.name, "Partials on")) { tones[starts(c.group, "Lower")] = at; continue; }
+                const BigPlace place = la ? la_place(big, at) : fm_place(big, at);
+                rows.push_back({int(std::find(names.begin(), names.end(), place.tab) - names.begin()), place, page, 3 + i});
+            }
+    };
+    take(1, extra_pages(s));
+    take(studio_synth_page_count(s), studio_synth_big_pages(s));
+    std::stable_sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) {
+        return a.tab != b.tab ? a.tab < b.tab : a.at.part != b.at.part ? a.at.part < b.at.part : a.at.order < b.at.order;
+    });
+
+    std::vector<StudioSheet::Part> parts, halves = {{"Upper"}, {"Lower"}};
+    const studio::BigRouting route = big_routing(s, big);
+    for (int n = 0; n < big.partCount; ++n) {
+        const studio::BigPart& own = big.parts[n];
+        StudioSheet::Part part{la ? std::string(n < 2 ? "U" : "L") + std::to_string(n % 2 + 1) : big.partCount == 2 ? own.name : "Op " + std::to_string(n + 1)};
+        part.onControl = own.onControl;
+        if (la && own.onControl < 0) { part.onControl = tones[n / 2]; part.onBit = n % 2; }
+        if (part.onControl >= 0) {
+            const int raw = studio_synth_big_value(s, part.onControl);
+            part.on = part.onBit < 0 ? raw != 0 : (raw >> part.onBit & 1) != 0;
+        }
+        if (!la) part.feeds = route.modulates[n];
+        else if (n % 2 == 0) part.pair = std::string(n ? "Lower: " : "Upper: ") + (route.modulates[n] ? "ring" : "mix");
+        parts.push_back(part);
+    }
+    int last = -1, key = 0, partNow = -2;
+    for (const Row& it : rows) {
+        if (it.tab != last) {
+            sheet.tabs.push_back(names[size_t(it.tab)]);
+            sheet.parts.push_back(it.at.part < 0 ? std::vector<StudioSheet::Part>() : la && it.tab < 3 ? halves : parts);
+        }
+        if (it.tab != last || it.at.part != partNow) key = 0;   // the same place in every part
+        last = it.tab; partNow = it.at.part;
+        sheet.settings.push_back({it.at.label, it.page, it.row, int(sheet.tabs.size()) - 1, it.at.part, key++});
+    }
 }
 }  // namespace
 
@@ -67,11 +194,24 @@ StudioSheet studio_sheet(const AppState& s) {
         std::string tab = name;
         if (std::find(sheet.tabs.begin(), sheet.tabs.end(), tab) != sheet.tabs.end()) tab = "Out " + tab;   // the synth has its own
         sheet.tabs.push_back(tab);
+        sheet.parts.emplace_back();
         for (int p = first; p <= last; ++p)
             for (int i = 0; i < studio_synth_control_count(s, p); ++i)
                 sheet.settings.push_back({studio_synth_control_label(s, i, p), p, 3 + i, int(sheet.tabs.size()) - 1, -1, int(sheet.settings.size())});
     };
     page("Macros", 0, 0);
+
+    const auto common = [&] {
+        page("Filter", extra + 1, extra + 1);
+        page("Amp", extra + 2, extra + 2);
+        page("Env", extra + 3, extra + 3);
+        page("XY pad", extra + 4, extra + 4);
+    };
+    if (const auto* big = studio::big_synth(s.studioModel)) {
+        big_settings(s, *big, sheet);
+        common();
+        return sheet;
+    }
 
     // The synth's own settings: a tab for each of its groups; the groups that are parts share the tab OPS.
     int most = 0;
@@ -94,31 +234,28 @@ StudioSheet studio_sheet(const AppState& s) {
             const std::string at = n == 1 ? name : name + " " + std::to_string(n);
             const auto have = std::find(sheet.tabs.begin(), sheet.tabs.end(), at);
             const size_t k = size_t(have - sheet.tabs.begin());
-            if (have == sheet.tabs.end()) { sheet.tabs.push_back(at); onTab.push_back(0); }
+            if (have == sheet.tabs.end()) { sheet.tabs.push_back(at); sheet.parts.emplace_back(); onTab.push_back(0); }
             if (part >= 0 || onTab[k] < kMostOnTab) { tab = int(k); ++onTab[k]; }
         }
         std::string label = studio_synth_control_label(s, i % 3, 1 + i / 3);
         int key = i;
         if (part >= 0) {
-            sheet.partTab = tab;
+            auto& list = sheet.parts[size_t(tab)];
             label = without_part(label, group);
             const auto have = std::find(partKeys.begin(), partKeys.end(), label);
             key = int(have - partKeys.begin());
             if (have == partKeys.end()) partKeys.push_back(label);
-            if (int(sheet.parts.size()) < most) {
-                for (int n = 1; n <= most; ++n) sheet.parts.push_back({"Op " + std::to_string(n)});
+            if (int(list.size()) < most) {
+                for (int n = 1; n <= most; ++n) list.push_back({"Op " + std::to_string(n)});
                 if (group == "Modulator" || group == "Carrier") {   // two operators: the first bends the second
-                    sheet.parts[0] = {"Modulator", true, 2u};
-                    sheet.parts[1] = {"Carrier"};
+                    list[0] = {"Modulator", true, 2u};
+                    list[1] = {"Carrier"};
                 }
             }
         }
         sheet.settings.push_back({label, 1 + i / 3, 3 + i % 3, tab, part, key});
     }
-    page("Filter", extra + 1, extra + 1);
-    page("Amp", extra + 2, extra + 2);
-    page("Env", extra + 3, extra + 3);
-    page("XY pad", extra + 4, extra + 4);
+    common();
     return sheet;
 }
 
@@ -147,11 +284,11 @@ static StudioLayout shared_layout(const AppState& s, const DxLook& l) {
         out.sheet = studio_sheet(s);
         const StudioSheet& sheet = out.sheet;
         out.tab = std::clamp(s.studioPlace.tab, 0, int(sheet.tabs.size()) - 1);
-        out.part = std::clamp(s.studioPlace.part, 0, std::max(0, int(sheet.parts.size()) - 1));
+        out.part = shown_part(sheet, out.tab, s.studioPlace.part);
         fields(px(56));
         spot(StudioSpotKind::TABS, -1, kStudioTabsRow, {x, px(86), w, px(22)});
         int y = px(116);
-        if (out.tab == sheet.partTab) {
+        if (!sheet.parts[size_t(out.tab)].empty()) {
             out.parts = {x, px(114), w, px(46)};
             spot(StudioSpotKind::TABS, -1, kStudioPartsRow, {x, px(136), w, px(24)});
             y = px(168);
@@ -235,7 +372,7 @@ void studio_sheet_navigate(AppState& s, Button button) {
         auto& place = s.studioPlace;
         if (!place.advanced) { if (spot.row == kStudioPartsRow) place.low = std::clamp(at.low + dx, 0, 2); }
         else if (spot.row == kStudioTabsRow) place.tab = std::clamp(at.tab + dx, 0, int(at.sheet.tabs.size()) - 1);
-        else place.part = std::clamp(at.part + dx, 0, int(at.sheet.parts.size()) - 1);
+        else place.part = place_of(at.sheet, at.tab, std::clamp(at.part + dx, 0, int(at.sheet.parts[size_t(at.tab)].size()) - 1));
         return;
     }
     // The nearest one that way. Up and down keep the column the cursor came along.
@@ -272,7 +409,7 @@ void studio_sheet_page(AppState& s, int direction) {
         const StudioSheet sheet = studio_sheet(s);
         const int n = int(sheet.tabs.size());
         place.tab = (std::clamp(place.tab, 0, n - 1) + direction + n) % n;
-        go_first(s, sheet, place.tab, std::clamp(place.part, 0, std::max(0, int(sheet.parts.size()) - 1)), 0);
+        go_first(s, sheet, place.tab, shown_part(sheet, place.tab, place.part), 0);
         return;
     }
     // The pages of big knobs, then the three lower tabs.
@@ -286,10 +423,12 @@ void studio_sheet_page(AppState& s, int direction) {
 void studio_sheet_part(AppState& s, int direction) {
     const StudioSheet sheet = studio_sheet(s);
     auto& place = s.studioPlace;
-    if (!place.advanced || sheet.partTab < 0 || std::clamp(place.tab, 0, int(sheet.tabs.size()) - 1) != sheet.partTab) return;
-    const int n = int(sheet.parts.size()), at = find_setting(sheet, s.studioSynthPage, s.studioRow);
-    place.part = (std::clamp(place.part, 0, n - 1) + direction + n) % n;
-    if (at >= 0) go_first(s, sheet, place.tab, place.part, sheet.settings[size_t(at)].key);
+    const int tab = std::clamp(place.tab, 0, int(sheet.tabs.size()) - 1), n = int(sheet.parts[size_t(tab)].size());
+    if (!place.advanced || !n) return;
+    const int at = find_setting(sheet, s.studioSynthPage, s.studioRow);
+    const int part = (shown_part(sheet, tab, place.part) + direction + n) % n;
+    place.part = place_of(sheet, tab, part);
+    if (at >= 0) go_first(s, sheet, tab, part, sheet.settings[size_t(at)].key);
 }
 
 void studio_sheet_advanced(AppState& s, bool on) {
@@ -308,9 +447,19 @@ void studio_sheet_advanced(AppState& s, bool on) {
     int at = find_setting(sheet, s.studioSynthPage, s.studioRow);
     if (at < 0) at = std::max(0, find_setting(sheet, place.top, 3));   // from the button: the page of big knobs it stands over
     place.tab = sheet.settings[size_t(at)].tab;
-    place.part = std::max(0, sheet.settings[size_t(at)].part);
+    place.part = place_of(sheet, place.tab, std::max(0, sheet.settings[size_t(at)].part));
     s.studioSynthPage = sheet.settings[size_t(at)].page;
     s.studioRow = sheet.settings[size_t(at)].row;
+}
+
+bool studio_sheet_toggle(const AppState& s, int& control, int& bit) {
+    if (!studio_sheet_active(s) || !s.studioPlace.advanced || s.studioRow != kStudioPartsRow) return false;
+    const StudioLayout at = studio_layout(s);
+    const auto& parts = at.sheet.parts[size_t(at.tab)];
+    if (at.part >= int(parts.size()) || parts[size_t(at.part)].onControl < 0) return false;
+    control = parts[size_t(at.part)].onControl;
+    bit = parts[size_t(at.part)].onBit;
+    return true;
 }
 
 bool studio_pad_rect(const AppState& s, Rect& r) {

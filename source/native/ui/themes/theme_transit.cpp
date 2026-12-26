@@ -575,6 +575,12 @@ void TransitTheme::part_row(Canvas& c, const DxLook& l, const std::vector<DxPart
     for (int i = 0; i < int(parts.size()); ++i) {
         const DxPart& part = parts[size_t(i)];
         const Argb k = tone(part.ink);
+        if (!part.pair.empty() && i + 1 < int(parts.size())) {   // two parts joined: what joins them stands between
+            const double a = middle(i), b = middle(i + 1), m = (a + b) / 2, half = p.tw(part.pair) / 2. + 8;
+            p.tc(part.pair, int(a), int(b - a), y - 19, p.ink);
+            p.track({{a, y - 2.}, {a, y - 13.}, {m - half, y - 13.}}, 4, k);
+            p.track({{m + half, y - 13.}, {b, y - 13.}, {b, y - 2.}}, 4, tone(parts[size_t(i) + 1].ink));
+        }
         const int x = r.x + i * (each + gap);
         const std::string name = p.fit(part.on ? part.name : part.name + " off", each - 10);
         if (i == current) p.rr(x, y, each, h, h / 2, k);

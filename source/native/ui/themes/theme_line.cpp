@@ -417,8 +417,18 @@ void LineTheme::part_row(Canvas& c, const DxLook& l, const std::vector<DxPart>& 
                 c.fill_rect(x1 + k, y - l.px(4) - k, thick, thick, part.ink);
             }
         }
+        if (!part.pair.empty() && i + 1 < int(parts.size())) {   // two parts joined: "Mix" or "Ring" between them
+            std::string joint = part.pair.substr(part.pair.find(' ') + 1);
+            joint[0] = char(std::toupper(static_cast<unsigned char>(joint[0])));
+            const int a = middle(i), b = middle(i + 1), wide = text_width(l, joint, 12), from = (a + b - wide) / 2, lane = y - l.px(13), drop = l.px(11);
+            text(c, l, joint, from, y - l.px(19), ground_ink(l.pal), 12);
+            c.fill_rect(a, lane, thick, drop, part.ink);
+            c.fill_rect(a, lane, std::max(0, from - l.px(8) - a), thick, part.ink);
+            c.fill_rect(from + wide + l.px(8), lane, std::max(0, b - from - wide - l.px(8)), thick, parts[size_t(i) + 1].ink);
+            c.fill_rect(b, lane, thick, drop, parts[size_t(i) + 1].ink);
+        }
         const int x = r.x + i * (each + gap);
-        std::string name = part.on ? part.name : part.name + " off";
+        std::string name = part.on || each <= l.px(85) ? part.name : part.name + " off";
         if (name.rfind("Op ", 0) == 0) name.erase(2, 1);   // OP1
         const bool chosen = i == current;
         if (chosen) c.fill_rect(x, y, each, h, part.ink);

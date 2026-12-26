@@ -129,7 +129,12 @@ constexpr int kPresets = studio::kDx7FactoryBanks * 32;
 
 }  // namespace
 
-void own_voice(const int* controls, uint8_t single[155]) {
+void own_voice(const int* controls, uint8_t single[155], const uint8_t* fileVoice) {
+    if (fileVoice) {
+        dx7_patch::unpack(fileVoice, single);
+        edit_operators(single, controls);
+        return;
+    }
     uint8_t bytes[128];
     int bank = studio::fm_bank_index(controls[kBankControl]);
     if (bank >= studio::kDx7FactoryBanks) bank = 0;   // as the voice does: a file bank without its bytes plays ROM1A

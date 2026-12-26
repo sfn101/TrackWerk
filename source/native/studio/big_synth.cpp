@@ -312,7 +312,7 @@ struct Own {
 };
 
 // The patch's own value of every extension byte, by the synth's own tables. Bytes it cannot read keep `def`, inexact.
-void own_values(const BigSynth& s, const FolderSynthInfo& f, const int* slots, Own& o) {
+void own_values(const BigSynth& s, const FolderSynthInfo& f, const int* slots, const uint8_t* fileVoice, Own& o) {
     for (int i = 0; i < s.controlCount; ++i)
         if (s.controls[i].ext >= 0) { o.raw[s.controls[i].ext] = s.controls[i].def; o.exact[s.controls[i].ext] = 0; }
     const std::string name = s.name;
@@ -350,7 +350,7 @@ void own_values(const BigSynth& s, const FolderSynthInfo& f, const int* slots, O
     } else if (name == "DX7") {
         namespace x = tw_synth_dx7;
         uint8_t single[155];
-        x::own_voice(slots, single);
+        x::own_voice(slots, single, fileVoice);
         for (int i = 0; i < x::kVoiceBytes; ++i) {
             const x::Setting& st = x::setting_of(i);
             o.raw[i] = single[i] + (st.min < 0 ? st.min : 0);
@@ -366,7 +366,7 @@ void own_values(const BigSynth& s, const FolderSynthInfo& f, const int* slots, O
 
 }  // namespace
 
-int big_get_own(const BigSynth& s, int code, int controlIndex, const SynthParams& p, const std::vector<uint8_t>& ext, bool* exact) {
+int big_get_own(const BigSynth& s, int code, int controlIndex, const SynthParams& p, const std::vector<uint8_t>& ext, bool* exact, const uint8_t* fileVoice) {
     if (exact) *exact = true;
     if (controlIndex < 0 || controlIndex >= s.controlCount) return 0;
     const BigControl& c = s.controls[controlIndex];
@@ -379,12 +379,15 @@ int big_get_own(const BigSynth& s, int code, int controlIndex, const SynthParams
     static std::string cacheName;
     static int cacheCode = -1 << 30;
     static SynthParams cacheParams;
-    if (cacheName != s.name || cacheCode != code || cacheParams != p) {
+    static std::vector<uint8_t> cacheVoice;
+    const std::vector<uint8_t> voice(fileVoice, fileVoice ? fileVoice + 128 : fileVoice);
+    if (cacheName != s.name || cacheCode != code || cacheParams != p || cacheVoice != voice) {
+        cacheVoice = voice;
         cacheName = s.name;
         cacheCode = code;
         cacheParams = p;
         resolve_slots(*f, code, p, cache.slots);
-        own_values(s, *f, cache.slots, cache);
+        own_values(s, *f, cache.slots, fileVoice, cache);
     }
     if (c.ext >= 0) {
         if (exact) *exact = cache.exact[c.ext] != 0;
@@ -394,14 +397,14 @@ int big_get_own(const BigSynth& s, int code, int controlIndex, const SynthParams
     return byte_choice(cache.slots[c.slot], c.max - c.min + 1) + c.min;
 }
 
-void big_put(const BigSynth& s, int code, int controlIndex, SynthParams& p, std::vector<uint8_t>& ext, int raw) {
+void big_put(const BigSynth& s, int code, int controlIndex, SynthParams& p, std::vector<uint8_t>& ext, int raw, const uint8_t* fileVoice) {
     if (controlIndex < 0 || controlIndex >= s.controlCount) return;
     const BigControl& c = s.controls[controlIndex];
     // shortcut: where the shown number is rounded (inexact), that step itself cannot be set; a 16-bit byte would lift it.
     SynthParams p0 = p;
     std::vector<uint8_t> e0 = ext;
     big_clear(c, p0, e0);
-    if (raw == big_get_own(s, code, controlIndex, p0, e0)) { p = p0; ext = e0; }
+    if (raw == big_get_own(s, code, controlIndex, p0, e0, nullptr, fileVoice)) { p = p0; ext = e0; }
     else big_set(c, p, ext, raw);
 }
 

@@ -230,8 +230,8 @@ StudioHelpContent studio_help_quick_content(const AppState& s) {
             return {std::string(synth->name)+" / "+synth->picker, {"A + Left / Right  Step to the next engine",
                 "A  All its engines by type, with their CPU cost", "A new engine loads its first preset: its macros differ"}};
         if (studio_sheet_active(s) && s.studioPlace.advanced)
-            return {"Synth / Advanced", {"R + Left / Right  Next tab", "B + Left / Right  Next operator, on a page that has them",
-                "A + arrows  Edit    A + B  The sound's own value", "Up  Reach the names: Left / Right chooses",
+            return {"Synth / Advanced", {"R + Left / Right  Next tab", "B + Left / Right  Next operator, partial or tone, where a tab has them",
+                "A + arrows  Edit    A + B  The sound's own value", "Up  Reach the names: Left / Right chooses, A turns one on or off",
                 "B  Back to the simple view    Hold L  Audition"}};
         if (studio_sheet_active(s))
             return {"Synth / Simple", {"A on Model or Preset  Browse sounds    Hold L  Audition",

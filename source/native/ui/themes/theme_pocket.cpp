@@ -689,11 +689,10 @@ void PocketTheme::part_row(Canvas& c, const DxLook& l, const std::vector<DxPart>
     const int n = static_cast<int>(parts.size());
     if (!n) return;
     static const int four[4] = {0, 1, 3, 5};
-    bool fed = false;
-    for (const DxPart& part : parts) fed |= part.feeds != 0;
-    const auto ink = [&](int i) { return l.pal.track[n == 4 && !fed ? four[i & 3] : i % 6]; };
-    // Four parts that feed nothing are two pairs (D500), a little apart.
-    const int pair = n == 4 && !fed ? 12 : 0, h = 20, y = r.y + r.h - h;
+    const bool pairs = n == 4 && !parts[0].pair.empty();
+    const auto ink = [&](int i) { return l.pal.track[pairs ? four[i & 3] : i % 6]; };
+    // Two pairs (D500) stand a little apart.
+    const int pair = pairs ? 12 : 0, h = 20, y = r.y + r.h - h;
     const double pitch = (r.w - pair + 6) / double(n);
     const int w = int(pitch) - 6;
     const auto left = [&](int i) { return r.x + int(i * pitch) + (i >= 2 ? pair : 0); };
@@ -716,6 +715,12 @@ void PocketTheme::part_row(Canvas& c, const DxLook& l, const std::vector<DxPart>
         const DxPart& part = parts[size_t(i)];
         const int x = left(i);
         const bool here = i == current;
+        if (!part.pair.empty() && i + 1 < n) {   // what joins the two stands between them
+            const double a = x + w / 2, b = left(i + 1) + w / 2, m = (a + b) / 2, half = PocketPen::lw(part.pair) / 2. + 8;
+            d.lc(part.pair, int(a), int(b - a), y - 19, d.ink);
+            d.track({{a, y - 2.}, {a, y - 13.}, {m - half, y - 13.}}, 3, d.ink);
+            d.track({{m + half, y - 13.}, {b, y - 13.}, {b, y - 2.}}, 3, d.ink);
+        }
         if (here && cursor) d.rr(x - 3, y - 3, w + 6, h + 6, 7, d.ink), d.rr(x - 1, y - 1, w + 2, h + 2, 6, d.bg), c.mark_focus(x, y, w, h);
         d.rr(x, y, w, h, 5, d.ink);
         if (!here) d.rr(x + 1, y + 1, w - 2, h - 2, 4, part.on ? ink(i) : d.bg);

@@ -101,7 +101,7 @@ struct ChannelStrip {
 };
 
 // A part of a synth (an operator, a layer) in the row of part names. `ink` is the part's own colour.
-struct DxPart { std::string name; bool on = true; unsigned feeds = 0; Argb ink = 0; };   // feeds: bit n = it modulates part n
+struct DxPart { std::string name; bool on = true; unsigned feeds = 0; Argb ink = 0; std::string pair; };   // pair: on the first of two joined parts, what joins them ("Upper: ring")   // feeds: bit n = it modulates part n
 // A curve: points 0..1 from the left foot; `stops` are the settings it is made of.
 struct DxPlot { std::string name; std::vector<std::pair<float, float>> line, stops; bool middle = false; };
 // A filled block, in fractions of its rect from the top left. QUIET: a mark or a rest; LIT: the one under the cursor or sounding.

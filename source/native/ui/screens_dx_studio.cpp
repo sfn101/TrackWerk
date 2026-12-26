@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "songcore/effects.h"
 #include "studio/folder_synth.h"
 #include "studio/synth.h"
 #include "studio/synth_controls.h"
@@ -18,6 +19,7 @@
 #include "ui/studio_pages_dx.h"
 #include "ui/studio_sheet.h"
 #include "ui/studio_synth_picker.h"
+#include "ui/synth_commands.h"
 #include "ui/synth_visuals.h"
 
 namespace pt::ui {
@@ -168,11 +170,24 @@ void ThemeParts::pad(Canvas& c, const DxLook& l, const Rect& r, int x, int y, in
     c.fill_rect(x - 3, y - 3, 7, 7, ground_ink(l.pal));
 }
 
+void ThemeParts::held_dot(Canvas& c, const DxLook& l, const Rect& r, bool cursor, int track) const {
+    const int size = l.px(5), x = r.x + r.w - size - l.px(2), y = r.y + l.px(1);
+    c.fill_rect(x - 1, y - 1, size + 2, size + 2, l.pal.ground);
+    c.fill_rect(x, y, size, size, cursor ? ground_ink(l.pal) : l.track(std::max(0, track)));
+}
+
 // A value without what its slider already says: "27%", and "9" for "9 ticks".
 static std::string brief(std::string v) {
     if (const size_t at = v.find(" tick"); at != std::string::npos) v.erase(at);
     if (v.size() > 2 && v.compare(v.size() - 2, 2, " %") == 0) v.erase(v.size() - 2, 1);
     return v;
+}
+
+// The synth command that holds a setting now; 0 when none does.
+static int held_by(const AppState& s, int page, int k) {
+    const int control = page == 0 ? k : page <= studio_synth_page_count(s) - 5 ? 3 + (page - 1) * 3 + k : -1;
+    if (control < 0 || control >= int(s.studioHeldAt.size()) || !(s.studioHeld >> control & 1u)) return 0;
+    return control < 3 ? songcore::FX_MCA + control : songcore::FX_P01 + control - 3;
 }
 
 bool draw_studio_dx(Canvas& c, const AppState& s) {
@@ -213,8 +228,15 @@ bool draw_studio_dx(Canvas& c, const AppState& s) {
         if (spot.page >= 0) {
             const int k = spot.row - 3, page = spot.page;
             const StudioSheet::Setting* it = spot.setting >= 0 ? &sheet.settings[size_t(spot.setting)] : nullptr;
-            const std::string label = it ? it->label : studio_synth_control_label(s, k, page), value = brief(studio_synth_control_value(s, k, page));
-            const float level = float(std::clamp(studio_synth_control_level(s, k, page), 0, 255)) / 255.f;
+            const std::string label = it ? it->label : studio_synth_control_label(s, k, page);
+            std::string value = brief(studio_synth_control_value(s, k, page));
+            float level = float(std::clamp(studio_synth_control_level(s, k, page), 0, 255)) / 255.f;
+            const int command = held_by(s, page, k);
+            if (command) {   // a phrase or table command holds it: its value, and a dot
+                const int byte = s.studioHeldAt[size_t(page == 0 ? k : 3 + (page - 1) * 3 + k)], choices = synth_command_choices(s.studioModel, command);
+                value = brief(synth_command_value({s.studioModel, s.studioDraft.studioSynthParams}, command, byte));
+                level = choices > 1 ? float(std::min(byte, choices - 1)) / float(choices - 1) : float(byte) / 255.f;
+            }
             const bool colour = it && it->part >= 0;
             const DxLook& look = colour ? inPart : l;
             const int ink = colour ? 0 : tint;
@@ -224,6 +246,7 @@ bool draw_studio_dx(Canvas& c, const AppState& s) {
                 const bool toggle = page >= 1 && page <= extra && studio::synth_control_kind(s.studioModel, (page - 1) * 3 + k) == studio::ControlKind::SWITCH;
                 p.knob(c, look, label, value, r, level, toggle ? level >= .5f : -1, here, ink);
             }
+            if (command) p.held_dot(c, look, r, here, ink);
         } else if (spot.kind == StudioSpotKind::TABS) {
             if (spot.row == kStudioPartsRow && advanced) {
                 std::vector<DxPart> parts;

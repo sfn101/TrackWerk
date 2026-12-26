@@ -143,6 +143,11 @@ constexpr uint8_t CC_DELAY_TIME = 142;  // scheduleDelayTime (authored byte /255
 // NNA's x. ⚠️ The action itself (1-3), not a byte/255. It acts on the track's ringing notes, never the current one.
 constexpr uint8_t CC_NNA        = 143;  // scheduleVoiceCc
 
+// The synth commands (effects.h is_synth_cmd), 200-222: their codes are taken above. The app's own sound only.
+constexpr uint8_t CC_SYNTH_FIRST = 200;  // + (code - SYNTH_CMD_FIRST), scheduleVoiceCc (authored byte /255)
+constexpr uint8_t CC_SYNTH_LAST  = 222;
+inline constexpr bool is_synth_cc(int param) { return param >= CC_SYNTH_FIRST && param <= CC_SYNTH_LAST; }
+
 /** Slot index 0-3 for CC_SLOT_A..D, or -1 for a literal controller number. */
 constexpr int cc_slot_index(uint8_t param) {
     return (param >= CC_SLOT_A && param <= CC_SLOT_D) ? param - CC_SLOT_A : -1;

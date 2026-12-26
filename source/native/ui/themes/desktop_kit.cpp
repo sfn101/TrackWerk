@@ -174,7 +174,7 @@ std::string Desk::fit(const std::string& s, int w, int size) const {
 std::string Desk::nice(const std::string& s) {
     const auto low = [](char ch) { return ch >= 'a' && ch <= 'z'; };
     for (size_t i = 1; i < s.size(); ++i) if (low(s[i]) && std::isalpha(static_cast<unsigned char>(s[i - 1]))) return s;   // already written as it should be
-    static const char* const kKept[] = {"NNA", "FX", "EQ", "OTT", "BPM", "CC", "LFO", "FM", "AM", "PM", "PWM", "ADSR", "AHD", "VCA", "VCF", "VCO", "DCO",
+    static const char* const kKept[] = {"NNA", "MCA", "MCB", "MCC", "SLE", "FX", "EQ", "OTT", "BPM", "CC", "LFO", "FM", "AM", "PM", "PWM", "ADSR", "AHD", "VCA", "VCF", "VCO", "DCO",
         "HP", "LP", "BP", "HPF", "LPF", "MIDI", "OK", "PCM", "CPU", "USB", "BBD", "WAV", "XY", "PW", "DJ", "OP",
         "CV", "ID", "SD", "TV", "L+R", "S/H", "A/B", "KB", "MB", "GB", "RAM", "HDMI", "CHD", "ASIO", "WASAPI", "CD", "LR", "L/R", "NRPN", "PC"};
     static const std::pair<const char*, const char*> kUnits[] = {{"HZ", "Hz"}, {"KHZ", "kHz"}, {"MS", "ms"}, {"DB", "dB"}, {"DBFS", "dBFS"}};

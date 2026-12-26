@@ -183,9 +183,9 @@ class EngineConsumer : public IMidiConsumer {
             case CC_MASTER_VOL:  engine.scheduleMasterVolume(frame, v);          break;
             // TIM: global like the master fader, ungated for the same reason.
             case CC_DELAY_TIME:  engine.scheduleDelayTime(frame, v);             break;
-            // The note commands go by their codes; any other CC moves external gear only.
+            // The note commands go by their codes, the synth commands by CC_SYNTH_FIRST; any other CC moves external gear only.
             default:
-                if (is_note_cmd(param)) engine.scheduleVoiceCc(frame, track, param, v);
+                if (is_note_cmd(param) || is_synth_cc(param)) engine.scheduleVoiceCc(frame, track, param, v);
                 break;
         }
     }

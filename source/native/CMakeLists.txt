@@ -243,6 +243,7 @@ set(ENGINE_CORE_SOURCES
         engine-tables.cpp
         engine-mix.cpp
         engine-tails.cpp
+        engine-synth-moves.cpp   # the synth commands: MCA-MCC, SLE, P01-P16
         chord-preview.cpp   # the CHORD screen's own four-voice preview
         # Helper threads that render synth voices on spare cores (specs/synth-cores.md).
         helper_pool.cpp
@@ -508,6 +509,7 @@ add_library(pt-ui STATIC
         ui/live_resample.cpp
         ui/studio_help.cpp
         ui/studio_synth.cpp
+        ui/synth_commands.cpp
         ui/sound_browser.cpp
         ui/fm_library.cpp
         ui/sample_granular_ui.cpp
@@ -948,6 +950,10 @@ if(PT_STUDIO_CHECK)
  add_executable(ptnote-commands-check ../tests/studio/note_commands.cpp)
  target_link_libraries(ptnote-commands-check PRIVATE pt-ui)
  target_compile_definitions(ptnote-commands-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
+ # The synth commands, MCA-MCC, SLE and P01-P16, through the engine (specs/synth-control-commands.md).
+ add_executable(ptsynth-commands-check ../tests/studio/synth_commands.cpp)
+ target_link_libraries(ptsynth-commands-check PRIVATE pt-ui)
+ target_include_directories(ptsynth-commands-check PRIVATE vendor/mutable)
  # PRB: a phrase row that plays with a chance (songcore/effects.h), the same draw on every play-through.
  add_executable(ptstep-probability-check ../tests/studio/step_probability.cpp)
  target_link_libraries(ptstep-probability-check PRIVATE songcore)

@@ -269,9 +269,9 @@ inline const studio::FolderSynthInfo& info() {
             t.banks[k] = t.bankNames[k];
         }
         static const char* const kOnOff[2] = {"Off", "On"};
-        t.controls[0] = {"Patch", "Patch", "", patch_byte(0), kBankSize, t.choices};
+        t.controls[0] = {"Patch", "Patch", "", patch_byte(0), kBankSize, t.choices, 0, true};
         t.controls[1] = {"Effects", "Effects", "", 192, 2, kOnOff};
-        t.controls[2] = {"Bank", "Patch", "", bank_byte(0), kMaxBanks, t.banks};
+        t.controls[2] = {"Bank", "Patch", "", bank_byte(0), kMaxBanks, t.banks, 0, true};
         for (int p = 0; p < kPresets; ++p) {
             t.values[p][0] = patch_byte(p);
             t.values[p][1] = 192;

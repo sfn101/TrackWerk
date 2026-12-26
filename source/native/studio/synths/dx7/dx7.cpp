@@ -170,8 +170,8 @@ const studio::FolderSynthInfo& info() {
     // Bank and voice keep FM SYSEX's values: index * 8 + 4, one choice of 32 per step. Every later control's
     // first value (0, its default) leaves the voice as it was before they came, so old sounds don't change.
     static studio::FolderControl kControlTable[kControls] = {
-        {"Bank", "Voice", "", studio::fm_index_value(0), 32, kBanks},
-        {"Voice", "Voice", "", studio::fm_index_value(0), 32, kVoices},
+        {"Bank", "Voice", "", studio::fm_index_value(0), 32, kBanks, 0, true},
+        {"Voice", "Voice", "", studio::fm_index_value(0), 32, kVoices, 0, true},
         {"Engine", "Engine", "", 0, 3, kEngines},
         {"Glide", "Play", "", 0},
         {"Legato", "Play", "", 0, 2, kOnOff},

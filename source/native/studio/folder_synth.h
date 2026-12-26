@@ -31,6 +31,7 @@ struct FolderControl {
     int         choices = 0;           // 0: continuous; N: N named choices, value * N / 256
     const char* const* choiceNames = nullptr;
     int         role = 0;              // a studio::ControlRole (synth_controls.h); 0: from the name
+    bool        slow = false;          // as SynthControl::slow (synth_controls.h)
 };
 
 // A named sound: three macro positions and, optionally, every control's value (controlCount entries).

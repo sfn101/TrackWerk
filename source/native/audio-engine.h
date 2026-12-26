@@ -45,6 +45,7 @@ extern SoundfontVoice sfVoices[SF_ALL_VOICES];
 #include "common/local_wav_source.h"
 #include "chord-preview.h"
 #include "helper_pool.h"
+#include "synth-moves.h"
 #include "studio/sample_granular.h"
 #include "studio/granular_exchange.h"
 #include "studio/granular_disk_take.h"
@@ -250,6 +251,8 @@ public:
     int getActiveVoiceCount();
     struct StudioVoiceState {
         bool active=false;int index=-1,sampleId=-1,track=-1,note=-1,code=-1;uint32_t generation=0;
+        // What synth commands hold on it: a bit per control (synth-moves.h: 3 macros, then the knobs), its byte now.
+        uint32_t moved=0;std::array<uint8_t,kSynthMoveControls> moves{};
     };
     // A published audio-thread snapshot, useful for the live editor's sounding-note feedback.
     StudioVoiceState studioVoiceState(int track);
@@ -938,6 +941,20 @@ private:
 
     Voice voices[MAX_VOICES];
 
+    // The synth commands (synth-moves.h). Audio thread. The track's go to each note it starts; a note plays its own copy.
+    SynthMoves trackMoves[LANE_VOICES], voiceMoves[MAX_VOICES];
+    int synthMoveRate = SAMPLE_RATE;   // this block's
+    int   synthMoveByte(const SynthMoves& m, int control, int64_t frame) const;
+    float synthOwnByte(const SynthMoves& m, int control) const;
+    void  synthCommand(SynthMoves& m, int command, int byte, int64_t frame, bool fromTable);
+    void  synthTrackCommand(int track, int command, int byte, int64_t frame);
+    void  synthTableCommand(const Voice& voice, int command, int byte, int64_t frame);
+    bool  tableMovesSynth(const Voice& voice) const;
+    void  clearSynthMoves();
+    // The slot's parameters with the note's moves on top; `moved` is the caller's storage for them.
+    const studio::SynthParams& playedSynthParams(const Voice& voice, int64_t frame, studio::SynthParams& moved) const;
+    const float* playedSynthMacros(const Voice& voice, int64_t frame, float (&out)[kSynthMoveMacros]) const;
+
     // Where a TIC00 table stands once no voice is left to carry it, so the next note and the TABLE
     // screen continue from there. Written only in the sampler table-tick loop; per column.
     struct Tic00Cursor {
@@ -968,6 +985,8 @@ private:
             int      trackId = -1, instrId = -1, tableId = -1, note = -1, loopStart = 0, loopEnd = 0,synthCode=-1;
             bool     chordCut = false;   // Voice::chordCut
             bool     tail = false;
+            uint32_t moved = 0;   // StudioVoiceState::moved
+            std::array<uint8_t, kSynthMoveControls> moves{};
             uint32_t sampleGen = 0;
             double   position  = 0.0;
             int      lanes[TABLE_LANES] = {-1, -1, -1};

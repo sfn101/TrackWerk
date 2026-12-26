@@ -13,6 +13,8 @@
 #include "songcore/host.h"
 #include "ui/app_state.h"
 #include "ui/modules/oscilloscope.h"
+#include "ui/studio.h"
+#include "ui/studio_sheet.h"
 
 namespace pt::ui {
 
@@ -25,6 +27,7 @@ public:
         poll_soundfont_reload(host, state, now_ms);
         poll_peaks(engine, state, now_ms);
         poll_perform(engine, state, now_ms);
+        poll_studio_moves(engine, state);
         poll_eq_spectrum(host, state, now_ms);
         poll_sample_editor(host, state);
         poll_sample_ram(engine, state);
@@ -180,6 +183,20 @@ private:
         for (int t = 0; t < 8; ++t) p.chordCut |= int(engine.chordCutOnTrack(t)) << t;
         for (int t = 0; t < 8; ++t) p.tails[t] = engine.tailsOnTrack(t);
         p.tailsOff = engine.monoStopsTails();
+    }
+
+    // The knobs phrase and table commands hold on the Studio's synth, only while the Studio shows it.
+    void poll_studio_moves(AudioEngine& engine, AppState& state) {
+        static_assert(kSynthMoveControls == 19, "AppState::studioHeldAt holds one per control");
+        state.studioHeld = 0;
+        if (!state.isPlaying || !studio_sheet_active(state) || !studio_synth_live(state)) return;
+        const int id = state.project->instruments[static_cast<size_t>(state.currentInstrument)].sampleId;
+        for (int t = 0; t < 8 && !state.studioHeld; ++t) {
+            const auto voice = engine.studioVoiceState(t);
+            if (!voice.active || voice.sampleId != id) continue;
+            state.studioHeld   = voice.moved;
+            state.studioHeldAt = voice.moves;
+        }
     }
 
     // The MIXER's meters, only on MIXER (the read takes a mutex the audio callback takes).

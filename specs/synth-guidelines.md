@@ -48,6 +48,8 @@ retirement. Best sound and lowest CPU come first. When the two conflict, measure
 
 - **Macros A, B and C:** the three most musical moves, 0 to 1, with the centre as stored (Brightness / Envelope / Velocity on the FM synths).
 - **Controls:** up to 48, values 0 to 255, -1 = **Patch** (the preset's own value). The first `shownControls` are on TrackWerk's screens; the rest are hidden knobs. Picking another voice or preset puts them back to Patch.
+- **The order of the controls is fixed once a synth ships.** Commands `P01`-`P16` name the first 16 by their place in the list, so songs depend on it: add new controls at the end only, never move or remove one (`synth-control-commands.md`).
+- **A control that rebuilds something** (loads a bank or voice, computes a wavetable) sets `slow` in its control entry: a command then moves it at most once a step and never glides.
 - **Every control of the original engine is exposed:** in the Lab now, and on the Advanced Synth Studio later. Nothing is fixed in code that the original let you turn.
 - **Readable values:** units people know (Hz, ms, dB, semitones, the original's names such as algorithm 1–32).
 - **Reachable with the D-pad and buttons alone.** A stick is never required.

@@ -2939,6 +2939,53 @@ Acts on the notes still ringing under this one, and sets what this row's note do
 
 ---
 
+### MCA, MCB, MCC `XX` — Synth Macros · P01–P16 `XX` — Synth Knobs
+
+Move a synth's own controls from a phrase or a table. `MCA`, `MCB` and `MCC` set its macros A, B and C; `P01` to
+`P16` set its first 16 settings, in the order of its Studio pages. `XX` goes from `00` (lowest) to `FF` (highest).
+
+- For a setting that is a list, `XX` is the place in the list: `00` the first choice, `01` the second.
+- The value stays on the track until the next command for that setting, another instrument, or stop. The instrument
+  itself never changes.
+- **A + UP/DOWN** on the FX type shows them as the **SYNTH** group, with the names of the synth the row plays
+  (`P02 HARMONICS`). The list has only the settings that synth has, and its top line gives the value as the synth
+  shows it.
+- In the Studio, a setting held by a command shows the command's value and a small dot while the song plays.
+- Every note of a chord follows. Notes still ringing from before (NNA) keep the sound they had.
+- A few settings load a bank or rebuild a wave (the voice and bank of the DX7, the patch of the D500, most of
+  PADSYNTH). The list marks them `STEP ONLY`: they change once a step at most and never glide.
+- The DX7, the D500 and PADSYNTH read their settings when a note starts, so a command there is heard from the next note.
+- On an instrument that is not a synth they do nothing.
+
+### SLE `XX` — Synth Glide
+
+Makes the synth commands on this row, and on the rows after it, glide to their value over `XX` ticks (`0C` is one
+step) instead of jumping. `SLE 00` goes back to jumping. Stop clears it.
+
+### Moving a synth from a phrase
+
+A slow opening over a bar, on an instrument that plays Plaits: put a long note on row `00`, then
+
+```
+    00    C-4   MCA 00
+    01          MCA FF   SLE B4      ← B4 is 180 ticks, fifteen steps
+```
+
+A **table** makes a small step sequencer that follows every note the instrument plays. Give the instrument this
+table, with a table speed (**TIC**) of `02`, and macro A steps to a new value every two ticks:
+
+```
+          FX1
+    00    MCA 20
+    01    MCA E0
+    02    MCA 70
+    03    HOP 00      ← back to the top at once: three steps, round and round
+```
+
+Put `SLE 02` in FX2 on row `00` and the steps melt into a wave.
+
+---
+
 ### TPO `XX` — Song Tempo
 
 Sets the tempo of the whole song from this row on: `XX` is the BPM in hex, so `TPO 5A` is 90 and `TPO 78`

@@ -158,6 +158,9 @@ enum class ChordWay { Engine, Voices, Mono };
 ChordWay synth_chord_way(int code,const SynthParams& params);
 // With these settings one plain note already sounds as several; a chord command replaces them.
 bool synth_own_chord(int code,const SynthParams& params);
+// What a sound plays where nothing is set: control `index` of its list (0..255), and its macros (0..127). No allocation.
+int synth_played_param(int code,int index);
+std::array<float,3> synth_played_macros(int code);
 
 class Synth {
 public:
@@ -170,6 +173,9 @@ public:
  // glide: a live UI move: plain knobs and unquantised macros that changed since the last call reach their new value over
  // 10 ms instead of stepping. Song, preset and MOD values pass false and jump, as does the first call after start().
  void update(int code,const SynthParams& params,bool glide=false);
+ // A track's macros in place of the sound's own (the synth commands): 0..127 each, -1 = the sound's; nullptr = none.
+ // Before update(). glide: a changed one slews in 10 ms, else (and on a fresh note) it jumps. Audio thread.
+ void set_macros(const float* values,bool glide);
  // FM SYSEX's voice (128 packed bytes, fm_sysex.h) or nullptr for the built-in banks. Audio thread;
  // copies the bytes, so the caller's buffer may change afterwards.
  void set_fm_voice(const uint8_t* packed);

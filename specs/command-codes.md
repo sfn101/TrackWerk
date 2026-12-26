@@ -30,10 +30,10 @@ The chord editor first gave `CH2`, `CH3`, `CH4` the codes `0x41`-`0x43`, and `0x
 | `0x83` | TPO | Song tempo from this step | `tempo-command.md` | Used |
 | `0x84` | NNA | New Note Action for this note and the tails | `new-note-action.md` | **Used** |
 | `0x85`-`0x88` | RK1-RK4 | Instrument rack slot 1-4, its chosen knob | `instrument-effects.md` "Movement" | Reserved |
-| `0x89`-`0x8B` | MCA, MCB, MCC | A synth's macro A, B, C, absolute | `synth-control-commands.md` | Reserved |
-| `0x8C` | SLE | Smoothing for the next synth or rack command | `synth-control-commands.md` | Reserved |
+| `0x89`-`0x8B` | MCA, MCB, MCC | A synth's macro A, B, C, absolute | `synth-control-commands.md` | **Used** |
+| `0x8C` | SLE | Smoothing for the next synth or rack command | `synth-control-commands.md` | **Used** |
 | `0x8D`-`0x8F` | | Spare for the synth commands | `synth-control-commands.md` | Reserved |
-| `0x90`-`0x9F` | P01-P16 | A synth's knob 1-16, absolute | `synth-control-commands.md` | Reserved |
+| `0x90`-`0x9F` | P01-P16 | A synth's knob 1-16, absolute | `synth-control-commands.md` | **Used** |
 | `0xA0` | VSL | Volume slide, the first of the general commands from ChooChooTracker | `new-phrase-commands.md` | Used |
 | `0xA1`-`0xA8` | RNN RNS EUC REP RTO SPD GGR SNG | Those general commands, in that order | `new-phrase-commands.md` | Used |
 | `0xA9`-`0xAB` | | Free (TBX, TXH, TPN dropped) | | |

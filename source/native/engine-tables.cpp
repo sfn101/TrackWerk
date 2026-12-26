@@ -523,6 +523,12 @@ bool AudioEngine::processTableRow(V& voice, const TableRow (&rows)[16], const Ta
                 break;
 
             default:
+                if (songcore::is_synth_cmd(fxType)) {
+                    if constexpr (std::is_same_v<V, Voice>)
+                        synthTableCommand(voice, fxType - songcore::SYNTH_CMD_FIRST, fxValue,
+                                          globalFrameCounter.load(std::memory_order_relaxed) + atFrame);
+                    break;
+                }
                 applyTableWrite(voice, fxType, fxValue, sampleRate);
                 break;
         }
@@ -628,8 +634,12 @@ void AudioEngine::applyTableCarry(V& voice, const TableCarry& carry, float sampl
     voice.carryVolume    = carry.volume;
     voice.retune();
     voice.modSourceValues[MOD_SRC_TABLE_VOL]   = carry.volume;
-    for (int i = 0; i < carry.fxCount; ++i)
+    for (int i = 0; i < carry.fxCount; ++i) {
+        if constexpr (std::is_same_v<V, Voice>)
+            if (songcore::is_synth_cmd(carry.fxType[i]))
+                synthTableCommand(voice, carry.fxType[i] - songcore::SYNTH_CMD_FIRST, carry.fxValue[i], voiceMoves[&voice - voices].onset);
         applyTableWrite(voice, carry.fxType[i], carry.fxValue[i], sampleRate);
+    }
 }
 
 // AUS / AUF on a table row: pairing from `table_automation.h`, curve from `automation_curve.h` (both
@@ -806,6 +816,11 @@ void AudioEngine::publishVoiceView() {
         if (src.isActive && src.nna != NNA_CUT && !poly()) v.tailsOff = true;
         if (i < LANE_VOICES || src.isActive) d.synthCode = studioVoices[i].code();
         d.chordCut  = src.chordCut;
+        if (src.isActive && voiceMoves[i].on) {
+            d.moved = voiceMoves[i].on;
+            for (int c = 0; c < kSynthMoveControls; ++c)
+                d.moves[c] = (uint8_t)std::clamp(synthMoveByte(voiceMoves[i], c, globalFrameCounter.load(std::memory_order_relaxed)), 0, 255);
+        }
         d.position  = src.position;
         lanesOf(src.lanes, d.lanes);
         if (src.isActive) for (int m = 0; m < 4; m++) v.samplerMods[i][m] = modProgress(src.voiceMods[m]);

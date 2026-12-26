@@ -17,10 +17,12 @@
 
 #include "songcore/effects.h"
 #include "songcore/model.h"
+#include "ui/synth_commands.h"
 
 namespace pt::ui {
 
 inline constexpr int FX_GRID_COLS = 6;
+inline constexpr int FX_SYNTH_COLS = 3;   // wider: the cells carry the knobs' names
 
 // ─── The groups — by what a command reaches: the sequence, the note, the whole song; and MIDI ────
 // Order inside a group is free. Every effect must be in one (asserted below).
@@ -73,10 +75,17 @@ inline constexpr int FX_NOTE_CODES[] = {
     songcore::FX_M1A, 0xB9, 0xBA, 0xBB, 0xBC, 0xBD, 0xBE, songcore::FX_M8A,
 };
 
+// A synth's macros and knobs; `fx_name_synth` leaves the ones the track's synth has.
+inline constexpr int FX_SYNTH_CODES[] = {
+    songcore::FX_MCA, songcore::FX_MCB, songcore::FX_MCC, songcore::FX_SLE,
+    0x90, 0x91, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9A, 0x9B, 0x9C, 0x9D, 0x9E, 0x9F,   // P01-P16
+};
+
 struct FxGroupDef {
     const char* title;
     const int*  codes;
     int         count;
+    int         cols = FX_GRID_COLS;
 };
 
 // ⚠️ MIDI stays last: it can empty, and a heading missing mid-list would reorder the rest.
@@ -84,6 +93,7 @@ inline constexpr FxGroupDef FX_GROUP_DEFS[] = {
     {"SEQUENCE",   FX_SEQUENCE_CODES,   static_cast<int>(sizeof(FX_SEQUENCE_CODES) / sizeof(int))},
     {"INSTRUMENT", FX_INSTRUMENT_CODES, static_cast<int>(sizeof(FX_INSTRUMENT_CODES) / sizeof(int))},
     {"NOTE + MODS", FX_NOTE_CODES,      static_cast<int>(sizeof(FX_NOTE_CODES) / sizeof(int))},
+    {"SYNTH",      FX_SYNTH_CODES,      static_cast<int>(sizeof(FX_SYNTH_CODES) / sizeof(int)), FX_SYNTH_COLS},
     {"GLOBAL",     FX_GLOBAL_CODES,     static_cast<int>(sizeof(FX_GLOBAL_CODES) / sizeof(int))},
     {"MIDI",       FX_MIDI_CODES,       static_cast<int>(sizeof(FX_MIDI_CODES) / sizeof(int))},
 };
@@ -131,7 +141,7 @@ static_assert(fx_groups_hold_real_effects_once(),
 constexpr int fx_max_group_rows() {
     int most = 0;
     for (const FxGroupDef& g : FX_GROUP_DEFS) {
-        const int rows = (g.count + 1 + FX_GRID_COLS - 1) / FX_GRID_COLS;
+        const int rows = (g.count + 1 + g.cols - 1) / g.cols;
         if (rows > most) most = rows;
     }
     return most;
@@ -147,19 +157,21 @@ inline constexpr int FX_MAX_LAYOUT_ROWS = FX_GROUP_COUNT + 1 + std::max(fx_max_g
 struct FxGroup {
     const char*      title = "";
     std::vector<int> codes;   // effect CODES, in reading order
+    int              cols = FX_GRID_COLS;
+    std::vector<std::string> names;   // beside each code, a synth's own word for it; empty = codes only
 
     int size() const { return static_cast<int>(codes.size()); }
-    int rows() const { return (size() + FX_GRID_COLS - 1) / FX_GRID_COLS; }
+    int rows() const { return (size() + cols - 1) / cols; }
 
     // Cells on `row`; every move clamps to it, so a short last row's gaps cannot be landed on.
     int row_width(int row) const {
-        const int left = size() - row * FX_GRID_COLS;
+        const int left = size() - row * cols;
         if (left <= 0) return 0;
-        return left < FX_GRID_COLS ? left : FX_GRID_COLS;
+        return left < cols ? left : cols;
     }
 
     int code_at(int row, int col) const {
-        const int i = row * FX_GRID_COLS + col;
+        const int i = row * cols + col;
         return (i >= 0 && i < size()) ? codes[static_cast<size_t>(i)] : songcore::FX_NONE;
     }
 };
@@ -192,6 +204,7 @@ inline FxLayout fx_layout_for(int visible_effect_count, bool phrase_granular = f
 
         FxGroup g;
         g.title = def.title;
+        g.cols  = def.cols;
         g.codes.push_back(songcore::FX_NONE);   // clearing a command, without leaving the group
         g.codes.insert(g.codes.end(), visible.begin(), visible.end());
         out.groups.push_back(std::move(g));
@@ -209,6 +222,24 @@ inline FxLayout fx_layout_for(int visible_effect_count, bool phrase_granular = f
     return out;
 }
 
+// The SYNTH group as the row's synth has it: its knobs only, by name. A row on another instrument has no such group.
+// ⚠️ `cellCode`, the command already in the cell, stays reachable either way.
+inline void fx_name_synth(FxLayout& layout, const SynthTarget& synth, int cellCode) {
+    for (size_t gi = 0; gi < layout.groups.size(); ++gi) {
+        FxGroup& g = layout.groups[gi];
+        if (std::find(g.codes.begin(), g.codes.end(), songcore::FX_MCA) == g.codes.end()) continue;
+        if (synth.model == SynthTarget::kNotSynth && !songcore::is_synth_cmd(cellCode)) {
+            layout.groups.erase(layout.groups.begin() + static_cast<std::ptrdiff_t>(gi));
+            return;
+        }
+        g.codes.erase(std::remove_if(g.codes.begin(), g.codes.end(), [&](int code) {
+            return songcore::is_synth_cmd(code) && code != cellCode && !synth_has_command(synth.model, code);
+        }), g.codes.end());
+        for (int code : g.codes) g.names.push_back(synth_command_name(synth.model, code));
+        return;
+    }
+}
+
 // Every effect, MIDI included.
 inline const FxLayout& fx_layout_full() {
     static const FxLayout full = fx_layout_for(songcore::EFFECT_TYPE_COUNT);
@@ -222,6 +253,7 @@ struct FxHelperState {
     int      cursorCol = 0;
     int      cellCode  = 0;   // the command the cell holds, and its value
     int      cellValue = 0;
+    SynthTarget synth;        // whose knobs the SYNTH commands turn here
     FxLayout layout    = fx_layout_full();
 
     const FxGroup* open_group() const {
@@ -257,8 +289,8 @@ inline FxHelperState fx_helper_opened_at(int effect_code, FxLayout layout) {
         for (int i = 0; i < g.size(); ++i) {
             if (g.codes[static_cast<size_t>(i)] != effect_code) continue;
             s.group     = gi;
-            s.cursorRow = i / FX_GRID_COLS;
-            s.cursorCol = i % FX_GRID_COLS;
+            s.cursorRow = i / g.cols;
+            s.cursorCol = i % g.cols;
             return s;
         }
     }
@@ -408,6 +440,26 @@ inline const std::vector<std::vector<std::string>>& effect_descriptions() {
         /* 80 PRE */ {"PRE: Row follows the last one", "the last conditional row of", "this track: 00 if it played", "01 if it did not"},
         /* 81 NXT */ {"NXT: Row needs a neighbour", "xy: a note in this phrase x", "rows before or y after", "00: always"},
         /* 82 1ST */ {"1ST: Row and the first pass", "00: the first pass only", "01: never on the first pass", "counted from PLAY"},
+        /* MCA */ {"MCA: Synth macro A", "xx=00-FF, held till the next", "MCA, a new instrument or stop", "SLE makes it glide"},
+        /* MCB */ {"MCB: Synth macro B", "xx=00-FF, held till the next", "MCB, a new instrument or stop", "SLE makes it glide"},
+        /* MCC */ {"MCC: Synth macro C", "xx=00-FF, held till the next", "MCC, a new instrument or stop", "SLE makes it glide"},
+        /* SLE */ {"SLE: Glide for synth commands", "xx=ticks a move takes (0C=step)", "this row and those after it", "00=at once"},
+        /* P01 */ {"P01: Synth knob 1", "xx=00-FF, held till the next", "P01, a new instrument or stop", "SLE makes it glide"},
+        /* P02 */ {"P02: Synth knob 2", "xx=00-FF, held till the next", "P02, a new instrument or stop", "SLE makes it glide"},
+        /* P03 */ {"P03: Synth knob 3", "xx=00-FF, held till the next", "P03, a new instrument or stop", "SLE makes it glide"},
+        /* P04 */ {"P04: Synth knob 4", "xx=00-FF, held till the next", "P04, a new instrument or stop", "SLE makes it glide"},
+        /* P05 */ {"P05: Synth knob 5", "xx=00-FF, held till the next", "P05, a new instrument or stop", "SLE makes it glide"},
+        /* P06 */ {"P06: Synth knob 6", "xx=00-FF, held till the next", "P06, a new instrument or stop", "SLE makes it glide"},
+        /* P07 */ {"P07: Synth knob 7", "xx=00-FF, held till the next", "P07, a new instrument or stop", "SLE makes it glide"},
+        /* P08 */ {"P08: Synth knob 8", "xx=00-FF, held till the next", "P08, a new instrument or stop", "SLE makes it glide"},
+        /* P09 */ {"P09: Synth knob 9", "xx=00-FF, held till the next", "P09, a new instrument or stop", "SLE makes it glide"},
+        /* P10 */ {"P10: Synth knob 10", "xx=00-FF, held till the next", "P10, a new instrument or stop", "SLE makes it glide"},
+        /* P11 */ {"P11: Synth knob 11", "xx=00-FF, held till the next", "P11, a new instrument or stop", "SLE makes it glide"},
+        /* P12 */ {"P12: Synth knob 12", "xx=00-FF, held till the next", "P12, a new instrument or stop", "SLE makes it glide"},
+        /* P13 */ {"P13: Synth knob 13", "xx=00-FF, held till the next", "P13, a new instrument or stop", "SLE makes it glide"},
+        /* P14 */ {"P14: Synth knob 14", "xx=00-FF, held till the next", "P14, a new instrument or stop", "SLE makes it glide"},
+        /* P15 */ {"P15: Synth knob 15", "xx=00-FF, held till the next", "P15, a new instrument or stop", "SLE makes it glide"},
+        /* P16 */ {"P16: Synth knob 16", "xx=00-FF, held till the next", "P16, a new instrument or stop", "SLE makes it glide"},
         /* 83 LPO */ {"LPO: Loop window slide", "moves the whole loop, both ends", "10=one loop 01=a 16th", "F0=back a loop  adds up"},
         /* 84 MPG */ {"MPG: MIDI program change", "xx=program (00-7F)", "external instruments only"},
         /* 85 MPB */ {"MPB: MIDI pitch bend", "00=down 80=centre FF=up", "how far: the instrument BEND", "external only, holds till stop"},
@@ -471,12 +523,19 @@ inline std::string fx_value_words(int code, int value) {
 
 // The list's heading: what the cell's own value does, while the cursor is on its command.
 inline std::string fx_helper_title(const FxHelperState& s) {
+    if (songcore::is_synth_cmd(s.cellCode) && s.cellCode != songcore::FX_SLE && s.selected_effect_code() == s.cellCode) {
+        const std::string code = songcore::effect_name(s.cellCode), name = synth_command_name(s.synth.model, s.cellCode);
+        if (s.synth.model == SynthTarget::kNotSynth) return code + ": NOT A SYNTH";
+        if (s.synth.model >= 0 && name.empty()) return code + ": NO SUCH KNOB";
+        const std::string value = synth_caps(synth_command_value(s.synth, s.cellCode, s.cellValue)), all = code + " " + name + " " + value;
+        return name.empty() ? code + " " + value : all.size() <= 32 ? all : code + " " + value;
+    }
     const std::string words = s.selected_effect_code() == s.cellCode ? fx_value_words(s.cellCode, s.cellValue) : "";
     return words.empty() ? "EFFECT" : words;
 }
 
 // The highlighted effect's lines (a cell holds a code, so through `effect_type_index`).
-inline const std::vector<std::string>& fx_description_lines(const FxHelperState& s) {
+inline std::vector<std::string> fx_description_lines(const FxHelperState& s) {
     static const std::vector<std::string> kNone{"---", "No effect"};
     const int code = s.selected_effect_code();
     if (studio::granular::step::isFx(code)) {
@@ -488,6 +547,20 @@ inline const std::vector<std::string>& fx_description_lines(const FxHelperState&
             return descriptions;
         }();
         return lines[static_cast<std::size_t>(code - studio::granular::step::kFirstFx)];
+    }
+    if (songcore::is_synth_cmd(code) && s.synth.model != SynthTarget::kUnknown) {
+        std::vector<std::string> out = effect_descriptions()[static_cast<size_t>(songcore::effect_type_index(code))];
+        if (s.synth.model == SynthTarget::kNotSynth) { out.back() = "NOT A SYNTH: it does nothing"; return out; }
+        const std::string name = synth_command_name(s.synth.model, code);
+        if (code == songcore::FX_SLE) return out;
+        if (name.empty()) { out.back() = "This synth has no such knob"; return out; }
+        out[0] = std::string(songcore::effect_name(code)) + " " + name;
+        if (const int n = synth_command_choices(s.synth.model, code); n > 0) out[1] = "00-" + songcore::hex2(n - 1) + " picks one, held till the";
+        if (synth_command_slow(s.synth.model, code)) {
+            out[0] += " (STEP ONLY)";
+            out[3] = "once a step at most, no glide";
+        }
+        return out;
     }
     const auto& all = effect_descriptions();
     const int   i   = songcore::effect_type_index(code);

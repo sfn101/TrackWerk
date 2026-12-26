@@ -10,6 +10,7 @@
 #include "studio/synth.h"
 #include "studio/folder_synth.h"
 #include "studio/synth_groups.h"
+#include "ui/synth_list.h"
 #include "ui/sample_granular_ui.h"
 #include "ui/app_state.h"
 #include "ui/helpers.h"
@@ -24,6 +25,7 @@
 #include "ui/studio.h"
 #include "ui/studio_sheet.h"
 #include "ui/studio_synth_picker.h"
+#include "ui/synth_icons.h"
 #include "ui/themes/theme_pocket.h"
 
 namespace pt::ui {
@@ -577,51 +579,34 @@ bool PocketTheme::sounds(Canvas& c, const AppState& s, const DxLook& l) const {
 }
 
 // The synths by group, or the engines of a multi-engine synth (specs/themes.md, screens22-1 and -2). The frame at the
-// right waits for the synth's icon; until then it shows what is heard. (default)
+// right holds the synth's icon.
 bool PocketTheme::synths(Canvas& c, const AppState& s, const DxLook& l) const {
-    const auto& pick = s.studioSynthPicker;
-    const auto* multi = studio::multi_engine_of(s.studioModel);
-    const bool eng = pick.mode == StudioSynthPickerMode::Engine && multi;
-    const std::string inst = hex2(s.currentInstrument), draft = studio_synth_live(s) ? "" : " (draft)";
-    frame_full(c, l, eng ? "ENGINES" : "SYNTHS", 0, top_line(s, eng ? multi->name : "for Instrument " + inst + draft));
-    show(c, l, eng ? multi->name : "Synths", inst);
+    const SynthList v = synth_list(s);
+    const bool eng = v.engines;
+    frame_full(c, l, eng ? "ENGINES" : "SYNTHS", 0, top_line(s, v.subtitle));
+    show(c, l, v.title, hex2(s.currentInstrument));
     const PocketPen d(c, l);
-
-    const auto& groups = studio_synth_model_groups();
-    const int shown = studio_synth_model_group_count(), group = std::clamp(pick.group, 0, shown - 1);
-    std::vector<int> ids;
-    if (eng) for (int id : studio_synth_engines(s.studioModel)) ids.push_back(id);
-    else for (int i = 0; i < groups[size_t(group)].count; ++i) ids.push_back(studio_synth_group_model(groups[size_t(group)], i));
-    const int n = int(ids.size());
+    const int n = int(v.ids.size()), group = v.group, shown = int(v.groups.size());
     if (!n) return true;
-    const auto name = [&](int id) -> std::string {
-        if (id == kSampleGranularModel) return "Sample Granular";
-        if (!eng) if (const auto* m = studio::multi_engine_of(id)) return m->name;
-        return std::string(eng ? studio::engine_name(id) : studio::model_name(id)) + studio::extra_mark(id);
-    };
 
     constexpr int ROWS = 13, RH = 22, H = RH - 3, PW = 212, y = 76;
     const int right = DESIGN_W - 18, cw = eng ? 0 : 150, px = right - PW, lx = X + cw + (cw ? 14 : 0), lw = px - 14 - lx;
     static_assert(kStudioSynthTabs <= ROWS, "a row for each group");
     if (cw) {
         for (int i = 0; i < shown; ++i) {
-            std::string t = groups[size_t(i)].name;
-            for (size_t k = 1; k < t.size(); ++k) if (t[k - 1] != ' ') t[k] = char(std::tolower(static_cast<unsigned char>(t[k])));
-            if (t.rfind("Fm ", 0) == 0) t[1] = 'M';
             if (i == group) d.rr(X, y + i * RH, cw - 4, H, 5, PocketPen::mix(d.bg, d.ink, .18f));
-            d.l(d.fit(t, cw - 20), X + 8, y + i * RH + 3, i == group ? d.ink : d.soft);
+            d.l(d.fit(v.groups[size_t(i)], cw - 20), X + 8, y + i * RH + 3, i == group ? d.ink : d.soft);
         }
         d.r(lx - 9, y, 1, ROWS * RH - 4, d.dim);
     }
-    const int cur = std::clamp(pick.item, 0, n - 1), first = std::clamp(cur - ROWS / 2, 0, std::max(0, n - ROWS));
-    const int active = sample_granular_studio(s) ? kSampleGranularModel : eng ? s.studioModel : studio_synth_entry(s.studioModel);
+    const int cur = v.cur, first = std::clamp(cur - ROWS / 2, 0, std::max(0, n - ROWS));
     for (int i = first; i < std::min(n, first + ROWS); ++i) {
-        const int ry = y + (i - first) * RH, id = ids[size_t(i)];
+        const int ry = y + (i - first) * RH;
         const bool on = i == cur;
         if (on) d.cursor(lx, ry, lw, H, 5);
-        const std::string note = id == active ? "in use" : eng ? studio::synth_group_name(studio::synth_group(id)) : "";
+        const std::string& note = v.notes[size_t(i)];
         d.lr(note, lx + lw - 10, ry + 3, on ? d.tint(.25f) : d.soft);
-        d.l(d.fit(name(id), lw - 28 - (note.empty() ? 0 : PocketPen::lw(note))), lx + 10, ry + 3, on ? d.bg : d.ink);
+        d.l(d.fit(v.names[size_t(i)], lw - 28 - (note.empty() ? 0 : PocketPen::lw(note))), lx + 10, ry + 3, on ? d.bg : d.ink);
     }
     const int fy = y + ROWS * RH + 2, below = n - first - ROWS;
     d.l(std::to_string(cur + 1) + " of " + std::to_string(n), lx + 10, fy + 3, d.soft);
@@ -633,21 +618,19 @@ bool PocketTheme::synths(Canvas& c, const AppState& s, const DxLook& l) const {
     if (first > 0) scroll_tab(c, l, std::to_string(first), '^', lx + lw - 90 - PocketPen::lw(std::to_string(first)), fy - 1);
 
     // The one under the cursor.
-    const int id = ids[size_t(cur)];
-    DxPlot wave;
-    wave.middle = true;
-    for (int i = 0; i <= 64; ++i)
-        wave.line.push_back({float(i) / 64.f, s.waveform ? .5f + .5f * std::clamp(s.waveform[i * (WAVEFORM_SIZE - 1) / 64], -1.f, 1.f) : .5f});
-    d.ol(px, y, PW, PW - 18, 8, d.ink, d.bg);
-    plot(c, l, wave, {px + 18, y + 18, PW - 36, PW - 54}, 0);
-    int ty = y + PW - 18 + 14;
-    d.l(d.fit(name(id), PW, 18), px, ty, d.ink, 18);
+    const int id = v.ids[size_t(cur)];
+    int ty = y;
+    if (synth_icon_exists(id)) {
+        const Rect at{px, y, PW, PW - 18};
+        const Argb ground = icon_frame(c, l, at, "");
+        draw_synth_icon(c, *this, l, id, {at.x + 12, at.y + 12, at.w - 24, at.h - 24}, ground);
+        ty = y + at.h + 14;
+    }
+    d.l(d.fit(v.names[size_t(cur)], PW, 18), px, ty, d.ink, 18);
     ty += 30;
-    const char* label = eng ? studio::synth_label(id) : nullptr;
-    std::string about = label ? label : id == kSampleGranularModel ? "Granulate a loaded sample. Load or crop the source in its editor." : studio_model_about(id);
     std::string line, word;
     const auto put = [&] { if (!line.empty()) d.l(d.fit(line, PW), px, ty, d.ink), ty += 20; line.clear(); };
-    for (char ch : about + " ") {
+    for (char ch : v.about + " ") {
         if (ch != ' ') { word += ch; continue; }
         if (word.empty()) continue;
         if (!line.empty() && PocketPen::lw(line + " " + word) > PW) put();
@@ -656,18 +639,10 @@ bool PocketTheme::synths(Canvas& c, const AppState& s, const DxLook& l) const {
     }
     put();
     ty += 6;
-    std::string count;
-    if (eng) count = std::string("CPU ") + studio::engine_cpu_name(studio::multi_engine_item(id)->cpu);
-    else if (id != kSampleGranularModel) {
-        if (studio::multi_engine_of(id)) count = std::to_string(studio_synth_engines(id).size()) + " engines";
-        else if (const auto* f = studio::folder_synth(id)) count = std::to_string(f->presetCount) + " presets";
-    }
-    d.l(count, px, ty, d.soft);
+    d.l(v.count, px, ty, d.soft);
 
     const PocketPen b(c, body_look(l));
-    const std::string foot = !s.studioMessage.empty() ? say(s.studioMessage)
-                             : eng ? "A use     B back     Hold L listen"
-                             : id == kSampleGranularModel ? "A open editor     B back" : "A presets     B back     Hold L listen";
+    const std::string foot = !s.studioMessage.empty() ? say(s.studioMessage) : v.keys;
     b.l(b.fit(foot, right - X), 18, 460, s.studioMessage.empty() ? b.soft : b.ink);
     return true;
 }

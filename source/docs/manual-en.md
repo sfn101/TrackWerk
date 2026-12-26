@@ -4465,6 +4465,8 @@ A bar length is counted at the song's tempo, and every take stops at 60 seconds.
 
 Choosing one of them in the model picker loads its home engine and opens its presets, as for any synth. Choosing the synth the slot already uses keeps its engine. On the engine row, **A + LEFT/RIGHT** steps one engine and **A** opens the full list: a header for each type of sound, the lightest engine first under each, UP/DOWN to move, **A + UP/DOWN** for a page, **hold L** to listen, **A** to use it, **B** to go back. **A new engine loads its first preset**, because the three macros mean something else on each engine. The word on the right is what one voice asks of the processor, compared with PLAITS' virtual analog: **LIGHT** (up to about twice as much), **MID** (up to three and a half times) or **HEAVY** (more). On a small handheld, prefer LIGHT engines for chords. The song stores the engine itself, so songs made before this list sound the same and open on their engine.
 
+**The picture panel.** Beside the model list and the engine list, a panel shows a picture of the synth under the cursor, then its name, what it is, and how many presets (or engines) it has; in the engine list, each engine has its own picture, and its CPU weight. A multi-engine synth shows its home engine's picture in the model list. The picture takes the theme's colours, so it changes at once with the theme and palette. A synth with no picture shows just its name and text.
+
 ### Extra synths
 
 29 synths that overlap others or are niche (the DX banks inside Plaits, FM SYSEX, YM2151, OPLL, CROAKER and others) are kept out of the picker until you add them. A song that uses one always opens and plays it.

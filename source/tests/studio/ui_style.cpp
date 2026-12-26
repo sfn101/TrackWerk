@@ -7,6 +7,7 @@
 #include "ui/look_dx.h"
 #include "studio/folder_synth.h"
 #include "studio/synth.h"
+#include "studio/synth_groups.h"
 #include "ui/studio.h"
 #include "ui/sample_granular_ui.h"
 #include "ui/studio_sheet.h"
@@ -557,6 +558,27 @@ std::vector<Shot> dx_shots() {
     };
     list("studio-models", StudioSynthPickerMode::Model);
     list("studio-engines", StudioSynthPickerMode::Engine);
+    // A multi-engine synth's engines, and Sample Granular (no drawing) under the cursor.
+    section("studio-engines-multi", 0, [](AppState& s) {
+        open_studio_synth(s, s.project->instruments[3]);
+        for (int i = 0; i < 256; ++i) if (studio::multi_engine_of(i)) { s.studioModel = i; break; }
+        s.studioSynthPicker.mode = StudioSynthPickerMode::Engine; s.studioSynthPicker.item = 8;
+    });
+    section("studio-models-granular", 0, [](AppState& s) {
+        open_studio_synth(s, s.project->instruments[3]);
+        s.studioSynthPicker.mode = StudioSynthPickerMode::Model;
+        for (int g = 0; g < studio_synth_model_group_count(); ++g) {
+            const auto& group = studio_synth_model_groups()[size_t(g)];
+            for (int i = 0; i < group.count; ++i)
+                if (studio_synth_group_model(group, i) == kSampleGranularModel) s.studioSynthPicker.group = g, s.studioSynthPicker.item = i;
+        }
+    });
+    for (const int group : {1, 2, 7}) {   // the pictures beside the list: MULTI-ENGINE, KEYS, one more
+        section(("studio-models-g" + std::to_string(group)).c_str(), 0, [=](AppState& s) {
+            open_studio_synth(s, s.project->instruments[3]);
+            s.studioSynthPicker.mode = StudioSynthPickerMode::Model; s.studioSynthPicker.group = group; s.studioSynthPicker.item = 2;
+        });
+    }
     for (int page = 0; page < 3; ++page)
         section(page == 0 ? "studio-help" : page == 1 ? "studio-help-2" : "studio-help-3", 0, [=](AppState& s) { s.studioHelp = true; s.studioHelpTopic = page * 2; s.studioHelpPage = page; });
     add("studio-keyboard", ScreenType::PHRASE, [](AppState& s) {

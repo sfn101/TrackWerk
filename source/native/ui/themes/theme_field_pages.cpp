@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdlib>
 
+#include "ui/synth_list.h"
 #include "ui/helpers.h"
 #include "ui/mixer_cell_layout.h"
 #include "ui/modules/instrument_editor.h"
@@ -460,6 +461,35 @@ void sounds(Canvas& c, const DxLook& l, const AppState& s) {
     k.t(presets ? "A chooses it" : "A loads it, R stars it", tx, y + 2 * step, k.soft);
 }
 
+// The synths and a synth's engines: the sound browser's page with the icon beside the list.
+void synths(Canvas& c, const DxLook& l, const AppState& s) {
+    constexpr int RH = 25, LY = Field::TOP + 32;
+    const Field k(c, l);
+    const int X = 14, R = k.W - 14, track = s.project ? std::clamp(pointer_track(s), 0, 7) : 0;
+    const Argb q = k.tk(track);
+    const SynthList v = synth_list(s);
+    SidebarInfo top = top_line(s, "");
+    top.hints = s.studioMessage.empty() ? style::caps(v.keys) : s.studioMessage;
+    top.subtitle = v.subtitle;
+    k.full(v.engines ? "Engines" : "Synths", track, top);
+    k.hints(top.hints);
+    k.tabs(Field::TOP, {v.title}, 0, X, R, track);
+    draw_synth_list(c, theme_field(), l, v, {X, R, LY, RH, RH - 3, 5, k.ink, k.soft, k.dim,
+        [&](int x, int y, int w, int h, bool on) -> std::pair<Argb, Argb> {
+            if (!on) return {k.ink, k.soft};
+            k.r(x, y, w, h, q);
+            c.mark_focus(x, y, w, h);
+            const Argb lit = k.on(q, Desk::INK);
+            return {lit, k.on(q, Desk::mix(lit, q, .25f))};
+        },
+        [&](int x, int y, int w, int h) { k.r(x, y, w, h, k.low(track, .6f)); return k.ink; },
+        [&](int n, char dir, int right, int y) {
+            const std::string t = std::to_string(n);
+            if (dir == 'v') k.tab_down(right - 54, y, 54, t, track);
+            else theme_field().scroll_tab(c, l, t, dir, right - Desk::lw(t) - 24, y);
+        }});
+}
+
 }  // namespace
 
 bool field_page(Canvas& c, const DxLook& l, const AppState& s, DxPage which) {
@@ -471,6 +501,7 @@ bool field_page(Canvas& c, const DxLook& l, const AppState& s, DxPage which) {
         case DxPage::INSTRUMENT: return instrument(c, l, s), true;
         case DxPage::MIXER:      return mixer(c, l, s), true;
         case DxPage::SOUNDS:     return sounds(c, l, s), true;
+        case DxPage::SYNTHS:     return synths(c, l, s), true;
         default:                 return false;
     }
 }

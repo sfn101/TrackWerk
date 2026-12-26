@@ -201,6 +201,14 @@ public:
         if (!title.empty()) k.t(k.fit(Desk::nice(title), w - 16), x + 8, y + 4, k.soft);
     }
 
+    Argb icon_frame(Canvas& c, const DxLook& l, const Rect& r, const std::string& title) const override {
+        const Desk k(c, l);
+        k.window(r.x, r.y, r.w, r.h, Desk::nice(title), k.tk(l.tint), false);
+        return k.bg;
+    }
+
+    int icon_head() const override { return 14; }
+
     void meter(Canvas& c, const DxLook& l, int x, int y, int w, int h, float v, int track) const override {
         const Desk k(c, l);
         v = std::clamp(v, 0.f, 1.f);

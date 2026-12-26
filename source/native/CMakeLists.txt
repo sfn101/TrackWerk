@@ -545,6 +545,8 @@ add_library(pt-ui STATIC
         ui/studio_pages_dx.cpp
         ui/screens_dx_studio_tabs.cpp
         ui/screens_dx_studio_lists.cpp
+        ui/synth_icons.cpp
+        ui/synth_icons_data.cpp
         ui/screens_dx_drum.cpp
         ui/screens_dx_sources.cpp
         ui/screens_dx_sends.cpp
@@ -900,7 +902,10 @@ if(PT_STUDIO_CHECK)
  add_executable(ptengine-picker-check ../tests/studio/engine_picker.cpp)
  target_link_libraries(ptengine-picker-check PRIVATE pt-ui)
  target_compile_options(ptengine-picker-check PRIVATE -UNDEBUG)
- add_executable(ptextra-synths-check ../tests/studio/extra_synths.cpp)
+ add_executable(ptsynth-icons-check ../tests/studio/synth_icons.cpp)
+target_link_libraries(ptsynth-icons-check PRIVATE pt-ui)
+target_compile_options(ptsynth-icons-check PRIVATE -UNDEBUG)
+add_executable(ptextra-synths-check ../tests/studio/extra_synths.cpp)
  target_link_libraries(ptextra-synths-check PRIVATE pt-ui)
  target_compile_options(ptextra-synths-check PRIVATE -UNDEBUG)
  add_executable(ptstudio-navigation-check ../tests/studio/navigation.cpp)

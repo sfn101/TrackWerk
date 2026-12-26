@@ -38,6 +38,7 @@ public:
     void section(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int track) const override;
     void scroll_tab(Canvas& c, const DxLook& l, const std::string& s, char dir, int x, int y) const override;
     void picture_box(Canvas& c, const DxLook& l, int x, int y, int w, int h, const std::string& title) const override;
+    Argb icon_frame(Canvas& c, const DxLook& l, const Rect& r, const std::string& title) const override;
     void meter(Canvas& c, const DxLook& l, int x, int y, int w, int h, float v, int track) const override;
     void tabs(Canvas& c, const DxLook& l, const std::vector<std::string>& names, int current, int x, int y, int w, bool cursor, int track) const override;
     int  next_tab(Canvas& c, const DxLook& l, const std::string& s, int right, int y, int track) const override;
@@ -84,6 +85,7 @@ int  origin(const DxLook& l);
 bool draw_page(Canvas& c, const AppState& s, const DxLook& l, int which);
 bool draw_sampler(Canvas& c, const AppState& s, const DxLook& l);
 bool draw_sounds(Canvas& c, const AppState& s, const DxLook& l);
+bool draw_synths(Canvas& c, const AppState& s, const DxLook& l);
 
 }  // namespace transit
 }  // namespace pt::ui

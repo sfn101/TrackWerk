@@ -81,8 +81,10 @@ int main() {
     const std::string wav = (std::filesystem::temp_directory_path() / "ptloudness-check.wav").string();
     const songcore::RenderStats stats = host.render_song_to_wav(wav);
     std::vector<int16_t> pcm;
+    uint32_t rate = 0;
     if (std::FILE* f = std::fopen(wav.c_str(), "rb")) {
-        std::fseek(f, 44, SEEK_SET);   // wav_writer's header
+        uint32_t head[11] = {};   // wav_writer's 44-byte header; the rate is at byte 24
+        if (std::fread(head, 4, 11, f) == 11) rate = head[6];
         int16_t v[1024];
         for (size_t n; (n = std::fread(v, 2, 1024, f)) > 0;) pcm.insert(pcm.end(), v, v + n);
         std::fclose(f);
@@ -90,10 +92,11 @@ int main() {
     std::filesystem::remove(wav);
     std::vector<float> samples(pcm.size());
     for (size_t i = 0; i < pcm.size(); ++i) samples[i] = float(pcm[i]) / 32768.f;
-    m.reset(44100);
+    m.reset(rate);
     m.process(samples.data(), int(samples.size() / 2), 2);
     check(std::fabs(m.reading().integrated - stats.loudness.integrated) <= 0.1, "export INT equals its WAV", stats.loudness.integrated);
     check(std::fabs(m.reading().truePeak - stats.loudness.truePeak) <= 0.1, "export TP equals its WAV", stats.loudness.truePeak);
+    std::printf("WAV: %u Hz, INT %.2f, TP %.2f\n", rate, m.reading().integrated, m.reading().truePeak);
     std::printf("%d failure(s)\n", failures);
     return failures ? 1 : 0;
 }

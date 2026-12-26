@@ -108,7 +108,7 @@ std::vector<Shot> shots() {
         s.project->instruments[0].modSlots[2].type = songcore::ModType::LFO;
         s.currentInstrument = 0; s.modCursorPair = 1;
     });
-    screen("mixer", ScreenType::MIXER);
+    screen("mixer", ScreenType::MIXER, [](AppState& s) { s.loudness = {-23.4f, -14.6f, -0.4f}; });   // the widest readings, TP red
     screen("mixer-master", ScreenType::MIXER, [](AppState& s) { s.mixerCursorColumn = 8; s.mixerMasterRow = 3; });
     screen("effects", ScreenType::EFFECTS);
     screen("project", ScreenType::PROJECT);

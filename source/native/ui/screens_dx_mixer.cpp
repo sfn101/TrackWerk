@@ -50,7 +50,7 @@ int draw_mixer_loudness(Canvas& c, const DxLook& l, const AppState& s, int right
     if (r.truePeak > -1.0f) {
         const Argb warn = l.pal.light ? 0xFFB3261E : 0xFFFF7A6B;
         c.fill_rect(tpx - 3, y - 2, right - tpx + 3, 16, warn);
-        text(tp, tpx, y, l.ink_on(warn));
+        text(tp, tpx, y, l.pal.light ? 0xFFF6F3EC : 0xFF1B1A1C);   // not ink_on: a lit screen's two inks may not read on red
     } else text(tp, tpx, y, k);
     return stx;
 }

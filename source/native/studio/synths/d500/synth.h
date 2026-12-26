@@ -149,7 +149,7 @@ inline const studio::FolderSynthInfo& info() {
     const int samples = d.bank.size() + 1;
     auto pick = [](int i, int n) { return (i * 256 + 128) / n; };
     static const studio::FolderControl kControls[kCount] = {
-        {"Patch", "Patch", "", pick(0, patches), patches, d.patchCount > 0 ? d.namePtrs : kNoData},
+        {"Patch", "Patch", "", pick(0, patches), patches, d.patchCount > 0 ? d.namePtrs : kNoData, 0, true},
         {"Structure", "Tones", "", 0, 8, kStructures},
         {"P1 sample", "Partials", "", 0, samples, d.sampleNames},
         {"P2 sample", "Partials", "", 0, samples, d.sampleNames},

@@ -23,6 +23,9 @@ struct SynthControl {
     int  def = 0;          // 0..255, what -1 plays as
     bool shown = false;    // on TrackWerk's own screens today
     ControlRole role = ControlRole::NONE;
+    // A change loads or rebuilds something (a patch, a bank, a wavetable) instead of moving a number: a phrase or
+    // table command changes it at most once a step, and SLE does not glide it.
+    bool slow = false;
 };
 // A macro's role (MD's Cutoff and Emphasis make a filter picture beside the macros).
 ControlRole synth_macro_role(int model, int index);

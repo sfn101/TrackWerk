@@ -37,7 +37,7 @@ inline constexpr int HELP_MAX_CHARS = 32;
 inline constexpr int HELP_TITLE_MAX_CHARS = 26;
 
 inline constexpr int HELP_BODY_LINES = 8;   // the full overlay's room for body…
-inline constexpr int HELP_KEY_LINES = 51;   // …and for controls, one gesture per line; the full help
+inline constexpr int HELP_KEY_LINES = 58;   // …and for controls, one gesture per line; the full help
                                             // scrolls. A line "MOVE:" (capitals and a colon) is a group heading
 inline constexpr char PHRASE_OVERVIEW_HELP[] = "SELECT+←/→ switches overview";
 
@@ -579,6 +579,13 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "NXT: needs a note nearby",
       "1ST: first pass only, or never",
       "Hold L+START while playing: FILL",
+      "",
+      "SYNTH KNOBS (a FX command):",
+      "MCA MCB MCC: macros A, B, C",
+      "P01-P16: the synth knobs, by",
+      "  name in the command list",
+      "SLE: ticks the moves glide over",
+      "Stop puts the knobs back",
       "",
       "COPY:",
       "L+B marks, again: row, screen",
@@ -1227,7 +1234,8 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
      {"It runs when the table reaches",
       "this row. For example, HOP jumps",
       "to another row, and TIC sets how",
-      "fast its column moves."},
+      "fast its column moves. MCA-MCC",
+      "and P01-P16 step synth knobs."},
      {"A+←/→ steps through commands",
       "A+↑/↓ opens the command list",
       "Keep A held and move to browse",

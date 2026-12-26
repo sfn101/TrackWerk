@@ -702,6 +702,7 @@ class ExternalConsumer : public IMidiConsumer {
             note_command(ev);
             return;
         }
+        if (is_synth_cc(ev.cc.param)) return;   // the app's own synths only
         const int param = resolve_cc_param(ins, ev.cc.param);
         if (param < 0) return;    // an unassigned slot: nothing to move
         const int v7 = to7bit(f32_from_bits(ev.cc.valueBits));

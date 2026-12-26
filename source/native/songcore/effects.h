@@ -215,6 +215,18 @@ inline constexpr bool is_note_cmd(int code) {
     return (code >= FX_EAT && code <= FX_SLP) || (code >= FX_M1A && code <= FX_M8A);
 }
 
+// The synth commands (specs/synth-control-commands.md): they move the track's synth without touching its instrument.
+// MCA-MCC the macros, SLE the tics the next moves take, P01-P16 the first 16 knobs of its control list.
+constexpr int FX_MCA      = 0x89;
+constexpr int FX_MCB      = 0x8A;
+constexpr int FX_MCC      = 0x8B;
+constexpr int FX_SLE      = 0x8C;
+constexpr int FX_P01      = 0x90;
+constexpr int FX_P16      = 0x9F;
+constexpr int SYNTH_CMD_FIRST = FX_MCA;
+constexpr int SYNTH_CMD_COUNT = FX_P16 - FX_MCA + 1;
+inline constexpr bool is_synth_cmd(int code) { return (code >= FX_MCA && code <= FX_SLE) || (code >= FX_P01 && code <= FX_P16); }
+
 inline constexpr bool prb_always(int value) { return (value & 0xFF) == 0x00 || (value & 0xFF) == 0xFF; }
 inline constexpr uint32_t prb_hash(uint32_t salt, int pass) {
     uint32_t x = salt * 0x9E3779B1u + static_cast<uint32_t>(pass) * 0x85EBCA6Bu + 0x27D4EB2Fu;
@@ -285,7 +297,12 @@ inline int fx_cc_slot(int code) {
 // Effect code → 3-letter display name, or "---". (RPT is FX_REPEAT; DEL/REV are the sends.)
 inline std::string effect_name(int code) {
     if (studio::granular::step::isFx(code)) return studio::granular::step::command(code).name;
+    if (code >= FX_P01 && code <= FX_P16) {
+        const int n = code - FX_P01 + 1;
+        return {'P', static_cast<char>('0' + n / 10), static_cast<char>('0' + n % 10)};
+    }
     switch (code) {
+        case FX_MCA: return "MCA"; case FX_MCB: return "MCB"; case FX_MCC: return "MCC"; case FX_SLE: return "SLE";
         case FX_ARC: return "ARC"; case FX_CHA: return "CHA"; case FX_LAT: return "LAT";
         case FX_GRV: return "GRV"; case FX_HOP: return "HOP"; case FX_TIC: return "TIC";
         case FX_ARPEGGIO: return "ARP"; case FX_KILL: return "KIL"; case FX_OFFSET: return "OFF";
@@ -368,6 +385,8 @@ inline constexpr int EFFECT_TYPES[] = {
     FX_VSL, FX_EAT, FX_EDC, FX_ESU, FX_ERL, FX_MRT, FX_MKL, FX_SEN, FX_SLP,
     FX_M1A, 0xB9, 0xBA, 0xBB, 0xBC, 0xBD, 0xBE, FX_M8A,
     FX_FIL, FX_PRE, FX_NXT, FX_FST,
+    FX_MCA, FX_MCB, FX_MCC, FX_SLE,
+    FX_P01, 0x91, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9A, 0x9B, 0x9C, 0x9D, 0x9E, FX_P16,
     FX_LPO,
     // The MIDI commands — must stay the LAST six (asserted below)
     FX_MPG, FX_MPB, FX_CCA, FX_CCB, FX_CCC, FX_CCD,
@@ -488,6 +507,8 @@ struct ResolvedStepParams {
     std::optional<int> volSlide;          // VSL — already signed, 0 = stop
     uint32_t noteCmds = 0;                // EAT-ERL, MRT, MKL, SEN, SLP, M1A-M8A: a bit per code from
     uint8_t  noteCmd[NOTE_CMD_COUNT] = {};   // NOTE_CMD_FIRST, and its byte
+    uint32_t synthCmds = 0;               // MCA-MCC, SLE, P01-P16: the same from SYNTH_CMD_FIRST
+    uint8_t  synthCmd[SYNTH_CMD_COUNT] = {};
     std::optional<int> eqnSlot;
     std::optional<int> eqmSlot;
     // SCA / SCG: the authored byte, split where it is applied so the key clamp lives in one place.
@@ -594,6 +615,9 @@ inline ResolvedStepParams resolve_step_params(const PhraseStep& step,
                 if (is_note_cmd(type)) {
                     p.noteCmds |= 1u << (type - NOTE_CMD_FIRST);
                     p.noteCmd[type - NOTE_CMD_FIRST] = static_cast<uint8_t>(value);
+                } else if (is_synth_cmd(type)) {
+                    p.synthCmds |= 1u << (type - SYNTH_CMD_FIRST);
+                    p.synthCmd[type - SYNTH_CMD_FIRST] = static_cast<uint8_t>(value);
                 } else studio::granular::step::append(p.granular, type, value);
                 break;
         }

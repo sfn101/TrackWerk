@@ -48,7 +48,7 @@ void draw_fx_helper(Canvas& c, const FxHelperState& s, const Theme& t) {
     const int CONTENT_Y = BOX_Y + CONTENT_PAD;
 
     // ── The effect's documentation: up to four lines ──────────────────────────────────────────────
-    const std::vector<std::string>& desc = fx_description_lines(s);
+    const std::vector<std::string> desc = fx_description_lines(s);
     int textY = CONTENT_Y + ROW_HEIGHT + 8;
     for (int i = 0; i < 4; ++i) {
         if (i >= static_cast<int>(desc.size())) break;  // a short entry stops
@@ -73,22 +73,23 @@ void draw_fx_helper(Canvas& c, const FxHelperState& s, const Theme& t) {
                     gridY + row * ROW_HEIGHT + TEXT_PADDING, t.textTitle, CHAR_SPACING, FONT_SCALE);
         ++row;
         if (!open) continue;
+        const int cellW = FX_GRID_COLS * CELL_W / g.cols;
 
         for (int i = 0; i < g.size(); ++i) {
-            const int cellRow = i / FX_GRID_COLS;
-            const int cellCol = i % FX_GRID_COLS;
-            const int cellX   = gridX + cellCol * CELL_W;
+            const int cellRow = i / g.cols;
+            const int cellCol = i % g.cols;
+            const int cellX   = gridX + cellCol * cellW;
             const int cellY   = gridY + (row + cellRow) * ROW_HEIGHT;
 
             const bool isCursor = (s.cursorRow == cellRow && s.cursorCol == cellCol);
             const int  code     = g.codes[static_cast<size_t>(i)];
 
-            if (isCursor) c.fill_rect(cellX, cellY, CELL_W, ROW_HEIGHT, t.rowCursor);
+            if (isCursor) c.fill_rect(cellX, cellY, cellW, ROW_HEIGHT, t.rowCursor);
 
             const Argb color = isCursor                     ? cursor_cell_ink(t)
                                : (code == songcore::FX_NONE) ? t.textEmpty
                                                              : t.textValue;
-            const int nameX = cellX + (CELL_W - run_advance(3)) / 2;
+            const int nameX = cellX + (cellW - run_advance(3)) / 2;
             c.draw_text(songcore::effect_name(code), nameX, cellY + TEXT_PADDING, color,
                         CHAR_SPACING, FONT_SCALE);
         }

@@ -2,6 +2,7 @@
 // dialog with a filled song, in 4:3 and 16:9. Portable, no assert.
 // usage: ptui-style-check <demo song> [picture folder] [only screens, "" = all] [theme number, 0 = LINE]
 #include "songcore/project_io.h"
+#include "ui/fx_helper.h"
 #include "ui/key_bar.h"
 #include "ui/layout.h"
 #include "ui/look_dx.h"
@@ -140,7 +141,7 @@ std::vector<Shot> shots() {
     over("send-editor", [](AppState& s) { s.sendEditor.isOpen = true; });
     over("eq", [](AppState& s) { s.eq.isOpen = true; });
     // The Studio's SYNTH page of the new look: name, model, simple or not, the top page and lower tab, or the tab.
-    const auto synth = [&](const char* name, int model, bool advanced, int page, int low) {
+    const auto synth = [&](const char* name, int model, bool advanced, int page, int low, bool held = false) {
         screen(name, ScreenType::PHRASE, [=](AppState& s) {
             s.currentInstrument = 3;
             open_studio_synth(s, s.project->instruments[3]);
@@ -158,6 +159,7 @@ std::vector<Shot> shots() {
             s.studioPlace.low = low;
             if (advanced) studio_sheet_advanced(s, true);
             for (int i = 0; i < page; ++i) studio_sheet_page(s, 1);
+            if (held) { s.studioHeld = ~0u; s.studioHeldAt.fill(0xA1); }
         });
     };
     synth("studio-simple", kPlainSynth, false, 0, 1);
@@ -167,6 +169,9 @@ std::vector<Shot> shots() {
     synth("studio-advanced", kPlainSynth, true, 1, 0);
     synth("studio-advanced-macros", kPlainSynth, true, 0, 0);
     synth("studio-advanced-long", -1, true, 1, 0);
+    // Every setting held by a phrase command.
+    synth("studio-simple-held", kPlainSynth, false, 0, 1, true);
+    synth("studio-advanced-held", kPlainSynth, true, 1, 0, true);
     synth("studio-simple-engine", 25, false, 0, 1);
     synth("studio-advanced-parts", kPartSynth, true, 2, 0);
     // The big synths' own tabs (studio/big_synth.h): DX7's operators, D500's partials and tones.
@@ -405,6 +410,18 @@ std::vector<Shot> dx_shots() {
         s.loading.shown = true; s.loading.detail = "BREAK.MP3"; s.loading.progress = -1.f; s.loading.elapsedMs = 900;
     });
     add("dialog-fx", ScreenType::PHRASE, [](AppState& s) { s.fxHelper.isOpen = true; s.fxHelper.cursorCol = 2; });
+    // The SYNTH group with a synth's names, on a knob the row holds.
+    add("dialog-fx-synth", ScreenType::PHRASE, [](AppState& s) {
+        SynthTarget synth;
+        synth.model = 0;
+        FxLayout layout = fx_layout_for(songcore::EFFECT_TYPE_COUNT, true);
+        fx_name_synth(layout, synth, songcore::FX_P01 + 1);
+        s.fxHelper = fx_helper_opened_at(songcore::FX_P01 + 1, std::move(layout));
+        s.fxHelper.synth = synth;
+        s.fxHelper.cellCode = songcore::FX_P01 + 1;
+        s.fxHelper.cellValue = 0x99;
+        s.fxHelper.isOpen = true;
+    });
     for (int g = 1; g < fx_layout_full().count(); ++g)
         add(("dialog-fx-" + std::to_string(g)).c_str(), ScreenType::TABLE, [g](AppState& s) { s.fxHelper.isOpen = true; s.fxHelper.group = g; });
     for (int g = 0; g < MAP_SECTION_COUNT; ++g)

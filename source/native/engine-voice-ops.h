@@ -28,7 +28,8 @@ inline bool AudioEngine::startChord(Voice& v, const int* semis, int n, const int
         return true;
     }
     static constexpr int kTogether[1 + Voice::CHORD_EXTRA] = {};
-    const studio::ChordWay way = studio::synth_chord_way(synth.code(), liveStudioParams(v.instrId));
+    studio::SynthParams moved;
+    const studio::ChordWay way = studio::synth_chord_way(synth.code(), playedSynthParams(v, voiceMoves[&v - voices].onset, moved));
     if (way == studio::ChordWay::Engine) {   // one engine has no strum
         v.setChord(semis, n, kTogether);
         v.synthChord = Voice::SynthChord::Engine;

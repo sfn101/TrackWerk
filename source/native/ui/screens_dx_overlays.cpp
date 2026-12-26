@@ -44,18 +44,26 @@ void draw_fx(const Dx& d, const FxHelperState& s) {
     if (!s.isOpen || !group) return;
     int step = 0;
     const Rect r = stack_card(d, 600, 80, s.layout.count() + group->rows(), s.layout.total_rows(), step, fx_helper_title(s));
-    const std::vector<std::string>& about = fx_description_lines(s);
+    const std::vector<std::string> about = fx_description_lines(s);
     for (int i = 0; i < 4 && i < static_cast<int>(about.size()); ++i)
         d.text(dx_fit(d, about[static_cast<size_t>(i)], r.w), r.x, r.y + i * 18, i ? d.l.pal.label : d.l.pal.text);
-    const int cw = r.w / FX_GRID_COLS;
     int y = r.y + 80;
     for (int g = 0; g < s.layout.count(); ++g) {
         const FxGroup& in = s.layout.groups[static_cast<size_t>(g)];
         group_head(d, in.title, r.x, y, r.w, step, g == s.group);
         y += step;
         if (g != s.group) continue;
+        const int cw = r.w / in.cols;
+        const bool named = std::any_of(in.names.begin(), in.names.end(), [](const std::string& n) { return !n.empty(); });
         for (int i = 0; i < in.size(); ++i) {
-            const int row = i / FX_GRID_COLS, col = i % FX_GRID_COLS, code = in.codes[static_cast<size_t>(i)];
+            const int row = i / in.cols, col = i % in.cols, code = in.codes[static_cast<size_t>(i)];
+            if (named) {   // a synth's knobs, with its own names
+                const std::string& name = in.names[static_cast<size_t>(i)];
+                const std::string text = songcore::effect_name(code) + (name.empty() ? "" : " " + name);
+                line(d, dx_fit(d, text, cw - 16), r.x + col * cw, y + row * step, cw - 4, step - 2,
+                     s.cursorRow == row && s.cursorCol == col, code == songcore::FX_NONE, 0);
+                continue;
+            }
             if (d.l.kind == ThemeKind::DESKTOP) {   // the codes stand as they do in the phrase
                 const bool cur = s.cursorRow == row && s.cursorCol == col;
                 d.p.cell(d.c, d.l, songcore::effect_name(code), r.x + col * cw, y + row * step, cw - 4, step - 2,

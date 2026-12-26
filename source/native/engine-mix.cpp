@@ -223,6 +223,7 @@ bool AudioEngine::legatoSamplerNote(const ScheduledNote& note) {
         // The lowest note is in the rate. A CHD on the row reshapes a sounding chord, note by note;
         // without one the chord moves as a whole.
         v.nna = nnaOf(note);
+        if (note.trackId >= 0 && note.trackId < LANE_VOICES) voiceMoves[i] = trackMoves[note.trackId];
         const songcore::NoteOnPayload& on = note.noteOn;
         const bool reshape = on.chordCount > 0 && v.chordExtra > 0;
         const int  low     = reshape ? on.chord[0] : v.chordLow;
@@ -349,6 +350,7 @@ void AudioEngine::triggerSamplerNote(const ScheduledNote& note, int frame, int64
             lyricNotesShown[note.sampleId&255].store(lyricNotes[note.sampleId&255],std::memory_order_relaxed);
             if(studioVoices[v].active())voices[v].studioTuneRatio=songcore::detune_multiplier(instrumentParams[note.sampleId].studioDetune);
             voices[v].instrId = note.sampleId;
+            voiceMoves[v] = note.trackId >= 0 && note.trackId < LANE_VOICES ? trackMoves[note.trackId] : SynthMoves{};
             voices[v].nna = nnaOf(note);
             voices[v].tuning.set(on.tune, songcore::sounding_note(on));
             startChord(voices[v], chordSemis, chordCount, strumWait);
@@ -682,6 +684,7 @@ void AudioEngine::takeQueuedWork(BlockMix& b) {
 
 // The drained batches, each record at its exact frame: params, then kills, then notes.
 void AudioEngine::dispatchEvents(BlockMix& b) {
+    synthMoveRate = (int)b.sampleRate;
     size_t paramIdx = 0, killIdx = 0, noteIdx = 0;
 
     // ⚠️ One timeline: each queue yields to an earlier record in the ones after it, or a late block
@@ -696,6 +699,8 @@ void AudioEngine::dispatchEvents(BlockMix& b) {
             resetGranularTrack(note.trackId, frame);
             return;
         }
+        if (note.trackId >= 0 && note.trackId < LANE_VOICES)   // the preview lane starts afresh each time
+            trackMoves[note.trackId].strike(note.sampleId, note.targetFrame, note.trackId == LANE_VOICES - 1);
         if (note.isSoundfont) {
             resetGranularTrack(note.trackId, frame);
             triggerSoundfontNote(note, frame, currentFrame, b.sampleRate);
@@ -779,6 +784,10 @@ void AudioEngine::applyParamUpdate(const ScheduledParamUpdate& upd, BlockMix& b)
         case PARAM_UPDATE_VOICE_CC: {
             if (upd.sourceId == songcore::CC_NNA) {
                 actOnTails(upd.trackId, (int)upd.value, (int)std::clamp<int64_t>(upd.targetFrame - b.startFrame, 0, b.numFrames - 1));
+                break;
+            }
+            if (songcore::is_synth_cc(upd.sourceId)) {
+                synthTrackCommand(upd.trackId, upd.sourceId - songcore::CC_SYNTH_FIRST, filterByteOf(upd.value), upd.targetFrame);
                 break;
             }
             if (upd.sourceId == songcore::CC_PAN) {
@@ -1013,9 +1022,12 @@ int64_t AudioEngine::mixSamplerVoice(Voice& voice, BlockMix& b, bool editLocked,
             to = from + processTableTick(voice, from, numFrames - from, b.sampleRate);
             if (!voice.isFadingOut && !voice.isTail) storeTic00Cursor(voice.trackId, voice.tableId, voice.lanes);
         }
-        prepareSamplerPiece(voice, to - from, b.sampleRate);
-        if (editLocked && voice.isActive) mixSamplerPiece(voice, b, from, to, tgt);
-        from = to;
+        for (const SynthMoves& moves = voiceMoves[&voice - voices]; from < to && voice.isActive; ) {
+            const int end = moves.sliding(b.startFrame + from) ? std::min(to, from + kSynthSlidePiece) : to;
+            prepareSamplerPiece(voice, end - from, b.sampleRate);
+            if (editLocked && voice.isActive) mixSamplerPiece(voice, b, from, end, tgt);
+            from = end;
+        }
     }
     if (b.offlineRender) return 0;
     return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - voiceStart).count();
@@ -1091,10 +1103,11 @@ bool AudioEngine::mixSamplerVoicesOnHelpers(BlockMix& b) {
         // shortcut: studioCodes can still change mid-block for a slot whose row is stale (rare, a
         // block's noise order at most); a per-block code snapshot would close it if it ever matters.
         const int live = synthVoice ? liveStudioCode(voice.instrId) : -1;
-        const studio::SynthParams& liveParams = liveStudioParams(voice.instrId);
+        studio::SynthParams moved;
+        const studio::SynthParams& liveParams = playedSynthParams(voice, b.startFrame, moved);
         const bool shared = synthVoice && (synth.code() < 0 || live < 0 ||
                                            studio::draws_shared_random(synth.code(), liveParams) ||
-                                           studio::draws_shared_random(live, liveParams));
+                                           studio::draws_shared_random(live, liveParams) || tableMovesSynth(voice));
         const bool apart = synthVoice && tableKeepsToItself(voice);
         if (shared) { noise[noiseCount++] = v; noiseMine |= !apart; }
         else if (apart) { hb.units[hb.unitCount][0] = v; hb.units[hb.unitCount][1] = -1; hb.unitCount++; }
@@ -1266,11 +1279,18 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
     // SP FREEZE reads another slot's PCM: lent for this piece only. mixSamplerVoices holds the
     // sample-edit lock for every piece it mixes; the loan ends when this function returns, however
     // it returns, so no voice keeps a pointer past the lock.
+    const int64_t at=b.startFrame+from;
+    const SynthMoves& moves=voiceMoves[&voice-voices];
+    studio::SynthParams moved;float movedMacros[kSynthMoveMacros];
+    const studio::SynthParams& params=synth.active()?playedSynthParams(voice,at,moved):liveStudioParams(voice.instrId);
+    const float* const macros=synth.active()?playedSynthMacros(voice,at,movedMacros):nullptr;
+    // A slide is already a value per piece; anything else moves as a live knob does.
+    const bool glide=moves.on?!moves.sliding(at)||moves.jumped(at,b.sampleRate*.02f):studioSynthParams[voice.instrId].glide;
     const float* loanData=nullptr;int loanLength=0;uint32_t loanGeneration=0;int loanRate=0;
     if(synth.active()){
         const int code=liveStudioCode(voice.instrId);
         if(code>=0&&studio::preset_model(code)==studio::kSpectralFreezeModel){
-            const int raw=liveStudioParams(voice.instrId)[studio::kFreezeSourceParam];
+            const int raw=params[studio::kFreezeSourceParam];
             const int src=std::clamp(raw<0?studio::synth_param_default(studio::kSpectralFreezeModel,studio::kFreezeSourceParam):raw,0,255);
             if(studioCodes[src].load(std::memory_order_acquire)<0){   // a sample slot, not a synth
                 // Generation first: setSampleBuffers stores rate and buffers before bumping it, so what
@@ -1282,8 +1302,12 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
             }
         }
     }
+    // A command on a DX7's BANK or VOICE leaves the instrument's own loaded voice for the bank's.
+    const bool fromBank=synth.active()&&(moves.has(kSynthMoveMacros)||moves.has(kSynthMoveMacros+1))&&
+                        studio::is_fm_bank_model(studio::preset_model(liveStudioCode(voice.instrId)));
+    const uint8_t* const fmVoice=fromBank?nullptr:liveStudioFmVoice(voice.instrId);
     const studio::Synth::SourceLoan sourceLoan(synth,loanData,loanLength,loanGeneration,loanRate);
-    if(synth.active()){synth.set_fm_voice(liveStudioFmVoice(voice.instrId));synth.set_extra(liveStudioExt(voice.instrId));synth.set_lyric(liveStudioLyric(voice.instrId));synth.update(liveStudioCode(voice.instrId),liveStudioParams(voice.instrId),studioSynthParams[voice.instrId].glide);}
+    if(synth.active()){synth.set_fm_voice(fmVoice);synth.set_extra(liveStudioExt(voice.instrId));synth.set_lyric(liveStudioLyric(voice.instrId));synth.set_macros(macros,glide);synth.update(liveStudioCode(voice.instrId),params,glide);}
     const bool generated = synth.active();
     // A chord command on a synth: the engine's notes, or this voice one of them with its own chord off.
     float chordRatios[1 + Voice::CHORD_EXTRA] = {1.0f};
@@ -1298,10 +1322,11 @@ void AudioEngine::mixSamplerPieceAs(Voice& voice, const BlockMix& b, int from, i
         for (int k = 0; k < voice.chordExtra; ++k) {
             studio::Synth& s = *(noteSynths[k] = &chordSynth(voice, k));
             noteLoans[k].emplace(s, loanData, loanLength, loanGeneration, loanRate);
-            s.set_fm_voice(liveStudioFmVoice(voice.instrId));
+            s.set_fm_voice(fmVoice);
             s.set_extra(liveStudioExt(voice.instrId));
             s.set_lyric(liveStudioLyric(voice.instrId));
-            s.update(liveStudioCode(voice.instrId), liveStudioParams(voice.instrId), studioSynthParams[voice.instrId].glide);
+            s.set_macros(macros, glide);
+            s.update(liveStudioCode(voice.instrId), params, glide);
             s.set_chord(chordRatios, 1);
         }
     }

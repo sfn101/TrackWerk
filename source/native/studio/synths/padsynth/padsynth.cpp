@@ -428,23 +428,23 @@ const studio::FolderSynthInfo& info() {
     static const char* const kQualities[] = {"32k", "64k", "128k", "256k"};
     auto ch = [](int n, int count) { return (n * 256 + 128) / count; };   // the byte of choice n
     static const studio::FolderControl kControls[kCount] = {
-        {"Harmonics", "Harmonics", "", ch(0, 8), 8, kHarms},
-        {"Brightness", "Harmonics", "", 128},
-        {"Bandwidth", "Bandwidth", "", 128},                 // Zyn's Pbandwidth 500 of 1000: 32 cents
-        {"Bw scale", "Bandwidth", "", ch(0, 8), 8, kScales},
-        {"Profile", "Profile", "", ch(0, 3), 3, kProfiles},
-        {"Profile width", "Profile", "", 160},               // Zyn's base.par1 80 of 127
-        {"Overtones", "Overtones", "", ch(0, 8), 8, kOvers},
-        {"Overtone amt", "Overtones", "", 0},
-        {"Vowel", "Harmonics", "", ch(0, 6), 6, kVowelNames},
+        {"Harmonics", "Harmonics", "", ch(0, 8), 8, kHarms, 0, true},
+        {"Brightness", "Harmonics", "", 128, 0, nullptr, 0, true},
+        {"Bandwidth", "Bandwidth", "", 128, 0, nullptr, 0, true},                 // Zyn's Pbandwidth 500 of 1000: 32 cents
+        {"Bw scale", "Bandwidth", "", ch(0, 8), 8, kScales, 0, true},
+        {"Profile", "Profile", "", ch(0, 3), 3, kProfiles, 0, true},
+        {"Profile width", "Profile", "", 160, 0, nullptr, 0, true},               // Zyn's base.par1 80 of 127
+        {"Overtones", "Overtones", "", ch(0, 8), 8, kOvers, 0, true},
+        {"Overtone amt", "Overtones", "", 0, 0, nullptr, 0, true},
+        {"Vowel", "Harmonics", "", ch(0, 6), 6, kVowelNames, 0, true},
         {"Attack", "Envelope", "s", 90},                     // 2 ms .. 4 s: 0.03 s
         {"Release", "Envelope", "s", 150},                   // 10 ms .. 8 s: 0.5 s
-        {"Overtone par2", "Overtones", "", 0},
-        {"Force harmonic", "Overtones", "%", 0},
-        {"Profile size", "Profile", "", 254},                // Zyn's width 127
-        {"Profile stretch", "Profile", "", 0},               // Zyn's freqmult 0
-        {"Profile mod", "Profile", "", 0},
-        {"Profile mod freq", "Profile", "", 60},             // Zyn's modulator.freq 30
+        {"Overtone par2", "Overtones", "", 0, 0, nullptr, 0, true},
+        {"Force harmonic", "Overtones", "%", 0, 0, nullptr, 0, true},
+        {"Profile size", "Profile", "", 254, 0, nullptr, 0, true},                // Zyn's width 127
+        {"Profile stretch", "Profile", "", 0, 0, nullptr, 0, true},               // Zyn's freqmult 0
+        {"Profile mod", "Profile", "", 0, 0, nullptr, 0, true},
+        {"Profile mod freq", "Profile", "", 60, 0, nullptr, 0, true},             // Zyn's modulator.freq 30
         {"Profile half", "Profile", "", ch(0, 3), 3, kHalves},
         {"Profile amp", "Profile", "", ch(0, 4), 4, kAmpTypes},
         {"Amp mode", "Profile", "", ch(0, 4), 4, kAmpModes},

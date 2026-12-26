@@ -234,7 +234,9 @@ StudioHelpContent studio_help_quick_content(const AppState& s) {
         if (studio_sheet_active(s) && s.studioPlace.advanced)
             return {"Synth / Advanced", {"R + Left / Right  Next tab", "B + Left / Right  Next operator, partial or tone, where a tab has them",
                 "A + arrows  Edit    A + B  The sound's own value", "Up  Reach the names: Left / Right chooses, A turns one on or off",
-                "B  Back to the simple view    Hold L  Audition"}};
+                "B  Back to the simple view    Hold L  Audition",
+                "In a phrase, MCA-MCC move the macros and P01-P16 the first 16 settings",
+                "A dot marks a setting a command holds while the song plays"}};
         if (studio_sheet_active(s))
             return {"Synth / Simple", {"A on Model or Preset  Browse sounds    Hold L  Audition",
                 "A + arrows  Edit    A + B  The sound's own value", "R + Left / Right  Next page    B + Left / Right  Studio section",

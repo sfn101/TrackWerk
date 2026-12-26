@@ -189,7 +189,7 @@ Rect PocketTheme::status_rect(const DxLook& l) const { return {14 + shift(l), 46
 std::string PocketTheme::say(const std::string& s) {
     for (char ch : s) if (ch >= 'a' && ch <= 'z') return s;   // written as it is meant
     static const char* const small[] = {"TO", "OF", "ON", "IS", "IT", "NO", "IN", "AT", "BY", "UP", "OR", "AS", "BE", "IF", "SO", "DO", "GO", "MY", "ST"};
-    static const char* const names[] = {"NNA", "BPM", "LFO", "CPU", "MIDI", "USB", "TSP", "ADSR", "AHD", "ASIO", "WAV", "MP3", "OTT", "DB", "HZ", "KHZ", "MS", "VST", "PWM", "ROM", "RAM", "FM", "AM", "BBD", "MPE", "CC", "RMS", "LR", "XY", "ID"};
+    static const char* const names[] = {"NNA", "MCA", "MCB", "MCC", "SLE", "BPM", "LFO", "CPU", "MIDI", "USB", "TSP", "ADSR", "AHD", "ASIO", "WAV", "MP3", "OTT", "DB", "HZ", "KHZ", "MS", "VST", "PWM", "ROM", "RAM", "FM", "AM", "BBD", "MPE", "CC", "RMS", "LR", "XY", "ID"};
     std::string out, word;
     bool first = true;
     const auto flush = [&] {

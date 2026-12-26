@@ -184,11 +184,11 @@ inline const studio::FolderSynthInfo& info() {
     static const char* const kOnOff[2] = {"Off", "On"};
     static const char* const kBanks[kMaxBanks] = {"A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P"};
     static const studio::FolderControl kControls[kCount] = {
-        {"Program", "Program", "", program_byte(0), 100, kNames},
+        {"Program", "Program", "", program_byte(0), 100, kNames, 0, true},
         {"Attack", "Amp EG", "", 128}, {"Decay", "Amp EG", "", 128},
         {"Sustain", "Amp EG", "", 128}, {"Release", "Amp EG", "", 128},
         {"Effects", "Effects", "", 192, 2, kOnOff},
-        {"Bank", "Program", "", bank_byte(0), kMaxBanks, kBanks},
+        {"Bank", "Program", "", bank_byte(0), kMaxBanks, kBanks, 0, true},
     };
     struct Tables { int values[kPresets][kCount]; studio::FolderPreset presets[kPresets]; };
     static const char* const kPresetNames[kPresets] = {

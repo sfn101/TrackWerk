@@ -193,6 +193,8 @@ public:
                        float level, bool cursor, int track) const = 0;
     virtual void knob(Canvas& c, const DxLook& l, const std::string& label, const std::string& value, const Rect& r,
                       float level, int on, bool cursor, int track) const = 0;
+    // The mark on a knob, macro or setting a phrase or table command holds.
+    virtual void held_dot(Canvas& c, const DxLook& l, const Rect& r, bool cursor, int track) const;
     virtual void plot(Canvas& c, const DxLook& l, const DxPlot& p, const Rect& r, int track) const = 0;
     // The names of a synth's parts, in their colours, with a line from each to those it modulates.
     virtual void part_row(Canvas& c, const DxLook& l, const std::vector<DxPart>& parts, int current, const Rect& r, bool cursor) const = 0;

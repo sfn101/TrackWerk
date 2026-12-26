@@ -15,7 +15,7 @@ std::string sentence(const std::string& s) {
             lower |= s[e] >= 'a' && s[e] <= 'z';
             ++e;
         }
-        static const char* const keep[] = {"NNA", "LFO", "FM", "EQ", "DB", "XY", "AM", "PM", "FX", "OTT", "DUST", "MIDI", "USB",
+        static const char* const keep[] = {"NNA", "MCA", "MCB", "MCC", "SLE", "LFO", "FM", "EQ", "DB", "XY", "AM", "PM", "FX", "OTT", "DUST", "MIDI", "USB",
                                            "ASIO", "CPU", "BPM", "CC", "SF2", "WAV", "LP", "HP", "BP", "DX", "ADSR", "AHD",
                                            "ID", "OK", "VA", "PW", "A", "B", "L", "R", "X", "Y"};
         const std::string word = s.substr(i, e - i);

@@ -18,6 +18,7 @@ SoundfontVoice sfVoices[SF_ALL_VOICES];
 
 AudioEngine::AudioEngine() {
     SincTables::get();   // built here, never on the audio thread
+    SynthMoveTable::get();
     for (int i = 0; i < 256; i++) {
         studioCodes[i].store(-1);
         studioSynthParams.edit(i)=StudioSynthRow{studio::default_synth_params(),kStudioParamsAnyCode,0};
@@ -90,6 +91,7 @@ void AudioEngine::stopAll() {
         sfVoices[t].hardStop();
     }
     resetTic00Cursors();   // PLAY starts every table at row 0
+    clearSynthMoves();     // and every synth at its instrument's own values
     std::fill(std::begin(lyricNotes),std::end(lyricNotes),0u);   // and every lyric at its first syllable
     for(auto& shown:lyricNotesShown)shown.store(0,std::memory_order_relaxed);
     LOGD("stopAll: voices and SF notes cleared, stream stays running");
@@ -128,6 +130,7 @@ void AudioEngine::startStopRamp(int64_t blockStartFrame) {
         else                      sfVoices[t].hardStop();
     }
     resetTic00Cursors();   // as stopAll(): PLAY starts at row 0
+    clearSynthMoves();
     std::fill(std::begin(lyricNotes), std::end(lyricNotes), 0u);   // and every lyric at its first syllable (audio thread: it owns the counters)
     for (auto& shown : lyricNotesShown) shown.store(0, std::memory_order_relaxed);
     // When the audio thread reclaims the slots (see processAudioBlock).
@@ -146,7 +149,7 @@ AudioEngine::StudioVoiceState AudioEngine::studioVoiceState(int track){
     const VoiceView& view=voiceView();const int i=view.trackVoice(track,false);
     if(i<0)return {};
     const auto& source=view.sampler[i];
-    return {source.active,i,source.instrId,source.trackId,source.note,source.synthCode,source.sampleGen};
+    return {source.active,i,source.instrId,source.trackId,source.note,source.synthCode,source.sampleGen,source.moved,source.moves};
 }
 
 void AudioEngine::getTrackActiveNotes(int* out, int trackCount) {

@@ -49,6 +49,7 @@
 #include "songcore/midi_in.h"    // IMidiIn
 #include "songcore/midi_out.h"   // IMidiOut
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -295,6 +296,10 @@ struct AppState {
     // The peak hold counts `peaksVersion`, not frames.
     float    trackPeaks[16] = {};   // L/R per track
     float    masterPeaks[2] = {};
+    // What synth commands hold on the Studio's synth while it plays: a bit per control (macros A-C, then knobs 1-16)
+    // and its command value now.
+    uint32_t studioHeld = 0;
+    std::array<uint8_t, 19> studioHeldAt{};
     songcore::LoudnessReading loudness;   // MIXER: LUFS and true peak since playback started
     float    masterMaximum[2] = {};  // post-master output since clearing
     float    limiterInputMaximum = 0.0f;

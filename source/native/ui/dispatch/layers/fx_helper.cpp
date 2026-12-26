@@ -61,8 +61,11 @@ GestureResult InputDispatcher::fx_helper_layer(Gesture g) {
 }
 
 void InputDispatcher::open_fx_helper() {
-    s_.fxHelper = fx_helper_opened_at(current_fx_type_code(),
-                                      fx_layout_for(visible_effect_type_count(), s_.currentScreen == ScreenType::PHRASE));
+    const SynthTarget synth = synth_target(s_);
+    FxLayout layout = fx_layout_for(visible_effect_type_count(), s_.currentScreen == ScreenType::PHRASE);
+    fx_name_synth(layout, synth, current_fx_type_code());
+    s_.fxHelper = fx_helper_opened_at(current_fx_type_code(), std::move(layout));
+    s_.fxHelper.synth = synth;
     s_.fxHelper.cellCode = current_fx_type_code();
     if (on_fx_type_column())
         with_fx_row(s_, *s_.project, [&](const auto& r) { s_.fxHelper.cellValue = fx_value_of(r, fx_slot_at_cursor()); });

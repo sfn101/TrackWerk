@@ -53,10 +53,11 @@ void icon_panel(const StudioPage& v, int model, const std::string& name, const s
     const DxLook& l = v.l;
     if (synth_icon_exists(model)) {
         const int side = std::min(w, l.px(200)), pad = l.px(12);
-        const Canvas::Rect frame{x, y, w, side};
+        const int head = v.p.icon_head();
+        const Canvas::Rect frame{x, y, w, side + head};
         const Argb ground = v.p.icon_frame(v.c, l, frame, "ICON");
-        draw_synth_icon(v.c, v.p, l, model, {x + pad, y + pad, w - 2 * pad, side - 2 * pad}, ground);
-        y += side + l.px(12);
+        draw_synth_icon(v.c, v.p, l, model, {x + pad, y + head + pad, w - 2 * pad, side - 2 * pad}, ground);
+        y += head + side + l.px(12);
     }
     // A narrow panel (the square canvas beside the synth list) holds the picture only: the cursor row names it, and its
     // text goes under the list.

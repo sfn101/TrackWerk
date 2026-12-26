@@ -207,6 +207,7 @@ public:
     // this theme wears one of them on that ground.
     virtual Argb icon_frame(Canvas& c, const DxLook& l, const Rect& r, const std::string& title) const = 0;
     virtual Argb icon_ink(const DxLook& l, Argb drawn, Argb ground) const = 0;
+    virtual int  icon_head() const { return 0; }   // the height of a title the frame puts above the picture
     // The shared screens' outline, and the small tabs of a page (their height, 0 = the shared ones).
     virtual void outline(Canvas& c, const DxLook&, const Rect& r, Argb line) const { c.stroke_rect(r.x, r.y, r.w, r.h, line); }
     virtual Argb bar_fill(const DxLook&, Argb fill) const { return fill; }   // a shared list's cursor bar

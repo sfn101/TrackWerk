@@ -214,6 +214,13 @@ public:
         if (!title.empty()) k.t(k.fit(Desk::nice(title), w - 16), x + 8, y + 4, k.quiet(f));
     }
 
+    Argb icon_frame(Canvas& c, const DxLook& l, const Rect& r, const std::string&) const override {
+        const Field k(c, l);
+        const Argb f = k.low(l.tint);   // a colour panel of the track
+        k.r(r.x, r.y, r.w, r.h, f);
+        return f;
+    }
+
     void meter(Canvas& c, const DxLook& l, int x, int y, int w, int h, float v, int track) const override {
         const Field k(c, l);
         v = std::clamp(v, 0.f, 1.f);

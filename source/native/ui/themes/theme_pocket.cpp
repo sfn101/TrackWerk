@@ -756,6 +756,19 @@ void PocketTheme::picture_box(Canvas& c, const DxLook& l, int x, int y, int w, i
     if (!title.empty()) d.l(d.fit(say(title), w - 16), x + 8, y + 5, d.soft);
 }
 
+Argb PocketTheme::icon_frame(Canvas& c, const DxLook& l, const Rect& r, const std::string&) const {
+    const PocketPen d(c, l);
+    d.ol(r.x, r.y, r.w, r.h, 8, d.ink, d.bg);
+    return d.bg;
+}
+
+// One ink for the drawing's lines and pale parts, a lighter one for its colours; its near-black stays the screen.
+Argb PocketTheme::icon_ink(const DxLook& l, Argb drawn, Argb ground) const {
+    const int r = int(drawn >> 16 & 255), g = int(drawn >> 8 & 255), b = int(drawn & 255), hi = std::max({r, g, b}), lo = std::min({r, g, b});
+    if (hi < 56) return ground;
+    return float(hi - lo) > .18f * float(hi) ? PocketPen::mix(ground, l.pal.text, .55f) : l.pal.text;
+}
+
 void PocketTheme::meter(Canvas& c, const DxLook& l, int x, int y, int w, int h, float v, int) const {
     const PocketPen d(c, l);
     v = std::clamp(v, 0.f, 1.f);

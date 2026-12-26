@@ -494,6 +494,12 @@ void TransitTheme::picture_box(Canvas& c, const DxLook& l, int x, int y, int w, 
     if (!title.empty()) p.t(sentence(title), x + 8, y + 5, p.panSoft);
 }
 
+Argb TransitTheme::icon_frame(Canvas& c, const DxLook& l, const Rect& r, const std::string&) const {
+    const Pen p(c, l);
+    p.rr(r.x, r.y, r.w, r.h, 8, p.pan);
+    return p.pan;
+}
+
 void TransitTheme::dialog(Canvas& c, const DxLook& l, const Rect& r, const std::string& title) const {
     const Pen p(c, l);
     const Argb k = p.tk(2);

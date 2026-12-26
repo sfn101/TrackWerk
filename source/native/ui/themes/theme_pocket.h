@@ -91,6 +91,8 @@ public:
     void section(Canvas& c, const DxLook& l, const std::string& s, int x, int y, int w, int track) const override;
     void scroll_tab(Canvas& c, const DxLook& l, const std::string& s, char dir, int x, int y) const override;
     void picture_box(Canvas& c, const DxLook& l, int x, int y, int w, int h, const std::string& title) const override;
+    Argb icon_frame(Canvas& c, const DxLook& l, const Rect& r, const std::string& title) const override;
+    Argb icon_ink(const DxLook& l, Argb drawn, Argb ground) const override;
     void meter(Canvas& c, const DxLook& l, int x, int y, int w, int h, float v, int track) const override;
     void tabs(Canvas& c, const DxLook& l, const std::vector<std::string>& names, int current, int x, int y, int w, bool cursor, int track) const override;
     int  next_tab(Canvas& c, const DxLook& l, const std::string& s, int right, int y, int track) const override;

@@ -24,6 +24,7 @@
 #include "ui/studio.h"
 #include "ui/studio_sheet.h"
 #include "ui/studio_synth_picker.h"
+#include "ui/synth_icons.h"
 #include "ui/themes/theme_pocket.h"
 
 namespace pt::ui {
@@ -577,7 +578,7 @@ bool PocketTheme::sounds(Canvas& c, const AppState& s, const DxLook& l) const {
 }
 
 // The synths by group, or the engines of a multi-engine synth (specs/themes.md, screens22-1 and -2). The frame at the
-// right waits for the synth's icon; until then it shows what is heard. (default)
+// right holds the synth's icon.
 bool PocketTheme::synths(Canvas& c, const AppState& s, const DxLook& l) const {
     const auto& pick = s.studioSynthPicker;
     const auto* multi = studio::multi_engine_of(s.studioModel);
@@ -634,13 +635,13 @@ bool PocketTheme::synths(Canvas& c, const AppState& s, const DxLook& l) const {
 
     // The one under the cursor.
     const int id = ids[size_t(cur)];
-    DxPlot wave;
-    wave.middle = true;
-    for (int i = 0; i <= 64; ++i)
-        wave.line.push_back({float(i) / 64.f, s.waveform ? .5f + .5f * std::clamp(s.waveform[i * (WAVEFORM_SIZE - 1) / 64], -1.f, 1.f) : .5f});
-    d.ol(px, y, PW, PW - 18, 8, d.ink, d.bg);
-    plot(c, l, wave, {px + 18, y + 18, PW - 36, PW - 54}, 0);
-    int ty = y + PW - 18 + 14;
+    int ty = y;
+    if (synth_icon_exists(id)) {
+        const Rect at{px, y, PW, PW - 18};
+        const Argb ground = icon_frame(c, l, at, "");
+        draw_synth_icon(c, *this, l, id, {at.x + 12, at.y + 12, at.w - 24, at.h - 24}, ground);
+        ty = y + at.h + 14;
+    }
     d.l(d.fit(name(id), PW, 18), px, ty, d.ink, 18);
     ty += 30;
     const char* label = eng ? studio::synth_label(id) : nullptr;

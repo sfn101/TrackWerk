@@ -227,6 +227,12 @@ public:
         if (!title.empty()) k.t(k.fit(Desk::nice(title), w - 16), x + 8, y + 4, k.quiet());
     }
 
+    Argb icon_frame(Canvas& c, const DxLook& l, const Rect& r, const std::string&) const override {
+        const Tiles k(c, l);
+        k.r(r.x, r.y, r.w, r.h, k.pan);   // a tile
+        return k.pan;
+    }
+
     void meter(Canvas& c, const DxLook& l, int x, int y, int w, int h, float v, int track) const override {
         const Tiles k(c, l);
         v = std::clamp(v, 0.f, 1.f);
@@ -271,6 +277,12 @@ public:
                 const float lane = float(y - 18 + (i % 4) * 4), x0 = middle(i) - 5, x1 = middle(to) + 5;
                 k.stroke({{x0, float(y)}, {x0, lane}, {x1, lane}, {x1, float(y - 3)}}, 2.4f, part.ink);
                 for (int j = 0; j < 5; ++j) k.r(int(x1) - j, y - 1 - j, 2 * j + 1, 1, part.ink);
+            }
+            if (!part.pair.empty() && i + 1 < int(parts.size())) {   // two parts joined: what joins them stands between
+                const float a = middle(i), b = middle(i + 1), m = (a + b) / 2.f, half = float(Desk::lw(part.pair)) / 2.f + 8.f;
+                k.tc(part.pair, int(a), int(b - a), y - 19, k.ink);
+                k.stroke({{a, y - 2.f}, {a, y - 13.f}, {m - half, y - 13.f}}, 2.4f, part.ink);
+                k.stroke({{m + half, y - 13.f}, {b, y - 13.f}, {b, y - 2.f}}, 2.4f, parts[size_t(i) + 1].ink);
             }
             const int x = r.x + i * (each + gap);
             const std::string name = Desk::nice(part.name) + (part.on ? "" : " off");

@@ -493,6 +493,7 @@ bool draw_page(Canvas& c, const AppState& s, const DxLook& l, int which) {
 bool TransitTheme::page(Canvas& c, const DxLook& l, const AppState& s, DxPage which) const {
     if (which == DxPage::SAMPLER) return transit::draw_sampler(c, s, l);
     if (which == DxPage::SOUNDS) return transit::draw_sounds(c, s, l);
+    if (which == DxPage::SYNTHS) return transit::draw_synths(c, s, l);
     return which <= DxPage::MIXER && transit::draw_page(c, s, l, static_cast<int>(which));
 }
 

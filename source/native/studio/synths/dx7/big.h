@@ -81,7 +81,7 @@ inline void apply_ext(uint8_t* single, const uint8_t* ext, int* opOn) {
 
 // The voice (155 bytes, OP6 first) a sound plays when nothing is set past the slots: the factory voice the Bank and
 // Voice controls name, with the knobs' operator edits. `controls` are the 48 resolved slot values. (dx7.cpp)
-void own_voice(const int* controls, uint8_t single[155]);
+void own_voice(const int* controls, uint8_t single[155], const uint8_t* fileVoice = nullptr);   // fileVoice: the 128 bytes of a .syx voice, when the instrument has one
 
 // The parts an operator feeds, from the algorithm's bus flags (the core's table): bit n = OP(n+1). outputs: the
 // carriers. Feedback is not a link.

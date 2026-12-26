@@ -3,6 +3,7 @@
 #include <cstdio>
 
 #include "studio/synth.h"
+#include "ui/synth_list.h"
 #include "ui/helpers.h"
 #include "ui/look_dx.h"
 #include "ui/modules/oscilloscope.h"
@@ -319,6 +320,40 @@ bool draw_sounds(Canvas& c, const AppState& s, const DxLook& l) {
     p.t(pick.confirmReplace ? "A replaces, B keeps" : presets ? "A loads it" : "A loads it, R stars it", tx, y + 2 * sp, pick.confirmReplace ? p.ink : p.soft);
     if (!s.studioMessage.empty()) p.t(p.fit(s.studioMessage, W0), X, 460, p.ink);
     else if (s.settings.helpMode != static_cast<int>(HelpMode::OFF)) foot(p, "A load     B back     Select help");
+    return true;
+}
+
+// The synths and a synth's engines: the sound browser's page with the icon beside the list.
+bool draw_synths(Canvas& c, const AppState& s, const DxLook& l) {
+    constexpr int RH = 25, H = RH - 3;
+    const Pen p(c, l);
+    const int track = s.project ? std::clamp(pointer_track(s), 0, 7) : 0, W0 = DESIGN_W - 2 * X, R = X + W0;
+    const Argb k = p.tk(track);
+    const SynthList v = synth_list(s);
+    theme().frame_full(c, l, v.engines ? "ENGINES" : "SYNTHS", track, top_line(s, v.subtitle));
+    theme().tabs(c, l, {v.title}, 0, X, TOP, W0, false, track);
+    draw_synth_list(c, theme(), l, v, {X, R, TOP + 40, RH, H, (H - 12) / 2, p.ink, p.soft, p.dim,
+        [&](int x, int y, int w, int h, bool on) -> std::pair<Argb, Argb> {
+            if (!on) return {p.ink, p.soft};
+            p.rr(x, y, w, h, h / 2, p.ink);
+            c.mark_cursor(x, y, w, h);
+            return {p.bg, mix(p.bg, p.ink, .25f)};
+        },
+        [&](int x, int y, int w, int h) {
+            const Argb g = mix(k, p.bg, .6f);
+            p.rr(x, y, w, h, h / 2, g);
+            return Pen::on(g);
+        },
+        [&](int n, char dir, int right, int y) {
+            const std::string t = num(n);
+            if (dir != 'v') return theme().scroll_tab(c, l, t, dir, right - p.tw(t) - 24, y);
+            const int w = std::max(54, p.tw(t) + 26), x0 = right - w + (w - p.tw(t) - 15) / 2;
+            p.rr(right - w, y, w, 18, 6, k);
+            p.t(t, x0, y + 3, Pen::on(k));
+            p.chev_down(x0 + p.tw(t) + 9, y + 6, Pen::on(k));
+        }});
+    if (!s.studioMessage.empty()) p.t(p.fit(s.studioMessage, W0), X, 460, p.ink);
+    else if (s.settings.helpMode != static_cast<int>(HelpMode::OFF)) foot(p, v.keys);
     return true;
 }
 

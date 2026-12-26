@@ -101,7 +101,7 @@ struct ChannelStrip {
 };
 
 // A part of a synth (an operator, a layer) in the row of part names. `ink` is the part's own colour.
-struct DxPart { std::string name; bool on = true; unsigned feeds = 0; Argb ink = 0; };   // feeds: bit n = it modulates part n
+struct DxPart { std::string name; bool on = true; unsigned feeds = 0; Argb ink = 0; std::string pair; };   // pair: on the first of two joined parts, what joins them ("Upper: ring")   // feeds: bit n = it modulates part n
 // A curve: points 0..1 from the left foot; `stops` are the settings it is made of.
 struct DxPlot { std::string name; std::vector<std::pair<float, float>> line, stops; bool middle = false; };
 // A filled block, in fractions of its rect from the top left. QUIET: a mark or a rest; LIT: the one under the cursor or sounding.
@@ -204,6 +204,12 @@ public:
     // Filled blocks (a groove's steps, a reverb's tail, a spectrum), and a piano keyboard.
     virtual void blocks(Canvas& c, const DxLook& l, const std::vector<DxBlock>& b, const Rect& r, int track) const = 0;
     virtual void keyboard(Canvas& c, const DxLook& l, const std::vector<DxPianoKey>& keys, const Rect& r, int track) const = 0;
+    // A synth's picture (ui/synth_icons.h): the frame is drawn over `r` and the ground the picture sits on is returned.
+    // `title` names the panel for a theme that has windows. The drawing's own colours are never used: icon_ink says how
+    // this theme wears one of them on that ground.
+    virtual Argb icon_frame(Canvas& c, const DxLook& l, const Rect& r, const std::string& title) const = 0;
+    virtual Argb icon_ink(const DxLook& l, Argb drawn, Argb ground) const = 0;
+    virtual int  icon_head() const { return 0; }   // the height of a title the frame puts above the picture
     // The shared screens' outline, and the small tabs of a page (their height, 0 = the shared ones).
     virtual void outline(Canvas& c, const DxLook&, const Rect& r, Argb line) const { c.stroke_rect(r.x, r.y, r.w, r.h, line); }
     virtual Argb bar_fill(const DxLook&, Argb fill) const { return fill; }   // a shared list's cursor bar

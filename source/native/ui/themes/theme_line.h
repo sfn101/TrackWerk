@@ -46,6 +46,8 @@ public:
     void key_hints(Canvas& c, const DxLook& l, const std::string& hints, int x, int y) const override;
     void blocks(Canvas& c, const DxLook& l, const std::vector<DxBlock>& b, const Rect& r, int track) const override;
     void keyboard(Canvas& c, const DxLook& l, const std::vector<DxPianoKey>& keys, const Rect& r, int track) const override;
+    Argb icon_frame(Canvas& c, const DxLook& l, const Rect& r, const std::string& title) const override;
+    Argb icon_ink(const DxLook& l, Argb drawn, Argb ground) const override;
 
 protected:
     // The ground and the title line from `x` on, up to `right`.

@@ -18,7 +18,7 @@ const TransitTheme& theme() { return static_cast<const TransitTheme&>(theme_part
 int origin(const DxLook& l) { return l.sideLeft ? 106 : 0; }
 
 namespace {
-bool big(const std::string& s) { return s.size() <= 3; }
+bool big(const std::string& s) { return s.size() <= 3 && s != "Off" && s != "OFF" && s != "On" && s != "ON"; }   // words: their letters fall apart in digit cells
 }
 
 void pill(const Pen& p, const Pill& k, int x, int y, int w, int h) {
@@ -494,6 +494,12 @@ void TransitTheme::picture_box(Canvas& c, const DxLook& l, int x, int y, int w, 
     if (!title.empty()) p.t(sentence(title), x + 8, y + 5, p.panSoft);
 }
 
+Argb TransitTheme::icon_frame(Canvas& c, const DxLook& l, const Rect& r, const std::string&) const {
+    const Pen p(c, l);
+    p.rr(r.x, r.y, r.w, r.h, 8, p.pan);
+    return p.pan;
+}
+
 void TransitTheme::dialog(Canvas& c, const DxLook& l, const Rect& r, const std::string& title) const {
     const Pen p(c, l);
     const Argb k = p.tk(2);
@@ -575,6 +581,12 @@ void TransitTheme::part_row(Canvas& c, const DxLook& l, const std::vector<DxPart
     for (int i = 0; i < int(parts.size()); ++i) {
         const DxPart& part = parts[size_t(i)];
         const Argb k = tone(part.ink);
+        if (!part.pair.empty() && i + 1 < int(parts.size())) {   // two parts joined: what joins them stands between
+            const double a = middle(i), b = middle(i + 1), m = (a + b) / 2, half = p.tw(part.pair) / 2. + 8;
+            p.tc(part.pair, int(a), int(b - a), y - 19, p.ink);
+            p.track({{a, y - 2.}, {a, y - 13.}, {m - half, y - 13.}}, 4, k);
+            p.track({{m + half, y - 13.}, {b, y - 13.}, {b, y - 2.}}, 4, tone(parts[size_t(i) + 1].ink));
+        }
         const int x = r.x + i * (each + gap);
         const std::string name = p.fit(part.on ? part.name : part.name + " off", each - 10);
         if (i == current) p.rr(x, y, each, h, h / 2, k);

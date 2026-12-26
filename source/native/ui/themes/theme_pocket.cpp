@@ -15,7 +15,7 @@ namespace {
 constexpr int BIG_FONT = 7;   // the block digits of the value at the top, and the shared code's own style
 
 // The value of a short setting stands in cells of 12 px, so digits do not dance; longer words are plain text.
-bool in_cells(const std::string& s) { return s != "%" && Canvas::glyph_count(s) <= 3; }   // "%" is wider than a cell
+bool in_cells(const std::string& s) { return s != "%" && s != "OFF" && s != "Off" && s != "ON" && s != "On" && Canvas::glyph_count(s) <= 3; }   // "%" is wider than a cell; on and off are words
 
 }  // namespace
 
@@ -689,11 +689,10 @@ void PocketTheme::part_row(Canvas& c, const DxLook& l, const std::vector<DxPart>
     const int n = static_cast<int>(parts.size());
     if (!n) return;
     static const int four[4] = {0, 1, 3, 5};
-    bool fed = false;
-    for (const DxPart& part : parts) fed |= part.feeds != 0;
-    const auto ink = [&](int i) { return l.pal.track[n == 4 && !fed ? four[i & 3] : i % 6]; };
-    // Four parts that feed nothing are two pairs (D500), a little apart.
-    const int pair = n == 4 && !fed ? 12 : 0, h = 20, y = r.y + r.h - h;
+    const bool pairs = n == 4 && !parts[0].pair.empty();
+    const auto ink = [&](int i) { return l.pal.track[pairs ? four[i & 3] : i % 6]; };
+    // Two pairs (D500) stand a little apart.
+    const int pair = pairs ? 12 : 0, h = 20, y = r.y + r.h - h;
     const double pitch = (r.w - pair + 6) / double(n);
     const int w = int(pitch) - 6;
     const auto left = [&](int i) { return r.x + int(i * pitch) + (i >= 2 ? pair : 0); };
@@ -716,9 +715,16 @@ void PocketTheme::part_row(Canvas& c, const DxLook& l, const std::vector<DxPart>
         const DxPart& part = parts[size_t(i)];
         const int x = left(i);
         const bool here = i == current;
+        if (!part.pair.empty() && i + 1 < n) {   // what joins the two stands between them
+            const double a = x + w / 2, b = left(i + 1) + w / 2, m = (a + b) / 2, half = PocketPen::lw(part.pair) / 2. + 8;
+            d.lc(part.pair, int(a), int(b - a), y - 19, d.ink);
+            d.track({{a, y - 2.}, {a, y - 13.}, {m - half, y - 13.}}, 3, d.ink);
+            d.track({{m + half, y - 13.}, {b, y - 13.}, {b, y - 2.}}, 3, d.ink);
+        }
         if (here && cursor) d.rr(x - 3, y - 3, w + 6, h + 6, 7, d.ink), d.rr(x - 1, y - 1, w + 2, h + 2, 6, d.bg), c.mark_focus(x, y, w, h);
         d.rr(x, y, w, h, 5, d.ink);
         if (!here) d.rr(x + 1, y + 1, w - 2, h - 2, 4, part.on ? ink(i) : d.bg);
+        else d.rr(x + 2, y + 2, w - 4, h - 4, 3, d.bg), d.rr(x + 4, y + 4, w - 8, h - 8, 2, d.ink);   // a ring: with one ink for all, the fill says nothing
         if (here && cursor) show(c, l, say(part.name), part.on ? "ON" : "OFF");
         d.lc(d.fit(part.name + (part.on ? "" : " off"), w - 6), x, w, y + 4, here ? d.bg : part.on ? l.ink_on(ink(i)) : d.soft);
     }
@@ -748,6 +754,19 @@ void PocketTheme::picture_box(Canvas& c, const DxLook& l, int x, int y, int w, i
     const PocketPen d(c, l);
     d.rr(x, y, w, h, 6, d.pan);
     if (!title.empty()) d.l(d.fit(say(title), w - 16), x + 8, y + 5, d.soft);
+}
+
+Argb PocketTheme::icon_frame(Canvas& c, const DxLook& l, const Rect& r, const std::string&) const {
+    const PocketPen d(c, l);
+    d.ol(r.x, r.y, r.w, r.h, 8, d.ink, d.bg);
+    return d.bg;
+}
+
+// One ink for the drawing's lines and pale parts, a lighter one for its colours; its near-black stays the screen.
+Argb PocketTheme::icon_ink(const DxLook& l, Argb drawn, Argb ground) const {
+    const int r = int(drawn >> 16 & 255), g = int(drawn >> 8 & 255), b = int(drawn & 255), hi = std::max({r, g, b}), lo = std::min({r, g, b});
+    if (hi < 56) return ground;
+    return float(hi - lo) > .18f * float(hi) ? PocketPen::mix(ground, l.pal.text, .55f) : l.pal.text;
 }
 
 void PocketTheme::meter(Canvas& c, const DxLook& l, int x, int y, int w, int h, float v, int) const {

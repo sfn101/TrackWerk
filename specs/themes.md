@@ -122,6 +122,10 @@ One sentence: **the D-pad moves, A changes, B switches the thing you are in, R t
 - **A part that is off** has an outlined name and dim values, and keeps its colour.
 - **Part colours:** mint, blue, yellow, pink, lilac, orange, the same in every theme. POCKET colours only the names.
 - **Each synth gets its own layout** in this style. The DX7 is the example; the others are not drawn first.
+- **Built** (`big_settings` in `native/ui/studio_sheet.cpp`): FM synths have `Voice`, `Ops`, `LFO`; D500 and PICO D5 have
+  `Patch`, `Tone`, `LFO` (parts: the tones), `Wave`, `Filter`, `Filter env`, `Amp` (parts: the partials).
+- The DX7 shows key sync twice, the voice's own and the older override; the override is named `Sync override` *(default)*.
+- The earlier look keeps its short pages; the further settings are in the six themes only *(default)*.
 - A folder synth has at most 48 controls today (`kSynthParams`, `studio/synth_params.h`). It must grow for D500 and DX7.
 
 ## Scrolling

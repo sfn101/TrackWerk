@@ -212,13 +212,15 @@ StudioHelpContent studio_help_quick_content(const AppState& s) {
             if (const auto* synth=studio::multi_engine_of(s.studioModel); synth && s.studioSynthPicker.mode==StudioSynthPickerMode::Engine)
                 return {std::string(synth->name)+" / "+synth->picker, {"Up / Down  Browse, by type, lightest first    A + Up / Down  Page",
                     "Hold L  Audition    LIGHT, MID, HEAVY  CPU per voice",
-                    "A  Use it: its first preset loads    B  Return to Synth"}};
+                    "A  Use it: its first preset loads    B  Return to Synth",
+                    "The panel on the right: its picture and what it is"}};
             if (studio_synth_model_groups()[s.studioSynthPicker.group].name==studio::kMultiEngineGroupName)
                 return {"Multi-engine synths", {"One synth each, made of many engines", "A  Choose    Then pick its engine on the row under SYNTH MODEL",
                     "Left / Right  Group    Up / Down  Synth    Hold L  Audition"}};
             return {"Synth models",
                 {"Left / Right  Group    Up / Down  Synth", "Hold L  Audition    +  an EXTRA SYNTH",
-                 "A  Choose the highlighted item    B  Return to Synth"}};
+                 "A  Choose the highlighted item    B  Return to Synth",
+                 "The panel on the right: its picture, what it is, presets"}};
         }
         if (sample_granular_studio(s)) {
             return {"Sample Granular / "+std::string(sample_granular_page_name(s)),
@@ -230,8 +232,8 @@ StudioHelpContent studio_help_quick_content(const AppState& s) {
             return {std::string(synth->name)+" / "+synth->picker, {"A + Left / Right  Step to the next engine",
                 "A  All its engines by type, with their CPU cost", "A new engine loads its first preset: its macros differ"}};
         if (studio_sheet_active(s) && s.studioPlace.advanced)
-            return {"Synth / Advanced", {"R + Left / Right  Next tab", "B + Left / Right  Next operator, on a page that has them",
-                "A + arrows  Edit    A + B  The sound's own value", "Up  Reach the names: Left / Right chooses",
+            return {"Synth / Advanced", {"R + Left / Right  Next tab", "B + Left / Right  Next operator, partial or tone, where a tab has them",
+                "A + arrows  Edit    A + B  The sound's own value", "Up  Reach the names: Left / Right chooses, A turns one on or off",
                 "B  Back to the simple view    Hold L  Audition",
                 "In a phrase, MCA-MCC move the macros and P01-P16 the first 16 settings",
                 "A dot marks a setting a command holds while the song plays"}};

@@ -108,6 +108,9 @@ void check_controls(StdFileSystem& files) {
     input.on_dpad_left();
     assert(v.lookFont[1] == -1);   // the palette's own again
     input.on_dpad_down();
+    input.on_dpad_right();
+    assert(v.lookSize == 2);   // SIZE, one for all themes
+    input.on_dpad_down();
     const bool left = make_look(s.settings).sideLeft;
     input.on_dpad_right();
     assert(make_look(s.settings).sideLeft != left);
@@ -115,7 +118,7 @@ void check_controls(StdFileSystem& files) {
     input.on_dpad_left();
     assert(v.lookPattern[1] == PATTERN_COUNT - 1);
     input.on_button_b();
-    assert(!s.themePicker.isOpen && v.look == 0 && v.lookPalette[1] == 1 && v.lookSide[1] == 0 && v.lookPattern[1] == 0);
+    assert(!s.themePicker.isOpen && v.look == 0 && v.lookPalette[1] == 1 && v.lookSize == 1 && v.lookSide[1] == 0 && v.lookPattern[1] == 0);
 
     // A keeps. Every theme keeps its own.
     input.on_button_a();

@@ -77,6 +77,12 @@ void handle_button(const ButtonEvent& e, Dispatcher& d, MapperState& ms, uint64_
         ms.phraseFirstArrow = Button::COUNT;
     }
 
+    // FILL ends with START or L; a press of R (a screen change) ends it too, in case one was missed. Above the early
+    // returns, so a release cancelled by losing focus counts too.
+    if (e.action != ButtonAction::PRESSED ? e.button == Button::START || e.button == Button::L_SHIFT
+                                          : e.button == Button::R_SHIFT)
+        call_fill_release(d, 0);
+
     // Help owns a press until its physical release, even if a different button closes it first.
     if (d.help_full_open() || ms.owns_help_key(e.button)) {
         const auto bit = uint16_t(1u << static_cast<unsigned>(e.button));
@@ -146,11 +152,6 @@ void handle_button(const ButtonEvent& e, Dispatcher& d, MapperState& ms, uint64_
         if(e.action==ButtonAction::PRESSED)d.on_start();
         return;
     }
-
-    // FILL ends with START or L; a press of R (a screen change) ends it too, in case one was missed.
-    if (e.action != ButtonAction::PRESSED ? e.button == Button::START || e.button == Button::L_SHIFT
-                                          : e.button == Button::R_SHIFT)
-        call_fill_release(d, 0);
 
     // ── Release ──────────────────────────────────────────────────────────────────────────────────
     if (e.action != ButtonAction::PRESSED) {

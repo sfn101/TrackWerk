@@ -4,6 +4,7 @@
 #include "songcore/host.h"
 #include "songcore/project_io.h"
 #include "songcore/scheduler.h"
+#include "ui/button_mapper.h"
 #include "ui/input_dispatcher.h"
 #include "ui/phrase_fill.h"
 #include "ui/std_filesystem.h"
@@ -199,6 +200,10 @@ void dispatcher() {
     dispatch.on_l_start();
     assert(s.fillHeld && host.fill());
     dispatch.on_fill_release();
+    assert(!s.fillHeld && !host.fill());
+    dispatch.on_l_start();
+    MapperState mapper;   // a focus loss arrives as a cancelled release
+    handle_button({Button::L_SHIFT, ButtonAction::RELEASED, ButtonMods{}, true}, dispatch, mapper, 1000);
     assert(!s.fillHeld && !host.fill());
     dispatch.on_l_start();
     host.stop();

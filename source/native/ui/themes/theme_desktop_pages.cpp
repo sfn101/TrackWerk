@@ -649,7 +649,7 @@ void desktop_studio_frame(const Desk& k, const std::string& title, int track, co
     if (!advanced)
         for (const StudioSpot& p : at.spots) if (p.kind == StudioSpotKind::MACRO) foot = p.r.y + p.r.h + 6;
     k.window(8, 36, k.W - 16, foot - 36, advanced ? name + " - every control" : name, q);
-    if (!advanced) k.window(8, foot + 4, k.W - 16, 472 - foot - 4, "Shared by every synth and sample", q, false);
+    if (foot < 472) k.window(8, foot + 4, k.W - 16, 472 - foot - 4, "Shared by every synth and sample", q, false);
 }
 
 bool desktop_page(Canvas& c, const DxLook& l, const AppState& s, DxPage which) {

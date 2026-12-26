@@ -136,7 +136,8 @@ struct AppState {
     int studioSynthPage=0, studioSynthInstrument=-1, studioSynthColumn=0;
     // The SYNTH page of the new look (ui/studio_sheet.h): simple or advanced, the pages and tabs it shows, where
     // B returns to, and the column the cursor came along.
-    struct StudioPlace { bool advanced=false; int top=0, low=0, tab=0, part=0, backPage=0, backRow=3, x=0; };
+    // `draft`: a synth was chosen for a slot that holds a sample, so the page shows it and not the sample's rack.
+    struct StudioPlace { bool advanced=false, draft=false; int top=0, low=0, tab=0, part=0, backPage=0, backRow=3, x=0; };
     StudioPlace studioPlace;
     std::string studioBoundUri;
     songcore::Instrument studioDraft;
@@ -300,6 +301,8 @@ struct AppState {
     // and its command value now.
     uint32_t studioHeld = 0;
     std::array<uint8_t, 19> studioHeldAt{};
+    uint32_t studioRackHeld = 0;   // the same for RK1-RK4, a bit per rack slot
+    std::array<uint8_t, 4> studioRackHeldAt{};
     songcore::LoudnessReading loudness;   // MIXER: LUFS and true peak since playback started
     float    masterMaximum[2] = {};  // post-master output since clearing
     float    limiterInputMaximum = 0.0f;

@@ -12,6 +12,7 @@
 #include "ui/studio.h"
 #include "ui/sample_granular_ui.h"
 #include "ui/studio_sheet.h"
+#include "ui/studio_rack.h"
 #include "ui/style.h"
 #include "ui/scene_layout.h"
 #include "ui/modules/instrument_editor.h"
@@ -141,10 +142,24 @@ std::vector<Shot> shots() {
     over("send-editor", [](AppState& s) { s.sendEditor.isOpen = true; });
     over("eq", [](AppState& s) { s.eq.isOpen = true; });
     // The Studio's SYNTH page of the new look: name, model, simple or not, the top page and lower tab, or the tab.
-    const auto synth = [&](const char* name, int model, bool advanced, int page, int low, bool held = false) {
+    const auto synth = [&](const char* name, int model, bool advanced, int page, int low, bool held = false, bool sample = false) {
         screen(name, ScreenType::PHRASE, [=](AppState& s) {
             s.currentInstrument = 3;
-            open_studio_synth(s, s.project->instruments[3]);
+            auto& ins = s.project->instruments[3];
+            fxrack::Settings rack;
+            for (const int e : {fxrack::COMPRESSOR, fxrack::DELAY, fxrack::REVERB}) rack[size_t(e == fxrack::DELAY ? 1 : e == fxrack::REVERB ? 2 : 0)] = fxrack::default_slot(e);
+            if (sample) {
+                ins.instrumentType = songcore::InstrumentType::SAMPLER;
+                ins.sampleFilePath = "Samples/BREAK.wav";
+                ins.name = "Amen break 170";
+                ins.rack = rack;
+            }
+            open_studio_synth(s, ins);
+            if (sample) {
+                if (advanced) { studio_sheet_advanced(s, true); studio_sheet_show(s, kStudioRackPage + page, 4); }
+                return;
+            }
+            s.studioDraft.rack = rack;
             s.studioModel = model;
             if (model < 0) {   // the synth with the most settings
                 int most = 0, found = 0;
@@ -158,14 +173,21 @@ std::vector<Shot> shots() {
             s.studioHarmonics = 70; s.studioTimbre = 160; s.studioMorph = 45;
             s.studioPlace.low = low;
             if (advanced) studio_sheet_advanced(s, true);
-            for (int i = 0; i < page; ++i) studio_sheet_page(s, 1);
-            if (held) { s.studioHeld = ~0u; s.studioHeldAt.fill(0xA1); }
+            if (advanced && studio_rack_page(page)) studio_sheet_show(s, page, 3);
+            else for (int i = 0; i < page; ++i) studio_sheet_page(s, 1);
+            if (held) { s.studioHeld = ~0u; s.studioHeldAt.fill(0xA1); s.studioRackHeld = 15; s.studioRackHeldAt.fill(0xA1); }
         });
     };
     synth("studio-simple", kPlainSynth, false, 0, 1);
     synth("studio-simple-filter", kPlainSynth, false, 1, 0);
-    synth("studio-simple-pad", kPlainSynth, false, 0, 2);
-    synth("studio-simple-frog", studio::kFrogVoiceModel, false, 0, 2);
+    synth("studio-simple-pad", kPlainSynth, false, 0, 3);
+    synth("studio-simple-frog", studio::kFrogVoiceModel, false, 0, 3);
+    // The effects rack, of a synth and of a sample.
+    synth("studio-simple-rack", kPlainSynth, false, 0, 2);
+    synth("studio-simple-rack-held", kPlainSynth, false, 0, 2, true);
+    synth("studio-advanced-rack", kPlainSynth, true, kStudioRackPage, 0);
+    synth("studio-sample-rack", 0, false, 0, 0, false, true);
+    synth("studio-sample-rack-slot", 0, true, 1, 0, false, true);
     synth("studio-advanced", kPlainSynth, true, 1, 0);
     synth("studio-advanced-macros", kPlainSynth, true, 0, 0);
     synth("studio-advanced-long", -1, true, 1, 0);

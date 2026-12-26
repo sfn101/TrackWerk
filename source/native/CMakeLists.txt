@@ -510,6 +510,7 @@ add_library(pt-ui STATIC
         ui/live_resample.cpp
         ui/studio_help.cpp
         ui/studio_synth.cpp
+        ui/studio_rack.cpp
         ui/synth_commands.cpp
         ui/sound_browser.cpp
         ui/fm_library.cpp

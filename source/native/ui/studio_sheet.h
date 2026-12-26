@@ -15,7 +15,7 @@ namespace pt::ui {
 
 // Rows of `studioRow` that are no setting (kStudioEngineRow is 100).
 inline constexpr int kStudioTabsRow = 101;       // simple: the Studio's tabs; advanced: the synth's tabs
-inline constexpr int kStudioPartsRow = 102;      // simple: FILTER / AMP / XY PAD; advanced: the part names
+inline constexpr int kStudioPartsRow = 102;      // simple: FILTER / AMP / RACK / XY PAD; advanced: the part names
 inline constexpr int kStudioAdvancedRow = 103;   // ADVANCED / SIMPLE
 
 // Every setting of the synth, by tab and by part. A setting's address (page, row) is the one the simple
@@ -46,6 +46,7 @@ struct StudioLayout {
     int  tab = 0, part = 0;         // advanced; the part is one of this tab's
     Rect out{};                     // a theme's own place for the output bar; none: after the last spot
     int  plotGap = 0;               // between two curves; 0: the usual
+    bool sample = false;            // no synth in the slot: only its rack
 };
 // The synth's and the sound's names as the page shows them.
 std::string  studio_model_text(const AppState& s);
@@ -60,6 +61,7 @@ void studio_sheet_navigate(AppState& s, Button direction);  // the D-pad (the St
 void studio_sheet_page(AppState& s, int direction);         // R + LEFT / RIGHT
 void studio_sheet_part(AppState& s, int direction);         // B + LEFT / RIGHT, advanced
 void studio_sheet_advanced(AppState& s, bool on);           // the button, and B back
+void studio_sheet_show(AppState& s, int page, int row);     // advanced: the cursor on that setting, its tab and part shown
 bool studio_sheet_toggle(const AppState& s, int& control, int& bit);   // A on a part's name: what it flips
 bool studio_pad_rect(const AppState& s, Rect& r);           // the XY pad (or frog stage), when it is shown
 

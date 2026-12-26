@@ -11,6 +11,7 @@
 #include "studio/synth_groups.h"
 #include "ui/look_dx.h"
 #include "ui/studio.h"
+#include "ui/studio_rack.h"
 #include "ui/studio_synth_picker.h"
 
 namespace pt::ui {
@@ -47,7 +48,10 @@ int shown_part(const StudioSheet& sheet, int tab, int place) {
     const int n = int(sheet.parts[size_t(tab)].size()), most = most_parts(sheet);
     return n ? std::clamp(place, 0, most - 1) * n / most : 0;
 }
-int place_of(const StudioSheet& sheet, int tab, int part) { return part * most_parts(sheet) / std::max(1, int(sheet.parts[size_t(tab)].size())); }
+int place_of(const StudioSheet& sheet, int tab, int part) {   // the first of its smallest parts
+    const int n = std::max(1, int(sheet.parts[size_t(tab)].size()));
+    return (part * most_parts(sheet) + n - 1) / n;
+}
 bool on_page(const StudioSheet& sheet, const StudioSheet::Setting& it, int tab, int part) {
     return it.tab == tab && (sheet.parts[size_t(tab)].empty() || it.part == part);
 }
@@ -190,7 +194,8 @@ bool studio_sheet_active(const AppState& s) {
 
 void studio_sheet_open(AppState& s) {
     s.studioPlace = {};
-    if (studio_synth_frog_model(s)) s.studioPlace.low = 2;   // the frog's stage is its gimmick: shown at once
+    if (studio_sample_view(s)) s.studioSynthPage = kStudioRackPage;
+    else if (studio_synth_frog_model(s)) s.studioPlace.low = 3;   // the frog's stage is its gimmick: shown at once
 }
 
 StudioSheet studio_sheet(const AppState& s) {
@@ -205,12 +210,26 @@ StudioSheet studio_sheet(const AppState& s) {
             for (int i = 0; i < studio_synth_control_count(s, p); ++i)
                 sheet.settings.push_back({studio_synth_control_label(s, i, p), p, 3 + i, int(sheet.tabs.size()) - 1, -1, int(sheet.settings.size())});
     };
+    const auto rack = [&] {
+        const auto& slots = studio_rack(s);
+        sheet.tabs.push_back("Rack");
+        sheet.parts.emplace_back();
+        for (int n = 0; n < fxrack::kSlots; ++n) {
+            StudioSheet::Part part{rack_effect_name(slots, n)};
+            if (slots[size_t(n)].effect != fxrack::NONE) { part.on = slots[size_t(n)].on; part.onControl = kStudioRackControl + n; }
+            sheet.parts.back().push_back(part);
+            for (int i = 0; i < rack_row_count(slots, n); ++i)
+                sheet.settings.push_back({rack_row_label(slots, n, i), kStudioRackPage + n, 3 + i, int(sheet.tabs.size()) - 1, n, i});
+        }
+    };
+    if (studio_sample_view(s)) { rack(); return sheet; }
     page("Macros", 0, 0);
 
     const auto common = [&] {
         page("Filter", extra + 1, extra + 1);
         page("Amp", extra + 2, extra + 2);
         page("Env", extra + 3, extra + 3);
+        rack();
         page("XY pad", extra + 4, extra + 4);
     };
     if (const auto* big = studio::big_synth(s.studioModel)) {
@@ -266,15 +285,48 @@ StudioSheet studio_sheet(const AppState& s) {
 }
 
 std::string studio_model_text(const AppState& s) {
+    if (studio_sample_view(s)) {
+        const auto& ins = s.project->instruments[size_t(s.currentInstrument)];
+        return ins.soundfontPath ? "SoundFont" : ins.granularEnabled ? "Granular" : "Sample";
+    }
     const auto* multi = studio::multi_engine_of(s.studioModel);
     return multi ? multi->name : std::string(studio::model_name(s.studioModel)) + studio::extra_mark(s.studioModel);
 }
 std::string studio_preset_text(const AppState& s) {
+    if (studio_sample_view(s)) return s.project->instruments[size_t(s.currentInstrument)].name;
     return s.studioSynthCustom ? "Custom" : studio_synth_preset_label(s.studioModel, s.studioVariation);
+}
+
+// The rack's four slots, a line each: what the simple view keeps of them. `kind`: small cells, or knobs.
+static void rack_spots(const AppState& s, StudioLayout& out, StudioSpotKind kind) {
+    for (int n = 0; n < fxrack::kSlots; ++n)
+        for (int i = 0; i < std::min(kStudioRackSimpleRows, rack_row_count(studio_rack(s), n)); ++i)
+            out.spots.push_back({kind, kStudioRackPage + n, 3 + i, false, {}, -1});
+}
+// They stand from `top` down to the foot line, as wide as the fields of the page.
+static void place_rack(const DxLook& l, StudioLayout& at, int top) {
+    // EFFECT, ON, MIX, the main knob: small cells as wide as their words, knobs in even columns.
+    static constexpr int CELLS[] = {0, 30, 41, 65, 100}, KNOBS[] = {0, 25, 50, 75, 100};
+    const int* const FROM = at.sample ? KNOBS : CELLS;
+    int x = 0, right = 0, foot = 0;
+    for (const StudioSpot& p : at.spots) {
+        if (p.page >= 0 || p.kind == StudioSpotKind::TABS) continue;
+        if (p.row == 0) foot = p.r.y;
+        if (p.row == 1) x = p.r.x;
+        if (p.row == kStudioAdvancedRow) right = p.r.x + p.r.w;
+    }
+    const int pitch = std::min(l.px(at.sample ? 60 : 24), (foot - l.px(4) - top) / fxrack::kSlots), w = right - x, gap = l.px(12);
+    for (StudioSpot& p : at.spots) {
+        if (!studio_rack_page(p.page)) continue;
+        const int i = p.row - 3, inset = !at.sample && i >= 2 ? l.px(4) : 0;   // a slider's cell is drawn that much wider
+        const int from = x + w * FROM[i] / 100 + inset, to = x + w * FROM[i + 1] / 100 - (i < 3 ? gap : 0) - inset;
+        p.r = {from, top + (p.page - kStudioRackPage) * pitch, to - from, at.sample ? pitch - l.px(5) : std::min(pitch, l.px(22))};
+    }
 }
 
 static StudioLayout shared_layout(const AppState& s, const DxLook& l) {
     StudioLayout out;
+    out.sample = studio_sample_view(s);
     const auto px = [&](int n) { return l.px(n); };
     const int x = px(24), w = DESIGN_W - px(48), extra = extra_pages(s), apply = studio_synth_apply_row(s);
     const auto spot = [&](StudioSpotKind kind, int page, int row, Rect r, int setting = -1, bool compare = false) {
@@ -321,10 +373,15 @@ static StudioLayout shared_layout(const AppState& s, const DxLook& l) {
         return out;
     }
     out.top = std::clamp(s.studioPlace.top, 0, extra);
-    out.low = std::clamp(s.studioPlace.low, 0, 2);
+    out.low = std::clamp(s.studioPlace.low, 0, 3);
     spot(StudioSpotKind::TABS, -1, kStudioTabsRow, {x, px(56), w, px(22)});
     fields(px(97));
     out.head = {x, px(139), w, px(20)};
+    if (out.sample) {
+        rack_spots(s, out, StudioSpotKind::KNOB);
+        spot(StudioSpotKind::FIELD, -1, 0, {x, px(435), px(92), px(22)});
+        return out;
+    }
     const int big = studio_synth_control_count(s, out.top), gap = px(20), cw = (w + gap) / 3;
     for (int i = 0; i < big; ++i) spot(StudioSpotKind::MACRO, out.top, 3 + i, {x + i * cw, px(164), cw - gap, px(92)});
     spot(StudioSpotKind::TABS, -1, kStudioPartsRow, {x, px(277), w, px(22)});
@@ -336,6 +393,7 @@ static StudioLayout shared_layout(const AppState& s, const DxLook& l) {
     out.plot = {x + 2 * col + px(4), px(305), w - 2 * col - px(4), px(115)};
     if (out.low == 0) list(extra + 1, 0, true);
     else if (out.low == 1) { list(extra + 2, 0); list(extra + 3, 1); }
+    else if (out.low == 2) rack_spots(s, out, StudioSpotKind::CONTROL);
     else list(extra + 4, 0, true);
     int at = x;
     const auto foot = [&](StudioSpotKind kind, int row, int width, bool compare = false) {
@@ -353,6 +411,10 @@ StudioLayout studio_layout(const AppState& s) {
     const DxLook l = make_look(s.settings);
     StudioLayout out = shared_layout(s, l);
     theme_parts(l.kind).studio_arrange(out, s.studioPlace.advanced);
+    if (!s.studioPlace.advanced && (out.sample || out.low == 2)) {
+        place_rack(l, out, out.sample ? out.head.y + out.head.h + l.px(12) : out.plot.y);
+        out.plot = {};   // the four cells of a slot take the whole width
+    }
     return out;
 }
 
@@ -377,7 +439,7 @@ void studio_sheet_navigate(AppState& s, Button button) {
     const StudioSpot& spot = at.spots[size_t(from)];
     if (dx && spot.kind == StudioSpotKind::TABS) {   // the names are picked where the cursor stands
         auto& place = s.studioPlace;
-        if (!place.advanced) { if (spot.row == kStudioPartsRow) place.low = std::clamp(at.low + dx, 0, 2); }
+        if (!place.advanced) { if (spot.row == kStudioPartsRow) place.low = std::clamp(at.low + dx, 0, 3); }
         else if (spot.row == kStudioTabsRow) place.tab = std::clamp(at.tab + dx, 0, int(at.sheet.tabs.size()) - 1);
         else place.part = place_of(at.sheet, at.tab, std::clamp(at.part + dx, 0, int(at.sheet.parts[size_t(at.tab)].size()) - 1));
         return;
@@ -419,12 +481,13 @@ void studio_sheet_page(AppState& s, int direction) {
         go_first(s, sheet, place.tab, shown_part(sheet, place.tab, place.part), 0);
         return;
     }
-    // The pages of big knobs, then the three lower tabs.
-    const int extra = extra_pages(s), n = extra + 4, page = s.studioSynthPage;
-    const int now = page <= extra ? std::clamp(place.top, 0, extra) : page == extra + 1 ? extra + 1 : page <= extra + 3 ? extra + 2 : extra + 3;
+    if (studio_sample_view(s)) return;   // one page
+    // The pages of big knobs, then the four lower tabs.
+    const int extra = extra_pages(s), n = extra + 5, page = s.studioSynthPage;
+    const int now = studio_rack_page(page) ? extra + 3 : page <= extra ? std::clamp(place.top, 0, extra) : page == extra + 1 ? extra + 1 : page <= extra + 3 ? extra + 2 : extra + 4;
     const int next = (now + direction + n) % n;
     if (next <= extra) place.top = next; else place.low = next - extra - 1;
-    go(s, next == extra + 3 ? extra + 4 : next, 3, 0);
+    go(s, next == extra + 3 ? kStudioRackPage : next, 3, 0);
 }
 
 void studio_sheet_part(AppState& s, int direction) {
@@ -443,15 +506,20 @@ void studio_sheet_advanced(AppState& s, bool on) {
     if (place.advanced == on) return;
     place.advanced = on;
     if (!on) {
-        s.studioSynthPage = std::clamp(place.backPage, 0, studio_synth_page_count(s) - 1);
+        s.studioSynthPage = studio_rack_page(place.backPage) ? place.backPage : std::clamp(place.backPage, 0, studio_synth_page_count(s) - 1);
         s.studioRow = place.backRow;
-        if (studio_spot_at(s, studio_layout(s)) < 0) go(s, std::clamp(place.top, 0, extra_pages(s)), 3, 0);   // another synth was chosen
+        if (studio_spot_at(s, studio_layout(s)) < 0) go(s, studio_sample_view(s) ? kStudioRackPage : std::clamp(place.top, 0, extra_pages(s)), 3, 0);   // another synth was chosen
         return;
     }
     place.backPage = s.studioSynthPage;
     place.backRow = s.studioRow;
+    studio_sheet_show(s, s.studioSynthPage, s.studioRow);
+}
+
+void studio_sheet_show(AppState& s, int page, int row) {
+    auto& place = s.studioPlace;
     const StudioSheet sheet = studio_sheet(s);
-    int at = find_setting(sheet, s.studioSynthPage, s.studioRow);
+    int at = find_setting(sheet, page, row);
     if (at < 0) at = std::max(0, find_setting(sheet, place.top, 3));   // from the button: the page of big knobs it stands over
     place.tab = sheet.settings[size_t(at)].tab;
     place.part = place_of(sheet, place.tab, std::max(0, sheet.settings[size_t(at)].part));
@@ -472,7 +540,7 @@ bool studio_sheet_toggle(const AppState& s, int& control, int& bit) {
 bool studio_pad_rect(const AppState& s, Rect& r) {
     if (!studio_sheet_active(s)) return false;
     const StudioLayout at = studio_layout(s);
-    if (s.studioPlace.advanced ? at.tab != int(at.sheet.tabs.size()) - 1 : at.low != 2) return false;
+    if (at.sample || (s.studioPlace.advanced ? at.tab != int(at.sheet.tabs.size()) - 1 : at.low != 3)) return false;
     r = at.plot;
     return true;
 }

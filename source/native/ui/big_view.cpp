@@ -184,7 +184,11 @@ void BigView::show_page() {
         x += 24;
     }
     const bool small = d.width(h.title, 18) > end - x;
-    x += d.p.text(out, l, small ? dx_fit(d, h.title, end - x) : h.title, x, small ? ty + 4 : ty, ink, small ? 12 : 18) + 10;
+    std::string title = h.title;
+    // PHRASE 00 in a narrow line: PHR 00, the number stays.
+    if (const size_t gap = title.rfind(' '); gap != std::string::npos && title.size() - gap <= 3)
+        for (size_t at = gap; at > 3 && d.width(title) > end - x; --at) title.erase(at - 1, 1);
+    x += d.p.text(out, l, small ? dx_fit(d, title, end - x) : title, x, small ? ty + 4 : ty, ink, small ? 12 : 18) + 10;
     if (!h.subtitle.empty() && end - x > 40) d.p.text(out, l, dx_fit(d, h.subtitle, end - x), x, ty + 4, ink, 12);
     // The foot: what is said now, or the keys where there is room, and the tab for what lies under.
     end = pane_.x + pane_.w;

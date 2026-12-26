@@ -1,4 +1,5 @@
-// The synth commands on the audio thread (specs/synth-control-commands.md): MCA-MCC, SLE, P01-P16.
+// The synth commands on the audio thread (specs/synth-control-commands.md): MCA-MCC, SLE, P01-P16, and the
+// rack's RK1-RK4 (specs/instrument-effects.md).
 #include "audio-engine.h"
 #include "studio/synth.h"
 #include "studio/synth_controls.h"
@@ -6,7 +7,7 @@
 #include "songcore/event.h"
 #include "songcore/effects.h"
 
-static_assert(songcore::SYNTH_CMD_COUNT == songcore::FX_P01 - songcore::FX_MCA + kSynthMoveKnobs, "one command per knob");
+static_assert(songcore::SYNTH_CMD_COUNT == songcore::FX_P01 - songcore::FX_RK1 + kSynthMoveKnobs, "one command per knob");
 
 SynthMoveTable::SynthMoveTable() {
     int choices[studio::kMaxChoices];
@@ -88,8 +89,9 @@ void AudioEngine::synthCommand(SynthMoves& m, int command, int byte, int64_t fra
     byte = std::clamp(byte, 0, 255);
     if (command == songcore::FX_SLE - songcore::SYNTH_CMD_FIRST) { m.setGlide(byte, frame, tic); return; }
     const int knob = command - (songcore::FX_P01 - songcore::SYNTH_CMD_FIRST);
-    const int control = command < kSynthMoveMacros ? command : knob + kSynthMoveMacros;
-    if (command < 0 || (command >= kSynthMoveMacros && (knob < 0 || knob >= kSynthMoveKnobs))) return;
+    const int macro = command - (songcore::FX_MCA - songcore::SYNTH_CMD_FIRST);
+    const int control = macro < kSynthMoveMacros ? macro : knob + kSynthMoveMacros;
+    if (macro < 0 || (macro >= kSynthMoveMacros && (knob < 0 || knob >= kSynthMoveKnobs))) return;
     float step = 0.0f;
     if (fromTable && knob >= 0 && m.instr >= 0 && m.instr < 256) {
         const int code = liveStudioCode(m.instr);
@@ -99,9 +101,26 @@ void AudioEngine::synthCommand(SynthMoves& m, int command, int byte, int64_t fra
     m.set(control, byte, frame, tic, synthMoveByte(m, control, frame), step);
 }
 
+// RK1-RK4 and SLE on the track's rack.
+void AudioEngine::rackCommand(int track, int command, int byte, int64_t frame) {
+    SynthMoves& m = rackMoves[track];
+    const float tic = songcore::frames_per_tic_f(currentTempo.load(std::memory_order_relaxed), synthMoveRate);
+    byte = std::clamp(byte, 0, 255);
+    if (command == songcore::FX_SLE - songcore::SYNTH_CMD_FIRST) { m.setGlide(byte, frame, tic); return; }
+    if (command >= 0 && command < fxrack::kSlots) m.set(command, byte, frame, tic, rackMoveByte(m, command, frame), 0.0f);
+}
+
+int AudioEngine::rackMoveByte(const SynthMoves& m, int slot, int64_t frame) const {
+    if (!m.has(slot)) return -1;
+    const int own = m.instr >= 0 && m.instr < 256
+        ? fxrack::main_value(instrumentRacks[m.instr].slots[static_cast<size_t>(slot)]) : m.move[slot].to;
+    return static_cast<int>(std::lround(m.byteAt(slot, frame, static_cast<float>(own))));
+}
+
 // A phrase's command: the track's next notes, and the note it plays now — unless the row brings its own.
 void AudioEngine::synthTrackCommand(int track, int command, int byte, int64_t frame) {
     if (track < 0 || track >= LANE_VOICES) return;
+    rackCommand(track, command, byte, frame);
     synthCommand(trackMoves[track], command, byte, frame, false);
     for (const ScheduledNote& n : noteBatch)
         if (n.trackId == track && n.targetFrame == frame) return;
@@ -113,8 +132,15 @@ void AudioEngine::synthTrackCommand(int track, int command, int byte, int64_t fr
 // A table row's: its own note, and the track while that note is the track's. A tail's table moves the tail alone.
 void AudioEngine::synthTableCommand(const Voice& voice, int command, int byte, int64_t frame) {
     synthCommand(voiceMoves[&voice - voices], command, byte, frame, true);
-    if (!voice.isTail && !voice.isFadingOut && voice.trackId >= 0 && voice.trackId < LANE_VOICES)
+    if (!voice.isTail && !voice.isFadingOut && voice.trackId >= 0 && voice.trackId < LANE_VOICES) {
+        rackCommand(voice.trackId, command, byte, frame);
         synthCommand(trackMoves[voice.trackId], command, byte, frame, true);
+    }
+}
+
+// A SoundFont note has no synth, only its track's rack.
+void AudioEngine::synthTableCommand(const SoundfontVoice& voice, int command, int byte, int64_t frame) {
+    if (!voice.isTail && voice._trackId >= 0 && voice._trackId < LANE_VOICES) rackCommand(voice._trackId, command, byte, frame);
 }
 
 // Such a table may turn a knob that makes the engine draw the shared random numbers (Braids DRIFT) mid-block.

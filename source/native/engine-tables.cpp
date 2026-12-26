@@ -524,9 +524,8 @@ bool AudioEngine::processTableRow(V& voice, const TableRow (&rows)[16], const Ta
 
             default:
                 if (songcore::is_synth_cmd(fxType)) {
-                    if constexpr (std::is_same_v<V, Voice>)
-                        synthTableCommand(voice, fxType - songcore::SYNTH_CMD_FIRST, fxValue,
-                                          globalFrameCounter.load(std::memory_order_relaxed) + atFrame);
+                    synthTableCommand(voice, fxType - songcore::SYNTH_CMD_FIRST, fxValue,
+                                      globalFrameCounter.load(std::memory_order_relaxed) + atFrame);
                     break;
                 }
                 applyTableWrite(voice, fxType, fxValue, sampleRate);
@@ -635,9 +634,12 @@ void AudioEngine::applyTableCarry(V& voice, const TableCarry& carry, float sampl
     voice.retune();
     voice.modSourceValues[MOD_SRC_TABLE_VOL]   = carry.volume;
     for (int i = 0; i < carry.fxCount; ++i) {
-        if constexpr (std::is_same_v<V, Voice>)
-            if (songcore::is_synth_cmd(carry.fxType[i]))
-                synthTableCommand(voice, carry.fxType[i] - songcore::SYNTH_CMD_FIRST, carry.fxValue[i], voiceMoves[&voice - voices].onset);
+        if (songcore::is_synth_cmd(carry.fxType[i])) {
+            int64_t onset;
+            if constexpr (std::is_same_v<V, Voice>) onset = voiceMoves[&voice - voices].onset;
+            else onset = rackMoves[std::clamp(voice._trackId, 0, LANE_VOICES - 1)].onset;
+            synthTableCommand(voice, carry.fxType[i] - songcore::SYNTH_CMD_FIRST, carry.fxValue[i], onset);
+        }
         applyTableWrite(voice, carry.fxType[i], carry.fxValue[i], sampleRate);
     }
 }
@@ -824,6 +826,13 @@ void AudioEngine::publishVoiceView() {
         d.position  = src.position;
         lanesOf(src.lanes, d.lanes);
         if (src.isActive) for (int m = 0; m < 4; m++) v.samplerMods[i][m] = modProgress(src.voiceMods[m]);
+    }
+    for (int t = 0; t < SONG_SAMPLE_VOICES; ++t) {
+        RackMovesState& r = v.racks[t];
+        r.instr = rackMoves[t].instr;
+        r.moved = rackMoves[t].on;
+        for (int c = 0; r.moved && c < fxrack::kSlots; ++c)
+            r.moves[(size_t)c] = (uint8_t)std::clamp(rackMoveByte(rackMoves[t], c, globalFrameCounter.load(std::memory_order_relaxed)), 0, 255);
     }
     for (int t = 0; t < SF_VOICE_COUNT; t++) {
         const SoundfontVoice& src = sfVoices[t];

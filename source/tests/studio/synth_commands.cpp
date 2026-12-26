@@ -229,6 +229,7 @@ void song_file() {
     new_project(p);
     std::vector<int> codes = {FX_MCA, FX_MCB, FX_MCC, FX_SLE};
     for (int c = FX_P01; c <= FX_P16; ++c) codes.push_back(c);
+    for (int c = FX_RK1; c <= FX_RK4; ++c) codes.push_back(c);
     for (size_t i = 0; i < codes.size(); ++i) {
         auto& s = p.phrases[i / 16].steps[i % 16];
         s.fx1Type = codes[i]; s.fx1Value = int(i) * 7;
@@ -243,7 +244,7 @@ void song_file() {
         const auto& r = back.tables[i / 16].rows[i % 16];
         ok &= s.fx1Type == codes[i] && s.fx1Value == int(i) * 7 && r.fx3Type == codes[i] && r.fx3Value == 255 - int(i);
     }
-    check(ok, "all 20 codes come back from a saved song, in phrases and tables");
+    check(ok, "all 24 codes come back from a saved song, in phrases and tables");
 }
 
 void words() {

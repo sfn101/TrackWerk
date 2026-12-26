@@ -216,16 +216,20 @@ inline constexpr bool is_note_cmd(int code) {
 }
 
 // The synth commands (specs/synth-control-commands.md): they move the track's synth without touching its instrument.
-// MCA-MCC the macros, SLE the tics the next moves take, P01-P16 the first 16 knobs of its control list.
+// MCA-MCC the macros, SLE the tics the next moves take, P01-P16 the first 16 knobs of its control list. RK1-RK4 move
+// the main knob of each slot of the instrument's effects rack (specs/instrument-effects.md), for samples too.
+constexpr int FX_RK1      = 0x85;
+constexpr int FX_RK4      = 0x88;
 constexpr int FX_MCA      = 0x89;
 constexpr int FX_MCB      = 0x8A;
 constexpr int FX_MCC      = 0x8B;
 constexpr int FX_SLE      = 0x8C;
 constexpr int FX_P01      = 0x90;
 constexpr int FX_P16      = 0x9F;
-constexpr int SYNTH_CMD_FIRST = FX_MCA;
-constexpr int SYNTH_CMD_COUNT = FX_P16 - FX_MCA + 1;
-inline constexpr bool is_synth_cmd(int code) { return (code >= FX_MCA && code <= FX_SLE) || (code >= FX_P01 && code <= FX_P16); }
+constexpr int SYNTH_CMD_FIRST = FX_RK1;
+constexpr int SYNTH_CMD_COUNT = FX_P16 - FX_RK1 + 1;
+inline constexpr bool is_rack_cmd(int code) { return code >= FX_RK1 && code <= FX_RK4; }
+inline constexpr bool is_synth_cmd(int code) { return (code >= FX_RK1 && code <= FX_SLE) || (code >= FX_P01 && code <= FX_P16); }
 
 inline constexpr bool prb_always(int value) { return (value & 0xFF) == 0x00 || (value & 0xFF) == 0xFF; }
 inline constexpr uint32_t prb_hash(uint32_t salt, int pass) {
@@ -301,6 +305,7 @@ inline std::string effect_name(int code) {
         const int n = code - FX_P01 + 1;
         return {'P', static_cast<char>('0' + n / 10), static_cast<char>('0' + n % 10)};
     }
+    if (is_rack_cmd(code)) return {'R', 'K', static_cast<char>('1' + code - FX_RK1)};
     switch (code) {
         case FX_MCA: return "MCA"; case FX_MCB: return "MCB"; case FX_MCC: return "MCC"; case FX_SLE: return "SLE";
         case FX_ARC: return "ARC"; case FX_CHA: return "CHA"; case FX_LAT: return "LAT";
@@ -387,6 +392,7 @@ inline constexpr int EFFECT_TYPES[] = {
     FX_FIL, FX_PRE, FX_NXT, FX_FST,
     FX_MCA, FX_MCB, FX_MCC, FX_SLE,
     FX_P01, 0x91, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9A, 0x9B, 0x9C, 0x9D, 0x9E, FX_P16,
+    FX_RK1, 0x86, 0x87, FX_RK4,
     FX_LPO,
     // The MIDI commands — must stay the LAST six (asserted below)
     FX_MPG, FX_MPB, FX_CCA, FX_CCB, FX_CCC, FX_CCD,
@@ -507,7 +513,7 @@ struct ResolvedStepParams {
     std::optional<int> volSlide;          // VSL — already signed, 0 = stop
     uint32_t noteCmds = 0;                // EAT-ERL, MRT, MKL, SEN, SLP, M1A-M8A: a bit per code from
     uint8_t  noteCmd[NOTE_CMD_COUNT] = {};   // NOTE_CMD_FIRST, and its byte
-    uint32_t synthCmds = 0;               // MCA-MCC, SLE, P01-P16: the same from SYNTH_CMD_FIRST
+    uint32_t synthCmds = 0;               // RK1-RK4, MCA-MCC, SLE, P01-P16: the same from SYNTH_CMD_FIRST
     uint8_t  synthCmd[SYNTH_CMD_COUNT] = {};
     std::optional<int> eqnSlot;
     std::optional<int> eqmSlot;

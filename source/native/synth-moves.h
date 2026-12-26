@@ -1,6 +1,6 @@
 #pragma once
 // What the synth commands (songcore/effects.h is_synth_cmd) moved on one track or one voice: the macros and the first
-// 16 knobs of the synth's control list. Plain data, copied from the track to each note it starts, so a note that rings
+// 16 knobs of the synth's control list (on a track's rack, controls 0-3 are its slots' main knobs). Plain data, copied from the track to each note it starts, so a note that rings
 // on keeps the values it had. A value is a pure function of the frame; nothing here is stepped block by block.
 #include <algorithm>
 #include <cmath>

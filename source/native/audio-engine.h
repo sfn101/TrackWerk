@@ -259,6 +259,9 @@ public:
     };
     // A published audio-thread snapshot, useful for the live editor's sounding-note feedback.
     StudioVoiceState studioVoiceState(int track);
+    // What RK1-RK4 hold on a track's rack: the instrument it plays, a bit per slot and the byte now.
+    struct RackMovesState { int instr = -1; uint32_t moved = 0; std::array<uint8_t, fxrack::kSlots> moves{}; };
+    RackMovesState rackMovesState(int track) { return track >= 0 && track < SONG_SAMPLE_VOICES ? voiceView().racks[track] : RackMovesState{}; }
 
     // Each track's sounding note as octave*12+pitch, or -1. Reads both voice pools.
     void getTrackActiveNotes(int* out, int trackCount);
@@ -955,6 +958,9 @@ private:
     void  synthCommand(SynthMoves& m, int command, int byte, int64_t frame, bool fromTable);
     void  synthTrackCommand(int track, int command, int byte, int64_t frame);
     void  synthTableCommand(const Voice& voice, int command, int byte, int64_t frame);
+    void  synthTableCommand(const SoundfontVoice& voice, int command, int byte, int64_t frame);
+    void  rackCommand(int track, int command, int byte, int64_t frame);
+    int   rackMoveByte(const SynthMoves& m, int slot, int64_t frame) const;
     bool  tableMovesSynth(const Voice& voice) const;
     void  clearSynthMoves();
     // The slot's parameters with the note's moves on top; `moved` is the caller's storage for them.
@@ -1002,6 +1008,7 @@ private:
             int  instrId = -1, tableId = -1, note = -1;
             int  lanes[TABLE_LANES] = {-1, -1, -1};
         } sf[SF_VOICE_COUNT];
+        RackMovesState racks[SONG_SAMPLE_VOICES];
         struct Bookmark {
             int tableId = -1;
             int lanes[TABLE_LANES] = {-1, -1, -1};

@@ -16,6 +16,7 @@
 #include "ui/studio_navigation.h"
 #include "ui/studio_synth_picker.h"
 #include "ui/synth_icons.h"
+#include "ui/synth_list.h"
 
 namespace pt::ui {
 
@@ -81,7 +82,7 @@ void models(const StudioPage& v) {
         if (on) v.c.fill_rect(v.x, top + l.px(19 + i * ROW), w, l.px(2), l.track(v.tint));
     }
     const int x = v.x + left;
-    const IconPanelLayout box = icon_panel_layout(l, v.w - left, l.px(280));
+    const IconPanelLayout box = icon_panel_layout(l, v.w - left, l.px(l.wide ? 280 : 232));
     const int w = box.listW;
     v.c.fill_rect(x - l.px(9), top, l.px(1), l.px(shown * ROW - 3), l.empty_ink());
 
@@ -141,6 +142,100 @@ void engines(const StudioPage& v) {
 }
 
 }  // namespace
+
+SynthList synth_list(const AppState& s) {
+    const auto& pick = s.studioSynthPicker;
+    const auto* multi = studio::multi_engine_of(s.studioModel);
+    SynthList v;
+    v.engines = pick.mode == StudioSynthPickerMode::Engine && multi;
+    v.title = v.engines ? multi->name : "Synths";
+    v.subtitle = v.engines ? multi->name : "for Instrument " + songcore::hex2(s.currentInstrument) + (studio_synth_live(s) ? "" : " (draft)");
+    if (v.engines) {
+        for (int id : studio_synth_engines(s.studioModel)) v.ids.push_back(id);
+    } else {
+        const auto& groups = studio_synth_model_groups();
+        const int shown = studio_synth_model_group_count();
+        v.group = std::clamp(pick.group, 0, shown - 1);
+        for (int i = 0; i < shown; ++i) {
+            std::string t = groups[size_t(i)].name;
+            for (size_t k = 1; k < t.size(); ++k) if (t[k - 1] != ' ') t[k] = char(std::tolower(static_cast<unsigned char>(t[k])));
+            if (t.rfind("Fm ", 0) == 0) t[1] = 'M';
+            v.groups.push_back(t);
+        }
+        for (int i = 0; i < groups[size_t(v.group)].count; ++i) v.ids.push_back(studio_synth_group_model(groups[size_t(v.group)], i));
+    }
+    v.keys = v.engines ? "A use     B back     Hold L listen" : "A presets     B back     Hold L listen";
+    if (v.ids.empty()) return v;
+    const int active = sample_granular_studio(s) ? kSampleGranularModel : v.engines ? s.studioModel : studio_synth_entry(s.studioModel);
+    for (int id : v.ids) {
+        v.names.push_back(v.engines ? std::string(studio::engine_name(id)) + studio::extra_mark(id) : synth_title(id));
+        v.notes.push_back(id == active ? "in use" : v.engines ? studio::synth_group_name(studio::synth_group(id)) : "");
+    }
+    v.cur = std::clamp(pick.item, 0, int(v.ids.size()) - 1);
+    const int id = v.ids[size_t(v.cur)];
+    const char* label = v.engines ? studio::synth_label(id) : nullptr;
+    v.about = label ? label : id == kSampleGranularModel ? "Granulate a loaded sample. Load or crop the source in its editor." : studio_model_about(id);
+    if (v.engines) v.count = std::string("CPU ") + studio::engine_cpu_name(studio::multi_engine_item(id)->cpu);
+    else if (id != kSampleGranularModel) {
+        if (studio::multi_engine_of(id)) v.count = std::to_string(studio_synth_engines(id).size()) + " engines";
+        else if (const auto* f = studio::folder_synth(id)) v.count = std::to_string(f->presetCount) + " presets";
+    }
+    if (id == kSampleGranularModel) v.keys = "A open editor     B back";
+    return v;
+}
+
+void draw_synth_list(Canvas& c, const ThemeParts& p, const DxLook& l, const SynthList& v, const SynthListLook& k) {
+    constexpr int ROWS = 13, PW = 212, GROUPS = 140;
+    static_assert(kStudioSynthTabs <= ROWS, "a row for each group");
+    const int n = int(v.ids.size());
+    if (!n) return;
+    const auto put = [&](const std::string& t, int x, int y, Argb ink, int size = 12) { p.text(c, l, t, x, y, ink, size); };
+    const auto width = [&](const std::string& t) { return p.text_width(l, t, 12); };
+    const auto fit = [&](std::string t, int w) {
+        if (width(t) <= w) return t;
+        while (!t.empty() && width(t + "..") > w) t.pop_back();
+        return t + "..";
+    };
+    const int px = k.right - PW, gw = v.groups.empty() ? 0 : GROUPS, lx = k.left + (gw ? gw + 14 : 0), lw = px - 14 - lx;
+    if (gw) {
+        for (int i = 0; i < int(v.groups.size()); ++i) {
+            const int y = k.top + i * k.pitch;
+            const Argb ink = i == v.group ? k.group(k.left, y, gw - 4, k.rowH) : k.soft;
+            put(fit(v.groups[size_t(i)], gw - 20), k.left + 8, y + k.textY, ink);
+        }
+        c.fill_rect(lx - 9, k.top, 1, ROWS * k.pitch - 4, k.rule);
+    }
+    const int first = std::clamp(v.cur - ROWS / 2, 0, std::max(0, n - ROWS)), last = std::min(n, first + ROWS);
+    for (int i = first; i < last; ++i) {
+        const int y = k.top + (i - first) * k.pitch;
+        const auto [a, b] = k.row(lx, y, lw, k.rowH, i == v.cur);
+        const std::string& note = v.notes[size_t(i)];
+        const int nw = note.empty() ? 0 : width(note) + 8;
+        put(fit(v.names[size_t(i)], lw - 20 - nw), lx + 10, y + k.textY, a);
+        if (nw) put(note, lx + lw - 2 - nw, y + k.textY, b);
+    }
+    const int fy = k.top + ROWS * k.pitch + 4;
+    put(std::to_string(v.cur + 1) + " / " + std::to_string(n), lx + 10, fy + 3, k.soft);
+    if (last < n) k.more(last + 1, 'v', lx + lw, fy);
+    if (first > 0) k.more(first, '^', lx + lw - 64, fy);
+
+    // The one under the cursor: its picture, then what it is.
+    const int id = v.ids[size_t(v.cur)];
+    int y = k.top;
+    if (synth_icon_exists(id)) {
+        const int head = p.icon_head();
+        const Canvas::Rect frame{px, y, PW, PW - 18 + head};
+        const Argb ground = p.icon_frame(c, l, frame, "ICON");
+        draw_synth_icon(c, p, l, id, {px + 12, y + head + 12, PW - 24, PW - 18 - 24}, ground);
+        y += frame.h + 14;
+    }
+    const std::string& name = v.names[size_t(v.cur)];
+    const int size = p.text_width(l, name, 18) <= PW ? 18 : 12;
+    put(name, px, y, k.ink, size);
+    y += 30;
+    for (const auto& line : dx_wrap(p, l, v.about, PW)) put(line, px, y, k.ink), y += 18;
+    put(v.count, px, y + 6, k.soft);
+}
 
 void draw_studio_lists_dx(Canvas& c, const AppState& s) {
     if (s.studioWorkspace.open) sections({c, s, "STUDIO", "GO TO SECTION", ""});

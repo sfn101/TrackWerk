@@ -85,6 +85,7 @@ int  origin(const DxLook& l);
 bool draw_page(Canvas& c, const AppState& s, const DxLook& l, int which);
 bool draw_sampler(Canvas& c, const AppState& s, const DxLook& l);
 bool draw_sounds(Canvas& c, const AppState& s, const DxLook& l);
+bool draw_synths(Canvas& c, const AppState& s, const DxLook& l);
 
 }  // namespace transit
 }  // namespace pt::ui

@@ -1819,6 +1819,20 @@ faders back there.
 | Yellow | −6 dBFS to 0 dBFS |
 | Green | below −6 dBFS |
 
+### How loud is my song
+
+At the right of the MASTER heading:
+
+| Reading | Means |
+|---|---|
+| `ST` | Short-term loudness in LUFS, the last 3 seconds. |
+| `INT` | Loudness of everything since playback started, silent gaps left out (EBU R128). Play the whole song to read it. |
+| `TP` | True peak in dBTP: the highest level between the samples too. It turns red above -1. |
+
+The readings start again each time playback starts, and stay dimmed when you stop. An export says the same two numbers for the file: `EXPORTED: -14.6 LUFS, TP -1.2`.
+
+The small line across the master meter marks -14 LUFS, what most streaming services play at. It is a guide, not a rule. To come closer, raise the quiet tracks and the MIX fader, then LIMITER a little at a time, and keep TP under -1.
+
 The master column also has stereo send peak meters showing REV and DEL bus levels.
 
 > [!WARNING]

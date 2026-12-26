@@ -79,6 +79,7 @@ AudioEngine::~AudioEngine() {
 
 
 void AudioEngine::stopAll() {
+    loudnessRunning_.store(false, std::memory_order_relaxed);
     granularResetRequest.fetch_add(1, std::memory_order_release);
     studioRack.punch.store(0);
     stopRampRequested.store(false, std::memory_order_relaxed);   // superseded: nothing is left to ramp
@@ -95,13 +96,23 @@ void AudioEngine::stopAll() {
 }
 
 void AudioEngine::stopAllRamped() {
+    loudnessRunning_.store(false, std::memory_order_relaxed);
     granularResetRequest.fetch_add(1, std::memory_order_release);
     studioRack.punch.store(0);
     stopRampRequested.store(true, std::memory_order_release);
     stoppedSinceTake.store(true, std::memory_order_relaxed);
 }
 
+songcore::LoudnessReading AudioEngine::getLoudness() const {
+    songcore::LoudnessReading r;
+    uint32_t seen = UINT32_MAX;   // odd, so never "already seen"
+    if (loudnessOut_.published()) loudnessOut_.read(r, seen);
+    return r;
+}
+
 void AudioEngine::startTake() {
+    if (!loudnessRunning_.exchange(true, std::memory_order_relaxed))
+        loudnessRestart_.store(true, std::memory_order_release);
     granularResetRequest.fetch_add(1, std::memory_order_release);
     if (stoppedSinceTake.exchange(false, std::memory_order_relaxed))
         ottRestartRequested.store(true, std::memory_order_release);

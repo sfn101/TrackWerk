@@ -4,6 +4,7 @@
 // items are being looked at, the playheads read each frame.
 // ⚠️ The draw path takes this struct and nothing else; a new screen adds its fields here.
 
+#include "songcore/loudness.h"
 #include "screen.h"
 #include "table-lanes.h"
 #include "songcore/model.h"
@@ -293,6 +294,7 @@ struct AppState {
     // The peak hold counts `peaksVersion`, not frames.
     float    trackPeaks[16] = {};   // L/R per track
     float    masterPeaks[2] = {};
+    songcore::LoudnessReading loudness;   // MIXER: LUFS and true peak since playback started
     float    masterMaximum[2] = {};  // post-master output since clearing
     float    limiterInputMaximum = 0.0f;
     float    sendPeaks[4]   = {};   // revL, revR, delL, delR

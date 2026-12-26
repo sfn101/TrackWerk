@@ -1246,6 +1246,9 @@ target_compile_options(ptpreset-bundles-check PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDE
  add_executable(demo-song ../tests/studio/demo_song.cpp)
  target_link_libraries(demo-song PRIVATE pt-ui)
  target_compile_definitions(demo-song PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
+ add_executable(ptloudness-check ../tests/studio/loudness.cpp)
+ target_link_libraries(ptloudness-check PRIVATE pt-ui)
+ target_compile_definitions(ptloudness-check PRIVATE PT_TREE="${CMAKE_CURRENT_SOURCE_DIR}/..")
  # Hashes of rendered audio, to compare before and after an engine change (a tool: no golden values).
  add_executable(ptrender-hash ../tests/studio/render_hash.cpp)
  target_link_libraries(ptrender-hash PRIVATE pt-ui)

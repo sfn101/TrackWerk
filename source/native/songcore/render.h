@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 
+#include "loudness.h"
 #include "engine_setup.h"
 #include "model.h"
 #include "traversal.h"
@@ -33,6 +34,7 @@ constexpr int   TAIL_CHUNK_FRAMES = 4096;
 constexpr int   TAIL_MAX_SECONDS  = 30;
 
 struct RenderStats {
+    LoudnessReading loudness;   // of the file as written; `shortTerm` is its last 3 s
     bool    ok          = false;
     int64_t songFrames  = 0;   // the scheduler's span — where the last step ends
     int64_t tailFrames  = 0;   // what the decay tail added past it
@@ -81,6 +83,14 @@ RenderStats render_to_wav(Engine& engine, const Project& project, int64_t songFr
     }
 
     std::vector<float> buf(static_cast<size_t>(RENDER_CHUNK_FRAMES) * 2);
+    LoudnessMeter meter;
+    meter.reset(sampleRate);
+    // Writes the chunk and measures the 16-bit samples that went into the file.
+    const auto append = [&](int frames) {
+        writer.append_interleaved(buf.data(), frames);
+        for (int i = 0; i < frames * 2; ++i) buf[static_cast<size_t>(i)] = float(float_to_int16(buf[static_cast<size_t>(i)])) / 32768.0f;
+        meter.process(buf.data(), frames, 2);
+    };
 
     // The range ends, so the notes do; what follows is the tails alone. A note placed past the
     // range (a LAT on the last row) is dropped: it would start after this release and ring to the cap.
@@ -96,7 +106,7 @@ RenderStats render_to_wav(Engine& engine, const Project& project, int64_t songFr
     while (rendered < songFrames) {
         const int chunk = static_cast<int>(std::min<int64_t>(RENDER_CHUNK_FRAMES, songFrames - rendered));
         engine.renderOffline(chunk, buf.data(), sampleRate);
-        writer.append_interleaved(buf.data(), chunk);
+        append(chunk);
         rendered += chunk;
         if (progress) progress(static_cast<float>(rendered) / static_cast<float>(songFrames));
     }
@@ -116,13 +126,14 @@ RenderStats render_to_wav(Engine& engine, const Project& project, int64_t songFr
         }
         if (peak < TAIL_SILENCE_PEAK) break;   // decayed — stop, and do not append this chunk
 
-        writer.append_interleaved(buf.data(), TAIL_CHUNK_FRAMES);
+        append(TAIL_CHUNK_FRAMES);
         tail += TAIL_CHUNK_FRAMES;
     }
     stats.tailFrames = tail;
 
     engine.setStemsMode(0);
     stats.ok = writer.finish();
+    stats.loudness = meter.reading();
     stats.totalFrames = stats.ok ? (songFrames + tail) : 0;
     return stats;
 }

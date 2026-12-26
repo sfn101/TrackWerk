@@ -534,7 +534,12 @@ ActionResult render_mix(songcore::SongcoreHost& host, FileSystem& fs, AppState& 
     const int credited = source_credits_write(host.project(), host.media_roots(), fs,
                                               path.substr(0, path.size() - 4) + "-CREDITS.txt");
     if (credited < 0) return ActionResult{true, "EXPORTED, CREDITS NOT WRITTEN"};
-    return ActionResult{true, credited > 0 ? "EXPORTED + CREDITS" : "EXPORTED!"};
+    const std::string done = credited > 0 ? "EXPORTED + CREDITS" : "EXPORTED";
+    if (stats.loudness.integrated <= songcore::kNoLoudness)   // silent, or under 400 ms
+        return ActionResult{true, credited > 0 ? done : "EXPORTED!"};
+    char numbers[48];
+    std::snprintf(numbers, sizeof numbers, ": %.1f LUFS, TP %.1f", stats.loudness.integrated, stats.loudness.truePeak);
+    return ActionResult{true, done + numbers};
 }
 
 // ─── EXPORT → STEMS ──────────────────────────────────────────────────────────────────────────────

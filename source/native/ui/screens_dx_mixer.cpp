@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 #include "ui/helpers.h"
 #include "ui/mixer_cell_layout.h"
@@ -29,6 +30,29 @@ std::string dx_track_sound(const AppState& s, int t) {
         }
     }
     return "";
+}
+
+int draw_mixer_loudness(Canvas& c, const DxLook& l, const AppState& s, int right, int y, Argb ink, Argb soft,
+                        const std::function<void(const std::string&, int, int, Argb)>& text,
+                        const std::function<int(const std::string&)>& width) {
+    const auto number = [](const char* label, float v) {
+        char b[24];
+        if (v <= songcore::kNoLoudness) std::snprintf(b, sizeof b, "%s --", label);
+        else std::snprintf(b, sizeof b, "%s %.1f", label, v);
+        return std::string(b);
+    };
+    const songcore::LoudnessReading& r = s.loudness;
+    const std::string st = number("ST", r.shortTerm), in = number("INT", r.integrated), tp = number("TP", r.truePeak);
+    const Argb k = s.isPlaying ? ink : soft;
+    const int tpx = right - width(tp) - 3, inx = tpx - 10 - width(in), stx = inx - 10 - width(st);
+    text(st, stx, y, k);
+    text(in, inx, y, k);
+    if (r.truePeak > -1.0f) {
+        const Argb warn = l.pal.light ? 0xFFB3261E : 0xFFFF7A6B;
+        c.fill_rect(tpx - 3, y - 2, right - tpx + 3, 16, warn);
+        text(tp, tpx, y, l.ink_on(warn));
+    } else text(tp, tpx, y, k);
+    return stx;
 }
 
 void draw_mixer_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeParts& p) {
@@ -66,7 +90,10 @@ void draw_mixer_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemePar
     strip(-1, "ALL", right - allW, allW, project.masterVolume, s.masterPeaks, true, cur == MixerCell::MASTER_VOL);
 
     int y = top + l.px(312);
-    p.section(c, l, "MASTER", r.x, y, right - r.x, tint);
+    const int lx = draw_mixer_loudness(c, l, s, right, y, ground_ink(l.pal), l.empty_ink(),
+                                       [&](const std::string& t, int tx, int ty, Argb k) { p.text(c, l, t, tx, ty, k, 12); },
+                                       [&](const std::string& t) { return p.text_width(l, t, 12); });
+    p.section(c, l, "MASTER", r.x, y, lx - l.px(8) - r.x, tint);
     y += l.px(17);
     const int pw = (right - r.x + l.px(8)) / 3, w = pw - l.px(16);
     const auto cell = [&](int at, const char* label, const std::string& value, float bar, bool cursor) {

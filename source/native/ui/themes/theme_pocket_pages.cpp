@@ -436,9 +436,11 @@ void PocketTheme::mixer(Canvas& c, const AppState& s, const DxLook& l) const {
         strip(std::to_string(t + 1), side.name[t], X + t * cw, cw - gap, project.tracks[static_cast<size_t>(t)].volume, s.trackPeaks + t * 2,
               songcore::track_audible(project, t) && songcore::dry_audible(project), cur == MixerCell::TRACK_VOL && column == t);
     strip("All", "MIX", R - mw, mw, project.masterVolume, s.masterPeaks, true, cur == MixerCell::MASTER_VOL);
+    d.r(R - 19, foot - int(float(n * 8) * kMeterGuide), 19, 1, d.ink);   // -14 LUFS
 
     int my = foot + 58;
-    d.head("Master", X, my, R);
+    const int lx = draw_mixer_loudness(c, l, s, R, my + 2, d.ink, d.soft, [&](const std::string& t, int tx, int ty, Argb q) { d.l(t, tx, ty, q); });
+    d.head("Master", X, my, lx - 8);
     my += 22;
     const int w = (R - X + 8) / 3;
     const auto cell = [&](int i, const char* label, int value, bool bar, bool cursor) {

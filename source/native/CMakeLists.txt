@@ -554,6 +554,8 @@ add_library(pt-ui STATIC
         ui/themes/theme_line.cpp
         ui/themes/theme_tiles.cpp
         ui/themes/theme_field.cpp
+        ui/themes/field_kit.cpp
+        ui/themes/theme_field_pages.cpp
         ui/themes/theme_pocket.cpp
         ui/themes/theme_pocket_pages.cpp
         ui/themes/theme_desktop.cpp

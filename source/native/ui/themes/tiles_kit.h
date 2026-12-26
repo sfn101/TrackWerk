@@ -50,7 +50,7 @@ struct Tiles : Desk {
 
 const ThemeParts& theme_tiles();
 bool tiles_page(Canvas& c, const DxLook& l, const AppState& s, DxPage which);
-void tiles_studio_arrange(StudioLayout& at, bool advanced);
+void tiles_studio_arrange(StudioLayout& at, bool advanced, int X = 8, int TOP = 46, int BOT = 450);   // FIELD's too, with its own edges
 void tiles_studio_frame(const Tiles& k, const std::string& title, int track, const SidebarInfo& side, const StudioLayout& at, bool advanced);
 
 }  // namespace pt::ui

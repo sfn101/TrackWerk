@@ -208,7 +208,8 @@ public:
 
     void picture_box(Canvas& c, const DxLook& l, int x, int y, int w, int h, const std::string& title) const override {
         const Field k(c, l);
-        const Argb low = k.low(-1, .86f), f = k.quiet(low) == k.soft ? low : k.quiet(k.pan) == k.soft ? k.pan : k.bg;   // the callers write in the soft ink
+        const auto reads = [&](Argb on) { return contrast_ratio(l.pal.label, on) >= 3.05f; };   // the callers write in the palette's label
+        const Argb low = k.low(-1, .86f), f = reads(low) ? low : reads(k.pan) ? k.pan : k.bg;
         k.r(x, y, w, h, f);
         if (!title.empty()) k.t(k.fit(Desk::nice(title), w - 16), x + 8, y + 4, k.quiet(f));
     }

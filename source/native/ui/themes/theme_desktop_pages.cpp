@@ -140,6 +140,10 @@ void song(Canvas& c, const DxLook& l, const AppState& s) {
         const auto& refs = s.project->tracks[size_t(t)].chainRefs;
         return row >= 0 && row < int(refs.size()) ? refs[size_t(row)] : -1;
     };
+    c.say_rows(36, Y, PY, 16, first, 2);
+    song_says(c, first, SONG_ROWS);
+    c.say_column(X, 24, "", true);
+    for (int t = 0; t < 8; ++t) c.say_column(x0 + int(float(t) * cw), cell, std::to_string(t + 1));
     for (int t = 0; t < TRACKS; ++t) {
         const int x = x0 + int(float(t) * cw);
         k.bev(x, 37, cell, 17, k.tk(t), t == ct);
@@ -173,6 +177,8 @@ void chain(Canvas& c, const DxLook& l, const AppState& s) {
     const int id = songcore::chain_phrase_ref(ch, std::clamp(s.cursorRow, 0, ROWS - 1));
     const bool any = id >= 0 && id < int(s.project->phrases.size());
     k.window(px - 2, 10, k.win_r() - px + 2, 454, any ? "Phrase " + hex2(id) + " - view only" : "Phrase - none here", k.tk(track), false);
+    c.say_rows(37, Y, PY, ROWS);
+    c.say_column(X, 240, "", true);
     chain_rows(p, ch, X, track, true);
 
     const int c0 = px + (l.wide ? 28 : 36), c1 = px + (l.wide ? 90 : 108), c2 = px + (l.wide ? 134 : 168), f0 = px + 184, fp = (R - f0) / 3;
@@ -214,6 +220,9 @@ void phrase(Canvas& c, const DxLook& l, const AppState& s) {
     k.window(o + 118, 10, 508, 454, "Phrase " + hex2(ph.id) + on_track(s) + (voice.empty() ? "" : " - " + voice), k.tk(track));
     static constexpr int EDGE[7] = {144, 198, 236, 274, 343, 412, 481};
     static const char* const HEAD[6] = {"Note", "Vol", "Inst", "FX1", "FX2", "FX3"};
+    c.say_rows(37, 60, 25, ROWS);
+    c.say_column(o + 121, 22, "", true);
+    for (int i = 0; i < 6; ++i) c.say_column(o + EDGE[i], EDGE[i + 1] - EDGE[i] - 1, HEAD[i], i < 3);
     for (int i = 0; i < 6; ++i) {
         k.bev(o + EDGE[i], 38, EDGE[i + 1] - EDGE[i] - 1, 20, Desk::sh(k.bg, -.07f));
         k.t(HEAD[i], o + EDGE[i] + 6, 41, k.ink);

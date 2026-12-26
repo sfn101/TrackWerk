@@ -20,15 +20,16 @@ namespace {
 
 // ─── The full help ───────────────────────────────────────────────────────────────────────────────
 
-constexpr int HELP_W = 592, HELP_PITCH = 18;
-constexpr int HELP_ROWS = (DESIGN_H - help_overlay_geometry::FOOT_H - 16 - 58 - 24) / HELP_PITCH;
+constexpr int HELP_PITCH = 18;
+int help_w(int pageW) { return std::min(592, pageW - 12); }
+int help_rows(int pageH) { return (pageH - help_overlay_geometry::FOOT_H - 16 - 58 - 24) / HELP_PITCH; }
 
 struct HelpLine { std::string text; Argb ink; };
 
 // The whole text of the help, one entry a row; an empty one is a blank row.
-std::vector<HelpLine> help_lines(const ThemeParts& p, const DxLook& l, const HelpEntry& e, const HelpEntry* more, const std::string& moreTitle) {
+std::vector<HelpLine> help_lines(const ThemeParts& p, const DxLook& l, const HelpEntry& e, const HelpEntry* more, const std::string& moreTitle, int w) {
     std::vector<HelpLine> out;
-    const int room = HELP_W - 32 - 20;   // clear of the scroll tabs
+    const int room = w - 32 - 20;   // clear of the scroll tabs
     const auto add = [&](const std::string& text, Argb ink) {
         const std::vector<std::string> lines = dx_wrap(p, l, dx_keys(text), room - 14);
         for (size_t i = 0; i < lines.size(); ++i) out.push_back({(i ? "  " : "") + lines[i], ink});
@@ -71,7 +72,7 @@ std::vector<HelpLine> help_lines(const ThemeParts& p, const DxLook& l, const Hel
 std::vector<HelpLine> help_lines(const AppState& s, const DxLook& l) {
     std::string moreTitle;
     const HelpEntry* more = help_more_entry(s, moreTitle);
-    return help_lines(theme_parts(l.kind), l, help_entry(help_topic(s)), more, moreTitle);
+    return help_lines(theme_parts(l.kind), l, help_entry(help_topic(s)), more, moreTitle, help_w(page_size(DESIGN_W, s.settings.lookSize)));
 }
 
 float byte(int v) { return float(std::clamp(v, 0, 255)) / 255.f; }
@@ -85,7 +86,7 @@ std::string tenths(int v) {
 }  // namespace
 
 int help_full_max_dx(const AppState& s) {
-    return std::max(0, int(help_lines(s, make_look(s.settings)).size()) - HELP_ROWS);
+    return std::max(0, int(help_lines(s, make_look(s.settings)).size()) - help_rows(page_size(DESIGN_H, s.settings.lookSize)));
 }
 
 void draw_help_full_dx(Canvas& c, const AppState& s) {
@@ -93,16 +94,19 @@ void draw_help_full_dx(Canvas& c, const AppState& s) {
     c.reset_clip();
     const HelpEntry& e = help_entry(help_topic(s));
     const std::vector<HelpLine> lines = help_lines(s, d.l);
-    const int total = int(lines.size()), rows = std::min(HELP_ROWS, total);
+    const int total = int(lines.size()), rows = std::min(help_rows(c.page_h()), total);
     const int first = std::clamp(s.helpScroll, 0, total - rows);
-    Rect r = dx_card(d, HELP_W, 58 + rows * HELP_PITCH + 24, std::string(e.line1, size_t(help_title_length(e.line1))));
+    Rect r = dx_card(d, help_w(c.page_w()), 58 + rows * HELP_PITCH + 24, std::string(e.line1, size_t(help_title_length(e.line1))));
+    if (c.hints) c.hints->place = Canvas::Place::TOP;   // clear of the strip under it
     for (int i = 0; i < rows; ++i) d.text(lines[size_t(first + i)].text, r.x, r.y + i * HELP_PITCH, lines[size_t(first + i)].ink);
     if (total > rows) {   // where the shown rows lie in the whole text
         const int x = r.x + r.w - 3, tall = rows * HELP_PITCH - 8;
         c.fill_rect(x, r.y, 3, tall, d.l.pal.ground);
         c.fill_rect(x, r.y + tall * first / total, 3, std::max(8, tall * rows / total), d.l.track(0));
     }
-    d.text(std::string(total > rows ? "UP/DOWN SCROLL   " : "") + "A QUICK   B/SELECT BACK", r.x, r.y + r.h - 12, d.l.pal.label);
+    std::string keys = std::string(total > rows ? "UP/DOWN SCROLL   " : "") + "A QUICK   B/SELECT BACK";
+    if (d.width(keys) > r.w) keys = total > rows ? "UP/DOWN SCROLL   B BACK" : "A QUICK   B BACK";
+    d.text(keys, r.x, r.y + r.h - 12, d.l.pal.label);
 }
 
 // ─── PERFORM ─────────────────────────────────────────────────────────────────────────────────────
@@ -229,12 +233,13 @@ void draw_sample_range_dx(Canvas& c, const AppState& s) {
         {"POSITION", now}, {"IN", time(v.inFrame)}, {"OUT", time(v.outFrame)}, {"QUICK LENGTH", length},
         {"PREVIEW", v.source.playing ? "PAUSE" : "PLAY FROM POSITION"}, {"CROP TO EDITOR", "NEW WAV, " + length}, {"LOAD WHOLE FILE", "CHECKS THE MEMORY FIRST"}};
     int y = bar + 40;
+    const int rw = c.hints ? std::min(r.w, c.hints->w - 48) : r.w, mid = rw < 420 ? 130 : 210;   // name and value together
     for (int i = 0; i < 7; ++i, y += 28) {
         const bool here = v.row == i;
         const Argb fill = d.p.bar_fill(l, l.track(0)), on = l.ink_on(fill);
-        if (here) d.p.box(c, l, r.x, y, r.w, 24, fill), c.mark_focus(r.x, y, r.w, 24);
-        dx_label(d, rows[i].first, r.x + 10, y, 180, 24, here ? on : l.label_ink());
-        dx_label(d, rows[i].second, r.x + 210, y, r.w - 220, 24, here ? on : d.ink());
+        if (here) d.p.box(c, l, r.x, y, rw, 24, fill), c.mark_focus(r.x, y, rw, 24);
+        dx_label(d, rows[i].first, r.x + 10, y, mid - 30, 24, here ? on : l.label_ink());
+        dx_label(d, rows[i].second, r.x + mid, y, rw - mid - 10, 24, here ? on : d.ink());
     }
     const std::string note = !v.message.empty() ? v.message : "THE EDITOR TAKES UP TO " + time(v.maxImportFrames) + " HERE";
     y = 428;
@@ -252,7 +257,7 @@ void draw_first_beat_dx(Canvas& c, const AppState& s) {
     const Dx d = dx_begin(c, s);
     const DxLook& l = d.l;
     const FirstBeatText text = first_beat_text(s.firstBeat.step);
-    const int w = 502, in = 14;
+    const int w = std::min(502, c.page_w() - 12), in = 14;
     const int x = l.sideLeft && !s.studioOpen ? DESIGN_W - 24 - w : 24;
     std::string keys = dx_keys(text.keys);
     // The old card parts its keys with wide gaps, which wrapping drops.
@@ -272,6 +277,7 @@ void draw_first_beat_dx(Canvas& c, const AppState& s) {
     const int cover = s.studioOpen ? low - 6 : 76 + (low - 6 - 76) / 22 * 22;
     const bool under = cur.w > 0 && cur.h > 0 && cur.y + cur.h > cover + 2 && cur.x < x + w && cur.x + cur.w > x;
     const int y = under ? 6 : low;
+    c.begin_layer(false, Canvas::Place::CLEAR);
     c.reset_clip();
     const int top = under ? y - 6 : cover;
     if (l.kind == ThemeKind::DESKTOP || l.lit) d.p.dialog(c, l, {x, y, w, h}, "First beat: " + dx_keys(text.title));   // one more window
@@ -345,8 +351,9 @@ void draw_resample_mark_dx(Canvas& c, const AppState& s) {
     if (!v.active && !v.saving && !v.failed) return;
     const DxLook l = make_look(s.settings);
     const Argb ink = v.saving ? l.track(0) : red_on(l.pal.ground);
-    const int w = v.active && v.limit > 0 ? std::clamp(int(double(DESIGN_W) * double(v.frames) / double(v.limit)), 1, DESIGN_W) : DESIGN_W;
-    c.fill_rect(0, DESIGN_H - 3, DESIGN_W, 3, l.pal.panel);
+    const int full = c.page_w(), w = v.active && v.limit > 0 ? std::clamp(int(double(full) * double(v.frames) / double(v.limit)), 1, full) : full;
+    c.begin_layer(false, Canvas::Place::BOTTOM);
+    c.fill_rect(0, DESIGN_H - 3, full, 3, l.pal.panel);
     c.fill_rect(0, DESIGN_H - 3, w, 3, ink);
 }
 

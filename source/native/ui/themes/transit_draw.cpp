@@ -40,6 +40,7 @@ std::string title_case(const std::string& s) {
 
 void Pen::track(const std::vector<Pt>& p, double w, Argb k) const {
     if (p.empty()) return;
+    if (smooth::on(c)) return smooth::stroke(c, p, w, k);
     // The coverage of the whole line first, then one blend per pixel: joints stay clean.
     static thread_local std::vector<float> cover;
     static thread_local std::vector<int> touched;
@@ -68,6 +69,7 @@ void Pen::track(const std::vector<Pt>& p, double w, Argb k) const {
 }
 
 void Pen::star(int cx, int cy, double R, Argb k) const {
+    if (smooth::on(c)) return smooth::star(c, cx, cy, R, k);
     constexpr double PI = 3.14159265358979, FIFTH = 1.2566371, A = .6283185, e = .42;
     for (int j = -8; j <= 8; ++j) for (int i = -8; i <= 8; ++i) {
         double z = std::fmod(std::atan2(static_cast<double>(i), static_cast<double>(-j)) + 4 * PI, FIFTH);

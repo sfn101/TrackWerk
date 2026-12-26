@@ -2132,12 +2132,28 @@ TRANSIT. The six small pictures are your own song. The change shows at once: the
 |---|---|
 | PALETTE | 35 sets of colours, one colour for each track. A palette brings its own font, and choosing one drops the font and colours you changed in this theme. |
 | FONT | The letters, with any palette. COMES WITH THE PALETTE uses the palette's own. |
+| SIZE | X1, X1.5 or X2: letters, boxes and gaps together, in every theme. See *A larger page* below. |
 | SIDEBAR | The tempo and the tracks at the LEFT or the RIGHT. |
 | BACKGROUND | NONE or one of eight faint patterns on the bare background. It never runs behind a panel or a cell. |
 | COLOURS | The 13 colours one by one, as red, green and blue (00 to FF): **A + LEFT/RIGHT** by 1, **A + UP/DOWN** by 10 hex. RANDOM makes a new set that is always readable; SAVE and LOAD use `.ptt` files, those of earlier versions too. |
 | EARLIER THEMES | The looks from before these six, with their own THEME EDITOR (chapter 21). To come back, open THEME again and pick a picture. |
 
-Each theme remembers its own palette, font, side, background and colours. The song never changes with the look.
+Each theme remembers its own palette, font, side, background and colours; SIZE is one for all. The song never changes with
+the look.
+
+#### A larger page
+
+At X1.5 and X2 a screen shows fewer rows, tracks and effects at a time and follows the cursor, one whole row or column at
+a time. Everything stays reachable with the D-pad.
+
+- **A small tab with an arrow** says that more lies that way: `7 >` is track 7 at the right, `A v` is row A under the last
+  one. No tab, nothing more that way.
+- Row numbers, note, volume and instrument stay while the effects move.
+- **The sidebar** is narrow: the eight tracks around the cursor with the note each one plays, the screen letters, the tempo.
+- The bottom line shows the message, the clipboard or the selection; at X1.5 also the keys.
+- While the song plays the page stays where the cursor is.
+- The quick help shows what fits; A opens the whole text, which scrolls.
+- Start-up, the idle pictures, VISUALIZER and the help pages inside Studio stay at X1.
 
 #### What moves with the new themes
 

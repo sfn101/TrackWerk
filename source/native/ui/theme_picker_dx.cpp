@@ -72,7 +72,7 @@ void draw_cards(const Dx& d, const AppState& s, const Rect& r) {
     Canvas& c = d.c;
     const DxLook& l = d.l;
     const bool desk = l.kind == ThemeKind::DESKTOP;   // its window begins lower
-    const int GAP = 8, H = desk ? 121 : l.lit ? 105 : 129, NAME = 24;
+    const int GAP = 8, H = desk ? 110 : l.lit ? 94 : 118, NAME = 24;
     const int w = (r.w - 2 * GAP) / 3;
     for (int k = 0; k < THEME_COUNT; ++k) {
         const int x = r.x + k % 3 * (w + GAP), y = r.y - (desk ? 1 : l.lit ? 0 : 6) + k / 3 * (H + GAP);
@@ -83,7 +83,7 @@ void draw_cards(const Dx& d, const AppState& s, const Rect& r) {
         const int nw = d.text(theme_name(static_cast<ThemeKind>(k)), x + 8, y + H - NAME + 5, ink, 18);
         const std::string mark = nw + d.width("IN USE") + 24 <= w ? "IN USE" : "ON";   // wide letters: the short word
         if (on) d.text(mark, x + w - 8 - d.width(mark), y + H - NAME + 8, ink);
-        if (s.themePicker.row == PICK_THEME && (on || (s.settings.look == LOOK_OLD && k == 0))) d.p.outline(c, l, {x - 3, y - 3, w + 6, H + 6}, ground_ink(l.pal));
+        if (s.themePicker.row == PICK_THEME && (on || (s.settings.look == LOOK_OLD && k == 0))) c.mark_focus(x - 3, y - 3, w + 6, H + 6), d.p.outline(c, l, {x - 3, y - 3, w + 6, H + 6}, ground_ink(l.pal));
     }
 }
 
@@ -94,6 +94,7 @@ void draw_rows(const Dx& d, const AppState& s, const Rect& r) {
     const struct { const char* label; std::string value, note; } rows[] = {
         {"PALETTE", l.pal.name, own ? "" : std::to_string(s.settings.lookPalette[k] + 1) + " OF " + std::to_string(palette_count())},
         {"FONT", picker_font_name(l), ownFont ? "" : "FROM THE PALETTE"},
+        {"SIZE", s.settings.lookSize == 3 ? "X2" : s.settings.lookSize == 2 ? "X1.5" : "X1", s.settings.lookSize == 1 ? "UP TO X2" : ""},
         {"SIDEBAR", l.sideLeft ? "LEFT" : "RIGHT", ""},
         {"BACKGROUND", pattern_name(l.pattern), l.pattern ? "" : "OR 8 FAINT PATTERNS"},
         {"REVERSE COLOURS", l.reverse ? "ON" : "OFF", ""},
@@ -101,12 +102,13 @@ void draw_rows(const Dx& d, const AppState& s, const Rect& r) {
         {"EARLIER", s.settings.look == LOOK_OLD ? "IN USE" : "OPEN", "THE LOOKS BEFORE"},
     };
     const int valueX = r.x + 8 + r.w * 22 / 100, noteX = r.x + 8 + r.w * 58 / 100;
-    int y = r.y + (l.kind == ThemeKind::DESKTOP ? 256 : l.lit ? 228 : 270) - 21;
+    int y = r.y + (l.kind == ThemeKind::DESKTOP ? 235 : l.lit ? 207 : 249) - 21;
     for (int i = 0; i < PICK_ROWS - 1; ++i) {
         if (i + 1 == PICK_REVERSE && !l.lit) continue;
         y += 21;
         const bool cur = s.themePicker.row == i + 1;
         const Argb fill = cur ? ground_ink(l.pal) : l.pal.panel, ink = cur ? l.pal.ground : l.pal.text;
+        if (cur) d.c.mark_focus(r.x, y, r.w, 19);
         d.p.box(d.c, l, r.x, y, r.w, 19, fill);
         const int right = i == 0 ? r.x + r.w - 142 : r.x + r.w - 8;   // the swatches
         dx_label(d, rows[i].label, r.x + 8, y, valueX - r.x - 12, 19, cur ? ink : l.pal.label);
@@ -133,6 +135,7 @@ void draw_colors(const Dx& d, const AppState& s, const Rect& r) {
     for (int i = 0; i < LOOK_COLORS; ++i) {
         const int y = r.y + i * 25;
         const bool cur = e.colorRow == i;
+        if (cur) c.mark_focus(r.x, y, 300, 21);
         d.text(kColorNames[i], r.x, y + 5, cur ? mark : l.label_ink());
         c.fill_rect(r.x + 112, y + 1, 32, 19, v[i]);
         c.stroke_rect(r.x + 112, y + 1, 32, 19, l.label_ink());
@@ -157,6 +160,7 @@ void draw_colors(const Dx& d, const AppState& s, const Rect& r) {
     for (int i = 0; i < 3; ++i) {
         const bool on = e.colorRow == LOOK_COLORS && e.colorColumn == i;
         const int w = d.width(names[i]) + 24;
+        if (on) c.mark_focus(x, r.y + 346, w, 24);
         dx_button(d, names[i], x, r.y + 346, w, 24, on, mark);
         x += w + 8;
     }
@@ -209,6 +213,8 @@ void theme_picker_step(AppState& s, int by) {
         int font = wrap(l.pal.font + by, dx_font_count());
         if (l.kind == ThemeKind::LINE && font == LINE_OWN_FONT) font = wrap(font + by, dx_font_count());   // the same letters as 0
         v.lookFont[k] = font == palette_at(v.lookPalette[k]).font ? -1 : font;
+    } else if (row == PICK_SIZE) {
+        v.lookSize = wrap(v.lookSize - 1 + by, 3) + 1;
     } else if (row == PICK_SIDE) {
         v.lookSide[k] = make_look(s.settings).sideLeft ? 2 : 1;
     } else if (row == PICK_PATTERN) {

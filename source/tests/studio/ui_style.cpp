@@ -1,6 +1,6 @@
 // ptui-style-check: the interface's one look (specs/ui-redesign.md). Draws every tracker screen and every
 // dialog with a filled song, in 4:3 and 16:9. Portable, no assert.
-// usage: ptui-style-check <demo song> [picture folder] [only screens, "" = all] [theme number, 0 = LINE]
+// usage: ptui-style-check <demo song> [picture folder] [only screens, "" = all] [theme number, 0 = LINE] [size 1-3]
 #include "songcore/project_io.h"
 #include "ui/fx_helper.h"
 #include "ui/key_bar.h"
@@ -303,6 +303,24 @@ void check_line(const std::vector<Canvas::TextMark>& log, const Canvas& canvas, 
                 fault(where + ": '" + a.text + "' touches '" + b.text + "'");
         }
     }
+}
+
+// The bigger sizes: the page's own words are a picture there, so what the view itself writes is checked, and that the
+// cursor came out whole inside the part that shows.
+std::map<std::string, int> no_cursor;   // pages that say no cursor: a list to read, some have none
+std::map<std::string, int> too_wide;    // a cursor wider than the view: its name and its value may not show together
+void check_view(const BigView& view, std::vector<Canvas::TextMark>& log, int size, const std::string& where) {
+    if (size == 1 || view.pane().w <= 0) return;   // drawn at X1: the idle pictures, VISUALIZER
+    const auto px = [size](int v) { return v * (size + 1) / 2; };
+    for (auto& m : log) for (Canvas::Rect* r : {&m.at, &m.clip}) *r = {px(r->x), px(r->y), px(r->w), px(r->h)};
+    const Canvas::Rect at = view.cursor(), in = view.pane();
+    if (at.w <= 0) return void(++no_cursor[where]);
+    if (at.w > in.w) ++too_wide[where];
+    // A cursor larger than the view shows its start, at most the page's margin in.
+    const int wide = at.w > in.w ? in.w - 24 : at.w, high = std::min(at.h, in.h);
+    if ((at.x < in.x - 3 || at.y < in.y - 3 || at.x + wide > in.x + in.w + 3 || at.y + high > in.y + in.h + 3))
+        fault(where + ": the cursor is out of view, at " + std::to_string(at.x) + "," + std::to_string(at.y) + " " + std::to_string(at.w) + "x" + std::to_string(at.h) +
+              " of " + std::to_string(in.x) + "," + std::to_string(in.y) + " " + std::to_string(in.w) + "x" + std::to_string(in.h));
 }
 
 // Nothing old left (specs/themes.md, Tests): the same screen in two palettes that share no colour. A pixel that is the
@@ -856,18 +874,20 @@ int main(int argc, char** argv) {
 
     std::map<std::string, int> cut;   // names and values drawn with ".."
     // The themes: the new look's screens (square and wide, sidebar both sides, every palette).
+    const int size = argc > 5 ? std::atoi(argv[5]) : 1;   // SIZE: 1 X1, 2 X1.5, 3 X2
     const std::vector<int> looks = argc > 4 ? std::vector<int>{std::atoi(argv[4])} : std::vector<int>{0, 1, 2, 3, 4, 5};
     for (const int look : looks)
     for (bool wide : {false, true}) {
         set_design_width(wide);
         const std::string themeName = std::string(look_name(look)) + " ";
         for (int side : {1, 2})
-            for (int pal = 0; pal < palette_count(); ++pal)
+            for (int pal = 0; pal < palette_count(); pal += size > 1 ? std::max(1, palette_count() - 1) : 1)   // the bigger sizes: two palettes, for time
                 for (const Shot& shot : dx_shots()) {
                     if (!wanted(shot.name)) continue;
                     const auto fill = [&](AppState& s, songcore::Project& project, int pal) {
                     s.project = &project;
                     s.settings.look = look;
+                    s.settings.lookSize = size;
                     s.settings.lookPalette[look] = std::max(0, pal);
                     // -1: the check's own palette, whose dark tracks also turn the ink of a cursor block light.
                     static const Argb kOther[LOOK_COLORS] = {0xFFF2E6D0, 0xFFE2D2B4, 0xFF201008, 0xFF4A3020, 0xFF8A7058, 0xFF8A1C3C, 0xFF1C4A1C, 0xFF402080,
@@ -928,7 +948,8 @@ int main(int argc, char** argv) {
                     canvas->log_text(&log);
                     layout.draw(*canvas, s);
                     canvas->log_text(nullptr);
-                    if (pal == 0) {
+                    check_view(layout.big_view(), log, size, look_name(look) + " " + shot.name + (side == 1 ? " left" : " right") + (wide ? " (wide)" : ""));
+                    if (pal == 0 && size == 1) {
                         auto project2 = song;
                         AppState s2;
                         fill(s2, project2, -1);
@@ -944,7 +965,7 @@ int main(int argc, char** argv) {
                         auto behind = std::make_unique<Canvas>();
                         behind->log_text(&under);
                         TrackerLayout().draw(*behind, s);
-                        if (log.size() <= under.size()) fault(shot.name + ": no dialog drawn");
+                        if (size == 1 && log.size() <= under.size()) fault(shot.name + ": no dialog drawn");
                         log.erase(log.begin(), log.begin() + std::ptrdiff_t(std::min(log.size(), under.size())));
                     }
                     if (shot.name == "song-status")   // the two-line message covers the scroll tab under it
@@ -967,6 +988,7 @@ int main(int argc, char** argv) {
             AppState s;
             s.project = &project;
             s.settings.look = look;
+            s.settings.lookSize = size;
             s.settings.lookPalette[look] = pal;
             s.settings.motion = MOTION_OFF;
             s.waveform = wave.data();
@@ -978,6 +1000,7 @@ int main(int argc, char** argv) {
                 layout.draw(*canvas, s);
                 canvas->log_text(nullptr);
                 const int before = failures;
+                check_view(layout.big_view(), log, size, look_name(look) + " studio " + studio::model_name(model) + name + (pal ? " (wide)" : ""));
                 check_line(log, *canvas, look_name(look) + " studio " + studio::model_name(model) + name + (pal ? " (wide)" : ""), make_look(s.settings).pal.empty);
                 if (argc > 2 && failures > before && ++shown <= 6) write_bmp(std::filesystem::path(argv[2]) / ("fault-" + std::to_string(shown) + ".bmp"), *canvas);
                 for (const auto& mark : log) if (mark.text.size() > 2 && mark.text.compare(mark.text.size() - 2, 2, "..") == 0) ++cut[mark.text + " y" + std::to_string(mark.at.y) + (pal ? " wide" : "")];
@@ -994,6 +1017,8 @@ int main(int argc, char** argv) {
             for (size_t tab = 0; tab < sheet.tabs.size(); ++tab, studio_sheet_page(s, 1))
                 for (size_t part = 0; part < std::max<size_t>(1, sheet.parts[tab].size()); ++part, studio_sheet_part(s, 1)) draw(" " + sheet.tabs[tab] + " " + std::to_string(part));
         }
+    for (const auto& [text, times] : no_cursor) std::printf("no cursor  %s\n", text.c_str());
+    for (const auto& [text, times] : too_wide) std::printf("too wide  %s\n", text.c_str());
     for (const auto& [text, times] : cut) std::printf("cut  %s  x%d\n", text.c_str(), times);
     check(sheets > 1000 || only.size() > 1, "every synth's Studio pages were drawn");
     set_design_width(false);

@@ -8,6 +8,7 @@
 
 #include "ui/helpers.h"
 #include "ui/parts_dx.h"
+#include "ui/smooth.h"
 
 namespace pt::ui {
 
@@ -64,6 +65,7 @@ void PocketPen::g(const std::string& s, int x, int y, Argb k, int scale) const {
 }
 
 void PocketPen::rr(int x, int y, int w, int h, int q, Argb k) const {
+    if (smooth::on(c)) return smooth::round(c, x, y, w, h, q, k);
     for (int j = 0; j < h; ++j) {
         const int e = std::max(q - j, q - (h - 1 - j));
         const double z = e > 0 ? q - std::sqrt(std::max(0., double(q * q) - (e - .5) * (e - .5))) : 0;
@@ -78,6 +80,7 @@ void PocketPen::ol(int x, int y, int w, int h, int q, Argb edge, Argb in) const 
 }
 
 void PocketPen::disc(int x, int y, int radius, Argb k) const {
+    if (smooth::on(c)) return smooth::disc(c, x, y, radius + .3, k);
     for (int j = -radius; j <= radius; ++j) {
         const int w = int(std::sqrt(double(radius * radius - j * j)));
         r(x - w, y + j, 2 * w + 1, 1, k);
@@ -90,6 +93,7 @@ void PocketPen::px(int x, int y, double a, Argb k) const {
 }
 
 void PocketPen::track(const std::vector<std::pair<double, double>>& points, double w, Argb k) const {
+    if (smooth::on(c)) return smooth::stroke(c, points, w, k);
     double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
     for (const auto& p : points) x0 = std::min(x0, p.first), y0 = std::min(y0, p.second), x1 = std::max(x1, p.first), y1 = std::max(y1, p.second);
     for (int j = int(y0 - w - 1); j <= int(y1 + w + 1); ++j)
@@ -249,6 +253,7 @@ void PocketTheme::shell(Canvas& c, const DxLook& l, const std::string& title, co
     head_.playing = full && side.playing;
     head_.live = true;
     head_.bottom = tall ? 452 : 408;
+    page_says(c, say(title), -1, side, !full, {full ? 12 : x0 + 12, 68, full ? w - 24 : sw - 8, (tall ? 452 : 408) - 70});
     c.mark_strip({0, 0, 0, 0});   // the screen's top line holds the value, not the scope
     if (full) {
         if (!side.page.empty()) b.lr(side.page, w - 18, 460, b.ink);

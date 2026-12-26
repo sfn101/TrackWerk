@@ -106,7 +106,9 @@ Rect LineTheme::frame_full(Canvas& c, const DxLook& l, const std::string& title,
     if (!side.page.empty()) text(c, l, side.page, tx - l.px(38) - text_width(l, side.page, 12), l.px(25), l.label_ink(), 12);
     if (side.playing)
         for (int j = 0; j < l.px(9); ++j) c.fill_rect(tx - l.px(20) + j, l.px(23) + j / 2, 1, l.px(9) - j / 2 * 2, ground_ink(l.pal));
-    return {x, l.px(54), right - x, l.px(462 - 54)};
+    const Rect r{x, l.px(54), right - x, l.px(462 - 54)};
+    page_says(c, title, titleTrack, side, false, r);
+    return r;
 }
 
 Rect LineTheme::frame(Canvas& c, const DxLook& l, const std::string& title, int titleTrack, const SidebarInfo& side) const {
@@ -114,6 +116,7 @@ Rect LineTheme::frame(Canvas& c, const DxLook& l, const std::string& title, int 
     const int nx = l.sideLeft ? l.px(6) : DESIGN_W - l.px(11) - sw;     // the page letters
     const int tx = l.sideLeft ? nx : nx + l.px(28);                      // tempo and tracks
     Rect r{l.sideLeft ? nx + sw + l.px(13) : l.px(MARGIN), l.px(54), DESIGN_W - sw - l.px(43), l.px(462 - 54)};
+    page_says(c, title, titleTrack, side, true, r);
     // What the title and a short subtitle leave of their line is the top strip's (ui/layout.cpp).
     const int free = title_line(c, l, title, titleTrack, side.subtitle, r.x, r.x + r.w * 13 / 20);
     c.mark_strip({free, l.px(8), r.x + r.w - free, l.px(33)});

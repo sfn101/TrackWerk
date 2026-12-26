@@ -9,6 +9,7 @@
 // (right_bar_x()), the scope strip stretches across, and the space between stays empty.
 
 #include "ui/app_state.h"
+#include "ui/big_view.h"
 #include "ui/canvas.h"
 #include "ui/demo_fx.h"
 #include "ui/helpers.h"
@@ -80,10 +81,15 @@ public:
     // A cursor highlight is gliding to its new cell (apply_glide): keep drawing frames until it lands.
     bool has_motion(uint64_t nowMs) const {
         return glideUntil_ > nowMs || statusUntil_ > nowMs || flashUntil_ > nowMs || railUntil_ > nowMs ||
-               selectorUntil_ > nowMs;
+               selectorUntil_ > nowMs || bigUntil_ > nowMs;
     }
 
+    const BigView& big_view() const { return big_; }
+
 private:
+    void paint(Canvas& c, const AppState& s);   // the page and what stands over it
+    BigView big_;             // SIZE X1.5 and X2
+    uint64_t bigUntil_ = 0;   // a value on its sheet still moves
     demo_fx::ShowPeaks showPeaks_;   // the show view's peak caps
     // The gliding cursor highlight (apply_glide).
     void apply_glide(Canvas& c, const AppState& s);

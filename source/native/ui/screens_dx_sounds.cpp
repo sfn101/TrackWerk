@@ -14,6 +14,7 @@
 #include "ui/song_pointer.h"
 #include "ui/studio.h"
 #include "ui/studio_synth_picker.h"
+#include "ui/smooth.h"
 
 namespace pt::ui {
 
@@ -21,6 +22,7 @@ namespace {
 
 // A five-pointed star: no font has to hold one.
 void star(Canvas& c, int cx, int cy, float size, Argb ink) {
+    if (smooth::on(c)) return smooth::star(c, cx, cy, size, ink);
     constexpr float FIFTH = 1.2566371f, e = .42f;   // e: how deep the notches are
     const float sn = std::sin(FIFTH / 2), cs = std::cos(FIFTH / 2);
     for (int y = -8; y <= 8; ++y)

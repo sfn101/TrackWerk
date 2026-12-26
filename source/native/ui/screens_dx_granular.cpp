@@ -121,7 +121,7 @@ void editor(const StudioPage& v) {
     v.p.section(v.c, l, sample_granular_page_name(s), v.x, l.px(262), v.w - v.p.text_width(l, at, 12) - l.px(12), v.tint);
     v.right_text(at, v.x + v.w, l.px(262), l.label_ink());
     for (int i = 0; i < count; ++i)
-        v.p.control(v.c, l, sample_granular_control_label(s, i), sample_granular_control_value(s, i), v.x, l.px(280 + i * 26), v.w,
+        v.p.control(v.c, l, sample_granular_control_label(s, i), sample_granular_control_value(s, i), v.x, l.px(280 + i * 26), v.c.row_w(v.w),
                     float(std::clamp(sample_granular_control_level(s, i), 0, 255)) / 255.f, s.studioRow == i + 3, v.tint);
 
     using Take = studio::GranularDiskTake::State;

@@ -163,7 +163,7 @@ void draw_help_panel_dx(Canvas& c, const AppState& s, HelpTopic topic) {
     const char* about = entry.line1 + titleLength;
     if (*about == ':') ++about;
 
-    const int w = 592;
+    const int w = std::min(592, c.page_w() - 12);
     struct Line { std::string text; Argb ink; int gap; };
     std::vector<Line> lines;
     int high = 0;
@@ -182,10 +182,14 @@ void draw_help_panel_dx(Canvas& c, const AppState& s, HelpTopic topic) {
     if (const size_t at = lead.find_first_not_of(' '); d.l.kind == ThemeKind::DESKTOP && at != std::string::npos && lead[at] >= 'a' && lead[at] <= 'z') lead[at] -= 32;
     add(lead.c_str(), d.l.pal.label);
     for (const char* text : actions) add(text, d.l.pal.text);
+    // A smaller page shows the start of it; A opens the whole text, which scrolls.
+    while (lines.size() > 1 && 58 + high + 30 > c.page_h() - help_overlay_geometry::FOOT_H) high -= 18 + lines.back().gap, lines.pop_back();
     const Rect r = dx_card(d, w, 58 + high + 30, std::string(entry.line1, titleLength));
+    if (c.hints) c.hints->place = Canvas::Place::TOP;   // clear of the strip under it
     int y = r.y;
     for (const Line& one : lines) { y += one.gap; d.text(one.text, r.x, y, one.ink); y += 18; }
-    d.text("A DETAILS   B/SELECT BACK", r.x, r.y + r.h - 12, d.l.pal.label);
+    const std::string keys = "A DETAILS   B/SELECT BACK";
+    d.text(d.width(keys) > r.w ? "A DETAILS   B BACK" : keys, r.x, r.y + r.h - 12, d.l.pal.label);
 }
 
 void draw_help_strip_dx(Canvas& c, const AppState& s) {
@@ -193,12 +197,14 @@ void draw_help_strip_dx(Canvas& c, const AppState& s) {
     const int h = help_overlay_geometry::FOOT_H, y = DESIGN_H - h;   // the full help stays above it
     const FirstBeat& fb = s.firstBeat;
     const bool going = fb.active && fb.step != FirstBeatStep::DONE;
+    c.begin_layer(false, Canvas::Place::BOTTOM);
     c.reset_clip();
-    if (d.l.kind == ThemeKind::DESKTOP) d.p.box(c, d.l, 0, y, DESIGN_W, h, d.l.pal.panel);
-    else c.fill_rect(0, y, DESIGN_W, h, d.l.pal.panel);
+    if (d.l.kind == ThemeKind::DESKTOP) d.p.box(c, d.l, 0, y, c.page_w(), h, d.l.pal.panel);
+    else c.fill_rect(0, y, c.page_w(), h, d.l.pal.panel);
     const std::string start = !fb.active ? "START LEARN THE BASICS STEP BY STEP" : going ? "START END   L STEP BACK" : "START CLOSE THE CARD";
-    d.text("FIRST BEAT", 24, y + 8, d.l.pal.text);
-    d.text(start, 24 + d.width("FIRST BEAT") + 24, y + 8, d.l.pal.label);
+    const int gap = c.hints ? 10 : 24, x = gap + d.width("FIRST BEAT") + gap;
+    d.text("FIRST BEAT", gap, y + 8, d.l.pal.text);
+    d.text(c.hints ? dx_fit(d, start, c.page_w() - x - 4) : start, x, y + 8, d.l.pal.label);
 }
 
 }  // namespace pt::ui

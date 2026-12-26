@@ -31,6 +31,11 @@ void draw_table_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemePar
     if (l.wide) c.fill_rect(ax, y0, 1, 15 * rowH + h, l.empty_ink());
 
     const int count = std::min(16, static_cast<int>(table.rows.size()));
+    c.say_rows(r.y - l.px(3), y0, rowH, count);
+    c.say_column(r.x - l.px(3), l.px(21), "", true);
+    c.say_column(tx - l.px(4), l.px(40), "", true);
+    c.say_column(vx - l.px(4), l.px(40), "", true);
+    for (int f = 0; f < LANES; ++f) c.say_column(f0 + f * pitch, l.px(76), "FX" + std::to_string(f + 1));
     songcore::TableRow played[16];
     for (int i = 0; i < count; ++i) played[i] = songcore::as_played(table.rows[static_cast<size_t>(i)]);
     const auto ramps = table_automation::find_table_ramp_cells(played, count);

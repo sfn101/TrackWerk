@@ -10,6 +10,7 @@
 
 #include <string>
 
+#include "songcore/model.h"
 #include "ui/canvas.h"
 #include "ui/palettes_dx.h"
 
@@ -86,6 +87,20 @@ struct SidebarInfo {
     std::string subtitle;          // small, after the title: SONG's song name, the Studio's synth
     std::string hints;             // the keys of this page, for a theme with own_parts()
 };
+
+// What a page's frame says to the bigger sizes (ui/big_view.h): its title and the part of it that scrolls.
+inline void page_says(Canvas& c, const std::string& title, int track, const SidebarInfo& side, bool rail, const Canvas::Rect& body) {
+    if (!c.hints) return;
+    Canvas::PageHints& h = *c.hints;
+    h.title = title, h.track = track, h.subtitle = side.subtitle, h.page = side.page, h.hints = side.hints;
+    h.tempo = side.tempo, h.playing = side.playing, h.side = rail, h.body = body;
+}
+// SONG's window of 16 rows: more of the song above and below it.
+inline void song_says(Canvas& c, int first, int total) {
+    if (!c.hints) return;
+    if (first > 0) c.hints->tab('^', songcore::hex2(first - 1));
+    if (first + 16 < total) c.hints->tab('v', songcore::hex2(first + 16));
+}
 
 // How a cell is drawn.
 // SOFT: a value that repeats the row above, or one shown for reading only. HOLLOW: a chain or phrase with nothing in it yet.

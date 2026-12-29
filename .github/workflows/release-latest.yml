@@ -1,0 +1,339 @@
+name: Automatic builds (latest-build)
+
+# specs/auto-release.md: build every platform; only when all of it and the checks pass, replace the
+# files of the rolling pre-release "latest-build". A run from any branch but main publishes nothing.
+on:
+  push:
+    branches: [main, dx/release]   # TEMPORARY dx/release: removed before the merge
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push cancels an older run's builds (per job), never a publish that is under way.
+jobs:
+  checks:
+    uses: ./.github/workflows/build.yml
+    concurrency: { group: "latest-checks-${{ github.ref }}", cancel-in-progress: true }
+
+  sounds:
+    name: MELLOTRON and D500 sound files
+    runs-on: ubuntu-24.04
+    concurrency: { group: "latest-sounds-${{ github.ref }}", cancel-in-progress: true }
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Make them from the pinned source commits
+        run: |
+          mkdir -p "$RUNNER_TEMP/sounds"
+          make() {   # synth folder, upstream repository, script, output
+            d=source/native/studio/synths/$1
+            sha=$(cat "$d/upstream/COMMIT")
+            git init -q "$RUNNER_TEMP/$1"
+            git -C "$RUNNER_TEMP/$1" fetch -q --depth 1 "https://github.com/$2" "$sha"
+            git -C "$RUNNER_TEMP/$1" checkout -q FETCH_HEAD
+            python3 "$d/$3" "$RUNNER_TEMP/$1" -o "$RUNNER_TEMP/sounds/$4"
+          }
+          make mellotron Michi71/PicoVintageSynthCollection make-tapes.py mellotron-tapes.bin
+          make d500 Michi71/Donald_D500 make-data.py d500-data.bin
+          ls -l "$RUNNER_TEMP/sounds"
+      - uses: actions/upload-artifact@v7.0.2
+        with: { name: sounds, path: "${{ runner.temp }}/sounds/*.bin", if-no-files-found: error }
+
+  windows:
+    needs: sounds
+    runs-on: windows-2022
+    concurrency: { group: "latest-windows-${{ github.ref }}", cancel-in-progress: true }
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
+        with: { name: sounds, path: source/content }
+      - name: Build tools and SOURCE helpers
+        working-directory: source
+        run: |
+          C:\msys64\usr\bin\pacman.exe -S --needed --noconfirm mingw-w64-ucrt-x86_64-gcc make diffutils
+          if ($LASTEXITCODE) { throw "pacman failed" }
+          powershell -ExecutionPolicy Bypass -File shell/windows/fetch-helpers.ps1
+          if ($LASTEXITCODE) { throw "fetch-helpers failed" }
+      - name: Build
+        working-directory: source
+        run: |
+          cmake -S shell -B shell/build -G "Visual Studio 17 2022" -A x64 -DCMAKE_DISABLE_FIND_PACKAGE_SDL2=ON
+          if ($LASTEXITCODE) { throw "configure failed" }
+          cmake --build shell/build --config Release --target pockettracker-sdl --parallel 3
+          if ($LASTEXITCODE) { throw "build failed" }
+      - name: Package
+        working-directory: source
+        run: powershell -ExecutionPolicy Bypass -File shell/build-windows.ps1
+      - name: The packaged exe starts and shows the version
+        working-directory: source
+        run: |
+          $zip = Get-ChildItem build/windows/*-windows-x64.zip | Select-Object -First 1
+          $version = [regex]::Match((Get-Content app/build.gradle.kts -Raw), 'versionName\s*=\s*"([0-9.]+)"').Groups[1].Value
+          Expand-Archive $zip.FullName "$env:RUNNER_TEMP\start"
+          $exe = Get-ChildItem "$env:RUNNER_TEMP\start" -Recurse -Filter TrackWerk.exe | Select-Object -First 1
+          $env:POCKETTRACKER_HOME = "$env:RUNNER_TEMP\home"
+          $env:SDL_AUDIODRIVER = "dummy"
+          $p = Start-Process $exe.FullName -PassThru -WorkingDirectory $exe.DirectoryName
+          Start-Sleep 10
+          $p.Refresh()
+          if ($p.HasExited) { throw "TrackWerk.exe exited" }
+          $window = $p.MainWindowHandle
+          Stop-Process -Id $p.Id
+          if ($window -eq 0) { throw "no window" }
+          $log = Get-ChildItem "$env:RUNNER_TEMP\home" -Recurse -Filter trackwerk-log.txt | Select-Object -First 1
+          if (-not (Select-String -Path $log.FullName -SimpleMatch $version -Quiet)) { Get-Content $log.FullName; throw "the log does not show $version" }
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item $zip.FullName dist/TrackWerk-windows-x64.zip
+      - uses: actions/upload-artifact@v7.0.2
+        with: { name: pkg-windows, path: source/dist/*, if-no-files-found: error }
+
+  android:
+    needs: sounds
+    runs-on: ubuntu-24.04
+    concurrency: { group: "latest-android-${{ github.ref }}", cancel-in-progress: true }
+    outputs:
+      signing: ${{ steps.key.outputs.signing }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
+        with: { name: sounds, path: source/content }
+      - uses: actions/setup-java@v6.2.0
+        with: { distribution: temurin, java-version: '21' }
+      - uses: android-actions/setup-android@v4.0.4
+        with: { packages: platform-tools }
+      - run: sdkmanager "platforms;android-36" "ndk;28.2.13676358" "cmake;3.22.1"
+      - name: Signing key (the repository's secrets, else one made for this run only)
+        id: key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          umask 077
+          store="$RUNNER_TEMP/release.jks"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$store"
+            echo "signing=secret" >> "$GITHUB_OUTPUT"
+          else
+            KEYSTORE_PASSWORD=$(openssl rand -hex 24); KEY_PASSWORD=$KEYSTORE_PASSWORD; KEY_ALIAS=throwaway
+            export KEYSTORE_PASSWORD
+            keytool -genkeypair -keystore "$store" -storetype PKCS12 -alias "$KEY_ALIAS" -keyalg RSA -keysize 3072 \
+              -validity 10000 -dname "CN=TrackWerk DX automatic build" \
+              -storepass:env KEYSTORE_PASSWORD -keypass:env KEYSTORE_PASSWORD
+            echo "signing=throwaway" >> "$GITHUB_OUTPUT"
+          fi
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$store" "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > source/keystore.properties
+      - name: Build and check the APK
+        working-directory: source
+        run: |
+          ./gradlew :app:assembleRelease --no-daemon --max-workers=3
+          python3 tools/release/check_apk.py app/build/outputs/apk/release/app-release.apk
+          mkdir dist && cp app/build/outputs/apk/release/app-release.apk dist/TrackWerk-android.apk
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks" source/keystore.properties
+      - uses: actions/upload-artifact@v7.0.2
+        with: { name: pkg-android, path: source/dist/*, if-no-files-found: error }
+
+  linux:
+    needs: sounds
+    runs-on: ubuntu-22.04
+    concurrency: { group: "latest-linux-${{ github.ref }}", cancel-in-progress: true }
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
+        with: { name: sounds, path: source/content }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq cmake g++ libsdl2-dev libcurl4-openssl-dev file xvfb xauth
+      - name: Build and package
+        working-directory: source
+        run: bash shell/build-linux.sh
+      - name: The packaged program starts
+        working-directory: source
+        run: |
+          version=$(sed -n 's/.*versionName *= *"\([0-9.]*\)".*/\1/p' app/build.gradle.kts)
+          mkdir -p "$RUNNER_TEMP/start" dist
+          tar -xzf build/linux/TrackWerk-*-linux-x64.tar.gz -C "$RUNNER_TEMP/start"
+          exe=$(find "$RUNNER_TEMP/start" -name TrackWerk -type f -perm -u+x | head -1)
+          grep -qaF "$version" "$exe"
+          rc=0
+          POCKETTRACKER_HOME="$RUNNER_TEMP/home" SDL_AUDIODRIVER=dummy timeout 15 xvfb-run -a "$exe" > start.log 2>&1 || rc=$?
+          [ "$rc" = 124 ] || { tail -20 start.log; echo "FAIL: exit $rc"; exit 1; }
+          cp build/linux/TrackWerk-*-linux-x64.tar.gz dist/TrackWerk-linux-x64.tar.gz
+      - uses: actions/upload-artifact@v7.0.2
+        with: { name: pkg-linux, path: source/dist/*, if-no-files-found: error }
+
+  deb:
+    needs: sounds
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    container: debian:13-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
+    concurrency: { group: "latest-deb-${{ matrix.arch }}-${{ github.ref }}", cancel-in-progress: true }
+    steps:
+      - name: Build tools
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq git ca-certificates cmake g++ make libsdl2-dev libcurl4-openssl-dev python3 ffmpeg xvfb xauth >/dev/null
+      - uses: actions/checkout@v7.0.1
+        with: { fetch-depth: 0 }
+      - uses: actions/download-artifact@v8.0.2
+        with: { name: sounds, path: source/content }
+      - name: Build, package, install, start
+        shell: bash
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          cmake -S source/shell -B build/desktop -DCMAKE_BUILD_TYPE=Release -DPT_HANDHELD=OFF
+          cmake --build build/desktop --target pockettracker-sdl -j"$(nproc)"
+          version=$(sed -n 's/.*versionName *= *"\([0-9.]*\)".*/\1/p' source/app/build.gradle.kts)
+          here=release-tools/1.2/linux
+          mkdir -p "$here/binaries/$ARCH" dist
+          strip -o "$here/binaries/$ARCH/trackwerk.bin" build/desktop/pockettracker-sdl
+          grep -qaF "$version" "$here/binaries/$ARCH/trackwerk.bin"
+          python3 - <<'EOF'
+          import hashlib, json, os, subprocess
+          arch = os.environ["ARCH"]
+          git = lambda *a: subprocess.check_output(["git", *a], text=True).strip()
+          here = "release-tools/1.2/linux"
+          json.dump({"arch": arch, "target": "debian-13", "PT_HANDHELD": False, "linkSDK": "debian:13 system libraries",
+                     "sha256": hashlib.sha256(open(f"{here}/binaries/{arch}/trackwerk.bin", "rb").read()).hexdigest(),
+                     "sourceCommit": git("rev-parse", "HEAD"), "sourceTree": git("rev-parse", "HEAD^{tree}")},
+                    open(f"{here}/BUILD-{arch}.json", "w"))
+          EOF
+          TW_VERSION="$version+$(git rev-list --count HEAD).g$(git rev-parse --short=8 HEAD)" \
+            SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) python3 "$here/make-deb.py" "$ARCH"
+          cp "$here"/packages/*.deb "dist/TrackWerk-linux-$ARCH.deb"
+          apt-get install -y -qq "./dist/TrackWerk-linux-$ARCH.deb" >/dev/null
+          rc=0
+          HOME="$(mktemp -d)" SDL_AUDIODRIVER=dummy timeout 20 xvfb-run -a trackwerk > start.log 2>&1 || rc=$?
+          [ "$rc" = 124 ] || { tail -20 start.log; echo "FAIL: exit $rc"; exit 1; }
+      - uses: actions/upload-artifact@v7.0.2
+        with: { name: "pkg-deb-${{ matrix.arch }}", path: dist/*, if-no-files-found: error }
+
+  portmaster:
+    needs: sounds
+    runs-on: ubuntu-24.04
+    concurrency: { group: "latest-portmaster-${{ github.ref }}", cancel-in-progress: true }
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
+        with: { name: sounds, path: source/content }
+      - name: Build in the PortMaster image
+        working-directory: source
+        run: |
+          docker build -q -t pockettracker-build -f shell/Dockerfile.portmaster shell/
+          docker run --rm -v "$PWD:/src" pockettracker-build bash /src/shell/build-portmaster.sh
+          mkdir dist && cp build/portmaster/pockettracker.zip dist/TrackWerk-portmaster.zip
+      - uses: actions/upload-artifact@v7.0.2
+        with: { name: pkg-portmaster, path: source/dist/*, if-no-files-found: error }
+
+  handhelds:
+    name: Brick, H700, R36S, R36 Ultra
+    needs: [portmaster, deb]
+    runs-on: ubuntu-24.04
+    concurrency: { group: "latest-handhelds-${{ github.ref }}", cancel-in-progress: true }
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
+        with: { name: pkg-portmaster, path: in }
+      - uses: actions/download-artifact@v8.0.2
+        with: { name: pkg-deb-arm64, path: in }
+      - run: python3 source/tools/release/handheld_packages.py in/TrackWerk-portmaster.zip in/TrackWerk-linux-arm64.deb dist
+      - uses: actions/upload-artifact@v7.0.2
+        with: { name: pkg-handhelds, path: dist/*, if-no-files-found: error }
+
+  miyoo:
+    needs: sounds
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [mini, plus]
+    runs-on: ubuntu-22.04
+    concurrency: { group: "latest-miyoo-${{ matrix.profile }}-${{ github.ref }}", cancel-in-progress: true }
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
+        with: { name: sounds, path: source/content }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-user-static ninja-build zip unzip g++ cmake file
+      - name: Build and package
+        working-directory: source
+        env:
+          MIYOO_PROFILE: ${{ matrix.profile }}
+        run: |
+          bash shell/build-miyoo.sh
+          mkdir dist && cp build/miyoo/pockettracker-miyoo.zip "dist/TrackWerk-miyoo-$MIYOO_PROFILE.zip"
+      - uses: actions/upload-artifact@v7.0.2
+        with: { name: "pkg-miyoo-${{ matrix.profile }}", path: source/dist/*, if-no-files-found: error }
+
+  packages:
+    name: No ROM, no key, sound files present
+    needs: [sounds, windows, android, linux, deb, portmaster, handhelds, miyoo]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
+        with: { name: sounds, path: source/content }
+      - uses: actions/download-artifact@v8.0.2
+        with: { pattern: pkg-*, path: dist, merge-multiple: true }
+      - run: python3 source/tools/release/check_packages.py --self-test
+      - run: python3 source/tools/release/check_packages.py dist source/content
+
+  publish:
+    needs: [checks, packages, android]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency: { group: latest-build-publish, cancel-in-progress: false }
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
+        with: { pattern: pkg-*, path: dist, merge-multiple: true }
+      - name: Replace the files of latest-build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNING: ${{ needs.android.outputs.signing }}
+        run: |
+          version=$(sed -n 's/.*versionName *= *"\([0-9.]*\)".*/\1/p' source/app/build.gradle.kts)
+          short=${GITHUB_SHA:0:8}
+          (cd dist && for f in TrackWerk-*; do mv "$f" "TrackWerk-$version-$short-${f#TrackWerk-}"; done
+           sha256sum TrackWerk-* > SHA256SUMS.txt)
+          {
+            echo "Automatic build of $version, commit $short, $(date -u +%Y-%m-%d). **Not hand-tested.** Tested versions are the releases tagged \`v…\`."
+            echo
+            echo "| Your device | Take the file ending in |"
+            echo "|---|---|"
+            echo "| Windows PC | \`windows-x64.zip\` |"
+            echo "| Android | \`android.apk\` |"
+            echo "| Linux PC | \`linux-x64.tar.gz\`, or \`linux-amd64.deb\` (Debian 13) |"
+            echo "| Linux ARM64 computer | \`linux-arm64.deb\` (Debian 13) |"
+            echo "| PortMaster handhelds, RGB20S | \`portmaster.zip\` |"
+            echo "| TrimUI Brick | \`brick.zip\` |"
+            echo "| Anbernic H700 | \`h700.zip\` |"
+            echo "| R36S | \`r36s.zip\` |"
+            echo "| R36 Ultra | \`r36ultra.zip\` |"
+            echo "| Miyoo Mini | \`miyoo-mini.zip\` |"
+            echo "| Miyoo Mini Plus | \`miyoo-plus.zip\` |"
+            echo
+            echo "Songs are \`.twx\` files; older \`.ptp\` songs don't open."
+            [ "$SIGNING" = secret ] || echo "Android: this APK is signed with a key made for this build only. Uninstall the previous TrackWerk first (copy your songs away before you do)."
+            echo "Source of exactly this build: https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"
+          } > notes.md
+          title="TrackWerk DX, latest build"
+          if gh release view latest-build -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/latest-build" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+          else
+            gh release create latest-build -R "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" --title "$title" --notes-file notes.md
+          fi
+          # new files first, old ones removed afterwards: a failed upload leaves the previous downloads there
+          gh release upload latest-build dist/* -R "$GITHUB_REPOSITORY" --clobber
+          gh release view latest-build -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | while read -r a; do
+            [ -e "dist/$a" ] || gh release delete-asset latest-build "$a" -y -R "$GITHUB_REPOSITORY"
+          done
+          gh release edit latest-build -R "$GITHUB_REPOSITORY" --prerelease --title "$title" --notes-file notes.md

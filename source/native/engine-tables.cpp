@@ -523,8 +523,8 @@ bool AudioEngine::processTableRow(V& voice, const TableRow (&rows)[16], const Ta
                 break;
 
             default:
-                if (songcore::is_synth_cmd(fxType)) {
-                    synthTableCommand(voice, fxType - songcore::SYNTH_CMD_FIRST, fxValue,
+                if (songcore::is_engine_cmd(fxType)) {
+                    synthTableCommand(voice, songcore::engine_cmd_index(fxType), fxValue,
                                       globalFrameCounter.load(std::memory_order_relaxed) + atFrame);
                     break;
                 }
@@ -634,11 +634,11 @@ void AudioEngine::applyTableCarry(V& voice, const TableCarry& carry, float sampl
     voice.retune();
     voice.modSourceValues[MOD_SRC_TABLE_VOL]   = carry.volume;
     for (int i = 0; i < carry.fxCount; ++i) {
-        if (songcore::is_synth_cmd(carry.fxType[i])) {
+        if (songcore::is_engine_cmd(carry.fxType[i])) {
             int64_t onset;
             if constexpr (std::is_same_v<V, Voice>) onset = voiceMoves[&voice - voices].onset;
             else onset = rackMoves[std::clamp(voice._trackId, 0, LANE_VOICES - 1)].onset;
-            synthTableCommand(voice, carry.fxType[i] - songcore::SYNTH_CMD_FIRST, carry.fxValue[i], onset);
+            synthTableCommand(voice, songcore::engine_cmd_index(carry.fxType[i]), carry.fxValue[i], onset);
         }
         applyTableWrite(voice, carry.fxType[i], carry.fxValue[i], sampleRate);
     }
@@ -833,6 +833,11 @@ void AudioEngine::publishVoiceView() {
         r.moved = rackMoves[t].on;
         for (int c = 0; r.moved && c < fxrack::kSlots; ++c)
             r.moves[(size_t)c] = (uint8_t)std::clamp(rackMoveByte(rackMoves[t], c, globalFrameCounter.load(std::memory_order_relaxed)), 0, 255);
+        TrackRackState& k = v.trackRacks[t];
+        k.moved = trackRackMoves[t].on;
+        for (int c = 0; k.moved && c < 2 * fxrack::kTrackSlots; ++c)
+            k.moves[(size_t)c] = (uint8_t)std::clamp(trackRackByte(t, c, globalFrameCounter.load(std::memory_order_relaxed)), 0, 255);
+        for (int c = 0; c < fxrack::kTrackSlots; ++c) k.reduction[(size_t)c] = trackInserts[t].active ? insertLanes[t].reduction(c) : 0.0f;
     }
     for (int t = 0; t < SF_VOICE_COUNT; t++) {
         const SoundfontVoice& src = sfVoices[t];

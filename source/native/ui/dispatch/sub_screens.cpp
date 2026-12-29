@@ -27,6 +27,7 @@ bool InputDispatcher::defer_a_to_release() const {
     // send editor's own INP EQ and TIME.
     if (const auto* layer = top_layer()) {
         return layer->handle == &InputDispatcher::sample_slice_review_layer ||
+               layer->handle == &InputDispatcher::track_rack_layer ||
                (send_editor_on_top() && self.effects_release_action(s_.sendEditor.cursorRow, /*peek=*/true));
     }
 
@@ -154,6 +155,10 @@ bool InputDispatcher::open_sub_screen_at_cursor(bool peek) {
                     return true;
                 case MixerCell::DLY_WET:
                     if (!peek) open_send_editor(EffectsSection::DELAY);
+                    return true;
+                case MixerCell::TRACK_SLOT:
+                    if (s_.settings.look == LOOK_OLD) break;   // the box is drawn in the new looks only
+                    if (!peek) open_track_rack(s_.mixerCursorColumn, s_.mixerMasterRow - MIXER_SLOT_ROW);
                     return true;
                 case MixerCell::TRACK_VOL:
                 case MixerCell::MASTER_VOL:

@@ -1855,12 +1855,41 @@ The master column also has stereo send peak meters showing REV and DEL bus level
 > [!TIP]
 > Every fader starts at `FF`, which is full level — a fader can only turn a track down, never boost it. Balance by pulling the louder tracks down rather than looking for more on the quiet ones.
 
+### Track rack
+
+Under each fader are two effect slots, for everything the track plays: they come after its instruments (and their own
+racks) and before its fader and its reverb and delay sends. `--` is an empty slot, a dim name one that is switched off.
+Slot 1 plays into slot 2. The slots are in the new looks; in the earlier look they still sound but can't be edited.
+
+| Input on a slot | Action |
+|---|---|
+| A + LEFT/RIGHT | Pick the effect: the ten of the instrument rack, and COMP |
+| A + B | Empty the slot |
+| R + B | Switch the slot on or off (on a fader R + B mutes) |
+| A | Open **TRACK RACK**: every setting of the slot |
+
+In TRACK RACK, UP/DOWN picks a row, LEFT/RIGHT the slot, A + arrows change the value, A + B gives the effect's own value
+and B closes it. A on EFFECT switches the slot on or off.
+
+**COMP** is a compressor for the whole track. THRESH is the level it starts at, RATIO how hard it works (1:1 to 20:1,
+then LIMIT), ATTACK and RELEASE how fast it turns down and comes back, MAKEUP the level given back. The bar at the side
+shows how far the track is turned down while the song plays (the full bar is 24 dB).
+
+SOURCE is what COMP listens to: SELF, or another track (`T1`-`T8`). With another track, this one dips whenever that one
+plays. The other track is heard before its own track rack, fader and mute, so a muted kick still ducks.
+
+**DUCK** sets this up in one go. A on the row asks for the track and a style, A again fills in the COMP rows: PUMP comes
+back over one beat at the song's tempo, SOFT is gentler, GATE is hard and short. Every row can still be changed.
+
+Phrase commands `TK1`-`TK4` move the slots while the song plays. The racks are saved in the song and are in every
+export, stems included. A stem of a ducked track is ducked too.
+
 ### Controls
 
 | Input | Action |
 |---|---|
 | D-pad LEFT/RIGHT | Select track / column |
-| D-pad UP/DOWN | Move between rows (track faders, REV/DEL, MIX/EQ/OTT/LIM) |
+| D-pad UP/DOWN | Move between rows (track faders, the two effect slots, REV/DEL, MIX/EQ/OTT/LIM) |
 | A + LEFT/RIGHT | Increase / decrease value by 1 |
 | A + UP/DOWN | Increase / decrease value by 16 |
 | A (on the master EQ cell) | Open EQ EDITOR. A + LEFT/RIGHT picks the EQ slot. |
@@ -2982,9 +3011,16 @@ Move the main knob of the effect in slot 1 to 4 of the instrument's rack (see **
 and SoundFonts. The value belongs to the track: it stays until the next `RK`, another instrument on the track, or Stop.
 On an empty slot they do nothing.
 
+### TK1, TK2, TK3, TK4 `XX` — Track Rack
+
+`TK1` and `TK2` move the chosen knob of slot 1 and slot 2 of the track's own rack (see **Track rack** under MIXER), from
+`00` to `FF`. It is the effect's main knob unless you pick another on the `TK1 moves` row. `TK3` and `TK4` move the MIX
+of slot 1 and slot 2. They act on the track they play on, from a phrase or a table, and the value stays until the next
+`TK` or Stop. On an empty slot they do nothing.
+
 ### SLE `XX` — Synth Glide
 
-Makes the synth and rack commands on this row, and on the rows after it, glide to their value over `XX` ticks (`0C` is one
+Makes the synth and rack commands (`RK` and `TK`) on this row, and on the rows after it, glide to their value over `XX` ticks (`0C` is one
 step) instead of jumping. `SLE 00` goes back to jumping. Stop clears it.
 
 ### Moving a synth from a phrase

@@ -8,6 +8,7 @@
 #include "studio/synth_controls.h"
 #include "ui/app_state.h"
 #include "ui/perform.h"
+#include "ui/song_pointer.h"
 
 namespace pt::ui {
 
@@ -24,6 +25,11 @@ int knob_of(int model, int fx) {
     const int k = fx - songcore::FX_P01;
     return model >= 0 && k >= 0 && fx <= songcore::FX_P16 && k < studio::synth_control_count(model) ? k : -1;
 }
+// TK1, TK2: slot 1, 2 of the track's rack and its knob; TK3, TK4: the same slots' MIX.
+const fxrack::SlotSettings& track_slot(const SynthTarget& t, int fx) { return t.trackRack[static_cast<size_t>((fx - songcore::FX_TK1) % fxrack::kTrackSlots)]; }
+int track_knob(const fxrack::SlotSettings& slot, int fx) {
+    return fx - songcore::FX_TK1 >= fxrack::kTrackSlots ? -1 : slot.pick ? slot.pick - 1 : fxrack::main_knob(slot.effect);
+}
 }  // namespace
 
 SynthTarget synth_target(const AppState& s) {
@@ -32,6 +38,10 @@ SynthTarget synth_target(const AppState& s) {
     const songcore::Project& p = *s.project;
     int instrument = -1;
     if (s.currentScreen == ScreenType::PHRASE) {
+        if (const int track = pointer_track(s); track >= 0 && track < static_cast<int>(p.tracks.size())) {
+            out.onTrack = true;
+            out.trackRack = p.tracks[static_cast<size_t>(track)].rack;
+        }
         // The row's note, or the last one above it; a phrase without one takes the instrument in hand.
         const auto& steps = p.phrases[static_cast<size_t>(s.currentPhrase)].steps;
         for (int row = std::min(s.cursorRow, static_cast<int>(steps.size()) - 1); row >= 0 && instrument < 0; --row)
@@ -65,6 +75,13 @@ bool synth_command_slow(int model, int fx) {
 }
 
 std::string synth_command_name(const SynthTarget& t, int fx) {
+    if (songcore::is_track_cmd(fx)) {
+        if (!t.onTrack) return "";
+        const fxrack::SlotSettings& slot = track_slot(t, fx);
+        if (slot.effect == fxrack::NONE) return "EMPTY";
+        const int k = track_knob(slot, fx);
+        return std::string(fxrack::effect_name(slot.effect)) + " " + (k < 0 ? "MIX" : fxrack::knob_name(slot.effect, slot.mode, k));
+    }
     if (!songcore::is_rack_cmd(fx)) return synth_command_name(t.model, fx);
     if (t.model == SynthTarget::kUnknown) return "";
     const fxrack::SlotSettings& slot = t.rack[static_cast<size_t>(fx - songcore::FX_RK1)];
@@ -88,6 +105,10 @@ int synth_command_choices(int model, int fx) {
 
 std::string synth_command_value(const SynthTarget& t, int fx, int byte) {
     byte = std::clamp(byte, 0, 255);
+    if (songcore::is_track_cmd(fx)) {
+        const fxrack::SlotSettings& slot = track_slot(t, fx);
+        if (const int knob = track_knob(slot, fx); knob >= 0) return fxrack::knob_text(slot.effect, slot.mode, knob, byte);
+    }
     if (songcore::is_rack_cmd(fx)) {
         const fxrack::SlotSettings& slot = t.rack[static_cast<size_t>(fx - songcore::FX_RK1)];
         if (const int knob = fxrack::main_knob(slot.effect); knob >= 0) return fxrack::knob_text(slot.effect, slot.mode, knob, byte);

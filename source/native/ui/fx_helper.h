@@ -83,6 +83,8 @@ inline constexpr int FX_SYNTH_CODES[] = {
 
 // The instrument's effects rack, for samples too; SLE is here as well, since only a synth's row has the group above.
 inline constexpr int FX_RACK_CODES[] = {songcore::FX_RK1, 0x86, 0x87, songcore::FX_RK4, songcore::FX_SLE};
+// The track's own rack (MIXER), whatever the row plays.
+inline constexpr int FX_TRACK_RACK_CODES[] = {songcore::FX_TK1, 0xC5, 0xC6, songcore::FX_TK4, songcore::FX_SLE};
 
 struct FxGroupDef {
     const char* title;
@@ -98,6 +100,7 @@ inline constexpr FxGroupDef FX_GROUP_DEFS[] = {
     {"NOTE + MODS", FX_NOTE_CODES,      static_cast<int>(sizeof(FX_NOTE_CODES) / sizeof(int))},
     {"SYNTH",      FX_SYNTH_CODES,      static_cast<int>(sizeof(FX_SYNTH_CODES) / sizeof(int)), FX_SYNTH_COLS},
     {"RACK",       FX_RACK_CODES,       static_cast<int>(sizeof(FX_RACK_CODES) / sizeof(int)), FX_SYNTH_COLS},
+    {"TRACK RACK", FX_TRACK_RACK_CODES, static_cast<int>(sizeof(FX_TRACK_RACK_CODES) / sizeof(int)), FX_SYNTH_COLS},
     {"GLOBAL",     FX_GLOBAL_CODES,     static_cast<int>(sizeof(FX_GLOBAL_CODES) / sizeof(int))},
     {"MIDI",       FX_MIDI_CODES,       static_cast<int>(sizeof(FX_MIDI_CODES) / sizeof(int))},
 };
@@ -230,7 +233,8 @@ inline FxLayout fx_layout_for(int visible_effect_count, bool phrase_granular = f
 // ⚠️ `cellCode`, the command already in the cell, stays reachable either way.
 inline void fx_name_synth(FxLayout& layout, const SynthTarget& synth, int cellCode) {
     for (FxGroup& g : layout.groups)
-        if (std::find(g.codes.begin(), g.codes.end(), songcore::FX_RK1) != g.codes.end())
+        if (std::find(g.codes.begin(), g.codes.end(), songcore::FX_RK1) != g.codes.end() ||
+            std::find(g.codes.begin(), g.codes.end(), songcore::FX_TK1) != g.codes.end())
             for (int code : g.codes) g.names.push_back(synth_command_name(synth, code));
     for (size_t gi = 0; gi < layout.groups.size(); ++gi) {
         FxGroup& g = layout.groups[gi];
@@ -471,6 +475,10 @@ inline const std::vector<std::vector<std::string>>& effect_descriptions() {
         /* RK2 */ {"RK2: Rack slot 2 main knob", "xx=00-FF, held till the next", "RK2, a new instrument or stop", "SLE makes it glide"},
         /* RK3 */ {"RK3: Rack slot 3 main knob", "xx=00-FF, held till the next", "RK3, a new instrument or stop", "SLE makes it glide"},
         /* RK4 */ {"RK4: Rack slot 4 main knob", "xx=00-FF, held till the next", "RK4, a new instrument or stop", "SLE makes it glide"},
+        /* TK1 */ {"TK1: Track rack slot 1 knob", "xx=00-FF, held till the next", "TK1 or stop", "SLE makes it glide"},
+        /* TK2 */ {"TK2: Track rack slot 2 knob", "xx=00-FF, held till the next", "TK2 or stop", "SLE makes it glide"},
+        /* TK3 */ {"TK3: Track rack slot 1 MIX", "xx=00-FF, held till the next", "TK3 or stop", "SLE makes it glide"},
+        /* TK4 */ {"TK4: Track rack slot 2 MIX", "xx=00-FF, held till the next", "TK4 or stop", "SLE makes it glide"},
         /* 83 LPO */ {"LPO: Loop window slide", "moves the whole loop, both ends", "10=one loop 01=a 16th", "F0=back a loop  adds up"},
         /* 84 MPG */ {"MPG: MIDI program change", "xx=program (00-7F)", "external instruments only"},
         /* 85 MPB */ {"MPB: MIDI pitch bend", "00=down 80=centre FF=up", "how far: the instrument BEND", "external only, holds till stop"},
@@ -534,8 +542,8 @@ inline std::string fx_value_words(int code, int value) {
 
 // The list's heading: what the cell's own value does, while the cursor is on its command.
 inline std::string fx_helper_title(const FxHelperState& s) {
-    if (songcore::is_synth_cmd(s.cellCode) && s.cellCode != songcore::FX_SLE && s.selected_effect_code() == s.cellCode) {
-        const bool rack = songcore::is_rack_cmd(s.cellCode);
+    if (songcore::is_engine_cmd(s.cellCode) && s.cellCode != songcore::FX_SLE && s.selected_effect_code() == s.cellCode) {
+        const bool rack = songcore::is_rack_cmd(s.cellCode) || songcore::is_track_cmd(s.cellCode);
         const std::string code = songcore::effect_name(s.cellCode), name = synth_command_name(s.synth, s.cellCode);
         if (rack && name == "EMPTY") return code + ": EMPTY SLOT";
         if (!rack && s.synth.model == SynthTarget::kNotSynth) return code + ": NOT A SYNTH";
@@ -560,6 +568,11 @@ inline std::vector<std::string> fx_description_lines(const FxHelperState& s) {
             return descriptions;
         }();
         return lines[static_cast<std::size_t>(code - studio::granular::step::kFirstFx)];
+    }
+    if (songcore::is_track_cmd(code) && s.synth.onTrack) {
+        std::vector<std::string> out = effect_descriptions()[static_cast<size_t>(songcore::effect_type_index(code))];
+        out[0] = std::string(songcore::effect_name(code)) + " " + synth_command_name(s.synth, code);
+        return out;
     }
     if (songcore::is_synth_cmd(code) && s.synth.model != SynthTarget::kUnknown) {
         std::vector<std::string> out = effect_descriptions()[static_cast<size_t>(songcore::effect_type_index(code))];

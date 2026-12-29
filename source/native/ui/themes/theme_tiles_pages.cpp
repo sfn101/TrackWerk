@@ -354,9 +354,9 @@ void mixer(Canvas& c, const DxLook& l, const AppState& s) {
     const Page p(c, l, s, 4, "Mixer", project.name);
     const Tiles& k = p.k;
     const MixerCell cur = mixer_cell_at(s.mixerMasterRow, s.mixerCursorColumn);
-    const int X = p.X, R = p.R, tint = s.mixerCursorColumn < TRACKS && s.mixerMasterRow == 0 ? s.mixerCursorColumn : std::max(0, pointer_track(s));
+    const int X = p.X, R = p.R, tint = mixer_cursor_track(s.mixerMasterRow, s.mixerCursorColumn) >= 0 ? s.mixerCursorColumn : std::max(0, pointer_track(s));
     int y = 46;
-    const int fh = 450 - y - 22 - 54 - 94 - 4;
+    const int fh = 450 - y - 22 - 54 - 94 - 4 - 2 * kMixerSlotStep;
 
     const auto strip = [&](int t, int x, int w, int volume, const float* peaks, bool audible, bool cursor) {
         const bool all = t < 0;
@@ -385,7 +385,9 @@ void mixer(Canvas& c, const DxLook& l, const AppState& s) {
     strip(-1, R - 48, 48, project.masterVolume, s.masterPeaks, true, cur == MixerCell::MASTER_VOL);
     k.r(R - 46, y + 22 + fh - int(float(fh) * kMeterGuide), 44, 1, k.ink);   // -14 LUFS
 
-    y += 22 + fh + 58;
+    draw_mixer_slots(c, l, s, X, cw, cw - 6, y + 22 + fh + 57);
+
+    y += 22 + fh + 58 + 2 * kMixerSlotStep;
     const int lx = draw_mixer_loudness(c, l, s, R, y, k.ink, k.soft, [&](const std::string& t, int tx, int ty, Argb q) { k.t(t, tx, ty, q); });
     k.head(X, y, "Master", lx - 8, tint);
     y += 22;

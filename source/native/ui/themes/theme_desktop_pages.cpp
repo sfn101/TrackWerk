@@ -375,10 +375,10 @@ void mixer(Canvas& c, const DxLook& l, const AppState& s) {
     const Desk& k = p.k;
     const songcore::Project& project = *s.project;
     const MixerCell cur = mixer_cell_at(s.mixerMasterRow, s.mixerCursorColumn);
-    const int X = p.X, R = p.R, tint = s.mixerCursorColumn < TRACKS && s.mixerMasterRow == 0 ? s.mixerCursorColumn : std::max(0, pointer_track(s));
+    const int X = p.X, R = p.R, tint = mixer_cursor_track(s.mixerMasterRow, s.mixerCursorColumn) >= 0 ? s.mixerCursorColumn : std::max(0, pointer_track(s));
     int y = 38;
-    const int fh = 456 - y - 22 - 54 - 94 - 20 - 4;
-    k.window(k.win_x(), 10, k.win_r() - k.win_x(), y + 22 + fh + 62 - 10, "Mixer - " + project.name, k.tk(tint));
+    const int fh = 456 - y - 22 - 54 - 94 - 20 - 4 - 2 * kMixerSlotStep;
+    k.window(k.win_x(), 10, k.win_r() - k.win_x(), y + 22 + fh + 62 - 10 + 2 * kMixerSlotStep, "Mixer - " + project.name, k.tk(tint));
 
     const auto strip = [&](int t, int x, int w, int volume, const float* peaks, bool audible, bool cursor) {
         const bool all = t < 0;
@@ -409,7 +409,9 @@ void mixer(Canvas& c, const DxLook& l, const AppState& s) {
     strip(-1, R - 48, 48, project.masterVolume, s.masterPeaks, true, cur == MixerCell::MASTER_VOL);
     k.r(R - 19, y + 22 + fh - 3 - int(float((fh - 4) / 5 * 5) * kMeterGuide), 15, 1, k.ink);   // -14 LUFS
 
-    y += 22 + fh + 58 + 12;
+    draw_mixer_slots(c, l, s, X, cw, cw - 6, y + 22 + fh + 59);
+
+    y += 22 + fh + 58 + 12 + 2 * kMixerSlotStep;
     k.window(k.win_x(), y, k.win_r() - k.win_x(), 466 - y, "Master", k.tk(tint), false);
     const Argb title = Desk::mix(k.tk(tint), k.bg, .55f), on_title = k.on(title, Desk::INK);   // the inactive bar's inks
     draw_mixer_loudness(c, l, s, k.win_r() - 44, y + 6, on_title, Desk::mix(on_title, title, .4f),

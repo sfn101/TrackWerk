@@ -379,6 +379,13 @@ CursorContext MixerModule::cursor_context(const MixerState& s) const {
         case MixerCell::LIMITER:
             return cc::plain_byte(p.limiterPreGain, 0x00);
 
+        case MixerCell::TRACK_SLOT: {   // A+B empties the slot
+            CursorContext at = cc::enum_cycle(p.tracks[static_cast<size_t>(s.cursorColumn)].rack[static_cast<size_t>(s.mixerMasterRow - MIXER_SLOT_ROW)].effect,
+                                              fxrack::EFFECT_COUNT);
+            at.defaultValue = fxrack::NONE;
+            return at;
+        }
+
         // Between cells.
         case MixerCell::NONE:
             break;
@@ -403,6 +410,7 @@ songcore::MapTarget MixerModule::map_target(const MixerState& s) const {
             return {s.project.masterBusFx == 0 ? MapDestId::OTT_DEPTH : MapDestId::DUST_DEPTH, 0};
         case MixerCell::LIMITER:    return {MapDestId::LIMIT_PRE, 0};
         case MixerCell::MASTER_EQ:  // a preset choice, nothing to sweep
+        case MixerCell::TRACK_SLOT:
         case MixerCell::NONE:
             break;
     }
@@ -431,6 +439,12 @@ MixerInputResult MixerModule::handle_input(songcore::Project& p, int cursor_row,
             else                    p.dustDepth = v;
             return {true};
         case MixerCell::LIMITER:    p.limiterPreGain = v;                                   return {true};
+        case MixerCell::TRACK_SLOT: {
+            auto& slot = p.tracks[static_cast<size_t>(cursor_column)].rack[static_cast<size_t>(cursor_row - MIXER_SLOT_ROW)];
+            if (v == slot.effect || v >= fxrack::EFFECT_COUNT) return {false};
+            slot = fxrack::default_slot(v);
+            return {true};
+        }
         case MixerCell::MASTER_EQ:  // above
         case MixerCell::NONE:
             break;

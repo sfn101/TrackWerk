@@ -52,6 +52,7 @@ void draw_studio_help_dx(Canvas& c, const AppState& s);
 void draw_drumlab_dx(Canvas& c, const AppState& s);
 void draw_sources_dx(Canvas& c, const AppState& s);
 void draw_harmony_dx(Canvas& c, const AppState& s);
+void draw_track_rack_dx(Canvas& c, const AppState& s);   // TRACK RACK over MIXER, new looks only
 bool draw_send_editor_dx(Canvas& c, const AppState& s);   // false in the earlier look
 void draw_granular_dx(Canvas& c, const AppState& s);
 

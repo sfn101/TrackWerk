@@ -228,8 +228,16 @@ constexpr int FX_P01      = 0x90;
 constexpr int FX_P16      = 0x9F;
 constexpr int SYNTH_CMD_FIRST = FX_RK1;
 constexpr int SYNTH_CMD_COUNT = FX_P16 - FX_RK1 + 1;
+// TK1 / TK2 move a knob of slot 1 / 2 of the track's own rack, TK3 / TK4 the slot's MIX (specs/track-inserts.md).
+constexpr int FX_TK1      = 0xC4;
+constexpr int FX_TK4      = 0xC7;
+inline constexpr bool is_track_cmd(int code) { return code >= FX_TK1 && code <= FX_TK4; }
 inline constexpr bool is_rack_cmd(int code) { return code >= FX_RK1 && code <= FX_RK4; }
 inline constexpr bool is_synth_cmd(int code) { return (code >= FX_RK1 && code <= FX_SLE) || (code >= FX_P01 && code <= FX_P16); }
+// All of them as the engine numbers them: the synth commands from SYNTH_CMD_FIRST, then TK1-TK4.
+constexpr int ENGINE_CMD_COUNT = SYNTH_CMD_COUNT + 4;
+inline constexpr bool is_engine_cmd(int code) { return is_synth_cmd(code) || is_track_cmd(code); }
+inline constexpr int engine_cmd_index(int code) { return is_track_cmd(code) ? SYNTH_CMD_COUNT + code - FX_TK1 : code - SYNTH_CMD_FIRST; }
 
 inline constexpr bool prb_always(int value) { return (value & 0xFF) == 0x00 || (value & 0xFF) == 0xFF; }
 inline constexpr uint32_t prb_hash(uint32_t salt, int pass) {
@@ -306,6 +314,7 @@ inline std::string effect_name(int code) {
         return {'P', static_cast<char>('0' + n / 10), static_cast<char>('0' + n % 10)};
     }
     if (is_rack_cmd(code)) return {'R', 'K', static_cast<char>('1' + code - FX_RK1)};
+    if (is_track_cmd(code)) return {'T', 'K', static_cast<char>('1' + code - FX_TK1)};
     switch (code) {
         case FX_MCA: return "MCA"; case FX_MCB: return "MCB"; case FX_MCC: return "MCC"; case FX_SLE: return "SLE";
         case FX_ARC: return "ARC"; case FX_CHA: return "CHA"; case FX_LAT: return "LAT";
@@ -393,6 +402,7 @@ inline constexpr int EFFECT_TYPES[] = {
     FX_MCA, FX_MCB, FX_MCC, FX_SLE,
     FX_P01, 0x91, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9A, 0x9B, 0x9C, 0x9D, 0x9E, FX_P16,
     FX_RK1, 0x86, 0x87, FX_RK4,
+    FX_TK1, 0xC5, 0xC6, FX_TK4,
     FX_LPO,
     // The MIDI commands — must stay the LAST six (asserted below)
     FX_MPG, FX_MPB, FX_CCA, FX_CCB, FX_CCC, FX_CCD,
@@ -513,8 +523,8 @@ struct ResolvedStepParams {
     std::optional<int> volSlide;          // VSL — already signed, 0 = stop
     uint32_t noteCmds = 0;                // EAT-ERL, MRT, MKL, SEN, SLP, M1A-M8A: a bit per code from
     uint8_t  noteCmd[NOTE_CMD_COUNT] = {};   // NOTE_CMD_FIRST, and its byte
-    uint32_t synthCmds = 0;               // RK1-RK4, MCA-MCC, SLE, P01-P16: the same from SYNTH_CMD_FIRST
-    uint8_t  synthCmd[SYNTH_CMD_COUNT] = {};
+    uint32_t synthCmds = 0;               // RK1-RK4, MCA-MCC, SLE, P01-P16, TK1-TK4 by engine_cmd_index
+    uint8_t  synthCmd[ENGINE_CMD_COUNT] = {};
     std::optional<int> eqnSlot;
     std::optional<int> eqmSlot;
     // SCA / SCG: the authored byte, split where it is applied so the key clamp lives in one place.
@@ -621,9 +631,9 @@ inline ResolvedStepParams resolve_step_params(const PhraseStep& step,
                 if (is_note_cmd(type)) {
                     p.noteCmds |= 1u << (type - NOTE_CMD_FIRST);
                     p.noteCmd[type - NOTE_CMD_FIRST] = static_cast<uint8_t>(value);
-                } else if (is_synth_cmd(type)) {
-                    p.synthCmds |= 1u << (type - SYNTH_CMD_FIRST);
-                    p.synthCmd[type - SYNTH_CMD_FIRST] = static_cast<uint8_t>(value);
+                } else if (is_engine_cmd(type)) {
+                    p.synthCmds |= 1u << engine_cmd_index(type);
+                    p.synthCmd[engine_cmd_index(type)] = static_cast<uint8_t>(value);
                 } else studio::granular::step::append(p.granular, type, value);
                 break;
         }

@@ -200,6 +200,8 @@ void push_mixer(Engine& engine, const Project& project, MixerHeld held = {}) {
         // ⚠️ All eight, ungated: SOLO ties each track to the other seven, and this line IS the press.
         engine.setTrackMuted(i, !track_audible(project, i));
     }
+    const fxrack::Settings none{};
+    for (int i = 0; i < fxrack::kTracks; ++i) push_track_rack(engine, i, i < tracks ? project.tracks[i].rack : none, 0);
     // The other channels mute/solo can name; ungated for the same reason.
     engine.setBusMutes(!reverb_return_audible(project), !delay_return_audible(project),
                        !dry_audible(project));

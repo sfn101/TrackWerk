@@ -424,7 +424,7 @@ void PocketTheme::mixer(Canvas& c, const AppState& s, const DxLook& l) const {
         shell(c, l, "MIXER", side, false, false, cur == MixerCell::MASTER_VOL ? "A clear  L+A trim" : "");
     }
     // 34: the drawing's tab for tracks 9 to 16 stays empty.
-    const int R = DESIGN_W - 122, y = 72, bot = 404, bh = 94, mw = 48, gap = 6, fh = bot - y - 22 - 54 - bh - 4;
+    const int R = DESIGN_W - 122, y = 72, bot = 404, bh = 94, mw = 48, gap = 6, fh = bot - y - 22 - 54 - bh - 4 - 2 * kMixerSlotStep;
     const int cw = (R - X - mw - 34 - 6) / 8, foot = y + 22 + fh, n = fh / 8;
     const Argb off = PocketPen::mix(d.bg, d.ink, .14f);
     const auto strip = [&](const std::string& no, const std::string& name, int x, int w, int volume, const float* peaks, bool audible, bool cursor) {
@@ -453,7 +453,11 @@ void PocketTheme::mixer(Canvas& c, const AppState& s, const DxLook& l) const {
     strip("All", "MIX", R - mw, mw, project.masterVolume, s.masterPeaks, true, cur == MixerCell::MASTER_VOL);
     d.r(R - 19, foot - int(float(n * 8) * kMeterGuide), 19, 1, d.ink);   // -14 LUFS
 
-    int my = foot + 58;
+    draw_mixer_slots(c, l, s, X, cw, cw - gap, foot + 57);
+    if (cur == MixerCell::TRACK_SLOT)
+        show(c, l, "Track " + std::to_string(column + 1) + ", slot " + std::to_string(s.mixerMasterRow - MIXER_SLOT_ROW + 1), fxrack::short_name(project.tracks[size_t(column)].rack[size_t(s.mixerMasterRow - MIXER_SLOT_ROW)].effect));
+
+    int my = foot + 58 + 2 * kMixerSlotStep;
     const int lx = draw_mixer_loudness(c, l, s, R, my + 2, d.ink, d.soft, [&](const std::string& t, int tx, int ty, Argb q) { d.l(t, tx, ty, q); });
     d.head("Master", X, my, lx - 8);
     my += 22;

@@ -55,20 +55,32 @@ int draw_mixer_loudness(Canvas& c, const DxLook& l, const AppState& s, int right
     return stx;
 }
 
+void draw_mixer_slots(Canvas& c, const DxLook& l, const AppState& s, int x, int step, int w, int y) {
+    const ThemeParts& p = theme_parts(l.kind);
+    for (int t = 0; t < fxrack::kTracks; ++t)
+        for (int i = 0; i < fxrack::kTrackSlots; ++i) {
+            const auto& at = s.project->tracks[size_t(t)].rack[size_t(i)];
+            const bool here = s.mixerMasterRow == MIXER_SLOT_ROW + i && s.mixerCursorColumn == t, none = at.effect == fxrack::NONE;
+            if (here) c.mark_cursor(x + t * step, y + i * kMixerSlotStep, w, kMixerSlotStep - 2);   // TRANSIT's cell leaves the mark to its page
+            p.cell(c, l, fxrack::short_name(at.effect), x + t * step, y + i * kMixerSlotStep, w, kMixerSlotStep - 2,
+                   here ? CellState::CURSOR : none ? CellState::EMPTY : at.on ? CellState::NORMAL : CellState::DIM, t);
+        }
+}
+
 void draw_mixer_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemeParts& p) {
     if (p.page(c, l, s, DxPage::MIXER)) return;
     constexpr int TRACKS = 8;
     const songcore::Project& project = *s.project;
     const int row = s.mixerMasterRow, column = s.mixerCursorColumn;
     const MixerCell cur = mixer_cell_at(row, column);
-    const int shown = column < TRACKS && row == 0 ? column : -1, tint = std::max(0, shown);
+    const int shown = mixer_cursor_track(row, column), tint = std::max(0, shown);
     const Rect r = p.frame(c, l, "MIXER", shown, sidebar_info(s, 4));
     if (cur == MixerCell::MASTER_VOL) {
         const std::string hint = "A CLEAR  L+A TRIM";
         p.key_hints(c, l, hint, r.x + r.w - l.px(8) - p.text_width(l, hint, 12), l.px(24));
     }
     const int right = r.x + r.w - l.px(4), allW = l.px(48), gap = l.px(6);
-    const int cw = (right - r.x - allW - l.px(18)) / TRACKS, top = r.y + l.px(2), h = l.px(314);
+    const int cw = (right - r.x - allW - l.px(18)) / TRACKS, top = r.y + l.px(2), h = l.px(304 - 2 * kMixerSlotStep);
 
     const auto strip = [&](int index, const std::string& name, int x, int w, int volume, const float* peaks, bool audible, bool cursor) {
         ChannelStrip st;
@@ -88,6 +100,8 @@ void draw_mixer_dx(Canvas& c, const AppState& s, const DxLook& l, const ThemePar
         strip(t, std::to_string(t + 1), r.x + t * cw, cw - gap, project.tracks[static_cast<size_t>(t)].volume, s.trackPeaks + t * 2,
               songcore::track_audible(project, t) && songcore::dry_audible(project), cur == MixerCell::TRACK_VOL && column == t);
     strip(-1, "ALL", right - allW, allW, project.masterVolume, s.masterPeaks, true, cur == MixerCell::MASTER_VOL);
+
+    draw_mixer_slots(c, l, s, r.x - l.px(2), cw, cw - l.px(2), top + h);   // three letters are as wide as a strip
 
     int y = top + l.px(312);
     const int lx = draw_mixer_loudness(c, l, s, right, y, ground_ink(l.pal), l.empty_ink(),

@@ -143,7 +143,7 @@ void sounds(const std::string& sound, const std::string& name) {
     off[1] = fxrack::default_slot(fxrack::REVERB);
     off[1].on = false;
     check(take(off) == dry, name + ": a slot that is off is bit for bit the dry sound");
-    for (int e = 1; e < fxrack::EFFECT_COUNT; ++e) {
+    for (int e = 1; e < fxrack::kInstrumentEffects; ++e) {
         fxrack::Settings r;
         r[size_t(e % fxrack::kSlots)] = fxrack::default_slot(e);
         if (e == fxrack::EQ) r[size_t(e % fxrack::kSlots)].knob[3] = 200;   // flat until it is set
@@ -268,6 +268,110 @@ void sleeps() {
     check(rack.asleep(0) && rack.asleep(1) && rack.runs(0) + rack.runs(1) == before, "silent slots stop processing");
 }
 
+// A track's own effects and COMP (specs/track-inserts.md).
+fxrack::SlotSettings comp(int source, int thresh, int ratio) {
+    fxrack::SlotSettings s = fxrack::default_slot(fxrack::COMP);
+    s.knob = {thresh, ratio, 0, 0, 0, source};
+    return s;
+}
+
+void track_files() {
+    Project p = make_default_project();
+    fxrack::Settings rack;
+    rack[1] = fxrack::duck_slot(fxrack::PUMP, 3, 120.f);
+    rack[1].pick = 4;
+    p.tracks[4].rack = rack;
+    const Project back = parse_project(json::parse(serialize_project(p)));
+    check(back.tracks[4].rack == rack && back.tracks[3].rack == fxrack::Settings{}, ".twx keeps a track's rack, COMP's six knobs and its picked one");
+    for (const char* bad : {"5", "[[12]]", "[[11,1,0,255,0,0,0,0,0,9]]", "[[11,1,0,255,0,0,0,0,-1]]", "[[11,1,0,255,0,0,0,0,0,0,7]]",
+                            "[[11,1,0,255,0,0,0,0,0,0,0,0]]", "[[99999999999999]]", "[[1],[1],[1]]", "[[11,1,0,1e9]]"}) {
+        const auto j = json::parse(bad);
+        check(!detail::valid_rack(j, true), std::string("refused on a track: ") + bad);
+        const auto read = detail::parse_rack(j, true);
+        check(std::all_of(read.begin(), read.end(), [](const auto& s) { return fxrack::clamped(s) == s; }) && read[2].effect == fxrack::NONE, "  and in range when a song has it");
+    }
+    check(!detail::valid_rack(json::parse("[[11]]")), "an instrument's rack refuses COMP");
+    fxrack::SlotSettings source = fxrack::default_slot(fxrack::COMP);
+    source.pick = fxrack::COMP_SOURCE + 1;
+    check(fxrack::clamped(source).pick == 0, "no command moves COMP's SOURCE");
+}
+
+// A steady level comes down by exactly what THRESH and RATIO say, on its own level or on another track's.
+void comp_level() {
+    for (const int source : {0, 3}) {
+        fxrack::Settings s;
+        s[0] = comp(source, 85, 40);
+        fxrack::Rack rack;
+        rack.set(s);
+        std::vector<float> buf(kBlock * 2), key(kBlock * 2, .5f);
+        const float* side[fxrack::kTracks] = {};
+        side[2] = key.data();
+        for (int b = 0; b < 200; ++b) { std::fill(buf.begin(), buf.end(), source ? .1f : .5f); rack.process(buf.data(), kBlock, kRate, side); }
+        const double want = (20 * std::log10(.5) + 20) * (1 - 1 / (1 + 19 * 40 / 254.)), got = -20 * std::log10(buf.back() / (source ? .1 : .5));
+        check(std::fabs(got - want) < .05 && std::fabs(rack.reduction(0) - want) < .05,
+              std::string(source ? "another track's" : "its own") + " level turns COMP down " + std::to_string(got) + " dB, asked " + std::to_string(want));
+    }
+}
+
+void track_racks(const std::string& sound) {
+    // The pad plays on track `pad`, the kick on the other; the kick's fader is down, so only the pad is heard.
+    const auto take = [&](int pad, const fxrack::Settings& rack, const Edit& more = {}, int stem = 0, bool live = false) {
+        const int kick = 1 - pad;
+        Song song(sound, [&](Project& p) {
+            note(p, pad, 0); note(p, pad, 2); note(p, kick, 1); note(p, kick, 3);
+            p.tracks[size_t(kick)].volume = 0;
+            p.tracks[size_t(pad)].rack = rack;
+            if (more) more(p);
+        });
+        song.engine->setStemsMode(stem);
+        if (live) song.more(1.f, true);
+        return song.play(1.2f, live);
+    };
+    fxrack::Settings off, duck;
+    off[0] = fxrack::default_slot(fxrack::REVERB); off[0].on = false;
+    off[1] = comp(2, 212, 255); off[1].on = false;
+    duck[1] = comp(2, 212, 255);
+    const Sound plain = take(0, {});
+    check(energy(plain) > 1 && take(0, off) == plain, "a track's slots that are off are bit for bit the empty rack");
+
+    const Sound ducked = take(0, duck);
+    const auto span = [](const Sound& s, double from, double to) { return energy(Sound(s.begin() + long(from * kRate) * 2, s.begin() + long(to * kRate) * 2)); };
+    check(span(ducked, .05, .2) > .9 * span(plain, .05, .2), "the pad is whole until the kick");
+    check(span(ducked, .3, .45) < .05 * span(plain, .3, .45), "the kick's sound ducks it, its fader down");
+    check(take(0, duck, [](Project& p) { p.tracks[1].mute = true; }) == ducked, "a muted source ducks the same");
+    check(take(0, duck, {}, 1) == ducked, "the track's stem is ducked too");
+
+    duck[1].knob[fxrack::COMP_SOURCE] = 1;
+    check(take(1, duck) == ducked, "the order of source and ducked track changes nothing");
+    const auto both = [&](int first) {   // each ducks under the other, one of them also distorted
+        return take(first, {}, [&](Project& p) {
+            for (int t = 0; t < 2; ++t) {
+                p.tracks[size_t(t)].volume = 0x40;
+                p.tracks[size_t(t)].rack[1] = comp(2 - t, 128, 94);
+            }
+            p.tracks[size_t(first)].rack[0] = fxrack::default_slot(fxrack::DISTORTION);
+        });
+    };
+    check(both(0) == both(1), "two tracks ducking each other, either way round");
+
+    fxrack::Settings dist;
+    dist[0] = fxrack::default_slot(fxrack::DISTORTION);
+    fxrack::Settings wide = dist, half = dist, crushed = dist;
+    wide[0].knob[0] = 0xF0; half[0].mix = 0x20;
+    const auto with = [&](int type, int value) { return take(0, dist, [&](Project& p) { fx(p, 0, type, value); }); };
+    check(apart(take(0, wide), take(0, dist)) > .01 && apart(with(FX_TK1, 0xF0), take(0, wide)) < 1e-5, "TK1 plays slot 1's main knob");
+    check(apart(take(0, half), take(0, dist)) > .01 && apart(with(FX_TK1 + 2, 0x20), take(0, half)) < 1e-5, "TK3 plays slot 1's MIX");
+    crushed[0].pick = 2;
+    fxrack::Settings tone = crushed;
+    tone[0].knob[1] = 0x10;
+    check(apart(take(0, crushed, [&](Project& p) { fx(p, 0, FX_TK1, 0x10); }), take(0, tone)) < 1e-5, "TK1 plays the knob picked instead");
+    check(take(0, dist, [&](Project& p) { fx(p, 0, FX_TK1 + 1, 0x10); }) == take(0, dist), "TK2 leaves slot 1 alone");
+    check(take(0, dist, [&](Project& p) {
+              p.tables[0].rows[0].fx1Type = FX_TK1; p.tables[0].rows[0].fx1Value = 0xF0;
+          }) != take(0, dist), "a table plays TK1");
+    check(apart(take(0, duck, {}, 0, true), take(0, duck)) < 1e-6, "a track's rack is the same live and in a render");
+}
+
 void bench(const std::string& sound) {
     const auto cost = [&](const fxrack::Settings& rack) {
         Song song(sound, [&](Project& p) { for (int r = 0; r < 16; ++r) note(p, 0, r); p.instruments[0].rack = rack; });
@@ -299,6 +403,9 @@ int main(int argc, char** argv) {
     live(synth);
     live(kWav);
     sleeps();
+    track_files();
+    comp_level();
+    track_racks(kWav);
     std::remove(kWav);
     std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures != 0;

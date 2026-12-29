@@ -190,6 +190,12 @@ private:
     void poll_studio_moves(AudioEngine& engine, AppState& state) {
         static_assert(kSynthMoveControls == 19, "AppState::studioHeldAt holds one per control");
         state.studioHeld = state.studioRackHeld = 0;
+        if (TrackRackLayer& box = state.trackRack; box.isOpen) {
+            const auto rack = engine.trackRackState(box.track);
+            box.held      = state.isPlaying ? rack.moved : 0;
+            box.heldAt    = rack.moves;
+            box.reduction = rack.reduction;
+        }
         const bool synth = studio_synth_live(state);
         if (!state.isPlaying || !studio_sheet_active(state) || (!synth && !studio_sample_view(state))) return;
         const int id = state.project->instruments[static_cast<size_t>(state.currentInstrument)].sampleId;

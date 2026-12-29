@@ -729,6 +729,15 @@ class InputDispatcher {
     // A+DPAD and A+B, through the editor's own cursor.
     void send_editor_edit(InputAction (*fn)(const CursorContext&));
 
+    // ── TRACK RACK, a mixer track's two effect slots (ui/dispatch/layers/track_rack.cpp) ──
+
+    bool track_rack_open() const { return s_.trackRack.isOpen; }
+    GestureResult track_rack_layer(Gesture g);
+    GestureResult track_duck_question(Gesture g);
+    void open_track_rack(int track, int slot);
+    void track_rack_edit(int direction, bool coarse);
+    void toggle_track_slot(int track, int slot);
+
     // ── The global AUDIO DRIVERS overlay (ui/dispatch/layers/audio_drivers.cpp) ──
     // L1+R1 held for a moment opens it over any screen; picking a row writes the same
     // `settings.audioOutIndex` SETTINGS > AUDIO OUT edits, so the shell's one switch owns the change.

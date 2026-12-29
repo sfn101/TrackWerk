@@ -410,7 +410,7 @@ void draw_mixer(const Page& g, MixerCell cur, int column) {
     const songcore::Project& project = *s.project;
     const int x0 = X, mw = 48, cw = (g.R - x0 - mw - 34 - 6) / 8;
     int y = 52;
-    const int fh = 450 - y - 22 - 54 - 94 - 4;
+    const int fh = 450 - y - 22 - 54 - 94 - 4 - 2 * kMixerSlotStep;
     const auto strip = [&](int t, int x, int w, int volume, const float* peaks, bool audible, bool cursor) {
         const Argb q = t < 0 ? p.soft : audible ? p.tk(t) : mix(p.tk(t), p.bg, .55f);
         const int cx = x + w / 2, fy = y + 22, fb = fy + fh, xl = cx - 8;
@@ -436,7 +436,9 @@ void draw_mixer(const Page& g, MixerCell cur, int column) {
     strip(-1, g.R - mw, mw, project.masterVolume, s.masterPeaks, true, cur == MixerCell::MASTER_VOL);
     p.c.fill_rect(g.R - mw / 2 + 5, y + 22 + fh - static_cast<int>(static_cast<float>(fh) * kMeterGuide), 15, 1, p.ink);   // -14 LUFS
 
-    y += 22 + fh + 58;
+    draw_mixer_slots(p.c, p.l, s, x0, cw, cw - 6, y + 22 + fh + 57);
+
+    y += 22 + fh + 58 + 2 * kMixerSlotStep;
     const int lx = draw_mixer_loudness(p.c, p.l, s, g.R, y, p.ink, p.soft, [&](const std::string& t, int tx, int ty, Argb q) { p.t(t, tx, ty, q); });
     head(p, "Master", X, y, lx - 8, g.line);
     y += 22;
@@ -489,7 +491,7 @@ bool draw_page(Canvas& c, const AppState& s, const DxLook& l, int which) {
             break;
         case 4: {
             const MixerCell cur = mixer_cell_at(s.mixerMasterRow, s.mixerCursorColumn);
-            const bool strip = s.mixerCursorColumn < 8 && s.mixerMasterRow == 0;
+            const bool strip = mixer_cursor_track(s.mixerMasterRow, s.mixerCursorColumn) >= 0;
             g.track = strip ? s.mixerCursorColumn : 0;
             g.line = p.tk(g.track);
             frame(p, s, "Mixer", strip ? g.track : -1, s.project->name, 4, true);

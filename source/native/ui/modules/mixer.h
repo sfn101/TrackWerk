@@ -18,7 +18,7 @@ struct MixerState {
     const songcore::Project& project;
 
     int cursorColumn   = 0;  // 0..7 = tracks, 8 = master
-    int mixerMasterRow = 0;  // 0 = volumes, 1 = sends / EQ, 2 = OTT|DUST, 3 = LIM
+    int mixerMasterRow = 0;  // 0 = volumes, 1 = sends / EQ, 2 = OTT|DUST, 3 = LIM, 4-5 = track slots
 
     // The meters as the feed last read them; null is silence.
     const float* trackPeaks  = nullptr;  // 16 — L/R per track

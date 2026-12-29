@@ -10,6 +10,7 @@
 #include "ui/modules/oscilloscope.h"
 #include "ui/parts_dx.h"
 #include "ui/studio_pages_dx.h"
+#include "ui/studio_rack.h"
 
 namespace pt::ui {
 
@@ -85,6 +86,49 @@ bool draw_send_editor_dx(Canvas& c, const AppState& s) {
         y += d.l.px(30);
     }
     return true;
+}
+
+void draw_track_rack_dx(Canvas& c, const AppState& s) {
+    const TrackRackLayer& at = s.trackRack;
+    const fxrack::Settings& rack = s.project->tracks[size_t(at.track)].rack;
+    const auto& slot = rack[size_t(at.slot)];
+    constexpr int LINES = 6;   // of two columns: COMP's rows
+
+    c.reset_clip();
+    const Dx d = dx_begin(c, s);
+    DxLook l = d.l;
+    if (!d.p.own_parts()) l.pal.ground = l.pal.panel;
+    DxLook card = l;   // what is written on the card itself
+    if (l.kind == ThemeKind::TRANSIT) card.pal.ground = l.pal.panel;
+    if (at.duck) {   // DUCK's question, in place of the rack
+        const Rect q = dx_card(d, d.l.px(320), 58 + d.l.px(88), "DUCK");
+        d.p.control(c, l, "Under", "Track " + std::to_string(at.duckTrack), q.x, q.y + d.l.px(4), q.w, -1.f, at.duckRow == 0, at.duckTrack - 1);
+        d.p.control(c, l, "Style", fxrack::duck_name(at.duckStyle), q.x, q.y + d.l.px(34), q.w, -1.f, at.duckRow == 1, at.duckTrack - 1);
+        dx_label(d, "A SET UP   B BACK", q.x, q.y + d.l.px(66), q.w, d.l.px(18), card.label_ink(), 1, 12);
+        return;
+    }
+    const Rect r = dx_card(d, d.l.px(560), 58 + d.l.px(44 + LINES * 30), "TRACK " + std::to_string(at.track + 1) + " RACK");
+    std::vector<std::string> names;
+    for (int i = 0; i < fxrack::kTrackSlots; ++i) names.push_back(std::to_string(i + 1) + " " + rack_effect_name(rack, i));
+    d.p.tabs(c, card, names, at.slot, r.x, r.y, r.w, false, at.track);
+
+    const bool comp = slot.effect == fxrack::COMP;
+    const int top = r.y + d.l.px(38), gap = d.l.px(16), half = (r.w - gap - (comp ? d.l.px(24) : 0)) / 2;
+    for (int row = 0, n = rack_row_count(rack, at.slot, true); row < n; ++row) {
+        const RackRow kind = rack_row_kind(rack, at.slot, row, true);
+        // What a TK command holds now, with a dot before the name.
+        fxrack::Settings now = rack;
+        const bool main = rack_row_main(rack, at.slot, row, true) && (at.held >> at.slot & 1u), mix = kind == RackRow::MIX && (at.held >> (at.slot + 2) & 1u);
+        if (main) fxrack::set_main(now[size_t(at.slot)], at.heldAt[size_t(at.slot)]);
+        if (mix) now[size_t(at.slot)].mix = at.heldAt[size_t(at.slot + 2)];
+        const bool names_only = kind == RackRow::EFFECT || kind == RackRow::ON || kind == RackRow::DUCK || kind == RackRow::PICK || kind == RackRow::PLACE;
+        const int x = r.x + row / LINES * (half + gap), y = top + row % LINES * d.l.px(30);
+        d.p.control(c, l, rack_row_label(rack, at.slot, row, true), rack_row_value(now, at.slot, row, true), x, y, half,
+                    names_only ? -1.f : float(rack_row_level(now, at.slot, row, true)) / 255.f, row == at.row, at.track);
+        if (main || mix) d.p.held_dot(c, l, Rect{x, y, 0, d.l.px(24)}, row == at.row, at.track);
+    }
+    // How far COMP turns the track down now: the whole bar is 24 dB.
+    if (comp) d.p.meter(c, l, r.x + r.w - d.l.px(14), top, d.l.px(14), d.l.px(LINES * 30 - 6), std::clamp(at.reduction[size_t(at.slot)] / 24.f, 0.f, 1.f), at.track);
 }
 
 namespace demo_fx {

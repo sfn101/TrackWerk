@@ -438,8 +438,9 @@ float AudioEngine::mixTrackBuffer(V& v, int t, float* buf, const BlockMix& c, bo
 
     if (racked) {
         float peak = 0.0f;
+        float* const bus = busOf(c, t, v.instrId);
         for (int i = 0; i < 2 * c.numFrames; i++) {
-            rackBus[t][i] += buf[i];
+            bus[i] += buf[i];
             peak = peak_hold(peak, buf[i]);
         }
         return peak;
@@ -1061,7 +1062,7 @@ AudioEngine::VoiceTarget AudioEngine::sharedTarget(const Voice& voice, const Blo
     const int t = voice.trackId;
     const bool scoped = t >= 0 && t < TRACK_WAVEFORM_COUNT, metered = t >= 0 && t < 8;
     const bool racked = this->racked(b, t, voice.instrId);
-    return {racked ? rackBus[t] : b.output, revSendBufL, revSendBufR, dlySendBufL, dlySendBufR,
+    return {racked ? busOf(b, t, voice.instrId) : b.output, revSendBufL, revSendBufR, dlySendBufL, dlySendBufR,
             scoped ? trackWaveAccumL[t] : nullptr, scoped ? trackWaveAccumR[t] : nullptr, instrSpectrumTempL,
             metered ? &framePeaksPerTrackL[t] : nullptr, metered ? &framePeaksPerTrackR[t] : nullptr,
             scoped ? &trackWasActive[t] : nullptr};
@@ -1158,7 +1159,7 @@ bool AudioEngine::mixSamplerVoicesOnHelpers(BlockMix& b) {
         const int v = order[k];
         const VoicePrivate& p = voicePrivate[v];
         const int t = voices[v].trackId;
-        float* const dst = racked(b, t, voices[v].instrId) ? rackBus[t] : b.output;
+        float* const dst = racked(b, t, voices[v].instrId) ? busOf(b, t, voices[v].instrId) : b.output;
         if (p.toOutput) for (int i = 0; i < 2 * n; ++i) dst[i] += p.output[i];
         if (p.toSends) for (int i = 0; i < n; ++i) {
             revSendBufL[i] += p.revL[i]; revSendBufR[i] += p.revR[i];

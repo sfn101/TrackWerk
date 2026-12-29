@@ -22,14 +22,18 @@ void studio_sample_view_leave(AppState& s);   // a synth was chosen: its draft f
 
 const fxrack::Settings& studio_rack(const AppState& s);   // of the slot, or of the synth in the draft
 
-int         rack_row_count(const fxrack::Settings& rack, int slot);   // 1 for an empty slot
-std::string rack_row_label(const fxrack::Settings& rack, int slot, int row);
-std::string rack_row_value(const fxrack::Settings& rack, int slot, int row);
-int         rack_row_level(const fxrack::Settings& rack, int slot, int row);   // 0-255
-bool        rack_row_main(const fxrack::Settings& rack, int slot, int row);    // RK1-RK4 move this one
+// `track`: a mixer track's rack (specs/track-inserts.md): two slots, COMP too, and the knob TK1 / TK2 move.
+int         rack_row_count(const fxrack::Settings& rack, int slot, bool track = false);   // 1 for an empty slot
+std::string rack_row_label(const fxrack::Settings& rack, int slot, int row, bool track = false);
+std::string rack_row_value(const fxrack::Settings& rack, int slot, int row, bool track = false);
+int         rack_row_level(const fxrack::Settings& rack, int slot, int row, bool track = false);   // 0-255
+bool        rack_row_main(const fxrack::Settings& rack, int slot, int row, bool track = false);    // RK1-RK4 (TK1, TK2) move this one
+// What a row is; DUCK and PICK only on a track. `knob`: which one a KNOB is.
+enum class RackRow { EFFECT, ON, MIX, KNOB, TYPE, DUCK, PICK, PLACE };
+RackRow     rack_row_kind(const fxrack::Settings& rack, int slot, int row, bool track, int* knob = nullptr);
 std::string rack_effect_name(const fxrack::Settings& rack, int slot);          // "Ring / shift"
 // One step on a row. Returns the slot the cursor belongs to now: PLACE swaps two slots.
-int  rack_row_edit(fxrack::Settings& rack, int slot, int row, int direction, bool coarse);
-void rack_row_reset(fxrack::Settings& rack, int slot, int row);
+int  rack_row_edit(fxrack::Settings& rack, int slot, int row, int direction, bool coarse, bool track = false);
+void rack_row_reset(fxrack::Settings& rack, int slot, int row, bool track = false);
 
 }  // namespace pt::ui

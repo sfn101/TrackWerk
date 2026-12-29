@@ -98,6 +98,26 @@ MIXER (cells), the TRACK RACK layer over MIXER. No new grid cell.
   help is shared with the instrument rack (`studio_help.cpp` entries reused).
 - `TK1`-`TK4` FX helper lines; manual: a "Track rack" section in MIXER.
 
+## Choices made while building *(default)*
+
+- The slots and the TRACK RACK layer are in the six new looks only. In the earlier look the racks sound but have no
+  cells.
+- A sidechain source is heard after its instruments' racks, and before its own track rack, fader and mute: a muted or
+  turned-down kick still ducks, and two tracks can duck each other.
+- `TK` values stay until the next `TK` or Stop, and `SLE` glides them. The row `TK1 moves` picks the knob; SOURCE can't
+  be picked.
+- DUCK is a row of its own, not an entry inside SOURCE. It keeps the slot's `TK` knob.
+- COMP's rows follow the instrument rack's order: effect, on/off, MIX, THRESH, then the rest.
+- In the layer Left/Right goes to the other slot, and A on the effect or its on/off row switches the slot.
+- R+B on a slot is a plain on/off, not held like the mute. R+A on a slot does nothing.
+- On MIXER, Down goes fader, slot 1, slot 2, master cells.
+- The mixer slots show three letters (CMP, DST, CPR), so they fit the narrow strips of every look.
+- While DUCK is open its small box replaces the rack box; B goes back to the rack.
+- `TK1`-`TK4` are their own group, TRACK RACK, in the FX list.
+- The gain-reduction bar's full length is 24 dB.
+- A track used only as a SOURCE goes through the per-track buffer too, so its reverb and delay sends follow the
+  newest note's send level. Tracks with no rack and no listener keep the old path, bit for bit.
+
 ## Out of scope
 
 - Group buses, more than 2 slots, multi-source sidechain masks, MODs on the track rack, a rack on the returns or

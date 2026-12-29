@@ -22,6 +22,9 @@ SidebarInfo sidebar_info(const AppState& s, int screen);
 
 // MIXER's "ST -14.2  INT -15.8  TP -0.6" (specs/loudness-meter.md), ending at `right`: dimmed while stopped, TP on a
 // warning fill above -1 dBTP. Returns its left edge, where the MASTER heading's rule has to end.
+// Each track's two effect slots under its fader, in the look's own cells: strips of width `w` every `step` from `x`.
+inline constexpr int kMixerSlotStep = 22;
+void draw_mixer_slots(Canvas& c, const DxLook& l, const AppState& s, int x, int step, int w, int y);
 int draw_mixer_loudness(Canvas& c, const DxLook& l, const AppState& s, int right, int y, Argb ink, Argb soft,
                         const std::function<void(const std::string&, int, int, Argb)>& text,
                         const std::function<int(const std::string&)>& width = [](const std::string& t) { return Canvas::label_width(t, 12); });

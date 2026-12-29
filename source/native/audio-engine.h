@@ -124,6 +124,8 @@ public:
     // The rack an instrument carries, played by one rack per track (engine-rack.cpp). Not on the audio thread: it makes
     // the effects the slots name. setTrackRack's, while it is active, plays instead.
     void setInstrumentRack(int sampleId, const fxrack::Settings& slots);
+    // Song track t's own effects (specs/track-inserts.md), after its instruments' and before the fader. Same thread rule.
+    void setTrackInserts(int t, const fxrack::Settings& slots);
     void setStudioControl(int key,int value) { if(key>=0&&key<studio::COUNT) studioRack.control[key].store(std::clamp(value,0,255)); }
     AudioEngine();
     ~AudioEngine();
@@ -261,6 +263,9 @@ public:
     StudioVoiceState studioVoiceState(int track);
     // What RK1-RK4 hold on a track's rack: the instrument it plays, a bit per slot and the byte now.
     struct RackMovesState { int instr = -1; uint32_t moved = 0; std::array<uint8_t, fxrack::kSlots> moves{}; };
+    // Track t's own rack: what TK1-TK4 hold, a bit each and the byte now, and how far each slot's COMP turns it down (dB).
+    struct TrackRackState { uint32_t moved = 0; std::array<uint8_t, 2 * fxrack::kTrackSlots> moves{}; std::array<float, fxrack::kTrackSlots> reduction{}; };
+    TrackRackState trackRackState(int track) { return track >= 0 && track < SONG_SAMPLE_VOICES ? voiceView().trackRacks[track] : TrackRackState{}; }
     RackMovesState rackMovesState(int track) { return track >= 0 && track < SONG_SAMPLE_VOICES ? voiceView().racks[track] : RackMovesState{}; }
 
     // Each track's sounding note as octave*12+pitch, or -1. Reads both voice pools.
@@ -744,6 +749,8 @@ public:
         bool    previewBorrows;
         fxrack::Rack* rack[LANE_VOICES];   // the effects racks in use this block, else nullptr
         bool    rackAll[LANE_VOICES];      // it is setTrackRack's: every voice of the track goes through it
+        bool    bused[LANE_VOICES];        // the whole track sums into trackBus: it has effects of its own, or a COMP listens to it
+        bool    source[LANE_VOICES];       // a COMP listens to it
     };
     // processAudioBlock's stages, in call order (engine-mix.cpp).
     void walkMixerRamps(BlockMix& b);
@@ -953,6 +960,7 @@ private:
     // The synth commands (synth-moves.h). Audio thread. The track's go to each note it starts; a note plays its own copy.
     SynthMoves trackMoves[LANE_VOICES], voiceMoves[MAX_VOICES];
     SynthMoves rackMoves[LANE_VOICES];   // RK1-RK4's, one control per slot: the rack is the track's, not a note's
+    SynthMoves trackRackMoves[LANE_VOICES];   // TK1-TK4's: a slot's knob (0, 1) and its MIX (2, 3); no note ends them
     int synthMoveRate = SAMPLE_RATE;   // this block's
     int   synthMoveByte(const SynthMoves& m, int control, int64_t frame) const;
     float synthOwnByte(const SynthMoves& m, int control) const;
@@ -962,6 +970,7 @@ private:
     void  synthTableCommand(const SoundfontVoice& voice, int command, int byte, int64_t frame);
     void  rackCommand(int track, int command, int byte, int64_t frame);
     int   rackMoveByte(const SynthMoves& m, int slot, int64_t frame) const;
+    int   trackRackByte(int track, int control, int64_t frame) const;
     bool  tableMovesSynth(const Voice& voice) const;
     void  clearSynthMoves();
     // The slot's parameters with the note's moves on top; `moved` is the caller's storage for them.
@@ -1010,6 +1019,7 @@ private:
             int  lanes[TABLE_LANES] = {-1, -1, -1};
         } sf[SF_VOICE_COUNT];
         RackMovesState racks[SONG_SAMPLE_VOICES];
+        TrackRackState trackRacks[SONG_SAMPLE_VOICES];
         struct Bookmark {
             int tableId = -1;
             int lanes[TABLE_LANES] = {-1, -1, -1};
@@ -1479,10 +1489,19 @@ private:
     RackLane rackLanes[LANE_VOICES];
     std::atomic<bool> rackRestart{false};
     bool racked(const BlockMix& b, int t, int instr) const {
-        return t >= 0 && t < LANE_VOICES && b.rack[t] &&
-               (b.rackAll[t] || (instr >= 0 && instr < 256 && instrumentRacks[instr].active));
+        return t >= 0 && t < LANE_VOICES && (b.bused[t] || instrRacked(b, t, instr));
     }
+    bool instrRacked(const BlockMix& b, int t, int instr) const {
+        return b.rack[t] && (b.rackAll[t] || (instr >= 0 && instr < 256 && instrumentRacks[instr].active));
+    }
+    // Where a racked() voice goes: its instrument's rack, else straight to the track's own effects.
+    float* busOf(const BlockMix& b, int t, int instr) { return instrRacked(b, t, instr) ? rackBus[t] : trackBus[t]; }
     void processLaneRack(int t, const BlockMix& b);
+    void processTrackInserts(int t, const BlockMix& b, const float* const* side);
+    StagedTable<InstrumentRack, SONG_SAMPLE_VOICES> trackInserts;
+    fxrack::Rack insertLanes[SONG_SAMPLE_VOICES];
+    float trackBus[LANE_VOICES][PROCESS_SUBBLOCK * 2];             // a bused track, ahead of its own effects
+    float sourceBus[SONG_SAMPLE_VOICES][PROCESS_SUBBLOCK * 2];     // the same kept dry, for the COMPs that listen to it
     float rackBus[LANE_VOICES][PROCESS_SUBBLOCK * 2];
     float rackRevLevel[LANE_VOICES] = {}, rackDlyLevel[LANE_VOICES] = {};   // the track's last-heard send levels
     float dlySendBufL[PROCESS_SUBBLOCK], dlySendBufR[PROCESS_SUBBLOCK];

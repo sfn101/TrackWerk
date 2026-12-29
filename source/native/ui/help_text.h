@@ -26,6 +26,7 @@
 #include "ui/modules/scale_editor.h"
 #include "ui/screen.h"
 #include "ui/settings_row_layout.h"
+#include "ui/studio_rack.h"
 
 namespace pt::ui {
 
@@ -202,6 +203,19 @@ enum class HelpTopic {
     MIXER_MASTER_EQ,
     MIXER_MASTER_FX,
     MIXER_LIMITER,
+    MIXER_TRACK_SLOT,
+    TRACK_RACK,
+    TRACK_RACK_EFFECT,
+    TRACK_RACK_MIX,
+    TRACK_RACK_PICK,
+    TRACK_RACK_PLACE,
+    COMP_THRESH,
+    COMP_RATIO,
+    COMP_ATTACK,
+    COMP_RELEASE,
+    COMP_MAKEUP,
+    COMP_SOURCE,
+    COMP_DUCK,
 
     // EFFECTS
     FX_MASTER_TYPE,
@@ -584,7 +598,7 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "SYNTH KNOBS (a FX command):",
       "MCA MCB MCC: macros A, B, C",
       "P01-P16: the synth knobs",
-      "RK1-RK4: the effects rack",
+      "RK1-RK4, TK1-TK4: effect racks",
       "SLE: ticks the moves glide over",
       "Stop puts the knobs back",
       "",
@@ -1236,7 +1250,8 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "this row. For example, HOP jumps",
       "to another row, and TIC sets how",
       "fast its column moves. MCA-MCC,",
-      "P01-P16, RK1-RK4: sound knobs."},
+      "P01-P16, RK1-RK4 and TK1-TK4:",
+      "sound and effect knobs."},
      {"A+←/→ steps through commands",
       "A+↑/↓ opens the command list",
       "Keep A held and move to browse",
@@ -1920,6 +1935,125 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "adds no push."},
      {"A+←/→ changes by 1, A+↑/↓ by 16",
       "A+B sets it back to 00"}},
+    /* MIXER_TRACK_SLOT */
+    {"SLOT: a track effect", "Works on all the track plays,", "before its fader and sends.",
+     {"An effect on everything this",
+      "track plays, before its fader",
+      "and its sends. A dim name is",
+      "switched off. COMP can duck this",
+      "track under another one. R+B on",
+      "a slot is its own switch, not",
+      "the mute of the track."},
+     {"A opens TRACK RACK",
+      "A+←/→ picks the effect",
+      "A+B empties the slot",
+      "R+B switches the slot on or off"}},
+    /* TRACK_RACK */
+    {"SETTING: of this effect", "One setting of this effect.", "A+B gives its own value.",
+     {"One setting of the effect in",
+      "this slot. A dot before its name",
+      "means a TK command holds it now.",
+      "The value is then from the",
+      "command."},
+     {"A+←/→ and A+↑/↓ change it",
+      "A+B gives its own value",
+      "↑/↓ picks a row, ←/→ a slot",
+      "B goes back to MIXER"}},
+    /* TRACK_RACK_EFFECT */
+    {"EFFECT: what the slot does", "Ten effects, and COMP.", "Slot 1 plays into slot 2.",
+     {"The instrument rack effects and",
+      "COMP, a compressor for a whole",
+      "track. The sound goes through",
+      "slot 1, then slot 2."},
+     {"A+←/→ picks the effect",
+      "A switches the slot on and off",
+      "A+B empties the slot",
+      "←/→ goes to the other slot"}},
+    /* TRACK_RACK_MIX */
+    {"MIX: how much effect", "00 is the plain track,", "FF is only the effect.",
+     {"Blends the plain track with the",
+      "effect. TK3 moves the MIX of",
+      "slot 1 from a phrase or table,",
+      "TK4 the MIX of slot 2."},
+     {"A+←/→ and A+↑/↓ change it",
+      "A+B gives its own value"}},
+    /* TRACK_RACK_PICK */
+    {"MOVES: the TK1/TK2 knob", "TK1 moves this knob of slot 1,", "TK2 this knob of slot 2.",
+     {"The knob the phrase command",
+      "moves: TK1 for slot 1, TK2 for",
+      "slot 2. It starts as the main",
+      "knob of the effect."},
+     {"A+←/→ picks the knob",
+      "A+B goes back to the main knob"}},
+    /* TRACK_RACK_PLACE */
+    {"PLACE: the slot it sits in", "Swaps the two slots,", "so the order changes.",
+     {"Moves the effect to the other",
+      "slot. What was there comes back",
+      "here. The order changes the",
+      "sound."},
+     {"A+←/→ swaps the slots"}},
+    /* COMP_THRESH */
+    {"THRESH: where COMP starts", "Sound louder than this is turned", "down. Lower works on more.",
+     {"COMP turns down what is louder",
+      "than this level. A lower level",
+      "catches more of the sound. The",
+      "bar at the side shows how far",
+      "the track is turned down now."},
+     {"A+←/→ and A+↑/↓ change it",
+      "A+B gives its own value"}},
+    /* COMP_RATIO */
+    {"RATIO: how hard it works", "4:1 lets 1 dB out for every 4 in", "over THRESH. LIMIT lets none.",
+     {"How strongly the sound over",
+      "THRESH is turned down. 1:1 does",
+      "nothing, 4:1 is firm, 20:1 is",
+      "very hard. LIMIT lets nothing",
+      "over THRESH."},
+     {"A+←/→ and A+↑/↓ change it",
+      "A+B gives its own value"}},
+    /* COMP_ATTACK */
+    {"ATTACK: how fast it dips", "Short catches every hit. Longer", "lets the start of a hit through.",
+     {"The time COMP takes to turn the",
+      "sound down. A short attack",
+      "catches drum hits. A longer one",
+      "keeps their punch."},
+     {"A+←/→ and A+↑/↓ change it",
+      "A+B gives its own value"}},
+    /* COMP_RELEASE */
+    {"RELEASE: how fast it is up", "Short pumps quickly.", "Long is smooth.",
+     {"The time COMP takes to let the",
+      "sound come back. About one beat",
+      "gives the pumping of dance",
+      "music."},
+     {"A+←/→ and A+↑/↓ change it",
+      "A+B gives its own value"}},
+    /* COMP_MAKEUP */
+    {"MAKEUP: louder after COMP", "Gives back the level that", "COMP took away.",
+     {"Turns the track up after COMP,",
+      "to give back the level it took.",
+      "Leave it at 0 dB for ducking."},
+     {"A+←/→ and A+↑/↓ change it",
+      "A+B gives its own value"}},
+    /* COMP_SOURCE */
+    {"SOURCE: what COMP hears", "SELF is this track. T1 to T8 is", "another track, before its fader.",
+     {"SELF listens to this track. With",
+      "another track, this one is",
+      "turned down whenever that one",
+      "plays, like a bass under a kick.",
+      "Its fader and mute do not",
+      "matter, so a silent track can",
+      "duck too."},
+     {"A+←/→ picks the track",
+      "A+B sets it back to SELF"}},
+    /* COMP_DUCK */
+    {"DUCK: dip under a track", "Pick a track and a style, then", "it fills in the COMP rows.",
+     {"Sets COMP up so this track dips",
+      "when another one plays. PUMP",
+      "breathes with the beat, SOFT is",
+      "gentle, GATE is hard and short.",
+      "Every row can still be changed."},
+     {"A opens the choice",
+      "↑/↓ picks a line, A+←/→ sets it",
+      "A sets it up, B goes back"}},
 
     // ── EFFECTS ──────────────────────────────────────────────────────────────────────────────────
     /* FX_MASTER_TYPE */
@@ -4034,9 +4168,30 @@ inline HelpTopic mixer_cell_topic(int master_row, int column) {
         case MixerCell::MASTER_EQ:  return HelpTopic::MIXER_MASTER_EQ;
         case MixerCell::MASTER_FX:  return HelpTopic::MIXER_MASTER_FX;
         case MixerCell::LIMITER:    return HelpTopic::MIXER_LIMITER;
+        case MixerCell::TRACK_SLOT: return HelpTopic::MIXER_TRACK_SLOT;
         case MixerCell::NONE:       break;
     }
     return HelpTopic::NONE;
+}
+
+// TRACK RACK's rows. The knobs of the instrument rack's effects share one entry.
+inline HelpTopic track_rack_topic(const AppState& s) {
+    if (s.trackRack.duck) return HelpTopic::COMP_DUCK;
+    if (!s.project) return HelpTopic::TRACK_RACK;
+    const fxrack::Settings& rack = s.project->tracks[size_t(s.trackRack.track)].rack;
+    int knob = 0;
+    switch (rack_row_kind(rack, s.trackRack.slot, s.trackRack.row, true, &knob)) {
+        case RackRow::EFFECT: case RackRow::ON: return HelpTopic::TRACK_RACK_EFFECT;
+        case RackRow::MIX:   return HelpTopic::TRACK_RACK_MIX;
+        case RackRow::PICK:  return HelpTopic::TRACK_RACK_PICK;
+        case RackRow::PLACE: return HelpTopic::TRACK_RACK_PLACE;
+        case RackRow::DUCK:  return HelpTopic::COMP_DUCK;
+        case RackRow::TYPE:  return HelpTopic::TRACK_RACK;
+        case RackRow::KNOB:  break;
+    }
+    if (rack[size_t(s.trackRack.slot)].effect != fxrack::COMP) return HelpTopic::TRACK_RACK;
+    static_assert(int(HelpTopic::COMP_SOURCE) - int(HelpTopic::COMP_THRESH) == fxrack::COMP_SOURCE);
+    return static_cast<HelpTopic>(int(HelpTopic::COMP_THRESH) + knob);
 }
 
 // EFFECTS: the editable rows, by the module's own names.
@@ -4302,6 +4457,8 @@ inline HelpTopic help_topic(const AppState& s) {
         const HelpTopic fx = detail::effects_cell_topic(s.sendEditor.cursorRow);
         return (fx == HelpTopic::NONE) ? HelpTopic::SCREEN_EFFECTS : fx;
     }
+
+    if (s.trackRack.isOpen) return detail::track_rack_topic(s);
 
     // The TSTRETCH box covers the sample editor's own cells.
     if (stretch_editor_up(s)) return detail::stretch_cell_topic(s.sampleEditor.stretchCursor);

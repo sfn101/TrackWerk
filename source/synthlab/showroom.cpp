@@ -289,7 +289,7 @@ int pitch_of(const json& j) {
 fxrack::SlotSettings slot_of(const json& j) {
     const std::string name = upper(j.value("effect", std::string()));
     int e = 0;
-    for (int k = 1; k < fxrack::EFFECT_COUNT; ++k)
+    for (int k = 1; k < fxrack::kInstrumentEffects; ++k)
         if (name == fxrack::effect_name(k) || (k == fxrack::RING && (name == "RING" || name == "SHIFT"))) e = k;
     if (!e) throw Fail("unknown effect \"" + name + "\"");
     fxrack::SlotSettings s = fxrack::default_slot(e);
@@ -683,7 +683,7 @@ int catalog(const char* out, const LabInfo& lab) {
         (m < studio::kFirstFolderModel ? builtIn : folder)++;
     }
     json effects = json::array();
-    for (int e = 1; e < fxrack::EFFECT_COUNT; ++e) {
+    for (int e = 1; e < fxrack::kInstrumentEffects; ++e) {
         const fxrack::SlotSettings d = fxrack::default_slot(e);
         json ej = {{"effect", fxrack::effect_name(e)}, {"mixDefault", d.mix}};
         for (int md = 0; md < fxrack::mode_count(e); ++md) ej["modes"].push_back(fxrack::mode_name(e, md));

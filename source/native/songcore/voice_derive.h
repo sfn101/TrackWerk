@@ -196,6 +196,12 @@ auto push_instrument_rack(Engine& engine, int sampleId, const fxrack::Settings& 
 }
 template <typename Engine>
 void push_instrument_rack(Engine&, int, const fxrack::Settings&, long) {}
+template <typename Engine>
+auto push_track_rack(Engine& engine, int track, const fxrack::Settings& rack, int) -> decltype(engine.setTrackInserts(track, rack), void()) {
+    engine.setTrackInserts(track, rack);
+}
+template <typename Engine>
+void push_track_rack(Engine&, int, const fxrack::Settings&, long) {}
 
 // What must reach the engine BEFORE a voice triggers: the modulation slots, the rack and the EQ/send routing.
 template <typename Engine>

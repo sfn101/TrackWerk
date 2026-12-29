@@ -101,12 +101,15 @@ void AudioEngine::synthCommand(SynthMoves& m, int command, int byte, int64_t fra
     m.set(control, byte, frame, tic, synthMoveByte(m, control, frame), step);
 }
 
-// RK1-RK4 and SLE on the track's rack.
+// RK1-RK4 on the rack of the track's instrument, TK1-TK4 on the track's own, and SLE on both.
 void AudioEngine::rackCommand(int track, int command, int byte, int64_t frame) {
     SynthMoves& m = rackMoves[track];
     const float tic = songcore::frames_per_tic_f(currentTempo.load(std::memory_order_relaxed), synthMoveRate);
     byte = std::clamp(byte, 0, 255);
-    if (command == songcore::FX_SLE - songcore::SYNTH_CMD_FIRST) { m.setGlide(byte, frame, tic); return; }
+    SynthMoves& own = trackRackMoves[track];
+    const int tk = command - songcore::SYNTH_CMD_COUNT;
+    if (tk >= 0 && tk < 2 * fxrack::kTrackSlots) { own.set(tk, byte, frame, tic, trackRackByte(track, tk, frame), 0.0f); return; }
+    if (command == songcore::FX_SLE - songcore::SYNTH_CMD_FIRST) { m.setGlide(byte, frame, tic); own.setGlide(byte, frame, tic); return; }
     if (command >= 0 && command < fxrack::kSlots) m.set(command, byte, frame, tic, rackMoveByte(m, command, frame), 0.0f);
 }
 
@@ -115,6 +118,14 @@ int AudioEngine::rackMoveByte(const SynthMoves& m, int slot, int64_t frame) cons
     const int own = m.instr >= 0 && m.instr < 256
         ? fxrack::main_value(instrumentRacks[m.instr].slots[static_cast<size_t>(slot)]) : m.move[slot].to;
     return static_cast<int>(std::lround(m.byteAt(slot, frame, static_cast<float>(own))));
+}
+
+// TK1 / TK2's knob (control 0, 1) or TK3 / TK4's MIX (2, 3) now; -1 when no command holds it.
+int AudioEngine::trackRackByte(int track, int control, int64_t frame) const {
+    const SynthMoves& m = trackRackMoves[track];
+    if (!m.has(control)) return -1;
+    const fxrack::SlotSettings& slot = trackInserts[track].slots[static_cast<size_t>(control % fxrack::kTrackSlots)];
+    return static_cast<int>(std::lround(m.byteAt(control, frame, static_cast<float>(control < fxrack::kTrackSlots ? fxrack::main_value(slot) : slot.mix))));
 }
 
 // A phrase's command: the track's next notes, and the note it plays now — unless the row brings its own.
@@ -155,6 +166,7 @@ bool AudioEngine::tableMovesSynth(const Voice& voice) const {
 void AudioEngine::clearSynthMoves() {
     for (SynthMoves& m : trackMoves) m = SynthMoves{};
     for (SynthMoves& m : rackMoves) m = SynthMoves{};
+    for (SynthMoves& m : trackRackMoves) m = SynthMoves{};
 }
 
 const studio::SynthParams& AudioEngine::playedSynthParams(const Voice& voice, int64_t frame, studio::SynthParams& moved) const {

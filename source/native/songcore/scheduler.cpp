@@ -1704,8 +1704,8 @@ void Sequencer::emit_step_fx(StepPlay& s) {
         if (params.noteCmds & (1u << i))
             router_.cc(voiceFxFrame, trackId, NOTE_CMD_FIRST + i, params.noteCmd[i] / 255.0f);
     // Ahead of the note on its own frame, like NNA: the note starts with them, the one it replaces never hears them.
-    static_assert(CC_SYNTH_FIRST + SYNTH_CMD_COUNT - 1 == CC_SYNTH_LAST, "one CC id per synth command");
-    for (int i = 0; i < SYNTH_CMD_COUNT; ++i)
+    static_assert(CC_SYNTH_FIRST + ENGINE_CMD_COUNT - 1 == CC_SYNTH_LAST, "one CC id per command");
+    for (int i = 0; i < ENGINE_CMD_COUNT; ++i)
         if (params.synthCmds & (1u << i))
             router_.cc(s.effectiveTargetFrame, trackId, static_cast<uint8_t>(CC_SYNTH_FIRST + i), params.synthCmd[i] / 255.0f);
     if (params.eqnSlot.has_value())

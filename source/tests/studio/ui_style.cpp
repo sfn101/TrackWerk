@@ -140,6 +140,7 @@ std::vector<Shot> shots() {
     over("help-panel", [](AppState& s) { s.helpOpen = true; s.phraseCursorColumn = 4; });
     over("help-full", [](AppState& s) { s.helpFull = true; });
     over("send-editor", [](AppState& s) { s.sendEditor.isOpen = true; });
+    over("send-track-rack", [](AppState& s) { s.trackRack.isOpen = true; });
     over("eq", [](AppState& s) { s.eq.isOpen = true; });
     // The Studio's SYNTH page of the new look: name, model, simple or not, the top page and lower tab, or the tab.
     const auto synth = [&](const char* name, int model, bool advanced, int page, int low, bool held = false, bool sample = false) {
@@ -643,6 +644,20 @@ std::vector<Shot> dx_shots() {
         s.qwerty.isOpen = true; s.qwerty.text = "SUNSET DRIVE"; s.qwerty.textCursor = 12;
     });
     add("send-reverb", ScreenType::MIXER, [](AppState& s) { s.sendEditor.isOpen = true; s.sendEditor.cursorRow = int(EffectsRow::REV_DECAY); });
+    // Racks for the pictures: a ducked bass with drive after it, and a delay that is off.
+    const auto racks = [](AppState& s) {
+        auto& tracks = s.project->tracks;
+        tracks[1].rack[0] = fxrack::duck_slot(0, 1, 120.f);
+        tracks[1].rack[1] = fxrack::default_slot(fxrack::DISTORTION);
+        tracks[4].rack[0] = fxrack::default_slot(fxrack::DELAY);
+        tracks[4].rack[0].on = false;
+        s.mixerMasterRow = MIXER_SLOT_ROW; s.mixerCursorColumn = 1;
+    };
+    add("mixer-slots", ScreenType::MIXER, racks);
+    const auto layer = [=](AppState& s) { racks(s); s.trackRack = {}; s.trackRack.isOpen = true; s.trackRack.track = 1; s.trackRack.row = 3; s.trackRack.held = 1; s.trackRack.heldAt[0] = 90; s.trackRack.reduction[0] = 9.f; };
+    add("send-track-rack", ScreenType::MIXER, layer);
+    add("send-track-drive", ScreenType::MIXER, [=](AppState& s) { layer(s); s.trackRack.slot = 1; s.trackRack.row = 0; });
+    add("send-track-duck", ScreenType::MIXER, [=](AppState& s) { layer(s); s.trackRack.duck = true; });
     add("send-delay", ScreenType::MIXER, [](AppState& s) { s.sendEditor.isOpen = true; s.sendEditor.cursorRow = int(EffectsRow::DLY_SAVE); });
     static std::vector<float> tracks(8 * WAVEFORM_SIZE);
     for (size_t i = 0; i < tracks.size(); ++i) tracks[i] = .06f * float(1 + i / WAVEFORM_SIZE % 5) * std::sin(float(i) * .1f);
@@ -788,7 +803,7 @@ int main(int argc, char** argv) {
                 canvas->log_text(nullptr);
                 const bool bar = key_bar_shown(s);
                 // Under a dialog or the help the editor still shows, but the dialog has its own rows.
-                const bool plain = shot.name.rfind("dialog", 0) && shot.name.rfind("help", 0) && shot.name != "eq" && shot.name != "send-editor";
+                const bool plain = shot.name.rfind("dialog", 0) && shot.name.rfind("help", 0) && shot.name != "eq" && shot.name.rfind("send-", 0);
                 const int editorY = !plain ? -1 : scene_layout(s.theme).scopeBottom ? SCREEN_SPACER : EDITOR_Y - (bar ? KEY_BAR_H : 0);
                 check_text(log, shot.name + std::string(wide ? " (wide)" : ""), bar && shot.name.rfind("help", 0), editorY);
 
@@ -868,7 +883,7 @@ int main(int argc, char** argv) {
             if (!seen.insert({at.row, at.column}).second) continue;
             for (const auto& d : {std::pair{1, 0}, std::pair{-1, 0}, std::pair{0, 1}, std::pair{0, -1}}) open.push_back(mixer_grid_step(at, d.first, d.second));
         }
-        for (int r = 0; r < 4; ++r)
+        for (int r = 0; r < MIXER_SLOT_ROW + fxrack::kTrackSlots; ++r)
             for (int col = 0; col < 9; ++col) check(mixer_cell_exists(r, col) == (seen.count({r, col}) == 1), "MIXER: the D-pad and cell " + std::to_string(r) + "," + std::to_string(col));
     }
 
@@ -958,7 +973,7 @@ int main(int argc, char** argv) {
                         check_themed(*canvas, *other, log, look_name(look) + " " + shot.name + (wide ? " (wide)" : ""), shot.name == "picker" || shot.name == "picker-rows" ? 316 : 0);
                     }
                     if (shot.name.rfind("dialog", 0) == 0 || shot.name.rfind("card-", 0) == 0 || shot.name.rfind("send-", 0) == 0 || shot.name == "studio-keyboard") {   // the card covers the screen under it: only its own texts count
-                        s.confirm = {}; s.qwerty = {}; s.sendEditor = {}; s.renderDialog = {}; s.audioDrivers = {}; s.extraSynths = {}; s.trashBox = {}; s.loading = {};
+                        s.confirm = {}; s.qwerty = {}; s.sendEditor = {}; s.trackRack = {}; s.renderDialog = {}; s.audioDrivers = {}; s.extraSynths = {}; s.trashBox = {}; s.loading = {};
                         s.fxHelper = {}; s.mapPicker = {}; s.instrumentPicker = {}; s.helpOpen = s.helpFull = false; s.firstBeat = {};
                         s.sampleEditor.levelEdit = {}; s.sampleEditor.stretchOpen = s.sampleEditor.showConfirmClose = false;
                         std::vector<Canvas::TextMark> under;

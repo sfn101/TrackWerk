@@ -75,6 +75,19 @@ struct StudioSynthCompare {
     bool listeningToA = false;
 };
 
+// TRACK RACK: a mixer track's two effect slots in a box over MIXER (specs/track-inserts.md).
+struct TrackRackLayer {
+    bool isOpen = false;
+    int  track = 0, slot = 0, row = 0;
+    // DUCK's question: which track, which style.
+    bool duck = false;
+    int  duckRow = 0, duckTrack = 1, duckStyle = 0;
+    // From the engine while it plays: what TK1-TK4 hold (a bit and a value each), and how far COMP turns down, in dB.
+    uint32_t held = 0;
+    std::array<uint8_t, 4> heldAt{};
+    std::array<float, 2> reduction{};
+};
+
 struct AppState {
     // The global AUDIO DRIVERS overlay (L1 + R1); the shell fills its list every frame.
     AudioDriversState audioDrivers;
@@ -203,7 +216,7 @@ struct AppState {
 
     // MIXER: not a grid (ui/mixer_cell_layout.h).
     int mixerCursorColumn = 0;  // 0..7 = tracks, 8 = master
-    int mixerMasterRow    = 0;  // 0 = volumes, 1 = sends / EQ, 2 = OTT|DUST, 3 = LIM
+    int mixerMasterRow    = 0;  // 0 = volumes, 1 = sends / EQ, 2 = OTT|DUST, 3 = LIM, 4-5 = track slots
 
     // EFFECTS: a row is one cell (ui/effects_row_layout.h).
     int effectsCursorRow = 0;
@@ -429,6 +442,7 @@ struct AppState {
     // ⚠️ It stays open under the browser its LOAD raises and under its EQ editor — ask
     // `send_editor_up` / `send_editor_drawn`, not `isOpen`.
     SendEditorState sendEditor{};
+    TrackRackLayer trackRack{};
 
     // The theme editor, over SETTINGS; START passes through, so the scope colours can be set against
     // a moving wave. Edits the live Theme. ⚠️ It stays open under the browser its LOAD raises — ask
@@ -542,7 +556,7 @@ inline bool stretch_editor_up(const AppState& s) {
 inline bool modal_backdrop_active(const AppState& s) {
     // A load is not here: its strip dims nothing.
     return s.qwerty.isOpen || s.confirm.is_open() || s.fxHelper.isOpen || s.mapPicker.isOpen || s.instrumentPicker.isOpen ||
-           s.helpOpen || s.helpFull || s.renderDialog.isOpen || send_editor_drawn(s) ||
+           s.helpOpen || s.helpFull || s.renderDialog.isOpen || send_editor_drawn(s) || s.trackRack.isOpen ||
            stretch_editor_up(s) || s.audioDrivers.isOpen || s.extraSynths.isOpen || s.trashBox.isOpen;
 }
 

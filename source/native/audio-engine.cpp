@@ -315,6 +315,7 @@ songcore::Program AudioEngine::programView(int id) const {
 void AudioEngine::syncInstrumentData() {
     studioSynthParams.sync();
     instrumentRacks.sync();
+    trackInserts.sync();
     // Granular rows use independent atomic32 mailboxes, pulled only by sounding/triggered slots.
     instrumentParams.sync();
     instrumentModSlots.sync();

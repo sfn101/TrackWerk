@@ -46,6 +46,7 @@ const EffectInfo kInfo[EFFECT_COUNT] = {
     {"RING / SHIFT", {"RING", "SHIFT"}, {{{"FREQ", 128}, {"SPREAD", 0}, {nullptr, 0}, {nullptr, 0}}}, 255, 0},
     {"DELAY", {"MONO", "PING-PONG", "DUB"}, {{{"TIME", 64}, {"FEEDBACK", 96}, {"TONE", 255}, {"SYNC", 0}}}, 160, 1},
     {"REVERB", {"ROOM", "PLATE", "SMALL HALL"}, {{{"DECAY", 128}, {"TONE", 160}, {nullptr, 0}, {nullptr, 0}}}, 64, -1},
+    {"COMP", {}, {{{"THRESH", 85}, {"RATIO", 40}, {"ATTACK", 170}, {"RELEASE", 130}, {"MAKEUP", 0}, {"SOURCE", 0}}}, 255, 0},
 };
 const EffectInfo& info(int e) { return kInfo[std::clamp(e, 0, EFFECT_COUNT - 1)]; }
 
@@ -58,7 +59,14 @@ float exp_hz(int v, float lo, float hi) { return lo * std::pow(hi / lo, unit(v))
 float tri(float p) { return 4.0f * std::fabs(p - std::floor(p + 0.5f)) - 1.0f; }
 float wrap1(float p) { return p - std::floor(p); }
 
-struct Params { int mode; std::array<int, kKnobs> k; float bpm; };
+// COMP's knobs. A time is how long the gain takes to get 95 % of the way.
+float comp_thresh_db(int v) { return -60.0f * unit(v); }
+float comp_ratio(int v) { return 1.0f + 19.0f * static_cast<float>(v) / 254.0f; }   // 255 = LIMIT
+float comp_attack_ms(int v) { return 0.1f * std::pow(1000.0f, unit(v)); }
+float comp_release_ms(int v) { return 10.0f * std::pow(200.0f, unit(v)); }
+float comp_makeup_db(int v) { return 24.0f * unit(v); }
+
+struct Params { int mode; std::array<int, kKnobs> k; float bpm; const float* side; };
 
 // ── the effects ──────────────────────────────────────────────────────────────────────────────
 // One effect's state. process() turns l / r (n <= kBlock frames) into the effect's full signal; the slot does
@@ -68,6 +76,7 @@ struct Unit {
     virtual void reset(float sr) = 0;
     virtual void process(float* l, float* r, int n, const Params& p, float sr) = 0;
     virtual int quietSpan(float sr) const { return static_cast<int>(sr * 0.05f); }
+    float reduction = 0;   // COMP's, in dB
 };
 
 // The DC a rectifier or a biased curve leaves: removed after them.
@@ -194,6 +203,31 @@ struct Eq : Unit {
         }
         for (int i = 0; i < n; ++i) eq.processStereo(l[i], r[i]);
     }
+};
+
+// The track's compressor: a peak detector on its own sound or another track's (`side`), stereo-linked.
+struct Comp : Unit {
+    float peak = 0, release = 0;   // the detector; RELEASE's time constant in seconds
+    void reset(float) override { peak = reduction = release = 0; }
+    void process(float* l, float* r, int n, const Params& p, float sr) override {
+        const float thresh = comp_thresh_db(p.k[COMP_THRESH]), floor = db_to_gain(thresh);
+        const float slope = p.k[COMP_RATIO] >= 255 ? 1.0f : 1.0f - 1.0f / comp_ratio(p.k[COMP_RATIO]);
+        release = comp_release_ms(p.k[COMP_RELEASE]) / 3000.0f;
+        const float up = 1.0f - std::exp(-1.0f / (sr * comp_attack_ms(p.k[COMP_ATTACK]) / 3000.0f));
+        const float down = 1.0f - std::exp(-1.0f / (sr * release)), fall = std::exp(-1.0f / (sr * 0.01f));
+        const float makeup = db_to_gain(comp_makeup_db(p.k[COMP_MAKEUP]));
+        for (int i = 0; i < n; ++i) {
+            const float in = p.side ? std::max(std::fabs(p.side[2 * i]), std::fabs(p.side[2 * i + 1])) : std::max(std::fabs(l[i]), std::fabs(r[i]));
+            peak = std::max(in, peak * fall);
+            const float want = peak > floor ? (20.0f * std::log10(peak) - thresh) * slope : 0.0f;
+            reduction += (want - reduction) * (want > reduction ? up : down);
+            if (reduction < 1e-4f) reduction = 0.0f;
+            const float g = reduction > 0.0f ? makeup * std::exp(reduction * -0.11512925f) : makeup;
+            l[i] *= g;
+            r[i] *= g;
+        }
+    }
+    int quietSpan(float sr) const override { return static_cast<int>(sr * (0.2f + 14.0f * release)); }   // it has let go
 };
 
 struct Compressor : Unit {
@@ -372,6 +406,7 @@ std::unique_ptr<Unit> make_unit(int e) {
         case RING:       return std::make_unique<Ring>();
         case DELAY:      return std::make_unique<Delay>();
         case REVERB:     return std::make_unique<Reverb>();
+        case COMP:       return std::make_unique<Comp>();
         default:         return nullptr;
     }
 }
@@ -391,15 +426,31 @@ const char* knob_name(int e, int mode, int k) {
     if (e == COMPRESSOR && mode == 1 && k > 0) return nullptr;   // OTT: AMOUNT only
     return info(e).knobs[static_cast<size_t>(k)].name;
 }
-int knob_max(int e, int k) { return e == DELAY && k == 3 ? kDelaySyncCount : 255; }
+int knob_max(int e, int k) { return e == DELAY && k == 3 ? kDelaySyncCount : e == COMP && k == COMP_SOURCE ? kTracks : 255; }
+const char* short_name(int e) {
+    static const char* const names[EFFECT_COUNT] = {"--", "DST", "FLT", "EQ", "CPR", "CHO", "FLG", "PHS", "RNG", "DLY", "REV", "CMP"};
+    return names[std::clamp(e, 0, EFFECT_COUNT - 1)];
+}
+const char* duck_name(int style) { return style == SOFT ? "SOFT" : style == GATE ? "GATE" : "PUMP"; }
+SlotSettings duck_slot(int style, int source, float bpm) {
+    SlotSettings s = default_slot(COMP);
+    const auto release = [](float ms) { return std::clamp(static_cast<int>(std::lround(255.0f * std::log(ms / 10.0f) / std::log(200.0f))), 0, 255); };
+    s.knob = style == SOFT ? std::array<int, kKnobs>{85, 40, 170, release(250.0f), 0, 0}
+           : style == GATE ? std::array<int, kKnobs>{212, 255, 0, release(80.0f), 0, 0}
+                           : std::array<int, kKnobs>{128, 94, 60, release(60000.0f / std::max(bpm, 20.0f)), 0, 0};
+    s.knob[COMP_SOURCE] = std::clamp(source, 0, kTracks);
+    return s;
+}
+bool pickable(int e, int k) { return k >= 0 && k < kKnobs && knob_name(e, 0, k) && !(e == COMP && k == COMP_SOURCE); }
+static int command_knob(const SlotSettings& s) { return pickable(s.effect, s.pick - 1) ? s.pick - 1 : main_knob(s.effect); }
 int main_knob(int e) { return info(e).main; }
 int main_value(const SlotSettings& s) {
-    const int k = main_knob(s.effect);
+    const int k = command_knob(s);
     return k < 0 ? s.mix : s.knob[static_cast<size_t>(k)];
 }
 void set_main(SlotSettings& s, int byte) {
-    const int k = main_knob(s.effect);
-    (k < 0 ? s.mix : s.knob[static_cast<size_t>(k)]) = byte;
+    const int k = command_knob(s);
+    (k < 0 ? s.mix : s.knob[static_cast<size_t>(k)]) = k < 0 ? byte : std::min(byte, knob_max(s.effect, k));
 }
 
 std::string knob_text(int e, int mode, int k, int v) {
@@ -407,6 +458,16 @@ std::string knob_text(int e, int mode, int k, int v) {
     const char* name = knob_name(e, mode, k);
     const std::string n = name ? name : "";
     if (e == DELAY && k == 3) return kSyncNames[std::clamp(v, 0, kDelaySyncCount)];
+    if (e == COMP) {
+        if (k == COMP_SOURCE) return v <= 0 ? "SELF" : "T" + std::to_string(std::min(v, kTracks));
+        if (k == COMP_RATIO && v >= 255) return "LIMIT";
+        const float ms = k == COMP_ATTACK ? comp_attack_ms(v) : comp_release_ms(v);
+        if (k == COMP_THRESH) std::snprintf(s, sizeof s, "%.1f dB", comp_thresh_db(v));
+        else if (k == COMP_RATIO) std::snprintf(s, sizeof s, "%.1f:1", comp_ratio(v));
+        else if (k == COMP_MAKEUP) std::snprintf(s, sizeof s, "+%.1f dB", comp_makeup_db(v));
+        else std::snprintf(s, sizeof s, ms < 10.0f ? "%.1f ms" : "%.0f ms", ms);
+        return s;
+    }
     auto hz = [&](float f) { if (f >= 1000.0f) std::snprintf(s, sizeof s, "%.1f kHz", f / 1000.0f); else std::snprintf(s, sizeof s, "%.0f Hz", f); return std::string(s); };
     if (e == FILTER && k == 0 && mode <= 4) return hz(std::min(20.0f * std::pow(1000.0f, unit(v)), 20000.0f));
     if (e == FILTER && k == 0 && mode == 5) return hz(exp_hz(v, 20.0f, 8000.0f));
@@ -444,6 +505,7 @@ SlotSettings clamped(const SlotSettings& in) {
     s.mode = mode_count(s.effect) ? std::clamp(s.mode, 0, mode_count(s.effect) - 1) : 0;
     s.mix = std::clamp(s.mix, 0, 255);
     for (int k = 0; k < kKnobs; ++k) s.knob[static_cast<size_t>(k)] = std::clamp(s.knob[static_cast<size_t>(k)], 0, knob_max(s.effect, k));
+    s.pick = pickable(s.effect, s.pick - 1) ? s.pick : 0;
     return s;
 }
 
@@ -460,6 +522,7 @@ struct Rack::Slot {
     BusSleep sleep;
     std::atomic<bool> sleeping{false};
     std::atomic<long> runCount{0};
+    std::atomic<float> reduction{0};
     float dryL[kBlock], dryR[kBlock];
 };
 
@@ -503,9 +566,10 @@ void Rack::move(int from, int to) {
 void Rack::set_tempo(float bpm) { tempo_.store(std::clamp(static_cast<int>(std::lround(bpm)), 20, 999), std::memory_order_relaxed); }
 
 bool Rack::asleep(int position) const { return slot_[static_cast<size_t>(physical(position))]->sleeping.load(); }
+float Rack::reduction(int position) const { return slot_[static_cast<size_t>(physical(position))]->reduction.load(std::memory_order_relaxed); }
 long Rack::runs(int position) const { return slot_[static_cast<size_t>(physical(position))]->runCount.load(); }
 
-void Rack::process(float* lr, int frames, float sampleRate) {
+void Rack::process(float* lr, int frames, float sampleRate, const float* const* side) {
     if (!lr || frames <= 0 || !(sampleRate >= 8000.0f)) return;
     const unsigned order = order_.load(std::memory_order_acquire);
     const float bpm = static_cast<float>(tempo_.load(std::memory_order_relaxed));
@@ -521,6 +585,7 @@ void Rack::process(float* lr, int frames, float sampleRate) {
             Unit* u = e > NONE && e < EFFECT_COUNT ? s.unit[static_cast<size_t>(e)].get() : nullptr;
             if (!u || !s.on.load(std::memory_order_relaxed)) {   // bypass: the sound passes untouched
                 s.running = NONE;
+                s.reduction.store(0.0f, std::memory_order_relaxed);
                 continue;
             }
             if (s.running != e || s.sr != sampleRate) {   // a new effect, or back from off: nothing old may sound
@@ -530,16 +595,27 @@ void Rack::process(float* lr, int frames, float sampleRate) {
                 s.sr = sampleRate;
                 s.lastMix = -1;
             }
+            const float* key = nullptr;   // COMP's SOURCE
+            if (e == COMP && side) {
+                const int source = std::min(s.knob[COMP_SOURCE].load(std::memory_order_relaxed), kTracks);
+                if (source > 0 && side[source - 1]) {
+                    key = side[source - 1] + 2 * done;
+                    for (int i = 0; i < 2 * n; ++i)
+                        if (std::fabs(key[i]) >= BusSleep::FLOOR) { s.sleep.reset(); break; }   // it follows its source through a rest
+                }
+            }
             if (s.sleep.skip(L, R, n)) {   // silent input and tail: no CPU until sound arrives
                 s.sleeping.store(true, std::memory_order_relaxed);
+                s.reduction.store(0.0f, std::memory_order_relaxed);
                 continue;
             }
             s.sleeping.store(false, std::memory_order_relaxed);
-            Params p{s.mode.load(std::memory_order_relaxed), {}, bpm};
+            Params p{s.mode.load(std::memory_order_relaxed), {}, bpm, key};
             for (int k = 0; k < kKnobs; ++k) p.k[static_cast<size_t>(k)] = s.knob[static_cast<size_t>(k)].load(std::memory_order_relaxed);
             std::memcpy(s.dryL, L, sizeof(float) * static_cast<size_t>(n));
             std::memcpy(s.dryR, R, sizeof(float) * static_cast<size_t>(n));
             u->process(L, R, n, p, sampleRate);
+            s.reduction.store(u->reduction, std::memory_order_relaxed);
             // MIX glides across the block from where the last one left it.
             const float mix = unit(s.mix.load(std::memory_order_relaxed));
             const float from = s.lastMix < 0 ? mix : s.lastMix;

@@ -337,7 +337,7 @@ bool InputDispatcher::on_instrument_screen() const {
 bool InputDispatcher::on_globals_screen() const {
     // `isOpen`, not `send_editor_up`: a preset loaded through the editor's browser must reach the engine.
     return s_.currentScreen == ScreenType::MIXER || s_.currentScreen == ScreenType::EFFECTS ||
-           s_.sendEditor.isOpen;
+           s_.sendEditor.isOpen || s_.trackRack.isOpen;
 }
 
 CursorContext InputDispatcher::cursor_context() const {

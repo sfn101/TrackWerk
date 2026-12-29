@@ -901,6 +901,7 @@ void TrackerLayout::draw_overlays(Canvas& c, const AppState& s) {
         if (s.project) draw_instrument_picker(c, s.instrumentPicker, s.project->instruments, t);
     }
     if (send_editor_drawn(s) && !draw_send_editor_dx(c, s)) draw_send_editor(c, s.sendEditor, *s.project, t);
+    if (s.trackRack.isOpen && s.project && s.settings.look != LOOK_OLD) draw_track_rack_dx(c, s);
     if (draw_dialogs_dx(c, s)) return;
     draw_render_dialog(c, s.renderDialog, *s.project, s.isRendering, s.renderProgress, t);
     if (s.qwerty.isOpen) qwerty_.draw(c, s.qwerty, t);

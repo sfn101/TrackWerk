@@ -30,6 +30,7 @@ namespace songcore {
 constexpr int POOL_PHRASES     = 256;
 constexpr int POOL_CHAINS      = 256;
 constexpr int POOL_TRACKS      = 8;
+static_assert(fxrack::kTracks == POOL_TRACKS, "COMP's SOURCE names every track");
 constexpr int POOL_INSTRUMENTS = 128;
 static_assert(POOL_INSTRUMENTS == PROGRAM_SLOTS,
               "the engine's program table is one row per instrument — the two sizes are one number");
@@ -426,6 +427,7 @@ struct Track {
     int  volume = 0xFF;
     bool mute   = false;
     bool solo   = false;
+    fxrack::Settings rack{};   // its own effects (specs/track-inserts.md): the first fxrack::kTrackSlots
     Track() = default;
     explicit Track(int id_) : id(id_) {}
 };

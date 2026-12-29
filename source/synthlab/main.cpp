@@ -3345,7 +3345,7 @@ void rack_panel(Lab& lab) {
     ImGui::SeparatorText(lab.active == 0 ? "Instrument A's effects rack (slot 1 runs first)" : "Instrument B's effects rack (slot 1 runs first)");
     fxrack::Settings& rack = lab.set.rack[static_cast<size_t>(lab.active)];
     static std::vector<std::string> effects;
-    if (effects.empty()) for (int e = 0; e < fxrack::EFFECT_COUNT; ++e) effects.push_back(fxrack::effect_name(e));
+    if (effects.empty()) for (int e = 0; e < fxrack::kInstrumentEffects; ++e) effects.push_back(fxrack::effect_name(e));
     static const std::vector<std::string> onOff = {"OFF", "ON"};
     bool changed = false;
     int moveFrom = -1, moveDir = 0;
@@ -4703,7 +4703,7 @@ bool check_rack(std::FILE* f) {
     const std::vector<float> dry = rack_signal(1.0);
     std::string quiet;
     int tried = 0;
-    for (int e = 1; e < fxrack::EFFECT_COUNT; ++e)
+    for (int e = 1; e < fxrack::kInstrumentEffects; ++e)
         for (int m = 0; m < std::max(1, fxrack::mode_count(e)); ++m) {
             fxrack::Rack r;
             r.set(rack_of({fx_slot(e, m)}));
@@ -7164,7 +7164,7 @@ void bench_rack(FILE* f) {
         std::fflush(f);
     };
     line("EMPTY", "", cost(fxrack::Settings{}));
-    for (int e = 1; e < fxrack::EFFECT_COUNT; ++e)
+    for (int e = 1; e < fxrack::kInstrumentEffects; ++e)
         for (int m = 0; m < std::max(1, fxrack::mode_count(e)); ++m) line(fxrack::effect_name(e), fxrack::mode_name(e, m), cost(rack_of({fx_slot(e, m)})));
     line("4 SLOTS", "DIS+CHO+DLY+REV", cost(rack_of({fx_slot(fxrack::DISTORTION), fx_slot(fxrack::CHORUS), fx_slot(fxrack::DELAY), fx_slot(fxrack::REVERB)})));
     line("4 SLOTS", "FLT+CMP+PHA+REV", cost(rack_of({fx_slot(fxrack::FILTER, 4), fx_slot(fxrack::COMPRESSOR, 1), fx_slot(fxrack::PHASER), fx_slot(fxrack::REVERB, 2)})));

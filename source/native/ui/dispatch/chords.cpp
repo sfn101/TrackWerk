@@ -208,6 +208,7 @@ void InputDispatcher::mute_solo_targets(int (&out)[8], int& count) const {
                 case MixerCell::MASTER_EQ:
                 case MixerCell::MASTER_FX:
                 case MixerCell::LIMITER:
+                case MixerCell::TRACK_SLOT:   // R+B is its own on/off
                 case MixerCell::NONE:      break;
             }
             return;
@@ -263,6 +264,10 @@ void InputDispatcher::on_r_b() {
     if (route(Gesture::R_B)) return;
     if (fx_off_chord_live()) { toggle_fx_off(); return; }
     if (!mute_solo_chord_live()) return;
+    if (s_.currentScreen == ScreenType::MIXER && mixer_cell_at(s_.mixerMasterRow, s_.mixerCursorColumn) == MixerCell::TRACK_SLOT) {
+        toggle_track_slot(s_.mixerCursorColumn, s_.mixerMasterRow - MIXER_SLOT_ROW);
+        return;
+    }
     toggle_mute_solo(/*solo=*/false);
 }
 

@@ -31,7 +31,7 @@
 GameName="TrackWerk"
 GameDir="TrackWerk"
 GameExecutable="launch.sh"
-GameDataFile="pockettracker"
+GameDataFile="trackwerk"
 
 # additional configuration
 KillAudioserver=0

@@ -17,7 +17,9 @@ with zipfile.ZipFile(args.apk) as z:
     assert z.testzip() is None,'APK ZIP integrity failure'
     for name,path in licenses.items():
         assert z.read('assets/licenses/'+name)==(root/path).read_bytes(),name+' differs from source'
-    assert z.read('assets/content/clav.bank')==(root/'content/clav.bank').read_bytes(),'clav.bank differs from source'
+    for data in ['clav.bank','mellotron-tapes.bin','d500-data.bin']:   # the .bin files are made by the release build
+        if data=='clav.bank' or (root/'content'/data).exists():
+            assert z.read('assets/content/'+data)==(root/'content'/data).read_bytes(),data+' differs from source'
     for abi,machine in [('arm64-v8a',183),('armeabi-v7a',40),('x86_64',62)]:
         for name in ['libpockettracker.so','libpockettracker-sdl.so','libSDL2.so','liboboe.so','libc++_shared.so']:
             path='lib/'+abi+'/'+name

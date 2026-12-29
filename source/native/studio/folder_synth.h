@@ -11,6 +11,7 @@
 // MISSING SYNTH and plays silence until the folder comes back.
 #include <atomic>
 #include <cstddef>
+#include <vector>
 #include <string>
 #include <cstdint>
 
@@ -139,6 +140,11 @@ int folder_built_model(int index);
 // before the first folder_synth() call.
 void set_data_root(const std::string& root);
 const std::string& data_root();
+// Reads a file shipped with the program (content/: beside it, or in the APK). The host sets it with the root.
+using AssetReader = std::vector<std::uint8_t> (*)(const std::string&);
+void set_asset_reader(AssetReader read);
+// A synth's data file: the user's copy in Sounds/Built-in, else the shipped content/<file>. Empty: neither.
+std::vector<std::uint8_t> read_sound(const std::string& file);
 // Off the audio thread, once at start: reads every synth's data file and the user's ROMs (ROMS/<folder>).
 void load_user_files();
 // Why `model` is silent: its ROMs or its data file are not there. nullptr: it plays.

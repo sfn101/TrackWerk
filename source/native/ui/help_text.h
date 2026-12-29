@@ -3948,11 +3948,14 @@ constexpr bool help_titles_ok() {
 static_assert(sizeof(HELP_ENTRIES) / sizeof(HELP_ENTRIES[0]) ==
                   static_cast<size_t>(HelpTopic::COUNT),
               "HELP_ENTRIES has one entry per HelpTopic, in the enum order");
+// GCC 9 and older (PortMaster, Miyoo) run out of memory evaluating these two; every other compiler still checks them.
+#if defined(__clang__) || !defined(__GNUC__) || __GNUC__ >= 10
 static_assert(detail::help_table_ok(),
               "a help line is over HELP_MAX_CHARS, or holds a character font5x5 draws blank "
               "(an apostrophe, a semicolon, or a code point that is not one of the four arrows)");
 static_assert(detail::help_titles_ok(),
               "a help title (line1 up to its colon) is over HELP_TITLE_MAX_CHARS, or holds an arrow");
+#endif
 
 // Out of range gives the empty entry.
 inline const HelpEntry& help_entry(HelpTopic topic) {

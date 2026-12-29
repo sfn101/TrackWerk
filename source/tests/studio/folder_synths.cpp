@@ -101,5 +101,5 @@ int main() {
                     ok ? "ok  " : "FAIL", name, longest, endless, worstStart);
     }
     std::printf("%d folder synths, %d of them extras, %d failure(s)\n", folder_built_count(), extras, failures);
-    return failures || folder_built_count() == 0 || extras != 4;
+    return failures || folder_built_count() == 0 || extras != 6;
 }

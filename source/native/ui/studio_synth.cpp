@@ -358,8 +358,22 @@ int listed_index(int model){
  return 0;
 }
 }
+// The extras the picker lists: those the user added, and a ROM synth (PICO M1, PICO D5) once its ROMs have loaded.
+static std::bitset<256> offered_extras(){
+ std::bitset<256> on=studio::added_extras();
+ for(int i=0;i<studio::folder_built_count();++i){
+  const int m=studio::folder_built_model(i);
+  const auto* f=studio::folder_synth(m);
+  if(m<256&&studio::synth_is_extra(m)&&f&&f->rom&&!studio::folder_missing(m))on.set(static_cast<size_t>(m));
+ }
+ return on;
+}
 // EXTRA SYNTHS are offered once added; songs that use one still play.
-bool studio_synth_offered(int model){return !studio::synth_is_extra(model)||studio::added_extras().test(static_cast<size_t>(model));}
+bool studio_synth_offered(int model){
+ if(!studio::synth_is_extra(model)||studio::added_extras().test(static_cast<size_t>(model)))return true;
+ const auto* f=studio::folder_synth(model);
+ return f&&f->rom&&!studio::folder_missing(model);
+}
 namespace {
 int gKeptModel=-1;   // the slot's synth while its picker is open: listed even as an extra that isn't added
 }
@@ -379,8 +393,8 @@ const std::array<StudioSynthModelGroup,kStudioSynthTabs>& studio_synth_model_gro
  static std::array<StudioSynthModelGroup,kStudioSynthTabs> groups;
  static std::bitset<256> builtAdded;
  static int builtKept=-2;
- if(builtKept!=gKeptModel||builtAdded!=studio::added_extras()){
-  builtKept=gKeptModel;builtAdded=studio::added_extras();
+ if(const auto offered=offered_extras();builtKept!=gKeptModel||builtAdded!=offered){
+  builtKept=gKeptModel;builtAdded=offered;
   groups=[]{
   std::array<StudioSynthModelGroup,kStudioSynthTabs> g{};
   int counts[studio::kGroupExtra]{};

@@ -18,16 +18,8 @@ namespace {
 uint32_t u32(const unsigned char* p) { return p[0] | p[1] << 8 | p[2] << 16 | static_cast<uint32_t>(p[3]) << 24; }
 float f32(const unsigned char* p) { const uint32_t u = u32(p); float f; std::memcpy(&f, &u, 4); return f; }
 
-bool read_data(const std::string& path, Data& d) {
-    std::FILE* f = std::fopen(path.c_str(), "rb");
-    if (!f) return false;
-    std::vector<unsigned char> b;
-    unsigned char chunk[65536];
-    for (size_t n; (n = std::fread(chunk, 1, sizeof(chunk), f)) > 0;) {
-        b.insert(b.end(), chunk, chunk + n);
-        if (b.size() > (128u << 20)) break;   // far larger than the real file
-    }
-    std::fclose(f);
+bool read_data(const std::string& file, Data& d) {
+    const std::vector<std::uint8_t> b = studio::read_sound(file);
     size_t at = 0;
     auto need = [&](size_t n) { return b.size() - at >= n; };
     if (!need(12) || std::memcmp(b.data(), "TWD500D1", 8) != 0) return false;
@@ -102,7 +94,7 @@ const Data& data() {
     // Made once and kept for the program's life: the voices read its samples on the audio thread.
     static const Data* const d = [] {
         auto* fresh = new Data;
-        if (!read_data(studio::data_root() + "/Sounds/Built-in/" + kDataFile, *fresh)) {
+        if (!read_data(kDataFile, *fresh)) {
             delete fresh;
             fresh = new Data;
         }

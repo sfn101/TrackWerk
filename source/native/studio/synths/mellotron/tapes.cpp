@@ -28,16 +28,8 @@ Set g_sets[kMaxSets];
 uint32_t u32(const unsigned char* p) { return p[0] | p[1] << 8 | p[2] << 16 | static_cast<uint32_t>(p[3]) << 24; }
 
 // Reads the file into g_sets; the number of sets read, or 0 on any fault.
-int read_tapes(const std::string& path) {
-    std::FILE* f = std::fopen(path.c_str(), "rb");
-    if (!f) return 0;
-    std::vector<unsigned char> b;
-    unsigned char chunk[65536];
-    for (size_t n; (n = std::fread(chunk, 1, sizeof(chunk), f)) > 0;) {
-        b.insert(b.end(), chunk, chunk + n);
-        if (b.size() > (64u << 20)) break;   // far larger than any tape file
-    }
-    std::fclose(f);
+int read_tapes(const std::string& file) {
+    const std::vector<std::uint8_t> b = studio::read_sound(file);
     size_t at = 0;
     auto need = [&](size_t n) { return b.size() - at >= n; };
     if (!need(12) || std::memcmp(b.data(), "TWMELLO1", 8) != 0) return 0;
@@ -87,7 +79,7 @@ int read_tapes(const std::string& path) {
 
 int load_tapes() {
     static const int sets = [] {
-        const int n = read_tapes(studio::data_root() + "/Sounds/Built-in/" + kTapesFile);
+        const int n = read_tapes(kTapesFile);
         mello::kBankSize = n;
         return n;
     }();

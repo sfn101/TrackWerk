@@ -201,8 +201,8 @@ inline const FolderEntry kFolder[] = {
     {170, {K, "Warps cross-modulation voice", true}},                // MME
     {171, {K, "Mellotron tapes: strings, flutes, choir"}},   // MELLOTRON
     {172, {LD, "Roland D-50 copy: 80s pads and bells"}},       // D500
-    {173, {FM, "Korg M1 from your ROMs: 90s house"}},        // PICO M1
-    {175, {FM, "Roland D-5 LA synth from your ROMs"}},       // PICO D5
+    {173, {FM, "Korg M1 from your ROMs: 90s house", true}},        // PICO M1
+    {175, {FM, "Roland D-5 LA synth from your ROMs", true}},       // PICO D5
 };
 }  // namespace synth_groups_detail
 

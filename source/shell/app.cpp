@@ -1848,6 +1848,7 @@ int run(const AppConfig& cfg) {
     host.set_app_root(cfg.appRoot);
     // Before the first folder synth is asked for: their data files and the user's ROMs live under it.
     studio::set_data_root(cfg.appRoot);
+    studio::set_asset_reader(&ptshell::read_asset);
     studio::load_user_files();
     if (!tw_synth_clavinet::set_bank(ptshell::read_asset("content/clav.bank")))
         std::printf("CLAVINET: content/clav.bank is missing or damaged - its notes stay silent\n");

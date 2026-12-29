@@ -1,11 +1,11 @@
 name: TrackWerk software checks
 
 on:
-  push:
-    branches: [main]
+  # pushes to main run these through release-latest.yml
   pull_request:
     branches: [main]
   workflow_dispatch:
+  workflow_call:   # release-latest.yml runs these checks before it publishes
 
 permissions:
   contents: read

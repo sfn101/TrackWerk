@@ -127,6 +127,7 @@ cp "$SRC/docs/images/logo-app.png"                 "$STAGE/trackwerk.png"
 # CLAVINET's sound bank, read beside the program (the demo songs of content/ aren't in this package).
 mkdir -p "$STAGE/content"
 cp "$SRC/content/clav.bank"                        "$STAGE/content/clav.bank"
+for f in "$SRC"/content/*.bin; do [ ! -f "$f" ] || cp "$f" "$STAGE/content/"; done   # MELLOTRON, D500
 
 mkdir -p "$STAGE/licenses"
 cp "$SRC/LICENSE"                                  "$STAGE/licenses/LICENSE"
@@ -178,7 +179,7 @@ Your files live in \$XDG_DATA_HOME/TrackWerk (usually ~/.local/share/TrackWerk):
 Set POCKETTRACKER_HOME to put them somewhere else.
 
 Controls, the manual and the full feature list:
-    https://github.com/conanizer/pockettracker
+    https://github.com/sfn101/TrackWerk
 
 Licensed under the GNU General Public License v3.0 or later — see licenses/LICENSE.
 Third-party components and their notices are in licenses/THIRD-PARTY-NOTICES.md.

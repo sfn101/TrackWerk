@@ -215,3 +215,6 @@ __pycache__/
 
 # Studio SOURCE helpers for Windows: made by shell/windows/fetch-helpers.ps1, never committed
 /shell/windows/helpers/
+
+# Synth data made by the release build (make-tapes.py, make-data.py); never in git.
+content/*.bin

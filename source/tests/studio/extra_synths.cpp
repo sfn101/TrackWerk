@@ -90,7 +90,7 @@ void lists(const std::string& root) {
         assert(!studio_synth_offered(m));
         assert(listed(m) == 0 && !has_engine(m));
     }
-    assert(extra_synth_models().size() == 29);
+    assert(extra_synth_models().size() == 31);
     assert(!has_engine(2));
     studio::set_added_extras({2, 135});
     assert(has_engine(2) && !has_engine(3) && listed(135) == 1 && listed(170) == 0);

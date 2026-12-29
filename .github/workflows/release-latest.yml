@@ -229,8 +229,12 @@ jobs:
         working-directory: source
         run: |
           docker build -q -t pockettracker-build -f shell/Dockerfile.portmaster shell/
-          docker run --rm -e CMAKE_BUILD_PARALLEL_LEVEL=3 -v "$PWD:/src" pockettracker-build bash /src/shell/build-portmaster.sh
+          set -o pipefail
+          docker run --rm -e CMAKE_BUILD_PARALLEL_LEVEL=3 -e "CMAKE_CXX_COMPILER_LAUNCHER=prlimit;--as=5000000000" -v "$PWD:/src" pockettracker-build bash /src/shell/build-portmaster.sh 2>&1 | tee "$RUNNER_TEMP/portmaster.log"
           mkdir dist && cp build/portmaster/pockettracker.zip dist/TrackWerk-portmaster.zip
+      - name: Name the failing file
+        if: failure()
+        run: echo "::error::$(grep -E -B2 'error:|out of memory|^FAIL' "$RUNNER_TEMP/portmaster.log" | grep -v 'warning' | head -20 | cut -c1-200 | sed 's/%/%25/g' | sed -z 's/\n/%0A/g')"
       - uses: actions/upload-artifact@v7.0.2
         with: { name: pkg-portmaster, path: source/dist/*, if-no-files-found: error }
 
@@ -269,11 +273,15 @@ jobs:
           MIYOO_PROFILE: ${{ matrix.profile }}
           # All cores at once ran the runner out of memory.
           CMAKE_BUILD_PARALLEL_LEVEL: 3
+          # A compiler that eats the runner's memory fails here by name instead of killing the runner.
+          CMAKE_CXX_COMPILER_LAUNCHER: "prlimit;--as=5000000000"
         run: |
           set -o pipefail
           bash shell/build-miyoo.sh 2>&1 | tee "$RUNNER_TEMP/miyoo.log"
-          echo "::notice::$(grep -m1 'sha256 .*miyoomini-toolchain' "$RUNNER_TEMP/miyoo.log" || echo 'toolchain: pinned')"
           mkdir dist && cp build/miyoo/pockettracker-miyoo.zip "dist/TrackWerk-miyoo-$MIYOO_PROFILE.zip"
+      - name: Name the failing file
+        if: failure()
+        run: echo "::error::$(grep -E -B2 'error:|out of memory|^FAIL' "$RUNNER_TEMP/miyoo.log" | grep -v 'warning' | head -20 | cut -c1-200 | sed 's/%/%25/g' | sed -z 's/\n/%0A/g')"
       - uses: actions/upload-artifact@v7.0.2
         with: { name: "pkg-miyoo-${{ matrix.profile }}", path: source/dist/*, if-no-files-found: error }
 

@@ -35,7 +35,7 @@ TOOLCHAIN_URL="https://github.com/shauninman/miyoomini-toolchain-buildroot/relea
 # shortcut: depends on that release staying up; mirror the two files into our own release if it goes.
 OLD=https://github.com/kidbee85-beep/TrackWerk/releases/download/v1.3.0
 SDL2_SRC_SHA=b4c2416b244ad5d9c208fa5939e865331880df9fb8f9e8fca3a5d2d5017af549
-TOOLCHAIN_SHA=${TOOLCHAIN_SHA:-?}
+TOOLCHAIN_SHA=${TOOLCHAIN_SHA:-e158b6ebde0c933ecd57b36760fb8602fad4176a09fb61559dc7bcffe6624f2e}
 # mini: offline; plus: with the online Archive sources. See BUILD-TRACKWERK.txt.
 MIYOO_PROFILE=${MIYOO_PROFILE:-mini}
 case "$MIYOO_PROFILE" in

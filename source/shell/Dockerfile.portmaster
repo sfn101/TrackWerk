@@ -17,11 +17,12 @@
 #     readelf -V <binary> | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -1     # must be <= 2.31
 #
 # ⚠️ CMake comes from Kitware, not apt — 20.04 ships 3.16 and this tree needs 3.22+.
-FROM ubuntu:20.04
+FROM ubuntu:20.04@sha256:8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214
 
 ENV DEBIAN_FRONTEND=noninteractive
 
 ARG CMAKE_VERSION=3.28.3
+ARG CMAKE_SHA256=804d231460ab3c8b556a42d2660af4ac7a0e21c98a7f8ee3318a74b4a9a187a6
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential \
@@ -34,8 +35,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         zip \
         unzip \
         file \
-    && wget -qO- "https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}/cmake-${CMAKE_VERSION}-linux-x86_64.tar.gz" \
-       | tar xz -C /opt \
+    && wget -qO /tmp/cmake.tar.gz "https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}/cmake-${CMAKE_VERSION}-linux-x86_64.tar.gz" \
+    && echo "${CMAKE_SHA256}  /tmp/cmake.tar.gz" | sha256sum -c - \
+    && tar xzf /tmp/cmake.tar.gz -C /opt && rm /tmp/cmake.tar.gz \
     && ln -s "/opt/cmake-${CMAKE_VERSION}-linux-x86_64/bin/cmake" /usr/local/bin/cmake \
     && rm -rf /var/lib/apt/lists/*
 

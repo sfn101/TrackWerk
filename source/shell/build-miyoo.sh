@@ -30,10 +30,23 @@ CACHE=${MIYOO_CACHE:-$HOME/.cache/pockettracker-miyoo}
 TOOLCHAIN_TAG=${TOOLCHAIN_TAG:-v0.0.3}
 TOOLCHAIN_URL="https://github.com/shauninman/miyoomini-toolchain-buildroot/releases/download/$TOOLCHAIN_TAG/miyoomini-toolchain.tar.xz"
 
-# The **nogl** variant, deliberately. The GL build carries a 21 MB swiftshader libGLESv2, and this
-# app never asks for a GL renderer: sdl-video.cpp creates one STREAMING texture and blits it.
-SDL2_TAG=${SDL2_TAG:-sdl2-miyoo-f6319cf9}
-SDL2_URL="https://github.com/XK9274/sdl2_miyoo/releases/download/$SDL2_TAG/libSDL2-miyoo-nogl-f6319cf9.tar.gz"
+# The SDL2 fork (XK9274/sdl2_miyoo) is gone from GitHub. Its exact source, and the built library, are
+# published with TrackWerk 1.3.0; both are pinned by SHA-256.
+# shortcut: depends on that release staying up; mirror the two files into our own release if it goes.
+OLD=https://github.com/kidbee85-beep/TrackWerk/releases/download/v1.3.0
+SDL2_SRC_SHA=b4c2416b244ad5d9c208fa5939e865331880df9fb8f9e8fca3a5d2d5017af549
+TOOLCHAIN_SHA=${TOOLCHAIN_SHA:-?}
+# mini: offline; plus: with the online Archive sources. See BUILD-TRACKWERK.txt.
+MIYOO_PROFILE=${MIYOO_PROFILE:-mini}
+case "$MIYOO_PROFILE" in
+    mini) PKG=Miyoo-Mini-Onion; LAUNCH=launch.sh
+          PROFILE_FLAGS=(-DPT_HANDHELD=OFF -DPT_MIYOO_OFFLINE=ON)
+          PKG_SHA=8b9decff96b6710921cdf3ded5d7153997e412e70af04338192bf53113ce788d ;;
+    plus) PKG=Miyoo-Plus-Onion; LAUNCH=launch-plus-archive.sh
+          PROFILE_FLAGS=(-DPT_HANDHELD=OFF -DPT_MIYOO_PLUS_ARCHIVE=ON)
+          PKG_SHA=7959c7694a3322c963adce649ce40052511f2cafa339958da2b1a3ab5ec68a1d ;;
+    *) echo "FAIL: MIYOO_PROFILE is mini or plus"; exit 1 ;;
+esac
 
 # Read off the toolchain's OWN sysroot (arm-linux-gnueabihf/libc/lib/libc-2.28.so), not guessed at,
 # and corroborated by the SDL2 fork: that .so — which every Miyoo port on every one of these devices
@@ -58,26 +71,35 @@ PORTROOT=$STAGE/Roms/PORTS
 GAMEDIR=$PORTROOT/Games/TrackWerk
 SHORTCUT=$PORTROOT/Shortcuts/TrackWerk.port
 BOXART=$PORTROOT/Imgs/TrackWerk.png
-BIN=$GAMEDIR/pockettracker
+BIN=$GAMEDIR/trackwerk
 
 cd "$SRC"
 
 echo
 echo "############ 1/5  fetch the device toolchain and the SDL2 fork ############"
 mkdir -p "$CACHE/dl"
-fetch() {   # url, destination file
-    [ -f "$2" ] && { echo "cached  $(basename "$2")"; return; }
-    echo "fetch   $1"
-    curl -sSL --retry 3 -o "$2.part" "$1"
-    mv "$2.part" "$2"
+fetch() {   # url, destination file, SHA-256 ("?" prints it)
+    if [ ! -f "$2" ]; then
+        echo "fetch   $1"
+        curl -fsSL --retry 3 -o "$2.part" "$1"
+        mv "$2.part" "$2"
+    fi
+    local got; got=$(sha256sum "$2" | cut -d' ' -f1)
+    echo "sha256  $got  $(basename "$2")"
+    [ "$3" = "?" ] || [ "$got" = "$3" ] || { echo "FAIL: checksum mismatch"; exit 1; }
 }
-fetch "$TOOLCHAIN_URL" "$CACHE/dl/miyoomini-toolchain.tar.xz"
-fetch "$SDL2_URL"      "$CACHE/dl/sdl2-nogl.tar.gz"
+fetch "$TOOLCHAIN_URL" "$CACHE/dl/miyoomini-toolchain.tar.xz" "$TOOLCHAIN_SHA"
+fetch "$OLD/SDL2-mmiyoo-f6319cf9-source.tar.gz" "$CACHE/dl/sdl2-source.tar.gz" "$SDL2_SRC_SHA"
+fetch "$OLD/TrackWerk-1.3.0-$PKG-First-Install.zip" "$CACHE/dl/$PKG.zip" "$PKG_SHA"
 
 [ -d "$TOOLCHAIN" ]   || { mkdir -p "$CACHE/tc"  && tar -xf  "$CACHE/dl/miyoomini-toolchain.tar.xz" -C "$CACHE/tc" && mv "$CACHE/tc/miyoomini-toolchain" "$TOOLCHAIN"; }
-# The fork's tarball has its files at the top level, no enclosing directory.
-[ -f "$SDL2_LIBDIR/libSDL2-2.0.so.0" ] || { mkdir -p "$SDL2_LIBDIR" && tar -xzf "$CACHE/dl/sdl2-nogl.tar.gz" -C "$SDL2_LIBDIR"; }
-[ -f "$SDL2_LIBDIR/libSDL2-2.0.so.0" ] || { echo "FAIL: libSDL2-2.0.so.0 not found after unpacking the fork's tarball."; exit 1; }
+SDL2_LIBDIR=$CACHE/sdl2-$MIYOO_PROFILE
+rm -rf "$SDL2_LIBDIR" "$CACHE/sdl2-src"
+mkdir -p "$SDL2_LIBDIR" "$CACHE/sdl2-src"
+unzip -q -j "$CACHE/dl/$PKG.zip" '*/libs/libSDL2-2.0.so.0' -d "$SDL2_LIBDIR"
+tar -xzf "$CACHE/dl/sdl2-source.tar.gz" -C "$CACHE/sdl2-src"
+SDL2_SRC=$(dirname "$(dirname "$(find "$CACHE/sdl2-src" -path '*/include/SDL.h' | head -1)")")
+[ -f "$SDL2_SRC/include/SDL.h" ] || { echo "FAIL: no SDL headers in the source tarball"; exit 1; }
 
 CROSS="$TOOLCHAIN/bin/arm-linux-gnueabihf-"
 "${CROSS}gcc" --version | head -1
@@ -86,20 +108,6 @@ CROSS="$TOOLCHAIN/bin/arm-linux-gnueabihf-"
 # PortMaster package. There is no system libSDL2 on this device, so the headers we compile against
 # and the .so the device loads have to be the same build or a mismatch shows up as a wrong-looking
 # app rather than as a link error. The headers come from the fork at the same pinned commit.
-SDL2_SRC=$CACHE/sdl2-src
-if [ ! -d "$SDL2_SRC/.git" ]; then
-    git clone --depth 1 https://github.com/XK9274/sdl2_miyoo.git "$SDL2_SRC"
-fi
-# ⚠️ `tag $SDL2_TAG`, not the abbreviated sha in the tag's name: GitHub's smart protocol will not
-# serve an abbreviated commit to `fetch`, and the failure — "couldn't find remote ref" — reads like
-# the pin is wrong rather than like the spelling is.
-# ⚠️ The fork's repository is gone from GitHub (404 since 2026-10), so a cached checkout is the only
-# copy: never fetch when the pinned tag is already here.
-git -C "$SDL2_SRC" rev-parse -q --verify "refs/tags/$SDL2_TAG" > /dev/null \
-    || git -C "$SDL2_SRC" fetch --depth 1 origin tag "$SDL2_TAG"
-git -C "$SDL2_SRC" checkout -q "refs/tags/$SDL2_TAG"
-git -C "$SDL2_SRC" log -1 --format='SDL2 fork      : %H  (%s)'
-
 rm -rf "$SDK"
 mkdir -p "$SDK/include/SDL2" "$SDK/lib/cmake/SDL2"
 cp "$SDL2_SRC"/include/*.h "$SDK/include/SDL2/"
@@ -153,7 +161,8 @@ cmake -S "$SRC/shell" -B "$BUILD" -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE="$SRC/shell/toolchain-miyoo.cmake" \
     -DMIYOO_TOOLCHAIN="$TOOLCHAIN" \
     -DSDL2_DIR="$SDK/lib/cmake/SDL2" \
-    -DCMAKE_EXE_LINKER_FLAGS="-Wl,--allow-shlib-undefined -static-libstdc++ -static-libgcc"
+    -DCMAKE_EXE_LINKER_FLAGS="-Wl,--allow-shlib-undefined -static-libstdc++ -static-libgcc" \
+    "${PROFILE_FLAGS[@]}"
 cmake --build "$BUILD"
 
 echo
@@ -186,7 +195,7 @@ mkdir -p "$GAMEDIR/libs" "$GAMEDIR/licenses" "$(dirname "$SHORTCUT")" "$(dirname
 
 cp "$SRC/shell/miyoo/TrackWerk.port"  "$SHORTCUT"
 cp "$SRC/shell/miyoo/boxart.png"          "$BOXART"
-cp "$SRC/shell/miyoo/launch.sh"           "$GAMEDIR/"
+cp "$SRC/shell/miyoo/$LAUNCH"             "$GAMEDIR/launch.sh"
 cp "$SRC/shell/miyoo/miyoo-config.json"   "$GAMEDIR/"
 cp "$SRC/shell/miyoo/README.md"           "$GAMEDIR/"
 chmod +x "$GAMEDIR/launch.sh" "$SHORTCUT"
@@ -212,6 +221,8 @@ fi
 # CLAVINET's sound bank, read beside the program.
 mkdir -p "$GAMEDIR/content"
 cp "$SRC/content/clav.bank" "$GAMEDIR/content/clav.bank"
+for f in "$SRC"/content/*.bin; do [ ! -f "$f" ] || cp "$f" "$GAMEDIR/content/"; done   # MELLOTRON, D500
+if [ "$MIYOO_PROFILE" = plus ]; then mkdir -p "$GAMEDIR/certs"; cp "$SRC/external/cacert.pem" "$GAMEDIR/certs/"; fi
 
 cp "$BUILD/pockettracker-sdl" "$BIN"
 chmod +x "$BIN"
@@ -611,7 +622,7 @@ echo "read back out of the zip:"
 G=Roms/PORTS/Games/TrackWerk
 MEMBERS=( Roms/PORTS/Shortcuts/TrackWerk.port
           Roms/PORTS/Imgs/TrackWerk.png
-          $G/pockettracker
+          $G/trackwerk
           $G/content/clav.bank
           $G/launch.sh
           $G/miyoo-config.json

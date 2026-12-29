@@ -49,6 +49,8 @@ echo
 echo "############ 1/5  cross-build SDL2 $SDL2_TAG (link SDK only, NOT shipped) ############"
 rm -rf "$SDL2_SRC" "$SDL2_BUILD"
 git clone --depth 1 --branch "$SDL2_TAG" https://github.com/libsdl-org/SDL.git "$SDL2_SRC"
+[ "$SDL2_TAG" != release-2.0.18 ] || [ "$(git -C "$SDL2_SRC" rev-parse HEAD)" = 2e9821423a237a1206e3c09020778faacfe430be ] \
+    || { echo "FAIL: the SDL2 tag no longer names the pinned commit"; exit 1; }
 cmake -S "$SDL2_SRC" -B "$SDL2_BUILD" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_C_COMPILER=aarch64-linux-gnu-gcc \
@@ -124,6 +126,7 @@ cp "$BUILD/pockettracker-sdl" "$BIN"
 # CLAVINET's sound bank, read beside the program.
 mkdir -p "$STAGE/pockettracker/content"
 cp "$SRC/content/clav.bank" "$STAGE/pockettracker/content/clav.bank"
+for f in "$SRC"/content/*.bin; do [ ! -f "$f" ] || cp "$f" "$STAGE/pockettracker/content/"; done   # MELLOTRON, D500
 chmod +x "$BIN"
 aarch64-linux-gnu-strip "$BIN"
 

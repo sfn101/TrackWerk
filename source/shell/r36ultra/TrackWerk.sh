@@ -32,7 +32,7 @@ printf '\n=== TrackWerk 1.3.0 R36 Ultra / dArkOSRE: shell entered ===\n'
 if [ ! -x "$PTE_BIN" ]; then
     printf 'TrackWerk: %s is missing.\n' "$PTE_BIN"
     printf 'Install the package first:\n'
-    printf '  sudo env PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin dpkg -i trackwerk_1.3.0-1_arm64.deb\n'
+    printf '  sudo env PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin dpkg -i ./*-linux-arm64.deb\n'
     exit 2
 fi
 

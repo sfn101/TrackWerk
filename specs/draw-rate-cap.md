@@ -19,8 +19,8 @@ visualizer, the playheads and the meters change every frame, so nothing is skipp
 - **SETTINGS > FRAME RATE: AUTO / 60 / 30**, AUTO by default, saved in `settings.json` (device setting).
 - **60:** today's behaviour (the display's own rate, so 120 Hz screens keep 120).
 - **30:** at most 30 frames a second, always.
-- **AUTO:** 30 while the song plays on the Linux handhelds and Android devices that report 4 or fewer big cores
-  (`platform_caps.h`), and the display rate everywhere else and whenever the song is stopped. Input never waits:
+- **AUTO:** 30 while the song plays on the Linux handhelds and Android devices with fewer than 4 big cores, or only 4
+  cores in all (`platform_caps.h`; fast 1+3+4 phones keep their display rate), and the display rate everywhere else and whenever the song is stopped. Input never waits:
   a button press draws its frame at once (the next due frame is moved to now).
 - Visualizer styles and the VI screen follow the same cap; their animation already runs on time, not frame count
   (check each style in `demo_fx_styles.cpp`; any that counts frames is changed to count time).

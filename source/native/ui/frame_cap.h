@@ -37,4 +37,10 @@ inline int big_core_count(const std::vector<int>& capacities, int cores) {
     return big ? big : cores;
 }
 
+// Fast phones have 4 or more big cores (1+3+4, 2+2+4); slow ones 2, or only 4 cores in all.
+// shortcut: 8 small cores that look alike count as fast, SETTINGS > FRAME RATE 30 covers them.
+inline bool slow_chip(const std::vector<int>& capacities, int cores) {
+    return cores <= 4 || big_core_count(capacities, cores) < 4;
+}
+
 }  // namespace pt::ui

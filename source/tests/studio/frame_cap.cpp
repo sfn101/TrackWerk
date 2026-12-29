@@ -63,6 +63,9 @@ int main(int argc, char** argv) {
     assert(big_core_count({}, 8) == 8);
     assert(big_core_count({1024, 1024, 1024, 1024}, 4) == 4);
     assert(big_core_count({400, 400, 400, 400, 400, 400, 1024, 1024}, 8) == 2);
+    assert(slow_chip({400, 400, 400, 400, 400, 400, 1024, 1024}, 8));       // RG505
+    assert(slow_chip({1024, 1024, 1024, 1024}, 4));
+    assert(!slow_chip({250, 250, 250, 250, 800, 800, 800, 1024}, 8));       // 1 + 3 + 4 phones
 
     // settings.json: saved only off AUTO, and a bad value reads as AUTO.
     Theme t;

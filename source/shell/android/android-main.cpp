@@ -525,7 +525,7 @@ int main(int argc, char** argv) {
     for (int i = 0; i < SDL_GetCPUCount(); ++i)
         if (int c = 0; std::ifstream("/sys/devices/system/cpu/cpu" + std::to_string(i) + "/cpu_capacity") >> c)
             capacities.push_back(c);
-    cfg.caps.slowDevice = ui::big_core_count(capacities, SDL_GetCPUCount()) <= 4;
+    cfg.caps.slowDevice = ui::slow_chip(capacities, SDL_GetCPUCount());
 
     // With the pump above, the banner and status line reach logcat.
     cfg.console = true;

@@ -204,7 +204,10 @@ constexpr bool help_overlay_words_fit() {
 
 }  // namespace detail
 
+// GCC 9 and older run out of memory on it, as in help_text.h.
+#if defined(__clang__) || !defined(__GNUC__) || __GNUC__ >= 10
 static_assert(detail::help_overlay_words_fit(), "a help topic holds a word wider than the full overlay's rows");
+#endif
 
 // Whether a topic is laid out to scroll: too tall for the box with its text beside the mascot.
 constexpr bool help_overlay_scrolls(const HelpEntry& e, const HelpEntry* more = nullptr,

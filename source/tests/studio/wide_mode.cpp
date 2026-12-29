@@ -259,7 +259,7 @@ int main(int argc, char** argv) {
         const Ref refs[] = {
             {ScreenType::SONG, 0xb7518d7b94c33abbull}, {ScreenType::PHRASE, 0x2e8bbb40d10c153aull},
             {ScreenType::INSTRUMENT, 0x487e144138163013ull}, {ScreenType::MIXER, 0x6e371d427f368f34ull},
-            {ScreenType::SETTINGS, 0x05853ee21649df33ull},
+            {ScreenType::SETTINGS, 0x4f50e5724f055c5cull},
         };
         for (const Ref& r : refs) {
             state.currentScreen = r.screen;

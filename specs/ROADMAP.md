@@ -7,6 +7,7 @@ Work top to bottom. Each item has its own spec; finish (build, test on Windows, 
 
 | # | Item | Spec | Status |
 |---|---|---|---|
+| **R** | **URGENT, next as soon as a running job finishes (asked 2026-12-29): automatic releases for every platform.** Windows, Android, Linux and every handheld, rebuilt and replaced on each push to `main` | [auto-release.md](auto-release.md) | Spec ready |
 | 24 | **One look: the interface redesign** (asked 2026-12-20): one grid, three type sizes, colour roles on the theme fields, one set of boxes, one motion language, the Studio inside the frame | [themes.md](themes.md) (first), [ui-redesign.md](ui-redesign.md) | Building: all six themes and sizes X1, X1.5, X2 merged (2026-12-26); left: palettes, fonts, removing the old looks |
 | 25 | **Synth Studio redesign:** SIMPLE (3 pages of 3 knobs per synth), the shared sections FILTER / AMP / MODS / RACK, ADVANCED (absorbs the Advanced Synth Studio), SYNTH VISUALS setting. Decide first: [redundant-envelopes.md](redundant-envelopes.md) (the instrument's envelope replaces a synth's same one) | [studio-redesign.md](studio-redesign.md) | Spec ready |
 | 25a | Studio's other tabs: what to change and the new words | [studio-tabs-audit.md](studio-tabs-audit.md) | Spec ready |

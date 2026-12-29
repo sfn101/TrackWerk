@@ -121,6 +121,7 @@ chmod +x "$STAGE/TrackWerk.sh"
 # 1280x960 — a 2x capture, so exactly 4:3 and comfortably over PortMaster's 640x480 floor — and it
 # shows the SONG screen mid-edit rather than a title card, which the porting guide asks for.
 cp "$SRC/docs/images/screenshot.png" "$STAGE/screenshot.png"
+cp "$SRC/shell/portmaster/menu-cover-trackwerk-1.3.0.png" "$STAGE/"   # the one gameinfo.xml names
 
 cp "$BUILD/pockettracker-sdl" "$BIN"
 # CLAVINET's sound bank, read beside the program.
@@ -261,7 +262,7 @@ rm -rf "$ZIPROOT"
 mkdir -p "$ZIPROOT"
 cp -a "$STAGE/pockettracker"  "$ZIPROOT/"
 cp    "$STAGE/TrackWerk.sh" "$ZIPROOT/"
-cp    "$STAGE/port.json" "$STAGE/gameinfo.xml" "$STAGE/screenshot.png" "$ZIPROOT/pockettracker/"
+cp    "$STAGE/port.json" "$STAGE/gameinfo.xml" "$STAGE/screenshot.png" "$STAGE/menu-cover-trackwerk-1.3.0.png" "$ZIPROOT/pockettracker/"
 cp    "$STAGE/README.md"        "$ZIPROOT/pockettracker/pockettracker.md"
 ( cd "$ZIPROOT" && zip -r "$OUT/pockettracker.zip" . -x '.*' )
 echo

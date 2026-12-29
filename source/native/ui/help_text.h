@@ -392,6 +392,7 @@ enum class HelpTopic {
     SCREEN_VISUALIZER,
     PROJECT_SAVE_AS,
     SET_SCREEN,
+    SET_FRAME_RATE,
     SET_TOUCH_BUTTONS,
     PROJECT_LIMITER,
     PROJECT_INTERP,
@@ -3373,6 +3374,16 @@ inline constexpr HelpEntry HELP_ENTRIES[] = {
       "applies the next time the app",
       "starts."},
      {"A+←/→ picks 4:3 or 16:9"}},
+    /* SET_FRAME_RATE */
+    {"FRAME RATE: screen redraws", "AUTO, 60 or 30 pictures a", "second. 30 spares the sound.",
+     {"AUTO: 30 while a song plays on",
+      "handhelds and weak Android",
+      "chips, else the display rate.",
+      "60: the display rate.",
+      "30: at most 30, which frees",
+      "CPU for the sound on small",
+      "devices."},
+     {"A+←/→ picks AUTO, 60 or 30"}},
     /* SET_TOUCH_BUTTONS */
     {"TOUCH BTNS: on-screen buttons", "AUTO shows them with no", "controller connected.",
      {"AUTO: shown when no controller",
@@ -4077,6 +4088,7 @@ inline HelpTopic settings_cell_topic(int row, int column) {
         case SettingsRow::LAYOUT:     return second ? HelpTopic::SET_SKIN : HelpTopic::SET_LAYOUT;
         case SettingsRow::SCALING:    return HelpTopic::SET_SCALING;
         case SettingsRow::SCREEN:     return HelpTopic::SET_SCREEN;
+        case SettingsRow::FRAME_RATE: return HelpTopic::SET_FRAME_RATE;
         case SettingsRow::TOUCH_BTNS: return HelpTopic::SET_TOUCH_BUTTONS;
         case SettingsRow::INTERP_DEF: return HelpTopic::SET_INTERP_DEFAULT;
         case SettingsRow::INTERP_LIM: return HelpTopic::SET_INTERP_LIMIT;

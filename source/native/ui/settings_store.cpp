@@ -26,7 +26,7 @@ const char* const kOptionalKeys[] = {"fontStyle", "sceneMotion", "motion", "sour
                                      "soundFavorites", "soundRecent", "soundPreviewLevel", "firstBeatDone", "bundledContent",
                                      "wideScreen", "look", "lookPalette", "lookSide", "lookSize", "lookReverse", "lookFont", "lookPattern",
                                      "lookColors",
-                                     "midi_test_channel", "extraSynths"};
+                                     "midi_test_channel", "extraSynths", "frameRate"};
 
 // "extraSynths", sorted and without doubles; anything that is not an extra synth's number is ignored.
 std::vector<int> parse_extras(const json& j) {
@@ -218,6 +218,8 @@ bool load_settings(FileSystem& fs, SettingsValues& values, Theme& theme) {
     values.interpDefault      = clamp(get_int(j, "interpDefault", values.interpDefault), 0, 4);
     values.interpLimit        = clamp(get_int(j, "interpLimit", values.interpLimit), 0, 4);
     values.voiceMode          = clamp(get_int(j, "voiceMode", values.voiceMode), 0, 1);
+    const int frameRate       = get_int(j, "frameRate", 0);
+    values.frameRate          = frameRate == 1 || frameRate == 2 ? frameRate : 0;   // anything else is AUTO
     values.keyBar             = get_bool(j, "keyBar", values.keyBar);
 
     // ── MIDI: the cable's half (the song's half is in the .twx) ──────────────────────────────────
@@ -329,6 +331,7 @@ std::string serialize_settings(const SettingsValues& values, const Theme& theme)
     j["interpDefault"]      = values.interpDefault;        // sample-interp.h's InterpMode
     j["interpLimit"]        = values.interpLimit;          // always: the factory value differs per device
     if (values.voiceMode) j["voiceMode"] = values.voiceMode;
+    if (values.frameRate) j["frameRate"] = values.frameRate;
     j["keyBar"]             = values.keyBar;
     j["trace"]              = values.traceEnabled;
     j["autosaveResumeAuto"] = values.autosaveResumeAuto;

@@ -65,3 +65,11 @@ UI thread only. The audio callback is unchanged.
 
 - Drawing cheaper pictures (a change of look).
 - A cap while the song is stopped (nothing moves then, so frames are already skipped).
+
+## As built
+
+- "Linux handheld" is a `PT_HANDHELD` or Miyoo build (`PlatformCaps::slowDevice`).
+- *(default)* Android big cores: those whose `cpu_capacity` (sysfs) is above the smallest core's; all alike or unreadable counts every core.
+- The spectrum bars and their peak dots now fall by time, not by frames drawn (as fast as before at 60 Hz).
+- The timing is `native/ui/frame_cap.h`; its check is `ptframe-cap-check`.
+- Not measured on the RG505 yet.

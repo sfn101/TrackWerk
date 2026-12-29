@@ -18,6 +18,9 @@ void OscilloscopeModule::draw_sized(Canvas& c, int x, int y, int w, int h, const
     const Theme& t = s.theme;
     w_ = std::min(w, int(MAX_WIDTH));   // the phosphor history holds at most MAX_WIDTH/N blocks
     h_ = h;
+    // The bars fall by time, not by frames drawn (FRAME RATE); a still clock is one 60th.
+    barStep_ = barMs_ && s.animationMs > barMs_ ? float(std::min<uint64_t>(s.animationMs - barMs_, 200)) * .06f : 1.f;
+    barMs_ = s.animationMs;
     if (s.playing) demoMs_ = s.animationMs;   // stopped: COPPER, STARFIELD and PLASMA hold still
 
     // OCTA fills the strip with `background`, so the gaps between lanes read as it, then paints each
@@ -327,7 +330,7 @@ void OscilloscopeModule::draw_bar_amps(Canvas& c, int x, int y, const float* amp
         if (raw > barSmoothed_[i]) {
             barSmoothed_[i] = raw;
         } else {
-            barSmoothed_[i] *= BAR_DECAY;
+            barSmoothed_[i] *= std::pow(BAR_DECAY, barStep_);
             // ⚠️ Snapped to zero under one LED cell, or the decay holds `bars_at_rest` (and 60 Hz
             // redraws) for ~1000 frames.
             if (barSmoothed_[i] * maxAmp < static_cast<float>(segH)) barSmoothed_[i] = 0.0f;
@@ -342,18 +345,18 @@ void OscilloscopeModule::draw_bar_amps(Canvas& c, int x, int y, const float* amp
         if (!peak_mode) {
             // SPECTRUM draws no dot, so it keeps none (a SPECT P theme's would hold `bars_at_rest`).
             peakValues_[i]        = 0.0f;
-            peakDecayCounters_[i] = 0;
+            peakHeld_[i] = 0;
             continue;
         }
 
         if (barSmoothed_[i] > peakValues_[i]) {
             peakValues_[i]        = barSmoothed_[i];
-            peakDecayCounters_[i] = 0;
+            peakHeld_[i] = 0;
         } else {
-            peakDecayCounters_[i]++;
-            if (peakDecayCounters_[i] > PEAK_HOLD_FRAMES) {
+            peakHeld_[i] += barStep_;
+            if (peakHeld_[i] > PEAK_HOLD_FRAMES) {
                 peakValues_[i] =
-                    std::max(0.0f, peakValues_[i] - static_cast<float>(segStep) / maxAmp);
+                    std::max(0.0f, peakValues_[i] - static_cast<float>(segStep) * barStep_ / maxAmp);
             }
         }
 

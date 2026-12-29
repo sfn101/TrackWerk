@@ -38,6 +38,9 @@ struct PlatformCaps {
     // AUDIO OUT: the output can be switched while running (Windows: ASIO).
     bool audioOutputs = false;
 
+    // FRAME RATE AUTO draws at 30 while playing: a Linux handheld, or an Android chip with few big cores.
+    bool slowDevice = false;
+
     // The tests' row map: every device row, no exit.
     static PlatformCaps android(bool debug_build) {
         PlatformCaps c;

@@ -120,6 +120,8 @@ struct SettingsValues : LookValues {
     // SCREEN: 16:9 (an 854-wide canvas) instead of 4:3. Read at startup only; a change waits for a
     // restart. Saved only when on, so an existing settings.json is unchanged.
     bool wideScreen         = false;
+    // FRAME RATE (specs/draw-rate-cap.md): 0 AUTO, 1 = 60, 2 = 30 (ui/frame_cap.h).
+    int frameRate           = 0;
     // Stable appearance-only ID; 0 preserves existing installs. Independent of theme presets.
     int fontStyle           = 0;
     // MOTION (specs/ui-redesign.md). OFF: nothing moves but data. CALM: the four timings of ui/style.h.

@@ -230,6 +230,9 @@ int main(int argc, char** argv) {
 #else
     cfg.caps = ui::PlatformCaps::sdl(/*debug_build=*/true);
 #endif
+#if defined(PT_HANDHELD) || defined(PT_MIYOO_OFFLINE) || defined(PT_MIYOO_PLUS_ARCHIVE)
+    cfg.caps.slowDevice = true;
+#endif
 
     // SETTINGS > AUDIO OUT: the switch delegates to the system output or an ASIO driver (Windows), or
     // to the built-in route or a USB audio card (Linux: USB-C DAC / headphones / interface).

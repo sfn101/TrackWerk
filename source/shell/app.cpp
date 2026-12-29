@@ -10,6 +10,7 @@
 #include "audio-engine.h"
 #include "common/load_progress.h"   // set_load_tick
 #include "songcore/host.h"
+#include "ui/frame_cap.h"
 #include "ui/extreme_splash.h"
 #include "ui/style.h"
 #include "ui/app_state.h"
@@ -651,6 +652,9 @@ class FrameLoop {
     void print_status(Uint64 now);
     void log_failed_status();
     void pace_tick();
+    bool frame_capped() const {
+        return ui::frame_capped(state.settings.frameRate, state.isPlaying, cfg.caps.slowDevice);
+    }
 
     // A physical pad? The platform's answer where it has one (see app.h), else SDL's count. Cached and
     // refreshed on controller add/remove — on Android the call is a JNI round trip.
@@ -1198,6 +1202,8 @@ void FrameLoop::handle_input(Uint64 now) {
     while (input.poll(be)) {
         // ⚠️ Key repeat comes from input.tick(), with no SDL event behind it.
         sawInput = true;
+        // Capped, a press still does not wait for the next due frame.
+        if (be.action == ui::ButtonAction::PRESSED && frame_capped()) nextFrameMs = std::min(nextFrameMs, now);
         // A third button during the hold makes it a different chord (L+R+A / L+R+START).
         if (be.action == ui::ButtonAction::PRESSED && be.button != ui::Button::L_SHIFT &&
             be.button != ui::Button::R_SHIFT && input.is_held(ui::Button::L_SHIFT) &&
@@ -1584,6 +1590,7 @@ void FrameLoop::draw_frame(Uint64 now) {
     if(sourceImported&&state.pendingSampleEditor){state.pendingSampleEditor=false;dispatch.open_imported_sample_editor();}
     const bool sourceQueryRequested=state.studioOpen&&state.studioTab==7&&!state.qwerty.isOpen&&cfg.sources&&cfg.sources->take_query_request();
     if(sourceQueryRequested)dispatch.open_source_search();
+    bool drewFrame = false;
     if (audible || audibleEdge || sawInput || !drewOnce || moving || motionEdge || firstBeatChanged || settling || metersFalling || captureChanged || granularChanged || granularRecordingChanged || resampleChanged || sourceChanged || sourceImported || sourceQueryRequested || splashChanged || harmonyChanged || state.attractActive || state.showActive || state.drumLab.previewRunning ||
         timedWork || timedWorkEdge || masterMaxChanged || banner || bannerEdge ||
         (state.scenePicker >= 0 && state.settings.motion == ui::MOTION_SHOW)) {   // the Scene browser's live preview (modal, short-lived)
@@ -1600,8 +1607,9 @@ void FrameLoop::draw_frame(Uint64 now) {
         if (didPresent) {
             const Uint64 hz     = static_cast<Uint64>(screen.video.refresh_hz());
             const Uint64 period = (hz >= 30 && hz <= 240) ? 1000ull / hz : FRAME_MS;
-            nextFrameMs = SDL_GetTicks64() + period - period / 2;
+            nextFrameMs = ui::present_deadline(frame_capped(), SDL_GetTicks64(), period);
         }
+        drewFrame = true;
     } else {
         ++skipped;
     }
@@ -1609,6 +1617,7 @@ void FrameLoop::draw_frame(Uint64 now) {
     // The plain deadline, re-anchored only once a whole frame behind: a stall costs one late frame,
     // never a burst.
     if (nextFrameMs <= now) nextFrameMs = SDL_GetTicks64() + FRAME_MS;
+    if (drewFrame) nextFrameMs = ui::cap_deadline(frame_capped(), now, nextFrameMs);
 
     audibleEdge   = audible;
     timedWorkEdge = timedWork;

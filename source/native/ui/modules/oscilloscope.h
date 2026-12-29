@@ -121,7 +121,9 @@ private:
     bool strip() const { return h_ == HEIGHT; }   // the strip: the status line sits on its top
 
     float peakValues_[NUM_BARS]        = {};
-    int   peakDecayCounters_[NUM_BARS] = {};
+    float peakHeld_[NUM_BARS]          = {};   // in 60ths of a second, as PEAK_HOLD_FRAMES
+    uint64_t barMs_ = 0;                       // the bars' last draw, and the 60ths gone since
+    float    barStep_ = 1.f;
     float barSmoothed_[NUM_BARS]       = {};
 };
 

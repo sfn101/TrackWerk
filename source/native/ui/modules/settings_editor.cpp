@@ -128,6 +128,10 @@ SettingsRowText settings_row_text(SettingsRow row, const SettingsState& s) {
         // The canvas is sized at startup: a choice that differs from the running one waits for a restart.
         case SettingsRow::SCREEN:
             return {"SCREEN", v.wideScreen != (DESIGN_W == DESIGN_W_WIDE) ? "RESTART TO APPLY" : v.wideScreen ? "16:9" : "4:3"};
+        case SettingsRow::FRAME_RATE: {
+            static const char* const names[] = {"AUTO", "60", "30"};
+            return {"FRAME RATE", names[clamp(v.frameRate, 0, 2)]};
+        }
         case SettingsRow::OVERLAY:    return {"OVERLAY", s.overlayText, "STR", hex2(v.overlayStrength)};
         case SettingsRow::AUDIO_OUT:  return {"AUDIO OUT", s.audioOutText};
         case SettingsRow::LATENCY:    return {"LATENCY", s.latencyText};
@@ -194,6 +198,9 @@ CursorContext SettingsModule::cursor_context(const SettingsState& s) const {
 
         case SettingsRow::SCREEN:
             return cc::toggle_binary(v.wideScreen);
+
+        case SettingsRow::FRAME_RATE:
+            return cc::enum_cycle(v.frameRate, 3);
 
         case SettingsRow::TOUCH_BTNS:
             return cc::enum_cycle(v.touchButtons, 3);
@@ -294,6 +301,7 @@ SettingsInputResult SettingsModule::handle_input(SettingsValues& v, Theme& theme
         case SettingsRow::ABXY: v.abxyIndex = index_in(3); break;
         case SettingsRow::SCALING: v.scaling = index_in(3); break;
         case SettingsRow::TOUCH_BTNS: v.touchButtons = index_in(3); break;
+        case SettingsRow::FRAME_RATE: v.frameRate = index_in(3); break;
         // The shell opens the output and writes the NAME once it plays.
         case SettingsRow::AUDIO_OUT: v.audioOutIndex = index_in(v.audioOutCount); break;
 

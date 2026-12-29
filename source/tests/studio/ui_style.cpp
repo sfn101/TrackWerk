@@ -366,6 +366,7 @@ std::vector<Shot> dx_shots() {
         all.push_back({name, [=](AppState& s) { s.currentScreen = screen; more(s); }});
     };
     add("settings-voice", ScreenType::SETTINGS, [](AppState& s) { s.settingsCursorRow = int(SettingsRow::VOICE_MODE); });
+    add("settings-rate", ScreenType::SETTINGS, [](AppState& s) { s.settingsCursorRow = int(SettingsRow::FRAME_RATE); });
     add("settings-door", ScreenType::SETTINGS, [](AppState& s) { s.settingsCursorRow = int(SettingsRow::THEME); });
     add("settings-message", ScreenType::SETTINGS, [](AppState& s) {
         s.settingsCursorRow = int(SettingsRow::TEMPLATE); s.settingsCursorColumn = 2;

@@ -14,6 +14,9 @@
 #include "audio-engine.h"
 #include "common/byte_source.h"       // pt_fopen — the log file's tee follows the app into a granted tree
 #include "oboe-audio-engine.h"
+#include <fstream>
+#include <vector>
+#include "ui/frame_cap.h"
 #include "ui/platform_caps.h"
 
 #include "app.h"
@@ -518,6 +521,11 @@ int main(int argc, char** argv) {
 #else
     cfg.caps = ui::PlatformCaps::converged(/*debug_build=*/true);
 #endif
+    std::vector<int> capacities;
+    for (int i = 0; i < SDL_GetCPUCount(); ++i)
+        if (int c = 0; std::ifstream("/sys/devices/system/cpu/cpu" + std::to_string(i) + "/cpu_capacity") >> c)
+            capacities.push_back(c);
+    cfg.caps.slowDevice = ui::slow_chip(capacities, SDL_GetCPUCount());
 
     // With the pump above, the banner and status line reach logcat.
     cfg.console = true;

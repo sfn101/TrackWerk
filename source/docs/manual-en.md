@@ -4549,7 +4549,7 @@ Choosing one of them in the model picker loads its home engine and opens its pre
 
 ### Extra synths
 
-29 synths that overlap others or are niche (the DX banks inside Plaits, FM SYSEX, YM2151, OPLL, CROAKER and others) are kept out of the picker until you add them. A song that uses one always opens and plays it.
+31 synths that overlap others, are niche or need your own files (the DX banks inside Plaits, FM SYSEX, YM2151, OPLL, CROAKER, PICO M1, PICO D5 and others) are kept out of the picker until you add them. A song that uses one always opens and plays it. PICO M1 and PICO D5 list themselves once TrackWerk has loaded your ROMs for them at start; you don't need to add them.
 
 - **Add or remove one in the app:** SETTINGS → EXTRA SYNTHS → **A** lists every extra with its group. UP/DOWN chooses, LEFT/RIGHT jumps a page, **A** adds or removes, **B** closes.
 - **Add or remove one in the Synth Lab (computer builds):** open the synth under **EXTRA SYNTHS** and press **ADD TO APP** or **REMOVE FROM APP**. Close TrackWerk first: a running app writes its own list over the change.

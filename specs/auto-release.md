@@ -45,7 +45,7 @@ Found 2026-12-29: `mellotron-tapes.bin` (7.8 MB), `d500-data.bin` (12.7 MB) and 
 ## Needs the user
 
 - **Android key:** updates install over each other only if every APK has the same signature. The user makes the key and stores it as GitHub secrets; it never enters the repo or a log. Until then the APK is signed with a throwaway key, and the page says to uninstall the old one first.
-- **PICO M1 and PICO D5** (the 2026-12-23 release gate): they ship no Roland or Korg ROM data, but are rebuilt from their firmware. Ship them, or keep them to EXTRA SYNTHS?
+- **PICO M1 and PICO D5: decided 2026-12-29.** They ship without any ROM data, in EXTRA SYNTHS (off by default); with the owner's ROMs loaded they list themselves, so one build serves both. **MELLOTRON and D500 ship with their sound files**, each with its licence notice.
 - **D500** is AGPL-3.0: allowed in a GPL-3.0 app; its notice ships and the page links the source of the exact commit.
 
 ## Help

@@ -220,6 +220,7 @@ jobs:
     needs: sounds
     runs-on: ubuntu-24.04
     concurrency: { group: "latest-portmaster-${{ github.ref }}", cancel-in-progress: true }
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/download-artifact@v8.0.2
@@ -228,7 +229,7 @@ jobs:
         working-directory: source
         run: |
           docker build -q -t pockettracker-build -f shell/Dockerfile.portmaster shell/
-          docker run --rm -v "$PWD:/src" pockettracker-build bash /src/shell/build-portmaster.sh
+          docker run --rm -e CMAKE_BUILD_PARALLEL_LEVEL=3 -v "$PWD:/src" pockettracker-build bash /src/shell/build-portmaster.sh
           mkdir dist && cp build/portmaster/pockettracker.zip dist/TrackWerk-portmaster.zip
       - uses: actions/upload-artifact@v7.0.2
         with: { name: pkg-portmaster, path: source/dist/*, if-no-files-found: error }
@@ -256,6 +257,7 @@ jobs:
         profile: [mini, plus]
     runs-on: ubuntu-22.04
     concurrency: { group: "latest-miyoo-${{ matrix.profile }}-${{ github.ref }}", cancel-in-progress: true }
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/download-artifact@v8.0.2
@@ -265,8 +267,12 @@ jobs:
         working-directory: source
         env:
           MIYOO_PROFILE: ${{ matrix.profile }}
+          # All cores at once ran the runner out of memory.
+          CMAKE_BUILD_PARALLEL_LEVEL: 3
         run: |
-          bash shell/build-miyoo.sh
+          set -o pipefail
+          bash shell/build-miyoo.sh 2>&1 | tee "$RUNNER_TEMP/miyoo.log"
+          echo "::notice::$(grep -m1 'sha256 .*miyoomini-toolchain' "$RUNNER_TEMP/miyoo.log" || echo 'toolchain: pinned')"
           mkdir dist && cp build/miyoo/pockettracker-miyoo.zip "dist/TrackWerk-miyoo-$MIYOO_PROFILE.zip"
       - uses: actions/upload-artifact@v7.0.2
         with: { name: "pkg-miyoo-${{ matrix.profile }}", path: source/dist/*, if-no-files-found: error }

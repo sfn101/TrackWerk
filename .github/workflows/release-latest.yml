@@ -4,7 +4,7 @@ name: Automatic builds (latest-build)
 # files of the rolling pre-release "latest-build". A run from any branch but main publishes nothing.
 on:
   push:
-    branches: [main, dx/release]   # TEMPORARY dx/release: removed before the merge
+    branches: [main]
   workflow_dispatch:
 
 permissions:

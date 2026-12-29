@@ -1,0 +1,22 @@
+# TEMPORARY: find what runs old GCC out of memory.
+name: diag
+on: { push: { branches: [dx/release], paths: [.github/workflows/diag.yml] } }
+permissions: { contents: read }
+jobs:
+  gcc9:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: { opt: [O3, O1], tu: [ui/studio_view.cpp, app.cpp] }
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq g++-9 gcc-9 ninja-build libsdl2-dev libasound2-dev
+      - working-directory: source
+        run: |
+          CC=gcc-9 CXX=g++-9 cmake -S shell -B b -G Ninja -DCMAKE_BUILD_TYPE=Release
+          obj=$(ninja -C b -t targets all | grep -m1 -o "^[^:]*${{ matrix.tu }}\.o")
+          cmd=$(ninja -C b -t commands "$obj" | tail -1 | sed 's/ -O3/ -${{ matrix.opt }}/')
+          cd b
+          if (ulimit -v 5000000; timeout 600 bash -c "$cmd -Q" > q.log 2>&1); then r=ok; else r="fail $?"; fi
+          echo "::notice::${{ matrix.tu }} ${{ matrix.opt }} $r :: $(grep -v warning q.log | tail -c 900 | sed 's/%/%25/g' | sed -z 's/\n/%0A/g')"

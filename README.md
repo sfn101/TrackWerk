@@ -36,6 +36,28 @@ Songs, samples and settings live in the same `TrackWerk` folder TrackWerk uses, 
 
 **Guides and documentation are a work in progress.** Some texts in this repository still describe TrackWerk and haven't been updated for TrackWerk DX yet. Our own website and illustrated guide are planned.
 
+## Download
+
+The [latest build](https://github.com/sfn101/TrackWerk/releases/tag/latest-build) is made automatically from the newest code. **It is not hand-tested.** Versions that were tried by hand are the [releases](https://github.com/sfn101/TrackWerk/releases) tagged `v…`.
+
+| Your device | Take the file ending in | How to install |
+|---|---|---|
+| Windows PC | `windows-x64.zip` | Unzip anywhere, run `TrackWerk.exe`. |
+| Android | `android.apk` | Open the file on the device and allow the install. |
+| Linux PC | `linux-x64.tar.gz` or `linux-amd64.deb` (Debian 13) | Unpack and run `./TrackWerk`, or install the `.deb`. |
+| Linux ARM64 computer | `linux-arm64.deb` (Debian 13) | Install the `.deb`. |
+| Handheld with PortMaster, RGB20S | `portmaster.zip` | Put the zip in PortMaster's `autoinstall` folder and open PortMaster. |
+| TrimUI Brick | `brick.zip` | Unzip into the ports folder: `TrackWerk.sh` beside the `trackwerk` folder. |
+| Anbernic H700 | `h700.zip` | The same as the Brick. |
+| R36S | `r36s.zip` | The same as the Brick. |
+| R36 Ultra | `r36ultra.zip` | Install the `.deb` inside it, then copy `TrackWerk.sh` into the ports folder. |
+| Miyoo Mini (Onion) | `miyoo-mini.zip` | Unzip onto the root of the SD card. |
+| Miyoo Mini Plus (Onion) | `miyoo-plus.zip` | Unzip onto the root of the SD card. |
+
+`SHA256SUMS.txt` lets you check a download. Songs are `.twx` files; older `.ptp` songs don't open. The handheld files don't include the YouTube import helpers. Nothing here has been tried on every handheld: please [report](https://github.com/sfn101/TrackWerk/issues) what doesn't work.
+
+PICO M1 and PICO D5 come without their ROMs. They are in EXTRA SYNTHS and appear by themselves once your own ROM files are loaded.
+
 ## Build on Windows
 
 Use Visual Studio 2022 Build Tools (Desktop development with C++) and CMake. From `source/`:

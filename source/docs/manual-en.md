@@ -60,12 +60,27 @@ TrackWerk DX stores everything in a single project file (`.twx`). Sounds come fr
 
 ## 2. Installation
 
+Downloads are on the [releases page](https://github.com/sfn101/TrackWerk/releases). **latest-build** is made automatically from the newest code and is not hand-tested; releases tagged `v…` were. Take the file for your device:
+
+| Device | File ending in | Install |
+|---|---|---|
+| Windows | `windows-x64.zip` | Unzip, run `TrackWerk.exe`. |
+| Android | `android.apk` | See below. |
+| Linux PC | `linux-x64.tar.gz` / `linux-amd64.deb` | Run `./TrackWerk`, or install the `.deb` (Debian 13). |
+| Linux ARM64 | `linux-arm64.deb` | Install the `.deb` (Debian 13). |
+| PortMaster handhelds, RGB20S | `portmaster.zip` | Into PortMaster's `autoinstall` folder. |
+| TrimUI Brick, Anbernic H700, R36S | `brick.zip`, `h700.zip`, `r36s.zip` | Unzip into the ports folder. |
+| R36 Ultra | `r36ultra.zip` | Install the `.deb` inside, copy `TrackWerk.sh` to the ports folder. |
+| Miyoo Mini, Mini Plus (Onion) | `miyoo-mini.zip`, `miyoo-plus.zip` | Unzip onto the root of the SD card. |
+
+### Android
+
 1. Download the latest `.apk` from the project releases page.
 2. On your Android device, enable **Install from unknown sources** in Settings → Security.
 3. Open the downloaded `.apk` and tap **Install**.
 4. Launch the app and choose a folder for it to work in — see below. TrackWerk asks for no storage permission; it asks to show notifications (Android 13 and later) and for the microphone only when you record.
 
-**Updating.** Install the new `.apk` over the existing TrackWerk app. Do not uninstall first: uninstalling can remove the app's own data. Every release keeps the same app ID (`com.kidbunka.trackwerk`) and a higher version code, so Android accepts it as an update.
+**Updating.** Install the new `.apk` over the existing TrackWerk app, without uninstalling: uninstalling can remove the app's own data. An automatic build whose release page says it is signed with a one-off key is the exception: Android refuses it as an update, so copy your songs somewhere safe, uninstall, then install.
 
 ### Choosing your folder
 

@@ -28,6 +28,13 @@
 - The Lab is a Windows test bench and isn't published.
 - Downloaded toolchains and SDKs are pinned by version and checked by SHA-256.
 
+## Sounds kept outside git
+
+Found 2026-12-29: `mellotron-tapes.bin` (7.8 MB), `d500-data.bin` (12.7 MB) and the built-in sound banks (GeneralUser-GS, MS_Basic, FF14) reach `Documents/TrackWerk/Sounds/Built-in` only through `synthlab/sounds/install-sounds.ps1` on the developer's PC. A downloaded build has none of them, so MELLOTRON and D500 are silent.
+
+- The workflow makes the two `.bin` files once with `make-tapes.py` and `make-data.py`, from their pinned commits, and every package carries them where that platform's app finds them (first run copies on Android).
+- A sound bank ships only if its licence allows it and its notice is in; FF14's bank doesn't ship until its source is proven free *(default)*.
+
 ## Checks before publishing
 
 - Every existing CI check passes; each package script's own checks pass (libraries, notices, glibc limit).

@@ -18,8 +18,10 @@ import zipfile
 from pathlib import Path
 
 SOUNDS = ("clav.bank", "mellotron-tapes.bin", "d500-data.bin")
+# Android's own libraries put these in every APK
+LIBRARY_BINS = ("DebugProbesKt.bin", "java_features_proto-descriptor-set.proto.bin")
 # names no package may hold: ROMs, keys, and what .gitignore keeps on one machine
-BANNED = re.compile(r"(\.(rom|jks|keystore|p12|pfx|key)$|(^|/)roms?/|(^|/)(keystore\.properties|local\.properties|\.env)$"
+BANNED = re.compile(r"(\.(rom|jks|keystore|p12|pfx|key)$|(^|/)roms?/(?!PORTS/)|(^|/)(keystore\.properties|local\.properties|\.env)$"
                     r"|(^|/)(drafts|my_notes)/|miyoo/demo/)", re.I)
 KEY_TEXT = b"PRIVATE KEY-----\n"
 
@@ -55,7 +57,7 @@ def problems(package, data, want):
         base = name.rsplit("/", 1)[-1]
         if BANNED.search(name):
             bad.append(f"must not ship: {name}")
-        if base.endswith(".bin") and base not in SOUNDS and base != "trackwerk.bin":
+        if base.endswith(".bin") and base not in SOUNDS and base != "trackwerk.bin" and base not in LIBRARY_BINS:
             bad.append(f"unknown .bin: {name}")
         # a private key starts a line with its header; program code that only names the header does not
         if KEY_TEXT in body and re.search(rb"-----BEGIN [A-Z ]*PRIVATE KEY-----\r?\n[A-Za-z0-9+/]{40}", body):
@@ -78,8 +80,8 @@ def self_test():
                 z.writestr(n, "x")
         return out.getvalue()
 
-    assert problems("a.zip", pack([]), want) == []
-    for n in ("ROMS/a.bin", "x/pcm.rom", "release.jks", "keystore.properties", "x/other.bin"):
+    assert problems("a.zip", pack(["Roms/PORTS/Games/TrackWerk/launch.sh", "DebugProbesKt.bin"]), want) == []
+    for n in ("ROMS/a.bin", "Roms/PORTS/x/y.rom", "x/pcm.rom", "release.jks", "keystore.properties", "x/other.bin"):
         assert problems("a.zip", pack([n]), want), n
     assert problems("a.zip", pack([]), dict(want, **{"clav.bank": "0"}))
 
